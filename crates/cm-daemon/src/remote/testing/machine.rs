@@ -129,7 +129,7 @@ impl Machine for FakeMachine {
             .map(|id| ModelChoice {
                 id: id.to_owned(),
                 label: id.to_owned(),
-                description: None,
+                ..ModelChoice::default()
             })
             .collect();
         options

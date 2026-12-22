@@ -103,19 +103,21 @@ goes to the debug log, and the ones after it are still taken.
   keeps its say, and a `/model` typed in the terminal is left to Claude Code. The answer then
   carries `isCacheWarm` (the next request reads the whole conversation again) and `contextTokens`,
   as `PreModelSwitch` gave them, so the view can say what the switch costs.
-- `switch_effort` (`level`: `low`, `medium`, `high`, `xhigh` or `max`) runs `/effort <level>` the
-  same way: the session thinks at it from the next message on. Claude Code keeps `low` to `xhigh`
-  as that model's default for new sessions (`modelSettings`) and `max` for the session alone, as it
-  says. The answer is `effort` with the level the CLI says it set (null for a refusal or no words)
-  and its words (at most 300 characters). Every `/effort` the CLI answers with a level, typed in the
-  terminal too, is told as `effort` with `requestId: null`; `auto` hands the level back to the
-  model. No hook answers the confirmation Claude Code asks for an effort change while the cache
-  is warm (`Change effort level?`): the app answers it in the terminal, with option 1, for its own
-  switch alone: a dialog that opened after the switch went out, that the terminal ends with, and
-  that names the level asked for. It shows the terminal for an effort dialog worded otherwise, and
-  leaves every other dialog, a permission request above all, to the person. `set_ultracode` runs `/effort ultracode on|off` and answers `ultracode` with the CLI's
-  words. Main-loop requests go as the session made them: the plugin rewrites neither their model
-  nor their effort.
+- `switch_effort` (`level`: one lower-case word of at most 20 characters, such as `high`; which
+  levels a model has is Claude Code's to say, and Ultracode goes by its own command) runs
+  `/effort <level>` the same way: the session thinks at it from the next message on. Claude Code
+  keeps `low` to `xhigh` as that model's default for new sessions (`modelSettings`) and `max` for
+  the session alone, as it says. The answer is `effort` with the level the CLI says it set (null for
+  a refusal or no words) and its words (at most 300 characters). Every `/effort` the CLI answers
+  with a level, typed in the terminal too, is told as `effort` with `requestId: null`; `auto` hands
+  the level back to the model. No hook answers the confirmation Claude Code asks for an effort
+  change while the cache is warm (`Change effort level?`): the app answers it in the terminal, with
+  option 1, for its own switch alone: a dialog that opened after the switch went out, that the
+  terminal ends with, and that names the level asked for. It shows the terminal for an effort dialog
+  worded otherwise, and leaves every other dialog, a permission request above all, to the person.
+  `set_ultracode` runs `/effort ultracode on|off` and answers `ultracode` with the CLI's words.
+  Main-loop requests go as the session made them: the plugin rewrites neither their model nor their
+  effort.
 - Claude Code resolves `/model`, `/effort` and `/fast` with no text and files their words as a row
   of the conversation, which may reach the plugin just after the run: the words are taken from that
   row, waiting up to a second. The view's runs go one at a time, so no row is taken for another's.

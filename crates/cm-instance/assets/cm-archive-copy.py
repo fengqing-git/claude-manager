@@ -71,6 +71,27 @@ CODES = frozenset({
     "unsupported_gpt", "unsupported_partition_layout", "unsupported_partition_metadata",
     "unsupported_partition_type", "unsupported_root_filesystem", "unsupported_swap",
 })
+# What a failed tool's error output says, as one of these words (cm-instance's
+# archive_export/vocabulary.rs keeps the same list): the output itself never leaves the worker.
+# The first word whose signs appear wins; the texts are those of LC_ALL=C.
+CAUSES = (
+    ("in_use", (b"Device or resource busy", b"apparently in use by the system", b"is mounted;")),
+    ("io_error", (b"Input/output error",)),
+    ("connection_lost", (b"Transport endpoint is not connected", b"Software caused connection abort")),
+    ("no_space", (b"No space left on device",)),
+    ("out_of_memory", (b"Cannot allocate memory", b"Memory allocation failed")),
+    ("read_only", (b"Read-only file system",)),
+    ("not_supported", (b"Operation not supported",)),
+    ("not_permitted", (b"Operation not permitted", b"Permission denied")),
+    ("invalid_argument", (b"Invalid argument",)),
+    ("missing_device", (b"No such device", b"No such file or directory")),
+    ("short_write", (b"short write",)),
+    ("short_read", (b"short read",)),
+    ("too_many_inodes", (b"too many inodes", b"inodes_count", b"requested number of inodes")),
+    ("too_small", (b"Not enough space to build proposed filesystem",
+                   b"larger than apparent device size", b"Device size reported to be zero")),
+)
+CAUSE_WORDS = frozenset(word for word, _ in CAUSES)
 # Progress lines share the host's 64 KiB stderr budget, so there are never many.
 PROGRESS_LINES = 400
 PROGRESS = {"lines": 0, "last": 0.0, "percent": None, "phase": None}
@@ -84,11 +105,14 @@ CLAUDE_JSON_LIMIT = 32 * 1024 * 1024
 
 
 class Refused(Exception):
-    """A refusal with a code from CODES and, when a tool failed, that tool."""
+    """A refusal with a code from CODES and, when a tool failed, that tool, its exit status and
+    what its error output said, as a word from CAUSES."""
 
-    def __init__(self, code, tool=None):
+    def __init__(self, code, tool=None, status=None, cause=None):
         super().__init__(code)
         self.tool = tool
+        self.status = status
+        self.cause = cause
 
 
 def require(condition, code):
@@ -123,21 +147,31 @@ def used_bytes(path):
     return (info.f_blocks - info.f_bfree) * info.f_frsize
 
 
+def cause(errors):
+    """What a tool's error output in `errors` says, as a word from CAUSES, or None."""
+    errors.seek(0)
+    text = errors.read(1024 * 1024)
+    return next((word for word, signs in CAUSES if any(sign in text for sign in signs)), None)
+
+
 def command(arguments, *, data=None, pass_fds=(), timeout=1800, refusal="filesystem_tool_failed",
             exits=None, output=True):
     """Runs a filesystem tool; a non-zero exit refuses with `exits[status]`, else `refusal`."""
     tool = Path(arguments[0]).name
     require(tool in TOOLS, "unexpected_filesystem_tool")
-    try:
-        result = subprocess.run(arguments, input=data, stdout=subprocess.PIPE if output else subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, env=ENV, pass_fds=pass_fds,
-                                timeout=timeout, check=False)
-    except subprocess.TimeoutExpired:
-        raise Refused("filesystem_tool_timeout", tool) from None
-    except OSError:
-        raise Refused("filesystem_tools_unavailable", tool) from None
-    if result.returncode != 0:
-        raise Refused((exits or {}).get(result.returncode, refusal), tool)
+    with tempfile.TemporaryFile() as errors:
+        try:
+            result = subprocess.run(arguments, input=data,
+                                    stdout=subprocess.PIPE if output else subprocess.DEVNULL,
+                                    stderr=errors, env=ENV, pass_fds=pass_fds,
+                                    timeout=timeout, check=False)
+        except subprocess.TimeoutExpired:
+            raise Refused("filesystem_tool_timeout", tool) from None
+        except OSError:
+            raise Refused("filesystem_tools_unavailable", tool) from None
+        if result.returncode != 0:
+            raise Refused((exits or {}).get(result.returncode, refusal), tool, result.returncode,
+                          cause(errors))
     if output and len(result.stdout) > 8 * 1024 * 1024:
         raise Refused("tool_output_limit", tool)
     return result.stdout
@@ -344,7 +378,7 @@ def replayed(device, sectors, mounts, overlays, check):
     except Refused as error:
         # A replay that ran out of room says nothing about the file system.
         if view_failed(overlay):
-            raise Refused("source_recovery_no_room", error.tool) from None
+            raise Refused("source_recovery_no_room", error.tool, error.status, error.cause) from None
         raise
     finally:
         if point not in mounts:
@@ -930,9 +964,14 @@ def main():
         result = identify(home) if identifying else run(home)
     except Refused as error:
         result = {"schema": 1, "complete": False, "error": str(error)}
-        # Only the tool whose failure is the refusal, never one run while cleaning up.
+        # Only the tool whose failure is the refusal, never one run while cleaning up, with its
+        # exit status and what it said, as a word.
         if error.tool in TOOLS:
             result["tool"] = error.tool
+            if type(error.status) is int and -64 <= error.status <= 255:
+                result["status"] = error.status
+            if error.cause in CAUSE_WORDS:
+                result["cause"] = error.cause
     except Exception:
         result = {"schema": 1, "complete": False, "error": "archive_copy_failed"}
     # Identifying writes nothing, not even the receipt the copy leaves.

@@ -259,18 +259,38 @@ describe('times, worktrees and models the daemon says', () => {
     expect(entered).toMatchObject({ base: null, defaultBranch: null });
   });
 
-  it('keeps the CLI’s own model list and each row’s words', () => {
+  it('keeps the CLI’s own model list, what it says of each, and the efforts of the one in use', () => {
     const log = new DaemonLog();
+    const efforts = ['low', 'high', 'ultra'];
     log.controls = {
       ...log.controls,
-      models: [{ id: 'opus', label: 'Opus 5.5', description: 'For complex work' }],
-      modelOptions: ['claude-opus-5-5', 'claude-sonnet-5-5'],
+      models: [
+        {
+          id: 'opus',
+          label: 'Opus 6',
+          description: 'For complex work',
+          model: 'claude-opus-6',
+          efforts,
+          hasFast: true,
+        },
+        { id: 'claude-opus-5-6', label: 'claude-opus-5-6', efforts: [], isOlder: true },
+      ],
+      efforts,
+      effort: 'ultra',
     };
     const chat = shown(log);
     expect(chat.modelChoices).toEqual([
-      { value: 'opus', name: 'Opus 5.5', description: 'For complex work' },
+      {
+        value: 'opus',
+        name: 'Opus 6',
+        description: 'For complex work',
+        model: 'claude-opus-6',
+        efforts,
+        hasFast: true,
+      },
+      { value: 'claude-opus-5-6', name: 'Opus 5.6', efforts: [], isOlder: true },
     ]);
-    expect(chat.modelOptions).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5']);
+    expect(chat).toMatchObject({ efforts, effort: 'ultra' });
   });
 });
 

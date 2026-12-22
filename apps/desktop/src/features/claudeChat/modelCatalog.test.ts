@@ -1,43 +1,102 @@
 import { describe, expect, it } from 'vitest';
-import { mainModels, modelLabel, modelRowValue } from './modelCatalog';
+import { i18n } from '@/i18n';
+import {
+  effortName,
+  fittingEffort,
+  isEffort,
+  modelLabel,
+  modelRows,
+  offeredEfforts,
+  rowOf,
+} from './modelCatalog';
 
-const READ = [
-  { value: 'opus', name: 'Opus 5.6', description: 'Best' },
-  { value: 'haiku', name: 'Haiku 5.5' },
-];
+const ROWS = modelRows([
+  {
+    id: 'opus',
+    label: 'Opus 6',
+    description: 'Best',
+    model: 'claude-opus-6',
+    efforts: ['low', 'high', 'ultra', 'max'],
+    hasFast: true,
+  },
+  { id: 'sonnet', label: 'Sonnet 5.6', model: 'claude-sonnet-5-6', efforts: ['low', 'high'] },
+  { id: 'haiku', label: 'Haiku 5.5', model: 'claude-haiku-5-5', efforts: [], hasFast: false },
+  { id: 'claude-opus-5-6', label: 'claude-opus-5-6', isOlder: true },
+]);
+const rowValue = (model: string | null) => rowOf(model, ROWS)?.value;
 
-describe('model catalog', () => {
-  it('prefers what /model said over the known list', () => {
-    expect(mainModels(READ, ['sonnet'])).toEqual(READ);
+describe('the rows of a list', () => {
+  it('keeps all the daemon says, and no more', () => {
+    expect(ROWS[0]).toEqual({
+      value: 'opus',
+      name: 'Opus 6',
+      description: 'Best',
+      model: 'claude-opus-6',
+      efforts: ['low', 'high', 'ultra', 'max'],
+      hasFast: true,
+    });
+    expect(ROWS[2]).toMatchObject({ efforts: [], hasFast: false });
   });
 
-  it('falls back to the known list, cut down to what the CLI offers', () => {
-    expect(mainModels([], []).map((model) => model.name)).toEqual([
-      'Opus 5.5',
-      'Sonnet 5.5',
-      'Fable 5.2',
-      'Haiku 5.5',
+  it('names a row that came with its id alone', () => {
+    expect(ROWS[3]).toEqual({ value: 'claude-opus-5-6', name: 'Opus 5.6', isOlder: true });
+    expect(modelRows([{ id: 'my-gateway', label: '' }])).toEqual([
+      { value: 'my-gateway', name: 'my-gateway' },
     ]);
-    expect(
-      mainModels([], ['default', 'opus', 'haiku', 'best']).map((model) => model.value),
-    ).toEqual(['opus', 'haiku']);
   });
 
-  it('names a model the same way however the CLI spells it', () => {
-    expect(modelLabel('claude-opus-5-6', READ)).toBe('Opus 5.6');
-    expect(modelLabel('claude-opus-5-6[1m]', READ)).toBe('Opus 5.6');
-    expect(modelLabel('opus', READ)).toBe('Opus 5.6');
-    expect(modelLabel('claude-opus-4-8', READ)).toBe('Opus 4.8');
-    expect(modelLabel('claude-haiku-4-5-20251001', READ)).toBe('Haiku 4.5');
-    expect(modelLabel('some-gateway-model', READ)).toBe('some-gateway-model');
-    expect(modelLabel(null, READ)).toBe('');
+  it('finds the one a session’s model belongs to, however the CLI spells it', () => {
+    expect(rowValue('claude-opus-6')).toBe('opus');
+    expect(rowValue('claude-opus-6[1m]')).toBe('opus');
+    expect(rowValue('haiku')).toBe('haiku');
+    expect(rowValue('claude-sonnet-5-6-20261101')).toBe('sonnet');
+    expect(rowValue('claude-opus-5-6')).toBe('claude-opus-5-6');
+    expect(rowValue('claude-opus-5')).toBeUndefined();
+    expect(rowValue(null)).toBeUndefined();
+  });
+});
+
+describe('a model’s name', () => {
+  it('is the list’s, else what its id says, else the id', () => {
+    expect(modelLabel('opus', ROWS)).toBe('Opus 6');
+    expect(modelLabel('claude-opus-4-8', ROWS)).toBe('Opus 4.8');
+    expect(modelLabel('claude-haiku-4-5-20251001', ROWS)).toBe('Haiku 4.5');
+    expect(modelLabel('claude-saga-7-1')).toBe('Saga 7.1');
+    expect(modelLabel('some-gateway-model[1m]', ROWS)).toBe('some-gateway-model');
+    expect(modelLabel(null, ROWS)).toBe('');
+  });
+});
+
+describe('efforts', () => {
+  it('are one plain word each, known here or not; `auto` is none', () => {
+    for (const word of ['low', 'xhigh', 'ultra', 'x-high_2']) expect(isEffort(word)).toBe(true);
+    for (const word of ['auto', '', 'High', 'very high', '-high', 'a'.repeat(21), null]) {
+      expect(isEffort(word)).toBe(false);
+    }
   });
 
-  it('finds the row a session model belongs to', () => {
-    expect(modelRowValue('claude-opus-5-6', READ)).toBe('opus');
-    expect(modelRowValue('haiku', READ)).toBe('haiku');
-    expect(modelRowValue('claude-opus-5', READ)).toBe('claude-opus-5');
-    expect(modelRowValue('elsewhere', READ)).toBe('elsewhere');
-    expect(modelRowValue(null, READ)).toBeNull();
+  it('read in words, one without words as the CLI spells it', () => {
+    const t = i18n.getFixedT('en');
+    expect(effortName('xhigh', t)).toBe('Extra');
+    expect(effortName('ultra', t)).toBe('Ultra');
+  });
+
+  it('fit the model: the one asked for, else the nearest below, else its lowest', () => {
+    expect(fittingEffort('high', ['low', 'high'])).toBe('high');
+    expect(fittingEffort('xhigh', ['low', 'high'])).toBe('high');
+    expect(fittingEffort('low', ['medium', 'high'])).toBe('medium');
+    // The list says where an effort nobody here knows stands.
+    expect(fittingEffort('ultra', ['low', 'high', 'max'], ROWS)).toBe('high');
+    expect(fittingEffort('ultra', ['low', 'high', 'max'])).toBe('max');
+  });
+
+  it('are none for a model that takes none, and as asked where that is not known', () => {
+    expect(fittingEffort('high', [])).toBeNull();
+    expect(fittingEffort('high', undefined)).toBe('high');
+  });
+
+  it('of an unknown model are all that the list names', () => {
+    expect(offeredEfforts(ROWS)).toEqual(['low', 'high', 'ultra', 'max']);
+    expect(offeredEfforts([])).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
   });
 });

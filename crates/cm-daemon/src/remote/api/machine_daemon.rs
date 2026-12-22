@@ -6,14 +6,17 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use async_trait::async_trait;
-use cm_chat_proto::{InstanceId, ModelChoice, PermissionModeId};
-use cm_proto::{ApiError, Event, FolderState, InstanceState, InstanceView, StartInstance};
+use cm_chat_proto::{InstanceId, PermissionModeId};
+use cm_proto::{
+    ApiError, ClaudeModels, Event, FolderState, InstanceState, InstanceView, StartInstance,
+};
 use cm_remote::api::{Account, AccountOptions, AccountState, ComputerEvent};
 use tokio::sync::broadcast;
 
-use super::super::model_names::{display_name, named};
+use super::super::model_names::{shown, taken_by};
 use super::{Machine, OfferedFolder};
 use crate::avatar::phone::Small;
+use crate::chat::known_controls::AccountSeen;
 use crate::daemon::Daemon;
 
 /// The launch option that starts the account's conversations in full access when they name no
@@ -195,26 +198,19 @@ fn account_of(daemon: &Daemon, view: &InstanceView) -> Account {
     }
 }
 
-/// What a new conversation of the account starts with, from what its conversations reported.
-/// The default mode is the one the person's newest conversation tab started in; otherwise full
-/// access where the account starts its conversations so, otherwise not known.
+/// What a new conversation of the account starts with, from what its Claude Code offers and what
+/// its conversations reported. The default mode is the one the person's newest conversation tab
+/// started in; otherwise full access where the account starts its conversations so, otherwise not
+/// known.
 fn options_from(
-    seen: crate::chat::known_controls::AccountSeen,
+    offered: ClaudeModels,
+    seen: AccountSeen,
     skips_permissions: bool,
 ) -> AccountOptions {
     let mut options = super::super::options::cli_modes();
-    options.models = seen.models.into_iter().map(named).collect();
-    if let Some(model) = &seen.default_model
-        && !options.models.iter().any(|choice| choice.id == *model)
-        && let Some(label) = display_name(model)
-    {
-        options.models.push(ModelChoice {
-            id: model.clone(),
-            label,
-            description: None,
-        });
-    }
-    options.model = seen.default_model;
+    // What a conversation ran on when it named none also follows the account's own settings.
+    let default = seen.default_model.or(offered.default_model);
+    (options.models, options.model) = shown(offered.models, default);
     options.mode = seen
         .desktop_mode
         .or(skips_permissions.then_some(PermissionModeId::Bypass));
@@ -298,7 +294,18 @@ impl Machine for DaemonMachine {
             return super::super::options::cli_modes();
         };
         let skips = locked(&self.skip_permissions).contains(&account);
-        options_from(daemon.chat.known.of(account), skips)
+        let instance = cm_model::InstanceId::from(account.as_uuid());
+        let offered = crate::claude_models::of(&daemon, instance, None);
+        options_from(offered, daemon.chat.known.of(account), skips)
+    }
+
+    fn models_taken(&self, account: InstanceId) -> Vec<String> {
+        let mut models = self.options(account).models;
+        if let Ok(daemon) = self.daemon() {
+            let instance = cm_model::InstanceId::from(account.as_uuid());
+            models.extend(crate::claude_models::of(&daemon, instance, None).models);
+        }
+        taken_by(models)
     }
 
     async fn avatar(&self, account: InstanceId) -> Result<Option<Small>, ApiError> {
@@ -349,63 +356,70 @@ impl Machine for DaemonMachine {
 
 #[cfg(test)]
 mod tests {
-    use crate::chat::known_controls::AccountSeen;
+    use cm_chat_proto::ModelChoice;
 
     use super::*;
+
+    fn offered(models: Vec<ModelChoice>, default_model: Option<&str>) -> ClaudeModels {
+        ClaudeModels {
+            instance: cm_model::InstanceId::generate(),
+            engine: cm_proto::ClaudeEngine::Cli,
+            models,
+            default_model: default_model.map(str::to_owned),
+            read_at: None,
+        }
+    }
 
     fn choice(id: &str, label: &str) -> ModelChoice {
         ModelChoice {
             id: id.to_owned(),
             label: label.to_owned(),
-            description: None,
+            model: Some(format!("claude-{id}-6")),
+            ..ModelChoice::default()
         }
     }
 
     #[test]
-    fn offers_what_the_accounts_conversations_reported() {
-        let seen = AccountSeen {
-            models: vec![
-                choice("default", "Default (recommended)"),
-                choice("opus", "opus"),
-            ],
-            default_model: Some("claude-opus-5-5".to_owned()),
-            desktop_mode: Some(PermissionModeId::Auto),
+    fn offers_what_the_accounts_claude_code_does() {
+        let listed = || {
+            let models = vec![choice("opus", "Opus 6"), choice("sonnet", "Sonnet 6")];
+            offered(models, Some("claude-opus-6"))
         };
-        let options = options_from(seen, false);
+        let options = options_from(listed(), AccountSeen::default(), false);
         let models: Vec<(&str, &str)> = options
             .models
             .iter()
             .map(|choice| (choice.id.as_str(), choice.label.as_str()))
             .collect();
-        assert_eq!(
-            models,
-            vec![
-                ("default", "Default (recommended)"),
-                ("opus", "Opus"),
-                ("claude-opus-5-5", "Opus 5.5"),
-            ]
-        );
-        assert_eq!(options.model.as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(models, vec![("opus", "Opus 6"), ("sonnet", "Sonnet 6")]);
+        assert_eq!(options.model.as_deref(), Some("opus"));
+        assert_eq!((options.mode, options.modes.len()), (None, 5));
+        // Its settings may name another model for conversations that name none.
+        let seen = AccountSeen {
+            default_model: Some("claude-sonnet-6".to_owned()),
+            desktop_mode: Some(PermissionModeId::Auto),
+        };
+        let options = options_from(listed(), seen, false);
+        assert_eq!(options.model.as_deref(), Some("sonnet"));
         assert_eq!(options.mode, Some(PermissionModeId::Auto));
-        assert_eq!(options.modes.len(), 5);
     }
 
     #[test]
-    fn without_a_word_from_any_conversation_it_offers_what_it_did_before() {
-        let options = options_from(AccountSeen::default(), false);
-        assert_eq!(options, super::super::super::options::cli_modes());
-        let skipping = options_from(AccountSeen::default(), true);
+    fn a_tabs_mode_comes_before_the_accounts_own_launch_option() {
+        let options =
+            |seen: AccountSeen, skips: bool| options_from(offered(Vec::new(), None), seen, skips);
+        let unseen = AccountSeen::default();
         assert_eq!(
-            skipping.mode,
-            Some(PermissionModeId::Bypass),
-            "the account's own launch option"
+            options(unseen.clone(), false),
+            super::super::super::options::cli_modes()
         );
+        assert_eq!(options(unseen, true).mode, Some(PermissionModeId::Bypass));
         let tab = AccountSeen {
             desktop_mode: Some(PermissionModeId::Plan),
             ..AccountSeen::default()
         };
         assert_eq!(
-            options_from(tab, true).mode,
+            options(tab, true).mode,
             Some(PermissionModeId::Plan),
             "a tab that named its mode was not started in full access"
         );

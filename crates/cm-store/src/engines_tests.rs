@@ -7,7 +7,7 @@ use crate::NewInstanceRecord;
 
 const SESSION: &str = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 
-fn account(store: &mut Store) -> Instance {
+pub(crate) fn account(store: &mut Store) -> Instance {
     named(store, "work")
 }
 

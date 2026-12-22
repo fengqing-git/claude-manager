@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use cm_chat_proto::PermissionModeId;
 use cm_chat_screen::{
-    confirm_dialog, fast_mode, image_marker, menu_prompt, mode_footer, model_dialog, ultracode,
+    confirm_dialog, fast_mode, image_marker, menu_prompt, mode_footer, ultracode,
 };
 use proptest::prelude::*;
 
@@ -29,16 +29,15 @@ fn mode_named(name: &str) -> PermissionModeId {
 
 /// No fact is said twice in a row with the same value, except outcomes drawn again.
 fn assert_said_once_per_change(said: &[Observation]) {
-    for kind in 0..4 {
+    for kind in 0..3 {
         let values: Vec<&Observation> = said
             .iter()
             .filter(|observation| {
                 let index = match observation {
                     Observation::Mode(_) => 0,
                     Observation::Dialog(_) => 1,
-                    Observation::ModelDialog(_) => 2,
-                    Observation::ImageMarkers(_) => 3,
-                    _ => 4,
+                    Observation::ImageMarkers(_) => 2,
+                    _ => 3,
                 };
                 index == kind
             })
@@ -85,19 +84,14 @@ fn says_what_the_mock_clis_session_shows_once_per_change() {
     let played = play(&tape, every_fact(), &mut Whole);
     let said = said_meeting_the_checkpoints(&tape, &played);
     assert_said_once_per_change(&said);
-    let models: Vec<Vec<String>> = said
+    let menus: Vec<&str> = said
         .iter()
         .filter_map(|observation| match observation {
-            Observation::ModelDialog(choices) => {
-                Some(choices.iter().map(|choice| choice.label.clone()).collect())
-            }
+            Observation::Menu(Some(menu)) => Some(menu.title.as_str()),
             _ => None,
         })
         .collect();
-    assert_eq!(
-        models,
-        [["Opus 5.5", "Sonnet 5.5", "Fable 5.2", "Haiku 5.5"]]
-    );
+    assert_eq!(menus, ["Select model"], "the `/model` typed there");
     let outcomes: Vec<&Observation> = said
         .iter()
         .filter(|observation| {
@@ -202,13 +196,6 @@ fn agrees_with_the_app(observation: &Observation, rows: &[String]) -> bool {
             let app = confirm_dialog::dialog_at_bottom(&tail(confirm_dialog::TAIL_ROWS));
             dialog.as_ref().map(|dialog| dialog.title.clone())
                 == app.map(|rows| rows.first().cloned().unwrap_or_default())
-        }
-        Observation::ModelDialog(choices) => {
-            let app = model_dialog::parse_model_dialog(&tail(model_dialog::TAIL_ROWS));
-            choices
-                .iter()
-                .map(|choice| &choice.id)
-                .eq(app.iter().map(|choice| &choice.value))
         }
         Observation::ImageMarkers(count) => {
             *count as usize <= image_marker::attached_images(&tail(image_marker::TAIL_ROWS))

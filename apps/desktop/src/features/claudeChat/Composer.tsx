@@ -56,6 +56,7 @@ import { type TextAt, useMentionMenu, withMentionStart } from './mention/useMent
 import { PlusMenu } from './PlusMenu';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
 import { useTabPlugin } from './pluginChat';
+import { usePromptHistory } from './promptHistory/usePromptHistory';
 import { trackTakeBack, WaitingList } from './queue/WaitingList';
 import { discard, MAX_WAITING, sendNow, takeBack, takeBackAll } from './queue/waitingQueue';
 import { SendControls } from './SendControls';
@@ -119,7 +120,9 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const caret = useRef<number | null>(null);
   // What the box held when entries were taken back: their text comes once the daemon lets them go.
   const backOver = useRef<string | null>(null);
-  const slash = useSlashMenu(tabId, isHeld ? '' : text);
+  const history = usePromptHistory(tabId, field, text);
+  // A prompt ↑ brought back is not being typed: no command menu opens over it.
+  const slash = useSlashMenu(tabId, isHeld || history.isRecalled ? '' : text);
   const isFlashing = useUltracodeFlash(tabId);
   // A conversation a plugin opened keeps its mode: Shift+Tab says so rather than trying.
   const isPluginChat = useTabPlugin(tabId) !== null;
@@ -145,6 +148,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   useImperativeHandle(ref, () => ({
     fill(next) {
+      history.leave();
       setText(next);
       focusField();
     },
@@ -159,6 +163,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     async sendDraft(draft) {
       const held = accept(draft.images.slice(0, MAX_IMAGES));
       if (draft.text.trim() === '' && held.length === 0 && draft.files.length === 0) return;
+      history.leave();
       forgetDraft(tabId);
       setText(draft.text);
       addDraftImages(tabId, held);
@@ -365,7 +370,10 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       showToast({ title: t('chat.file.tooMany'), tone: 'warn' });
       return;
     }
-    if (answerInView(typed, isWithAttachments)) return;
+    if (answerInView(typed, isWithAttachments)) {
+      history.settle('sent');
+      return;
+    }
     setIsSending(true);
     const start = await worktreeToStart(tabId);
     if (start !== null) {
@@ -382,6 +390,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     }
     // Stop stays away a moment after the box empties, out of reach of a second click.
     const outcome = await sendHold.hold(deliver(now));
+    history.settle(outcome);
     setIsSending(false);
     if (outcome === 'sent') dismissLaunchError(tabId);
     focusField();
@@ -395,6 +404,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
 
   /** Moves waiting messages back into the box, the caret after what came back. */
   const restore = (take: () => boolean) => {
+    history.leave();
     const before = readDraft(tabId).text;
     const { result: isWhole, moved } = trackTakeBack(tabId, take);
     if (!isWhole) showToast({ title: t('chat.queue.noRoom'), tone: 'warn' });
@@ -434,6 +444,10 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
           if (problem) showToast({ title: t(problem), tone: 'warn' });
         });
       }
+    } else if (!isHeld && !isSending) {
+      // Then ↑ and ↓ walk Claude Code's own history, shared with the terminal. A walk begins only
+      // once nothing waits and no suggestion shows: those keys are theirs first.
+      history.onKeyDown(event, waiting === 0 && suggestion.text === null);
     }
   };
 

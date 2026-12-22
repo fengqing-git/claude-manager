@@ -101,7 +101,7 @@ impl Scripted {
                     .owned
                     .as_ref()
                     .map_or_else(Default::default, |owned| owned.person),
-                reads_models: config.owned.is_none() && config.launch.plugin.is_none(),
+                models: Vec::new(),
             },
         );
         let stand_in = is_fork.then(|| chat.clone());

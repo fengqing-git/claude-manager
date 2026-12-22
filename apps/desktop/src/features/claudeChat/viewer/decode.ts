@@ -163,9 +163,16 @@ export function readStatus(value: unknown): ChatStatus | null {
 function readChoice(value: unknown): ModelChoice | null {
   if (!isRecord(value)) return null;
   const id = str(value.id);
-  return id
-    ? { id, label: str(value.label) ?? id, ...optional('description', str(value.description)) }
-    : null;
+  if (!id) return null;
+  return {
+    id,
+    label: str(value.label) ?? id,
+    ...optional('description', str(value.description)),
+    ...optional('model', str(value.model)),
+    ...optional('efforts', Array.isArray(value.efforts) ? strings(value.efforts) : undefined),
+    ...optional('hasFast', bool(value.hasFast)),
+    ...(value.isOlder === true ? { isOlder: true } : {}),
+  };
 }
 
 function readSwitching(value: unknown): Switching | undefined {

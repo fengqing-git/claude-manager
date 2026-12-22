@@ -304,11 +304,10 @@ export interface ChatState {
   plan: readonly PlanItem[];
   tasks: readonly BackgroundTask[];
   commands: readonly SlashCommand[];
-  /** What the CLI's own model menu lists for this account; empty until it has said. */
-  modelOptions: readonly string[];
-  /** The rows of `/model`, read once for this session. */
+  /** What the account's Claude Code offers, earlier models last; empty until it is known. */
   modelChoices: readonly ModelChoice[];
-  modelRead: 'none' | 'reading' | 'done';
+  /** The efforts the running model takes, lowest first; null until they are known. */
+  efforts: readonly string[] | null;
   /** Lasts as long as the CLI's session; set only once the CLI's own words confirm it. */
   isUltracode: boolean;
   isSwitchingUltracode: boolean;
@@ -406,9 +405,8 @@ export const INITIAL_CHAT: ChatState = {
   plan: [],
   tasks: [],
   commands: [],
-  modelOptions: [],
   modelChoices: [],
-  modelRead: 'none',
+  efforts: null,
   isUltracode: false,
   isSwitchingUltracode: false,
   ultracodeUnanswered: 0,

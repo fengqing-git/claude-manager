@@ -10,6 +10,7 @@ import { isEffort } from './modelCatalog';
 import { forgetOrgNotices } from './org/orgNoticeStore';
 import { readFolderPrefs } from './prefs/folderPrefs';
 import { sessionEffortOf } from './prefs/sessionEffort';
+import { forgetPromptHistory } from './promptHistory/promptWalk';
 import { forgetSubSessions } from './subSession/subSessionActions';
 import { forgetTasksPanel } from './tasks/tasksPanelStore';
 import { forgetDaemonChat } from './viewer/daemonLeave';
@@ -17,7 +18,7 @@ import { forgetCloseAsk } from './worktree/worktreeClose';
 import { forgetLaunch, peekLaunchChoice } from './worktree/worktreeLaunch';
 import { forgetWorktrees } from './worktree/worktreeSession';
 
-/** The reasoning effort a new tab starts with: Extra. */
+/** The effort a new tab starts with, where its model has it: Extra. */
 export const DEFAULT_EFFORT = 'xhigh';
 
 /** The account and folder each chat tab was opened in; kept until the tab closes. */
@@ -43,9 +44,10 @@ export function launchModel(tabId: string): string | null {
 }
 
 /**
- * The effort a tab's `claude` starts at, for its session alone: the one the conversation ran at in
- * the tab it moved from, else the one the session it takes up last ran at (`--effort` lasts one
- * launch), else the folder's, else Extra.
+ * The effort a tab's `claude` is to start at, for its session alone: the one the conversation ran
+ * at in the tab it moved from, else the one the session it takes up last ran at (`--effort` lasts
+ * one launch), else the folder's, else Extra. The model it starts on may not have it
+ * (`viewer/startEffort.ts`).
  */
 export function launchEffort(
   tabId: string,
@@ -72,6 +74,7 @@ export function forgetChat(tabId: string): void {
   forgetWorktrees(tabId);
   forgetLaunch(tabId);
   forgetDraft(tabId);
+  forgetPromptHistory(tabId);
   forgetSubSessions(tabId);
   forgetDaemonChat(tabId);
   useChatStore.getState().remove(tabId);

@@ -2,10 +2,10 @@
 
 use serde_json::Value;
 
-use super::event::{BridgeEvent, EffortWord, FillRefusal};
+use super::event::{BridgeEvent, FillRefusal};
 use super::values::{
-    MAX_NAME_UNITS, Object, array, boolean, has_control, is_true, name, one_of, plain, request_id,
-    text_or_empty,
+    MAX_NAME_UNITS, Object, array, boolean, effort, has_control, is_true, name, one_of, plain,
+    request_id, text_or_empty,
 };
 
 const MAX_STOP_TEXT_UNITS: usize = 300;
@@ -19,15 +19,6 @@ const FILL_REFUSALS: &[(&str, FillRefusal)] = &[
     ("draft", FillRefusal::Draft),
     ("absent", FillRefusal::Absent),
     ("unknown", FillRefusal::Unknown),
-];
-
-const EFFORT_WORDS: &[(&str, EffortWord)] = &[
-    ("low", EffortWord::Low),
-    ("medium", EffortWord::Medium),
-    ("high", EffortWord::High),
-    ("xhigh", EffortWord::Xhigh),
-    ("max", EffortWord::Max),
-    ("auto", EffortWord::Auto),
 ];
 
 /// A value that JSON `null` leaves out on purpose: `Ok(None)` for null, `Ok(Some)` for one that
@@ -94,7 +85,7 @@ pub(crate) fn parse_mode_event(raw: &Object) -> Option<BridgeEvent> {
         }),
         "effort" => Some(BridgeEvent::Effort {
             request_id: nullable(raw.get("requestId"), false, request_id).ok()?,
-            level: nullable(raw.get("level"), false, |value| one_of(value, EFFORT_WORDS)).ok()?,
+            level: nullable(raw.get("level"), false, effort).ok()?,
             text: mode_text(raw),
         }),
         "model" => Some(BridgeEvent::Model {

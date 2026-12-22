@@ -18,6 +18,7 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
 }));
 
 const SLOT = 3;
+type StartedLaunch = Parameters<typeof startDaemonTab>[3];
 const tabs: string[] = [];
 
 function openTab(options: Parameters<ReturnType<typeof useTerminalStore.getState>['openTab']>[3]) {
@@ -127,6 +128,27 @@ describe('starting a tab', () => {
       worktreeStart: { name: 'feature', base: 'fresh', isExisting: true },
     });
     expect(fake.sent('chat.start')[1]).not.toHaveProperty('confirmDangerous');
+  });
+
+  it('starts at the effort the account’s own model takes, the nearest below the usual one', async () => {
+    const offering = (efforts: string[]) =>
+      client().answer('claude.models', () => ({
+        instance: INSTANCE,
+        engine: 'cli',
+        defaultModel: 'claude-opus-6',
+        models: [{ id: 'opus', label: 'Opus 6', model: 'claude-opus-6', efforts }],
+      }));
+    const effortFrom = async (efforts: string[], launch: StartedLaunch = {}) => {
+      const fake = offering(efforts);
+      await startDaemonTab(openTab(launch), fake as never, freshHost('h1', INSTANCE), launch);
+      return (fake.sent('chat.start')[0] as { effort?: string }).effort;
+    };
+    expect(await effortFrom(['low', 'high', 'xhigh', 'ultra'])).toBe('xhigh');
+    expect(await effortFrom(['low', 'high'])).toBe('high');
+    expect(await effortFrom([])).toBeUndefined();
+    // One taken up goes on with its own model, which only its Claude Code knows.
+    const resume = '99999999-2222-4333-8444-555555555555';
+    expect(await effortFrom(['low', 'high'], { resume })).toBe('xhigh');
   });
 
   it('starts with the engine the tab chose, and leaves the account’s to the daemon', async () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { CardAsk, ItemBody, QueuedMessage } from '@/gen/proto';
+import type { CardAsk, ChatControls, ItemBody, QueuedMessage } from '@/gen/proto';
 import { answerQuestion, answerRequest, answerWithOption, stopTurn } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
@@ -341,6 +341,68 @@ describe('switches', () => {
       { kind: 'setMode', mode: 'acceptEdits', confirmDangerous: false },
       { kind: 'setModel', model: 'sonnet' },
     ]);
+  });
+
+  describe('to another model', () => {
+    const REFUSED = { status: 'failed', refusal: null };
+
+    /** On Opus 5.5 while `opus` stands for 5.6: asks for `model`, which the daemon takes up. */
+    async function ask(model: string) {
+      const models = [{ id: 'opus', label: 'Opus 5.6', model: 'claude-opus-5-6' }];
+      log.setControls({ model: 'claude-opus-5-5', models });
+      push();
+      const answered = vi.fn();
+      const result = switchModel(tabId, model);
+      void result.then(answered);
+      await settle();
+      log.setControls({ switching: { model } });
+      push();
+      await settle();
+      expect(chat()?.switchingModel).toBe(model);
+      expect(answered).not.toHaveBeenCalled();
+      return result;
+    }
+    /** The CLI answered: the switch is over. */
+    const answer = (controls: Partial<ChatControls> = {}) => {
+      log.setControls({ ...controls, switching: undefined });
+      push();
+    };
+
+    it('is done once the model its row stands for is in force, not while an earlier one is', async () => {
+      const result = ask('opus');
+      await settle(40);
+      answer({ model: 'claude-opus-5-6' });
+      expect(await result).toEqual({ status: 'done' });
+    });
+
+    it('is refused at once when it is over and changed nothing, within a family too', async () => {
+      for (const model of ['claude-saga-9', 'opus']) {
+        const result = ask(model);
+        await settle(40);
+        answer();
+        expect(await result, model).toEqual(REFUSED);
+        expect(chat()).toMatchObject({ model: 'claude-opus-5-5', switchingModel: null });
+      }
+    });
+
+    it('takes a word for the model it brought, whatever that is called', async () => {
+      const result = ask('opusplan');
+      await settle(40);
+      answer({ model: 'claude-sonnet-5-6' });
+      expect(await result).toEqual({ status: 'done' });
+    });
+
+    it('is not confirmed, rather than refused, when the daemon only stops waiting for it', async () => {
+      vi.useFakeTimers();
+      try {
+        const result = ask('claude-saga-9');
+        await vi.advanceTimersByTimeAsync(30_000);
+        answer();
+        expect(await result).toEqual({ status: 'unconfirmed' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('waits for full access through the relaunch, and takes no other switch meanwhile', async () => {

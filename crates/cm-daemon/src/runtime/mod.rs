@@ -159,6 +159,19 @@ pub(crate) enum SessionOutput {
     Exit(ExitStatus),
 }
 
+/// Something the daemon asks Claude Code itself, not a conversation: `claude` with `args`, as
+/// signed in at `place`, given `input` and then the end of its standard input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClaudeQuestion {
+    pub(crate) args: Vec<String>,
+    pub(crate) place: cm_instance::EnginePlace,
+    pub(crate) input: String,
+    /// Bytes of its output read at most.
+    pub(crate) limit: usize,
+    /// It is ended after this long.
+    pub(crate) time: Duration,
+}
+
 /// The running program behind a session.
 pub(crate) struct SessionIo {
     pub(crate) input: mpsc::Sender<SessionInput>,
@@ -497,6 +510,17 @@ impl Account {
                 Err("a simulated account runs no programs".to_owned())
             }
             Self::Real(account) => account.service_output(argv, limit, time).await,
+        }
+    }
+
+    /// What Claude Code prints when it is asked `question`, in a session of the daemon's own as
+    /// [`Self::service_output`]'s. An error unless Linux is ready; a simulated account asks a
+    /// test's [`SCRIPTED_CLAUDE`].
+    pub(crate) async fn ask_claude(&self, question: ClaudeQuestion) -> Result<Vec<u8>, String> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.ask_claude(question).await,
+            Self::Real(account) => account.ask_claude(question).await,
         }
     }
 

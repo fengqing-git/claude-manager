@@ -101,7 +101,11 @@ impl LinuxRepos {
             return Err(failed("git rev-list", &ran));
         }
         let ahead = ran.stdout.trim().parse().unwrap_or(0);
-        Ok(Some(Standing { into, ahead }))
+        Ok(Some(Standing {
+            into,
+            ahead,
+            commit: head,
+        }))
     }
 }
 

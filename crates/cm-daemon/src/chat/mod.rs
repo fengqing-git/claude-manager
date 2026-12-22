@@ -51,6 +51,7 @@ pub(crate) mod plugin_tier;
 pub(crate) use phone_terminal::TerminalHost;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod probe;
+mod prompt_history;
 mod queue;
 mod record_lookup;
 pub(crate) mod record_size;

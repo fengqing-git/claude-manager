@@ -102,8 +102,7 @@ pub async fn until_closed(conversation: &ScriptedConversation) {
     .expect("its Claude Code ends");
 }
 
-/// The bridge is ready and the plugin says `hello`. A crew's conversation never opens `/model`
-/// to read the models, so nothing follows.
+/// The bridge is ready and the plugin says `hello`.
 pub fn hello() -> Vec<Value> {
     cm_daemon::testing::ready_and_hello().into()
 }

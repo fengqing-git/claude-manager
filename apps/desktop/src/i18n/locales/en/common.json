@@ -290,6 +290,7 @@
     "chatPastQuick": "Resumed chats: the record reads in about a second",
     "chatPastReading": "Resumed chats: the record keeps reading",
     "chatPastFails": "Resumed chats: the first read of the record fails",
+    "chatNewerModels": "Claude Code has a new model: Opus 6, with one more effort, Ultra",
     "chatForgetFolders": "Forget each folder’s remembered model, effort and mode",
     "chatBatch2": "Chat: switches",
     "chatFilesFail": "Fail the next @ file list",

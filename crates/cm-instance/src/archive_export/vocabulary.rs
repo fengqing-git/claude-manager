@@ -1,5 +1,6 @@
-//! The names the isolated copier may refuse with, the same lists as `CODES` and `TOOLS` in
-//! `cm-archive-copy.py`. The worker is not trusted, so the log only ever gets one of these.
+//! The names the isolated copier may refuse with, the same lists as `CODES`, `TOOLS` and the
+//! words of `CAUSES` in `cm-archive-copy.py`. The worker is not trusted, so the log only ever gets
+//! one of these.
 
 /// What an answer outside these lists is logged as.
 pub(super) const OTHER: &str = "other";
@@ -101,12 +102,34 @@ const TOOLS: &[&str] = &[
     "umount",
 ];
 
+/// What a failed tool's error output said, as the copier reads it.
+const CAUSES: &[&str] = &[
+    "connection_lost",
+    "in_use",
+    "invalid_argument",
+    "io_error",
+    "missing_device",
+    "no_space",
+    "not_permitted",
+    "not_supported",
+    "out_of_memory",
+    "read_only",
+    "short_read",
+    "short_write",
+    "too_many_inodes",
+    "too_small",
+];
+
 pub(super) fn code(name: &str) -> &'static str {
     known(CODES, name)
 }
 
 pub(super) fn tool(name: &str) -> &'static str {
     known(TOOLS, name)
+}
+
+pub(super) fn cause(name: &str) -> &'static str {
+    known(CAUSES, name)
 }
 
 fn known(names: &'static [&'static str], name: &str) -> &'static str {
@@ -153,6 +176,8 @@ for node in ast.walk(tree):
                 used.add(value.value)
     if isinstance(node, ast.Assign) and len(node.targets) == 1 and getattr(node.targets[0], "id", None) in {"CODES", "TOOLS"}:
         declared[node.targets[0].id] = sorted(ast.literal_eval(node.value.args[0]))
+    if isinstance(node, ast.Assign) and len(node.targets) == 1 and getattr(node.targets[0], "id", None) == "CAUSES":
+        declared["CAUSES"] = sorted(word for word, _ in ast.literal_eval(node.value))
 print(json.dumps({"used": sorted(used), **declared}))
 "#;
 
@@ -186,8 +211,10 @@ print(json.dumps({"used": sorted(used), **declared}))
         );
         assert_eq!(set("CODES"), host(CODES));
         assert_eq!(set("TOOLS"), host(TOOLS));
+        assert_eq!(set("CAUSES"), host(CAUSES));
         assert!(CODES.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(TOOLS.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(CAUSES.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
@@ -197,6 +224,7 @@ print(json.dumps({"used": sorted(used), **declared}))
             "unsupported_ext4_features"
         );
         assert_eq!(tool("mkfs.ext4"), "mkfs.ext4");
+        assert_eq!(cause("io_error"), "io_error");
         for odd in [
             "",
             "other_code",
@@ -206,6 +234,7 @@ print(json.dumps({"used": sorted(used), **declared}))
         ] {
             assert_eq!(code(odd), OTHER, "{odd}");
             assert_eq!(tool(odd), OTHER, "{odd}");
+            assert_eq!(cause(odd), OTHER, "{odd}");
         }
     }
 }

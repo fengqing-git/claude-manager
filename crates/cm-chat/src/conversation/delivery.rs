@@ -59,8 +59,8 @@ impl From<Batch> for Outgoing {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
-    /// The `/model` dialog this conversation opened must close first.
-    AfterModelRead,
+    /// Nothing of it is in the box yet.
+    Starting,
     /// The box is emptied of what an earlier message left there.
     Clearing {
         request_id: String,
@@ -169,18 +169,8 @@ impl Conversation {
     }
 
     pub(super) fn start_delivery(&mut self, outgoing: Outgoing) {
-        self.delivery.current = Some((outgoing, Stage::AfterModelRead));
-        if !self.model_read.is_reading() {
-            self.begin_typing();
-        }
-    }
-
-    /// The `/model` dialog closed: what waited for it goes in.
-    pub(super) fn after_model_read(&mut self) {
-        if matches!(&self.delivery.current, Some((_, Stage::AfterModelRead))) {
-            self.begin_typing();
-        }
-        self.pump();
+        self.delivery.current = Some((outgoing, Stage::Starting));
+        self.begin_typing();
     }
 
     fn stage(&mut self, stage: Stage) {

@@ -3,11 +3,9 @@
 
 use std::time::Instant;
 
-use cm_chat_proto::{ModelChoice, PermissionModeId};
+use cm_chat_proto::PermissionModeId;
 
-use super::cli::{
-    Cli, MODEL_DIALOG, PLAN, SHORTCUTS, effort_dialog, ms, only, quiet_after, started,
-};
+use super::cli::{Cli, PLAN, SHORTCUTS, effort_dialog, ms, only, quiet_after, started};
 use crate::conversation::{Observation, UltracodeOutcome};
 use crate::watch::{Interest, QUIET, ScreenFact, ScreenWatcher};
 
@@ -37,41 +35,6 @@ fn leaves_a_dialog_already_open_as_the_watch_starts_to_its_owner() {
     watcher.set_interest(start + ms(500), Interest::NONE);
     watcher.set_interest(start + ms(500), only(ScreenFact::Dialog));
     assert_eq!(watcher.poll(start + ms(500)), []);
-}
-
-#[test]
-fn reads_the_model_dialog_once_the_cli_has_had_a_moment_to_draw_it() {
-    let (mut watcher, mut cli, start) = started(only(ScreenFact::ModelDialog), SHORTCUTS);
-    assert_eq!(watcher.poll(start + QUIET), []);
-    let dialog: Vec<String> = MODEL_DIALOG.map(str::to_owned).to_vec();
-    let opened = start + ms(100);
-    assert_eq!(
-        quiet_after(&mut watcher, opened, &cli.draw(dialog.clone())),
-        []
-    );
-    let drawn = opened + QUIET + ms(200);
-    assert_eq!(watcher.next_poll(), Some(drawn));
-    let choice = |id: &str, label: &str, description: &str| ModelChoice {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        description: Some(description.to_owned()),
-    };
-    assert_eq!(
-        watcher.poll(drawn),
-        [Observation::ModelDialog(vec![
-            choice("opus", "Opus 5.5", "For complex work and everyday tasks"),
-            choice("sonnet", "Sonnet 5.5", "Most efficient for simpler tasks"),
-            choice("fable", "Fable 5.2", "For your toughest challenges"),
-            choice("haiku", "Haiku 5.5", "Fastest for quick answers"),
-        ])]
-    );
-    let closed = cli.prompt("", SHORTCUTS);
-    let mut bytes = cli.print(&["❯ /model", "  ⎿  Kept model as Opus 5.5 (default)"]);
-    bytes.extend(cli.draw(closed));
-    assert_eq!(quiet_after(&mut watcher, drawn + ms(100), &bytes), []);
-    let reopened = drawn + ms(1000);
-    assert_eq!(quiet_after(&mut watcher, reopened, &cli.draw(dialog)), []);
-    assert_eq!(watcher.poll(reopened + QUIET + ms(200)).len(), 1);
 }
 
 #[test]

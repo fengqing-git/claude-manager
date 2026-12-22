@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { modelRows } from '@/features/claudeChat/modelCatalog';
 import { i18n } from '@/i18n';
 import type { AgentOptions, CrewTask, HostAgent } from '@/ipc/types';
 import { runsWith, runsWithWords } from './runsWith';
@@ -31,10 +32,17 @@ const options: AgentOptions = {
   ],
 };
 
+/** What the account's Claude Code offers. */
+const offered = modelRows([
+  { id: 'opus', label: 'Opus 6', model: 'claude-opus-6', efforts: ['high', 'ultra'] },
+  { id: 'sonnet', label: 'Sonnet 5.6', model: 'claude-sonnet-5-6', efforts: ['high'] },
+  { id: 'haiku', label: 'Haiku 5.5', model: 'claude-haiku-5-5', efforts: [] },
+]);
+
 const t = i18n.t.bind(i18n);
 
-function shown(task: Shown, agent?: HostAgent, read?: AgentOptions) {
-  const runs = runsWith(task, agent, read);
+function shown(task: Shown, agent?: HostAgent, read?: AgentOptions, rows = offered) {
+  const runs = runsWith(task, agent, read, rows);
   return { ...runsWithWords(runs, t), speed: runs.speed };
 }
 
@@ -60,9 +68,22 @@ describe('what a task works with', () => {
       sentence: '模型：Opus 5.5，推理強度：極高',
       speed: null,
     });
-    expect(shown({ ...account, model: 'sonnet' }).model).toBe('Sonnet 5.5');
+    expect(shown({ ...account, model: 'sonnet' }).model).toBe('Sonnet 5.6');
+    // Before the list is read, an alias says its family alone.
+    expect(shown({ ...account, model: 'sonnet' }, undefined, undefined, []).model).toBe('Sonnet');
     // No speed for an account, whatever came along.
     expect(shown({ ...account, tier: 'priority' }).speed).toBeNull();
+  });
+
+  it('names a model and an effort nobody here knows, and none for one that takes none', () => {
+    expect(shown({ ...account, model: 'claude-opus-6', effort: 'ultra' })).toMatchObject({
+      model: 'Opus 6',
+      effort: '極致強度',
+    });
+    expect(shown({ ...account, model: 'haiku' })).toMatchObject({
+      model: 'Haiku 5.5',
+      effort: null,
+    });
   });
 
   it('takes a Codex model by its own name, with its speed', () => {
@@ -114,9 +135,9 @@ describe('what a task works with', () => {
   it('says it in every language', async () => {
     await i18n.changeLanguage('en');
     expect(shown({ ...account, model: 'opus', effort: 'max' })).toMatchObject({
-      model: 'Opus 5.5',
+      model: 'Opus 6',
       effort: 'Max effort',
-      sentence: 'Model: Opus 5.5, effort: Max',
+      sentence: 'Model: Opus 6, effort: Max',
     });
     expect(shown(account).model).toBe('Default model');
     await i18n.changeLanguage('zh-TW');

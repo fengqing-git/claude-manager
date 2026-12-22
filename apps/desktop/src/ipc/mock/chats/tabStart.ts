@@ -6,6 +6,7 @@ import type { ChatRef, StartChat } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatHosts } from '../chatHosts';
 import type { ClaudeLaunch } from '../claudeLaunch';
+import type { MockClaudeModels } from '../claudeModels';
 import { MockCliSession } from '../cli';
 import type { MockEngines } from '../engines';
 import type { MockInstance } from '../fixtures';
@@ -23,6 +24,7 @@ export interface StartDeps {
   hosts: MockChatHosts;
   worktrees: MockWorktrees;
   engines: MockEngines;
+  models: MockClaudeModels;
   /** Starts the account unless it runs; false when it did not come up. */
   startAccount(instance: string): Promise<boolean>;
   /** The live conversation that runs `session`, if one does. */
@@ -115,6 +117,7 @@ export function startTab(
     host,
     folder: start.folder,
     mode,
+    models: deps.models.offered,
     model: start.model ?? null,
     effort: start.effort ?? null,
     earlier: start.resume ? NEWEST_PAGE : null,

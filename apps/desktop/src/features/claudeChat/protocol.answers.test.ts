@@ -214,10 +214,17 @@ describe('the plugin’s answers to the view', () => {
     expect(
       eventOf({ kind: 'effort', requestId: 'm-5', level: null, text: 'Unknown option' }),
     ).toEqual({ kind: 'effort', requestId: 'm-5', level: null, text: 'Unknown option' });
+    // One a newer CLI has.
+    expect(eventOf({ kind: 'effort', requestId: 'm-5', level: 'ultra', text: '' })).toEqual({
+      kind: 'effort',
+      requestId: 'm-5',
+      level: 'ultra',
+      text: '',
+    });
     for (const raw of [
       { kind: 'effort', level: 'high', text: '' },
       { kind: 'effort', requestId: 'M-5', level: 'high', text: '' },
-      { kind: 'effort', requestId: null, level: 'extreme', text: '' },
+      { kind: 'effort', requestId: null, level: 'very high', text: '' },
       { kind: 'effort', requestId: null, level: 'High', text: '' },
       { kind: 'effort', requestId: null, level: 3, text: '' },
     ]) {

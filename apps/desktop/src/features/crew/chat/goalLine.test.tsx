@@ -1,8 +1,10 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { CrewCounts, CrewGoal } from '@/ipc/types';
+import type { CrewCounts, CrewGoal, CrewLanding } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useGoalWords } from './goalWords';
+
+const AT = '2026-12-05T10:00:00Z';
 
 function Line({ goal }: { goal: CrewGoal }) {
   const words = useGoalWords()(goal);
@@ -35,5 +37,20 @@ describe('a goal with nothing open left', () => {
   it('says its tasks ended, not that their work went in', async () => {
     renderWithProviders(<Line goal={idle({ closed: 2, landed: 1, unmerged: 1 })} />);
     expect(await screen.findByText('任務都結束了')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['says what blocks its landing', undefined, '合不進去：資料夾有未提交的修改', 'you'],
+    ['says nothing of what the person ignored', AT, '任務都結束了', 'quiet'],
+  ])('%s', async (_, at, words, tone) => {
+    const landing: CrewLanding = {
+      state: 'blocked',
+      into: 'main',
+      ahead: 1,
+      problem: 'dirty',
+      ...(at ? { dismissed: { problem: 'dirty', at } } : {}),
+    };
+    renderWithProviders(<Line goal={{ ...idle({ closed: 1 }), landing }} />);
+    expect(await screen.findByText(words)).toHaveAttribute('data-tone', tone);
   });
 });

@@ -5,7 +5,6 @@
 pub enum ScreenFact {
     Mode,
     Dialog,
-    ModelDialog,
     ImageMarkers,
     Fast,
     Ultracode,
@@ -13,10 +12,9 @@ pub enum ScreenFact {
 }
 
 impl ScreenFact {
-    pub const ALL: [ScreenFact; 7] = [
+    pub const ALL: [ScreenFact; 6] = [
         ScreenFact::Mode,
         ScreenFact::Dialog,
-        ScreenFact::ModelDialog,
         ScreenFact::ImageMarkers,
         ScreenFact::Fast,
         ScreenFact::Ultracode,

@@ -5,11 +5,8 @@ import { classNames } from '@/ui/classNames';
 import { useChatStore } from './chatStore';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { ICON_XS } from './kit/icons';
-import { isEffort, type ModelChoice, mainModels, modelLabel } from './modelCatalog';
+import { effortName, isEffort, modelLabel, NO_ROWS } from './modelCatalog';
 import styles from './PromptFooter.module.css';
-
-const NO_OPTIONS: readonly string[] = [];
-const NO_CHOICES: readonly ModelChoice[] = [];
 
 /**
  * In place of the model and mode pickers, for a conversation a plugin opened: it keeps the model,
@@ -21,10 +18,9 @@ export function FixedControls({ tabId }: { tabId: string }) {
   const model = useChatStore((state) => state.chats[tabId]?.model ?? null);
   const effort = useChatStore((state) => state.chats[tabId]?.effort ?? null);
   const mode = useChatStore((state) => state.chats[tabId]?.mode ?? 'default');
-  const options = useChatStore((state) => state.chats[tabId]?.modelOptions ?? NO_OPTIONS);
-  const choices = useChatStore((state) => state.chats[tabId]?.modelChoices ?? NO_CHOICES);
-  const modelName = modelLabel(model, mainModels(choices, options));
-  const effortName = isEffort(effort) ? t(`chat.effort.${effort}`) : null;
+  const rows = useChatStore((state) => state.chats[tabId]?.modelChoices ?? NO_ROWS);
+  const modelName = modelLabel(model, rows);
+  const level = isEffort(effort) ? effortName(effort, t) : null;
   const modeName = t(`chat.mode.${mode}`);
   const why = t('chat.plugin.fixed');
   return (
@@ -37,11 +33,11 @@ export function FixedControls({ tabId }: { tabId: string }) {
               className={classNames(styles.control, styles.model)}
               data-fixed=""
               aria-label={t('chat.plugin.model', {
-                model: [modelName, effortName].filter(Boolean).join(' '),
+                model: [modelName, level].filter(Boolean).join(' '),
               })}
             >
               <span className={styles.modelName}>{modelName}</span>
-              {effortName && <span className={styles.modelEffort}>{effortName}</span>}
+              {level && <span className={styles.modelEffort}>{level}</span>}
             </span>
           </Focusable>
         </ChatTooltip>

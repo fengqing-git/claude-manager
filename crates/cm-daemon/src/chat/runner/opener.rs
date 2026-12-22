@@ -7,11 +7,12 @@ use std::sync::{Arc, Weak};
 use async_trait::async_trait;
 use bytes::Bytes;
 use cm_model::SessionId;
+use cm_proto::chat::ModelChoice;
 use cm_proto::{
     ApiError, ChatHostRole, ClaudeEngine, ClientKind, InstanceState, Program, SessionKind,
     TerminalEnv, TtyRequest, TtySize,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -54,6 +55,17 @@ pub(crate) trait RoleOpener: Send + Sync {
     /// Claude Code in `host`'s account said a turn failed for its sign-in, which may have just
     /// ended: the account reads who is signed in again. Nothing without an account behind it.
     fn sign_in_failed(&self, _host: &Host) {}
+
+    /// What `host`'s account offers a conversation that takes `engine`, the account's own choice
+    /// for `None`. Nothing without an account behind it.
+    fn models(&self, _host: &Host, _engine: Option<ClaudeEngine>) -> Vec<ModelChoice> {
+        Vec::new()
+    }
+
+    /// Goes up whenever [`Self::models`] may say something else.
+    fn model_changes(&self) -> Option<watch::Receiver<u64>> {
+        None
+    }
 
     /// The skills, commands and agents of the plugins attached to `host`'s account, which its
     /// conversations' `claude` loads as it starts. None without an account behind it.
@@ -169,6 +181,16 @@ impl RoleOpener for DaemonOpener {
             let _ = sender.send(standing);
         });
         answer
+    }
+
+    fn models(&self, host: &Host, engine: Option<ClaudeEngine>) -> Vec<ModelChoice> {
+        self.daemon.upgrade().map_or_else(Vec::new, |daemon| {
+            crate::claude_models::of(&daemon, host.instance, engine).models
+        })
+    }
+
+    fn model_changes(&self) -> Option<watch::Receiver<u64>> {
+        Some(self.daemon.upgrade()?.claude_models.changes())
     }
 
     fn has_agreed(&self, organization: Uuid) -> bool {

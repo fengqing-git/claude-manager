@@ -202,10 +202,13 @@ fn reads_the_effort_the_cli_set_as_effort_left_it_auto_included() {
         ),
         &json!({ "kind": "effort", "requestId": "m-5", "level": "max", "text": "Set effort level to max" }),
     );
-    assert_equal(
-        event_of(&json!({ "kind": "effort", "requestId": null, "level": "auto" })),
-        &json!({ "kind": "effort", "requestId": null, "level": "auto", "text": "" }),
-    );
+    // One that came out after this app is taken as the CLI says it.
+    for level in ["auto", "ultra"] {
+        assert_equal(
+            event_of(&json!({ "kind": "effort", "requestId": null, "level": level })),
+            &json!({ "kind": "effort", "requestId": null, "level": level, "text": "" }),
+        );
+    }
     assert_equal(
         event_of(
             &json!({ "kind": "effort", "requestId": "m-5", "level": null, "text": "Unknown option" }),
@@ -215,8 +218,9 @@ fn reads_the_effort_the_cli_set_as_effort_left_it_auto_included() {
     for raw in [
         json!({ "kind": "effort", "level": "high", "text": "" }),
         json!({ "kind": "effort", "requestId": "M-5", "level": "high", "text": "" }),
-        json!({ "kind": "effort", "requestId": null, "level": "extreme", "text": "" }),
         json!({ "kind": "effort", "requestId": null, "level": "High", "text": "" }),
+        json!({ "kind": "effort", "requestId": null, "level": "--max", "text": "" }),
+        json!({ "kind": "effort", "requestId": null, "level": "x".repeat(21), "text": "" }),
         json!({ "kind": "effort", "requestId": null, "level": 3, "text": "" }),
     ] {
         assert_eq!(event_of(&raw), None, "{raw}");

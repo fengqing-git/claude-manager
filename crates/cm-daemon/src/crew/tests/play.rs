@@ -168,6 +168,10 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) landed: Mutex<Option<Landed>>,
     /// How far a goal's branch is ahead of the work branch, when not 1.
     pub(in crate::crew) ahead: Mutex<Option<u32>>,
+    /// The commit a goal's branch is at, when not `b…`.
+    pub(in crate::crew) at: Mutex<Option<String>>,
+    /// How long git takes to say how a goal's branch stands.
+    pub(in crate::crew) slow: Mutex<Duration>,
     pub(in crate::crew) cleaned: Mutex<Vec<(String, Keeping)>>,
     pub(in crate::crew) shared: Mutex<Vec<(String, TeamMemberRef)>>,
     /// How cleaning and sweeping end, when not well.
@@ -360,10 +364,16 @@ impl Repos for Places {
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
         let ahead = self.ahead.lock().unwrap().unwrap_or(1);
+        let at = self.at.lock().unwrap().clone();
+        let slow = *self.slow.lock().unwrap();
         Box::pin(async move {
+            if !slow.is_zero() {
+                tokio::time::sleep(slow).await;
+            }
             Ok(Some(Standing {
                 into: "main".into(),
                 ahead,
+                commit: at.unwrap_or_else(|| "b".repeat(40)),
             }))
         })
     }

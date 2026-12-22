@@ -114,10 +114,6 @@ impl Conversation {
     }
 
     fn on_command_output(&mut self, name: &str, args: &str, text: &str) {
-        // Cancelling the `/model` this conversation opened to read it is not the person's doing.
-        if name == "model" && self.ends_model_read() {
-            return;
-        }
         if name == "clear" {
             self.begin_successor();
             return;
@@ -201,7 +197,7 @@ impl Conversation {
             } => self.on_model(request_id.as_deref(), model.as_deref(), *is_cache_warm),
             BridgeEvent::Effort {
                 request_id, level, ..
-            } => self.on_effort(request_id.as_deref(), *level),
+            } => self.on_effort(request_id.as_deref(), level.as_deref()),
             BridgeEvent::Models { options } => self.controls.model_options = options.clone(),
             BridgeEvent::ToolStart { agent, .. } => {
                 if agent.is_none() {
@@ -296,7 +292,7 @@ mod tests {
             is_fork: false,
             request_prefix: String::new(),
             person: Default::default(),
-            reads_models: true,
+            models: Vec::new(),
         };
         Conversation::new(Timestamp::UNIX_EPOCH, config).0
     }
@@ -320,7 +316,7 @@ mod tests {
             let mut asked = conversation();
             asked.desktop.ultracode_unanswered = 1;
             play(&mut asked, &[effort_report(args)]);
-            assert!(asked.items.is_empty(), "{args}");
+            assert_eq!(asked.items.len(), 0, "{args}");
             assert_eq!(asked.desktop.ultracode_reply, None);
         }
         let mut other = conversation();

@@ -3,16 +3,15 @@
 //! turned a fill away, never which: what else could hold the keys is the conversation's to know,
 //! and when nothing it knows does, it is such a menu, which Esc closes without choosing anything.
 //! Once the menu closes the message it turned away goes again; the fill itself refuses while
-//! anything still holds the keys, so nothing is ever typed into a dialog. The `/model` a new
-//! session opened to read it is such a menu too when Esc left the footer hidden (`model_read`).
+//! anything still holds the keys, so nothing is ever typed into a dialog.
 
 use cm_chat_proto::{CannotSend, ChatCommandResult, TerminalPrompt, Timestamp};
 
 use super::Conversation;
 use super::effects::{CommandOutcome, CommandRefused, Request};
-use super::model_read::ESCAPE;
 use super::timers::Purpose;
 
+const ESCAPE: &str = "\u{1b}";
 /// How long after Esc the message the menu turned away goes again: the CLI redraws its box.
 const CLOSE_WAIT_MS: u64 = 600;
 
@@ -23,8 +22,6 @@ pub(super) enum Holder {
     Card,
     /// The CLI's own confirmation, shown, or watched for by a switch.
     Confirmation,
-    /// The `/model` this conversation opened to read it.
-    ModelRead,
     /// A dialog during a turn is a tool's permission prompt: Esc would deny it.
     Turn,
     /// None of these: a menu of the CLI's own.
@@ -59,8 +56,6 @@ impl Conversation {
             || self.switches.fast.is_some()
         {
             Holder::Confirmation
-        } else if self.model_read.is_reading() {
-            Holder::ModelRead
         } else if self.turn.is_running {
             Holder::Turn
         } else {
@@ -154,7 +149,6 @@ impl Conversation {
 mod tests {
     use super::*;
     use crate::conversation::controls::{Answering, Watch};
-    use crate::conversation::model_read::ModelRead;
     use crate::conversation::{Attention, Config, TerminalDialog};
     use cm_chat_proto::{ChatRef, PermissionModeId};
 
@@ -176,7 +170,7 @@ mod tests {
             is_fork: false,
             request_prefix: String::new(),
             person: Default::default(),
-            reads_models: true,
+            models: Vec::new(),
         };
         Conversation::new(Timestamp::UNIX_EPOCH, config).0
     }
@@ -197,7 +191,7 @@ mod tests {
 
     #[test]
     fn tells_what_holds_the_terminals_keys_from_what_the_conversation_knows() {
-        let holders: [(Hold, Holder); 8] = [
+        let holders: [(Hold, Holder); 7] = [
             (|_| {}, Holder::Menu),
             (
                 |held| {
@@ -227,10 +221,6 @@ mod tests {
             (
                 |held| held.controls.effort_switch = Some(answering()),
                 Holder::Confirmation,
-            ),
-            (
-                |held| held.model_read = ModelRead::Opening,
-                Holder::ModelRead,
             ),
             (|held| held.turn.is_running = true, Holder::Turn),
         ];

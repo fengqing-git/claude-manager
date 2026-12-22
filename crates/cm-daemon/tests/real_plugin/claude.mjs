@@ -21,7 +21,7 @@
 //
 // A prompt typed in the terminal (filled by the plugin, then Enter) starts a turn whose one tool
 // call the prompt names: `question` (AskUserQuestion), `plan` (ExitPlanMode) or `touch` (Bash).
-// `/model` draws the model dialog as claude.pl does, until Esc, which the daemon reads once.
+// `/model` draws the model dialog as claude.pl does, until Esc.
 //
 // How it decides a call, the model of Claude Code this test holds the plugin to: the plugin's
 // `tool.call` hook wraps the call; beneath it the classic PreToolUse hooks run first (an allow
@@ -62,6 +62,8 @@ const BUDGET_MS = Number(process.env.CM_TEST_HOOK_BUDGET_MS) || 1_200_000;
 const CATCH_MS = 1000;
 
 const [ctl, linux, ...args] = process.argv.slice(2);
+// Asked on a stream of JSON what it offers, it is no run: it knows no such request.
+if (args.includes('stream-json')) process.exit(1);
 let run = 1;
 while (existsSync(join(ctl, `claude-${run}.args`)) || !claim(run)) run += 1;
 writeFileSync(join(ctl, `claude-${run}.args`), JSON.stringify(args));
@@ -116,7 +118,7 @@ function draw() {
   process.stdout.write(`\x1b[H\x1b[2J${RULE}\r\n❯ ${box}\r\n${RULE}\r\n  ${FOOTERS[mode] ?? ''}`);
 }
 
-/** `/model`'s dialog, as claude.pl draws it: the daemon reads the models off it once. */
+/** `/model`'s dialog, as claude.pl draws it. */
 function drawModels() {
   process.stdout.write(
     '\x1b[H\x1b[2J❯ /model\r\n\r\n Select model\r\n' +

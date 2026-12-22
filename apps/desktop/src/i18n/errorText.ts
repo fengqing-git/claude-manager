@@ -138,12 +138,21 @@ function archiveText(error: ApiError, language: Language): ErrorText | null {
     };
   }
   if (error.code === 'not_enough_disk' && raw === 'archive_workspace') {
+    const drive = /^[A-Z]$/.test(params.drive ?? '') ? params.drive : null;
+    const needed = bytes(params.needed);
     const available = bytes(params.available);
+    const shortBy = Number(params.needed) - Number(params.available);
+    const missing = shortBy > 0 ? bytes(String(shortBy)) : null;
     return {
-      title: t('accountTransfer.errors.workspaceSpaceTitle'),
-      hint: available
-        ? t('accountTransfer.errors.workspaceSpaceHint', { available })
-        : t('accountTransfer.errors.workspaceSpaceHintPlain'),
+      title: drive
+        ? t('accountTransfer.errors.workspaceDriveTitle', { drive })
+        : t('accountTransfer.errors.workspaceSpaceTitle'),
+      hint:
+        needed && available && missing
+          ? t('accountTransfer.errors.workspaceNeedHint', { needed, available, missing })
+          : available
+            ? t('accountTransfer.errors.workspaceSpaceHint', { available })
+            : t('accountTransfer.errors.workspaceSpaceHintPlain'),
     };
   }
   const item = IN_USE_ITEMS.find((known) => known === params.item);

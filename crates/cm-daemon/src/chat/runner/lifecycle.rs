@@ -135,6 +135,7 @@ impl Runner {
             self.screen.follow(&host, std_now()).await;
             if role.state == TapRole::Running {
                 self.engine_started();
+                self.drain().await;
             }
             if role.state.is_over() {
                 self.terminal_ended(role.state).await;

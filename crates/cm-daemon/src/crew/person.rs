@@ -133,6 +133,15 @@ pub(crate) async fn land_goal(
     .await
 }
 
+/// The person sets aside what blocks the goal's landing.
+pub(crate) async fn dismiss_landing(
+    crew: &Arc<Crew>,
+    params: CrewGoalTarget,
+) -> Result<CrewGoal, ApiError> {
+    only_the_person("sets aside what is in the way of landing")?;
+    crew.dismiss_landing(&params.goal).await
+}
+
 pub(crate) async fn apply_lineup(
     crew: &Arc<Crew>,
     params: ApplyCrewLineup,

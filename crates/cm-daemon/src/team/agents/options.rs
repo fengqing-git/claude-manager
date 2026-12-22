@@ -27,20 +27,9 @@ pub(in crate::team) const ASK_LIMIT: Duration = Duration::from_secs(15);
 const FRESH_FOR: Duration = Duration::from_secs(300);
 /// Pages of `model/list` followed.
 const MAX_PAGES: u64 = 5;
-const REQUEST: &str = "cm-models";
 /// Models Codex lists but refuses under a ChatGPT sign-in, as it said with `model_not_found`:
 /// "not supported when using Codex with a ChatGPT account".
 const CHATGPT_REFUSES: &[&str] = &["gpt-5.5"];
-/// Claude Code without the user's MCP servers and without keeping a conversation.
-pub(in crate::team) const CLAUDE_ASK: [&str; 7] = [
-    "-p",
-    "--input-format",
-    "stream-json",
-    "--output-format",
-    "stream-json",
-    "--verbose",
-    "--strict-mcp-config",
-];
 
 /// How Codex is signed in, as `codex login status` says.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -237,12 +226,7 @@ impl Team {
         let folder = tempfile::tempdir().map_err(|_| Problem::Unreadable)?;
         let args: Vec<String> = match kind {
             HostAgentKind::Codex => vec!["app-server".to_owned()],
-            _ => CLAUDE_ASK
-                .iter()
-                .copied()
-                .chain(["--no-session-persistence"])
-                .map(str::to_owned)
-                .collect(),
+            _ => models::CLAUDE_ASK.map(str::to_owned).to_vec(),
         };
         let launch = Launch {
             program: program.to_owned(),
@@ -260,7 +244,13 @@ impl Team {
                 self.codex_sign_in(program, codex_home),
             ),
             _ => (
-                converse(process, vec![claude_request()], ASK_LIMIT, claude_heard).await,
+                converse(
+                    process,
+                    vec![models::claude_request()],
+                    ASK_LIMIT,
+                    claude_heard,
+                )
+                .await,
                 SignIn::Unknown,
             ),
         };
@@ -357,27 +347,16 @@ fn codex_heard() -> impl FnMut(&Value) -> Heard<Result<Vec<AgentModel>, Problem>
     }
 }
 
-pub(in crate::team) fn claude_request() -> Value {
-    json!({"type": "control_request", "request_id": REQUEST, "request": {"subtype": "initialize"}})
-}
-
-/// Claude Code's answer to [`claude_request`]; only its `models` are read.
-pub(in crate::team) fn claude_heard(message: &Value) -> Heard<Result<Vec<AgentModel>, Problem>> {
-    if message.get("type").and_then(Value::as_str) != Some("control_response") {
-        return Heard::Wait;
+/// Claude Code's answer to [`models::claude_request`]; only its `models` are read.
+fn claude_heard(message: &Value) -> Heard<Result<Vec<AgentModel>, Problem>> {
+    match models::claude_answer(message) {
+        None => Heard::Wait,
+        Some(Err(error)) => Heard::Done(Err(failure(error))),
+        Some(Ok(answer)) => {
+            let found = models::claude(answer);
+            Heard::Done(Ok(found.into_iter().map(|found| found.model).collect()))
+        }
     }
-    let Some(response) = message.get("response") else {
-        return Heard::Wait;
-    };
-    if response.get("request_id").and_then(Value::as_str) != Some(REQUEST) {
-        return Heard::Wait;
-    }
-    if response.get("subtype").and_then(Value::as_str) != Some("success") {
-        return Heard::Done(Err(failure(response.get("error").unwrap_or(&Value::Null))));
-    }
-    Heard::Done(Ok(models::claude(
-        response.get("response").unwrap_or(&Value::Null),
-    )))
 }
 
 /// An error the agent answered with: signed out, or anything else.
@@ -455,6 +434,7 @@ mod tests {
     fn models_a_chatgpt_sign_in_refuses_are_left_out() {
         let model = |id: &str| AgentModel {
             id: id.into(),
+            model: None,
             label: id.into(),
             description: None,
             efforts: Vec::new(),
@@ -496,7 +476,7 @@ mod tests {
             ),
             Heard::Wait
         ));
-        let answer = json!({"type": "control_response", "response": {"request_id": REQUEST,
+        let answer = json!({"type": "control_response", "response": {"request_id": "cm-models",
         "subtype": "success", "response": {"account": {"email": "x"}, "models": [
             {"value": "opus", "displayName": "Opus", "supportsEffort": true, "supportedEffortLevels": ["high"]}
         ]}}});
@@ -506,7 +486,7 @@ mod tests {
         assert_eq!(models[0].id, "opus");
         assert!(matches!(
             claude_heard(
-                &json!({"type": "control_response", "response": {"request_id": REQUEST,
+                &json!({"type": "control_response", "response": {"request_id": "cm-models",
                 "subtype": "error", "error": "boom"}})
             ),
             Heard::Done(Err(Problem::Unreadable))

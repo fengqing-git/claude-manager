@@ -23,7 +23,10 @@ function printer($: Engine) {
   };
 }
 
-/** The CLI beneath: `/effort` sets a level it knows and turns down any other, in its own words. */
+/**
+ * The CLI beneath: `/effort` sets a level it knows, one that came out after this app (`ultra`)
+ * among them, and turns down any other, in its own words.
+ */
 function cli(on: On, print: (words: string) => Promise<unknown>) {
   const runs: string[] = [];
   on('command.run', async (_, e) => {
@@ -31,7 +34,7 @@ function cli(on: On, print: (words: string) => Promise<unknown>) {
     runs.push(e.args);
     if (e.args === 'max') {
       await print('Set effort level to max (this session only): Maximum capability');
-    } else if (/^(low|medium|high|xhigh)$/.test(e.args)) {
+    } else if (/^(low|medium|high|xhigh|ultra)$/.test(e.args)) {
       await print(`Set effort level to ${e.args} (saved as your default for new sessions): …`);
     } else if (e.args === 'ultracode on') {
       await print('Ultracode on (this session only): dynamic workflows on every task.');
@@ -59,6 +62,26 @@ test('a switch from the view runs /effort and answers with the level the CLI set
       requestId: 'm-1',
       level: 'max',
       text: 'Set effort level to max (this session only): Maximum capability',
+    },
+  ]);
+  await view.close();
+});
+
+test('a level that came out after this app is switched and told as any other', async ($, on) => {
+  const runs = cli(on, printer($));
+  const view = bridge(on);
+
+  await view.open($);
+  await view.command({ type: 'switch_effort', requestId: 'm-6', level: 'ultra' });
+
+  expect(runs).toEqual(['ultra']);
+  expect(await view.sent('effort')).toEqual([
+    { kind: 'effort', requestId: null, level: 'ultra', text: '' },
+    {
+      kind: 'effort',
+      requestId: 'm-6',
+      level: 'ultra',
+      text: 'Set effort level to ultra (saved as your default for new sessions): …',
     },
   ]);
   await view.close();
@@ -154,5 +177,8 @@ test('only the CLI’s word on a level set reads as one', () => {
     effortIn('Unknown option: bogus. Options: low, medium, high, xhigh, max, auto'),
   ).toBeNull();
   expect(effortIn('Ultracode on (this session only): dynamic workflows on every task.')).toBeNull();
-  expect(effortIn('Set effort level to extreme')).toBeNull();
+  expect(effortIn('Set effort level to extra-high: …')).toBe('extra-high');
+  for (const not of ['High', '--max', '2x', 'x'.repeat(21), '']) {
+    expect(effortIn(`Set effort level to ${not}`)).toBeNull();
+  }
 });

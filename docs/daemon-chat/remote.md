@@ -318,10 +318,10 @@
 - `account.avatar {account, version?}`（要「看」，算一般請求的頻率）：只收這台電腦有的帳號（沒有回 `notFound{account}`），路徑只由帳號 id 組出、`version` 只拿來比對（1–64 個英數字，不合回 `invalid{field: version}`）。讀 `instances/<id>/avatar.png`（不跟隨連結、2 MiB 內、必須是 PNG），取中央的正方形縮到邊長最多 192 像素（`AVATAR_SIDE`），重新編成 PNG（只有 IHDR、IDAT、IEND，不帶任何中繼資料）；超過 96 KiB（`MAX_AVATAR_BYTES`，base64 後約 128 KiB，在一則 256 KiB 的回應內）時改成鋪在白底上的 JPEG，品質 85、70、55、40 依序試。縮圖以版本為鍵留在記憶體（每個帳號一張）。沒有頭像、讀不到或縮不了時回空的（`{}`），日誌只記帳號 id 與錯誤種類。
 - 手機核心：`computer.get` 與每則 `accountChanged` 的 `avatar` 和自己存的版本不同時才叫 `account.avatar`（帶自己存的版本）；回 `{version}` 表示不用換，`{}` 表示沒有頭像（顯示字母色塊，等 `avatar` 再變才重取），有 `picture` 就以 `version` 為鍵存下。舊電腦的 `methods` 沒有 `account.avatar`，也不會帶 `avatar`。
 
-**帳號選項的來源（2026-11-22）。** `account.options` 只用 daemon 自己合法擁有的資料，不讀 CLI 的設定檔、不為此啟動 `claude`（`chat/known_controls.rs`；模型清單只在記憶體，daemon 重新啟動後重新累積，模式重新啟動時從保管的對話讀回）：
-- `models`：這個帳號最近一段 daemon 執行的對話回報的控制項（CLI 的 `/model` 選單或外掛給的清單；協作的駕駛員與成員不讀選單，它們的清單不算）；`model`：這個帳號沒指定模型的對話（啟動時沒有 `--model`、之後也沒人換過）CLI 實際用的模型。名稱只有代號時（例如 CLI 回報的 `claude-opus-5-5`）依 `remote/api/model_names.rs` 的對照寫成「Opus 5.5」（家族＋版本，`[1m]` 加「(1M context)」；不認得的維持代號），預設模型不在清單裡時補上一列。對話快照與 `controlsChanged` 給手機的 `controls.models` 也經同一份對照，正在用的模型不在清單裡時補上（`shown/controls.rs`），所以手機的模型按鈕寫得出名稱。
+**帳號選項的來源（2026-11-22；模型 2026-12-22 改）。** `account.options` 不讀 CLI 的設定檔，手機問的時候也不為此啟動 `claude`：模型是 daemon 最後一次從帳號的 Claude Code 讀到的清單（`docs/engines.md`〈模型與思考強度〉），模式在 `chat/known_controls.rs`（重新啟動時從保管的對話讀回）：
+- `models`：帳號用的引擎現在的清單，和 App 的選單同一份，舊模型（`isOlder`）不給；`model`：這個帳號沒指定模型的對話（啟動時沒有 `--model`、之後也沒人換過）CLI 實際用的模型，還沒有這種對話時是清單說的預設。CLI 回報的完整 id（`claude-opus-5-6`）是清單裡某一列代表的模型時給那一列的代號，不多一列；不在清單裡的補上一列，名稱依規則寫成「Opus 5.6」（`[1m]` 加「(1M context)」；寫不出名稱的維持代號）。對話快照與 `controlsChanged` 給手機的 `controls.models`、`controls.model` 也這樣處理（`remote/api/model_names.rs`、`shown/controls.rs`），所以手機的模型按鈕寫得出名稱。
 - `mode`：使用者在這台電腦最近一次開新分頁時用的模式（0.1.56 以前只算以新引擎開的）（App 的資料夾記住的模式，經 `chat.start` 帶來）。daemon 重新啟動後、還沒有新分頁之前，從它保管的對話設定讀回（`chat/known_recall.rs`：每個帳號最新建立的 host 裡、分頁自己開的新對話的 `conversation.json` 的 `launch.mode`；手機開的、接續的、分岔的、子對話不算，`record` 是 `madeFor: phone` 或 `origin: phone` 的 host 不看；只讀 daemon 自己的檔案、不刪任何 host）。沒有時，帳號開了 Claude 啟動參數 `skip-permissions` 就是 `bypass`；都沒有就省略。手機沒指定模式時照〈第二層把關〉的「開新對話的模式」：用得了這個預設就以它開，用不了（例如預設是 `auto`、手機沒有完整訪問權限）就以 `default` 開。
-- 拿不到的：舊引擎分頁的模型與模式（只在 App 裡，0.1.56 起沒有這種分頁）、CLI 自己設定檔裡的預設模式與模型、還沒有任何對話回報過的帳號的模型清單。
+- 拿不到的：舊引擎分頁的模型與模式（只在 App 裡，0.1.56 起沒有這種分頁）、CLI 自己設定檔裡的預設模式。帳號從來沒啟動過、清單還沒讀到時，`models` 是不帶版本的 Opus、Sonnet、Fable、Haiku。
 
 **同步的 `Computer` 與要等的工作。** `Dispatcher` 同步呼叫 `Computer`；要等聊天服務或 daemon 的方法留下一個工作（`PhoneSession::defer`），在 session 自己的任務裡跑，結束後喚醒 actor，`Live` 再補上 `Dispatcher` 在同步路徑上會做的事（`chat.open` 的串流編號、`computer.get` 的方法表與開關、沒有「看」時清空帳號），編碼後 `Serving::finish`。同一支手機的 `chat.command` 依到達順序一個一個做；其他工作並行（最多 16 個）。session 結束時所有任務一起取消。
 
@@ -444,17 +444,18 @@
 | `crew.tasks`、`crew.taskDetail`、`crew.taskText` | 一個專案或目標的任務（兩個都給就都要符合；分頁、成員、`closed`、文字）；規格、報告、變更的檔案、時間線；放不下的規格、報告、問題的其餘部分（同 `chat.itemText` 的分頁） |
 | `crew.transcript {task, after?, before?, limit?}` | 本機 agent 的逐字稿；帳號成員與駕駛員用 `chat.open`（`task.chat`、`goal.chat`） |
 | `crew.handbook`、`crew.memberImage`、`crew.hostUsage`、`crew.lineups` | 手冊與使用者上一次寫的（專案的 `handbookChangedAt` 說駕駛員改過、使用者還沒重寫，不必每個專案都讀）；成員的圖（縮圖，帶版本，同 `account.avatar`）；這台電腦的記憶體與 CPU；陣容建議，待決定的在前 |
-| `crew.folders`、`crew.memberChoices`（看＋送訊息） | 分享給帳號、狀態正常的資料夾；一個成員可選的模型、強度、速度、引擎，與現在沒選時實際用的模型 |
+| `crew.folders`、`crew.memberChoices`（看＋送訊息） | 分享給帳號、狀態正常的資料夾；一個成員可選的模型、強度、速度、引擎，與現在沒選時實際用的模型。帳號的模型與強度是它的 Claude Code 說的（舊模型也在，排在後面） |
 
 **做**：`stopTask`、`stopGoal`、`pauseAll`、`holdMember` 要「看＋送訊息」；`startGoal`、`openGoal`、`sendGoal`、`updateGoal`、`landGoal`、`send`、`answer`、`moveTask`、`mergeTasks`、`closeTask`、`resumeAll`、`createProject`、`updateProject`、`deleteProject`、`addMember`、`updateMember`、`removeMember`、`moveMember`、`setMemberImage`、`setHandbook`、`giveFolder`、`endRest`、`applyLineup`、`dismissLineup`、`beginImage`、`finishImage` 要四個開關全開：駕駛員與成員在完整訪問權限下工作，讓他們動起來等於在那種對話裡說話。開關在 dispatcher 查一次，真的要做之前再查一次（開關可能剛關掉），兩次都寫進操作紀錄。
 
 - **資料夾用代號**：`CrewFolder{id, name, location}`，`id` 是路徑的雜湊、看不出路徑，`location` 是上層資料夾的顯示文字（家目錄寫成 `~`，同 `folder.list`）。手機給的代號只在它能選的資料夾裡找，找不到回 `notFound{folder}`。手機從不送路徑或指令。
 - **說的話**：`@` 照聊天的規則去活化；換行統一成 `\n`，其他控制字元回 `crew{control}`（進不了對話的字會永遠擋在目標的佇列最前面）；`/` 開頭不能開目標、也不能說給駕駛員（`unsupported{slashCommand}`）。
+- **忽略了的合併**：使用者在 App 忽略了擋住合併的事（`docs/crew.md`〈git〉），手機讀到的 `landing` 是 `open`（還差幾個提交），沒有原因與檔案，也沒有 `need`；沒有「忽略」的手機照常顯示。手機沒有忽略的方法。
 - **`key`**：`startGoal`、`sendGoal`、`send`、`createProject`、`addMember` 的 `key` 一小時內重送回第一次的回答，不再做、不再記一次；daemon 重新啟動也算（`remote/api/crew/again.rs`，只存雜湊與協作自己的 id）。重送可以換過圖片的代號；同一個 `key` 說別的事回 `invalid{key}`。
 - **順序**：同一支手機對協作說的話依到達的順序一個一個做；合併、收掉、合進工作分支同時最多 2 個，其餘排隊，不會擋住別的手機或駕駛員。
 - **圖片**：`beginImage {for: project｜goal｜task｜member}`、`image.part`、`finishImage`（成員的圖以 `setMemberImage` 的 `upload` 取用），上限同聊天的圖。
 - **駕駛員與成員的對話**：以 `chat.open` 看。不論它說自己在什麼模式，`chat.command` 的 `send` 都照完整訪問把關（停止照舊）；`chat.resume` 回 `unsupported{crew}`：沒在跑的由 `crew.openGoal`、`crew.sendGoal`、`crew.send` 接。daemon 啟動中還不知道哪些是協作的，`chat.resume` 與停止以外的 `chat.command` 回 `busy`。目標或任務沒在跑時帶最後一段對話的 `ChatRef`（`isChatLive: false`），沒有紀錄就不帶。沒在跑的時候開的是紀錄，之後開始跑也不會變成即時：`chat`、`isChatLive` 每次開始與結束都會變並送 `goal`／`task`（同一個帳號接續同一段時 `chat` 不變，只有 `isChatLive` 變），手機看到變了就重新 `chat.open`。駕駛員的 `mcp__crew__*` 呼叫在項目上另帶 `crew`：電腦從輸入與輸出讀出來的任務、結果、衝突的檔案，讀不出來就不帶；輸入與輸出本身照舊不給，別的對話裡同名的伺服器也不帶。這些對話的快照 `cwd` 只有儲存庫的名稱，不是 worktree 的路徑。
-- **任務用什麼**（2026-12-03，0.1.57 起電腦版也這樣顯示）：`CrewTask` 帶 `model`（id）、`modelName`（畫面上的名字）、`effort`、`takesEffort`（只有已知那個模型不吃強度才送 `false`，其餘省略）、`tier`、`tierName`（只有高於標準的速度才有）。電腦照 App 的 `runsWith.ts` 算好（`remote/crew/view/runs.rs`）：程式自己說的 → 駕駛員或成員卡選的 → agent 自己的設定 → 它清單裡的預設；只有成員自己知道的就省略，手機寫「預設模型」「預設強度」。帳號用 App 的模型名字，agent 用它列過的名字，都沒有就是 id。只讀已經問過的清單，不會為了這個去問 agent；agent 的設定或清單變了，用到的任務各送一則 `task`。每個值照程式說的話清理、最多 256 bytes，手機讀的時候再裁一次，型別不對的當沒有；`Debug` 只寫長度。
+- **任務用什麼**（2026-12-03，0.1.57 起電腦版也這樣顯示）：`CrewTask` 帶 `model`（id）、`modelName`（畫面上的名字）、`effort`、`takesEffort`（只有已知那個模型不吃強度才送 `false`，其餘省略）、`tier`、`tierName`（只有高於標準的速度才有）。電腦照 App 的 `runsWith.ts` 算好（`remote/crew/view/runs.rs`）：程式自己說的 → 駕駛員或成員卡選的 → agent 自己的設定 → 它清單裡的預設；只有成員自己知道的就省略，手機寫「預設模型」「預設強度」。帳號用它的 Claude Code 列的名字，agent 用它列過的名字，都沒有就依規則從 id 寫出來或就是 id。只讀已經問過的清單，不會為了這個去問 agent；agent 的設定或清單變了，用到的任務各送一則 `task`。每個值照程式說的話清理、最多 256 bytes，手機讀的時候再裁一次，型別不對的當沒有；`Debug` 只寫長度。
 - **放得下**：每個回答 256 KiB 以內，清單頁 128 KiB。總覽分頁；任務頁少給幾個、`next` 指到沒給的；詳情先少給檔案、再少給舊的時間線；合併結果少給衝突檔案（`reason` 是什麼結果都可能有：`refused` 是為什麼，`merged`、`nothing` 是 worktree 為什麼留著或任務為什麼繼續；程式說的話照下面清理）。專案設了交件指令時，合併是把任務交給專案的合併佇列（交件），電腦回 `merged` 加 `isHandedIn: true`，`reason` 寫「已交給專案的合併佇列，佇列合併後任務才結束」（英文原句），任務等佇列確認合併後才關閉；2026-12-05 前電腦回協定不認得的 `handed_in`，手機讀成 `unknown`、當成沒有原因的「被拒」，其實已經交件。舊手機不認得 `isHandedIn`，讀到的是 `merged` 與那句說明，不會誤以為被拒；逐字稿留靠近問的那一端。
 
 **串流**
@@ -468,7 +469,7 @@
 | 種類 | 何時 | 偏好 |
 |---|---|---|
 | `CrewTask` | 任務輪到使用者（成員問你、要登入才能做、要給資料夾），5 秒後仍是如此；同一個需要一次（同 App 的 `needsYou.ts`：同一個任務的另一個問題是另一個需要），daemon 啟動前就在等的不算。要核准指令的只說到電腦上看，不帶指令也不帶提問內容（手機回答一律回 `crew{needsPerson}`） | 需要你 |
-| `CrewGoal` | 目標自己等使用者：合併前問我、終端機停在選單上、要授權一次、要給資料夾、沒有駕駛員能接、合不進去要使用者清；每一種一次：推過的（目標與種類）存在 `crew_meta`，daemon 重新啟動後還在等同一件事就不再推，直到有駕駛員接手或不再需要 | 需要你 |
+| `CrewGoal` | 目標自己等使用者：合併前問我、終端機停在選單上、要授權一次、要給資料夾、沒有駕駛員能接、合不進去要使用者清（在 App 忽略了就不算，已推的收回）；每一種一次：推過的（目標與種類）存在 `crew_meta`，daemon 重新啟動後還在等同一件事就不再推，直到有駕駛員接手或不再需要 | 需要你 |
 | `CrewWorker` | 某個專案的成員整體從能用變成不能用 | 需要你 |
 | `CrewReply` | 駕駛員一輪結束，而且那一輪讀了使用者的話、沒有手機在看它、電腦前沒有人在看它 | 完成 |
 | `CrewGoal`（2026-12-05） | 目標另有要使用者決定的新事：駕駛員的問題過了期限、快到期限（每題每段一次），駕駛員對話裡有卡片、駕駛員的 `ask_user`、回報裡給使用者的話、別的目標的駕駛員開了它（2026-12-07）、等確認的陣容（依這個順序說是哪一種），5 秒後仍在才推；daemon 啟動前就在的不算 | 需要你 |

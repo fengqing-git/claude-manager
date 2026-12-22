@@ -154,7 +154,7 @@ fn resolve(name: &str, cwd: &Path) -> Result<PathBuf, Unrunnable> {
         .map_or(Err(Unrunnable::NotFound), |found| check_executable(&found))
 }
 
-fn check_executable(path: &Path) -> Result<PathBuf, Unrunnable> {
+pub(super) fn check_executable(path: &Path) -> Result<PathBuf, Unrunnable> {
     match std::fs::metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
             Err(Unrunnable::NotExecutable)

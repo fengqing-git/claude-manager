@@ -17,15 +17,16 @@ export function footerFor(mode: MockCliMode): string {
   return FOOTERS[mode];
 }
 
+/** `/model` as a person types it; the chat view never does. */
 export const MODEL_DIALOG: readonly string[] = [
   ' Select model',
   ' Switch between Claude models. Your pick becomes the default for new sessions. For',
   ' other/previous model names, specify with --model.',
   '',
-  ' ❯ 1. Default (recommended) ✔  Opus 5.5 · Best for everyday, complex tasks',
-  '   2. Opus 5.5                 For complex work and everyday tasks',
-  '   3. Sonnet 5.5               Most efficient for simpler tasks',
-  '   4. Fable 5.2                For your toughest challenges',
+  ' ❯ 1. Default (recommended) ✔  Opus 5.6 · Best for everyday, complex tasks',
+  '   2. Opus 5.6                 For complex work and everyday tasks',
+  '   3. Fable 5.2                For your toughest challenges',
+  '   4. Sonnet 5.6               Most efficient for simpler tasks',
   '   5. Haiku 5.5                Fastest for quick answers',
   '   ▸  More models',
   '',

@@ -224,10 +224,10 @@ pub enum BridgeEvent {
         #[serde(skip_serializing_if = "is_false")]
         is_cache_warm: bool,
     },
-    /// The effort the CLI set; `auto` leaves it to the model.
+    /// The effort the CLI set, by its own word; `auto` leaves it to the model.
     Effort {
         request_id: Option<String>,
-        level: Option<EffortWord>,
+        level: Option<String>,
         text: String,
     },
     Modes {
@@ -351,15 +351,4 @@ pub enum FillRefusal {
     /// The box is empty, where it was to hold given words.
     Absent,
     Unknown,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EffortWord {
-    Low,
-    Medium,
-    High,
-    Xhigh,
-    Max,
-    Auto,
 }

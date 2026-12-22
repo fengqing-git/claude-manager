@@ -232,7 +232,7 @@ describe('what a subagent runs on', () => {
     expect(shown.parentElement).toHaveAttribute('title', '模型：Opus 5.5，思考強度：High');
   });
 
-  it('names only the model when no effort it has words for was given', async () => {
+  it('names only the model when no effort was given, and one it has no words for as it is', async () => {
     seed([
       task('a', { model: 'claude-haiku-5-5' }),
       task('b', { model: 'claude-sonnet-5-5', effort: 'turbo' }),
@@ -241,8 +241,7 @@ describe('what a subagent runs on', () => {
     renderWithProviders(<TasksPanel tabId={TAB} onClosed={() => {}} />);
     expect(await head('任務 a')).toHaveAccessibleName(/模型：Haiku 5\.5(?!，)/);
     expect(within(await head('任務 a')).getByText('Haiku 5.5')).toBeInTheDocument();
-    expect(within(await head('任務 b')).getByText('Sonnet 5.5')).toBeInTheDocument();
-    expect(screen.queryByText(/ · /)).not.toBeInTheDocument();
+    expect(within(await head('任務 b')).getByText('Sonnet 5.5 · Turbo')).toBeInTheDocument();
   });
 
   it('draws nothing for it until the subagent has said', async () => {

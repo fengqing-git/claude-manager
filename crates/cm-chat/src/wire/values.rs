@@ -135,6 +135,12 @@ pub(crate) fn object(value: Option<&Value>) -> Option<&Object> {
     value?.as_object()
 }
 
+/// An effort by the CLI's own word, which may be one this app does not know, or `auto`.
+pub(crate) fn effort(value: Option<&Value>) -> Option<String> {
+    let text = value?.as_str()?;
+    cm_chat_proto::is_level_name(text).then(|| text.to_owned())
+}
+
 /// `^[0-9a-z-]{1,40}$`: the ids the view gives its own requests.
 pub(crate) fn request_id(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str()?;
@@ -214,6 +220,18 @@ mod tests {
         assert_eq!(clamp_count(2.7, 100), 2);
         assert_eq!(clamp_count(-3.0, 100), 0);
         assert_eq!(clamp_count(1e12, 100), 100);
+    }
+
+    #[test]
+    fn takes_any_plain_word_for_an_effort() {
+        for word in ["low", "xhigh", "auto", "ultra", "max2", "extra-high"] {
+            assert_eq!(effort(Some(&json!(word))).as_deref(), Some(word));
+        }
+        let long = "x".repeat(21);
+        for bad in ["", "High", "-x", "--model", "2x", "a b", "a\nb", &long] {
+            assert!(effort(Some(&json!(bad))).is_none(), "{bad:?}");
+        }
+        assert!(effort(Some(&json!(3))).is_none() && effort(None).is_none());
     }
 
     #[test]

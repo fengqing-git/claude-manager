@@ -9,6 +9,7 @@ use jiff::Timestamp;
 
 use super::*;
 use crate::crew::tests::{Fixture, fixture};
+use crate::remote::crew::view::AccountModels;
 use crate::remote::testing::crew as sample;
 use crate::remote::testing::leaky::leaks;
 
@@ -17,6 +18,7 @@ async fn viewing(crew4: bool) -> (Fixture, View) {
     let view = View {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
+        claude: AccountModels::default(),
         crew2: true,
         crew3: true,
         crew4,

@@ -286,6 +286,7 @@
     "chatPastQuick": "接续的对话：约 1 秒读完记录",
     "chatPastReading": "接续的对话：记录一直读不完",
     "chatPastFails": "接续的对话：第一次读取记录失败",
+    "chatNewerModels": "Claude Code 有了新模型：Opus 6，强度多一档 Ultra",
     "chatForgetFolders": "清除各文件夹记住的模型、思考强度和模式",
     "chatBatch2": "对话：开关",
     "chatFilesFail": "让下一次 @ 文件列表失败",

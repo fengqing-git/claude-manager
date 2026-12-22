@@ -13,8 +13,12 @@ import { desktopCommand, sendDesktop, setEffort, setMode, setModel } from './dae
 import { daemonChatOf } from './daemonStore';
 import { outcomeOf } from './toDesktopState';
 
-/** A switch waits this long for the daemon to show it; the CLI may hold it until it is idle. */
-const CONFIRM_MS = 30_000;
+/**
+ * A switch waits this long for the daemon to show it; the CLI may hold it until it is idle. The
+ * daemon itself gives up after 30 s (`ANSWER_WAIT_MS` of cm-chat): this has to be over before, or
+ * a switch still on its way would look like one that was refused.
+ */
+const CONFIRM_MS = 28_000;
 const STOP_MS = 10_000;
 /** A relaunch and the one back to the mode before, which the daemon gives a minute each. */
 const RELAUNCH_MS = 150_000;
@@ -125,10 +129,25 @@ export async function switchMode(tabId: string, target: ChatMode): Promise<Switc
   return isOver && useChatStore.getState().chats[tabId]?.mode === target ? 'done' : 'failed';
 }
 
+/**
+ * Switches the model. Done once the one asked for is in force, or any other than before when the
+ * switch is over: a word may stand for one no list names (`default`, `opusplan`). A switch that
+ * is over and changed nothing was refused, as `/model` does an id it does not know.
+ */
 export async function switchModel(tabId: string, value: string): Promise<ModeSwitchResult> {
-  if (useChatStore.getState().chats[tabId]?.switchingModel) return { status: 'busy' };
+  const before = useChatStore.getState().chats[tabId];
+  if (before?.switchingModel) return { status: 'busy' };
   if (!(await setModel(tabId, value))) return refused;
-  return settled(await until(tabId, (chat) => chat.model !== null && isModelOf(chat.model, value)));
+  let isUnderway = false;
+  let isInForce = false;
+  const isOver = await until(tabId, (chat) => {
+    isInForce = chat.model !== null && isModelOf(chat.model, value, chat.modelChoices);
+    if (chat.switchingModel !== null) isUnderway = true;
+    return isInForce || (isUnderway && chat.switchingModel === null);
+  });
+  if (!isOver || isInForce) return settled(isOver);
+  const now = useChatStore.getState().chats[tabId]?.model;
+  return now && now !== before?.model ? { status: 'done' } : refused;
 }
 
 export async function switchEffort(tabId: string, level: string): Promise<ModeSwitchResult> {

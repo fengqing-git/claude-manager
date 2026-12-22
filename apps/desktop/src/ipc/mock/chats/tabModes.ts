@@ -3,11 +3,12 @@
 // `claude` again (`crates/cm-chat/src/conversation/relaunch.rs`): `switching` says where to while
 // the old one ends and the new one starts in the same host, and a new one that ends before its
 // hello sends the conversation back to the mode it had, with a `mode_switch_failed` notice.
-import type { ChatCommandResult, PermissionModeId } from '@/gen/proto';
+import type { ChatCommandResult, ModelChoice, PermissionModeId } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
+import { modelControls } from '../claudeModels';
 import type { MockRuntime } from '../runtime';
 import type { ChatLog } from './chatLog';
-import { cliModeOf, EFFORTS, MODEL_NAMES, type Relaunch, type TabChat } from './tabChat';
+import { cliModeOf, type Relaunch, type TabChat } from './tabChat';
 
 /** What the new `claude` prints when the developer page made it fail. */
 const RELAUNCH_FAILURE = 'Error: could not resume the session: the record is being written';
@@ -63,13 +64,18 @@ export class TabModes {
 
   setModel(tab: TabChat, model: string): ChatCommandResult {
     this.checkFree(tab);
-    this.setControls(tab, { model: MODEL_NAMES[model] ?? model, pickedModel: model });
+    this.setControls(tab, { ...modelControls(tab.controls.models, model), pickedModel: model });
     return { outcome: 'done' };
+  }
+
+  /** Its account's Claude Code offers something else from now on. */
+  offer(tab: TabChat, models: readonly ModelChoice[]): void {
+    this.setControls(tab, modelControls(models, tab.controls.model));
   }
 
   setEffort(tab: TabChat, level: string): ChatCommandResult {
     this.checkFree(tab);
-    if (!EFFORTS.includes(level)) {
+    if (!tab.controls.efforts.includes(level)) {
       throw new DaemonError(
         apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
       );

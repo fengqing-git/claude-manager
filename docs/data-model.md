@@ -301,7 +301,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 |---|---|
 | `crew_projects` | 專案：`folders`、`capacities`（JSON）、`ask_before_landing`、手冊（`handbook`，最多 32 KiB） |
 | `crew_members` | 一列一張成員卡：帳號或 agent 二擇一（被刪除時卡片跟著消失），`is_lead` 只能是帳號，`seats` 1–256，`position` 是使用者的順序（駕駛員在前） |
-| `crew_goals` | 目標：駕駛員對話、`lead_instance`、git（`repository`、`branch` = `cm/goal/<id>`、`base`、`work_branch`、`worktree`）、`landing`（`CrewLanding` JSON） |
+| `crew_goals` | 目標：駕駛員對話、`lead_instance`、git（`repository`、`branch` = `cm/goal/<id>`、`base`、`work_branch`、`worktree`）、`landing`（`CrewLanding` JSON；使用者忽略了擋住合併的事時含 `dismissed`） |
 | `crew_tasks` | 清單會顯示的欄位；`seq` 是建立順序（分頁用），`rank` 是等待中的順序（`first` 的比誰都小）。`worker` 是 `account:<uuid>` 或 `agent:<id>`；`member_id` 在卡片消失後留著 |
 | `crew_task_texts` | 任務規格與最新報告，分開存：幾百個任務的清單從不讀它們 |
 | `crew_task_history` | 發生過的事，每個任務留最新 200 筆 |

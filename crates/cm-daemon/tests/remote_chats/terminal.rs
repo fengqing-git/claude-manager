@@ -12,13 +12,14 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat_screen::Screen;
 use cm_client::HeldEvent;
+use cm_proto::chat::ChatRef;
 use cm_proto::{PairedPhone, RemoteOutcome, UpdatePairedPhone, method};
 use cm_remote::api::{ApiError, BusyReason, Missing, PhoneCapability};
 use serde_json::{Value, json};
 
 use crate::common::WAIT;
 use crate::setup::{Computer, PhoneLink};
-use crate::support::{NEXT, SESSION, contains, event, file_until};
+use crate::support::{NEXT, SESSION, commands_until, contains, event, file_until};
 
 const THIRD: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 pub(crate) const DRAWN: &str = "? for shortcuts";
@@ -652,14 +653,18 @@ async fn a_key_waits_while_the_computer_reads_the_screen_and_then_says_it_is_bus
     let mut phone = computer.pair().await;
     set(&computer, &phone, Some(true), Some(true)).await;
     declare(&mut phone).await;
-    // The model dialog `/model` opens is drawn only once the test lets it.
-    let hold = computer.served.run.ctl_file("claude-1.hold");
-    std::fs::write(&hold, "").unwrap();
-    let (host, started) = computer.served.start_chat(json!({})).await;
-    computer.served.hello(&host, 1, SESSION).await;
-    typed_until(&computer, 1, b"/model\x1b[201~\r").await;
-    // Named by its `hello` now.
-    let chat = json!({"instance": started.chat.instance, "session": SESSION});
+    let (host, chat) = started(&computer, SESSION, 1).await;
+    // The screen is read for a confirmation until the CLI says the model changed.
+    let switch = json!({"kind": "setModel", "model": "sonnet"});
+    let named: ChatRef = serde_json::from_value(chat.clone()).unwrap();
+    computer
+        .served
+        .command(&named, "m1", switch, None)
+        .await
+        .unwrap();
+    let bridge = computer.served.run.bridge(&host);
+    let asked = commands_until(&bridge, |command| command["type"] == "switch_model").await;
+    let request = asked.last().unwrap()["requestId"].clone();
     let mut seen = open(&mut phone, &chat).await;
     while seen.screen.is_none() {
         let event = phone.next_event(seen.subscription).await;
@@ -679,8 +684,9 @@ async fn a_key_waits_while_the_computer_reads_the_screen_and_then_says_it_is_bus
         !contains(&typed(&computer, 1), b"\x1b[B"),
         "nothing pressed"
     );
-    std::fs::remove_file(&hold).unwrap();
-    typed_until(&computer, 1, b"\r\x1b").await;
+    let answer = json!({"kind": "model", "requestId": request, "model": "claude-sonnet-5-6",
+        "text": "Set model to Sonnet 5.6"});
+    computer.served.run.say(&host, &[event(answer)]);
     phone
         .call("chatTerminal.keys", keys(&seen, 2, &["down"]))
         .await

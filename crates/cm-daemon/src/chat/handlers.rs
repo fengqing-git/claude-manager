@@ -1,9 +1,9 @@
 //! The local `chat.*` methods: each checks what the protocol asks of the caller and passes the
 //! request to the chat service. What a connection may do is what its `chat.hello` was given,
 //! or, before one, what its kind of client is offered. `chat.desktop`, `chat.desktopCommand`,
-//! `chat.ask`, `chat.addFile` and `chat.watch` are for the app (`gui`) only, to avoid accidents
-//! rather than as a boundary; fields new to the desktop need `terminal`, which only the app is
-//! given.
+//! `chat.ask`, `chat.addFile`, `chat.promptHistory` and `chat.watch` are for the app (`gui`)
+//! only, to avoid accidents rather than as a boundary; fields new to the desktop need
+//! `terminal`, which only the app is given.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -17,7 +17,7 @@ use cm_proto::chat::{
 use cm_proto::chat_desktop::{
     AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded,
 };
-use cm_proto::{ApiError, ClientKind, PluginActor};
+use cm_proto::{ApiError, ClientKind, PluginActor, PromptHistoryPage, PromptHistoryQuery};
 use serde_json::Value;
 
 use super::files::{Added, WholeFile};
@@ -355,6 +355,25 @@ pub(crate) fn running_tasks(
 ) -> Result<Vec<cm_proto::ChatRunningTasks>, ApiError> {
     connection.require_app()?;
     Ok(daemon.chat.running_tasks(query.instance))
+}
+
+/// `chat.promptHistory`, for the app's message box only. The account must be running; it is
+/// never started.
+pub(crate) async fn prompt_history(
+    daemon: &Daemon,
+    connection: &ChatConnection,
+    query: PromptHistoryQuery,
+) -> Result<PromptHistoryPage, ApiError> {
+    connection.require_app()?;
+    check(query.validate())?;
+    let linux = running_account(daemon, &query.instance.to_string()).await?;
+    super::prompt_history::page(
+        &linux,
+        &query.folder,
+        query.session.as_deref(),
+        query.after.as_deref(),
+    )
+    .await
 }
 
 pub(crate) async fn desktop_command(

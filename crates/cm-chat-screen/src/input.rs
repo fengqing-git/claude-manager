@@ -1,12 +1,12 @@
 //! What the app types into the terminal, byte for byte: the paste of `composerSend.ts` with the
-//! sanitiser of `composerFiles.ts`, and the keys of `composerSend.ts`, `modeControl.ts`,
-//! `modelDialog.ts` and `terminalConfirm.ts`.
+//! sanitiser of `composerFiles.ts`, and the keys of `composerSend.ts`, `modeControl.ts` and
+//! `terminalConfirm.ts`.
 
 use crate::js_text;
 
 /// Sends what the box holds.
 pub const ENTER: &[u8] = b"\r";
-/// Closes the model dialog; anywhere else it would interrupt what runs.
+/// Closes a menu of the CLI's own; anywhere else it would interrupt what runs.
 pub const ESCAPE: &[u8] = b"\x1b";
 /// Moves the permission mode one step along the CLI's cycle.
 pub const SHIFT_TAB: &[u8] = b"\x1b[Z";
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(as_prompt("mail me@example.com"), "mail me@example.com");
     }
 
-    // modelDialog.test.ts, modeControl.test.ts, terminalConfirm.ts
+    // modeControl.test.ts, terminalConfirm.ts
     #[test]
     fn types_the_keys_the_app_types() {
         assert_eq!(paste("/model"), "\u{1b}[200~/model\u{1b}[201~");

@@ -192,13 +192,13 @@ export function createClaudeProgram(
     drawBox();
   }
 
-  /** The part of `/model` the chat view reads: open, look, cancel. */
+  /** A stand-in for `/model`: open, look, cancel. */
   function openModelDialog(): void {
     openDialog(MODEL_DIALOG, (text) => {
       if (text !== '\x1b') return;
       closeDialog(
         MODEL_DIALOG.length,
-        `${DIM}  ⎿  Kept model as Opus 5.5 (default)${RESET}${NEWLINE}${NEWLINE}`,
+        `${DIM}  ⎿  Kept model as Opus 5.6 (default)${RESET}${NEWLINE}${NEWLINE}`,
       );
     });
   }

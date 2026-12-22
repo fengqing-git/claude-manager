@@ -62,9 +62,27 @@ echo "patch_old=[$patch_old]"
         self.assertNotIn("patch_old=", result.stdout)
         self.assertIn("could not download", result.stderr)
 
-    def test_both_platforms_make_patches_from_0_1_55(self):
-        result = bash('patch_since macos-arm64; patch_since windows-x64', self.folder)
-        self.assertEqual(result.stdout.split(), ["0.1.55", "0.1.55"], result.stderr)
+    def sources(self, platform, version):
+        """What patches to `version` are made from once 0.1.53 to 0.1.67, 0.1.99 and 0.1.100 are published."""
+        script = """
+tag_pointer() { echo "${1#v} file 1 digest"; }
+choose_patch_sources "$platform"
+cat "$tmp/patch-sources-$platform"
+"""
+        tags = " ".join(f"v0.1.{patch}" for patch in [*range(53, 68), 99, 100])
+        result = bash(f"platform={platform} version={version} CM_RELEASE_PATCH_TAGS='{tags}'" + script, self.folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.split()
+
+    def test_mac_patches_start_from_the_three_newest_releases_whose_app_applies_them(self):
+        self.assertEqual(self.sources("macos-arm64", "0.1.63"), ["0.1.62", "0.1.61", "0.1.60"])
+        self.assertEqual(self.sources("macos-arm64", "0.1.56"), ["0.1.55"])
+
+    def test_windows_patches_never_start_from_a_release_with_the_browser_core(self):
+        for version, wanted in [("0.1.62", []), ("0.1.63", []), ("0.1.64", ["0.1.63"]),
+                                ("0.1.65", ["0.1.64", "0.1.63"]), ("0.1.68", ["0.1.67", "0.1.66", "0.1.65"]),
+                                ("0.1.101", ["0.1.100", "0.1.99", "0.1.67"])]:
+            self.assertEqual(self.sources("windows-x64", version), wanted, version)
 
 
 if __name__ == "__main__":

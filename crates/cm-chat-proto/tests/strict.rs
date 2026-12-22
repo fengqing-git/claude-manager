@@ -183,10 +183,30 @@ fn checks_lengths_counts_and_full_access() {
             RequestError::Invalid("model")
         ));
     }
-    assert!(matches!(
-        refused(command(json!({ "kind": "setEffort", "level": "MAX" }))),
-        RequestError::Invalid("effort")
-    ));
+    for level in ["MAX", "", "-x", "2x", "a b", &"x".repeat(21)] {
+        assert!(matches!(
+            refused(command(json!({ "kind": "setEffort", "level": level }))),
+            RequestError::Invalid("effort")
+        ));
+    }
+}
+
+/// What a later Claude Code may call its levels and models.
+#[test]
+fn takes_the_names_of_a_later_day() {
+    for level in ["max", "ultra", "extra-high", "max2"] {
+        command_of(json!({ "kind": "setEffort", "level": level }));
+        let start = json!({ "instance": INSTANCE, "folder": "/w", "key": "k", "text": "hi",
+                            "effort": level });
+        parse::<StartChat>(&start).expect("a sound start");
+    }
+    for model in [
+        "opus",
+        "claude-opus-6[1m]",
+        "us.anthropic.claude-opus-4-1-20250805-v1:0",
+    ] {
+        command_of(json!({ "kind": "setModel", "model": model }));
+    }
 }
 
 fn command_of(action: Value) -> ChatCommand {

@@ -1,29 +1,17 @@
-//! The names a phone shows for Claude's models, where the computer has only a model's id: the
-//! CLI reports the model a conversation runs on by its full id (`claude-opus-5-5`), and its own
-//! menu by the rows it shows. Ids this table does not know keep their own spelling.
+//! The models a phone is shown: those the account's Claude Code lists now, each with a name a
+//! person reads, and the one in use among them. Where the computer has only a model's id (the CLI
+//! reports the model a conversation runs on by its full name, `claude-opus-5-6`), the name is made
+//! by the rule everything else names it by; an id not built so keeps its own spelling.
 
 use cm_chat_proto::ModelChoice;
+use cm_proto::claude_model_name;
 
-const FAMILIES: [(&str, &str); 4] = [
-    ("opus", "Opus"),
-    ("sonnet", "Sonnet"),
-    ("haiku", "Haiku"),
-    ("fable", "Fable"),
-];
 const LONG_CONTEXT: &str = "[1m]";
 
-/// What a person calls the model `id`, or `None` when this table does not know it.
+/// What a person calls the model `id`, or `None` for an id that says no name.
 pub(crate) fn display_name(id: &str) -> Option<String> {
-    let id = id.trim();
-    let (base, is_long) = match id.strip_suffix(LONG_CONTEXT) {
-        Some(base) => (base, true),
-        None => (id, false),
-    };
-    let base = base.to_ascii_lowercase();
-    let name = family(&base)
-        .map(str::to_owned)
-        .or_else(|| full_id(&base))?;
-    Some(if is_long {
+    let name = claude_model_name(id)?;
+    Some(if id.trim().ends_with(LONG_CONTEXT) {
         format!("{name} (1M context)")
     } else {
         name
@@ -32,116 +20,149 @@ pub(crate) fn display_name(id: &str) -> Option<String> {
 
 /// `choice` with a name a person reads, when the computer had only its id.
 pub(crate) fn named(choice: ModelChoice) -> ModelChoice {
-    let ModelChoice {
-        id,
-        label,
-        description,
-    } = choice;
-    let is_bare = label.trim().is_empty() || label.trim() == id;
-    let label = match display_name(&id) {
+    let is_bare = choice.label.trim().is_empty() || choice.label.trim() == choice.id;
+    let label = match display_name(&choice.id) {
         Some(name) if is_bare => name,
-        _ if label.trim().is_empty() => id.clone(),
-        _ => label,
+        _ if is_bare => choice.id.clone(),
+        _ => choice.label.clone(),
     };
-    ModelChoice {
-        id,
-        label,
-        description,
-    }
+    ModelChoice { label, ..choice }
 }
 
-fn family(alias: &str) -> Option<&'static str> {
-    FAMILIES
-        .iter()
-        .find(|(name, _)| *name == alias)
-        .map(|(_, shown)| *shown)
-}
-
-/// `claude-<family>-<major>[-<minor>][-<date>]`, and the older `claude-<major>[-<minor>]-<family>
-/// [-<date>]`.
-fn full_id(id: &str) -> Option<String> {
-    let rest = id.strip_prefix("claude-")?;
-    let parts: Vec<&str> = rest.split('-').collect();
-    let at = parts.iter().position(|part| family(part).is_some())?;
-    let name = family(parts[at])?;
-    let numbers: Vec<&str> = if at == 0 {
-        parts[1..].to_vec()
-    } else {
-        parts[..at].to_vec()
-    };
-    let version: Vec<&str> = numbers
+/// Every name Claude Code takes `models` by: their ids, and the full names they stand for.
+pub(crate) fn taken_by(models: Vec<ModelChoice>) -> Vec<String> {
+    models
         .into_iter()
-        .take_while(|part| is_version_part(part))
-        .take(2)
-        .collect();
-    if version.is_empty() {
-        return Some(name.to_owned());
-    }
-    Some(format!("{name} {}", version.join(".")))
+        .flat_map(|choice| std::iter::once(choice.id).chain(choice.model))
+        .collect()
 }
 
-/// A major or minor version: one or two digits, so a date (`20250514`) is not one.
-fn is_version_part(part: &str) -> bool {
-    (1..=2).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
+/// What a phone is shown of `offered`, and `in_use` as one of its ids. Earlier models are left
+/// out, which a phone would show among the others, but for one that is in use.
+pub(crate) fn shown(
+    offered: Vec<ModelChoice>,
+    in_use: Option<String>,
+) -> (Vec<ModelChoice>, Option<String>) {
+    let row = in_use.as_deref().and_then(|in_use| {
+        let is_id = |choice: &&ModelChoice| choice.id == in_use;
+        let is_named = |choice: &&ModelChoice| choice.model.as_deref() == Some(in_use);
+        let found = offered.iter().find(is_id).or(offered.iter().find(is_named));
+        found.map(|choice| choice.id.clone())
+    });
+    let mut models: Vec<ModelChoice> = offered
+        .into_iter()
+        .filter(|choice| !choice.is_older || row.as_ref() == Some(&choice.id))
+        .map(named)
+        .collect();
+    if row.is_some() {
+        return (models, row);
+    }
+    if let Some(id) = &in_use
+        && let Some(label) = display_name(id)
+    {
+        models.push(ModelChoice {
+            id: id.clone(),
+            label,
+            ..ModelChoice::default()
+        });
+    }
+    (models, in_use)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn choice(id: &str, label: &str, model: &str) -> ModelChoice {
+        ModelChoice {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            model: Some(model.to_owned()),
+            ..ModelChoice::default()
+        }
+    }
+
+    #[test]
+    fn a_model_is_taken_by_its_id_and_by_its_full_name() {
+        let listed = vec![
+            choice("opus", "Opus 6", "claude-opus-6"),
+            ModelChoice {
+                id: "mine".to_owned(),
+                ..ModelChoice::default()
+            },
+        ];
+        assert_eq!(taken_by(listed), ["opus", "claude-opus-6", "mine"]);
+    }
+
     #[test]
     fn names_the_models_the_cli_reports_by_id() {
         for (id, name) in [
             ("claude-opus-5-5", "Opus 5.5"),
             ("claude-sonnet-4-5-20250929", "Sonnet 4.5"),
-            ("claude-opus-4-20250514", "Opus 4"),
-            ("claude-haiku-4-5", "Haiku 4.5"),
             ("claude-3-5-sonnet-20241022", "Sonnet 3.5"),
-            ("claude-3-opus-20240229", "Opus 3"),
-            ("claude-fable-1", "Fable 1"),
-            ("opus", "Opus"),
+            ("claude-sonata-7", "Sonata 7"),
             ("Sonnet", "Sonnet"),
             ("sonnet[1m]", "Sonnet (1M context)"),
             ("claude-sonnet-4-5[1m]", "Sonnet 4.5 (1M context)"),
         ] {
             assert_eq!(display_name(id).as_deref(), Some(name), "{id}");
         }
-    }
-
-    #[test]
-    fn leaves_ids_it_does_not_know_as_they_are() {
-        for id in [
-            "default",
-            "gpt-5",
-            "claude-",
-            "claude-unknown-9",
-            "",
-            "[1m]",
-        ] {
+        for id in ["default", "gpt-5", "claude-", "", "[1m]"] {
             assert_eq!(display_name(id), None, "{id}");
         }
-        let kept = named(ModelChoice {
-            id: "my-gateway-model".to_owned(),
-            label: String::new(),
-            description: None,
-        });
-        assert_eq!(kept.label, "my-gateway-model");
     }
 
     #[test]
-    fn keeps_the_clis_own_words_and_fills_in_a_bare_id() {
-        let menu_row = named(ModelChoice {
-            id: "opus".to_owned(),
-            label: "Opus (recommended)".to_owned(),
-            description: Some("Most capable".to_owned()),
-        });
-        assert_eq!(menu_row.label, "Opus (recommended)");
-        assert_eq!(menu_row.description.as_deref(), Some("Most capable"));
-        let bare = named(ModelChoice {
-            id: "claude-opus-5-5".to_owned(),
-            label: "claude-opus-5-5".to_owned(),
-            description: None,
-        });
-        assert_eq!(bare.label, "Opus 5.5");
+    fn keeps_the_names_it_has_and_fills_in_a_bare_id() {
+        for (id, label, shown) in [
+            ("opus", "Opus (recommended)", "Opus (recommended)"),
+            ("claude-opus-5-5", "claude-opus-5-5", "Opus 5.5"),
+            ("my-gateway-model", "", "my-gateway-model"),
+        ] {
+            assert_eq!(named(choice(id, label, id)).label, shown);
+        }
+    }
+
+    #[test]
+    fn the_model_in_use_is_shown_once_under_its_rows_id() {
+        let offered = || {
+            vec![
+                choice("opus", "Opus 6", "claude-opus-6"),
+                choice("sonnet", "Sonnet 5.6", "claude-sonnet-5-6"),
+                ModelChoice {
+                    is_older: true,
+                    ..choice("claude-opus-5-6", "Opus 5.6", "claude-opus-5-6")
+                },
+            ]
+        };
+        for (in_use, labels, id) in [
+            (None, &["Opus 6", "Sonnet 5.6"][..], None),
+            (
+                Some("claude-opus-6"),
+                &["Opus 6", "Sonnet 5.6"],
+                Some("opus"),
+            ),
+            (Some("sonnet"), &["Opus 6", "Sonnet 5.6"], Some("sonnet")),
+            (
+                Some("claude-opus-5-6"),
+                &["Opus 6", "Sonnet 5.6", "Opus 5.6"],
+                Some("claude-opus-5-6"),
+            ),
+            (
+                Some("claude-opus-6[1m]"),
+                &["Opus 6", "Sonnet 5.6", "Opus 6 (1M context)"],
+                Some("claude-opus-6[1m]"),
+            ),
+            (
+                Some("gateway-x"),
+                &["Opus 6", "Sonnet 5.6"],
+                Some("gateway-x"),
+            ),
+        ] {
+            let (models, shown_id) = shown(offered(), in_use.map(str::to_owned));
+            let shown: Vec<&str> = models.iter().map(|choice| choice.label.as_str()).collect();
+            assert_eq!(shown, labels, "{in_use:?}");
+            assert_eq!(shown_id.as_deref(), id, "{in_use:?}");
+        }
     }
 }

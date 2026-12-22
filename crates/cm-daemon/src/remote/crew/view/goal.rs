@@ -171,16 +171,29 @@ impl View {
             by,
             problem,
             files,
+            dismissed: _,
         } = landing;
+        // No phone knows of what the person set aside: it hears how far ahead the branch is.
+        let is_dismissed = landing.is_dismissed();
         phone::CrewLanding {
-            state: words::landing_state(*state),
+            state: words::landing_state(if is_dismissed {
+                CrewLandingState::Open
+            } else {
+                *state
+            }),
             into: name_of(into),
             ahead: *ahead,
             commit: commit.clone(),
             at: *at,
             by: by.map(words::actor),
-            problem: problem.map(words::landing_problem),
-            files: self.files(files),
+            problem: problem
+                .filter(|_| !is_dismissed)
+                .map(words::landing_problem),
+            files: if is_dismissed {
+                Vec::new()
+            } else {
+                self.files(files)
+            },
         }
     }
 }
@@ -223,7 +236,7 @@ pub(crate) fn need_of(goal: &cm_proto::CrewGoal) -> Option<phone::CrewGoalNeed> 
     let landing = goal
         .landing
         .as_ref()
-        .filter(|landing| landing.state == CrewLandingState::Blocked)?;
+        .filter(|landing| landing.state == CrewLandingState::Blocked && !landing.is_dismissed())?;
     match landing.problem? {
         CrewLandingProblem::AskFirst => Some(Need::AskFirst),
         // Only the person can commit their own changes, or switch the folder back.

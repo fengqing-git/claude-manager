@@ -6,7 +6,15 @@ import type { Switching } from "./Switching";
 /**
  * The session's modes and model, and the choices a viewer may offer.
  */
-export type ChatControls = { mode?: PermissionModeId, modes: Array<PermissionModeId>, model?: string, models: Array<ModelChoice>, effort?: string, efforts: Array<string>, switching?: Switching, 
+export type ChatControls = { mode?: PermissionModeId, modes: Array<PermissionModeId>, model?: string, 
+/**
+ * What the account's Claude Code offers, its earlier models last (`ModelChoice::is_older`).
+ */
+models: Array<ModelChoice>, effort?: string, 
+/**
+ * The efforts the running model takes, lowest first; empty when it takes none.
+ */
+efforts: Array<string>, switching?: Switching, 
 /**
  * The model as a viewer last named it to the CLI (`--model`, `setModel`), in that very
  * spelling, while the CLI runs on it: the CLI reports its own name (`model`). None when the
@@ -14,7 +22,7 @@ export type ChatControls = { mode?: PermissionModeId, modes: Array<PermissionMod
  */
 pickedModel?: string, 
 /**
- * What the CLI's own model menu lists, as its plugin said: `models` is these until `/model`
- * was read, and the rows read off it after.
+ * What the CLI's own model menu lists, as its plugin said: `models` is these where the
+ * account's list is not known.
  */
 modelOptions?: Array<string>, };

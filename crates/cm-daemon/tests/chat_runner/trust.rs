@@ -2,7 +2,7 @@
 //! prompt is answered "Yes, I trust this folder" by the runner, once it settled, and only for a
 //! lead; a lead stuck on a screen it cannot get past says so. A plugin's conversation that meets
 //! the prompt ends unanswered, with `folder_not_trusted`; an ordinary chat leaves it to the person.
-//! Neither a lead's nor a plugin's opens `/model` to read the models' names.
+//! Neither a lead's nor a plugin's types anything before its first message.
 
 use std::time::Duration;
 
@@ -187,8 +187,8 @@ async fn a_plugins_conversation_at_the_trust_prompt_ends_unanswered() {
     run.stop().await;
 }
 
-/// Its first message goes in after `hello`, with no `/model` typed before it.
-async fn opens_no_model_menu(change: impl FnOnce(&mut ProbeStart)) {
+/// Its first message goes in after `hello`, with nothing typed before it.
+async fn types_nothing_first(change: impl FnOnce(&mut ProbeStart)) {
     let run = Run::start().await;
     let host = run.host().await;
     let bridge = run.bridge(&host.id);
@@ -198,23 +198,21 @@ async fn opens_no_model_menu(change: impl FnOnce(&mut ProbeStart)) {
     commands_until(&bridge, |command| command["type"] == "fill_prompt").await;
     let typed = typed(&run).await;
     assert!(
-        !contains(&typed, b"/model"),
-        "{:?}",
+        typed.is_empty() || typed == b"\r",
+        "nothing but its Enter: {:?}",
         String::from_utf8_lossy(&typed)
     );
     run.stop().await;
 }
 
-/// Nobody may be at its terminal to close the menu.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_leads_conversation_never_opens_the_model_menu() {
-    opens_no_model_menu(|setup| setup.lead = Some(Duration::from_secs(90))).await;
+async fn a_leads_conversation_types_nothing_before_its_first_message() {
+    types_nothing_first(|setup| setup.lead = Some(Duration::from_secs(90))).await;
 }
 
-/// It never changes its model, and its `/model` is off.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_plugins_conversation_never_opens_the_model_menu() {
-    opens_no_model_menu(|setup| setup.plugin = Some(tidy())).await;
+async fn a_plugins_conversation_types_nothing_before_its_first_message() {
+    types_nothing_first(|setup| setup.plugin = Some(tidy())).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

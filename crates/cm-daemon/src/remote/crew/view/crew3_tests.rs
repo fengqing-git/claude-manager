@@ -21,6 +21,7 @@ async fn viewing() -> (Fixture, View) {
     let view = View {
         crew: Arc::clone(&fixture.crew),
         home: PathBuf::from(sample::HOME),
+        claude: AccountModels::default(),
         crew2: true,
         crew3: true,
         crew4: false,

@@ -191,8 +191,7 @@ async fn an_image_goes_to_linux_then_its_words_then_enter() {
     run.stop().await;
 }
 
-/// A conversation's first message waits for `/model` to be read after it left the queue, and a
-/// message's second image is asked for only once the first is in.
+/// A message's second image is asked for only once the first is in.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_images_of_a_message_that_waited_go_to_linux_all_the_same() {
     let run = Run::start().await;

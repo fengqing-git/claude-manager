@@ -72,7 +72,7 @@ describe('the agent form', () => {
       effort: null,
     });
     expect(effortLabel('xhigh', t)).toBe('極高');
-    expect(effortLabel('turbo', t)).toBe('turbo');
+    expect(effortLabel('turbo', t)).toBe('Turbo');
   });
 
   it('keeps a Codex home for Codex alone, which has to be a full path', () => {

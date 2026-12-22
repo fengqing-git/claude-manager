@@ -2,21 +2,15 @@
 //! A fact reads only rows it can trust: the whole tail once redrawn since the last resize, or
 //! the fresh rows at its bottom when they hold all its parser reads (`is_fresh_enough`).
 
-use std::time::{Duration, Instant};
-
 use cm_chat_proto::limits::{MAX_LINE_CHARS, MAX_PERMISSION_OPTIONS, cut_chars};
-use cm_chat_proto::{ModelChoice, PermissionModeId, TerminalOption, TerminalPrompt};
+use cm_chat_proto::{PermissionModeId, TerminalOption, TerminalPrompt};
 use cm_chat_screen::fast_mode::{self, FastDrawn, FastScreen};
 use cm_chat_screen::menu_prompt::{self, MenuPrompt};
 use cm_chat_screen::mode_footer::{self, ChatMode};
-use cm_chat_screen::{Screen, TrustedTail, confirm_dialog, image_marker, model_dialog, ultracode};
+use cm_chat_screen::{Screen, TrustedTail, confirm_dialog, image_marker, ultracode};
 
 use super::interest::{Interest, ScreenFact};
 use crate::conversation::{DialogOption, Observation, TerminalDialog, UltracodeOutcome};
-
-/// The model dialog is read this long after its title shows, as `modelDialog.ts` waits for the
-/// CLI to finish drawing it.
-pub(super) const MODEL_DRAW: Duration = Duration::from_millis(200);
 
 pub(super) fn trusted(
     screen: &Screen,
@@ -86,12 +80,6 @@ struct DialogWatch {
     said: Option<Option<TerminalDialog>>,
 }
 
-#[derive(Debug, Default)]
-struct ModelWatch {
-    open_since: Option<Instant>,
-    said: Option<Vec<ModelChoice>>,
-}
-
 /// Each reading of a list kept with the resize it was read after: outcomes are new only against
 /// a reading of the same rows.
 type Since<T> = Option<(u64, T)>;
@@ -103,8 +91,6 @@ type Reading = Option<Option<Observation>>;
 #[derive(Debug, Default)]
 pub(super) struct Read {
     pub(super) observations: Vec<Observation>,
-    /// When to look again although nothing is drawn: the model dialog's moment to be drawn.
-    pub(super) look_again: Option<Instant>,
     /// Wanted facts left unread because their rows could not be trusted.
     pub(super) untrusted: u64,
 }
@@ -113,7 +99,6 @@ pub(super) struct Read {
 pub(super) struct Facts {
     mode: Option<Option<PermissionModeId>>,
     dialog: DialogWatch,
-    model: ModelWatch,
     images: Option<u32>,
     fast: Since<FastScreen>,
     ultracode: Since<Vec<ultracode::UltracodeOutcome>>,
@@ -126,7 +111,6 @@ impl Facts {
         match fact {
             ScreenFact::Mode => self.mode = None,
             ScreenFact::Dialog => self.dialog = DialogWatch::default(),
-            ScreenFact::ModelDialog => self.model = ModelWatch::default(),
             ScreenFact::ImageMarkers => self.images = None,
             ScreenFact::Fast => self.fast = None,
             ScreenFact::Ultracode => self.ultracode = None,
@@ -135,13 +119,7 @@ impl Facts {
     }
 
     /// Reads the facts `interest` names, `epoch` counting the resizes.
-    pub(super) fn read(
-        &mut self,
-        screen: &Screen,
-        interest: Interest,
-        now: Instant,
-        epoch: u64,
-    ) -> Read {
+    pub(super) fn read(&mut self, screen: &Screen, interest: Interest, epoch: u64) -> Read {
         let mut read = Read::default();
         for fact in ScreenFact::ALL
             .into_iter()
@@ -150,11 +128,6 @@ impl Facts {
             let reading = match fact {
                 ScreenFact::Mode => self.read_mode(screen),
                 ScreenFact::Dialog => self.read_dialog(screen),
-                ScreenFact::ModelDialog => {
-                    let (reading, again) = self.read_model(screen, now);
-                    read.look_again = again;
-                    reading
-                }
                 ScreenFact::ImageMarkers => self.read_images(screen),
                 ScreenFact::Fast => self.read_fast(screen, epoch),
                 ScreenFact::Ultracode => self.read_ultracode(screen, epoch),
@@ -195,37 +168,6 @@ impl Facts {
             watch.said = Some(dialog.clone());
             Observation::Dialog(dialog)
         }))
-    }
-
-    fn read_model(&mut self, screen: &Screen, now: Instant) -> (Reading, Option<Instant>) {
-        let Some(tail) = trusted(
-            screen,
-            model_dialog::TAIL_ROWS,
-            model_dialog::is_fresh_enough,
-        ) else {
-            return (None, None);
-        };
-        if !model_dialog::is_drawn(&tail) {
-            self.model = ModelWatch::default();
-            return (Some(None), None);
-        }
-        let drawn = *self.model.open_since.get_or_insert(now) + MODEL_DRAW;
-        if now < drawn {
-            return (Some(None), Some(drawn));
-        }
-        let choices: Vec<ModelChoice> = model_dialog::parse_model_dialog(&tail)
-            .into_iter()
-            .map(|choice| ModelChoice {
-                id: choice.value,
-                label: choice.name,
-                description: choice.description,
-            })
-            .collect();
-        if self.model.said.as_ref() == Some(&choices) {
-            return (Some(None), None);
-        }
-        self.model.said = Some(choices.clone());
-        (Some(Some(Observation::ModelDialog(choices))), None)
     }
 
     fn read_menu(&mut self, screen: &Screen) -> Reading {

@@ -351,7 +351,10 @@
       "conflictBare": "{into} と競合。パイロットに伝えてください",
       "ask_first": "{count, plural, other {コミット # 件の準備完了。{into} に取り込みますか？}}",
       "git": "git エラーで {into} に取り込めません",
-      "retry": "もう一度"
+      "retry": "もう一度",
+      "dismiss": "無視",
+      "dismissLabel": "この取り込みの通知を無視",
+      "dismissTip": "新しいコミットか別の理由が出るまで表示しません"
     },
     "base": {
       "label": "ゴールの起点",

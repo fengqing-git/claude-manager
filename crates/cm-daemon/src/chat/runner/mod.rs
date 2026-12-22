@@ -14,6 +14,7 @@ pub(crate) mod engine;
 mod inbox;
 mod lead_start;
 mod lifecycle;
+mod offered;
 mod opener;
 mod plugin_start;
 mod questions;
@@ -94,6 +95,8 @@ pub(crate) struct Runner {
     /// The engine `claude` last started with, and a change of it under way.
     pub(crate) engine_use: crate::engines::EngineUse,
     pub(crate) engine: engine::EngineState,
+    /// The models and efforts it offers.
+    pub(crate) offered: offered::Offered,
     /// Its `claude` could not start for its engine's sign-in.
     pub(crate) refused: Option<cm_proto::ErrorCode>,
     /// A relaunch waits for the terminal it stopped to end, then starts `claude` in this mode.
@@ -197,6 +200,10 @@ impl Runner {
                 () = sleep_until(lead_due) => self.look_at_lead_start(),
                 () = sleep_until(plugin_due) => self.look_at_plugin_start().await,
                 () = sleep_until(switch_due) => self.look_at_account_switch(),
+                () = self.offered.changed() => {
+                    self.offer_models();
+                    self.drain().await;
+                }
             }
             self.try_engine().await;
         }

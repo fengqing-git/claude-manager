@@ -45,6 +45,7 @@ fn take_back(state: &Path) {
          ALTER TABLE remote_phones DROP COLUMN features; \
          ALTER TABLE remote_audit DROP COLUMN amount; \
          DROP TABLE plugin_grant_refusals; DROP TABLE plugin_grants; \
+         DROP TABLE claude_models; \
          PRAGMA user_version = 63",
     )
     .unwrap();

@@ -7,10 +7,11 @@ import { toastQueue } from '@/ui/Toast';
 import { showChatPane } from './chatActions';
 import { NO_MODES, type SessionModes } from './chatModel';
 import { useChatStore } from './chatStore';
-import { patchChat, setRunning, showChat } from './chatTestKit';
+import { patchChat, setRunning, showChat, TEST_MODELS } from './chatTestKit';
 import { sendMessage } from './composerSend';
 import { switchEffort } from './effortSwitch';
 import { ModelPicker } from './ModelPicker';
+import { modelRows } from './modelCatalog';
 import { switchModel } from './modelSwitch';
 import { switchFast, switchOutputStyle } from './sessionModes';
 import { switchUltracode } from './ultracodeControl';
@@ -49,10 +50,6 @@ function Picker() {
 /** The CLI says the session now runs on `model`. */
 function runOn(model: string) {
   patchChat(TAB, { model, pickedModel: null });
-}
-
-function offer(options: string[]) {
-  patchChat(TAB, { modelOptions: options });
 }
 
 /** The CLI says the session thinks at `level`. */
@@ -100,14 +97,14 @@ describe('ModelPicker', () => {
   });
 
   it('leaves out what this account’s CLI does not offer', async () => {
-    offer(['default', 'opus', 'sonnet', 'haiku']);
+    patchChat(TAB, { modelChoices: TEST_MODELS.filter((row) => row.value !== 'fable') });
     const { user } = renderWithProviders(<Picker />);
     await open(user);
     expect(screen.queryByRole('menuitemradio', { name: /Fable/ })).toBeNull();
     expect(screen.getByRole('menuitemradio', { name: /Sonnet 5\.5/ })).toBeInTheDocument();
   });
 
-  it('shows what /model said, with what each model is for', async () => {
+  it('shows what Claude Code lists, with what each model is for', async () => {
     patchChat(TAB, {
       modelChoices: [
         { value: 'opus', name: 'Opus 5.5', description: 'Best for everyday tasks' },
@@ -160,6 +157,16 @@ describe('ModelPicker', () => {
     await user.click(await screen.findByRole('menuitemradio', { name: /Opus 4\.8/ }));
     expect(switchModel).toHaveBeenCalledWith(TAB, 'claude-opus-4-8');
     expect(await screen.findByRole('button', { name: /Opus 4\.8/ })).toBeInTheDocument();
+  });
+
+  it('keeps a model of 「更多模型」 beside its name while it is the one in use', async () => {
+    runOn('claude-opus-4-8');
+    const { user } = renderWithProviders(<Picker />);
+    await user.click(await screen.findByRole('button', { name: /Opus 4\.8/ }));
+    const more = await screen.findByRole('menuitem', { name: /更多模型/ });
+    expect(more).toHaveTextContent('Opus 4.8');
+    await user.click(more);
+    expect(await screen.findByRole('menuitemradio', { name: /Opus 4\.8/ })).toBeChecked();
   });
 
   it('does not mistake the submenu rows for models', async () => {
@@ -260,6 +267,111 @@ describe('ModelPicker', () => {
     for (const level of ['Low', 'Medium', 'High', 'Extra', 'Max']) {
       expect(await screen.findByRole('menuitemradio', { name: level })).toBeInTheDocument();
     }
+  });
+
+  describe('a model and an effort nobody here knows', () => {
+    const efforts = ['low', 'high', 'ultra'];
+    const newer = modelRows([
+      { id: 'opus', label: 'Opus 6', model: 'claude-opus-6', efforts, hasFast: true },
+      { id: 'haiku', label: 'Haiku 6', model: 'claude-haiku-6', efforts: [], hasFast: false },
+      { id: 'claude-opus-5-6', label: 'Opus 5.6', efforts: ['low', 'high'], isOlder: true },
+    ]);
+
+    it('show in a conversation taken up, by the names Claude Code gave them', async () => {
+      patchChat(TAB, {
+        model: 'claude-opus-6',
+        effort: 'ultra',
+        modelChoices: newer,
+        efforts,
+      });
+      const { user } = renderWithProviders(<Picker />);
+      const button = await screen.findByRole('button', { name: /Opus 6/ });
+      expect(button).toHaveTextContent('Ultra');
+      await user.click(button);
+      expect(await screen.findByRole('menuitemradio', { name: /Opus 6/ })).toBeChecked();
+      await user.click(screen.getByRole('menuitem', { name: /思考強度/ }));
+      expect(await screen.findByRole('menuitemradio', { name: 'Ultra' })).toBeChecked();
+      const levels = screen.getAllByRole('menu').at(-1) as HTMLElement;
+      const names = within(levels).getAllByRole('menuitemradio');
+      expect(names.map((row) => row.textContent)).toEqual(['Low', 'High', 'Ultra']);
+      await user.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      expect(switchEffort).toHaveBeenCalledWith(TAB, 'low');
+    });
+
+    it('leave out the efforts of a model that takes none', async () => {
+      patchChat(TAB, { model: 'claude-haiku-6', modelChoices: newer, efforts: [] });
+      const { user } = renderWithProviders(<Picker />);
+      const button = await screen.findByRole('button', { name: /Haiku 6/ });
+      expect(button).not.toHaveTextContent('High');
+      await user.click(button);
+      await screen.findByRole('menu');
+      expect(screen.queryByRole('menuitem', { name: /思考強度/ })).toBeNull();
+    });
+
+    it('follow the list where the conversation did not say its efforts', async () => {
+      patchChat(TAB, { model: 'claude-opus-5-6', modelChoices: newer, efforts: null });
+      const { user } = renderWithProviders(<Picker />);
+      await user.click(await screen.findByRole('button', { name: /Opus 5\.6/ }));
+      await user.click(await screen.findByRole('menuitem', { name: /思考強度/ }));
+      await screen.findByRole('menuitemradio', { name: 'High' });
+      expect(screen.queryByRole('menuitemradio', { name: 'Ultra' })).toBeNull();
+    });
+  });
+
+  describe('a model by its id', () => {
+    type User = ReturnType<typeof renderWithProviders>['user'];
+    const openForm = async (user: User) => {
+      await open(user);
+      await user.click(screen.getByRole('menuitem', { name: /更多模型/ }));
+      await user.click(await screen.findByRole('menuitemradio', { name: '輸入模型編號…' }));
+      const dialog = await screen.findByRole('dialog', { name: '輸入模型編號' });
+      const field = within(dialog).getByRole('textbox', { name: '模型編號' });
+      return { dialog, field };
+    };
+
+    it('is asked for in a small sheet, named while it is typed, and switched to', async () => {
+      const { user } = renderWithProviders(<Picker />);
+      const { dialog, field } = await openForm(user);
+      expect(field).toHaveFocus();
+      expect(within(dialog).getByRole('button', { name: '使用' })).toBeDisabled();
+      await user.type(field, ' claude-saga-7-1');
+      expect(within(dialog).getByText('Saga 7.1')).toBeInTheDocument();
+      await user.keyboard('{Enter}');
+      expect(switchModel).toHaveBeenCalledWith(TAB, 'claude-saga-7-1');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(await screen.findByRole('button', { name: /Saga 7\.1/ })).toBeInTheDocument();
+    });
+
+    it('says what an id may be made of, once one was given', async () => {
+      const { user } = renderWithProviders(<Picker />);
+      const { dialog, field } = await openForm(user);
+      await user.type(field, 'opus 6; ls');
+      expect(field).not.toBeInvalid();
+      await user.keyboard('{Enter}');
+      expect(field).toBeInvalid();
+      expect(within(dialog).getByText(/編號只能有英文字母、數字/)).toBeInTheDocument();
+      expect(switchModel).not.toHaveBeenCalled();
+      await user.clear(field);
+      await user.type(field, 'claude-opus-6');
+      expect(field).not.toBeInvalid();
+    });
+
+    it('goes with Escape, and nothing is switched', async () => {
+      const { user } = renderWithProviders(<Picker />);
+      await openForm(user);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(switchModel).not.toHaveBeenCalled();
+    });
+
+    it('waits for the turn to end', async () => {
+      setRunning(TAB, true);
+      const { user } = renderWithProviders(<Picker />);
+      await open(user);
+      await user.click(screen.getByRole('menuitem', { name: /更多模型/ }));
+      const row = await screen.findByRole('menuitemradio', { name: '輸入模型編號…' });
+      expect(row).toHaveAttribute('aria-disabled', 'true');
+    });
   });
 
   describe('effort', () => {
@@ -584,7 +696,22 @@ describe('ModelPicker, fast mode and the output style', () => {
       expect(switchFast).not.toHaveBeenCalled();
     });
 
-    it('is not offered for a model other than Opus or Fable', async () => {
+    it('goes by what Claude Code says of each model, not by its name', async () => {
+      const said = { opus: false, sonnet: true } as Record<string, boolean>;
+      patchChat(TAB, {
+        modelChoices: TEST_MODELS.map((row) =>
+          row.value in said ? { ...row, hasFast: said[row.value] ?? false } : row,
+        ),
+      });
+      const { user } = renderWithProviders(<Picker />);
+      await open(user);
+      expect(fastRow()).toHaveAttribute('aria-disabled', 'true');
+      expect(hintOf(fastRow())).toBe('這個模型不支援快速模式');
+      act(() => runOn('claude-sonnet-5-5'));
+      expect(fastRow()).not.toHaveAttribute('aria-disabled');
+    });
+
+    it('is not offered for a model other than Opus or Fable where it did not say', async () => {
       runOn('claude-sonnet-5-5');
       const { user } = renderWithProviders(<Picker />);
       await user.click(await screen.findByRole('button', { name: /Sonnet/ }));

@@ -180,6 +180,15 @@ export function workHandlers(crew: CrewState) {
       crew.landed(goal, at);
       return crew.changedGoal(goal);
     },
+    'crew.dismissLanding': ({ goal: id }) => {
+      const goal = crew.goal(id);
+      const { landing } = goal;
+      if (landing?.state !== 'blocked' || !landing.problem || landing.problem === 'ask_first') {
+        throw refused('invalid_request', 'nothing blocks its landing', { reason: 'not_now' });
+      }
+      landing.dismissed = { problem: landing.problem, at: crew.runtime.timestamp() };
+      return crew.changedGoal(goal);
+    },
     'crew.tasks': ({ project, goal, text, closed, result, after, limit }) => {
       const found = crew.tasks
         .filter(

@@ -17,6 +17,7 @@ fn task(model: Option<&str>, effort: Option<&str>, tier: Option<&str>) -> CrewTa
 fn model(id: &str, label: &str, efforts: &[&str]) -> AgentModel {
     AgentModel {
         id: id.into(),
+        model: None,
         label: label.into(),
         description: None,
         efforts: efforts.iter().map(|&effort| effort.to_owned()).collect(),
@@ -50,7 +51,7 @@ fn shown(
     task: &CrewTask,
     agent: Option<&AgentReading>,
 ) -> (Option<String>, Option<String>, bool, Option<String>) {
-    let runs = runs_with(task, agent);
+    let runs = runs_with(task, &[], agent);
     assert_eq!(runs.model.is_some(), runs.model_name.is_some());
     assert_eq!(runs.tier.is_some(), runs.tier_name.is_some());
     (
@@ -84,18 +85,44 @@ fn a_claude_model_is_named_however_it_is_spelled() {
         (some("Opus 5.5"), some("xhigh"), true, None)
     );
     for (id, name) in [
-        ("sonnet", "Sonnet 5.5"),
+        ("sonnet", "Sonnet"),
         ("claude-opus-5", "Opus 5"),
         ("claude-haiku-4-5-20251001", "Haiku 4.5"),
-        ("claude-opus-4-20250514", "Opus 4"),
-        ("claude-3-5-sonnet-20241022", "Sonnet"),
+        ("claude-3-5-sonnet-20241022", "Sonnet 3.5"),
         ("my-gateway-model", "my-gateway-model"),
     ] {
-        assert_eq!(claude_name(id), name, "{id}");
+        assert_eq!(model_name(id, &[]), name, "{id}");
     }
     // No speed for an account, whatever came along.
     let fast = task(None, None, Some("priority"));
     assert_eq!(shown(&fast, None), (None, None, true, None));
+}
+
+/// What the account's Claude Code offers says which model an alias stands for.
+#[test]
+fn an_accounts_model_goes_by_what_its_claude_code_offers() {
+    let choice = |id: &str, label: &str, model: &str, efforts: &[&str]| ModelChoice {
+        id: id.into(),
+        label: label.into(),
+        model: some(model),
+        efforts: Some(efforts.iter().map(|&effort| effort.into()).collect()),
+        ..ModelChoice::default()
+    };
+    let offered = [
+        choice("opus", "Opus 6", "claude-opus-6", &["low", "ultra"]),
+        choice("haiku", "Haiku 6", "claude-haiku-6", &[]),
+    ];
+    for (id, name, takes_effort) in [
+        ("opus", "Opus 6", true),
+        ("claude-opus-6[1m]", "Opus 6", true),
+        ("haiku", "Haiku 6", false),
+        ("claude-opus-5-6", "Opus 5.6", true),
+    ] {
+        let runs = runs_with(&task(Some(id), None, None), &offered, None);
+        assert_eq!(runs.model.as_deref(), Some(id));
+        assert_eq!(runs.model_name.as_deref(), Some(name), "{id}");
+        assert_eq!(runs.takes_effort, takes_effort, "{id}");
+    }
 }
 
 #[test]

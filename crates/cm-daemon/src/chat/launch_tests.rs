@@ -142,12 +142,45 @@ fn keeps_what_the_cli_would_read_as_more_off_the_command_line() {
     for refused in ["", "-x", "a b", "a;b", &"a".repeat(101), "é"] {
         assert!(!is_model_name(refused), "{refused:?}");
     }
-    assert!(is_model_name("claude-opus-4-8[1m]"));
+    for taken in [
+        "claude-opus-4-8[1m]",
+        "us.anthropic.claude-opus-4-1-20250805-v1:0",
+    ] {
+        assert!(is_model_name(taken), "{taken}");
+    }
     for refused in ["", ".x", "a..b", "a.", "x.lock", "a/b", &"a".repeat(65)] {
         assert!(!is_worktree_name(refused), "{refused:?}");
     }
     assert!(is_worktree_name("feature_1.2-x"));
-    assert!(!is_effort("turbo") && is_effort("xhigh"));
+}
+
+#[test]
+fn starts_with_any_level_but_never_with_another_commands_word() {
+    let ready = Ready {
+        plugin_dir: None,
+        plugin_dirs: Vec::new(),
+        rendezvous: "/r.json".into(),
+        cli: None,
+        marketplace: None,
+        claimed: false,
+    };
+    let start = LaunchStart::New {
+        session: "33333333-2222-4333-8444-555555555555".into(),
+    };
+    let level = |effort: &str| {
+        let choice = LaunchChoice {
+            effort: Some(effort.into()),
+            ..LaunchChoice::default()
+        };
+        let args = claude_args(&ready, &start, &choice, None);
+        let at = args.iter().position(|arg| arg == "--effort")?;
+        args.get(at + 1).cloned()
+    };
+    assert_eq!(level("max").as_deref(), Some("max"));
+    assert_eq!(level("ultra").as_deref(), Some("ultra"), "of a later day");
+    for other in ["auto", "ultracode", "--yolo"] {
+        assert_eq!(level(other), None, "{other}");
+    }
 }
 
 #[test]

@@ -1,7 +1,6 @@
-//! `account.options`: what a new conversation of an account may start with, before any of its
-//! conversations has been opened. The daemon does not read an account's models or its default
-//! mode yet, so it offers the CLI's modes and no model list. Which of them a phone may choose,
-//! and which are dangerous, `cm_remote`'s dispatcher marks for each phone.
+//! `account.options`: the permission modes a new conversation of an account may start in, before
+//! any of its conversations has been opened. Which of them a phone may choose, and which are
+//! dangerous, `cm_remote`'s dispatcher marks for each phone.
 
 use cm_chat_proto::PermissionModeId;
 use cm_remote::api::{AccountOptions, ModeChoice};

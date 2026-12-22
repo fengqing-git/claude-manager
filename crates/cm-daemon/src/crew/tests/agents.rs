@@ -11,13 +11,14 @@ use serde_json::json;
 use tokio::sync::broadcast;
 
 use super::{Fixture, fixture};
-use crate::remote::crew::view::View;
+use crate::remote::crew::view::{AccountModels, View};
 
 impl Fixture {
     fn viewing(&self) -> View {
         View {
             crew: Arc::clone(&self.crew),
             home: PathBuf::from("/Users/me"),
+            claude: AccountModels::default(),
             crew2: false,
             crew3: false,
             crew4: false,

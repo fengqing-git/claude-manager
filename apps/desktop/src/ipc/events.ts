@@ -155,6 +155,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       void client.invalidateQueries({ queryKey: queryKeys.sshServers });
       void client.invalidateQueries({ queryKey: queryKeys.conversationLabelsRoot });
       void client.invalidateQueries({ queryKey: queryKeys.sharePages });
+      void client.invalidateQueries({ queryKey: queryKeys.claudeModelsRoot });
       invalidateCrew(client);
       return;
     }
@@ -172,6 +173,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
       client.removeQueries({ queryKey: queryKeys.usage(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.instanceAvatarRoot(event.data.id) });
       client.removeQueries({ queryKey: queryKeys.conversationIndex(event.data.id) });
+      client.removeQueries({ queryKey: queryKeys.claudeModelsOf(event.data.id) });
       client.setQueryData<InstanceId[]>(queryKeys.chromeOffers, (offers) =>
         offers?.filter((instance) => instance !== event.data.id),
       );
@@ -278,6 +280,12 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
     case 'engine.authorization':
       client.setQueryData<EngineAuthorization[]>(queryKeys.authorizations, (list) =>
         upsertBy(list, event.data, (authorization) => authorization.id),
+      );
+      return;
+    case 'claude.modelsChanged':
+      client.setQueryData(
+        queryKeys.claudeModels(event.data.instance, event.data.engine),
+        event.data,
       );
       return;
     case 'desktop.wanted':

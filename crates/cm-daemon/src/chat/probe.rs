@@ -170,6 +170,18 @@ impl RoleOpener for Replacing {
     fn account_text(&self, host: &Host) -> Vec<Arc<crate::plugins::account::AccountText>> {
         self.opener.account_text(host)
     }
+
+    fn models(
+        &self,
+        host: &Host,
+        engine: Option<cm_proto::ClaudeEngine>,
+    ) -> Vec<cm_proto::chat::ModelChoice> {
+        self.opener.models(host, engine)
+    }
+
+    fn model_changes(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
+        self.opener.model_changes()
+    }
 }
 
 fn viewer() -> ViewerRef {

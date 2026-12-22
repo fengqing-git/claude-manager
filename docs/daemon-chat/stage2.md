@@ -13,12 +13,12 @@
 
 **服務與執行者。**
 - `chat/service.rs` 的 `ChatService` 就是 `remote.md`〈相依與分包〉要的行程內介面：`open(viewer, OpenChat)`、`close`、`list`、`items(viewer, …)`、`item_text(viewer, …)`、`image`、`add_image`、`start`、`command(viewer, ChatCommand)`、`desktop`、`ask`，加上 `subscribe()`（狀態變化的 broadcast，給 `chat.listChanged`、之後的推播與 `awake.rs`）與 `current(chat)`（`chat/current.rs`：當下的狀態、模式、模型、等待中的卡片與出現時間、最後一行回覆、有沒有檢視者在看；給電腦端的手機遙控做第二層把關與推播，只有行程內介面，不做過濾）。IPC 與遠端 API 都只叫它。服務經 `chat/runners.rs` 的 `trait Runner` 叫執行者：真 daemon 是 `RunnerHandle`（`DaemonStarter` 帶著開角色的 opener），`fake` 建置的整合測試另有劇本式的執行者（`chat/scripted/`）。
-- 每個以新方式開的 host 一個執行者任務（`chat/runner/`），擁有 `Conversation`（含 `/clear` 的接班者）、即時畫面與計時器；所有輸入進同一個 mailbox 依到達順序處理，同一段對話的指令天然一個一個做。`Config`：新對話的 `chat` 是 daemon 預先產生、以 `--session-id` 傳入的 id（續接沿用原 id），隨機 `epoch` 與 8 碼 `request_prefix`，啟動時的模式、模型、強度、`is_resumed` 與 `is_fork`。
+- 每個以新方式開的 host 一個執行者任務（`chat/runner/`），擁有 `Conversation`（含 `/clear` 的接班者）、即時畫面與計時器；所有輸入進同一個 mailbox 依到達順序處理，同一段對話的指令天然一個一個做。`Config`：新對話的 `chat` 是 daemon 預先產生、以 `--session-id` 傳入的 id（續接沿用原 id），隨機 `epoch` 與 8 碼 `request_prefix`，啟動時的模式、模型、強度、`is_resumed` 與 `is_fork`，以及帳號能選的模型清單 `models`（`docs/engines.md`〈模型與思考強度〉；之後變了就送 `Input::Models`）。
 - 分岔（`--resume <原 id> --fork-session`）在 `hello` 前不知道自己的 id：`chat` 是 daemon 產生的代用名（隨機 UUID，絕不是原對話的 id），`is_fork` 讓引擎把它當成還沒命名；`hello`（沒帶 session 時是第一輪的 `turn_start`）帶來自己的 id 時就地改名，同一份 log 與 `epoch` 接著走，不產生 `Cleared`、不接班。`chat.start` 立刻回代用名（不等命名），代用名不列進 `chat.list`。執行者送 `RunnerEvent::Named {stand_in, chat}`，服務把新 id 登記到同一個執行者，看著代用名的串流送 `followed{chat}` 再送新 id 的快照；改名後送給代用名的指令得到 `invalid_request`（`reason: otherChat`），前端以同一個 key 對新 id 重送，也絕不把代用名存成之後要續接的 session。代用名不進 id 鏈、`Succeeded.previous` 與 `conversation.json`，所以和另一個分頁開著的原對話不會撞在一起。
 
 **誰餵它。**
 - 橋接行：執行者以行號跟著 `line_log`，像一位檢視者。保管工作寫完一批就以 `watch` 通知位置（`daemon/chat_host/tap.rs`，新），執行者從記憶體拿，落後時以 `spawn_blocking` 從磁碟補，從不擋住保管工作（bridge 不能停）。`Input::bridge_line(n, text)`；解不開的行略過並計數。
-- 畫面：依位元組位置跟著 `terminal_log`，餵給執行者自己的 `Screen`（捲動區 200 列，xterm 放大時最多拉回這麼多；保管工作的底稿只在紀錄滿時才前進，不能共用），尺寸變更依序 `resize`；落後超過紀錄時以底稿快照加留著的輸出重建。`engine/src/watch/`（新）在每塊輸出後、每 50 ms 最多一次，只跑引擎正在等的解析器（新的 `Conversation::screen_interest()`：頁尾、底部對話框、`[Image #N]`、`/model`、快速模式、Ultracode），答案變了才送 `Input::Screen`。`is_tail_redrawn(TAIL_ROWS)` 為真才讀 `tail`，否則讀〈畫面信任〉的 `fresh_tail`，兩者都沒有就不送：引擎逾時後照今天請使用者到終端機。
+- 畫面：依位元組位置跟著 `terminal_log`，餵給執行者自己的 `Screen`（捲動區 200 列，xterm 放大時最多拉回這麼多；保管工作的底稿只在紀錄滿時才前進，不能共用），尺寸變更依序 `resize`；落後超過紀錄時以底稿快照加留著的輸出重建。`engine/src/watch/`（新）在每塊輸出後、每 50 ms 最多一次，只跑引擎正在等的解析器（新的 `Conversation::screen_interest()`：頁尾、底部對話框、CLI 自己的選單、`[Image #N]`、快速模式、Ultracode），答案變了才送 `Input::Screen`。`is_tail_redrawn(TAIL_ROWS)` 為真才讀 `tail`，否則讀〈畫面信任〉的 `fresh_tail`，兩者都沒有就不送：引擎逾時後照今天請使用者到終端機。
 - 計時器：`StartTimer` 換成 `tokio::time::sleep_until`，到點送 `Input::Timer`。生命週期：host 角色狀態的 `watch` → `BridgeOpened`、`BridgeExited`、`ProgramExited{is_failure}`、`AccountStopping`。標題照 `docs/conversation-sync.md:79` 的順序以 `cm_conversations` 算 → `Fact::Title`。worktree：移植 `cc/worktree/worktreeSession.ts` 到 `chat/worktree.rs`，`cwd` 改變時以 bridge 的 `worktree_status` 問（含重試）→ `Fact::Worktree`／`StartedInWorktree`。
 - 指令：`chat.command` → `Input::Command(ViewerCommand)`，圖片 id 先由 `chat/images.rs` 換成 `ChatImage`。
 
@@ -100,8 +100,8 @@
 **畫面信任（resize 之後）。**
 - 問題：vt100 不重排，CLI 收到 SIGWINCH 只重畫輸入框與頁尾，上面被截的歷史留著。`screen/tests/resize.rs` 顯示第一次 resize 之後連頁尾的 6 列都不再被信任，也就是之後切模式、讀對話框、等 `[Image #N]` 全會逾時。
 - 緩解（C 包第一週做；還沒在真實 CLI 驗證）：
-  1. `Screen::fresh_tail(rows)`：讀 `freshness.rs` 從 resize 起維護的副本的末端。副本在舊文字處是空白，解析器只看到 resize 之後畫的東西，錨在底部的頁尾、對話框、輸入框標記與 `/model` 都在其中。測試：全部磁帶加新錄的「resize 後切模式」「resize 後附圖」，凡 `fresh_tail` 給出答案都必須和 xterm 的 oracle 相同，並統計 CLI 重畫輸入框之後讀得到頁尾的檢查點比例（目標 100%）。
-  2. 少 resize：只有顯示終端機窗格的桌面檢視者改 PTY 尺寸，聊天窗格不送；150 ms 去抖；畫面操作（等標記、切模式、切模型或強度與它們的確認、讀 `/model`、切快速模式）進行中先扣住，最多 3 秒。頁尾、Ultracode 一直在讀、對話框可能等人很久，這三種不扣。
+  1. `Screen::fresh_tail(rows)`：讀 `freshness.rs` 從 resize 起維護的副本的末端。副本在舊文字處是空白，解析器只看到 resize 之後畫的東西，錨在底部的頁尾、對話框、輸入框標記與選單都在其中。測試：全部磁帶加新錄的「resize 後切模式」「resize 後附圖」，凡 `fresh_tail` 給出答案都必須和 xterm 的 oracle 相同，並統計 CLI 重畫輸入框之後讀得到頁尾的檢查點比例（目標 100%）。
+  2. 少 resize：只有顯示終端機窗格的桌面檢視者改 PTY 尺寸，聊天窗格不送；150 ms 去抖；畫面操作（等標記、切模式、切模型或強度與它們的確認、切快速模式）進行中先扣住，最多 3 秒。頁尾、Ultracode 一直在讀、對話框可能等人很久，這三種不扣。
   3. 仍讀不到就照今天的備援，不猜。Ctrl+L 這類整頁重畫會清掉使用者的終端機畫面，不採用。
 
 **上限與記憶體。**
@@ -148,7 +148,7 @@
 | `bridgeSession.ts` `guestFiles.ts` `relaunch.ts` `worktree/worktreeSession.ts`（1,140） | 由執行者、`launch.rs`、`guest.rs`、`worktree.rs` 取代；0.1.56 刪除，`worktreeSession.ts` 只留 daemon 路徑用的部分 |
 | `composerSend.ts` `queue/waitingQueue.ts`（330） | `Send`（`queue`／`now`）；`WaitingList.tsx` 畫 `queue`，收回與刪除是 `Unqueue{isBackToBox}` |
 | `modeControl.ts` `modeFooter.ts` `plan/planFollowUp.ts`（225） | `SetMode`、`Answer Plan{approve{then}}` |
-| `modelDialog.ts` `modelSwitch.ts` `effortSwitch.ts` `terminalConfirm.ts`（375） | `SetModel`、`SetEffort`；`modelCatalog.ts` 留給標籤 |
+| `modelSwitch.ts` `effortSwitch.ts` `terminalConfirm.ts`（223） | `SetModel`、`SetEffort`；`modelCatalog.ts` 留給標籤。`modelDialog.ts`（152）沒有接手的：清單由 daemon 給 |
 | `ultracodeControl.ts` `sessionModes.ts` `useUltracode*`（350） | `chat.desktopCommand`；選單狀態讀 `chat.desktop` |
 | `tasks/taskModel.ts` `tasks/taskStop.ts`（610） | `ChatDesktop` 的背景任務、`StopTask`；面板畫面留著 |
 | `history/`（1,390） | 留著；列表與內容改成 `chat.list` 與沒開著的對話的 `chat.watch`；只在 Linux 的與 `copy_session` 仍經 `chat.ask`，`historyProtocol.ts` 照用 |

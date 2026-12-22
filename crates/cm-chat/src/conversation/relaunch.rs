@@ -63,12 +63,10 @@ impl Conversation {
             Purpose::EffortAnswer,
             Purpose::PlanDeadline,
             Purpose::PlanFooter,
-            Purpose::ModelRead,
         ] {
             self.timers.cancel(purpose);
         }
         self.plan_follow = None;
-        self.model_read.finish();
         self.end_desktop_switches();
         self.set_attention(None);
         self.is_dialog_waiting = false;

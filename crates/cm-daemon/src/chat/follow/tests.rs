@@ -143,7 +143,6 @@ async fn measures_what_following_fifty_mib_costs() {
     let interest = [
         crate::chat::follow::ScreenFact::Mode,
         crate::chat::follow::ScreenFact::Dialog,
-        crate::chat::follow::ScreenFact::ModelDialog,
         crate::chat::follow::ScreenFact::ImageMarkers,
     ]
     .into_iter()

@@ -335,7 +335,7 @@ fn fresh_tails_read_sooner_after_every_resize_and_never_otherwise_than_the_app()
         }
     }
     let boxed = &table["recorded, box redrawn"];
-    for name in ["mode", "images", "dialog", "models", "ultracode", "fast"] {
+    for name in ["mode", "images", "dialog", "menu", "ultracode", "fast"] {
         assert_eq!(reached(boxed, parser(name), false), 0, "{name}");
     }
     for name in ["images", "dialog", "ultracode", "fast"] {
@@ -344,8 +344,9 @@ fn fresh_tails_read_sooner_after_every_resize_and_never_otherwise_than_the_app()
     // The mock's rounded box has no rule for its footer to hang from.
     assert_eq!(reached(boxed, parser("mode"), true), 0);
     // Every screen but the model dialog has a rule in what Ink redraws; the model dialog is read
-    // once its title is redrawn. Narrowed, the auto mode's footer takes a row more than Ink
-    // erased, written without erasing the rest of it: what xterm holds there is not known.
+    // once what is above its title is redrawn too. Narrowed, the auto mode's footer takes a row
+    // more than Ink erased, written without erasing the rest of it: what xterm holds there is not
+    // known.
     let ink = &table["transcribed, Ink redraw"];
     let (dialogs, others): (Vec<&Episode>, Vec<&Episode>) = ink
         .iter()
@@ -358,11 +359,12 @@ fn fresh_tails_read_sooner_after_every_resize_and_never_otherwise_than_the_app()
             .collect();
         assert_eq!(missing, ["mode auto: 80x24 to 60x20, resized"], "{name}");
     }
-    assert!(
-        dialogs
-            .iter()
-            .all(|episode| episode.reached[parser("models")].1.is_some())
-    );
+    let missing: Vec<&str> = dialogs
+        .iter()
+        .filter(|episode| episode.reached[parser("menu")].1.is_none())
+        .map(|episode| episode.label.as_str())
+        .collect();
+    assert_eq!(missing, ["model dialog newer: 80x24 to 120x40, resized"]);
     assert_eq!(reached(ink, parser("mode"), false), 14);
     let redrawn = &table["recorded, all redrawn"];
     for index in 0..PARSERS.len() {

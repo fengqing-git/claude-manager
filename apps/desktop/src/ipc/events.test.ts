@@ -23,6 +23,28 @@ function setup() {
 }
 
 describe('applyEvent', () => {
+  it('takes an account’s new list of models as it comes, for the engine it is of', () => {
+    const { client, snapshot } = setup();
+    const list = (label: string, engine: 'cli' | 'desktop') => ({
+      instance: ids.work,
+      engine,
+      models: [{ id: 'opus', label }],
+    });
+    applyEvent(client, { event: 'claude.modelsChanged', data: list('Opus 5.6', 'cli') });
+    applyEvent(client, { event: 'claude.modelsChanged', data: list('Opus 5.5', 'desktop') });
+    applyEvent(client, { event: 'claude.modelsChanged', data: list('Opus 6', 'cli') });
+    const read = (engine: 'cli' | 'desktop') =>
+      client.getQueryData(queryKeys.claudeModels(ids.work, engine));
+    expect(read('cli')).toEqual(list('Opus 6', 'cli'));
+    expect(read('desktop')).toEqual(list('Opus 5.5', 'desktop'));
+    // One that changed while disconnected is read again; an account that is gone has none.
+    applyEvent(client, { event: 'snapshot', data: snapshot });
+    const key = queryKeys.claudeModels(ids.work, 'cli');
+    expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    applyEvent(client, { event: 'instance.removed', data: { id: ids.work } });
+    expect(client.getQueryState(key)).toBeUndefined();
+  });
+
   it.each(['status', 'snapshot'] as const)(
     'does not let an older pending instance list replace a newer %s event',
     async (kind) => {

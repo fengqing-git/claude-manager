@@ -65,7 +65,7 @@ pub(crate) fn live(mode: PermissionModeId) -> ChatState {
                 .map(|id| ModelChoice {
                     id: id.to_owned(),
                     label: id.to_owned(),
-                    description: None,
+                    ..ModelChoice::default()
                 })
                 .collect(),
             ..ChatControls::default()

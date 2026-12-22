@@ -117,6 +117,15 @@ pub enum InstanceError {
     #[error("Linux has {available} bytes free and needs {needed}")]
     NotEnoughLinuxDisk { available: u64, needed: u64 },
 
+    /// Too little room on the computer's own disk for an export: the drive's letter on Windows,
+    /// and the bytes the export needs there and those free before it began, when known.
+    #[error("the computer's disk has too little free space for the export")]
+    NotEnoughHostDisk {
+        drive: Option<char>,
+        needed: Option<u64>,
+        available: Option<u64>,
+    },
+
     #[error("cannot attach the network gateway")]
     Network(#[from] AttachError),
 

@@ -2,6 +2,7 @@
 // CLI queues until the session is idle. A switch counts only once the CLI's own word confirms it,
 // as for Ultracode.
 import { useChatStore } from './chatStore';
+import type { ModelChoice } from './modelCatalog';
 import * as daemon from './viewer/daemonChat';
 
 export { NO_MODES, type SessionModes } from './chatModel';
@@ -17,9 +18,12 @@ export type ModeSwitchResult =
   /** `refusal`: the CLI's first sentence, when it gave one. */
   | { status: 'failed'; refusal: string | null };
 
-/** Fast mode runs on Opus and Fable only. */
-export function supportsFast(model: string | null): boolean {
-  return model !== null && /opus|fable/i.test(model);
+/** Where Claude Code has not said which models have fast mode. */
+const FAST_FAMILY = /opus|fable/i;
+
+/** Whether fast mode runs on a model: as Claude Code says of it, else by its family. */
+export function supportsFast(model: Pick<ModelChoice, 'value' | 'name' | 'hasFast'>): boolean {
+  return model.hasFast ?? (FAST_FAMILY.test(model.value) || FAST_FAMILY.test(model.name));
 }
 
 /** The CLI's default style: none named, or `default` in any case. */

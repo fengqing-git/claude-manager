@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { forgetFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
 import type { MockChatSwitchState } from '@/ipc/mock/chatSwitches';
+import { MOCK_NEWER_MODELS } from '@/ipc/mock/claudeModels';
 import type { MockScenarios } from '@/ipc/mock/scenarios';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
@@ -71,6 +72,7 @@ function ChatScripts({ scenarios }: { scenarios: MockScenarios }) {
     { label: t('dev.chatPastQuick'), run: () => scenarios.resumedPast('quick') },
     { label: t('dev.chatPastReading'), run: () => scenarios.resumedPast('reading') },
     { label: t('dev.chatPastFails'), run: () => scenarios.resumedPast('failsOnce') },
+    { label: t('dev.chatNewerModels'), run: () => scenarios.claudeCodeOffers(MOCK_NEWER_MODELS) },
     { label: t('dev.chatForgetFolders'), run: () => forgetFolderPrefs() },
   ];
   return (

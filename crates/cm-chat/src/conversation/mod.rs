@@ -28,7 +28,6 @@ mod log;
 mod mcp_reconnect;
 mod memory;
 mod menu;
-mod model_read;
 mod modes;
 mod plan;
 mod print;
@@ -76,7 +75,6 @@ use delivery::Delivery;
 use desktop_command::DesktopSwitches;
 use items::Items;
 use keys::Keys;
-use model_read::ModelRead;
 use plan::PlanFollow;
 use queue::Queue;
 use reach::Reach;
@@ -135,9 +133,6 @@ pub struct Conversation {
     launched_mode: cm_chat_proto::PermissionModeId,
     launched_model: Option<String>,
     launched_effort: Option<String>,
-    is_resumed: bool,
-    /// It reads `/model` once as it starts.
-    reads_models: bool,
     /// Claude Code's record holds a past older than anything memory has.
     has_past: bool,
     now: Timestamp,
@@ -163,7 +158,6 @@ pub struct Conversation {
     /// The queue's entry a menu closed with Esc turned away, which goes again in a moment.
     menu_resend: Option<String>,
     plan_follow: Option<PlanFollow>,
-    model_read: ModelRead,
     desktop: Desktop,
     /// Changes whenever what [`Conversation::chat_desktop`] gives may have.
     desktop_revision: u64,
@@ -197,8 +191,6 @@ impl Conversation {
             launched_mode: config.mode,
             launched_model: config.model,
             launched_effort: config.effort,
-            is_resumed: config.is_resumed,
-            reads_models: config.reads_models,
             has_past: config.is_resumed,
             now,
             out: Outbox::default(),
@@ -216,7 +208,7 @@ impl Conversation {
             person: config.person,
             reach: Reach::default(),
             delivery: Delivery::default(),
-            controls: Controls::new(config.mode),
+            controls: Controls::new(config.mode, config.models),
             turn: Turn::default(),
             phase: Phase::Starting,
             attention: None,
@@ -224,7 +216,6 @@ impl Conversation {
             menu: None,
             menu_resend: None,
             plan_follow: None,
-            model_read: ModelRead::default(),
             desktop: Desktop::default(),
             desktop_revision: 0,
             switches: DesktopSwitches::default(),
@@ -265,6 +256,13 @@ impl Conversation {
             Input::NextStep(command) => Some(self.on_command(command, true)),
             Input::Desktop(command) => Some(self.on_desktop_command(command)),
             Input::Restart => Some(self.restart()),
+            Input::Models(models) => {
+                // An ended log says nothing more.
+                if !self.is_ended() {
+                    self.controls.offered = models;
+                }
+                None
+            }
             Input::Screen(observation) => {
                 self.on_screen(observation);
                 None

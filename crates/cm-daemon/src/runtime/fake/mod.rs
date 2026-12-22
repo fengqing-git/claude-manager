@@ -13,6 +13,7 @@ mod plugins;
 mod process;
 mod programs;
 mod pty;
+mod question;
 mod setup;
 
 use std::collections::{HashMap, HashSet};

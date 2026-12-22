@@ -13,7 +13,7 @@
 | 歷史、worktree | `history_list/chunk/end` `history_image_chunk/end` `session_copied` `session_title` `history_failed`；`repo_info` `worktree_list/status/removed/ignored/released/failed` | `cc/history/historyProtocol.ts:53-73`、`cc/worktree/worktreeProtocol.ts` |
 | UI → bridge | `init`（第一行）`view` `answer` `image` `list_files` `notes_folder/member` `read_mcp`、歷史 5 種、worktree 6 種 | `guest/bridge.py:905-943`、`cc/protocol.ts:268-336` |
 | UI → bridge → 外掛 | `abort` `switch_model` `switch_effort` `set_ultracode` `set_fast` `set_output_style` `fill_prompt` `stop_task` `usage` `context` `list_commands` `list_models` `read_modes` `read_task_output` `reconnect_mcp`；外掛另收 `submit`（`$.prompt.submit`），App 沒用 | `guest/bridge.py:46-63,447-488`、`guest/plugin/hooks/commands.ts:175-241` |
-| UI → 終端機 PTY | 訊息（外掛填框後按 Enter，不行時 bracketed paste）、圖片路徑、斜線指令、Shift+Tab、確認框按 1、開 `/model`／`/rewind`；並讀 xterm 畫面末端 | `cc/composerSend.ts:47-130`、`cc/modeControl.ts:11-45`、`cc/terminalConfirm.ts:1-6` |
+| UI → 終端機 PTY | 訊息（外掛填框後按 Enter，不行時 bracketed paste）、圖片路徑、斜線指令、Shift+Tab、確認框按 1、開 `/rewind`；並讀 xterm 畫面末端 | `cc/composerSend.ts:47-130`、`cc/modeControl.ts:11-45`、`cc/terminalConfirm.ts:1-6` |
 
 **(b) reducer 狀態**（`cc/chatModel.ts:259-349`；`ChatItem` 在 129-184，最多 2,000 項）。
 
@@ -22,11 +22,11 @@
 | 時間線 | `user` `assistant` `thinking` `command` `tool`（input、output、detail、blocked）`request` `notice` `worktree` `turn_summary` `task_result` |
 | 卡片 | `request.state`：pending／allowed／denied／moved（交給終端）／cancelled，加 `settled`（下層 hook 推翻）、`suggestions`、`planMode` |
 | 狀態 | `isRunning` `awaitingTurn` `turnStartedAt` `turnTokens` `hasUnseenEnd` `attention`；分頁標記 waiting／working／unseen（`cc/tabActivity.ts:9-25`） |
-| 模式與模型 | `mode`（讀頁尾）`model` `effort` `switching*` `pickedModel` `modelOptions` `modelChoices`（讀 `/model` 畫面）`isUltracode` `modes` |
+| 模式與模型 | `mode`（讀頁尾）`model` `effort` `switching*` `pickedModel` `modelOptions` `models`（daemon 給的清單）`isUltracode` `modes` |
 | 佇列、計畫、背景 | `waiting`（最多 20，113 行）、`plan`、`tasks`（含子代理，`cc/tasks/taskModel.ts:12`）、`teamJobs` |
 | 錯誤 | `NoticeCode`（93-111）：turn_error、turn_stopped、events_lost、submit_failed／blocked、image_failed、plan_mode_failed、model／effort_reread、history_* |
 | 其他 | `usage` `context` `mcpServers` `commands` `sessionId` `sessionCwd` `worktree` `baseRef` `org` `companyAnnouncements` `title` `cliTitle` `suggestion` |
-| 只屬於畫面（不進 daemon） | `phase` `reason` `pane` `hasDraft` `sentImages` `modelRead` `ultracodeReply` `pendingRewind` `isLoadingHistory` |
+| 只屬於畫面（不進 daemon） | `phase` `reason` `pane` `hasDraft` `sentImages` `ultracodeReply` `pendingRewind` `isLoadingHistory` |
 
 **(c) 使用者動作。** 「終端」＝要打字進 PTY；「畫面」＝還要讀終端畫面。
 
@@ -39,7 +39,7 @@
 | 權限卡、問題卡 | bridge `answer`（allow／allow_session／deny＋message＋suggestion；問題以題目文字為鍵） | `cc/bridgeSession.ts:652-727` |
 | 計畫：核准並選模式／繼續規劃 | allow 後 Shift+Tab 切模式（終端＋畫面）；繼續規劃＝deny＋message | `cc/plan/planFollowUp.ts:76-106` |
 | 切權限模式 | Shift+Tab 讀頁尾（終端＋畫面）；完整訪問權限要重新啟動 claude | `cc/modeControl.ts:75`、`cc/relaunch.ts:30` |
-| 切模型、強度 | 外掛 `/model`、`/effort`；模型名稱讀 `/model` 畫面，強度的確認框由 App 按 1（畫面） | `cc/modelDialog.ts:141`、`cc/terminalConfirm.ts` |
+| 切模型、強度 | 外掛 `/model`、`/effort`；能選的由 daemon 給（`docs/engines.md`〈模型與思考強度〉），強度的確認框由 App 按 1（畫面） | `cc/terminalConfirm.ts` |
 | Ultracode、快速模式、輸出風格 | 外掛執行，結果讀畫面確認（畫面） | `cc/ultracodeControl.ts`、`cc/sessionModes.ts` |
 | 背景工作、MCP、用量 | 外掛 | `cc/tasks/taskStop.ts`、`cc/mcp/` |
 | 新對話、續聊、分岔、worktree | 新分頁啟動 claude（`--session-id`、`--resume [--fork-session]`、`--worktree`…） | `cc/bridgeSession.ts:105-125,161-168` |
@@ -103,7 +103,7 @@ pub struct ChatStatus { pub state: ConversationState, pub need: Option<ChatNeed>
     pub turn_started_at: Option<Timestamp>, pub turn_tokens: u32, pub cannot_send: Option<CannotSend> }
 pub struct ChatControls { pub mode: Option<PermissionModeId>, pub modes: Vec<PermissionModeId>, // …/bypass
     pub model: Option<String>, pub models: Vec<ModelChoice>, pub effort: Option<String>, pub efforts: Vec<String>,
-    pub switching: Option<Switching> }   // ModelChoice { id, label }: label is the id until /model was read
+    pub switching: Option<Switching> }   // ModelChoice: docs/engines.md 〈模型與思考強度〉; efforts: the running model's own
 pub struct ChatSnapshot { pub chat: ChatRef, pub epoch: String, pub next: u64, pub title: String, pub cwd: String,
     pub status: ChatStatus, pub controls: ChatControls, pub queue: Vec<QueuedMessage>,
     pub items: Vec<ChatItem>,            // the newest, plus every pending card
@@ -170,7 +170,7 @@ pub struct TerminalOption { pub number: u8, pub text: String, pub is_selected: b
 pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Option<u32> }   // → { items, earlier }
 ```
 
-- `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算；新對話為讀模型名稱打開的 `/model` 按 Esc 後 5 秒沒結束、footer 也沒回來時也算（不等填框被拒）。提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
+- `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算。提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
 - `menu` 的 `prompt`（可省略）：daemon 從終端機畫面底部讀到的選單（`cm-chat-screen` 的 `menu_prompt`，只在選單佔著鍵盤時讀最後 40 列）：`title` 是選單的第一列，`options` 是編號選項（最多 8 個，`isSelected` 是 CLI 的 `❯` 游標所在，Enter 會選它），文字各最多 200 字。讀不到（畫面還沒畫好、不像選單）就省略，選單關掉時跟著消失。只供顯示：關選單照舊只用 `closeMenu`（Esc，不選任何選項）。舊的檢視者忽略這個欄位。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
@@ -217,7 +217,9 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `CardAnswer.question.isSkipped` | 檢視者送（要 `skipQuestions`）；引擎回 bridge `deny` | 能力把關（現在只給桌面） | 整張問題卡略過，`answers` 必須是空的 |
 | `ChatStatus.isUnseen` | 引擎：一輪結束時變真，一輪開始或 `chat.seen` 時變假 | 看得到 | 同列表的 `isUnseen`；`Conversation::seen(now)` 會立刻送 `StatusChanged` |
 | `ChatControls.pickedModel` | 引擎：`--model` 或 `setModel` 的寫法，CLI 自己換掉時清掉 | 看得到 | 從這個分頁開新分頁時沿用 |
-| `ChatControls.modelOptions`、`ModelChoice.description` | 引擎：plugin 的 `models`；讀 `/model` 畫面的每列說明 | 看得到 | 讀過 `/model` 之後 `models` 是畫面的列，CLI 自己的清單仍在 `modelOptions` |
+| `ChatControls.models`、`efforts` | 引擎：daemon 給的帳號清單（開始時的 `Config::models`，之後變了就送 `Input::Models`；`docs/engines.md`〈模型與思考強度〉） | 看得到 | 每一種對話從第一個事件起就有，`/clear`、換 `claude` 之後照舊；清單變了，一輪進行中也立刻送 `ControlsChanged`，內容相同就不送。`efforts` 是正在用的模型那一列的 `efforts`（沒有強度的模型是空的）；它不在清單裡時是各列強度的聯集 |
+| `ModelChoice` 的 `model`、`efforts`、`hasFast`、`isOlder`、`description` | daemon：Claude Code 自己說的 | 看得到 | `model` 是 `id` 現在代表的全名；`isOlder` 是 Claude Code 不再列出、仍可用全名選的舊模型 |
+| `ChatControls.modelOptions` | 引擎：plugin 的 `models` | 看得到 | CLI 自己選單裡的名稱；daemon 沒有清單時 `models` 用它 |
 | `ChatDesktop.cli` | 引擎：`hello` 的 `cli`，之前用 `ready` 的 | 桌面專用（手機永遠收不到 `ChatDesktop`） | CLI 版本，倒回與分岔判斷能不能做 |
 | `ChatDesktop.outcomes` | 引擎的 `Desktop.outcomes`（最新 16 筆） | 桌面專用 | `{key, action, result, reason?}`：桌面指令最後怎樣了；快速模式畫面上的拒絕理由也在這裡 |
 | `ChatDesktop.cards` | 引擎：等待中的權限卡的 bridge 請求 | 桌面專用 | `{card, input?, canRemember}`：原始輸入（同工具輸入的上限），Edit／MultiEdit／Write 的對照圖與標題用 |
@@ -227,7 +229,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - **把關**：服務送給每位檢視者前呼叫 `redact_for(那位檢視者的 capabilities)`（`ChatItem`、`ChatEvent`、`ChatEventBatch`、`ChatSnapshot`、`ChatOpened`、`ChatItemsPage`、`ChatCommandResult` 都有），串流則經每位檢視者一個的 `StreamRedaction`；有 `terminal` 時什麼都不動。沒有 `terminal` 時拿掉：`ref`、思考的內容（串流片段變空字串）、工具的 `input`／`output`／`outputTotal`／`detail`、斜線指令輸出的 `text`、背景任務結果的 `summary`、子對話卡片的 `prompt`；權限卡的 `detail` 保留（手機要知道自己核准什麼）。`chat.itemText` 依 `ItemBody::is_text_for` 只給人說的話、Claude 的回覆、權限卡與計畫。完整的「手機看得到／看不到」清單在 `docs/protocol.md`〈daemon 執行的對話〉。權限卡的原始輸入、背景任務、用量等一律只放 `ChatDesktop`，手機的串流沒有它，不靠把關。
 - **回答的 label**：daemon 送 bridge `answer` 時帶 `label`＝這個回答的合約 JSON（太長時先拿掉 `other` 與 `note`，再放不下就不帶；`terminal` 不帶），bridge 在 `answered` 原樣送回。重播時讀得回來而且和卡片、decision 對得上，就是完整的回答（問題的選項、計畫核准後的模式、權限的選項與 note）；讀不回的字放 `Answered.label`；是 JSON 卻對不上的不採用。`by` 重播時一律是 `unknown`（檢視者的名稱不送進 Linux）。
 - **縮圖不保證**：項目與佇列的 `ChatImage.thumbnail` 仍可省略（紀錄裡的圖、解不開的圖都可能沒有）。檢視者沒有縮圖時畫一個佔位圖，要看時以 `chat.image` 拿原圖；自己送的圖用本機預覽。不在合約保證縮圖，因為 daemon 不一定解得開每張圖。
-- **接上的部分**（第 2 階段整合）：畫面判讀（`watch/facts.rs`）把 `/model` 每列的說明放進 `ModelChoice.description`，快速模式被拒時送 `Observation::FastRefused(第一句)`。daemon 的 `worktree.rs` 送 `Fact::StartedInWorktree` 時帶 `base`（開始時選的，只有新建的 worktree）與 `defaultBranch`（執行者在 `hello` 後以 `repo_info` 問，那一列最多等 10 秒）。
+- **接上的部分**（第 2 階段整合）：畫面判讀（`watch/facts.rs`）在快速模式被拒時送 `Observation::FastRefused(第一句)`。daemon 的 `worktree.rs` 送 `Fact::StartedInWorktree` 時帶 `base`（開始時選的，只有新建的 worktree）與 `defaultBranch`（執行者在 `hello` 後以 `repo_info` 問，那一列最多等 10 秒）。
 
 ## 對照表
 
@@ -252,7 +254,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `Stop`、`Answer` 權限／問題 | bridge `abort`、`answer`（多選以「, 」連接） | 不用 |
 | `Answer` 計畫 | 核准：`answer allow`，計畫呼叫結束後 `SetMode(then)`；繼續規劃：deny＋note | ⚠ 核准後切模式要 |
 | `SetMode` 一般／進出 `bypass` | Shift+Tab 直到頁尾顯示目標；切換中再收到就改走向新目標，CLI 的循環沒有目標（例如停用了 auto）就停在越過後的模式；CLI 正在問權限或問題時不按鍵（Shift+Tab 會替人答「允許」），回 `busy`（`reason: inTerminal`）／等這一輪結束，以 `--resume` 重新啟動 claude，log 不中斷 | ⚠ 要／不用 |
-| `SetModel`、`SetEffort` | bridge `switch_model`、`switch_effort`；模型名稱在新對話開始時讀 `/model` 畫面一次（協作的駕駛員與成員不讀，用 plugin 的清單），打開的選單一定按 Esc 關掉：10 秒還認不出畫面也照按（Claude Code 2.1.341 起頁尾是小寫的 `esc to cancel`），選單裡按 Enter 會把模型存成帳號的預設；強度確認框按 1 | ⚠ 要 |
+| `SetModel`、`SetEffort` | bridge `switch_model`、`switch_effort`；能選的模型與強度是 daemon 給的清單（`docs/engines.md`〈模型與思考強度〉），開始對話時不打任何字去讀，第一則訊息不用等。強度是 CLI 自己的一個小寫字（字母開頭，之後可以有數字、`-`、`_`，最多 20 個字元），不限這版 App 認得的：清單裡任何一列有的都收，其餘拒絕（`invalid_request`）；CLI 說 `auto` 就是交回給模型。別名對上名稱裡有它的模型，清單裡的 id 也對上那一列的 `model`。強度確認框按 1 | ⚠ 確認框要 |
 | `StartChat` | 起 bridge 與 claude（`--session-id` `--permission-mode`（`bypass` 是 `--dangerously-skip-permissions`，要 `confirmDangerous`）`--model` `--effort` `--worktree`，桌面分頁照 `worktreeStart`），`hello` 後 `Send` | 同 `Send` |
 | `Answer Terminal`（桌面） | 交給 CLI 的對話框 | 要 |
 
@@ -262,7 +264,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - **項目**：`User`、`Assistant`（`isStreaming`）、`Tool`（同 `group` 合成 toolSummary，`fileChange` 畫成 fileChanges）、`Card` 的三種、`Notice`、`TurnEnd`。
 - **只給桌面**：`Answer Terminal` 與桌面分頁的 viewer、`worktreeStart` 與分頁的 `host`／`resume`／`size`／`parent`、`chat.desktop` 這種桌面自己的型別、訊息的 `ref`。第二期（2026-12-05）起，手機宣告並拿到能力後也有：Thinking、工具細節、Command、TaskResult、子對話卡片的提示（`fullItems`）；斜線指令（`slashCommands`）、強度（`effort`）、`Unqueue` 刪除（`unqueueDrop`）、`Retry`、整張略過（`skipQuestions`）、子對話卡片（`subSessions`）、以 worktree 開始（`worktreeStart`）；待辦與背景工作、用量／context／MCP、建議的下一句、公司公告、其他模式改由 remote API 自己的 `chat.panel` 給，倒回、分岔、worktree、@ 檔案是 remote API 的新方法（`remote.md`〈第二期契約〉）。
 - **app-model 要、電腦版現在給不了**：
-  - 照片、切權限模式、計畫核准後的模式、模型名稱都靠讀終端畫面，今天只有前端的 xterm 讀得到。
+  - 照片、切權限模式、計畫核准後的模式都靠讀終端畫面，今天只有前端的 xterm 讀得到。
   - App 關掉時對話照常進行：今天用戶端斷線 claude 就結束（hosting.md）；看沒開著的對話內容也要開分頁、Linux 要開機。
   - 「需要到電腦上處理」：CLI 在終端等聊天沒拿到的東西（MCP 的 elicitation、組織的安全外掛先處理掉的 hook、確認框），app-model 沒有這種狀態。
   - 「這個專案都允許」只有 CLI 這次給了專案範圍的建議才有；選項要照卡片給的畫。

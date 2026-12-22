@@ -4,10 +4,12 @@ import {
   Select as AriaSelect,
   type SelectProps as AriaSelectProps,
   Button,
+  Header,
   type Key,
   ListBox,
   ListBoxItem,
   type ListBoxItemProps,
+  ListBoxSection,
   SelectValue,
 } from 'react-aria-components';
 import { classNames } from './classNames';
@@ -64,6 +66,16 @@ export function Select<K extends Key>({
         <ListBox className={styles.list}>{children}</ListBox>
       </PopoverSurface>
     </AriaSelect>
+  );
+}
+
+/** Options that belong together, set off from those before them; `title` says what they are. */
+export function SelectSection({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <ListBoxSection className={styles.section}>
+      {title && <Header className={styles.header}>{title}</Header>}
+      {children}
+    </ListBoxSection>
   );
 }
 

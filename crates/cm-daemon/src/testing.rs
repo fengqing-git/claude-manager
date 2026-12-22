@@ -104,6 +104,13 @@ pub async fn share_for_task(
     Some(shared.map(|_| ()))
 }
 
+/// Makes what `instance`'s Claude Code was last heard to offer as old as can be, on the daemon
+/// whose data folder is `data`: whoever looks at it next has it read again.
+pub fn age_claude_models(data: &Path, instance: InstanceId) -> Option<()> {
+    daemon(data)?.claude_models.age(instance);
+    Some(())
+}
+
 /// What `instance`'s last `desktop.open` would have put in its Linux and started, on the
 /// daemon whose data folder is `data`: `{argv, plugin, chat}`, the launcher's command line,
 /// Claude Manager's plugin files by path (`null` without one) and the Chat tab's entries.

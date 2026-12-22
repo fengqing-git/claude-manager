@@ -230,6 +230,7 @@ fn pins_the_new_fields_of_the_status_and_the_controls() {
             id: "opus".to_owned(),
             label: "Opus 5.5".to_owned(),
             description: Some("Most capable".to_owned()),
+            ..ModelChoice::default()
         }],
         picked_model: Some("opus[1m]".to_owned()),
         model_options: vec!["opus".to_owned(), "sonnet".to_owned()],

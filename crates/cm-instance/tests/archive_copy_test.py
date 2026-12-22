@@ -343,6 +343,51 @@ class ArchiveCopyTests(unittest.TestCase):
                 self.assertEqual({"schema": 1, "complete": False, "error": "unsupported_gpt", **named},
                                  output)
 
+    def test_failed_tool_reports_its_exit_status_and_what_it_said_as_a_word(self):
+        def tool(said, status):
+            def run(arguments, **options):
+                options["stderr"].write(said)
+                return SimpleNamespace(returncode=status, stdout=b"")
+            return run
+
+        for said, status, word in [
+                (b"/dev/loop1p1 is apparently in use by the system; will not make a filesystem here!\n",
+                 1, "in_use"),
+                (b"Warning, had trouble writing out superblocks.\nmkfs.ext4: Input/output error while "
+                 b"writing out and closing file system\n", 1, "io_error"),
+                (b"mkfs.ext4: Cannot create filesystem with requested number of inodes while setting "
+                 b"up superblock\n", 1, "too_many_inodes"),
+                (b"private transcript text\n", 8, None), (b"", -9, None)]:
+            with self.subTest(word=word), \
+                    mock.patch.object(MODULE.subprocess, "run", side_effect=tool(said, status)), \
+                    self.assertRaises(MODULE.Refused) as refused:
+                MODULE.command(["/usr/sbin/mkfs.ext4", "/dev/loop1p1"])
+            self.assertEqual(("filesystem_tool_failed", "mkfs.ext4", status, word),
+                             (str(refused.exception), refused.exception.tool,
+                              refused.exception.status, refused.exception.cause))
+        with mock.patch.object(MODULE.subprocess, "run", side_effect=tool(b"Input/output error", 4)), \
+                self.assertRaises(MODULE.Refused) as refused:
+            MODULE.command(["/usr/sbin/e2fsck", "-n", "/dev/loop1p1"], exits={4: "source_filesystem_damaged"})
+        self.assertEqual(("source_filesystem_damaged", 4, "io_error"),
+                         (str(refused.exception), refused.exception.status, refused.exception.cause))
+
+    def test_failure_sidecar_names_only_a_plausible_status_and_a_known_word(self):
+        for status, word, named in [
+                (1, "io_error", {"status": 1, "cause": "io_error"}),
+                (-9, None, {"status": -9}),
+                (256, "private transcript", {}),
+                ("1", "in_use", {"cause": "in_use"}),
+                (True, None, {})]:
+            with self.subTest(status=status, word=word), tempfile.TemporaryDirectory() as temporary:
+                error = MODULE.Refused("filesystem_tool_failed", "mkfs.ext4", status, word)
+                _, output = self.invoke_main(Path(temporary), error=error)
+                self.assertEqual({"schema": 1, "complete": False, "error": "filesystem_tool_failed",
+                                  "tool": "mkfs.ext4", **named}, output)
+        with tempfile.TemporaryDirectory() as temporary:
+            error = MODULE.Refused("unsupported_gpt", "private transcript", 1, "io_error")
+            _, output = self.invoke_main(Path(temporary), error=error)
+            self.assertEqual({"schema": 1, "complete": False, "error": "unsupported_gpt"}, output)
+
     def test_identifying_leaves_no_sidecar(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

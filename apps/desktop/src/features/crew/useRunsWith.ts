@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useAccountModels } from '@/features/claudeChat/models/useModelRows';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { useHostAgents } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { AgentOptions, CrewTask, HostAgent, TeamMemberRef } from '@/ipc/types';
 import { type RunsWith, type RunsWithWords, runsWith, runsWithWords } from './model/runsWith';
+import { isAccount } from './model/workers';
 
 /**
  * A worker's agent on this computer, and the models it listed as far as they were read already:
@@ -34,6 +36,10 @@ export function useRunsWith(
 ): RunsWith & { words: RunsWithWords } {
   const { t } = useTranslation();
   const { agent, options } = useAgentReading(task.worker);
-  const runs = runsWith(task, agent, options);
+  const { worker, model } = task;
+  const { rows } = useAccountModels(isAccount(worker) ? worker.account : null, undefined, {
+    isEnabled: Boolean(model),
+  });
+  const runs = runsWith(task, agent, options, rows);
   return { ...runs, words: runsWithWords(runs, t) };
 }

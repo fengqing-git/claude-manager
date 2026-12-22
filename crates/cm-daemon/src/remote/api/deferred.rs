@@ -80,13 +80,7 @@ pub(super) async fn start(
     let options = machine.options(request.account);
     let (mode, launch) = start_mode(request.mode, options.mode, &capabilities);
     request.mode = launch;
-    let models: Option<Vec<String>> = (!options.models.is_empty()).then(|| {
-        options
-            .models
-            .iter()
-            .map(|model| model.id.clone())
-            .collect()
-    });
+    let models = Some(machine.models_taken(request.account)).filter(|models| !models.is_empty());
     gate::check_start(
         &capabilities,
         mode,

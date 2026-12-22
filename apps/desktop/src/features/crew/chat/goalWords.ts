@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useCrewPause } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewGoalWaiting, PluginActor, TeamHandoverCause } from '@/ipc/types';
+import { isSetAside } from '../model/landing';
 import { pluginName } from '../model/plugins';
 import {
   type Clock,
@@ -112,7 +113,7 @@ export function useGoalWords(): (goal: CrewGoal) => StateWords {
     if (needsYou > 0) {
       return { text: t('crew.goals.parts.needsYou', { count: needsYou }), tone: 'you' };
     }
-    if (goal.landing?.state === 'blocked') {
+    if (goal.landing?.state === 'blocked' && !isSetAside(goal.landing)) {
       return { text: t(`crew.goals.landing.${goal.landing.problem ?? 'git'}`), tone: 'you' };
     }
     if (goal.newsWaits) return { text: t('crew.goals.newsWaits'), tone: 'you' };

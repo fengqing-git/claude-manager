@@ -7,6 +7,7 @@ import type { ProxyReport, ProxyReports } from './proxyChecks';
 import { queryKeys } from './queryKeys';
 import type { TrafficReading } from './traffic';
 import type {
+  ClaudeEngine,
   DeliveryUpdate,
   HostAgentKind,
   InstanceId,
@@ -41,6 +42,25 @@ export function useClaudeLaunchOptions() {
   return useQuery({
     queryKey: queryKeys.claudeLaunchOptions,
     queryFn: () => client.call('claude.launchOptions', null),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+/**
+ * The models and efforts an account's Claude Code offers with one of its engines, asked once;
+ * `claude.modelsChanged` keeps them current. `refetch` has the daemon read an old list again
+ * behind its answer.
+ */
+export function useClaudeModels(
+  instance: InstanceId | null | undefined,
+  engine: ClaudeEngine,
+  { isEnabled = true }: { isEnabled?: boolean } = {},
+) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.claudeModels(instance ?? '', engine),
+    queryFn: () => client.call('claude.models', { instance: instance ?? '', engine }),
+    enabled: isEnabled && Boolean(instance),
     staleTime: Number.POSITIVE_INFINITY,
   });
 }

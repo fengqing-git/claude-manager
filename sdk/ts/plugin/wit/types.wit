@@ -2153,6 +2153,17 @@ interface types {
     /// With `blocked`: why, and the files in the way (at most 20).
     problem: option<crew-landing-problem>,
     files: option<list<string>>,
+    /// The person set aside what blocks it: while `blocked`, nothing brings it up to them.
+    dismissed: option<crew-landing-dismissed>,
+  }
+
+  /// What blocked a landing as the person set it aside. It holds until something else is in the
+  /// way or the goal's branch has another commit.
+  record crew-landing-dismissed {
+    problem: crew-landing-problem,
+    /// The goal's branch's commit then; absent when git could not say.
+    commit: option<string>,
+    at: timestamp,
   }
 
   enum crew-landing-problem {

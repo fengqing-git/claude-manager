@@ -31,6 +31,12 @@ export function ChatPopover({
 
 export const menuClass = styles.menu;
 
+/** Whether a row can be chosen now, and why not. */
+export interface RowState {
+  isDisabled?: boolean;
+  hint?: string;
+}
+
 export function ChatMenuHeader({ children }: { children: ReactNode }) {
   return <Header className={styles.header}>{children}</Header>;
 }

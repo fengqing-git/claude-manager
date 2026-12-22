@@ -17,6 +17,7 @@ type GoalMethod =
   | 'crew.updateGoal'
   | 'crew.stopGoal'
   | 'crew.landGoal'
+  | 'crew.dismissLanding'
   | 'crew.decideRule';
 
 export function useGoalChange<M extends GoalMethod>(method: M) {

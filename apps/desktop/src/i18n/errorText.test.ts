@@ -385,3 +385,58 @@ describe('account keyring errors', () => {
     }
   });
 });
+
+describe.each([false, true])(
+  'too little room to prepare an account copy on Windows=%s',
+  (windows) => {
+    const short = {
+      code: 'not_enough_disk' as const,
+      message: 'private details',
+      params: {
+        reason: 'archive_workspace',
+        drive: 'C',
+        needed: '28991029248',
+        available: '15032385536',
+      },
+    };
+
+    it('names the drive and says how much more to free', () => {
+      platform.windows = windows;
+      expect(describeError(short, 'zh-CN')).toEqual({
+        title: 'C 盘空间不足',
+        hint: '导出需要约 29 GB，现在只剩 15 GB。请再清出约 14 GB 后重试。',
+      });
+      expect(describeError(short, 'en')).toEqual({
+        title: 'Drive C: doesn’t have enough free space',
+        hint: 'The export needs about 29 GB, and only 15 GB is free. Free up about 14 GB more, then try again.',
+      });
+      expect(describeError(short, 'zh-TW').title).toBe('C 槽空間不足');
+      expect(describeError(short, 'zh-TW').hint).toContain('請再清出約 14 GB');
+      expect(describeError(short, 'ja').title).toBe('C ドライブの空き容量が足りません');
+      expect(describeError(short, 'ja').hint).toContain('あと約 14 GB');
+      expect(describeError(short, 'en').hint).not.toContain('private details');
+    });
+
+    it('says the disk filled up when the export measured no sizes, and keeps older texts', () => {
+      platform.windows = windows;
+      const filled = { ...short, params: { reason: 'archive_workspace', drive: 'C' } };
+      expect(describeError(filled, 'zh-CN')).toEqual({
+        title: 'C 盘空间不足',
+        hint: '处理账号副本需要临时空间。请清理空间后重试。',
+      });
+      const mac = { ...short, params: { reason: 'archive_workspace', available: '500000000' } };
+      expect(describeError(mac, 'en')).toEqual({
+        title: 'This computer is low on disk space',
+        hint: 'Making the copy needs working space, and this disk has 500 MB free. Free up space, then try again.',
+      });
+      for (const drive of ['', 'c', 'CD', '../C']) {
+        const odd = { ...short, params: { ...short.params, drive } };
+        expect(describeError(odd, 'en').title).toBe('This computer is low on disk space');
+      }
+      const enough = { ...short, params: { ...short.params, needed: '1000', available: '2000' } };
+      expect(describeError(enough, 'en').hint).toBe(
+        'Making the copy needs working space, and this disk has 2 kB free. Free up space, then try again.',
+      );
+    });
+  },
+);

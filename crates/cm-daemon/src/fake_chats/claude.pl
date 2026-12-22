@@ -7,7 +7,9 @@
 # the model dialog), Esc closes the dialog, and arrow keys do nothing (a screen the test draws
 # answers them). Files the test drops into `screen-N/` are printed
 # as they are, but `<name>.flood` prints as many MiB of lines as it says, then `FLOOD-DONE`.
-# While `claude-N.hold` exists the model dialog `/model` opens is drawn only once it is gone.
+# Asked what it offers (`initialize`), it answers with the models of `models.json`, once
+# `models.hold` is gone, and keeps how it was asked in `asked`, a line each; without
+# `models.json` it ends at once, as a Claude Code that knows no such request.
 # `claude-N.exit` ends it, and `claude-N.kill` makes it kill itself by its own pid. Started while
 # `claude-N.stubborn` exists, it ignores its terminal's hangup, as a program slow to end on it.
 # Its terminal's size goes to `claude-N.size` as `<cols> <rows>`, a line at the start and one on
@@ -21,6 +23,7 @@ use JSON::PP;
 
 my $dir = '__CTL__';
 STDOUT->autoflush(1);
+offer() if grep { $_ eq 'stream-json' } @ARGV;
 my $run = 1;
 # Several may start at once: each claims its number with a folder only one can make.
 $run += 1 while -e "$dir/claude-$run.args" || !mkdir("$dir/claim-$run");
@@ -37,6 +40,22 @@ close $args;
 rename("$dir/claude-$run.args.tmp", "$dir/claude-$run.args");
 mkdir "$dir/screen-$run";
 system('stty raw -echo 2>/dev/null');
+
+# Asked on a stream of JSON what it offers, it is no run: it notes how it was asked and says it.
+sub offer {
+    my @said = <STDIN>;
+    my %asked = (args => \@ARGV, place => $ENV{CLAUDE_CONFIG_DIR} // '', input => join('', @said));
+    open(my $out, '>>', "$dir/asked") or die;
+    syswrite($out, encode_json(\%asked) . "\n");
+    close $out;
+    select(undef, undef, undef, 0.02) while -e "$dir/models.hold";
+    open(my $in, '<', "$dir/models.json") or exit 1;
+    my $models = decode_json(do { local $/; <$in> });
+    my $id = decode_json($said[0])->{request_id};
+    my %answer = (subtype => 'success', request_id => $id, response => {models => $models});
+    print encode_json({type => 'control_response', response => \%answer}) . "\n";
+    exit 0;
+}
 
 my ($cols, $rows) = (80, 24);
 my $is_resized = 0;
@@ -64,7 +83,6 @@ for my $index (0 .. $#ARGV - 1) {
 }
 my $box = '';
 my $is_dialog = 0;
-my $is_dialog_held = 0;
 my $images = 0;
 binmode STDOUT, ':utf8';
 
@@ -96,7 +114,7 @@ sub dialog {
 
 # Claude Code's answer to a resize: everything again, at the new width.
 sub redraw {
-    my $shown = $is_dialog && !$is_dialog_held ? dialog_text() : prompt();
+    my $shown = $is_dialog ? dialog_text() : prompt();
     print "\e[2J\e[Hsize ${cols}x${rows}\r\n$shown";
 }
 
@@ -157,11 +175,7 @@ while (1) {
         } elsif ($typed =~ s/^\r//) {
             if ($box =~ /^\/model\s*$/) {
                 $is_dialog = 1;
-                if (-e "$dir/claude-$run.hold") {
-                    $is_dialog_held = 1;
-                } else {
-                    dialog();
-                }
+                dialog();
             } else {
                 print "\r\n> $box\r\n";
                 draw();
@@ -173,15 +187,10 @@ while (1) {
             last;
         } elsif ($typed =~ s/^\e//) {
             $is_dialog = 0;
-            $is_dialog_held = 0;
             draw();
         } else {
             $typed =~ s/^.//s;
         }
-    }
-    if ($is_dialog_held && !-e "$dir/claude-$run.hold") {
-        $is_dialog_held = 0;
-        dialog();
     }
     opendir(my $screens, "$dir/screen-$run") or next;
     my @names = sort grep { !/^\./ && !/\.tmp$/ } readdir $screens;

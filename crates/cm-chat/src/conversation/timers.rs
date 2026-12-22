@@ -24,8 +24,6 @@ pub(crate) enum Purpose {
     PlanDeadline,
     /// The CLI redraws its footer a moment after leaving plan mode.
     PlanFooter,
-    /// A step of reading `/model`.
-    ModelRead,
     /// An Ultracode switch waits this long for the CLI, from when it is idle.
     UltracodeAnswer,
     /// A reply no switch waited for is taken up from the screen this long.

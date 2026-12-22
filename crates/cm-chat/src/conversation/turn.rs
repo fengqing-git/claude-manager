@@ -235,7 +235,6 @@ impl Conversation {
         self.abandon_reach();
         self.controls.end_switches();
         self.plan_follow = None;
-        self.model_read.finish();
         self.timers.cancel_all();
         self.phase = Phase::Ended(reason);
         // The end is the log's last word: how the conversation stands comes before it.

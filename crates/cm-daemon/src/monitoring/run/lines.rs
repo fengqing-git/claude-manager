@@ -4,12 +4,13 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use cm_instance::MonitorLine;
+use cm_instance::{HookEvent, MonitorLine};
 use cm_model::InstanceId;
 use jiff::{SignedDuration, Timestamp};
 use tokio::time::Instant;
 
 use super::Monitor;
+use crate::claude_models::OwnRuns;
 use crate::daemon::Daemon;
 use crate::monitoring::event::{Reading, Report, WireEvent, WireUsage};
 use crate::monitoring::owners::{self, Owner};
@@ -19,9 +20,22 @@ const BOOT_SLACK_MS: i64 = 10_000;
 /// A line's own time is used unless it is in the future or older than this.
 const OLDEST_LINE: SignedDuration = SignedDuration::from_hours(24);
 
+/// The daemon asked Claude Code what it offers: a session that began and ended without anyone in
+/// it. Whatever else such a session said would count like any other's.
+pub(super) fn is_own_run(runs: &OwnRuns, line: &MonitorLine) -> bool {
+    matches!(
+        line,
+        MonitorLine::Hook(line)
+            if matches!(line.event, HookEvent::SessionStart | HookEvent::SessionEnd)
+    ) && runs.has(line.session())
+}
+
 impl Monitor {
     /// A line of the hook or of `cm`: a session's state, a refusal, or a usage reading.
     pub(super) fn hook_line(&mut self, id: InstanceId, line: &MonitorLine) {
+        if is_own_run(&self.daemon.claude_models.own_runs, line) {
+            return;
+        }
         let Some(live) = self.accounts.get_mut(&id) else {
             return;
         };

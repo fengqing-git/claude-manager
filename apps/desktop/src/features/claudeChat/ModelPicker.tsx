@@ -1,5 +1,5 @@
 import { TriangleAlert, Zap } from 'lucide-react';
-import type { KeyboardEvent } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { Button, Menu, MenuSection, MenuTrigger, SubmenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '@/lib/platform';
@@ -11,25 +11,33 @@ import { DOCUMENTED_STYLES, isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import { sendMessage } from './composerSend';
 import { switchEffort } from './effortSwitch';
+import { afterOverlayCloses } from './kit/afterOverlayCloses';
 import {
   ChatMenuHeader,
   ChatMenuItem,
   ChatMenuSeparator,
   ChatPopover,
   menuClass,
+  type RowState,
 } from './kit/ChatMenu';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { ICON_XS } from './kit/icons';
 import {
-  EFFORTS,
+  effortName,
   isEffort,
-  MORE_MODELS,
+  isMain,
+  isOlder,
   type ModelChoice,
-  mainModels,
   modelLabel,
-  modelRowValue,
+  offeredEfforts,
+  rowOf,
 } from './modelCatalog';
 import { switchModel } from './modelSwitch';
+import { EFFORT_ROW, EffortMenu } from './models/EffortMenu';
+import { ModelIdDialog } from './models/ModelIdDialog';
+import { MORE_ROW, MoreModels } from './models/MoreModels';
+import { useAsOpened } from './models/useAsOpened';
+import { useTabModels } from './models/useModelRows';
 import styles from './PromptFooter.module.css';
 import {
   isDefaultStyle,
@@ -43,19 +51,32 @@ import { switchUltracode } from './ultracodeControl';
 import { usageAtLimit } from './usageLimits';
 import { useUltracodeFlash } from './useUltracodeFlash';
 
-const MORE_ROW = 'more-models';
-const EFFORT_ROW = 'effort';
-const ULTRACODE_ROW = 'ultracode';
-const FAST_ROW = 'fast';
-const STYLE_ROW = 'output-style';
+// No model is called so: what stands beside them in the menu is told apart.
+const FAST_ROW = ':fast';
+const STYLE_ROW = ':output-style';
 const STYLE_PREFIX = 'style:';
 const STYLE_IN_TERMINAL = 'style-in-terminal';
-const NO_OPTIONS: readonly string[] = [];
-const NO_CHOICES: readonly ModelChoice[] = [];
+/** Models with a number key of their own. */
+const NUMBERED = 9;
+
+/** What the menu is about to list, and the model it is for. */
+interface Offer {
+  rows: readonly ModelChoice[];
+  model: string | null;
+  /** The efforts the conversation says that model takes; null while it did not say. */
+  efforts: readonly string[] | null;
+}
+
+const isBlank = (offer: Offer) => offer.rows.length === 0;
+
+/** The efforts a model takes: as the conversation says, else as its row does, else any there is. */
+const effortsOf = ({ rows, model, efforts }: Offer): readonly string[] =>
+  efforts ?? rowOf(model, rows)?.efforts ?? offeredEfforts(rows);
 
 /**
  * The session's model and effort, switched with the CLI's own `/model` and `/effort` (the model is
- * kept for new sessions too; the effort, for new tabs in this folder), and its modes.
+ * kept for new sessions too; the effort, for new tabs in this folder), and its modes. Which there
+ * are is Claude Code's to say, for every kind of conversation.
  */
 export function ModelPicker({
   tabId,
@@ -71,43 +92,58 @@ export function ModelPicker({
   const effort = useChatStore((state) => state.chats[tabId]?.effort ?? null);
   const switchingModel = useChatStore((state) => state.chats[tabId]?.switchingModel ?? null);
   const switchingEffort = useChatStore((state) => state.chats[tabId]?.switchingEffort ?? null);
-  const options = useChatStore((state) => state.chats[tabId]?.modelOptions ?? NO_OPTIONS);
-  const choices = useChatStore((state) => state.chats[tabId]?.modelChoices ?? NO_CHOICES);
+  const ownEfforts = useChatStore((state) => state.chats[tabId]?.efforts ?? null);
   const isAtLimit = useChatStore((state) => usageAtLimit(state.chats[tabId]?.usage ?? null));
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning ?? false);
   const isUltracode = useChatStore((state) => state.chats[tabId]?.isUltracode ?? false);
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));
   const modes = useChatStore((state) => state.chats[tabId]?.modes ?? NO_MODES);
   const isFlashing = useUltracodeFlash(tabId);
+  const [isNaming, setIsNaming] = useState(false);
 
-  const main = mainModels(choices, options);
-  const current = modelRowValue(switchingModel ?? model, main);
-  const currentOlder = MORE_MODELS.find((item) => item.value === current);
-  const shownEffort = switchingEffort ?? effort;
-  const effortName = isEffort(shownEffort) ? t(`chat.effort.${shownEffort}`) : undefined;
+  // The button follows at once; the menu lists what it opened with.
   const shownModel = switchingModel ?? model;
-  const shownName = modelLabel(shownModel, main);
+  const latest: Offer = {
+    rows: useTabModels(tabId, isOpen),
+    model: shownModel,
+    // The conversation says what its model takes; for the one it is switching to, the list does.
+    efforts: switchingModel === null ? ownEfforts : null,
+  };
+  const opened = useAsOpened(latest, isOpen, isBlank);
+  const { rows } = opened;
+  const main = rows.filter(isMain);
+  const shownName = modelLabel(shownModel, latest.rows);
+  // One in no list, given by its id, is a row of its own while it is in use.
+  const currentRow: ModelChoice | null =
+    rowOf(shownModel, rows) ??
+    (shownModel ? { value: shownModel, name: modelLabel(shownModel, rows) } : null);
+  const current = currentRow?.value ?? null;
+
+  const efforts = effortsOf(opened.model === shownModel ? opened : { ...latest, rows });
+  const shownEffort = effortsOf(latest).length > 0 ? (switchingEffort ?? effort) : null;
+  const shownEffortName = isEffort(shownEffort) ? effortName(shownEffort, t) : null;
+  // One that takes none has no such menu; what is on can still be turned off.
+  const hasEffortMenu = efforts.length > 0 || isUltracode;
 
   const isFast = modes.isFast === true;
   // An unknown model is the CLI's to refuse; one that is on can always be turned off.
-  const canRunFast = shownModel === null || supportsFast(shownModel) || supportsFast(shownName);
+  const canRunFast = currentRow === null || supportsFast(currentRow);
   const fastHint =
     !isFast && !canRunFast
       ? t('chat.model.fastUnsupported')
       : isWorking
         ? t('chat.model.busy')
         : undefined;
-  const isFastBlocked = (row: ModelChoice) =>
-    isFast && !supportsFast(row.value) && !supportsFast(row.name);
-  // The CLI switches only between turns, one switch at a time.
-  const isBlocked = (row: ModelChoice) =>
-    isWorking || switchingModel !== null || isFastBlocked(row);
-  const blockedProps = (row: ModelChoice) =>
-    isFastBlocked(row)
-      ? { isDisabled: true, hint: t('chat.model.fastBlocksModel') }
-      : isBlocked(row)
-        ? { isDisabled: true, hint: isWorking ? t('chat.model.busy') : undefined }
-        : {};
+  /** Why a model can't be picked now; one given by its id has no row. */
+  const stateOf = (row: ModelChoice | null): RowState => {
+    if (isFast && row && !supportsFast(row)) {
+      return { isDisabled: true, hint: t('chat.model.fastBlocksModel') };
+    }
+    // The CLI switches only between turns, one switch at a time.
+    return isWorking || switchingModel !== null
+      ? { isDisabled: true, hint: isWorking ? t('chat.model.busy') : undefined }
+      : {};
+  };
 
   const styleName = (name: string | null) =>
     isDefaultStyle(name) ? t('chat.model.styleDefault') : (name ?? '');
@@ -147,18 +183,24 @@ export function ModelPicker({
   const pick = async (value: string) => {
     onOpenChange(false);
     if (value === current) return;
-    const name = [...main, ...MORE_MODELS].find((row) => row.value === value)?.name ?? value;
     const result = await switchModel(tabId, value);
+    // The word asked for may stand for another model: what is in force now has the name.
+    const inForce = useChatStore.getState().chats[tabId]?.model ?? value;
     report(result, {
-      done: t('chat.model.changed', { name }),
-      failed: t('chat.model.failed', { name }),
+      done: t('chat.model.changed', { name: modelLabel(inForce, rows) }),
+      failed: t('chat.model.failed', { name: modelLabel(value, rows) }),
       unconfirmed: t('chat.model.unconfirmed'),
     });
+  };
+  /** Asks for an id, once the menu has given the focus back to its button. */
+  const nameModel = () => {
+    onOpenChange(false);
+    afterOverlayCloses(() => setIsNaming(true));
   };
   const pickEffort = async (level: string) => {
     onOpenChange(false);
     if (level === shownEffort) return;
-    const name = isEffort(level) ? t(`chat.effort.${level}`) : level;
+    const name = effortName(level, t);
     const result = await switchEffort(tabId, level);
     report(result, {
       done: t('chat.effort.changed', { name }),
@@ -166,19 +208,18 @@ export function ModelPicker({
       unconfirmed: t('chat.effort.unconfirmed'),
     });
   };
-  // The CLI switches only between turns, one switch at a time.
-  const effortProps =
+  const effortState: RowState =
     isWorking || switchingEffort !== null
       ? { isDisabled: true, hint: isWorking ? t('chat.model.busy') : undefined }
       : {};
   const pickByNumber = (event: KeyboardEvent) => {
     // A submenu's keys pass through here too, by way of its portal; its rows have no numbers.
     if (!event.currentTarget.contains(event.target as Node)) return;
-    const row = main[Number(event.key) - 1];
+    const row = main.slice(0, NUMBERED)[Number(event.key) - 1];
     if (!row) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!isBlocked(row)) void pick(row.value);
+    if (!stateOf(row).isDisabled) void pick(row.value);
   };
   const toggleUltracode = async () => {
     const isOn = !isUltracode;
@@ -227,183 +268,148 @@ export function ModelPicker({
   };
 
   return (
-    <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
-      <ChatTooltip content={t('chat.model.label')} keys={shortcutLabel('⇧⌘I')} isDisabled={isOpen}>
-        <Button className={classNames(styles.control, styles.model)}>
-          <span className={styles.modelName}>{shownName}</span>
-          {effortName && <span className={styles.modelEffort}>{effortName}</span>}
-          {isUltracode && (
-            <span className={styles.ultracode} data-flash={isFlashing || undefined}>
-              {t('chat.effort.ultracode')}
-            </span>
-          )}
-          {isFast && (
-            <Zap
-              size={12}
-              strokeWidth={1.5}
-              fill="currentColor"
-              role="img"
-              aria-label={t('chat.model.fast')}
-              className={styles.fast}
-            />
-          )}
-          {isAtLimit && <TriangleAlert {...ICON_XS} className={styles.modelWarn} />}
-        </Button>
-      </ChatTooltip>
-      <ChatPopover placement="top end" offset={4} width={280}>
-        <div onKeyDownCapture={pickByNumber}>
-          <Menu
-            aria-label={t('chat.model.label')}
-            className={menuClass}
-            selectionMode="single"
-            disallowEmptySelection
-            selectedKeys={current ? [current] : []}
-            onAction={(key) => {
-              if (key === FAST_ROW) void toggleFast();
-              else if (key !== MORE_ROW && key !== EFFORT_ROW && key !== STYLE_ROW) {
-                void pick(String(key));
-              }
-            }}
-          >
-            <MenuSection aria-label={t('chat.model.header')}>
-              <ChatMenuHeader>{t('chat.model.header')}</ChatMenuHeader>
-              {main.map((row, index) => (
-                <ChatMenuItem
-                  key={row.value}
-                  id={row.value}
-                  label={row.name}
-                  description={row.description}
-                  shortcut={String(index + 1)}
-                  {...blockedProps(row)}
+    <>
+      <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
+        <ChatTooltip
+          content={t('chat.model.label')}
+          keys={shortcutLabel('⇧⌘I')}
+          isDisabled={isOpen}
+        >
+          <Button className={classNames(styles.control, styles.model)}>
+            <span className={styles.modelName}>{shownName}</span>
+            {shownEffortName && <span className={styles.modelEffort}>{shownEffortName}</span>}
+            {isUltracode && (
+              <span className={styles.ultracode} data-flash={isFlashing || undefined}>
+                {t('chat.effort.ultracode')}
+              </span>
+            )}
+            {isFast && (
+              <Zap
+                size={12}
+                strokeWidth={1.5}
+                fill="currentColor"
+                role="img"
+                aria-label={t('chat.model.fast')}
+                className={styles.fast}
+              />
+            )}
+            {isAtLimit && <TriangleAlert {...ICON_XS} className={styles.modelWarn} />}
+          </Button>
+        </ChatTooltip>
+        <ChatPopover placement="top end" offset={4} width={280}>
+          <div onKeyDownCapture={pickByNumber}>
+            <Menu
+              aria-label={t('chat.model.label')}
+              className={menuClass}
+              selectionMode="single"
+              disallowEmptySelection
+              selectedKeys={current ? [current] : []}
+              onAction={(key) => {
+                if (key === FAST_ROW) void toggleFast();
+                else if (key !== MORE_ROW && key !== EFFORT_ROW && key !== STYLE_ROW) {
+                  void pick(String(key));
+                }
+              }}
+            >
+              <MenuSection aria-label={t('chat.model.header')}>
+                <ChatMenuHeader>{t('chat.model.header')}</ChatMenuHeader>
+                {main.map((row, index) => (
+                  <ChatMenuItem
+                    key={row.value}
+                    id={row.value}
+                    label={row.name}
+                    description={row.description}
+                    shortcut={index < NUMBERED ? String(index + 1) : undefined}
+                    {...stateOf(row)}
+                  />
+                ))}
+                <MoreModels
+                  rows={rows.filter(isOlder)}
+                  current={main.some((row) => row.value === current) ? null : currentRow}
+                  stateOf={stateOf}
+                  onPick={(value) => void pick(value)}
+                  onNameId={nameModel}
                 />
-              ))}
+              </MenuSection>
+              <ChatMenuSeparator />
+              {hasEffortMenu && (
+                <EffortMenu
+                  efforts={efforts}
+                  current={isEffort(shownEffort) ? shownEffort : null}
+                  state={effortState}
+                  isUltracode={isUltracode}
+                  isRunning={isRunning}
+                  onPick={(level) => void pickEffort(level)}
+                  onToggleUltracode={() => void toggleUltracode()}
+                />
+              )}
+              {hasEffortMenu && <ChatMenuSeparator />}
+              <MenuSection
+                aria-label={t('chat.model.fast')}
+                selectionMode="multiple"
+                selectedKeys={isFast ? [FAST_ROW] : []}
+              >
+                <ChatMenuItem
+                  id={FAST_ROW}
+                  label={t('chat.model.fast')}
+                  description={t('chat.model.fastDetail')}
+                  isDisabled={fastHint !== undefined || modes.isSwitchingFast}
+                  hint={fastHint}
+                />
+              </MenuSection>
               <SubmenuTrigger>
                 <ChatMenuItem
-                  id={MORE_ROW}
-                  label={t('chat.model.more')}
-                  current={currentOlder?.name}
+                  id={STYLE_ROW}
+                  label={t('chat.model.style')}
+                  current={styleName(modes.outputStyle)}
+                  isDisabled={styleHint !== undefined || modes.isSwitchingStyle}
+                  hint={styleHint}
                 />
-                <ChatPopover offset={6} width={160}>
+                <ChatPopover offset={6} width={220}>
                   <Menu
-                    aria-label={t('chat.model.more')}
+                    aria-label={t('chat.model.style')}
                     className={menuClass}
-                    selectionMode="single"
-                    disallowEmptySelection
-                    selectedKeys={currentOlder ? [currentOlder.value] : []}
-                    onAction={(key) => void pick(String(key))}
+                    onAction={(key) => {
+                      const id = String(key);
+                      if (id === STYLE_IN_TERMINAL) void chooseStyleInTerminal();
+                      else void chooseStyle(id.slice(STYLE_PREFIX.length));
+                    }}
                   >
-                    {MORE_MODELS.map((row) => (
+                    <MenuSection
+                      aria-label={t('chat.model.styleHeader')}
+                      selectionMode="single"
+                      disallowEmptySelection
+                      selectedKeys={currentStyle ? [`${STYLE_PREFIX}${currentStyle}`] : []}
+                    >
+                      <ChatMenuHeader>{t('chat.model.styleHeader')}</ChatMenuHeader>
+                      {offered.map((name) => (
+                        <ChatMenuItem
+                          key={name}
+                          id={`${STYLE_PREFIX}${name}`}
+                          label={styleName(name)}
+                        />
+                      ))}
+                    </MenuSection>
+                    {!modes.isStyleListComplete && <ChatMenuSeparator />}
+                    {!modes.isStyleListComplete && (
                       <ChatMenuItem
-                        key={row.value}
-                        id={row.value}
-                        label={row.name}
-                        {...blockedProps(row)}
+                        id={STYLE_IN_TERMINAL}
+                        label={t('chat.model.styleInTerminal')}
                       />
-                    ))}
+                    )}
                   </Menu>
                 </ChatPopover>
               </SubmenuTrigger>
-            </MenuSection>
-            <ChatMenuSeparator />
-            <SubmenuTrigger>
-              <ChatMenuItem id={EFFORT_ROW} label={t('chat.effort.label')} current={effortName} />
-              <ChatPopover offset={6} width={200}>
-                <Menu
-                  aria-label={t('chat.effort.label')}
-                  className={menuClass}
-                  selectionMode="single"
-                  disallowEmptySelection
-                  selectedKeys={isEffort(shownEffort) ? [shownEffort] : []}
-                  onAction={(key) => {
-                    if (key === ULTRACODE_ROW) void toggleUltracode();
-                    else void pickEffort(String(key));
-                  }}
-                >
-                  <MenuSection aria-label={t('chat.effort.header')}>
-                    <ChatMenuHeader>{t('chat.effort.header')}</ChatMenuHeader>
-                    {EFFORTS.map((level) => (
-                      <ChatMenuItem
-                        key={level}
-                        id={level}
-                        label={t(`chat.effort.${level}`)}
-                        {...effortProps}
-                      />
-                    ))}
-                  </MenuSection>
-                  <ChatMenuSeparator />
-                  <MenuSection
-                    aria-label={t('chat.effort.ultracode')}
-                    selectionMode="multiple"
-                    selectedKeys={isUltracode ? [ULTRACODE_ROW] : []}
-                  >
-                    <ChatMenuItem
-                      id={ULTRACODE_ROW}
-                      label={t('chat.effort.ultracode')}
-                      isAccent
-                      isDisabled={isRunning}
-                      hint={isRunning ? t('chat.effort.ultracodeBusy') : undefined}
-                    />
-                  </MenuSection>
-                </Menu>
-              </ChatPopover>
-            </SubmenuTrigger>
-            <ChatMenuSeparator />
-            <MenuSection
-              aria-label={t('chat.model.fast')}
-              selectionMode="multiple"
-              selectedKeys={isFast ? [FAST_ROW] : []}
-            >
-              <ChatMenuItem
-                id={FAST_ROW}
-                label={t('chat.model.fast')}
-                description={t('chat.model.fastDetail')}
-                isDisabled={fastHint !== undefined || modes.isSwitchingFast}
-                hint={fastHint}
-              />
-            </MenuSection>
-            <SubmenuTrigger>
-              <ChatMenuItem
-                id={STYLE_ROW}
-                label={t('chat.model.style')}
-                current={styleName(modes.outputStyle)}
-                isDisabled={styleHint !== undefined || modes.isSwitchingStyle}
-                hint={styleHint}
-              />
-              <ChatPopover offset={6} width={220}>
-                <Menu
-                  aria-label={t('chat.model.style')}
-                  className={menuClass}
-                  onAction={(key) => {
-                    const id = String(key);
-                    if (id === STYLE_IN_TERMINAL) void chooseStyleInTerminal();
-                    else void chooseStyle(id.slice(STYLE_PREFIX.length));
-                  }}
-                >
-                  <MenuSection
-                    aria-label={t('chat.model.styleHeader')}
-                    selectionMode="single"
-                    disallowEmptySelection
-                    selectedKeys={currentStyle ? [`${STYLE_PREFIX}${currentStyle}`] : []}
-                  >
-                    <ChatMenuHeader>{t('chat.model.styleHeader')}</ChatMenuHeader>
-                    {offered.map((name) => (
-                      <ChatMenuItem
-                        key={name}
-                        id={`${STYLE_PREFIX}${name}`}
-                        label={styleName(name)}
-                      />
-                    ))}
-                  </MenuSection>
-                  {!modes.isStyleListComplete && <ChatMenuSeparator />}
-                  {!modes.isStyleListComplete && (
-                    <ChatMenuItem id={STYLE_IN_TERMINAL} label={t('chat.model.styleInTerminal')} />
-                  )}
-                </Menu>
-              </ChatPopover>
-            </SubmenuTrigger>
-          </Menu>
-        </div>
-      </ChatPopover>
-    </MenuTrigger>
+            </Menu>
+          </div>
+        </ChatPopover>
+      </MenuTrigger>
+      <ModelIdDialog
+        rows={rows}
+        isOpen={isNaming}
+        onOpenChange={setIsNaming}
+        onPick={(id) => void pick(id)}
+      />
+    </>
   );
 }

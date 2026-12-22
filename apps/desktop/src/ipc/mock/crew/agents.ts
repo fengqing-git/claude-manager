@@ -1,18 +1,21 @@
+import { isEffort } from '@/features/claudeChat/modelCatalog';
 import type { Methods } from '../../methods';
 import type { HostAgent, HostAgentKind } from '../../types';
 import type { MockRuntime } from '../runtime';
 import { sampleCatalog } from './agentCatalog';
 import { sampleAgentOptions, sampleAgents, sampleDetected } from './agentSamples';
 
-/** What the daemon accepts as each kind's reasoning effort. */
-const EFFORTS: Readonly<Record<HostAgentKind, readonly string[]>> = {
-  claude_code: ['low', 'medium', 'high', 'xhigh', 'max'],
+/** What the daemon accepts as each kind's reasoning effort; Claude Code's are its own to say. */
+const EFFORTS: Readonly<Record<Exclude<HostAgentKind, 'claude_code'>, readonly string[]>> = {
   codex: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
   gemini: [],
   antigravity: ['low', 'medium', 'high', 'xhigh', 'max'],
   custom: [],
   cli: [],
 };
+
+const takesEffort = (kind: HostAgentKind, effort: string) =>
+  kind === 'claude_code' ? isEffort(effort) : EFFORTS[kind].includes(effort);
 
 type AgentMethod =
   | 'team.agents'
@@ -50,7 +53,7 @@ export class MockAgents {
       if (!ABSOLUTE.test(fields.program)) {
         this.runtime.fail('invalid_request', 'the program path must be absolute');
       }
-      if (fields.effort !== null && !EFFORTS[kind].includes(fields.effort)) {
+      if (fields.effort !== null && !takesEffort(kind, fields.effort)) {
         this.runtime.fail('invalid_request', `${kind} does not take the effort ${fields.effort}`);
       }
       if (!Number.isInteger(fields.concurrency) || fields.concurrency < 1) {

@@ -26,7 +26,6 @@ pub mod input;
 mod js_text;
 pub mod menu_prompt;
 pub mod mode_footer;
-pub mod model_dialog;
 mod screen;
 pub mod trust_prompt;
 pub mod ultracode;

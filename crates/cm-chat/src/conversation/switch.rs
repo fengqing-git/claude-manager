@@ -7,12 +7,12 @@
 
 use cm_chat_proto::{CannotSend, ChatCommandResult, PermissionModeId, notice};
 
-use super::controls::{Answering, DialogAction, EFFORTS, ModeSwitch, is_model_of};
+use super::controls::{Answering, DialogAction, ModeSwitch};
 use super::effects::{CommandOutcome, CommandRefused, Request};
 use super::input::TerminalDialog;
 use super::timers::Purpose;
 use super::{Conversation, Phase};
-use crate::wire::{BridgeCommand, EffortWord};
+use crate::wire::BridgeCommand;
 
 const SHIFT_TAB: &str = "\u{1b}[Z";
 /// The order the CLI's Shift+Tab goes through (2.1.337); it passes over what it does not offer,
@@ -29,6 +29,8 @@ const PRESS_WAIT_MS: u64 = 1500;
 const ANSWER_WAIT_MS: u64 = 30_000;
 const EFFORT_TITLE: &str = "Change effort level?";
 const MODEL_TITLE: &str = "Switch model?";
+/// The CLI's word for an effort left to the model.
+const AUTO_EFFORT: &str = "auto";
 
 pub(super) fn mode_word(mode: PermissionModeId) -> &'static str {
     match mode {
@@ -38,17 +40,6 @@ pub(super) fn mode_word(mode: PermissionModeId) -> &'static str {
         PermissionModeId::Auto => "auto",
         PermissionModeId::Bypass => "bypass",
         PermissionModeId::Unknown => "unknown",
-    }
-}
-
-fn effort_word(level: EffortWord) -> &'static str {
-    match level {
-        EffortWord::Low => "low",
-        EffortWord::Medium => "medium",
-        EffortWord::High => "high",
-        EffortWord::Xhigh => "xhigh",
-        EffortWord::Max => "max",
-        EffortWord::Auto => "auto",
     }
 }
 
@@ -265,7 +256,7 @@ impl Conversation {
     }
 
     pub(super) fn set_effort(&mut self, level: &str) -> CommandOutcome {
-        if !EFFORTS.contains(&level) {
+        if !self.controls.is_offered_effort(level) {
             return Err(CommandRefused::NotOffered);
         }
         self.may_switch()?;
@@ -308,7 +299,7 @@ impl Conversation {
         }
         self.controls.model_switch = None;
         self.timers.cancel(Purpose::ModelAnswer);
-        if model.is_some_and(|model| is_model_of(model, &switch.value)) {
+        if model.is_some_and(|model| self.controls.is_model_of(model, &switch.value)) {
             self.controls.picked_model = Some(switch.value.clone());
             if is_cache_warm {
                 self.add_notice(notice::MODEL_REREAD, &switch.value);
@@ -317,10 +308,9 @@ impl Conversation {
     }
 
     /// The effort the CLI set; `auto` leaves it to the model, which the next request names.
-    pub(super) fn on_effort(&mut self, request_id: Option<&str>, level: Option<EffortWord>) {
+    pub(super) fn on_effort(&mut self, request_id: Option<&str>, level: Option<&str>) {
         if let Some(level) = level {
-            self.controls.effort =
-                (level != EffortWord::Auto).then(|| effort_word(level).to_owned());
+            self.controls.effort = (level != AUTO_EFFORT).then(|| level.to_owned());
         }
         let Some(switch) = self.controls.effort_switch.clone() else {
             return;
@@ -330,7 +320,7 @@ impl Conversation {
         }
         self.controls.effort_switch = None;
         self.timers.cancel(Purpose::EffortAnswer);
-        let is_done = level.is_some_and(|level| effort_word(level) == switch.value);
+        let is_done = level == Some(switch.value.as_str());
         if is_done && switch.watch.done == Some(DialogAction::Confirm) {
             self.add_notice(notice::EFFORT_REREAD, &switch.value);
         }

@@ -25,6 +25,7 @@ pub(super) fn spawn(service: &Arc<ChatService>, live: &Arc<Live>) {
 async fn subscribe(
     service: &Weak<ChatService>,
     live: &Live,
+    era: u64,
 ) -> Option<broadcast::Receiver<RunnerEvent>> {
     let chat = live.chat();
     let request = OpenChat {
@@ -34,20 +35,25 @@ async fn subscribe(
     };
     let opened = live.runner.open(request).await.ok()?;
     if let ChatOpened::Snapshot(snapshot) = &opened.opened {
-        learn(service, live, &snapshot.chat, &snapshot.controls);
+        learn(service, live, era, &snapshot.chat, &snapshot.controls);
     }
     Some(opened.events)
 }
 
-/// What a conversation's controls tell of its account's new conversations.
-fn learn(service: &Weak<ChatService>, live: &Live, chat: &ChatRef, controls: &ChatControls) {
+/// What a conversation's controls tell of its account's new conversations. `era`: the default
+/// the account's Claude Code had when it started (`KnownControls::era`).
+fn learn(
+    service: &Weak<ChatService>,
+    live: &Live,
+    era: u64,
+    chat: &ChatRef,
+    controls: &ChatControls,
+) {
     let Some(service) = service.upgrade() else {
         return;
     };
     let is_unnamed = live.runner.status().borrow().running.model.is_none();
-    service
-        .known
-        .saw(chat.instance, controls, is_unnamed, live.is_teams());
+    service.known.saw(chat.instance, era, controls, is_unnamed);
 }
 
 async fn recv(
@@ -101,8 +107,11 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     } else {
         Weak::clone(&service)
     };
+    let era = service
+        .upgrade()
+        .map_or(0, |service| service.known.era(live.chat().instance));
     let mut status = live.runner.status();
-    let mut events = subscribe(&service, &live).await;
+    let mut events = subscribe(&service, &live, era).await;
     watch_sub_sessions(&service, &live).await;
     let finished = live.runner.finished();
     tokio::pin!(finished);
@@ -175,7 +184,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 Ok(RunnerEvent::Events { chat, events: batch }) => {
                     for event in batch.iter() {
                         if let ChatEventBody::ControlsChanged { controls } = &event.body {
-                            learn(&service, &live, &chat, controls);
+                            learn(&service, &live, era, &chat, controls);
                         }
                     }
                     if let Some(service) = service.upgrade() {
@@ -195,12 +204,12 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 Ok(_) => {}
                 Err(RecvError::Lagged(skipped)) => {
                     tracing::warn!(%host, skipped, "the chat service fell behind a conversation");
-                    events = subscribe(&service, &live).await;
+                    events = subscribe(&service, &live, era).await;
                     watch_sub_sessions(&service, &live).await;
                 }
                 // Its runner ended: the one rebuilt after it, if any, is followed from here.
                 Err(RecvError::Closed) => {
-                    events = subscribe(&service, &live).await;
+                    events = subscribe(&service, &live, era).await;
                     watch_sub_sessions(&service, &live).await;
                 }
             },

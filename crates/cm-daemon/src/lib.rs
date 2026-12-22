@@ -12,6 +12,7 @@ mod chat;
 mod chat_host;
 mod children;
 mod claude_launch;
+mod claude_models;
 mod company_proxy;
 mod components;
 mod connection;
@@ -350,6 +351,8 @@ pub async fn serve(
         let daemon = Arc::clone(&daemon);
         let _ = tokio::task::spawn_blocking(move || daemon.feedback.clear_leftovers()).await;
     }
+    // Before anything offers a model, and before a conversation goes on.
+    daemon.claude_models.load(&daemon.store).await;
     crew::take_over(&daemon).await;
     daemon.team.load_quota().await;
     remote::accounts::follow(&daemon);
@@ -377,6 +380,7 @@ pub async fn serve(
     guard::follow(&daemon);
     auth::follow(&daemon);
     engines::seen::follow(&daemon);
+    claude_models::follow(&daemon);
     monitoring::follow(&daemon);
     update::follow(&daemon);
     delivery::follow(&daemon);

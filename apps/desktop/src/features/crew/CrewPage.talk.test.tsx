@@ -257,6 +257,48 @@ describe('where a goal’s branch stands', () => {
     expect(screen.getByRole('button', { name: '再合一次' })).toBeInTheDocument();
   });
 
+  it('says it no more once the person ignores it, and still lands from the menu', async () => {
+    const { user, crew } = open('/team?goal=o2scrl');
+    const lead = await findLead('桌面版捲動卡頓');
+    const words = 'List.tsx 有你還沒提交的修改，先提交或收起';
+    expect(await within(lead).findByText(words)).toBeInTheDocument();
+    const ignore = within(lead).getByRole('button', { name: '忽略這則合併提示' });
+    await user.tab();
+    act(() => ignore.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('直到有新提交或原因變了');
+    expect(ignore).toHaveAccessibleDescription('不再提醒，直到有新提交或原因變了');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(within(lead).queryByText(words)).toBeNull());
+    expect(crew.goal('o2scrl').landing?.dismissed?.problem).toBe('dirty');
+    expect(within(lead).queryByRole('button', { name: '再合一次' })).toBeNull();
+    await waitFor(() => expect(within(lead).getByRole('textbox')).toHaveFocus());
+    await user.click(within(lead).getByRole('button', { name: '目標選項' }));
+    await user.click(await screen.findByRole('menuitem', { name: '合進 main' }));
+    await waitFor(() => expect(lead).toHaveTextContent(/已合進 main ·/));
+  });
+
+  it('says what else is in the way after that', async () => {
+    const { user, crew } = open('/team?goal=o2scrl');
+    await user.click(await screen.findByRole('button', { name: /^忽略/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^忽略/ })).toBeNull());
+    act(() => {
+      const goal = crew.goal('o2scrl');
+      goal.landing = { state: 'blocked', into: 'main', ahead: 3, problem: 'conflict' };
+      crew.changedGoal(goal);
+    });
+    expect(await screen.findByText('和 main 衝突，跟駕駛員說怎麼處理')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^忽略/ })).toBeInTheDocument();
+  });
+
+  it('asks for a yes that cannot be ignored', async () => {
+    open('/team?goal=o2scrl', (crew) => {
+      const { landing } = crew.goal('o2scrl');
+      if (landing) landing.problem = 'ask_first';
+    });
+    expect(await screen.findByRole('button', { name: '合進 main' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^忽略/ })).toBeNull();
+  });
+
   const handsIn = (crew: ReturnType<typeof crewMock>['crew']) => {
     crew.project(crewIds.app).handIn = { command: 'scripts/submit.sh' };
   };

@@ -168,7 +168,7 @@ const CLAUDE_MODELS: AgentOptions['models'] = [
   {
     id: 'default',
     label: 'Default',
-    description: 'Opus 5.5, or Sonnet 5.5 when the plan’s limit is near',
+    description: 'Opus 5.6, or Sonnet 5.6 when the plan’s limit is near',
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     defaultEffort: 'high',
     isDefault: true,
@@ -176,7 +176,7 @@ const CLAUDE_MODELS: AgentOptions['models'] = [
   {
     id: 'opus',
     label: 'Opus',
-    description: 'Opus 5.5 for the hardest work',
+    description: 'Opus 5.6 for the hardest work',
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     defaultEffort: 'high',
     isDefault: false,
@@ -184,7 +184,7 @@ const CLAUDE_MODELS: AgentOptions['models'] = [
   {
     id: 'sonnet',
     label: 'Sonnet',
-    description: 'Sonnet 5.5 for everyday tasks',
+    description: 'Sonnet 5.6 for everyday tasks',
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     defaultEffort: 'medium',
     isDefault: false,

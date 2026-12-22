@@ -621,6 +621,31 @@ pub struct CrewLanding {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub files: Vec<String>,
+    /// The person set aside what blocks it: while `blocked`, nothing brings it up to them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub dismissed: Option<CrewLandingDismissed>,
+}
+
+impl CrewLanding {
+    /// Blocked by what the person set aside.
+    pub fn is_dismissed(&self) -> bool {
+        self.state == CrewLandingState::Blocked && self.dismissed.is_some()
+    }
+}
+
+/// What blocked a landing as the person set it aside. It holds until something else is in the
+/// way or the goal's branch has another commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewLandingDismissed {
+    pub problem: CrewLandingProblem,
+    /// The goal's branch's commit then; absent when git could not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub commit: Option<String>,
+    pub at: Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -37,6 +37,7 @@ use crate::chat_host::{
 };
 use crate::chat_tasks::{ChatRunningTasks, RunningTasksQuery};
 use crate::claude_launch::{ClaudeExtensionStatus, ClaudeLaunchOption};
+use crate::claude_models::{ClaudeModels, ClaudeModelsQuery};
 use crate::components::{ComponentInfo, ComponentTarget, InstallComponent};
 use crate::conversation_index::{ArrangeProjects, ConversationIndex, LinkConversation};
 use crate::conversations::{
@@ -128,6 +129,7 @@ use crate::plugin_windows::{
 use crate::port_forward::{
     NewPortForward, PortForward, PortForwardTarget, PortInterface, UpdatePortForward,
 };
+use crate::prompt_history::{PromptHistoryPage, PromptHistoryQuery};
 use crate::proxy::{DraftProxy, ProxyCheck, ProxyLink, ProxyLinkPreview};
 use crate::remote::{
     AnswerPairing, PairedPhone, PairedPhoneRemoved, PairingQr, PairingView, PhoneNoticeTarget,
@@ -590,6 +592,9 @@ methods! {
     /// The launch options an account can turn on for its `claude` sessions.
     "claude.launchOptions" => ClaudeLaunchOptions(()) -> Vec<ClaudeLaunchOption>,
         plugin(AccountsRead, Read, "claude.launchOptions");
+    /// The models and efforts the account's Claude Code offers, as last read; an old list is
+    /// read again behind the answer (`claude.modelsChanged`). Never starts Linux.
+    "claude.models" => ClaudeModelsGet(ClaudeModelsQuery) -> ClaudeModels, never;
     /// Signs Claude Code in to an engine's account in the account's browser (`docs/engines.md`);
     /// `engine.authorization` tells how it goes. Only the app's windows may (`gui`).
     "engine.authorize" => EngineAuthorize(AuthorizeEngine) -> EngineAuthorization, never;
@@ -946,6 +951,9 @@ methods! {
         plugin(CrewWrite, Write, "crew.stopGoal");
     /// The person lands it; never pushes, never touches uncommitted work.
     "crew.landGoal" => CrewLandGoal(CrewGoalTarget) -> CrewGoal, never;
+    /// The person sets aside what blocks its landing: it is not brought up again until something
+    /// else is in the way or the goal's branch has another commit.
+    "crew.dismissLanding" => CrewDismissLanding(CrewGoalTarget) -> CrewGoal, never;
     /// `crew.task` keeps them current.
     "crew.tasks" => CrewTasks(CrewTasksQuery) -> CrewTaskPage, plugin(CrewRead, Read, "crew.tasks");
     /// One task whole: its spec, latest report, changed files, waits and history.
@@ -1160,6 +1168,9 @@ methods! {
     /// The tasks each live conversation of one account runs now, those with any (`gui` only);
     /// `chat.tasks` tells the changes.
     "chat.runningTasks" => ChatRunningTasksGet(RunningTasksQuery) -> Vec<ChatRunningTasks>, never;
+    /// Claude Code's prompt history for one folder of an account, newest first, a page at a
+    /// time, as the message box's ↑ walks it (`gui` only). Never starts the account.
+    "chat.promptHistory" => ChatPromptHistoryGet(PromptHistoryQuery) -> PromptHistoryPage, never;
     /// Drops a notice the person has seen; the phone stays as it is.
     "remote.noticeDismiss" => RemoteNoticeDismiss(PhoneNoticeTarget) -> (), never;
     /// Has the server sign out the phone a notice names, removing it here first if it is
@@ -1492,6 +1503,10 @@ mod tests {
                 json!({"chat": chat, "question": {"type": "repo_info"}}),
             ),
             ("chat.runningTasks", json!({"instance": chat["instance"]})),
+            (
+                "chat.promptHistory",
+                json!({"instance": chat["instance"], "folder": "/w", "after": "40.25"}),
+            ),
         ];
         for (method, params) in unary {
             let call = Call::decode(method, params.clone())

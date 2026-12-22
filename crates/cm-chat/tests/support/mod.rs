@@ -49,7 +49,7 @@ pub fn config() -> Config {
         is_fork: false,
         request_prefix: "t".to_owned(),
         person: PersonMessages::AfterTurn,
-        reads_models: true,
+        models: Vec::new(),
     }
 }
 

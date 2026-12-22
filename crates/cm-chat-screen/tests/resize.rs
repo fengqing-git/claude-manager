@@ -8,8 +8,8 @@ mod common;
 use cm_chat_screen::confirm_dialog::{self, dialog_at_bottom};
 use cm_chat_screen::fast_mode::{self, FastScreen};
 use cm_chat_screen::image_marker::{self, attached_images};
+use cm_chat_screen::menu_prompt::{self, menu_at_bottom};
 use cm_chat_screen::mode_footer::{self, parse_mode};
-use cm_chat_screen::model_dialog::{self, parse_model_dialog};
 use cm_chat_screen::ultracode::{self, find_outcomes, parse_ultracode_outcome};
 use common::{ALL, Tape, whole, xterm_tail};
 
@@ -27,8 +27,8 @@ const PARSERS: [(&str, usize, Conclude); 6] = [
     ("dialog", confirm_dialog::TAIL_ROWS, |tail| {
         format!("{:?}", dialog_at_bottom(tail))
     }),
-    ("models", model_dialog::TAIL_ROWS, |tail| {
-        format!("{:?}", parse_model_dialog(tail))
+    ("menu", menu_prompt::TAIL_ROWS, |tail| {
+        format!("{:?}", menu_at_bottom(tail))
     }),
     ("ultracode", ultracode::TAIL_ROWS, |tail| {
         format!("{:?}", find_outcomes(tail))

@@ -14,7 +14,6 @@ import { CallMeta } from '@/features/claudeChat/tools/CallMeta';
 import { RowHead } from '@/features/claudeChat/tools/RowHead';
 import { ToolRow } from '@/features/claudeChat/tools/ToolRow';
 import { useHost } from '@/ipc/DaemonProvider';
-import { CLAUDE_MODELS } from '../lineup/model/choices';
 import styles from './LiveRows.module.css';
 import type { SubagentStep } from './liveModel';
 
@@ -29,7 +28,7 @@ function field(input: unknown, key: string): string | null {
 /** The model a subagent was asked to use; null when it goes on with its helper's. */
 function modelOf(input: unknown): string | null {
   const model = field(input, 'model');
-  return model && model !== 'inherit' ? modelLabel(model, CLAUDE_MODELS) : null;
+  return model && model !== 'inherit' ? modelLabel(model) : null;
 }
 
 /**

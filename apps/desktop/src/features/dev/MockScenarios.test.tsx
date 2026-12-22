@@ -62,6 +62,7 @@ it('lists the words a mock chat plays, and runs what its conversation does next'
   const connection = createMockConnection({ live: false, latency: 0 });
   const failRelaunch = vi.spyOn(connection.scenarios, 'failNextRelaunch');
   const past = vi.spyOn(connection.scenarios, 'resumedPast');
+  const offers = vi.spyOn(connection.scenarios, 'claudeCodeOffers');
   rememberFolderPrefs('work', '/Users/me/Developer/app', { model: 'opus', mode: 'auto' });
   const { user, unmount } = renderWithProviders(<MockScenarios />, { connection });
 
@@ -76,7 +77,7 @@ it('lists the words a mock chat plays, and runs what its conversation does next'
   for (const word of words) {
     expect(within(group).getByText((text) => text.startsWith(word))).toBeInTheDocument();
   }
-  expect(within(group).getAllByRole('button', { name: '執行' })).toHaveLength(5);
+  expect(within(group).getAllByRole('button', { name: '執行' })).toHaveLength(6);
   const press = async (label: string) => {
     const row = within(group).getByText(label).closest<HTMLElement>('[data-layout]');
     if (!row) throw new Error(`no row for ${label}`);
@@ -89,6 +90,8 @@ it('lists the words a mock chat plays, and runs what its conversation does next'
   await press('接續的對話：第一次讀取紀錄失敗');
   await press('接續的對話：約 1 秒讀完紀錄');
   expect(past.mock.calls).toEqual([['reading'], ['failsOnce'], ['quick']]);
+  await press('Claude Code 有了新模型：Opus 6，強度多一級 Ultra');
+  expect(offers).toHaveBeenCalledTimes(1);
 
   await press('清除各資料夾記住的模型、強度與模式');
   expect(readFolderPrefs('work', '/Users/me/Developer/app')).toEqual({

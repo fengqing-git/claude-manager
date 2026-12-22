@@ -151,18 +151,18 @@ describe('the mock terminal’s Claude Code', () => {
     expect(modeOf(claude)).toBe('default');
   });
 
-  it('still opens /model for the app to read, and closes it on Esc', async () => {
+  it('opens /model as a person types it, and closes it on Esc', async () => {
     const claude = await started();
     claude.write(paste('/model'));
     claude.write('\r');
     const dialog = shown(claude);
-    for (const name of ['Select model', 'Opus 5.5', 'Sonnet 5.5', 'Fable 5.2', 'Haiku 5.5']) {
+    for (const name of ['Select model', 'Opus 5.6', 'Fable 5.2', 'Sonnet 5.6', 'Haiku 5.5']) {
       expect(dialog).toContain(name);
     }
     expect(modeOf(claude)).toBeNull();
     claude.write('\x1b');
     expect(shown(claude)).not.toContain('Select model');
-    expect(shown(claude)).toContain('Kept model as Opus 5.5 (default)');
+    expect(shown(claude)).toContain('Kept model as Opus 5.6 (default)');
     expect(modeOf(claude)).toBe('default');
   });
 

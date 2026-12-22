@@ -8,6 +8,7 @@ import type {
   ChatListPage,
   ChatRef,
   ChatStatus,
+  PromptHistoryQuery,
   StartChat,
 } from '@/gen/proto';
 import type { ChatWatch, ChatWatchHandlers } from '../../client';
@@ -16,6 +17,7 @@ import type { MethodName } from '../../methods';
 import type { WatchChatParams } from '../../types';
 import type { MockChatHosts } from '../chatHosts';
 import type { MockChatSwitches } from '../chatSwitches';
+import type { MockClaudeModels } from '../claudeModels';
 import type { MockEngines } from '../engines';
 import type { MockRuntime } from '../runtime';
 import type { MockWorktrees } from '../worktrees';
@@ -28,6 +30,7 @@ import { TabFiles } from './tabFiles';
 import { TabImages } from './tabImages';
 import { TabModes } from './tabModes';
 import { TabPast } from './tabPast';
+import { TabPrompts } from './tabPrompts';
 import { type SessionEndListener, TabSessions } from './tabSessions';
 import { relaunchedClaude, startTab } from './tabStart';
 import { TabTurns } from './tabTurns';
@@ -40,6 +43,7 @@ export interface TabChatDeps {
   worktrees: MockWorktrees;
   switches: MockChatSwitches;
   engines: MockEngines;
+  models: MockClaudeModels;
   /** Starts the account unless it runs; false when it did not come up. */
   startAccount(instance: string): Promise<boolean>;
   /** Hears of the account's sessions ending as it stops. */
@@ -66,6 +70,7 @@ export class MockTabChats {
   private readonly asks: TabAsk;
   private readonly images = new TabImages();
   private readonly files = new TabFiles();
+  private readonly prompts = new TabPrompts();
   private readonly sessions: TabSessions;
 
   constructor(private readonly deps: TabChatDeps) {
@@ -102,6 +107,9 @@ export class MockTabChats {
     hosts.onDaemonEnd((host, end) => this.hostEnded(host, end));
     deps.switches.onChange(() => {
       for (const tab of this.all()) this.desktop.show(tab);
+    });
+    deps.models.onChange(() => {
+      for (const tab of this.all()) this.modes.offer(tab, deps.models.offered);
     });
     // A connection that breaks ends every watch, as the shell's streams end with it.
     runtime.onConnectionChange((state) => {
@@ -156,6 +164,7 @@ export class MockTabChats {
         return this.asks.ask(this.own(chat), question);
       },
       'chat.runningTasks': () => [],
+      'chat.promptHistory': (params) => this.prompts.page(params as PromptHistoryQuery),
     };
   }
 
@@ -228,6 +237,8 @@ export class MockTabChats {
   private act(tab: TabChat, action: ChatCommand['action'], key: string, viewer?: string) {
     switch (action.kind) {
       case 'send':
+        // Claude Code keeps it in its history once its box takes it.
+        this.prompts.add(tab.chat.instance, tab.folder, action.text);
         return this.turns.send(tab, action, key);
       case 'stop':
         return this.turns.stop(tab);

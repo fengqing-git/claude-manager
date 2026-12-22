@@ -61,6 +61,18 @@
 - 完成後以 `claude auth status` 核對：不是桌面版的 email 就執行 `claude auth logout` 再回 `wrong_account`，絕不使用。
 - 驗證碼、頁面的查詢字串、權杖不進記錄、事件與錯誤訊息；Claude Code 的失敗原因只取 `Couldn't log in` 那一行，含驗證碼就不取。
 
+## 模型與思考強度（`crates/cm-daemon/src/claude_models`）
+
+選模型、選強度與寫出模型名字的地方，都用帳號裡實際裝的 Claude Code 自己說的清單。它加了模型、加了強度、換了名字，不用改我們的程式就會出現。
+
+- **怎麼讀**：在帳號的 Linux 執行一次 `claude -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence --settings '{"disableAllHooks":true}' --session-id <新的 id>`，從 stdin 送一行 `initialize` 控制請求就關掉 stdin，只讀回答的 `models`（解析和本機 agent 的同一份，`team/models.rs`）。不送任何訊息，所以沒有模型請求、不用額度，也不留對話紀錄（2.1.354 離線實測）。最多 15 秒，到時在 Linux 裡也結束它。
+- **不算成對話**：使用者與外掛的 hook 都不跑。組織的託管設定照樣生效，它限制的模型（`availableModels`）與它自己的 hook 都是；託管的 hook（監控席位的也是）會說一段工作階段開始又結束，daemon 認得自己的工作階段 id，監控略過那兩行（`own_runs.rs`、`monitoring/run/lines.rs`）。
+- **每個登入各一份**：`~/.claude` 與第二個資料夾各讀各的；兩個引擎是同一個登入時用同一份。存在 `claude_models` 表，daemon 重新啟動後馬上有。
+- **什麼時候讀**：帳號啟動後、Claude Code 的版本或登入變了、上次讀到的超過 12 小時；有人打開模型選單而清單舊了，先給舊的，在背景讀，讀好以 `claude.modelsChanged` 更新，進行中的對話也跟著換。一個帳號一次只讀一個，剛試過的一分鐘內不因為有人看就再試；讀不到就留著上次的。
+- **名字**由模型的完整 id 依一條規則寫成（`claude-opus-5-6` 是 Opus 5.6；`cm_proto::claude_model_name`，前端是 `modelCatalog.ts` 的 `modelName`，共用 `claude_model_names.json` 測試），沒有對照表。從來沒讀到過時只給不帶版本的 Opus、Sonnet、Fable、Haiku。
+- **更多模型**（`ModelChoice.isOlder`）：別名以前代表、現在換掉了的，daemon 自己記下來；另有一份內建的（Opus 5.5、Sonnet 5.5、Opus 5、Sonnet 5、Opus 4.8），以後不必再加。家族不在清單上（組織不給）時，它的舊模型也不列。長上下文的 `[1m]` 項目不另列。
+- **強度與快速模式**：每個模型只給它自己的級別（`supportedEffortLevels`），沒見過的字也照給、照傳；快速模式看 `supportsFastMode`。Claude Code 沒說時用 `low` 到 `max` 五級。
+
 ## 監控與副本
 
 - 在第二個資料夾執行的工作階段，hook 與 `cm` 的行以那個資料夾的 email 為準（`session_account.py`、`journal.ts`，同一個 `desktop` 欄位）；讀不出來時是誰都不是的 `unknown@claude-desktop.invalid`，絕不算成 Claude Code 自己的席位。

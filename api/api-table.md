@@ -4,8 +4,8 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 203 個。
-- 事件：開放 32 種，不開放 32 種。
+- 方法：開放 133 個，不開放 206 個。
+- 事件：開放 32 種，不開放 33 種。
 
 ## 開放的方法
 
@@ -285,6 +285,7 @@
 | `events.subscribe` | Events follow on the same connection, starting with a snapshot. |
 | `instance.delete` | Stops the account and deletes it with its files; `confirm` must be its command, else `confirmation_mismatch`. |
 | `instructions.set` | Saves `~/.claude/CLAUDE.md` if it still holds the given revision; never starts Linux. |
+| `claude.models` | The models and efforts the account's Claude Code offers, as last read; an old list is read again behind the answer (`claude.modelsChanged`). |
 | `engine.authorize` | Signs Claude Code in to an engine's account in the account's browser (`docs/engines.md`); `engine.authorization` tells how it goes. |
 | `engine.submitCode` | The code the page shows. |
 | `engine.openPage` | Opens its page in the account's browser again. |
@@ -336,6 +337,7 @@
 | `crew.sendGoal` | A message for the goal's lead; if no lead has the goal, one takes it up now to read it. |
 | `crew.branches` | The local branches of a project folder's repository, for where a goal starts; read from git's own files, so no account starts for it. |
 | `crew.landGoal` | The person lands it; never pushes, never touches uncommitted work. |
+| `crew.dismissLanding` | The person sets aside what blocks its landing: it is not brought up again until something else is in the way or the goal's branch has another commit. |
 | `crew.cleanOldWorktrees` | The person agrees to have them cleaned up, and has those that stayed tried again. |
 | `crew.transcript` | An agent's task; `crew.taskEvents` follows it. |
 | `crew.mergeTasks` | Merges tasks into their goals' branches one by one, at most 50; each answers for itself: merged, nothing to merge, conflict (the goal's branch unchanged), refused or handed in. |
@@ -378,6 +380,7 @@
 | `chat.desktopCommand` | One thing only the desktop asks of a conversation, once per `key` (`gui` clients only). |
 | `chat.ask` | One question for the conversation's bridge, answered in its own lines (`gui` only). |
 | `chat.runningTasks` | The tasks each live conversation of one account runs now, those with any (`gui` only); `chat.tasks` tells the changes. |
+| `chat.promptHistory` | Claude Code's prompt history for one folder of an account, newest first, a page at a time, as the message box's ↑ walks it (`gui` only). |
 | `remote.noticeDismiss` | Drops a notice the person has seen; the phone stays as it is. |
 | `remote.phoneSignOut` | Has the server sign out the phone a notice names, removing it here first if it is paired; the notice stays while the server has not. |
 | `remote.phoneTerminalEnd` | Ends one phone's look at a chat host's terminal: its stream ends with `closedOnComputer`, and the phone may open it again. |
@@ -443,6 +446,7 @@
 - `login.requested`
 - `login.finished`
 - `engine.authorization`
+- `claude.modelsChanged`
 - `desktop.wanted`
 - `notice`
 - `auth.changed`
