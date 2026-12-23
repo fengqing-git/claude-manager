@@ -187,11 +187,13 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
         title: t(`notices.title.quota.reached.${windowOf(body.window)}`),
         lines: [t('notices.say.until', { time: clock(body.until) })],
       };
-    case 'quotaRestored':
+    case 'quotaRestored': {
+      const whose = body.isDesktop ? 'restoredDesktop' : 'restored';
       return {
-        title: t(`notices.title.quota.restored.${windowOf(body.window)}`),
+        title: t(`notices.title.quota.${whose}.${windowOf(body.window)}`),
         lines: body.waiting ? [t('notices.say.unsent', { count: body.waiting })] : [],
       };
+    }
     case 'quotaNearlyFull': {
       const parts = [t('notices.say.used', { percent: formatNumber(body.percent, locale) })];
       if (body.resetsAt) parts.push(t('notices.say.until', { time: clock(body.resetsAt) }));

@@ -36,7 +36,7 @@ export function openSubSession(tabId: string): void {
 }
 
 /** The open tab of the account in `slot` that holds `session`, as the stores now say. */
-function useSessionTab(slot: number | undefined, session: string | null): string | null {
+export function useSessionTab(slot: number | undefined, session: string | null): string | null {
   const find = () => (slot === undefined || session === null ? null : sessionTabOf(slot, session));
   // Each store's change may move it: a tab opened or closed, a session said, a link kept.
   useTerminalStore(find);

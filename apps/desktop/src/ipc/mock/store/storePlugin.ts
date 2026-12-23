@@ -10,12 +10,20 @@ import { type MockStoreState, storeFailure } from './state';
 /** A plugin the store took down, to see that page's own state. */
 const DELISTED = 'old-plugin';
 
-/** `store.status`: open unless `closed`, installable unless `notInstallable`. */
+/**
+ * `store.status`: open unless `closed`, installable unless `notInstallable`, and answered for
+ * whoever is signed in unless `unanswered`.
+ */
 export function storeStatus(state: MockStoreState) {
-  return (): StoreStatus => ({
-    open: !state.flags.has('closed'),
-    installable: !state.flags.has('notInstallable'),
-  });
+  return (): StoreStatus => {
+    const { flags } = state;
+    const isAnswered = !flags.has('unanswered') && state.isSignedIn();
+    return {
+      open: !flags.has('closed') && !flags.has('unanswered'),
+      ...(isAnswered ? { isAnswered } : {}),
+      installable: !flags.has('notInstallable'),
+    };
+  };
 }
 
 /** `store.plugin`: a plugin's whole page in the asked language. */

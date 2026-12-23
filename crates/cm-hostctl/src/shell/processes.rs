@@ -139,6 +139,12 @@ impl Processes {
         self.lock().live.contains_key(&pid)
     }
 
+    /// Whether the daemon stopped the command recorded as `name`, as the person asked in the app.
+    pub(crate) fn is_stopped_by_daemon(&self, name: &str) -> bool {
+        let ledger = self.lock().ledger.clone();
+        ledger.is_some_and(|ledger| ledger.is_stopped(name))
+    }
+
     /// Looks at what runs: what it started since the last look, and its newest output.
     pub(crate) fn observe(&self) {
         let mut state = self.lock();

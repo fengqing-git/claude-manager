@@ -19,7 +19,7 @@ mod socks;
 
 pub use disk_location::{disk_location, write_location_marker};
 pub use fake_guest::GuestOs;
-pub use fake_vm::{Behavior, FakeHypervisor, FakeVm};
+pub use fake_vm::{Behavior, FAKE_REPORTING_ORDER, FakeHypervisor, FakeVm};
 pub use held_folders::HeldFolder;
 pub(crate) use held_folders::before_look;
 pub use image::{IMAGE_VERSION, fake_image};

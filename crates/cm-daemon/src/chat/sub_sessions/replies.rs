@@ -1,19 +1,21 @@
 //! What Claude asks of its sub-sessions with no card: the list of them, and a message for one.
-//! Both are answered at once.
+//! Both are answered at once. (`switching.rs` has the third.)
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat::wire::Decision;
-use cm_chat_proto::{ChatEndReason, ConversationState};
+use cm_chat_proto::{ChatEndReason, ConversationState, ModelChoice};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
 use super::answers::answer_bridge;
 use super::model::{SessionStatus, parent_message, parse_message};
 use super::outbox::Parcel;
+use super::switch_words::{name_of, said};
+use super::switching::run_with;
 use super::{SubSessions, delivery, family};
-use crate::chat::runners::RunnerStatus;
+use crate::chat::runners::{RunnerStatus, RunsWith};
 use crate::chat::service::Live;
 use crate::chat::worktree_paths::guest_folder;
 
@@ -23,7 +25,7 @@ const MESSAGE_WINDOW: Duration = Duration::from_secs(10 * 60);
 const MAX_LISTED: usize = 32;
 
 /// How a sub-session is doing, as `list_sessions` says it.
-fn status_of(status: &RunnerStatus) -> SessionStatus {
+pub(super) fn status_of(status: &RunnerStatus) -> SessionStatus {
     match status.ended {
         Some(ChatEndReason::Failed) => return SessionStatus::Failed,
         Some(_) => return SessionStatus::Ended,
@@ -43,11 +45,11 @@ fn status_of(status: &RunnerStatus) -> SessionStatus {
     }
 }
 
-async fn allow(live: &Live, bridge: &str, answers: Map<String, Value>) {
+pub(super) async fn allow(live: &Live, bridge: &str, answers: Map<String, Value>) {
     answer_bridge(live, bridge, Decision::Allow, answers, None, None).await;
 }
 
-async fn deny(live: &Live, bridge: &str, message: &str) {
+pub(super) async fn deny(live: &Live, bridge: &str, message: &str) {
     answer_bridge(
         live,
         bridge,
@@ -59,16 +61,54 @@ async fn deny(live: &Live, bridge: &str, message: &str) {
     .await;
 }
 
-/// The conversation's sub-sessions, and the group's notes folder when it is in a group.
+/// What a conversation runs with, as Claude is told it.
+fn put_runs_with(row: &mut Map<String, Value>, runs: &RunsWith) {
+    let menu = &runs.controls.models;
+    if let Some(model) = &runs.own.model {
+        row.insert("model".to_owned(), name_of(model, menu).into());
+    }
+    if let Some(effort) = &runs.own.effort {
+        row.insert("effort".to_owned(), effort.clone().into());
+    }
+    if let Some(switch) = &runs.switch {
+        row.insert("switch".to_owned(), said(switch, None, menu).into());
+    }
+}
+
+/// The conversation's model menu: what a switch may name, and the efforts each model takes.
+fn menu_rows(runs: &RunsWith) -> Vec<Value> {
+    let menu = &runs.controls.models;
+    let row = |choice: &ModelChoice| {
+        let mut row = Map::new();
+        row.insert("id".to_owned(), choice.id.clone().into());
+        row.insert("name".to_owned(), name_of(&choice.id, menu).into());
+        if let Some(efforts) = &choice.efforts {
+            row.insert("efforts".to_owned(), efforts.clone().into());
+        }
+        Value::Object(row)
+    };
+    menu.iter().map(row).collect()
+}
+
+/// The conversation's sub-sessions, what each runs with and what they may be switched to, and
+/// the group's notes folder when it is in a group.
 pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
     let Some(service) = rules.service() else {
         return;
     };
-    let children = family::children(&service, live);
+    let mut children = family::children(&service, live);
+    children.truncate(MAX_LISTED);
+    let open = |(child, status): &(Arc<Live>, RunnerStatus)| {
+        status.ended.is_none().then(|| Arc::clone(child))
+    };
+    let mut asked: Vec<Option<Arc<Live>>> = children.iter().map(open).collect();
+    asked.push(Some(Arc::clone(live)));
+    let mut runs = run_with(&asked).await;
+    let own = runs.pop().unwrap_or_default();
     let rows: Vec<Value> = children
         .iter()
-        .take(MAX_LISTED)
-        .map(|(child, status)| {
+        .zip(&runs)
+        .map(|((child, status), runs)| {
             let waiting = delivery::waiting_for(rules, &child.host.id);
             let words = status_of(status).words();
             let mut row = Map::new();
@@ -87,12 +127,20 @@ pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
             if let Some(worktree) = &status.worktree {
                 row.insert("worktree".to_owned(), worktree.clone().into());
             }
+            put_runs_with(&mut row, runs);
             Value::Object(row)
         })
         .collect();
     let is_in_group = !children.is_empty() || live.runner.status().borrow().parent.is_some();
     let mut answers = Map::new();
     answers.insert("sessions".to_owned(), Value::Array(rows));
+    let mut now = Map::new();
+    if let Some(model) = &own.own.model {
+        now.insert("id".to_owned(), model.clone().into());
+    }
+    put_runs_with(&mut now, &own);
+    answers.insert("own".to_owned(), Value::Object(now));
+    answers.insert("models".to_owned(), Value::Array(menu_rows(&own)));
     if is_in_group
         && let Some(group) = family::group_of(&service, live).await
         && let Some(notes) = super::start::notes_of(live, &group).await
@@ -114,16 +162,9 @@ pub(super) async fn message(
     };
     let request = parse_message(input);
     let children = family::children(&service, live);
-    let target = request.as_ref().and_then(|request| {
-        children
-            .iter()
-            .find(|(_, status)| family::sub_session_id(status) == request.session)
-            .or_else(|| {
-                children
-                    .iter()
-                    .find(|(_, status)| status.chat.session == request.session)
-            })
-    });
+    let target = request
+        .as_ref()
+        .and_then(|request| family::find(&children, &request.session));
     let (Some(request), Some((child, status))) = (request.as_ref(), target) else {
         deny(
             live,

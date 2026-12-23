@@ -213,6 +213,7 @@ mod tests {
                 seed_format: SeedFormat::NoCloudFat,
                 max_mtu: 1500,
                 memory_return: cm_vm::MemoryReturn::Always,
+                reporting_order: 2,
             }
         }
 

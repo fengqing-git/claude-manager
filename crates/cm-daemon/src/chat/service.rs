@@ -16,6 +16,7 @@ use super::archive::Archive;
 use super::files::Files;
 use super::images::Images;
 use super::keys::Remembered;
+use super::limit_over::LimitOver;
 use super::recovery::RecoveryPolicy;
 pub(crate) use super::refusals::{ended, gone, in_use, refused, unknown_chat};
 use super::runners::{EndedChat, Runner, Starter, Unavailable};
@@ -130,6 +131,8 @@ pub(crate) struct ChatService {
     /// Conversations whose cards came or changed, for the notice window alone: the list tells
     /// only of the first that waits.
     card_changes: broadcast::Sender<ChatRef>,
+    /// Limits that are over, of which no account's readings tell; for the notice window alone.
+    limits_over: broadcast::Sender<LimitOver>,
     /// `chat.tasks`, apart from `changes`: only the app's windows hear of them.
     pub(super) task_changes: broadcast::Sender<cm_proto::ChatRunningTasks>,
     /// [`ENDED_KEPT`] and [`TICK`], shorter in tests.
@@ -151,6 +154,7 @@ impl ChatService {
         let (task_changes, _) = broadcast::channel(256);
         let (hidden_seen, _) = broadcast::channel(256);
         let (card_changes, _) = broadcast::channel(256);
+        let (limits_over, _) = broadcast::channel(64);
         Arc::new_cyclic(|service| Self {
             sub_sessions: super::sub_sessions::SubSessions::new(service.clone()),
             surroundings,
@@ -166,6 +170,7 @@ impl ChatService {
             changes,
             hidden_seen,
             card_changes,
+            limits_over,
             task_changes,
             timing: RwLock::new((ENDED_KEPT, TICK)),
             recovery: RwLock::default(),
@@ -259,6 +264,18 @@ impl ChatService {
     pub(super) fn tell_cards(&self, chat: &ChatRef) {
         if !self.hidden.is_hidden(&chat.session) {
             let _ = self.card_changes.send(chat.clone());
+        }
+    }
+
+    /// Every used-up limit of a second sign-in that is over from now on, by each conversation
+    /// that kept messages for it.
+    pub(crate) fn subscribe_limits_over(&self) -> broadcast::Receiver<LimitOver> {
+        self.limits_over.subscribe()
+    }
+
+    pub(super) fn tell_limit_over(&self, over: LimitOver) {
+        if !self.hidden.is_hidden(&over.entry.chat.session) {
+            let _ = self.limits_over.send(over);
         }
     }
 

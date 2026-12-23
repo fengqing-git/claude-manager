@@ -15,6 +15,7 @@ import { UpdateWaiter } from '@/features/updates/UpdateWaiter';
 import { useUpdateStatus } from '@/ipc/queries';
 import { QuitDialog } from './QuitDialog';
 import { useChromeFailures } from './useChromeFailures';
+import { useKeepLastPlace } from './useKeepLastPlace';
 import { useLoginLinkToasts } from './useLoginLinkToasts';
 import { useMenuActions } from './useMenuActions';
 import { useOpenElsewhere } from './useOpenElsewhere';
@@ -51,10 +52,11 @@ function MainWindowContent() {
  * The main window: a required update comes first, then signing in, before every page, the
  * first-run flow included. Quitting works either way, and so does waiting for turns to end
  * before updating. So do the question whether someone else may operate this computer and the
- * bar that says they do.
+ * bar that says they do. Where the person was is kept behind either of them too.
  */
 export function MainWindowLayout() {
   useGrantToasts();
+  useKeepLastPlace();
   const gate = useAuthGate();
   const { data: update } = useUpdateStatus();
   return (

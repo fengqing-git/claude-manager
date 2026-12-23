@@ -32,7 +32,8 @@ export function BoardCallCard({ tool }: { tool: ToolItem }) {
         : KIND_ICONS[shown === 'warned' ? 'warning' : shown === 'asked' ? 'question' : 'decision'];
   const tone: Tone = shown === 'warned' && !call.isRepeated ? 'warn' : 'plain';
   // Whom it reached as the daemon answered; nothing when it posted nothing.
-  const names = call.isRepeated ? [] : call.isToAll ? [t('crew.board.who.all')] : call.reached;
+  const reached = [...call.reached, ...(call.hasReachedPerson ? [t('crew.board.who.you')] : [])];
+  const names = call.isRepeated ? [] : call.isToAll ? [t('crew.board.who.all')] : reached;
   return (
     <Card icon={icon} title={boardTitle(tool, isRunning, t)} tone={tone} isRunning={isRunning}>
       {call.text && (

@@ -2,6 +2,8 @@
 //! nothing more. The core owns goals, news and tasks; the lead step owns the conversation that
 //! runs a goal, and says what of it a goal shows.
 
+use std::time::Duration;
+
 use cm_model::{InstanceId, Language};
 use cm_proto::chat::ChatRef;
 use cm_proto::{
@@ -165,6 +167,18 @@ pub(crate) trait CrewForLead: Send + Sync {
         account: InstanceId,
         is_person: bool,
     ) -> BoxFuture<'a, Option<CrewShortage>>;
+    /// How long a lead's Claude Code on `account` may take to get going from now on, as a
+    /// worker's: longer in a Linux that has more to do than it can (`run::busy`).
+    fn ready_within(&self, account: InstanceId) -> BoxFuture<'_, Duration>;
+    /// How long until a lead on `account` that was not ready within `had`, now the `tries`th time
+    /// in a row, is started again by itself; `None` when its Linux was not too busy, neither as
+    /// it started nor now, or has been for too long: then someone opens the goal.
+    fn starts_again_in(
+        &self,
+        account: InstanceId,
+        had: Duration,
+        tries: u32,
+    ) -> BoxFuture<'_, Option<Duration>>;
     fn update<'a>(
         &'a self,
         goal: &'a str,

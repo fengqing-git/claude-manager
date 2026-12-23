@@ -70,8 +70,23 @@ useTerminalStore.subscribe((state, previous) => {
   }
 });
 
+/** By account slot, every conversation its list has had. */
+const listed = new Map<number, Set<string>>();
+
+/** The account's list has these: one it lacks later was deleted, wherever that was done. */
+export function noteListed(slot: number, sessions: Iterable<string>): void {
+  listed.set(slot, new Set([...(listed.get(slot) ?? []), ...sessions]));
+}
+
+export const wasListed = (slot: number, session: string) => listed.get(slot)?.has(session) === true;
+
 /** The account was deleted, or, for tests, as when the app opens. */
 export function forgetAllClosed(slot?: number): void {
-  if (slot === undefined) useClosedConversations.setState({}, true);
-  else useClosedConversations.setState({ [slot]: [] });
+  if (slot === undefined) {
+    useClosedConversations.setState({}, true);
+    listed.clear();
+  } else {
+    useClosedConversations.setState({ [slot]: [] });
+    listed.delete(slot);
+  }
 }

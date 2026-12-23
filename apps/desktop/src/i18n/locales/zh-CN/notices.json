@@ -92,6 +92,11 @@
           "weekly": "每周额度恢复了",
           "other": "额度恢复了"
         },
+        "restoredDesktop": {
+          "fiveHour": "桌面版的 5 小时额度恢复了",
+          "weekly": "桌面版的每周额度恢复了",
+          "other": "桌面版的额度恢复了"
+        },
         "nearlyFull": {
           "fiveHour": "5 小时额度快用完了",
           "weekly": "每周额度快用完了",

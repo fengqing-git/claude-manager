@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { commandWordAt, withCommand, withCommandStart, withoutCommandStart } from './commandWord';
+import {
+  commandWordAt,
+  isCommand,
+  withCommand,
+  withCommandStart,
+  withoutCommandStart,
+} from './commandWord';
+
+describe('isCommand', () => {
+  it('is a name behind the `/` a message starts with, and never a path', () => {
+    expect(isCommand('/compact')).toBe(true);
+    expect(isCommand('/compact now')).toBe(true);
+    expect(isCommand('/tmp/a.log is full')).toBe(false);
+    expect(isCommand('look at /compact')).toBe(false);
+  });
+});
 
 describe('commandWordAt', () => {
   it('is the word after a leading `/` while the caret is in it, and nothing elsewhere', () => {

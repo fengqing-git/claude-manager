@@ -1,5 +1,5 @@
 //! Going back to the original while Linux has not started from the copy, and deleting the
-//! original on request.
+//! original on request, or leaving it to the computer that used it since.
 
 use std::io;
 use std::path::Path;
@@ -260,6 +260,54 @@ async fn remove(
         Err(Kept::NotOurs(folder)) => Err(used_since(&folder)),
         Err(Kept::InWork(_) | Kept::Shutdown) => Err(closing()),
     }
+}
+
+/// Answers once the move is forgotten whose original another computer used since. Nobody deletes
+/// that one here, then or later.
+pub(super) async fn keep_theirs(
+    daemon: &Arc<Daemon>,
+    id: InstanceId,
+    handle: &InstanceHandle,
+) -> Result<(), ApiError> {
+    let instance = read_instance(&daemon.store, id).await?;
+    if matches!(handle.status().state, InstanceState::Moving { .. }) {
+        return Err(in_progress(instance.name.as_str()));
+    }
+    let lock = daemon.instance_update_lock(id);
+    let _updating = lock.lock().await;
+    let record = switched_record(daemon, id).await?;
+    let is_theirs = handle.with_status(|status| {
+        let old = status.old_disk.as_ref();
+        old.is_some_and(|old| old.is_used_elsewhere)
+    });
+    // One the account can go back to is not decided on yet, and one that nobody used goes by
+    // itself.
+    if record.step != DiskMoveStep::RemovingOld || !is_theirs {
+        return Err(ApiError::invalid_request(
+            "what the last move left is not another computer's for good",
+        ));
+    }
+    // Only its record says what a move's marker means. Without that, one in the data folder could
+    // have these files tidied away.
+    let mut marked = vec![Place::of(daemon, &instance, record.to)];
+    if record.from.is_none() {
+        marked.push(Place::of(daemon, &instance, None));
+    }
+    let unmarked = in_time(move || {
+        for place in marked {
+            if place.check().is_ok() && is_folder(&place.home())? {
+                marker::remove(&place.home())?;
+            }
+        }
+        Ok(())
+    });
+    unmarked
+        .await
+        .map_err(|error| internal("could not leave an account's old disk alone", &error))?;
+    leftovers::forget(daemon, id, record.move_id).await?;
+    tracing::info!(instance = %id, "the disk an account had before its move stays with the computer that used it since");
+    tell_later(daemon);
+    Ok(())
 }
 
 fn used_since(folder: &Path) -> ApiError {

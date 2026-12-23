@@ -53,6 +53,21 @@ async fn a_usage_limit_moves_the_same_session_to_the_next_lead() {
     crew.stop().await;
 }
 
+/// Usage credits, an API balance, a quota: no window's limit, so none is named.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_out_of_credits_hands_over_naming_no_window() {
+    let crew = Crew::start(Setup::default()).await;
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.record(goal.session.as_deref().unwrap());
+    let out = "You're out of usage credits. /model to switch models.";
+    work.lines(failed("t2", "How far is it?", out));
+    let moved = crew.until_on(GOAL, crew.personal).await;
+    let change = moved.lead_changes.last().unwrap();
+    assert_eq!(change.cause, Some(TeamHandoverCause::UsageLimit));
+    assert_eq!(moved.session, goal.session, "the same conversation goes on");
+    crew.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn without_sync_the_next_lead_starts_over_from_a_brief() {
     let crew = Crew::start(Setup {

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
+import { settleLastPlace } from '@/app/lastPlace';
 import { isActive } from '@/features/accounts/accountStatus';
 import { useOpenMoves } from '@/features/accounts/disk/useOpenMoves';
 import { saveHeldChats } from '@/features/terminal/chatHosting';
@@ -94,6 +95,8 @@ export function useAppUpdate() {
     try {
       // Drafts and waiting messages go to their hosts first: the update stops the service.
       await saveHeldChats();
+      // The new version opens where the person is now, however short they have been there.
+      settleLastPlace();
       // In the app the shell quits before this resolves; it returns only when installing failed.
       await host.installUpdate();
     } catch (error) {

@@ -9,6 +9,7 @@ import {
   isRoleRunning,
   releaseChatHost,
 } from '@/features/terminal/chatHosts';
+import { closingOf } from '@/features/terminal/hostEnd';
 import { hostErrorOf, prepareChatHost } from '@/features/terminal/hostStart';
 import { chatLeftBy, releaseLeftHosts } from '@/features/terminal/leftHosts';
 import {
@@ -125,9 +126,12 @@ async function joinIfRunning(
 
 /**
  * Shows the tab's conversation, joined where it runs or started in the tab's host; the hosts the
- * tab left before are done with then. One that could not start leaves them for the next try.
+ * tab left before are done with then. One that could not start leaves them for the next try. One
+ * whose tab closed a moment ago is waited for while its worktree is being removed or let go.
  */
 async function goOn(tabId: string, target: SessionTarget, launch: ChatTabLaunch): Promise<boolean> {
+  const closing = launch.resume ? closingOf(launch.resume) : null;
+  if (closing) await closing;
   const isShown =
     (await joinIfRunning(tabId, target, launch)) ||
     (await onDaemon(tabId, target, await prepareChatHost(tabId, target), launch));

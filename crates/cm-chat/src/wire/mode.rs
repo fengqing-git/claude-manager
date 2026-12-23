@@ -93,6 +93,7 @@ pub(crate) fn parse_mode_event(raw: &Object) -> Option<BridgeEvent> {
             model: nullable(raw.get("model"), false, name).ok()?,
             text: mode_text(raw),
             is_cache_warm: is_true(raw.get("isCacheWarm")),
+            is_auto: is_true(raw.get("isAuto")),
         }),
         "modes" => {
             let styles = array(raw.get("outputStyles"))?;

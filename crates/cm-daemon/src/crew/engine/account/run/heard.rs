@@ -60,7 +60,7 @@ impl Run<'_> {
         // It goes on all the same: the log says when it could not be kept.
         let _ = self
             .accounts
-            .keep_session(&self.spec.goal, &chat.session)
+            .keep_session(&self.spec.task, &chat.session)
             .await;
         self.chat = chat.clone();
         self.has_session = true;

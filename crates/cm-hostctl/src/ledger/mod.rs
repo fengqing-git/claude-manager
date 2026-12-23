@@ -8,10 +8,15 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
 pub(crate) use record::sample;
 pub(crate) use record::{End, Kind, MAX_COMMAND_CHARS, OUTPUT_BYTES, ProcessMark, Record};
+
+/// A command that ends within this of the daemon stopping it does so because of it. One that could
+/// not be stopped, as another user's cannot, goes on, and ends in its own way.
+const HEEDS_WITHIN_MS: u128 = 30_000;
 
 #[derive(Debug)]
 pub(crate) struct Ledger {
@@ -50,6 +55,26 @@ impl Ledger {
         {
             tracing::warn!(%error, "could not remove a command record");
         }
+    }
+
+    /// Whether the daemon stopped the command: it notes that beside the record first
+    /// (`mcp/host_jobs/record.rs`). Of one that had ended by then it only stopped what was left.
+    pub(crate) fn is_stopped(&self, name: &str) -> bool {
+        let note = self.folder.join(format!("{name}.stopped"));
+        let Ok(stopped) = fs::metadata(note).and_then(|note| note.modified()) else {
+            return false;
+        };
+        let millis = |at: SystemTime| {
+            at.duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis())
+        };
+        let records = self.lock();
+        let end = records.get(name).and_then(|record| record.end.as_ref());
+        // Its end is noted a moment after it ended.
+        let ended = end.map_or_else(|| millis(SystemTime::now()), |end| end.ended_ms.into());
+        ended
+            .checked_sub(millis(stopped))
+            .is_some_and(|after| after <= HEEDS_WITHIN_MS)
     }
 
     fn write(&self, name: &str, record: &Record) {

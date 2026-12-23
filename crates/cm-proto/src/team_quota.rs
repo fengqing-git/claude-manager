@@ -124,6 +124,8 @@ pub enum TeamHandoverCause {
     NearlyFull,
     /// Its conversation has no record any more to take up again: a new one goes on.
     RecordMissing,
+    /// Its lead reached another limit: its usage credits, an API balance or a quota is used up.
+    UsageLimit,
 }
 
 #[cfg(test)]

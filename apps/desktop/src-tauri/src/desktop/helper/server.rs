@@ -276,18 +276,26 @@ async fn end_with_the_session(app: AppHandle, host: Arc<HelperHost>) {
             .as_ref()
             .is_some_and(|status| matches!(status.phase, Phase::Closed | Phase::Failed));
         if is_over {
-            break;
+            // Clients connected now were told already; one that connects later is told on
+            // arrival.
+            let told = host.told_final.notified();
+            if host.lock().is_empty() {
+                let _ = tokio::time::timeout(FINAL_STATUS_WAIT, told).await;
+            } else {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            // Not when the person opened the app again meanwhile, from its Dock icon or from
+            // Claude Manager.
+            let is_done = app
+                .try_state::<DesktopSessions>()
+                .is_none_or(|sessions| sessions.retire(host.key));
+            if is_done {
+                break;
+            }
         }
         if statuses.changed().await.is_err() {
             return;
         }
-    }
-    // Clients connected now were told already; one that connects later is told on arrival.
-    let told = host.told_final.notified();
-    if host.lock().is_empty() {
-        let _ = tokio::time::timeout(FINAL_STATUS_WAIT, told).await;
-    } else {
-        tokio::time::sleep(Duration::from_millis(200)).await;
     }
     tracing::info!("the desktop session is over; the helper quits");
     app.exit(0);

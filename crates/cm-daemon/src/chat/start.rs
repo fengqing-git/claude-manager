@@ -79,16 +79,17 @@ impl ChatService {
                 session: resume.session.to_ascii_lowercase(),
             });
         let takes_over = start.resume.as_ref().is_some_and(|resume| resume.take_over);
-        let ahead = match &resumed {
-            Some(chat) if !takes_over => self.ahead(chat, self.open_in_desktop(chat)).await,
-            _ => None,
-        };
-        // A disk takes its time to answer: the starts of other accounts do not wait for it.
+        // A disk takes its time to answer: the starts of other accounts do not wait for it. Where
+        // the conversation is open is asked last: that it is open nowhere holds for seconds only.
         let ready = self
             .surroundings
             .archive
             .check_ready(model_id(instance))
             .await;
+        let ahead = match &resumed {
+            Some(chat) if !takes_over => self.ahead(chat, self.open_in_desktop(chat)).await,
+            _ => None,
+        };
         let mut starts = self.starts.lock().await;
         if let Some(started) = remembered(&mut starts, &start).get(&key, Instant::now()) {
             return Ok(started);

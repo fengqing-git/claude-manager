@@ -1,0 +1,114 @@
+/*
+ * What came of each sub-session, under the call's line: the marks stand below the line's picture
+ * and the names below its words.
+ */
+.results {
+  container: switched / inline-size;
+  min-width: 0;
+  margin-left: -10px;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: 14px fit-content(36%) minmax(0, 1fr);
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0 10px 0 0;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  color: var(--cc-icon-muted);
+}
+
+.name,
+.outcome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  margin-right: 10px;
+  color: var(--cc-text);
+}
+
+.row[data-came="modelOnly"] .mark {
+  color: var(--cc-warn-glyph);
+}
+
+.row[data-came="failed"] .mark,
+.row[data-came="failed"] .word {
+  color: var(--cc-danger);
+}
+
+.link {
+  margin: 0 -2px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--cc-border-strong);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: text-decoration-color var(--duration-short) var(--ease-out);
+}
+
+.link[data-hovered] {
+  text-decoration-color: currentColor;
+}
+
+.link[data-focus-visible] {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.note {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--cc-text-muted);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.note[data-bad] {
+  color: var(--cc-danger);
+}
+
+/* Narrow: what came of it goes under the name, so neither is squeezed. */
+@container switched (max-width: 420px) {
+  .rows {
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .outcome {
+    grid-column: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link {
+    transition: none;
+  }
+}

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use rustix::process::{Pid, Signal, WaitOptions};
 
-use crate::app_spec::{AppKind, is_executable_of};
+use crate::app_spec::{is_executable_of, is_helper_command_line, is_relauncher_command_line};
 
 /// Orphans of the app reparent to this process instead of init.
 pub(crate) fn adopt_orphans() {
@@ -62,7 +62,7 @@ pub(crate) fn reap_all() -> Vec<(i32, Option<i32>)> {
 
 /// Main processes of `program` below this one (Chromium's helpers carry a `--type=`), with
 /// when they started.
-pub(crate) fn main_processes(program: &Path, kind: AppKind) -> Vec<(i32, u64)> {
+pub(crate) fn main_processes(program: &Path) -> Vec<(i32, u64)> {
     let processes = Processes::read();
     processes
         .descendants()
@@ -70,10 +70,31 @@ pub(crate) fn main_processes(program: &Path, kind: AppKind) -> Vec<(i32, u64)> {
         .filter(|pid| {
             runs(*pid, program)
                 && std::fs::read(format!("/proc/{pid}/cmdline"))
-                    .is_ok_and(|cmdline| !kind.is_helper_command_line(&cmdline))
+                    .is_ok_and(|cmdline| !is_helper_command_line(&cmdline))
         })
         .filter_map(|pid| Some((pid, processes.all.get(&pid)?.started)))
         .collect()
+}
+
+/// Every living process below this one.
+pub(crate) fn descendants() -> Vec<i32> {
+    Processes::read().descendants()
+}
+
+/// Whether `program` is about to start again: Electron's relauncher waits for the old main
+/// process to end, and Google Chrome's `command` is a script that ends as the program.
+pub(crate) fn is_restarting(program: &Path, command: &str) -> bool {
+    descendants().into_iter().any(|pid| {
+        let Ok(line) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
+            return false;
+        };
+        if runs(pid, program) {
+            is_relauncher_command_line(&line)
+        } else {
+            // The interpreter, then the script.
+            line.split(|byte| *byte == 0).nth(1) == Some(command.as_bytes())
+        }
+    })
 }
 
 /// Whether the process `pid` runs `program`, also when an update replaced the file since.

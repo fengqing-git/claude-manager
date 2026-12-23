@@ -7,15 +7,19 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use cm_model::InstanceId;
 use cm_proto::{CrewGoalDelay, CrewGoalDelayReason, CrewGoalState};
 use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 
 use super::live::Next;
 use super::pending::{self, Handover, Stood};
-use super::pick::named;
+use super::pick::{Lead, named};
 use super::start::TakeUp;
-use super::{By, Leads, Slot, files};
+use super::waiting::Again;
+use super::{By, Leads, Slot, due, files};
+use crate::chat::handle::ClaudeStuck;
 use crate::crew::lead_port::{LeadGoal, LeadUpdate};
 
 /// What a goal's task is asked.
@@ -103,6 +107,8 @@ impl Leads {
         settled: &mut Vec<oneshot::Sender<()>>,
         handover: &mut Option<Handover>,
     ) -> bool {
+        // Starts in a row that were too slow in a busy Linux.
+        let mut slow_starts = 0;
         loop {
             let Some(daemon) = self.daemon.upgrade() else {
                 return false;
@@ -116,7 +122,11 @@ impl Leads {
                 TakeUp::Started(started) => {
                     *handover = None;
                     slot.persons_is_over();
-                    match super::live::follow(self, slot, *started, commands, settled).await {
+                    let next = super::live::follow(self, slot, *started, commands, settled).await;
+                    if !matches!(next, Next::NotReady { .. }) {
+                        slow_starts = 0;
+                    }
+                    match next {
                         Next::Idle => return true,
                         Next::End => return false,
                         Next::Switch(next) => {
@@ -138,6 +148,7 @@ impl Leads {
                         Next::NotReady {
                             lead,
                             stuck,
+                            ready_within,
                             session,
                         } => {
                             // One too large to ever get going on is left at once.
@@ -147,9 +158,21 @@ impl Leads {
                             {
                                 continue;
                             }
-                            self.wait_not_ready(slot, &lead, stuck).await;
-                            if !wait_for_open(commands, settled).await {
-                                return false;
+                            slow_starts += 1;
+                            let stuck = (stuck, ready_within);
+                            // One the person stopped meanwhile is not started again by itself.
+                            let again = if self.guard.is_held(&slot.goal) {
+                                Again::Never
+                            } else {
+                                self.starts_again(&lead, stuck, slow_starts).await
+                            };
+                            let started = self
+                                .wait_to_start(slot, &lead, stuck, again, commands, settled)
+                                .await;
+                            match started {
+                                Some(Again::In(_)) => {}
+                                Some(Again::OnceUp | Again::Never) => slow_starts = 0,
+                                None => return false,
                             }
                         }
                     }
@@ -161,6 +184,88 @@ impl Leads {
                     }
                 }
                 TakeUp::Over => return false,
+            }
+        }
+    }
+
+    /// Waits until `lead`, whose Claude Code could not get going (`stuck`), is to start again:
+    /// what it waited for by then, `None` once the goal is to end. An account that stops
+    /// meanwhile is not started for it, and a goal the person stops waits for them alone.
+    async fn wait_to_start(
+        &self,
+        slot: &Slot,
+        lead: &Lead,
+        stuck: (ClaudeStuck, Duration),
+        mut again: Again,
+        commands: &mut mpsc::UnboundedReceiver<Command>,
+        settled: &mut Vec<oneshot::Sender<()>>,
+    ) -> Option<Again> {
+        let mut stopped_by: Option<oneshot::Sender<()>> = None;
+        loop {
+            self.wait_not_ready(slot, lead, stuck, again).await;
+            if let Some(reply) = stopped_by.take() {
+                let _ = reply.send(());
+            }
+            let waited = self
+                .wait_for_open(lead.account, again, commands, settled)
+                .await;
+            again = match waited {
+                Waited::GoesOn => return Some(again),
+                Waited::Off => Again::OnceUp,
+                Waited::Stopped(reply) => {
+                    stopped_by = Some(reply);
+                    Again::Never
+                }
+                Waited::Ends => return None,
+            };
+        }
+    }
+
+    /// Waits until someone opens the goal, or what starts its lead on `account` `again` came:
+    /// its Claude Code could not get going, and news or a recheck would only start it to stall
+    /// again.
+    async fn wait_for_open(
+        &self,
+        account: InstanceId,
+        again: Again,
+        commands: &mut mpsc::UnboundedReceiver<Command>,
+        settled: &mut Vec<oneshot::Sender<()>>,
+    ) -> Waited {
+        let at = match again {
+            Again::In(wait) => Some(Instant::now() + wait),
+            Again::OnceUp | Again::Never => None,
+        };
+        loop {
+            let command = tokio::select! {
+                command = commands.recv() => command,
+                () = due(at) => {
+                    return if self.is_off(account) { Waited::Off } else { Waited::GoesOn };
+                }
+            };
+            match command {
+                Some(Command::Open(reply)) => {
+                    settled.extend(reply);
+                    return Waited::GoesOn;
+                }
+                Some(Command::Interrupt(reply)) if again != Again::Never => {
+                    return Waited::Stopped(reply);
+                }
+                Some(Command::Recheck) => match again {
+                    Again::In(_) if self.is_off(account) => return Waited::Off,
+                    Again::OnceUp if self.is_back(account) => return Waited::GoesOn,
+                    _ => {}
+                },
+                Some(
+                    Command::News
+                    | Command::Interrupt(_)
+                    | Command::Anew
+                    | Command::Measured { .. },
+                ) => {}
+                Some(Command::Archive) | None => return Waited::Ends,
+                Some(Command::End(reply)) => {
+                    let _ = reply.send(());
+                    return Waited::Ends;
+                }
             }
         }
     }
@@ -263,32 +368,14 @@ pub(super) fn not_running() -> LeadUpdate {
     }
 }
 
-/// Waits until someone opens the goal: its lead's Claude Code could not get going, and news or
-/// a recheck would only start it to stall again. False once it is to end.
-async fn wait_for_open(
-    commands: &mut mpsc::UnboundedReceiver<Command>,
-    settled: &mut Vec<oneshot::Sender<()>>,
-) -> bool {
-    loop {
-        match commands.recv().await {
-            Some(Command::Open(reply)) => {
-                settled.extend(reply);
-                return true;
-            }
-            Some(
-                Command::News
-                | Command::Recheck
-                | Command::Interrupt(_)
-                | Command::Anew
-                | Command::Measured { .. },
-            ) => {}
-            Some(Command::Archive) | None => return false,
-            Some(Command::End(reply)) => {
-                let _ = reply.send(());
-                return false;
-            }
-        }
-    }
+/// What came of a wait for someone to open the goal.
+enum Waited {
+    GoesOn,
+    /// Its account stopped before its lead was started again.
+    Off,
+    /// The person stopped it before that; who did hears once the goal says so.
+    Stopped(oneshot::Sender<()>),
+    Ends,
 }
 
 /// Waits while no lead can take the goal: until someone opens it, news comes, something
@@ -305,7 +392,7 @@ async fn wait(
             Duration::from_millis(u64::try_from(left).unwrap_or(u64::MAX))
         })
         .map_or(tick, |left| left.min(tick));
-    let due = tokio::time::Instant::now() + wake;
+    let due = Instant::now() + wake;
     loop {
         tokio::select! {
             command = commands.recv() => match command {

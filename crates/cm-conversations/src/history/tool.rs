@@ -9,7 +9,7 @@
 
 use cm_chat::translate::{is_isolation_refusal, tool_category, tool_target};
 use cm_chat_proto::limits::{self, MAX_TOOL_OUTPUT_BYTES};
-use cm_chat_proto::{ItemBody, TaskEnd, ToolCall, ToolState, WorktreeChange};
+use cm_chat_proto::{ItemBody, ToolCall, ToolState, WorktreeChange};
 use serde_json::Value;
 
 use super::error::HistoryError;
@@ -84,20 +84,16 @@ pub(crate) fn call_body(
 /// A background task's last word, titled by the call that started it.
 pub(crate) fn task_body(
     reader: &mut Reader<'_>,
+    call: String,
     word: Notification,
 ) -> Result<ItemBody, HistoryError> {
     let title = reader
-        .target_of(&word.call)?
+        .target_of(&call)?
         .unwrap_or_else(|| one_line(&word.summary, limits::MAX_LINE_CHARS));
-    let state = match word.status.as_str() {
-        "failed" => TaskEnd::Failed,
-        "killed" | "stopped" => TaskEnd::Stopped,
-        _ => TaskEnd::Done,
-    };
     Ok(ItemBody::TaskResult {
-        task: word.call,
+        task: call,
         title,
-        state,
+        state: word.end.ok_or(HistoryError::Changed)?,
         summary: word.summary,
     })
 }

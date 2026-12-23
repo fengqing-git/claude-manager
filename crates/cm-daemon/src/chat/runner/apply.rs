@@ -26,13 +26,6 @@ impl Runner {
             successor,
             ..
         } = effects;
-        // Before the queue's change lets go of images that are on their way to Linux.
-        self.images.going(self.conversation.images_going());
-        for request in &requests {
-            if let cm_chat::conversation::Request::SaveImage { image } = request {
-                self.images.sending(image);
-            }
-        }
         self.note_named();
         if !events.is_empty() {
             self.saw(&events);
@@ -50,6 +43,9 @@ impl Runner {
         if let Some(successor) = successor {
             self.succeed(*successor);
         }
+        let host = Arc::clone(&self.host);
+        self.images
+            .keep_only(&host, &self.conversation.images_held());
         self.after_input();
     }
 
@@ -70,21 +66,15 @@ impl Runner {
                         self.picked_model.clone_from(&controls.picked_model);
                     }
                 }
-                ChatEventBody::QueueChanged { queue } => {
-                    let host = Arc::clone(&self.host);
-                    self.images.queue_changed(&host, queue);
-                }
                 ChatEventBody::ItemAdded { item } => {
                     if let ItemBody::Notice { code, params } = &item.body {
                         self.log_unsent(code, params);
                     }
-                    if let ItemBody::User { text, images, .. } = &item.body {
-                        let host = Arc::clone(&self.host);
-                        self.images.sent(&host, images);
-                        if self.first_words.is_none() {
-                            self.first_words = Some(text.clone());
-                            self.retitle();
-                        }
+                    if let ItemBody::User { text, .. } = &item.body
+                        && self.first_words.is_none()
+                    {
+                        self.first_words = Some(text.clone());
+                        self.retitle();
                     }
                 }
                 ChatEventBody::Ended { reason } => self.ended = Some(*reason),
@@ -161,9 +151,28 @@ impl Runner {
         self.host
             .tap
             .hold_resizes(holds_resizes(self.is_switching, interest));
+        self.tell_switch();
         self.refresh_desktop();
         self.refresh_status();
         self.refresh_saved();
+    }
+
+    /// Whoever asked for a switch hears what came of it, or that it has to wait.
+    fn tell_switch(&mut self) {
+        if self.switch_waiters.is_empty() || self.conversation.is_switch_under_way() {
+            return;
+        }
+        let Some(report) = self.conversation.switch_report().cloned() else {
+            return;
+        };
+        let waiters = std::mem::take(&mut self.switch_waiters);
+        let told = waiters
+            .into_iter()
+            .filter_map(|waiter| waiter.send(report.clone()).ok())
+            .count();
+        if told > 0 && !report.is_open() {
+            self.conversation.note_switch_told();
+        }
     }
 
     fn refresh_desktop(&mut self) {
@@ -254,10 +263,15 @@ impl Runner {
                 key: waiting.key,
                 text: waiting.text,
                 images: self.images.saved(&waiting.images),
+                is_held: waiting.is_held,
             });
         saved.queue.splice(..0, waiting);
         if let Some(limit) = self.conversation.usage_limit() {
             saved.limit = Some(limit.clone());
+        }
+        // Until the engine has back what a restart kept.
+        if let Some(switch) = self.conversation.switch_to_keep() {
+            saved.switch = Some(switch.clone());
         }
         saved.resume.clone_from(&self.own_session);
         let last = LaunchChoice {

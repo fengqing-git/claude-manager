@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering;
 
 use async_trait::async_trait;
 use cm_chat::conversation::{
-    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, ViewerCommand,
-    ViewerDesktopCommand,
+    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, SendState, SwitchReport,
+    ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_proto::chat::desktop::{ChatDesktop, DesktopAction};
 use cm_proto::chat::{
@@ -14,11 +14,12 @@ use cm_proto::chat::{
     OpenChat, Timestamp,
 };
 use serde_json::json;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use super::runner::{Scripted, lock};
 use crate::chat::runners::{
     Answers, AskRefused, DeliveredImage, Opened, Question, Runner, RunnerGone, RunnerStatus,
+    RunsWith,
 };
 
 impl Scripted {
@@ -168,9 +169,40 @@ impl Runner for Scripted {
         Ok(())
     }
 
+    async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone> {
+        self.give_held();
+        let conversation = &mut lock(&self.engine).conversation;
+        let state = conversation.send_state(Timestamp::now(), &key);
+        Ok((state, conversation.log().epoch().to_owned()))
+    }
+
     async fn waiting(&self) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {
         self.give_held();
         Ok(lock(&self.engine).conversation.untaken())
+    }
+
+    /// It is told at once how far the switch came: no script answers one.
+    async fn switch(
+        &self,
+        wanted: WantedSwitch,
+    ) -> Result<oneshot::Receiver<SwitchReport>, RunnerGone> {
+        self.take_command(Input::SwitchWhenIdle(wanted), &[])?
+            .map_err(|_| RunnerGone)?;
+        let (reply, came) = oneshot::channel();
+        if let Some(report) = lock(&self.engine).conversation.switch_report() {
+            let _ = reply.send(report.clone());
+        }
+        Ok(came)
+    }
+
+    async fn runs_with(&self) -> Result<RunsWith, RunnerGone> {
+        self.give_held();
+        Ok(RunsWith::of(&lock(&self.engine).conversation))
+    }
+
+    async fn differs_from(&self, wanted: WantedSwitch) -> Result<bool, RunnerGone> {
+        self.give_held();
+        Ok(lock(&self.engine).conversation.differs_from(&wanted))
     }
 
     async fn close(&self) {

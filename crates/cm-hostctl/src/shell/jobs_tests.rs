@@ -154,6 +154,50 @@ async fn a_job_told_to_stop_is_stopped_whatever_code_it_leaves_with() {
     }
 }
 
+#[test]
+fn a_job_that_went_on_after_it_was_told_to_stop_ends_in_its_own_way() {
+    let failed = |after| ended(Exit::Code(1), Some(after));
+    for soon in [Duration::ZERO, Duration::from_secs(5), HEEDS_WITHIN] {
+        assert_eq!(failed(soon), JobState::Stopped(1));
+    }
+    let later = HEEDS_WITHIN + Duration::from_secs(1);
+    assert_eq!(failed(later), JobState::Exited(Exit::Code(1)));
+}
+
+#[tokio::test]
+async fn a_detached_job_that_did_not_heed_the_stop_and_failed_later_has_failed() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = DetachedStore::new(folder.path().to_owned());
+    let jobs = Jobs::new(Processes::default(), Some(store.clone()));
+    // It takes no notice of being told, and goes on until its work is there.
+    let script = "trap '' TERM; echo ready; while [ ! -e go ]; do sleep 0.05; done; exit 1";
+    let job = jobs
+        .start(StartRequest {
+            is_detached: true,
+            cwd: folder.path().to_owned(),
+            ..start(script)
+        })
+        .await
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let ready = jobs.read(&job.id, None, 1024, wait).await.unwrap();
+    assert_eq!(ready.chunk.text, "ready\n");
+    jobs.signal(&job.id, JobSignal::Terminate).unwrap();
+    // Ten minutes go by.
+    let told = store.find(job.pid).unwrap().log.with_extension("stop");
+    let told = std::fs::File::options().write(true).open(told).unwrap();
+    told.set_modified(SystemTime::now() - Duration::from_secs(600))
+        .unwrap();
+    std::fs::write(folder.path().join("go"), "").unwrap();
+    let state = loop {
+        let read = jobs.read(&job.id, None, 1024, wait).await.unwrap();
+        if read.state != JobState::Running {
+            break read.state;
+        }
+    };
+    assert_eq!(state, JobState::Exited(Exit::Code(1)));
+}
+
 #[tokio::test]
 async fn stops_everything_with_the_connection() {
     let processes = Processes::default();

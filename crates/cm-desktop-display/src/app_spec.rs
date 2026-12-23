@@ -9,6 +9,9 @@ use crate::presence::RESTART_GRACE;
 /// Google Chrome restarts itself (`chrome://restart`) by starting the new browser before the
 /// old one is gone, so a quit need not be waited on for long.
 const CHROME_RESTART_GRACE: Duration = Duration::from_secs(8);
+/// Longer than either app needs, on a busy computer too, to close its windows and begin the
+/// restart that shows them again.
+const WINDOWLESS_GRACE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum AppKind {
@@ -41,11 +44,17 @@ pub(crate) struct AppSpec {
     /// Google Chrome write what it keeps in memory, cookies among them for up to 30 s. The
     /// SIGTERM that follows otherwise counts for it as the session ending, which skips that.
     pub asks_to_quit_first: bool,
-    /// Stopped by its main process first, which then ends its helpers itself; a signal to all
-    /// of them at once would look like a crash to the next start.
+    /// Stopped by its main process first, which then ends its helpers itself. A signal to all
+    /// of them at once would look like a crash to Google Chrome's next start, and would take
+    /// away the helper Claude Desktop writes its cookies with.
     pub stops_main_first: bool,
     /// How long no window connection may last before the app counts as gone.
     pub restart_grace: Duration,
+    /// How long it may run without a window it closed itself (`closing`).
+    pub windowless_grace: Duration,
+    /// It quits by itself once its last window is closed. Asked to while it does, Google Chrome
+    /// would end at once and not write its cookies.
+    pub quits_with_last_window: bool,
 }
 
 const CLAUDE: AppSpec = AppSpec {
@@ -66,8 +75,10 @@ const CLAUDE: AppSpec = AppSpec {
     has_keyring: true,
     has_lingering: true,
     asks_to_quit_first: false,
-    stops_main_first: false,
+    stops_main_first: true,
     restart_grace: RESTART_GRACE,
+    windowless_grace: WINDOWLESS_GRACE,
+    quits_with_last_window: false,
 };
 
 /// The default profile (`~/.config/google-chrome`): one instance per account, which every
@@ -103,6 +114,8 @@ const CHROME: AppSpec = AppSpec {
     asks_to_quit_first: true,
     stops_main_first: true,
     restart_grace: CHROME_RESTART_GRACE,
+    windowless_grace: WINDOWLESS_GRACE,
+    quits_with_last_window: true,
 };
 
 impl AppKind {
@@ -121,14 +134,22 @@ impl AppKind {
             Self::Chrome => &CHROME,
         }
     }
+}
 
-    /// Whether a `/proc/<pid>/cmdline` is one of Chromium's helpers, not a main process.
-    /// Google Chrome rewrites its helpers' command lines into one string with spaces.
-    pub fn is_helper_command_line(self, command_line: &[u8]) -> bool {
-        command_line
-            .split(|byte| *byte == 0 || (self == Self::Chrome && *byte == b' '))
-            .any(|argument| argument.starts_with(b"--type="))
-    }
+/// The arguments of a `/proc/<pid>/cmdline`. Chromium's processes rewrite theirs into one
+/// string with spaces a moment after they start.
+pub(crate) fn arguments(command_line: &[u8]) -> impl Iterator<Item = &[u8]> {
+    command_line.split(|byte| matches!(byte, 0 | b' '))
+}
+
+/// Whether a `/proc/<pid>/cmdline` is one of Chromium's helpers, not a main process.
+pub(crate) fn is_helper_command_line(command_line: &[u8]) -> bool {
+    arguments(command_line).any(|argument| argument.starts_with(b"--type="))
+}
+
+/// Whether it is the helper with which an Electron app starts again once it ended.
+pub(crate) fn is_relauncher_command_line(command_line: &[u8]) -> bool {
+    arguments(command_line).any(|argument| argument == b"--type=relauncher")
 }
 
 /// Whether `exe`, a process's `/proc/<pid>/exe`, is `program`. An update replaces the file
@@ -161,8 +182,8 @@ mod tests {
         assert_eq!(spec.log_name, "claude-desktop.log");
         assert_eq!(spec.window_size_name, "main-window-size");
         assert_eq!(spec.restart_grace, RESTART_GRACE);
-        assert!(spec.has_keyring && spec.has_lingering);
-        assert!(!spec.asks_to_quit_first && !spec.stops_main_first);
+        assert!(spec.has_keyring && spec.has_lingering && !spec.quits_with_last_window);
+        assert!(!spec.asks_to_quit_first && spec.stops_main_first);
     }
 
     #[test]
@@ -187,6 +208,7 @@ mod tests {
         assert_eq!(chrome.icon_name, "google-chrome");
         assert!(chrome.has_keyring && !chrome.has_lingering);
         assert!(chrome.asks_to_quit_first && chrome.stops_main_first);
+        assert!(chrome.quits_with_last_window);
         assert_ne!(chrome.log_name, claude.log_name);
         assert_ne!(chrome.window_size_name, claude.window_size_name);
     }
@@ -201,15 +223,29 @@ mod tests {
 
     #[test]
     fn tells_helpers_from_main_processes() {
-        let main = b"/opt/google/chrome/chrome\0--disable-gpu\0https://example.com/\0";
-        let helper = b"/opt/google/chrome/chrome\0--type=zygote\0";
-        let rewritten = b"/opt/google/chrome/chrome --type=renderer --lang=en-US\0";
-        for kind in [AppKind::Claude, AppKind::Chrome] {
-            assert!(!kind.is_helper_command_line(main));
-            assert!(kind.is_helper_command_line(helper));
+        for main in [
+            &b"/opt/google/chrome/chrome\0--disable-gpu\0https://example.com/\0"[..],
+            b"/usr/lib/claude-desktop/claude-desktop --ozone-platform=wayland --disable-gpu\0",
+        ] {
+            assert!(!is_helper_command_line(main));
+            assert!(!is_relauncher_command_line(main));
         }
-        assert!(AppKind::Chrome.is_helper_command_line(rewritten));
-        assert!(!AppKind::Claude.is_helper_command_line(rewritten));
+        for helper in [
+            &b"/opt/google/chrome/chrome\0--type=zygote\0"[..],
+            b"/opt/google/chrome/chrome --type=renderer --lang=en-US\0",
+            b"/usr/lib/claude-desktop/claude-desktop --type=utility --lang=en-US\0",
+        ] {
+            assert!(is_helper_command_line(helper));
+            assert!(!is_relauncher_command_line(helper));
+        }
+        // As it starts, and a moment later.
+        for relauncher in [
+            &b"/usr/lib/claude-desktop/claude-desktop\0--type=relauncher\0--no-sandbox\0---\0"[..],
+            b"/usr/lib/claude-desktop/claude-desktop --type=relauncher --no-sandbox ---\0",
+        ] {
+            assert!(is_helper_command_line(relauncher));
+            assert!(is_relauncher_command_line(relauncher));
+        }
     }
 
     #[test]

@@ -156,6 +156,10 @@ pub(crate) struct FakeStore {
     /// What the server answers every request, as when nobody is signed in, the person is
     /// banned or the store is closed. The blocklist kept here still answers.
     pub(crate) refusing: Mutex<Option<ErrorCode>>,
+    /// The store opens once this is told when set, and else is open.
+    pub(crate) opening: Mutex<Option<Arc<Notify>>>,
+    /// How many packages it was asked for.
+    pub(crate) asked: Mutex<usize>,
 }
 
 impl FakeStore {
@@ -202,7 +206,15 @@ impl FakeStore {
 
 #[async_trait]
 impl Store for FakeStore {
+    async fn opened(&self) {
+        let opening = guard(&self.opening).clone();
+        if let Some(opening) = opening {
+            opening.notified().await;
+        }
+    }
+
     async fn package(&self, slug: &str, _version: Option<&str>) -> Result<StorePackage, ApiError> {
+        *guard(&self.asked) += 1;
         if let Some(code) = *guard(&self.refusing) {
             return Err(ApiError::new(code, "refused"));
         }
@@ -300,6 +312,8 @@ pub(crate) struct FakeRunner {
     /// The plugins whose session ends right after someone looked at it.
     pub(crate) ending: Mutex<HashSet<String>>,
     pub(crate) session_changes: watch::Sender<u64>,
+    /// The plugins with a conversation at work now, which ends when they stop.
+    pub(crate) busy: Mutex<HashSet<String>>,
 }
 
 impl FakeRunner {
@@ -325,6 +339,16 @@ impl FakeRunner {
         }
     }
 
+    /// A conversation `id` opened begins to answer, or has answered.
+    pub(crate) fn set_busy(&self, id: &str, is_busy: bool) {
+        let mut busy = guard(&self.busy);
+        if is_busy {
+            busy.insert(id.to_owned());
+        } else {
+            busy.remove(id);
+        }
+    }
+
     pub(crate) fn last_start(&self) -> Option<Launch> {
         guard(&self.starts).last().cloned()
     }
@@ -340,6 +364,7 @@ impl Runner for FakeRunner {
         let (id, version) = (launch.id.clone(), launch.version.clone());
         // What ran before stops first.
         self.set_session(&id, false);
+        self.set_busy(&id, false);
         guard(&self.starts).push(launch);
         let hold = guard(&self.hold).clone();
         if let Some(hold) = hold {
@@ -359,6 +384,7 @@ impl Runner for FakeRunner {
     async fn stop(&self, id: &str, why: PluginGrantEnd) {
         guard(&self.stops).push(Some(why));
         self.set_session(id, false);
+        self.set_busy(id, false);
         if guard(&self.statuses).contains_key(id) {
             self.set(id, RunState::Stopped, 0);
         }
@@ -392,6 +418,10 @@ impl Runner for FakeRunner {
 
     fn session_changes(&self) -> watch::Receiver<u64> {
         self.session_changes.subscribe()
+    }
+
+    fn has_busy_conversation(&self, id: &str) -> bool {
+        guard(&self.busy).contains(id)
     }
 
     fn log(&self, _id: &str, lines: usize) -> Vec<PluginLogLine> {

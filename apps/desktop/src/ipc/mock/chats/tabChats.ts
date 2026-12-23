@@ -6,8 +6,11 @@ import type {
   ApiError,
   ChatCommand,
   ChatCommandResult,
+  ChatDesktopQuery,
   ChatListPage,
   ChatRef,
+  ChatSendQuery,
+  ChatSendState,
   ChatStatus,
   PromptHistoryQuery,
   StartChat,
@@ -34,6 +37,7 @@ import { TabPast } from './tabPast';
 import { TabPrompts } from './tabPrompts';
 import { type SessionEndListener, TabSessions } from './tabSessions';
 import { relaunchedClaude, startTab } from './tabStart';
+import { TabSubSessions } from './tabSubSessions';
 import { TabTurns } from './tabTurns';
 
 type AnyHandler = (params: unknown) => unknown;
@@ -78,6 +82,7 @@ export class MockTabChats {
   private readonly files = new TabFiles();
   private readonly prompts = new TabPrompts();
   private readonly sessions: TabSessions;
+  private readonly subSessions: TabSubSessions;
 
   constructor(private readonly deps: TabChatDeps) {
     const { runtime, hosts } = deps;
@@ -91,6 +96,7 @@ export class MockTabChats {
     });
     this.asks = new TabAsk(runtime, deps.worktrees, deps.switches);
     this.sessions = new TabSessions(runtime, deps.onSessionEnd);
+    this.subSessions = new TabSubSessions(runtime);
     this.turns = new TabTurns(runtime, this.log, {
       listChanged: (tab) => this.listChanged(tab),
       turnEnded: (tab) => this.turnEnded(tab),
@@ -169,6 +175,11 @@ export class MockTabChats {
         const { chat, question } = params as { chat: ChatRef; question: never };
         return this.asks.ask(this.own(chat), question);
       },
+      'chat.sendState': (params) => this.sendState(params as ChatSendQuery),
+      'chat.subSessionModels': (params) =>
+        this.subSessions.models(this.own((params as ChatDesktopQuery).chat)),
+      'chat.switchSubSessions': (params) =>
+        this.subSessions.switchAll(this.own((params as ChatDesktopQuery).chat)),
       'chat.runningTasks': () => [],
       'chat.promptHistory': (params) => this.prompts.page(params as PromptHistoryQuery),
     };
@@ -241,6 +252,15 @@ export class MockTabChats {
     const result = this.act(tab, action, key, viewer);
     this.results.set(`${chat.session}:${key}`, result);
     return result;
+  }
+
+  /** What became of the message that went under `key`. */
+  private sendState({ chat, key }: ChatSendQuery): ChatSendState {
+    const tab = this.own(chat);
+    const isKnown = this.results.has(`${chat.session}:${key}`);
+    const isWaiting = tab.queue.some((entry) => entry.key === key);
+    const state = isWaiting ? 'waiting' : isKnown ? 'taken' : 'unknown';
+    return { state, epoch: tab.epoch };
   }
 
   private act(tab: TabChat, action: ChatCommand['action'], key: string, viewer?: string) {

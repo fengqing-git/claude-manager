@@ -50,12 +50,11 @@ afterEach(() => {
 });
 
 describe('a held tab’s place in its host’s record', () => {
-  it('follows the tab: its order, selection, folding and settings', async () => {
+  it('follows the tab: its order, selection and settings', async () => {
     const { first, second, sent } = heldTabs();
     const store = useTerminalStore.getState();
     store.arrange(1, [second, first]);
     store.setParent(first, second);
-    store.setCollapsed(second, true);
     store.holdSession(first, '0f8fad5b-d9cb-469f-a165-70867728950e');
     await vi.advanceTimersByTimeAsync(1000);
     expect(sent()).toHaveLength(2);
@@ -72,7 +71,7 @@ describe('a held tab’s place in its host’s record', () => {
         },
         {
           host: `host-${second}`,
-          tab: expect.objectContaining({ id: second, order: 0, isActive: true, isCollapsed: true }),
+          tab: expect.objectContaining({ id: second, order: 0, isActive: true }),
         },
       ]),
     );

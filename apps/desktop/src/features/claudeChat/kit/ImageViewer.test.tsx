@@ -1,5 +1,6 @@
 // The shell is a fake throughout: no test may touch the clipboard of whoever runs it.
 import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
@@ -37,6 +38,47 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges();
   releaseImage(url);
   toastQueue.clear();
+});
+
+describe('a picture that cannot be drawn', () => {
+  const SAID = '這張圖片顯示不出來，檔案可能壞了或不完整。';
+  const picture = () => {
+    const image = screen.getByRole('dialog', { name: '圖片檢視' }).querySelector('img');
+    if (!image) throw new Error('no image');
+    return image;
+  };
+
+  it('says so in its place, and offers only what still makes sense', async () => {
+    const { copyImage } = await view();
+    expect(screen.queryByText(SAID)).toBeNull();
+    fireEvent.error(picture());
+    expect(screen.getByRole('alert')).toHaveTextContent(SAID);
+    expect(screen.queryByRole('button', { name: '複製' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '放大' })).toBeNull();
+    expect(screen.getByRole('button', { name: '下載' })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'c', metaKey: true });
+    expect(copyImage).not.toHaveBeenCalled();
+  });
+
+  it('keeps the others of its message in reach', async () => {
+    function Viewer() {
+      const [index, setIndex] = useState(0);
+      return (
+        <ImageViewer
+          images={[url, 'blob:whole']}
+          index={index}
+          onIndexChange={setIndex}
+          onClose={() => {}}
+        />
+      );
+    }
+    const { user } = renderWithProviders(<Viewer />);
+    await screen.findByRole('dialog');
+    fireEvent.error(picture());
+    await user.click(screen.getByRole('button', { name: '下一張' }));
+    expect(screen.queryByText(SAID)).toBeNull();
+    expect(screen.getByRole('button', { name: '複製' })).toBeInTheDocument();
+  });
 });
 
 describe('copying the picture in view', () => {

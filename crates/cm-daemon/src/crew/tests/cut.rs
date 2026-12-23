@@ -388,6 +388,36 @@ async fn a_message_that_comes_while_a_task_is_closed_keeps_it_open() {
     assert_eq!(fixture.view(&task).await.state, CrewTaskState::Closed);
 }
 
+/// As when its run ends just then: what is being written is the task from before.
+#[tokio::test(start_paused = true)]
+async fn a_task_closed_or_merged_while_it_is_written_stays_closed() {
+    for tool in ["close", "merge"] {
+        let mut fixture = fixture().await;
+        // Else a merge writes the goal first, and waits for what is being written.
+        *fixture.places.is_unclear.lock().unwrap() = true;
+        let task = done(&fixture).await;
+        // Its run is over by then, and nothing else goes on.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut writing = Box::pin(fixture.crew.keep(&task));
+        while futures::poll!(&mut writing).is_ready() {
+            writing = Box::pin(fixture.crew.keep(&task));
+        }
+        let arguments = match tool {
+            "close" => json!({"task": task, "how": "kept"}),
+            _ => json!({"tasks": [task]}),
+        };
+        let closing = calls(&fixture, tool, arguments);
+        fixture.until(&task, CrewTaskState::Closed).await;
+        writing.await;
+        closing.await.unwrap().unwrap();
+        let stored = fixture.crew.closed_task(&task).await.unwrap();
+        assert_eq!(stored.state, CrewTaskState::Closed, "{tool}");
+        fixture.restart().await;
+        let again = fixture.crew.open_view(&task);
+        assert!(again.is_none(), "{tool}: it comes back");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_done_task_with_a_message_it_did_not_read_is_not_merged() {
     let fixture = fixture().await;

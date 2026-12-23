@@ -1,7 +1,8 @@
 //! Sub-sessions: conversations Claude starts itself under the one it works in
 //! (`mcp__cm__start_session`), which the daemon runs by the rules the app's `subSession/` had
 //! (`docs/daemon-chat/remote.md`, 子對話). Claude asks through the plugin to start one, to
-//! message one, or to list them. A start is a card in the conversation (`CardAsk::SubSession`)
+//! message one, to list them, or to switch their model and effort (`switching.rs`, which the
+//! person's own model menu asks too). A start is a card in the conversation (`CardAsk::SubSession`)
 //! that waits for Start or Skip from any viewer that may answer it, unless the person's own
 //! message asked for it (`consent.rs`); the daemon opens the sub-session in a host of its own
 //! (which a window of the app may take up as a tab), hands in its brief with the group's shared
@@ -19,6 +20,8 @@ mod outbox;
 mod refusal;
 mod replies;
 mod start;
+mod switch_words;
+mod switching;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
@@ -34,6 +37,7 @@ use cm_proto::ApiError;
 use cm_proto::chat::desktop::{AppRequestKind, ChatAppRequest};
 use serde_json::Value;
 use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use self::answers::{Came, answer_card, report_turn};
@@ -43,6 +47,7 @@ use super::runners::RunnerStatus;
 use super::service::{ChatService, Live};
 
 pub(crate) use self::start::is_made_for_sub_session;
+pub(crate) use self::switching::{compare, switch_to_own};
 
 /// A start card waiting for the person.
 struct Asked {
@@ -63,6 +68,9 @@ struct Followed {
     is_end_told: bool,
     /// The group whose notes folder it is to be named to once its plugin is up.
     member_of: Option<String>,
+    /// Its last turn's report on the way to its parent. The next one's goes after it: of two
+    /// that wait there, the one that came last counts.
+    reporting: Option<JoinHandle<()>>,
 }
 
 #[derive(Default)]
@@ -119,6 +127,9 @@ async fn take_in_turn(
                 AppRequestKind::SessionMessage => {
                     replies::message(rules, &live, &id, input.as_ref()).await;
                 }
+                AppRequestKind::SessionModel => {
+                    switching::take(rules, &live, &id, input.as_ref()).await;
+                }
                 AppRequestKind::Unknown => {}
             },
             Job::Start { bridge, request } => start::start(rules, &live, &bridge, request).await,
@@ -154,10 +165,9 @@ impl SubSessions {
     /// The runner of `live` is followed from now on: what waits for its conversation is read
     /// back from its host's folder, and every request of Claude's not answered yet is taken.
     pub(crate) async fn watch(&self, live: &Arc<Live>) {
-        if live.is_teams() {
-            return;
+        if !live.is_teams() {
+            delivery::load(self, live);
         }
-        delivery::load(self, live);
         if let Ok(pending) = live.runner.app_requests().await {
             for request in pending {
                 self.request(live, request);
@@ -169,6 +179,10 @@ impl SubSessions {
     /// the conversation's own events.
     pub(crate) fn request(&self, live: &Arc<Live>, request: ChatAppRequest) {
         if live.is_teams() {
+            if request.kind == AppRequestKind::SessionModel && !request.is_withdrawn {
+                let live = Arc::clone(live);
+                tokio::spawn(async move { switching::refuse_teams(&live, &request.id).await });
+            }
             return;
         }
         let ChatAppRequest {
@@ -248,25 +262,25 @@ impl SubSessions {
                         Some((item.id.clone(), text.clone(), text_total.is_some()));
                 }
                 ItemBody::TurnEnd { reason, .. } if is_added => {
-                    let reply = {
-                        let mut state = self.lock();
-                        state.consent.note_turn_end(host);
-                        state
-                            .followed
-                            .get(host)
-                            .and_then(|followed| followed.reply.clone())
-                    };
                     let outcome = match reason {
                         TurnEndReason::Done => TurnOutcome::Answer,
                         TurnEndReason::Stopped => TurnOutcome::Aborted,
                         TurnEndReason::Error => TurnOutcome::Error,
                         TurnEndReason::Unknown => TurnOutcome::Other,
                     };
+                    let mut state = self.lock();
+                    state.consent.note_turn_end(host);
+                    let followed = state.followed.entry(host.clone()).or_default();
                     if let Some(service) = self.service() {
                         let live = Arc::clone(live);
-                        tokio::spawn(async move {
+                        let reply = followed.reply.clone();
+                        let before = followed.reporting.take();
+                        followed.reporting = Some(tokio::spawn(async move {
+                            if let Some(before) = before {
+                                let _ = before.await;
+                            }
                             report_turn(&service.sub_sessions, &live, outcome, reply).await;
-                        });
+                        }));
                     }
                 }
                 _ => {}
@@ -321,6 +335,7 @@ impl SubSessions {
                 title: family::title_of(live, now),
                 outcome,
                 reply: String::new(),
+                switch: None,
             };
             delivery::post_to_parent(self, live, now, report);
         }

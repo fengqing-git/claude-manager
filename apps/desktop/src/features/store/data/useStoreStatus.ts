@@ -5,6 +5,8 @@ import type { StoreStatus } from '../types';
 import { storeKeys } from './storeKeys';
 
 const CLOSED: StoreStatus = { open: false, installable: false };
+/** Until the store has answered, this often: each look has the background service ask it again. */
+const LOOK_AGAIN_MS = 60_000;
 
 /**
  * Whether the store is open to this member. Closed until the background service says
@@ -24,6 +26,7 @@ export function useStoreStatus(): StoreStatus & { isKnown: boolean } {
     queryKey: storeKeys.status,
     queryFn: () => client.call('store.status', null),
     retry: false,
+    refetchInterval: ({ state }) => (state.data && !state.data.isAnswered ? LOOK_AGAIN_MS : false),
   });
   return { ...(data ?? CLOSED), isKnown: data !== undefined || isFetched };
 }

@@ -9,7 +9,8 @@ use pretty_assertions::assert_eq;
 use serde_json::json;
 use support::typing::{entered, enters, filled, last_fill, queue_texts, queued, state};
 use support::{
-    Harness, assert_matches, config, event, hello, image, ready, turn_end, turn_start, user,
+    Harness, NEXT_SESSION, assert_matches, at, config, event, hello, image, ready, turn_end,
+    turn_start, user,
 };
 
 fn stop(harness: &mut Harness, key: &str) {
@@ -166,6 +167,35 @@ fn stopped_with_one_behind(behind: &str) -> Harness {
     harness
 }
 
+/// Taken up again after a restart, `claude` ready for whatever would go.
+fn taken_up(harness: &Harness) -> Harness {
+    let waiting = harness.conversation.waiting();
+    let mut resumed = Harness::new();
+    let now = at(resumed.now);
+    let effects = resumed.conversation.restore(now, waiting, None, false);
+    resumed.events.extend(effects.events);
+    resumed.lines(vec![ready(), hello()]);
+    resumed.advance(60_000);
+    resumed
+}
+
+#[test]
+fn what_a_stop_brought_back_stays_unsent_after_a_restart() {
+    let retry = json!({ "kind": "retry" });
+    let send = json!({ "kind": "send", "text": "three" });
+    for (sent, words) in [(retry, "one\n\ntwo"), (send, "one\n\ntwo\n\nthree")] {
+        // Kept so however often it starts again.
+        let mut resumed = taken_up(&taken_up(&stopped_with_one_behind("two")));
+        assert!(entered(&resumed).is_empty(), "nothing goes by itself");
+        assert_eq!(
+            queue_texts(&resumed),
+            [("one".to_owned(), true), queued("two")]
+        );
+        resumed.command("k3", sent).ok();
+        assert_eq!(entered(&resumed), [words]);
+    }
+}
+
 fn take_back(harness: &mut Harness, entry: &str) {
     let action = json!({ "kind": "unqueue", "entry": entry, "isBackToBox": true });
     let taken = harness.command(&format!("u-{entry}"), action);
@@ -220,6 +250,96 @@ fn what_waited_behind_an_entered_message_waits_for_the_person_once_that_is_stopp
         take_back(&mut harness, "k2");
         assert_eq!(queue_texts(&harness), [("/clear".to_owned(), true)]);
     }
+}
+
+#[test]
+fn what_waits_for_the_person_goes_with_their_next_message_once_free() {
+    let send = json!({ "kind": "send", "text": "three" });
+    let now = json!({ "kind": "send", "text": "three", "when": "now" });
+    for next in [send, now] {
+        // A background task that ended has a turn of its own.
+        let mut harness = stopped_with_one_behind("two");
+        harness.line(turn_start("task"));
+        harness.command("k3", next.clone()).ok();
+        let before = entered(&harness).len();
+        harness.line(turn_end("task", "answer"));
+        assert_eq!(entered(&harness).split_off(before), ["one\n\ntwo\n\nthree"]);
+
+        // The stopped turn has yet to begin.
+        let mut harness = Harness::started();
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.send("k2", "two").ok();
+        stop(&mut harness, "s1");
+        harness.command("k3", next.clone()).ok();
+        assert_eq!(entered(&harness), ["one"], "{next}");
+        harness.lines(vec![
+            user("one"),
+            turn_start("t1"),
+            turn_end("t1", "aborted"),
+        ]);
+        assert_eq!(entered(&harness), ["one", "two\n\nthree"], "{next}");
+    }
+}
+
+#[test]
+fn a_command_goes_past_what_waits_for_the_person_and_takes_none_of_it_along() {
+    let now = json!({ "kind": "send", "text": "/compact", "when": "now" });
+    let send = json!({ "kind": "send", "text": "/compact" });
+    for (is_working, command) in [(false, &send), (true, &send), (false, &now), (true, &now)] {
+        let mut harness = stopped_with_one_behind("two");
+        let before = entered(&harness).len();
+        if is_working {
+            harness.line(turn_start("task"));
+        }
+        let sent = harness.command("c1", command.clone()).ok();
+        assert_eq!(sent, Some(ChatCommandResult::Done), "{command}");
+        filled(&mut harness, None);
+        harness.line(event(
+            json!({ "kind": "command_output", "name": "compact", "args": "", "text": "" }),
+        ));
+        if is_working {
+            assert_eq!(aborts(&harness), 0, "that turn is not stopped");
+            harness.line(turn_end("task", "answer"));
+        }
+        harness.advance(60_000);
+        assert_eq!(entered(&harness).split_off(before), ["/compact"]);
+        assert_eq!(
+            queue_texts(&harness),
+            [("one".to_owned(), true), queued("two")]
+        );
+
+        harness.send("k3", "three").ok();
+        let all = ["/compact", "one\n\ntwo\n\nthree"];
+        assert_eq!(entered(&harness).split_off(before), all);
+    }
+}
+
+#[test]
+fn what_waits_for_the_person_still_does_in_the_conversation_after_clear() {
+    let mut harness = stopped_with_one_behind("two");
+    let before = entered(&harness).len();
+    harness.send("c1", "/clear").ok();
+    filled(&mut harness, None);
+    harness.line(event(
+        json!({ "kind": "command_output", "name": "clear", "args": "", "text": "" }),
+    ));
+    harness.advance(60_000);
+    // It has its name once a turn starts there, such as a background task's.
+    harness.lines(vec![
+        event(json!({ "kind": "turn_start", "turn": "task", "session": NEXT_SESSION })),
+        turn_end("task", "answer"),
+    ]);
+    harness.advance(60_000);
+    assert_eq!(harness.cleared.len(), 1);
+    assert_eq!(entered(&harness).split_off(before), ["/clear"]);
+    assert_eq!(
+        queue_texts(&harness),
+        [("one".to_owned(), true), queued("two")]
+    );
+    harness.command("r1", json!({ "kind": "retry" })).ok();
+    let all = ["/clear", "one\n\ntwo"];
+    assert_eq!(entered(&harness).split_off(before), all);
 }
 
 #[test]

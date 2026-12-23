@@ -4,13 +4,10 @@ import { grantKeys } from '@/features/grants/useGrants';
 import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import { devKeys } from '@/features/plugins/developer/devKeys';
 import { storeKeys } from '@/features/store/data/storeKeys';
-import type { MethodName } from '@/ipc/methods';
 import { createMockConnection } from '@/ipc/mock';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { SettingsPage } from './SettingsPage';
-
-type Call = (method: MethodName, params: unknown) => Promise<unknown>;
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
@@ -109,15 +106,14 @@ describe('SettingsPage', () => {
     closed.unmount();
 
     // It reads as closed as well with nobody signed in, and before the store ever answered.
-    for (const access of ['signedOut', 'checking', 'unknown'] as const) {
-      const connection = createMockConnection({ live: false, latency: 0 });
-      const status = await connection.client.call('plugin.devStatus', null);
-      const original = connection.client.call.bind(connection.client) as Call;
-      const answer: Call = async (method, params) =>
-        method === 'plugin.devStatus' ? { ...status, access } : original(method, params);
-      vi.spyOn(connection.client, 'call').mockImplementation(
-        answer as typeof connection.client.call,
-      );
+    const signedOut = createMockConnection({ live: false, latency: 0 });
+    signedOut.scenarios.auth('signedOut');
+    window.history.replaceState(null, '', '/?store=unanswered&plugins=empty');
+    const unanswered = createMockConnection({ live: false, latency: 0 });
+    for (const [connection, access] of [
+      [signedOut, 'signedOut'],
+      [unanswered, 'notDeveloper'],
+    ] as const) {
       const { queryClient, unmount } = renderWithProviders(<SettingsPage />, {
         ...page,
         connection,

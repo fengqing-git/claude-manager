@@ -9,7 +9,14 @@ import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { APP as CWD } from '@/ipc/mock/chats/tabTestKit';
 import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { keepLastPlace, type LastPlace } from './lastPlace';
+import {
+  dropOpeningPlace,
+  hasLastPlaceFailed,
+  keepLastPlace,
+  type LastPlace,
+  lastPlace,
+  settleLastPlace,
+} from './lastPlace';
 import { ReturnPage } from './ReturnPage';
 
 const work = sampleInstance('work').instance;
@@ -38,6 +45,7 @@ function Opened() {
 /** Opens the app, closed at `place`. */
 async function reopen(place: LastPlace, connection?: MockConnection) {
   keepLastPlace(place);
+  settleLastPlace();
   const used = connection ?? (await service());
   const call = vi.spyOn(used.client, 'call');
   const page = renderWithProviders(<Opened />, {
@@ -75,6 +83,7 @@ function holdBack(connection: MockConnection, method: string): () => void {
 afterEach(() => {
   dispose();
   dispose = () => {};
+  dropOpeningPlace();
   localStorage.clear();
   useTerminalStore.getState().closeAll();
   resetHostRestore();
@@ -88,6 +97,22 @@ describe('opening the app again', () => {
     const { goesTo } = await reopen({ account: work.id, tab: 'second' });
     await goesTo(`/accounts/${work.slot}`);
     expect(shown(work.slot)).toBe('second');
+  });
+
+  it('takes the place away before it goes back there, where the page may end', async () => {
+    const connection = await service();
+    const letThrough = holdBack(connection, 'chatHost.list');
+    const place = { account: work.id, tab: 'second' };
+    const { router } = await reopen(place, connection);
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '帳號' })).toBeNull());
+    expect(lastPlace()).toEqual(place);
+    const onTheWay: unknown[] = [];
+    router.history.subscribe(({ location }) =>
+      onTheWay.push([location.pathname, lastPlace(), hasLastPlaceFailed()]),
+    );
+    letThrough();
+    const expected = [[`/accounts/${work.slot}`, null, true]];
+    await waitFor(() => expect(onTheWay).toEqual(expected), LONG);
   });
 
   it('goes back to a stopped account, and starts nothing', async () => {
@@ -115,10 +140,7 @@ describe('opening the app again', () => {
     // The page is still there while the next one opens, and in that moment the tab comes back.
     await act(async () => {
       router.history.push('/team');
-      useTerminalStore.getState().restoreTabs(work.slot, [tab('second')], {
-        active: null,
-        collapsed: [],
-      });
+      useTerminalStore.getState().restoreTabs(work.slot, [tab('second')], null);
     });
     await goesTo('/team');
     letThrough();

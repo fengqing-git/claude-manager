@@ -36,7 +36,7 @@ const LIMITS = {
   applicationsPerDay: 5,
 };
 
-/** How long the store's staff take in `?apply=approves`, and the daemon to ask again. */
+/** How long the review takes in `?apply=approves`, and the daemon to ask again. */
 const REVIEW_TAKES = 8000;
 const RECHECK_TAKES = 2500;
 
@@ -44,7 +44,7 @@ const APPLY_MODES = ['none', 'pending', 'rejected', 'approved', 'approves'] as c
 
 /**
  * Where a member who is not a developer stands, from `?apply=`: `none` (never applied, the
- * default), `pending`, `rejected` (with the staff's note), `approved` (the store said yes; the
+ * default), `pending`, `rejected` (with a note), `approved` (the store said yes; the
  * daemon has yet to ask again) or `approves` (pending, and approved a moment later in the browser
  * preview, as is any application sent there).
  */
@@ -128,7 +128,7 @@ function secret(): string {
 
 /**
  * The store's side of becoming a developer, and of a developer's keys, for the browser preview:
- * applying and the staff's answer, then keys that are told once and only listed afterwards.
+ * applying and what comes of it, then keys that are told once and only listed afterwards.
  */
 export class MockDeveloperAccount {
   private application: DeveloperApplication | null = null;
@@ -259,7 +259,7 @@ export class MockDeveloperAccount {
       this.runtime.fail('already_developer', 'this person is a developer at the store already');
     }
     if (this.application?.state === 'pending') {
-      this.runtime.fail('application_pending', 'an application is still waiting for the staff');
+      this.runtime.fail('application_pending', 'an application is still waiting for its review');
     }
     const now = this.runtime.now();
     this.applied = this.applied.filter((at) => now - at < DAY);
@@ -283,7 +283,7 @@ export class MockDeveloperAccount {
     return this.state();
   };
 
-  /** `?apply=approves`: the staff say yes a moment later, then the daemon asks again. */
+  /** `?apply=approves`: it is approved a moment later, then the daemon asks again. */
   private reviewLater(): void {
     if (!this.runtime.options.live) return;
     this.runtime.schedule(REVIEW_TAKES, () => {

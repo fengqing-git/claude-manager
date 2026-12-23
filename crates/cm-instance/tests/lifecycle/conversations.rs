@@ -1,9 +1,12 @@
 //! Which conversations are open and Linux's own listing: one long-lived helper per boot
 //! answers them, and the one-shot commands whenever it cannot.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
-use cm_instance::{InstanceError, InstanceState, ListedTranscript, StopCause, TranscriptListing};
+use cm_instance::{
+    ClearedScratch, InstanceError, InstanceState, ListedTranscript, StopCause, TranscriptListing,
+};
 
 use crate::fixture::Fixture;
 use crate::is_done;
@@ -219,4 +222,45 @@ async fn each_boot_gets_its_own_helper() {
     fixture.runtime.ensure_ready().await.unwrap();
     assert_open(&fixture).await;
     assert_eq!(counts(&fixture), (2, 2, 0, 0));
+}
+
+#[tokio::test]
+async fn temporary_files_are_cleared_as_root_in_a_running_linux_without_counting_as_activity() {
+    let (sessions, quiet) = ([SESSION.to_owned()], Duration::from_secs(3600));
+    let stopped = Fixture::new();
+    let refused = stopped.runtime.clear_scratch(&sessions, quiet).await;
+    assert!(matches!(refused, Err(InstanceError::NotRunning)));
+    assert_eq!(stopped.hypervisor.launches(), 0, "it starts no Linux");
+
+    let fixture = running().await;
+    let os = &fixture.hypervisor.os;
+    let answer = |text: String| os.lock().unwrap().scratch_answer = Some(text);
+    answer(format!(
+        r#"{{"cleared":{{"{SESSION}":4096}},"kept":{{"other":"used"}}}}"#
+    ));
+    let cleared = fixture
+        .runtime
+        .clear_scratch(&sessions, quiet)
+        .await
+        .unwrap();
+    assert_eq!(
+        cleared,
+        ClearedScratch {
+            cleared: BTreeMap::from([(SESSION.to_owned(), 4096)]),
+            kept: BTreeMap::from([("other".to_owned(), "used".to_owned())]),
+        }
+    );
+    assert!(fixture.runtime.activity().borrow().is_idle());
+    let request: serde_json::Value =
+        serde_json::from_str(&os.lock().unwrap().scratch_requests[0]).unwrap();
+    let home = fixture.guest_home();
+    let user = home.strip_prefix("/home/").unwrap();
+    assert_eq!(
+        request,
+        serde_json::json!({ "user": user, "quiet": 3600, "sessions": [SESSION] })
+    );
+
+    answer("no answer at all".to_owned());
+    let failed = fixture.runtime.clear_scratch(&sessions, quiet).await;
+    assert!(matches!(failed, Err(InstanceError::GuestCommand { .. })));
 }

@@ -212,7 +212,7 @@ export const TYPES: Record<string, WireType> = {
   "system-identity": ["r",[["manufacturer","s"],["product","s"],["version","s"],["serial","s"],["uuid","s"],["sku","s"],["family","s"]]],
   "team-actor": ["e",{"user":"user","lead":"lead","plugin":"plugin"},1],
   "team-color": ["e",{"slate":"slate","red":"red","orange":"orange","amber":"amber","green":"green","teal":"teal","blue":"blue","indigo":"indigo","violet":"violet","pink":"pink"},1],
-  "team-handover-cause": ["e",{"weekly_limit":"weekly-limit","five_hour_limit":"five-hour-limit","failures":"failures","sign_in_ended":"sign-in-ended","member_held":"member-held","member_removed":"member-removed","unavailable":"unavailable","rerouted":"rerouted","escalated":"escalated","record_too_large":"record-too-large","started_anew":"started-anew","nearly_full":"nearly-full","record_missing":"record-missing"},1],
+  "team-handover-cause": ["e",{"weekly_limit":"weekly-limit","five_hour_limit":"five-hour-limit","failures":"failures","sign_in_ended":"sign-in-ended","member_held":"member-held","member_removed":"member-removed","unavailable":"unavailable","rerouted":"rerouted","escalated":"escalated","record_too_large":"record-too-large","started_anew":"started-anew","nearly_full":"nearly-full","record_missing":"record-missing","usage_limit":"usage-limit"},1],
   "team-input": ["r",[["isLive","b"],["canContinue","b"]]],
   "team-lead-change": ["r",[["from","?@team-member-name"],["to","@team-member-name"],["cause","?@team-handover-cause"],["contextLost","?b"],["at","s"]]],
   "team-lineup-state": ["e",{"pending":"pending","applied":"applied","dismissed":"dismissed","superseded":"superseded"},1],

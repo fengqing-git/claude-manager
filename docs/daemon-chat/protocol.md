@@ -8,7 +8,7 @@
 
 | 方向 | 訊息 | 位置 |
 |---|---|---|
-| bridge → UI 頂層 | `ready` `failed` `hello` `permission`（permission／question／plan／session；sessions、session_message 轉成 `app_request`）`permission_cancel` `image_saved/failed` `files(_failed)` `notes_folder/_failed`；超過 1 MiB 的行變 `dropped` | `cc/protocol.ts:224-266`、`guest/bridge.py:190-196,242-287` |
+| bridge → UI 頂層 | `ready` `failed` `hello` `permission`（permission／question／plan／session；sessions、session_message、session_model 轉成 `app_request`）`permission_cancel` `image_saved/failed` `files(_failed)` `notes_folder/_failed`；超過 1 MiB 的行變 `dropped` | `cc/protocol.ts:224-266`、`guest/bridge.py:190-196,242-287` |
 | 外掛事件（40 種） | 內容 `user` `user_ref` `turn_start` `text` `thinking` `tool_start` `tool_end` `turn_end` `command_output` `notice` `gap`；卡片 `permission_settled` `attention`；背景 `agent_start/end/step` `task_end` `task_output` `tasks_inflight` `plan`；模式 `step` `model` `effort` `models` `modes` `fast` `output_style` `ultracode`；環境 `tokens` `usage` `context` `commands` `mcp` `cwd` `agent_worktree` `company_announcements` `suggestion`；回答 `prompt_filled` `task_stop` `mcp_reconnect` | `cc/protocol.ts:87-210,608-855` |
 | 歷史、worktree | `history_list/chunk/end` `history_image_chunk/end` `session_copied` `session_title` `history_failed`；`repo_info` `worktree_list/status/removed/ignored/released/failed` | `cc/history/historyProtocol.ts:53-73`、`cc/worktree/worktreeProtocol.ts` |
 | UI → bridge | `init`（第一行）`view` `answer` `image` `list_files` `notes_folder/member` `read_mcp`、歷史 5 種、worktree 6 種 | `guest/bridge.py:905-943`、`cc/protocol.ts:268-336` |
@@ -24,7 +24,7 @@
 | 狀態 | `isRunning` `awaitingTurn` `turnStartedAt` `turnTokens` `hasUnseenEnd` `attention`；分頁標記 waiting／working／unseen／tasks（`cc/tabActivity.ts`） |
 | 模式與模型 | `mode`（讀頁尾）`model` `effort` `switching*` `pickedModel` `modelOptions` `models`（daemon 給的清單）`isUltracode` `modes` |
 | 佇列、計畫、背景 | `waiting`（最多 20，113 行）、`plan`、`tasks`（含子代理，`cc/tasks/taskModel.ts:12`）、`teamJobs` |
-| 錯誤 | `NoticeCode`（93-111）：turn_error（`detail` 是 CLI 的原話；因額度用完而結束的另帶 `kind`＝`usage_limit`，知道時再帶 `window`、`resetsAt`）、turn_stopped（還有背景任務在跑時帶 `tasks`＝幾個）、turn_interrupted（這一輪隨底下的程式一起斷了，之後已重新接上）、turn_not_started（打進終端機後沒有開始一輪，`detail` 是那句話的前 2,000 字）、events_lost、submit_failed／blocked、image_failed、plan_mode_failed、model／effort_reread、history_* |
+| 錯誤 | `NoticeCode`（93-111）：turn_error（`detail` 是 CLI 的原話；因額度用完而結束的另帶 `kind`＝`usage_limit`，知道時再帶 `window`、`resetsAt`）、turn_stopped（還有背景任務在跑時帶 `tasks`＝幾個）、turn_interrupted（這一輪隨底下的程式一起斷了，之後已重新接上）、turn_not_started（打進終端機後 20 秒內沒有開始一輪，`detail` 是那句話的前 2,000 字；背景任務結束自己引來的一輪不算）、events_lost、submit_failed／blocked、image_failed、plan_mode_failed、model／effort_reread、history_* |
 | 其他 | `usage` `context` `mcpServers` `commands` `sessionId` `sessionCwd` `worktree` `baseRef` `org` `companyAnnouncements` `title` `cliTitle` `suggestion` |
 | 只屬於畫面（不進 daemon） | `phase` `reason` `pane` `hasDraft` `sentImages` `ultracodeReply` `pendingRewind` `isLoadingHistory` |
 
@@ -148,12 +148,13 @@ pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { it
 
 - `key`：1–64 個 `[A-Za-z0-9_-]`，檢視者每個動作產生一個。daemon 記住每段對話最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次；還在佇列裡的（含正在送進終端機的那一則）daemon 重新啟動或執行者重建後也認得；`StartChat` 以帳號為範圍。送出時斷了線，檢視者不知道有沒有送到：桌面把話放回輸入框並記下它的 key，連上後佇列或對話裡有它就從框裡拿掉，沒有就以同一個 key 再送；人改過那句話就是新的一則。`Unqueue` 拿走的字只在回答裡，斷線時連上後以同一個 key 再問，直到有回答（2026-12-23）。圖片 id 10 分鐘內有效、只能用一次（同 team 的 `images.rs`）。
 - 第一個回答為準：第一則 `Answer` 遇到 `Pending` 才送給 bridge，卡片改成 `Answered {by}` 並推送 `ItemChanged`，其他檢視者的卡片隨即收起；之後的回答得到 `AlreadyAnswered` 與目前的卡片，不算錯誤。bridge 本來就只收第一個（`guest/bridge.py:223`），但不會告訴第二個人。`option` 必須是卡片列出的索引（bridge 再查一次，224-226），`note` 最多 2,000 字。
-- 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送，佇列第一則沒送出時連它一起。斜線指令在前面沒有還沒送進去的話時立刻打進終端（工作中也是），有就回 `Queued`、照寫的先後排在後面，輪到時單獨送；它後面的話等 CLI 回報這個指令（它開始了一輪就等那一輪結束），2 秒沒有回報就接著送，所以 `/clear` 前面的話留在舊對話、後面的進新對話。
+- 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送，佇列第一則沒送出時連它一起。佇列裡標著沒送出、等人再送的，人自己再送一則話時照原順序一起走，正忙就等這一輪結束；斜線指令不是話，不帶它們走，也不等它們，`/clear` 把它們帶到新的對話，照樣標著（2026-12-23）。斜線指令在前面沒有會自己送進去的話時立刻打進終端（工作中也是），有就回 `Queued`、照寫的先後排在後面，輪到時單獨送；它後面的話等 CLI 回報這個指令（它開始了一輪就等那一輪結束），2 秒沒有回報就接著送，所以 `/clear` 前面的話留在舊對話、後面的進新對話。
 - `Retry`（桌面，要 `retry`，2026-12-05）：佇列第一則沒送出（圖片沒附上、輸入框不收，或因額度用完留著）時再送一次，回合進行中就等這一輪結束；有圖的訊息打字前先清掉框裡上次留下的圖片；純文字的只清 daemon 記得是自己留下的，框裡其他內容（含人貼的圖）照舊擋下。框裡有人自己打的字一律不蓋掉。第一則沒有失敗時什麼都不做；終端的對話框或選單占著鍵盤時回 `busy`（`reason: inTerminal`）。
 - 斜線指令是 `/` 加名字；第一個詞裡還有別的 `/` 的是路徑，算一般的話。終端的對話框或選單占著鍵盤時 `Send` 一個指令一律回 `busy`（`reason: inTerminal`），什麼都不打；填的時候才發現框裡有字或開著對話框，就放回佇列第一則、標成沒送出。
 - 對沒開著的對話 `Send`：daemon 以 `--resume` 啟動 claude（必要時開機）；正開在這台電腦或別的帳號時回 `conversation_in_use`；CLI 正在終端等對話框時回 `busy`（`reason: inTerminal`）。
 - `Stop` 在這一輪還沒開始時也算數：還沒按 Enter 的放回佇列第一則、標成沒送出，填進框裡的字清掉；已按 Enter 的等它那一輪一開始就停，20 秒內沒有開始就作罷，並加一則 `turn_not_started`（沒按停止的也一樣）：字可能還在終端機的框裡，不自動再送，免得送兩遍。停在一輪開始以前時，排在後面的不再自己走，第一則標成沒送出；桌面照終端機的 Esc 把整串收回輸入框，外掛的話與子對話的回報留在佇列等人（`viewer/daemonStop.ts`）。停下的那一輪 Claude 還沒說也沒做任何事時，那句話連圖片也放回輸入框。目標裡的對話（駕駛員、任務成員）只停進行中的一輪，照舊。
-- 額度用完（2026-12-23）：一輪因此結束時，排在後面的不接著送（送了也只會一則一則失敗），第一則標成沒送出；`ChatDesktop.usageLimit` 說是哪個視窗、什麼時候恢復，不知道的省略。只認 `detail` 開頭就是 CLI 那幾句話的（`You've hit your … limit`、`You're out of extra usage`、`You're out of usage credits`）；伺服器暫時限流（CLI 自己寫明 `not your usage limit`）、過載、逾時、登入失效都不算，照舊接著送。什麼時候都不自己送，恢復以後、換了登入（`setEngine`）或背景服務重新啟動以後也一樣：CLI 可能自己把那一輪接著做完，順利結束的一輪與換好的登入只把 `resetsAt` 改成不晚於現在。只有人能讓它們走：按 `Retry`、`when: now`，或恢復後（不知道何時恢復時隨時）自己再送一則話，就連同留著的一起送；恢復前一般的 `Send` 排在它們後面，外掛與背景服務送的什麼時候都是。斜線指令不等它們，也不帶它們走：還沒連上或正忙時排在它們前面；`/clear` 把它們帶到新的對話，照樣留著。協作的對話不留，由協作自己處理。手機只看得到佇列：第一則沒送出，照樣能再送一次或收回。
+- 已按 Enter 的話，到 Claude Code 寫進紀錄（外掛的 `user_read`）或它那一輪開始以前，由引擎留著（2026-12-23，`conversation/unrecorded.rs`）：這時底下的程式結束，它連圖片回到佇列第一則、標成沒送出，等人再送。20 秒沒有下文就不再留；外掛說過（`user`）的那句話若正等著別的一輪（背景任務結束自己引來的），留到讀到為止。斜線指令、讓 Claude Code 結束的 `exit` 這類字、背景服務自己送的與目標裡的對話不算。
+- 額度用完（2026-12-23）：一輪因此結束時，排在後面的不接著送（送了也只會一則一則失敗），第一則標成沒送出；`ChatDesktop.usageLimit` 說是哪個視窗、什麼時候恢復，不知道的省略。只認 `detail` 開頭就是 CLI 那幾句話的（`You've hit your … limit`、`You're out of extra usage`、`You're out of usage credits`）；伺服器暫時限流（CLI 自己寫明 `not your usage limit`）、過載、逾時、登入失效都不算，照舊接著送。什麼時候都不自己送，恢復以後、換了登入（`setEngine`）或背景服務重新啟動以後也一樣：CLI 可能自己把那一輪接著做完，順利結束的一輪與換好的登入只把 `resetsAt` 改成不晚於現在。只有人能讓它們走：按 `Retry`、`when: now`，或恢復後（不知道何時恢復時隨時）自己再送一則話，就連同留著的一起送，CLI 正自己接著做那一輪時等它結束；恢復前一般的 `Send` 排在它們後面，外掛與背景服務送的什麼時候都是。斜線指令不等它們，也不帶它們走：還沒連上或正忙時排在它們前面；`/clear` 把它們帶到新的對話，照樣留著。協作的對話不留，由協作自己處理。手機只看得到佇列：第一則沒送出，照樣能再送一次或收回。
 - 壓縮對話（2026-12-23）：外掛說它開始時 `ChatDesktop.compactingSince` 記下時刻，直到外掛說結束、CLI 回報 `compact` 這個指令，或事件有遺漏為止。人打的 `/compact` 不是一輪（沒有 `turn_start`），這段時間仍算在忙：`status.state` 是 `replying`、`turnStartedAt` 省略，送來的話排隊，壓縮完送出。這時的 `Stop` 送一次 Esc（外掛的 `abort` 停不了它），3 秒沒有消息也當作停了；CLI 會把 `/compact …` 放回自己的框，下一則送出前先清掉那幾個字，人之後打的不動。排隊的話和停下一輪時一樣，停好後接著送。一輪裡的自動壓縮照舊停那一輪。
 - `StartChat` 的 `confirmDangerous` 與 `worktreeStart`（2026-11-30，0.1.56）：以 `bypass` 開始一定要帶 `confirmDangerous: true`，而且只給有 `fullAccess` 的檢視者（同 `SetMode`）；桌面分頁的完整訪問權限與手機確認過的完整訪問權限都這樣開。`worktreeStart` 只給桌面分頁（要 `terminal`，不能和 `worktree` 一起給）：省略 `name` 時 CLI 取名，`base` 是人選的起點（`setsBase` 時交給 CLI 的 `worktree.baseRef`），`isExisting` 表示打開已有的 worktree；daemon 照它組 `--worktree` 與開始那一列，和以前 App 自己開的一樣。
 - 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；斜線指令只收宣告 `slashCommands` 的本機桌面（以檔案路徑開頭的是一般的話，誰都能送）；`bypass` 要 `confirmDangerous`（`StartChat` 與 `SetMode` 都是）；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
@@ -193,7 +194,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | target、subject | 一行、200 字 | 截斷 |
 | 卡片 | 問題 1–4 題、選項 2–4、「其他」2,000 字；權限選項 8 個（`guest/bridge.py:88`） | 超出的卡片只能在桌面回答 |
 | 附圖／項目裡的圖 | 每則 5 張、每張 8 MiB、PNG／JPEG／GIF／WebP（`cc/composerFiles.ts:1-2`）／縮圖 48 KiB、原圖 `chat.image` 每塊 512 KiB | `invalid_request` |
-| 佇列 | 20 則；每則顯示前 2,000 字 | `busy`（`reason: queueFull`） |
+| 佇列 | 20 則；每則顯示前 2,000 字 | `busy`（`reason: queueFull`）。退回佇列的（停止、程式結束、接回時正在送進去的那一批）不受此限，一則也不丟，檢視者要全部顯示（2026-12-23） |
 | 背景任務（daemon 記的，合計） | 8 MiB（`KEPT_TASK_BYTES`）；每個結果記前 64 KiB、每個步驟的輸出記前 4 KiB、最多 200 個步驟、400 個任務 | 由最舊的往新的：已結束的先只留最新 50 個步驟，再放掉全部步驟、結果只留 4 KiB，再整個放掉；還在跑的最後才同樣變瘦（最新 10 個步驟、不留輸入），但不會被丟掉（超過 800 個在跑才丟最舊的）。面板看到步驟變少（`stepCount` 仍是總數）、結果變短（`resultTotal` 是全長）、最舊的已結束任務消失 |
 | key 記住的結果（合計） | 2 MiB（`KEPT_KEY_BYTES`）；1,024 個 key、一小時 | 最舊的 `withdrawn` 先放掉訊息，重送它的 key 改回 `done`；`alreadyAnswered` 只記卡片 id，重送給卡片現在的樣子（卡片已不在記憶體時回 `no card`）；key 本身留著，動作不會做第二次 |
 | `ChatDesktop.cards`／`outcomes` | 等待中權限卡的輸入合計 256 KiB（`MAX_DESKTOP_CARD_BYTES`，每個字串 16 KiB、整份 32 KiB）／最新 16 筆 | 放不下的那張卡沒有 `input`，桌面照 `detail` 畫 |
@@ -247,7 +248,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `permission`（permission、question、plan）、`permission_cancel`、`permission_settled`、`answered` | `Card(Pending)`（suggestions 依 `cc/permission/suggestions.ts` 轉成選項；權限卡的原始輸入與 `canRemember` 只在 `ChatDesktop.cards`）→ `Answered`（`answered` 的 `decision` 與 `label`，重播也成立：daemon 送 `answer` 時把整個回答以合約的 JSON 放在 `label`，重播時讀回完整的回答；不是它給的 label 放進 `Answered.label`）／`InTerminal`／`Cancelled`／`Settled`；`permission_cancel` 的 `reason: expired`（等太久，外掛或橋接收回）與 `answer_refused`（橋接不收的遲到回答）→ `InTerminal {isExpired: true}`，連同 daemon 自己已記成 `Answered`、橋接沒收下的那張，並把對話的需要設成 `terminal {isExpired: true}` |
 | `permission`（session）、`app_request` | `Card SubSession`（每位檢視者都有，手機要 `subSessions`）／daemon 自己回答：規則在 `cm-daemon` 的 `chat/sub_sessions/`（2026-12-05 從 `cc/subSession/` 搬進來，見 `remote.md`〈子對話（P3）〉） |
 | `attention` | `StatusChanged(need: Terminal)`。⚠ 手機無法處理 |
-| `step` `model` `effort` `models` `modes` `fast` `output_style` `ultracode` | `ControlsChanged`（後四種只給桌面） |
+| `step` `model` `effort` `models` `modes` `fast` `output_style` `ultracode` | `ControlsChanged`（後四種只給桌面）。`model` 的 `isAuto`（外掛 0.1.30 起）：Claude Code 自己換的，不是誰選的 |
 | `plan` `agent_*` `task_*` `tasks_inflight`、`tokens` `usage` `context` `commands` `mcp` `cwd` `agent_worktree` `company_announcements` `suggestion` | 桌面專用事件（能力 `tasks`、`desktopControls`） |
 | `command_output` | `/clear` → `Cleared {next}`（⚠ 一個 claude 換了 session id）；其他 → `Command`（桌面） |
 | `notice`、`gap`／`prompt_filled` `task_stop` `mcp_reconnect`／`ready` `hello` `failed` | `Notice`（gap 另清掉等待中的 handover）／daemon 內部的回答，不進 log／daemon 內部，失敗 → `Ended`＋`failed` |

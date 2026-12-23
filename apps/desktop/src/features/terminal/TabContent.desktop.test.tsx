@@ -146,15 +146,12 @@ describe('a tab whose conversation is in Claude Desktop', () => {
     });
     act(() => showChat(id, { waiting: [message('one', 'waiting'), message('two', 'waiting')] }));
     expect(screen.getByText('排隊的 2 則訊息還在這裡，在這裡繼續時會送出。')).toBeInTheDocument();
-    act(() =>
-      patchChat(id, {
-        waiting: [message('one', 'failed'), message('two', 'waiting')],
-        usageLimit: { window: 'five_hour', resetsAt: null },
-      }),
-    );
-    expect(
-      screen.getByText('先留著的 2 則訊息還在這裡，在這裡繼續後按「立即送出」才會送出。'),
-    ).toBeInTheDocument();
+    const kept = (button: string) =>
+      `先留著的 2 則訊息還在這裡，在這裡繼續後按「${button}」才會送出。`;
+    act(() => patchChat(id, { waiting: [message('one', 'failed'), message('two', 'waiting')] }));
+    expect(screen.getByText(kept('再送一次'))).toBeInTheDocument();
+    act(() => patchChat(id, { usageLimit: { window: 'five_hour', resetsAt: null } }));
+    expect(screen.getByText(kept('立即送出'))).toBeInTheDocument();
     expect(screen.queryByText(/繼續時會送出/)).toBeNull();
     unmount();
   });

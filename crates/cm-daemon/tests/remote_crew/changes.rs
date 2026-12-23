@@ -225,8 +225,9 @@ async fn words_a_conversation_would_never_take_do_not_stand_before_those_it_does
     );
     let now = crewed.overview().await;
     assert_eq!(now["goals"].as_array().unwrap().len(), 1, "{now}");
-    let words = json!({"goal": goal, "key": "c4", "text": "Go on.\r\nNow."});
+    // A path at the start makes no command of them.
+    let words = json!({"goal": goal, "key": "c4", "text": "/srv/site/ is empty.\r\nGo on."});
     crewed.call("crew.sendGoal", words).await;
-    crate::crew_chat::entered(&lead.chat, "Go on.\nNow.").await;
+    crate::crew_chat::entered(&lead.chat, "/srv/site/ is empty.\nGo on.").await;
     crewed.whole.stop().await;
 }

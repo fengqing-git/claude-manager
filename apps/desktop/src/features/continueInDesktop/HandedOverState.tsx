@@ -5,8 +5,8 @@ import { DesktopAppIcon } from '@/features/accounts/desktop/desktopIcon';
 import { desktopStatusesOf } from '@/features/accounts/desktop/desktopStatuses';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { noteHostEnded } from '@/features/claudeChat/hosting/hostEnded';
-import { limitKeeping } from '@/features/claudeChat/limit/limitModel';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { sendButtonOf } from '@/features/claudeChat/queue/sendButton';
 import { useConversationLabel } from '@/features/terminal/conversationLabel';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -75,7 +75,7 @@ function InDesktop({
     () => statuses.get(id)?.phase === 'running',
   );
   const queued = useChatStore((state) => state.chats[tab.id]?.waiting.length ?? 0);
-  const isKept = useChatStore((state) => limitKeeping(state.chats[tab.id]) !== null);
+  const button = useChatStore((state) => sendButtonOf(state.chats[tab.id]));
   const { title } = useConversationLabel(tab);
   // Taken up again in this tab, the conversation marks where it was in Claude Desktop.
   useEffect(() => noteHostEnded(tab.id, 'claude_desktop'), [tab.id]);
@@ -101,6 +101,9 @@ function InDesktop({
       {t('continueInDesktop.tab.here')}
     </Button>
   );
+  const waiting = button
+    ? t('continueInDesktop.tab.kept', { count: queued, button: t(`chat.queue.${button}`) })
+    : t('continueInDesktop.tab.queued', { count: queued });
   return (
     <EmptyState
       icon={<DesktopAppIcon />}
@@ -115,13 +118,7 @@ function InDesktop({
           </Button>
         </>
       }
-      footnote={
-        queued > 0
-          ? t(isKept ? 'continueInDesktop.tab.kept' : 'continueInDesktop.tab.queued', {
-              count: queued,
-            })
-          : desktop.blocked
-      }
+      footnote={queued > 0 ? waiting : desktop.blocked}
     />
   );
 }

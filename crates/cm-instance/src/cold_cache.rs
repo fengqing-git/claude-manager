@@ -6,8 +6,8 @@
 //! VM (docs/instance.md, "Linux 釋放的記憶體"):
 //!
 //! - Reporting granularity: Linux reports free blocks of at least 2 MiB by default, so memory
-//!   freed between cached files and kernel objects stays put. [`REPORTING_ORDER`] (128 KiB, eight
-//!   of the Mac's 16 KiB pages) reports most of it.
+//!   freed between cached files and kernel objects stays put. `HypervisorCaps::reporting_order`
+//!   (one 16 KiB page of the Mac, 128 KiB on Windows) reports most of it.
 //! - Cold page cache: when more than [`COLD_LIMIT_MIB`] of the cache is inactive (read once and
 //!   not used since), the kernel reclaims it through the root cgroup's `memory.reclaim` until
 //!   [`COLD_KEEP_MIB`] remain. Files in use stay cached, program memory is never touched (Linux
@@ -40,8 +40,6 @@ use crate::runtime::Inner;
 use crate::state::InstanceState;
 
 pub(crate) const CHECK_EVERY: Duration = Duration::from_secs(2 * 60);
-/// What `set_reporting_order!` sets; fragments below it are what compaction is for.
-const REPORTING_ORDER: u32 = 5;
 const COLD_LIMIT_MIB: u64 = 256;
 const COLD_KEEP_MIB: u64 = 128;
 const FRAGMENTS_MIB: u64 = 64;
@@ -49,16 +47,16 @@ const FRAGMENTS_MIB: u64 = 64;
 const RUN_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Prints the inactive file cache in KiB before and after when it reclaimed anything.
-fn script(memory_return: MemoryReturn) -> String {
+fn script(memory_return: MemoryReturn, reporting_order: u32) -> String {
     let returns_now = memory_return == MemoryReturn::Always;
     let (needs_balloon, set_order, compacts) = if returns_now {
         (
             "ls /sys/bus/virtio/drivers/virtio_balloon/ 2>/dev/null | grep -q '^virtio' || exit 0\n",
-            set_reporting_order!(),
+            set_reporting_order(reporting_order),
             "1",
         )
     } else {
-        ("", "", "0")
+        ("", String::new(), "0")
     };
     format!(
         r#"# cm-memory: cold cache
@@ -66,7 +64,7 @@ set -u
 {needs_balloon}{set_order}reclaim=/sys/fs/cgroup/memory.reclaim
 [ -w "$reclaim" ] || exit 0
 cold_kib() {{ awk '/^Inactive\(file\):/ {{ print $2 + 0 }}' /proc/meminfo; }}
-fragments_kib() {{ awk '{{ for (i = 5; i <= NF && i - 5 < {order}; i++) sum += $i * 2 ^ (i - 5) * 4 }} END {{ print sum + 0 }}' /proc/buddyinfo; }}
+fragments_kib() {{ awk -v order="$(cat "$order")" '{{ for (i = 5; i <= NF && i - 5 < order; i++) sum += $i * 2 ^ (i - 5) * 4 }} END {{ print sum + 0 }}' /proc/buddyinfo; }}
 before=$(cold_kib)
 steps=0
 if [ "$before" -gt {limit} ]; then
@@ -82,7 +80,6 @@ fi
 [ "$steps" -gt 0 ] && echo "$before $(cold_kib)"
 exit 0
 "#,
-        order = REPORTING_ORDER,
         limit = COLD_LIMIT_MIB * 1024,
         keep = COLD_KEEP_MIB * 1024,
         fragments = FRAGMENTS_MIB * 1024,
@@ -90,7 +87,8 @@ exit 0
 }
 
 pub(crate) async fn run(inner: Arc<Inner>) {
-    let script = script(inner.hypervisor.caps().memory_return);
+    let caps = inner.hypervisor.caps();
+    let script = script(caps.memory_return, caps.reporting_order);
     let mut state = inner.state.subscribe();
     loop {
         tokio::select! {
@@ -178,16 +176,15 @@ mod tests {
 
     #[test]
     fn the_script_reports_finer_reclaims_only_cold_cache_and_compacts_fragments() {
-        let script = script(MemoryReturn::Always);
+        let script = script(MemoryReturn::Always, 2);
         assert!(script.starts_with("# cm-memory: cold cache\n"));
         assert!(script.contains("virtio_balloon"));
-        assert!(script.contains("echo 5 2>/dev/null > \"$order\""));
+        assert!(script.contains(&set_reporting_order(2)));
         assert!(script.contains("/sys/fs/cgroup/memory.reclaim"));
         assert!(script.contains("Inactive\\(file\\)"));
         assert!(script.contains(&format!("\"$before\" -gt {} ]", 256 * 1024)));
         assert!(script.contains(&format!("\"$(cold_kib)\" -gt {} ]", 128 * 1024)));
         assert!(script.contains(&format!("\"$(fragments_kib)\" -gt {} ]", 64 * 1024)));
-        assert!(script.contains("i - 5 < 5"));
         assert!(script.contains("echo 1 > /proc/sys/vm/compact_memory"));
         assert!(script.contains("if [ 1 = 1 ] && "));
         assert!(!script.contains("drop_caches"));
@@ -195,7 +192,7 @@ mod tests {
 
     #[test]
     fn where_reporting_waits_for_quiet_only_the_cold_cache_goes() {
-        let script = script(MemoryReturn::WhileIdle);
+        let script = script(MemoryReturn::WhileIdle, 5);
         assert!(script.starts_with("# cm-memory: cold cache\n"));
         assert!(
             !script.contains("virtio_balloon"),

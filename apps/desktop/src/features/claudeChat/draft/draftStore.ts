@@ -14,18 +14,26 @@ import {
 } from '../composerFiles';
 import { releaseImage } from '../kit/imageBlobs';
 
-/** A message in the box again that may have gone all the same: the connection dropped under it. */
-export interface UnsureSend {
+/** How a message went. */
+export interface Went {
   /** Sent again under this key, the daemon does it once. */
   key: string;
   /** Its words as they went, the files it names included. */
   sent: string;
   /** When it went (epoch milliseconds). */
   at: number;
+  /** The log it went to (`ChatViewer.epoch`), which alone knows its key; null for none known. */
+  epoch: string | null;
+}
+
+/** A message in the box again that may have gone all the same: the connection dropped under it. */
+export interface UnsureSend extends Went {
   /** What of the box is its own: the words the box starts with, and its pictures and files by id. */
   text: string;
   images: readonly string[];
   files: readonly string[];
+  /** The daemon was asked, and never had it. */
+  isMissing?: boolean;
 }
 
 export interface ComposerDraft {
@@ -41,7 +49,8 @@ export const useDraftStore = create<{ drafts: Record<string, ComposerDraft> }>()
   drafts: {},
 }));
 
-function release(images: readonly PendingImage[]): void {
+/** Lets go of previews nothing shows any more: a message that went shows from copies of its own. */
+export function release(images: readonly PendingImage[]): void {
   for (const image of images) releaseImage(image.preview);
 }
 
@@ -178,10 +187,16 @@ export function dropUnsure(tabId: string): void {
     write(tabId, draft);
     return;
   }
-  // Its pictures show in the conversation now: their previews are not let go.
   const images = draft.images.filter(({ id }) => !unsure.images.includes(id));
   const files = draft.files.filter(({ id }) => !unsure.files.includes(id));
+  release(draft.images.filter((image) => !images.includes(image)));
   write(tabId, { text, images, files });
+}
+
+/** What is known now of the message that may have gone; null once the box is but its words. */
+export function markUnsure(tabId: string, unsure: UnsureSend | null): void {
+  const { unsure: _before, ...draft } = readDraft(tabId);
+  write(tabId, unsure ? { ...draft, unsure } : draft);
 }
 
 /** Whether nothing was typed, attached or taken out between the two. */

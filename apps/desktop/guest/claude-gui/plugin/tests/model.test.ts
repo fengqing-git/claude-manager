@@ -185,6 +185,20 @@ test('a switch made anywhere else is told to the view', async ($, on) => {
   await view.close();
 });
 
+test('a switch Claude Code made by itself is told as nobody’s choice', async ($, on) => {
+  const view = bridge(on);
+  on('classic.PostModelSwitch', () => ({}));
+
+  await view.open($);
+  for (const source of ['command', 'picker', 'sdk', 'auto', 'resume'] as const) {
+    await $.classic.PostModelSwitch({ ...SWITCH, source });
+  }
+
+  const told = (await view.sent('model')).map(({ isAuto }) => isAuto);
+  expect(told).toEqual([undefined, undefined, undefined, true, true]);
+  await view.close();
+});
+
 test('a command that fails does not stop the ones after it', async ($, on) => {
   on('config.list', () => ({ deny: 'Not for this plugin.' }));
   on('ui.log', () => ({ value: undefined }));

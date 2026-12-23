@@ -6,7 +6,6 @@ import {
   isFlag,
   isSaying,
   programOf,
-  readShell,
   SHELLS,
   type Simple,
   WITH_SUBCOMMAND,
@@ -57,9 +56,10 @@ const hasWord = (words: readonly string[], known: ReadonlySet<string>) =>
 
 const GIT_LOOKS = new Set([
   ...['log', 'status', 'show', 'diff', 'blame', 'annotate', 'ls-files', 'ls-tree', 'ls-remote'],
-  ...['grep', 'rev-parse', 'rev-list', 'describe', 'shortlog', 'cat-file', 'merge-base', 'cherry'],
+  ...['rev-parse', 'rev-list', 'describe', 'shortlog', 'cat-file', 'merge-base', 'cherry'],
   ...['for-each-ref', 'show-ref', 'name-rev', 'diff-tree', 'diff-index', 'diff-files', 'version'],
   ...['whatchanged', 'count-objects', 'check-ignore', 'check-attr', 'range-diff', 'var', 'help'],
+  'merge-tree',
 ]);
 const GIT_PUBLISHES = new Set([
   ...['commit', 'push', 'merge', 'rebase', 'tag', 'cherry-pick', 'revert', 'am', 'pull'],
@@ -69,10 +69,23 @@ const GIT_HARMLESS = new Set(['add', 'fetch', 'init', 'clone', 'maintenance']);
 const deletes = (words: readonly string[]) =>
   words.some((word) => /^(?:-[a-zA-Z]*[dD]|--delete|--force-delete)$/.test(word));
 
+/** Given any of these, `git branch` and `git tag` list what there is and make nothing. */
+const LISTS =
+  /^(?:-l|--(?:list|show-current|(?:no-)?contains|(?:no-)?merged|points-at)(?:=.*)?|-n\d*)$/;
+/** These only say how, and alone they list too; with a name behind them it is made. */
+const LISTS_ALONE = {
+  branch: /^(?:-[avr]+|--(?:all|remotes|(?:sort|format)=.*))$/,
+  tag: /^--(?:sort|format)=/,
+};
+const MAKES =
+  /^(?:-[a-zA-Z]*[cCdDfFmMstu][a-zA-Z]*|--(?:annotate|copy|delete|edit.*|file.*|force|message.*|move|(?:un)?set-upstream.*|sign|track.*))$/;
+
 function gitLooks(words: readonly string[]): boolean {
   const [sub = '', ...given] = words;
   const [first = ''] = given;
   if (given.some((word) => word.startsWith('--output'))) return false;
+  // It hands what it finds to a program of the reader's own.
+  if (sub === 'grep') return !given.some((word) => /^(?:-[a-zA-Z]*O|--open-files)/.test(word));
   if (GIT_LOOKS.has(sub)) return true;
   switch (sub) {
     case 'reflog':
@@ -85,11 +98,11 @@ function gitLooks(words: readonly string[]): boolean {
     case 'config':
       return given.some((word) => /^(?:-l|--list|--get.*|get|list)$/.test(word));
     case 'tag':
-      return given.length === 0 || /^(?:-l|-n\d*|--list|--contains|--points-at)/.test(first);
     case 'branch':
       return (
-        /^--(?:list|contains|no-contains|merged|no-merged|points-at|format)/.test(first) ||
-        given.every((word) => /^(?:-[avr]+|--(?:all|remotes|show-current|sort=.*))$/.test(word))
+        !given.some((word) => MAKES.test(word)) &&
+        (given.some((word) => LISTS.test(word)) ||
+          given.every((word) => LISTS_ALONE[sub].test(word)))
       );
     case 'remote':
       return given.every(isFlag) || /^(?:show|get-url)$/.test(first);
@@ -97,6 +110,9 @@ function gitLooks(words: readonly string[]): boolean {
       return false;
   }
 }
+
+const prunes = (words: readonly string[]) =>
+  words.some((word) => /^(?:-[a-zA-Z]*[pP][a-zA-Z]*|--prune.*)$/.test(word));
 
 /** What was changed and not committed, or a name others hold on to, is gone after these. */
 function gitLoses(words: readonly string[]): boolean {
@@ -130,8 +146,9 @@ function gitLoses(words: readonly string[]): boolean {
     case 'notes':
     case 'reflog':
       return /^(?:remove|rm|drop|clear|prune|delete|expire)$/.test(first);
+    case 'fetch':
     case 'gc':
-      return given.some((word) => word.startsWith('--prune'));
+      return prunes(given);
     default:
       return false;
   }
@@ -154,12 +171,14 @@ function subcommandRisk(simple: Simple): ShellRisk | null | undefined {
   const known = SUBCOMMANDS[simple.id];
   if (!known) return undefined;
   const sub = subcommandOf(simple);
-  const said = known.isAnywhere ? simple.words : [sub];
+  const said = known.isAnywhere ? simple.words : [sub, simple.words.join(' ')];
   const says = (does?: RegExp) => said.some((word) => does?.test(word));
   if (says(known.delete)) return 'delete';
   if (says(known.decides)) return 'decides';
   if (known.publish?.test(sub)) return 'publish';
-  return known.look?.test(sub) || isFlag(sub) ? null : known.rest;
+  if (known.unsure?.test(sub)) return 'unsure';
+  if (known.look?.test(sub) || isFlag(sub)) return null;
+  return known.run?.test(sub) ? undefined : known.rest;
 }
 
 /** Whether a request sends something: another method than GET, or something to go with it. */
@@ -197,6 +216,9 @@ function databaseRisk({ words, input }: Simple): ShellRisk | null {
 /** A shell or an interpreter: by the code on its line, else by what its file and words are called. */
 function scriptRisk(simple: Simple): ShellRisk | null {
   const { text, file, module, rest } = scriptOf(simple);
+  // PowerShell takes a script in letters nobody reads: `-EncodedCommand cgBtAA==`.
+  const isHidden = (word: string) => /^-e(?:c|n\w*)?$/i.test(word);
+  if (/^(?:pwsh|powershell)$/.test(simple.id) && simple.words.some(isHidden)) return 'unsure';
   if (text !== null) return mayChange(text) ? 'unsure' : null;
   if (module !== null) return namedRisk([module], rest);
   // With neither, it runs what it is fed, which nothing here shows; `node $file` runs any.
@@ -263,6 +285,8 @@ const isAsking = ({ id, words }: Simple) =>
   !id.includes('.') &&
   namedRisk([id], []) === null;
 
+/** A longer word is not looked through for them: as far as anybody can tell, it has one. */
+const MAX_LOOKED_AT = 10_000;
 /** What makes a program that otherwise only looks write a file or start another program. */
 const ACTS: Readonly<Record<string, RegExp>> = {
   // `awk '{print > $1}'`, `sed -n '1,5w out.txt'`.
@@ -273,6 +297,8 @@ const ACTS: Readonly<Record<string, RegExp>> = {
   find: /^-(?:delete|exec|ok|fprint|fls)/,
   fd: /^(?:-[a-zA-Z]*[xX]|--exec)/,
   go: /^-w$/,
+  // It gives the computer another name.
+  hostname: /^[^-]/,
   rg: /^--pre(?:=|$)/,
   sort: /^(?:-[a-zA-Z]*o|--output)/,
   tmux: /^;$/,
@@ -280,6 +306,15 @@ const ACTS: Readonly<Record<string, RegExp>> = {
   xxd: /^-r/,
   yq: /^(?:-[a-zA-Z]*i|--inplace)/,
 };
+
+/** `date -s …` and `date 010203042026` set the clock; behind these stands a time to tell. */
+const TELLS_TIME = /^(?:-[a-zA-Z]*[drfvz]|--(?:date|reference))$/;
+const setsClock = (words: readonly string[]) =>
+  words.some(
+    (word, at) =>
+      /^(?:-u?s|--set\b)/.test(word) ||
+      (/^\d[\d.:/-]{7,}$/.test(word) && !TELLS_TIME.test(words[at - 1] ?? '')),
+  ) && !words.some((word) => /^-[a-zA-Z]*j/.test(word));
 
 /** What a command looks at when all it does is look, whatever becomes of its output. */
 function looksOf(simple: Simple): ShellLook | null {
@@ -290,12 +325,18 @@ function looksOf(simple: Simple): ShellLook | null {
     return id === 'find' && runs.every(isQuiet) && !words.includes('-delete') ? 'search' : null;
   }
   if (id === 'git') return gitLooks(words) ? 'git' : null;
-  if (words.some((word) => ACTS[id]?.test(word))) return null;
+  const acts = ACTS[id];
+  if (acts && words.some((word) => word.length > MAX_LOOKED_AT || acts.test(word))) return null;
   if (SUBCOMMANDS[id]) {
     const isLook = SUBCOMMANDS[id].look?.test(subcommandOf(simple));
     return isLook && subcommandRisk(simple) === null ? 'other' : null;
   }
   if (isInPlace(simple)) return null;
+  if (id === 'date' && setsClock(words)) return null;
+  // `nc -z` only asks whether somebody listens.
+  if (/^(?:nc|ncat|netcat)$/.test(id)) {
+    return words.some((word) => /^-[a-zA-Z]*z/.test(word)) ? 'other' : null;
+  }
   // `uniq a b` writes the second.
   if (id === 'uniq' && words.filter((word) => !isFlag(word)).length > 1) return null;
   // `kill -0` asks whether it still runs.
@@ -359,11 +400,4 @@ export function riskOf(simple: Simple): ShellRisk | null {
   const known = subcommandRisk(simple);
   if (known !== null && known !== undefined) return known;
   return namedRisk([launcher, program, ...ownWords(simple)], words);
-}
-
-/** What a text saved to a file does once the same command goes on to run that file. */
-export function savedScriptRisk(text: string, isShell: boolean): ShellRisk | null {
-  if (!isShell) return mayChange(text) ? 'unsure' : null;
-  const { simples, inner } = readShell(text);
-  return worst([...simples, ...inner].map(riskOf));
 }

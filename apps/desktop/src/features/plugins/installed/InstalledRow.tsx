@@ -11,7 +11,7 @@ import {
   Trash,
   Users,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useErrorToast } from '@/features/errors/useErrorToast';
@@ -68,6 +68,7 @@ export function InstalledRow({
   const { t } = useTranslation();
   const showError = useErrorToast();
   const [dialog, setDialog] = useState<Dialog>(null);
+  const menu = useRef<HTMLButtonElement>(null);
   const update = usePluginUpdate(plugin);
   const setEnabled = useSetPluginEnabled((error) => showError(error));
   const check = useCheckUpdates();
@@ -169,7 +170,7 @@ export function InstalledRow({
           canOpen && <Button onPress={() => onOpen(plugin)}>{t('plugins.action.open')}</Button>
         )}
         <MenuTrigger>
-          <IconButton label={menuLabel} icon={<Ellipsis />} />
+          <IconButton ref={menu} label={menuLabel} icon={<Ellipsis />} />
           <Menu aria-label={menuLabel}>
             {canOpen && (
               <MenuItem id="open" icon={<AppWindow />} onAction={() => onOpen(plugin)}>
@@ -232,7 +233,13 @@ export function InstalledRow({
           </Menu>
         </MenuTrigger>
       </div>
-      <RowNotices plugin={plugin} autoUpdate={autoUpdate} update={update} onShowLogs={showLogs} />
+      <RowNotices
+        plugin={plugin}
+        autoUpdate={autoUpdate}
+        update={update}
+        menu={menu}
+        onShowLogs={showLogs}
+      />
 
       {plugin.kind === 'account' && (
         <AccountsSheet

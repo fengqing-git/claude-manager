@@ -10,6 +10,7 @@
   - 0.1.67 以前的啟動程式把鎖拿到工作階段結束，隨它放進去的顯示程式也認不出檔案被換掉的 Chrome。這種工作階段還開著時照舊只下載、留在 apt 的快取，最後一個視窗關掉時立刻安裝。
   - 顯示程式認得換過檔案的 Chrome（`/proc/<pid>/exe` 後面多了「 (deleted)」，`app_spec.rs`），所以關掉視窗時照樣請它自己結束、等它把 Cookie 寫好。不認得的話，關窗前一刻的登入會不見。
   - apt 忙碌時排隊等它（和 Claude Desktop 的每日更新共用 `cm-instance` 的 `desktop/updates.rs`，輪流用 apt）；需要安裝東西的開啟會中止還在下載的更新。更新失敗（連不上、磁碟滿、套件不對）不動已經裝好的，一天內不重試（記在 daemon 的記憶體裡，重新啟動就忘），之後再試。裝到一半被打斷（例如 Linux 關機）時，下次開機或開啟 Chrome 會先補裝好。裝好後刪掉 apt 留下的安裝檔，不然每次更新都多佔約 140 MB。
+- **關掉視窗**：關掉最後一個視窗，Chrome 就在帳號的 Linux 裡真的結束，不留在背景佔記憶體；Cookie 先寫好，下次打開還登入著。`chrome://restart` 與「重新啟動以更新」不受影響，視窗照樣回來。剛關掉又馬上打開，等它結束後自動重新打開，要開的網頁也在。做法與規則見 `docs/claude-desktop.md`〈關掉最後一個視窗〉。
 - **3D 畫面（WebGL）**：帳號的 Linux 沒有顯示卡，Chrome 又從 139 版起不再自動改用處理器來畫，所以啟動參數帶 `--enable-unsafe-swiftshader`，由 Chrome 內附的 SwiftShader 用處理器畫。網站看得到是軟體畫的（名稱就是 SwiftShader），我們不改它；簡單的 3D 順暢，3D 地圖與遊戲會慢，先問「夠不夠快」的網站（`failIfMajorPerformanceCaveat`）照樣改走平面畫法。`--disable-gpu` 要留著：拿掉它一樣沒有 3D。代價是 Chrome 畫畫面的那個程序少一層保護，見 `docs/security.md`〈已接受的殘留風險〉。Google 說這個開關是暫時的，以後可能拿掉。WebGPU 仍然沒有。
 - **滑鼠、螢幕、鍵盤與貼上**：網頁收到的是滑鼠真的經過的每一點（每秒最多約 125 個，和一般滑鼠一樣），按鍵的按下、放開與兩個鍵之間照真實的間隔，螢幕是這台電腦的整個螢幕，名稱只寫 `Display`；在 Chrome 裡複製、貼回 Chrome，粗體與連結都在；Mac 的 ⌥←／⌥→ 移一個詞。這些都是照實傳送，不是裝成別的電腦。做法見 `docs/claude-desktop.md`〈縮放倍率〉、〈Google Chrome〉與〈介面約定〉。
 - **Cookie 與密碼**：Chrome 以 `--password-store=gnome-libsecret` 把加密金鑰放在帳號 Linux 的 GNOME 鑰匙圈，和 Claude Desktop 是同一個鑰匙圈；打開它的密碼只存在這台電腦的鑰匙圈，經啟動程式的 stdin 第一行交給 Linux，帳號副本也帶著（`docs/claude-desktop.md`〈介面約定〉）。以前用 `basic` 存的 Cookie 與密碼照樣讀得到，之後寫入的以鑰匙圈的金鑰加密。這台電腦弄丟密碼時鑰匙圈會被移到一旁，Chrome 加密存的 Cookie 與密碼也跟著讀不到，要重新登入。

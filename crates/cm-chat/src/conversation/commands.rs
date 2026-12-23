@@ -13,6 +13,7 @@ use super::input::ViewerCommand;
 use super::keys::Kept;
 use super::queue;
 use super::typing;
+use super::wanted;
 use super::{Conversation, PersonMessages, Phase};
 use crate::wire::BridgeCommand;
 
@@ -92,8 +93,14 @@ impl Conversation {
                 self.answer_card(&bounded(viewer), kind, &card, answer)
             }
             ChatAction::SetMode { mode, .. } => self.set_mode(mode),
-            ChatAction::SetModel { model } => self.set_model(&model),
-            ChatAction::SetEffort { level } => self.set_effort(&level),
+            ChatAction::SetModel { model } => {
+                let outcome = self.set_model(&model);
+                self.chosen_by(outcome)
+            }
+            ChatAction::SetEffort { level } => {
+                let outcome = self.set_effort(&level);
+                self.chosen_by(outcome)
+            }
             ChatAction::Unqueue {
                 entry,
                 is_back_to_box,
@@ -162,9 +169,10 @@ impl Conversation {
     /// a turn, unless something of the person's is still to go in: it then waits behind that. One
     /// for the next step goes ahead of those that wait for the turn's end.
     ///
-    /// What a used-up limit keeps goes along with a message of the person's: one they want sent
-    /// now, or any once the limit is over; until then that waits with the rest. No command lets
-    /// it go, nor does what a plugin or the daemon sends.
+    /// What waits for the person goes along with their next message, at the end of a turn that
+    /// runs. What a used-up limit keeps does with one they want sent now, or any once the limit
+    /// is over; until then that waits with the rest. Nor does that go with what a plugin or the
+    /// daemon sends. A command is no word on any of it: it goes past what waits, which stays.
     fn send(
         &mut self,
         key: &str,
@@ -178,17 +186,28 @@ impl Conversation {
         if is_command && self.terminal_need().is_some() {
             return Err(CommandRefused::Busy(CannotSend::InTerminal));
         }
+        if is_command && wanted::is_choice(text) {
+            self.chosen_here();
+        }
         let is_now = when == SendWhen::Now;
         let is_busy = self.is_busy();
-        let is_keeping = self.limit.is_some();
-        let lets_go =
-            !is_keeping || (from.is_persons && !is_command && (is_now || !self.is_limited()));
+        // Where what a command goes past begins.
+        let kept = self
+            .queue
+            .kept_but(self.delivery.going_again())
+            .filter(|_| is_command);
+        let lets_go = if is_command {
+            kept.is_none()
+        } else {
+            self.limit.is_none() || (from.is_persons && (is_now || !self.is_limited()))
+        };
         let must_wait = if is_command {
-            // What a limit keeps goes nowhere: a command need not wait for it.
-            self.delivery.is_going() || (self.queue.has_persons_entry() && !is_keeping)
+            self.delivery.is_going() || self.queue.has_persons_entry_before(kept)
         } else {
             is_busy || !self.queue.is_empty()
         };
+        // Whatever starts the next turn waits for a switch that goes before it.
+        let must_wait = must_wait || (self.is_switch_first() && self.terminal_need().is_none());
         if must_wait || self.phase != Phase::Active {
             if self.queue.len() >= MAX_QUEUE {
                 if is_now && lets_go {
@@ -201,11 +220,13 @@ impl Conversation {
             if entry.is_person {
                 self.queue.release_held();
             }
-            let position = if is_command && is_keeping {
-                self.queue.push_ahead_of_kept(entry)
-            } else {
-                self.queue.push(entry)
+            let position = match kept {
+                Some(at) => self.queue.insert(at, entry),
+                None => self.queue.push(entry),
             };
+            if lets_go && from.is_persons {
+                self.queue.let_go();
+            }
             if lets_go && (is_now || !is_busy) {
                 self.send_now();
             } else if goes_in {
@@ -226,6 +247,7 @@ impl Conversation {
     /// as that one did.
     fn unqueue(&mut self, id: &str) -> Option<queue::Entry> {
         let (index, entry) = self.queue.remove(id)?;
+        self.keys.withdraw(&entry.key, self.now);
         let goes_later =
             self.is_busy() || (self.is_head_command() && self.terminal_need().is_some());
         if entry.is_failed && !entry.is_next_step && (!goes_later || self.limit.is_some()) {

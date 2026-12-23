@@ -29,8 +29,8 @@ export interface OpenItem {
 export interface OpenTools {
   /** Whose memory is too short for one more, `growing` having started lately. */
   shortOf(growing: number): Promise<Short | null>;
-  /** The account's Linux, as far as it is known. */
-  accountState(): 'running' | 'starting' | 'down' | 'unknown';
+  /** The account's Linux, as far as it is known; `failed`: it did not come up, or broke down. */
+  accountState(): 'running' | 'starting' | 'failed' | 'down' | 'unknown';
 }
 
 export type StopReason =
@@ -41,7 +41,7 @@ export type StopReason =
   /** No other one would start either: too many run, the account needs its sign-in, or the
    *  background service is away. */
   | { kind: 'refused'; error: ApiError }
-  /** The account's Linux stopped meanwhile. */
+  /** The account's Linux stopped meanwhile, or its start was called off. */
   | { kind: 'accountDown' }
   /** It never came up. */
   | { kind: 'accountFailed' };
@@ -141,15 +141,15 @@ export async function openMany(
   /** The account was up, or had its try: down from then on, it stopped or would not start. */
   let hadItsTry = false;
   let hasRun = false;
-  const lookAtAccount = () => {
+  /** Why its Linux is down, when it is. One that broke down while it ran is `failed` too. */
+  const lookAtAccount = (): StopReason | null => {
     const state = tools.accountState();
     if (state === 'running') hasRun = true;
     if (state === 'running' || state === 'starting') hadItsTry = true;
-    return state;
+    if (state !== 'failed' && state !== 'down') return null;
+    const cameUp = hasRun || opened > 0;
+    return { kind: state === 'failed' && !cameUp ? 'accountFailed' : 'accountDown' };
   };
-  const whyDown = (): StopReason => ({
-    kind: hasRun || opened > 0 ? 'accountDown' : 'accountFailed',
-  });
   let isOver = false;
   let stopNow = () => {};
   const stopped = new Promise<void>((resolve) => {
@@ -173,14 +173,14 @@ export async function openMany(
     }
     const { error } = outcome;
     hadItsTry = true;
-    const isDown = lookAtAccount() === 'down';
-    if (!isDown && !refusesAll(error)) {
+    const down = lookAtAccount();
+    if (!down && !refusesAll(error)) {
       failed.push({ session, title, tabId });
       count();
       return;
     }
     refused += 1;
-    stop ??= error ? { kind: 'refused', error } : whyDown();
+    stop ??= error ? { kind: 'refused', error } : down;
     // One too many: its row is again as it was, and what its box holds waits for it (`keptDrafts.ts`).
     if (isNew && error?.code === 'chat_limit_reached') closeTab(tabId);
   };
@@ -201,8 +201,8 @@ export async function openMany(
     while (starting.size >= AT_ONCE && !stop) await Promise.race([...starting, stopped]);
     const short = stop ? null : await shortNow();
     if (!stop && short) stop = { kind: 'memory', of: short };
-    const isDown = lookAtAccount() === 'down';
-    if (!stop && hadItsTry && isDown) stop = whyDown();
+    const down = lookAtAccount();
+    if (!stop && hadItsTry) stop = down;
     if (stop) break;
     tried += 1;
     // Opened by hand meanwhile, it runs already.

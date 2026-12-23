@@ -107,6 +107,17 @@ describe('a turn that ended in an error', () => {
     expect(sendMessage).toHaveBeenCalledTimes(2);
   });
 
+  it('is offered on while a notice below says that something did not go', async () => {
+    const notSent: ChatItem = {
+      kind: 'notice',
+      id: 'local-notice-1',
+      code: 'submit_failed',
+      detail: 'pressAgain',
+    };
+    show(failed(OVERLOADED), { items: [failed(OVERLOADED), summary, notSent] });
+    expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();
+  });
+
   it.each<[string, Partial<ChatState>]>([
     ['Claude is at work again', { isRunning: true }],
     ['a message is on its way', { awaitingTurn: true }],

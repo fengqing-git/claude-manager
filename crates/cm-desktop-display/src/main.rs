@@ -4,12 +4,14 @@
 // The pure modules are only used by the Linux server; elsewhere their tests still run.
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
+mod answering;
 mod app_icon;
 mod app_spec;
 mod args;
 mod canvas;
 mod chooser;
 mod chrome_pages;
+mod closing;
 mod damage;
 mod frame;
 mod geometry;

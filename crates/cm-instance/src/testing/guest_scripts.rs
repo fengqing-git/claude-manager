@@ -93,6 +93,7 @@ enum Script {
     ConversationReport,
     OpenConversations,
     ListConversations,
+    ClearScratch,
     BrowserWire,
     BrowserUnwire,
     BrowserLeftover,
@@ -105,9 +106,10 @@ enum Script {
     AptStop,
 }
 
-/// Words only `conversation.py` and `list.py` have.
+/// Words only `conversation.py`, `list.py` and `clear.py` have.
 const CONVERSATION_SCRIPT: &str = "def show_open():";
 const LIST_SCRIPT: &str = "def known_transcripts():";
+const SCRATCH_SCRIPT: &str = "def folders_in(base, uid):";
 
 impl Script {
     fn recognise(script: &str) -> Option<Self> {
@@ -120,6 +122,9 @@ impl Script {
         }
         if script.contains(LIST_SCRIPT) {
             return Some(Self::ListConversations);
+        }
+        if script.contains(SCRATCH_SCRIPT) {
+            return Some(Self::ClearScratch);
         }
         let kinds = [
             // First: the helpers' sources mention other scripts' words.
@@ -626,6 +631,15 @@ pub(super) fn answer(
                 .as_deref()
                 .unwrap_or("{\"done\":true,\"partial\":false}\n"),
         ),
+        Script::ClearScratch => {
+            os.scratch_requests
+                .push(String::from_utf8_lossy(input).into_owned());
+            Reply::ok(
+                os.scratch_answer
+                    .as_deref()
+                    .unwrap_or("{\"cleared\":{},\"kept\":{}}\n"),
+            )
+        }
     }
 }
 

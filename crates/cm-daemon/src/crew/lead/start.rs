@@ -3,6 +3,7 @@
 //! tools and instructions. What goes in first waits on disk until Claude Code took it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_chat::conversation::PersonMessages;
 use cm_model::InstanceId;
@@ -46,6 +47,8 @@ pub(super) struct Started {
     pub(super) has_note: bool,
     /// It takes up a conversation that ran before.
     pub(super) is_resumed: bool,
+    /// How long its Claude Code may take to get going.
+    pub(super) ready_within: Duration,
     /// The change of leads it began with, for one more take-up should it not get going.
     pub(super) handover: Option<Handover>,
 }
@@ -200,6 +203,7 @@ impl Leads {
         {
             plan.open = self.core.open_items(&goal.id).await;
         }
+        plan.ready_within = self.core.ready_within(lead.account).await;
         let session = plan.start.session().to_owned();
         // Hidden before it starts, so that no list ever shows it.
         self.owned
@@ -268,6 +272,7 @@ impl Leads {
         .await;
         let is_resumed = plan.start.is_resumed();
         let has_note = plan.pending.note.is_some();
+        let ready_within = plan.ready_within;
         let sent = self.send_first(daemon, goal, &live, plan).await;
         tracing::info!(goal = goal.id, instance = %lead.account, resumed = is_resumed, "a lead took a goal up");
         Ok(Started {
@@ -281,6 +286,7 @@ impl Leads {
             sent,
             has_note,
             is_resumed,
+            ready_within,
             handover: handover.cloned(),
         })
     }
@@ -330,7 +336,7 @@ impl Leads {
                 .chain([(NO_AGENT_VIEW.to_owned(), "1".to_owned())])
                 .collect(),
             person: PersonMessages::AtOnce,
-            ready_within: self.timing().ready,
+            ready_within: plan.ready_within,
             fallback_mode: mode.fallback,
         });
         config

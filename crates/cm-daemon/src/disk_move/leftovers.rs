@@ -24,7 +24,7 @@ use super::marker::{self, Marker, State};
 use super::place::{Place, is_folder, is_taken, marker_in};
 use super::{
     answers, away, blocking, files, follow_database, in_progress, in_time, read_instance,
-    record_of, record_of_move, tell_later,
+    record_of, record_of_move, tell_later, within,
 };
 use crate::daemon::Daemon;
 use crate::disk_locations;
@@ -33,6 +33,8 @@ use crate::folder_move::rename_when_free;
 
 /// Before looking again for a place that was away.
 const PAUSE: Duration = Duration::from_secs(5);
+/// How much longer to wait for a measurement stuck in one slow file system call.
+const GRACE: Duration = Duration::from_secs(2);
 /// Why a move that an earlier daemon did not finish ended.
 pub(super) const INTERRUPTED: &str = "interrupted";
 
@@ -342,6 +344,41 @@ pub(super) fn undo_later(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid, wh
         .spawn(async move { undo(&owned, id, move_id, &why).await });
 }
 
+/// Saves why a move ended whose copy stays for now: clients hear of that end, and the next daemon
+/// is not to tell them that the move was not finished.
+pub(super) async fn note_end(daemon: &Daemon, id: InstanceId, move_id: Uuid, why: &str) {
+    let record = match record_of_move(&daemon.store, id, move_id).await {
+        Ok(Some(record)) if record.error.is_none() && !record.step.is_switched() => record,
+        _ => return,
+    };
+    // Maybe nobody hears of it any more.
+    if daemon.shutdown.is_cancelled() {
+        return;
+    }
+    let (step, total, why) = (record.step, record.total_bytes, why.to_owned());
+    let noted = daemon
+        .store
+        .call(move |store| store.save_disk_move(id, move_id, step, total, Some(&why)))
+        .await;
+    if let Err(error) = noted
+        && !matches!(record_of_move(&daemon.store, id, move_id).await, Ok(None))
+    {
+        tracing::warn!(instance = %id, code = %error.code, "could not save why a disk move ended");
+    }
+}
+
+/// [`note_end`] of a move that an earlier daemon did not finish, once a client was told so.
+fn note_once_told(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
+    let owned = Arc::clone(daemon);
+    daemon.disk_moves.spawn(async move {
+        tokio::select! {
+            () = owned.disk_moves.told.cancelled() => {}
+            () = owned.shutdown.cancelled() => return,
+        }
+        note_end(&owned, id, move_id, INTERRUPTED).await;
+    });
+}
+
 /// Deletes the copy of a move that never switched, or that was gone back on, and forgets the
 /// move.
 async fn remove_copy(
@@ -494,27 +531,28 @@ pub(super) async fn keep_until_started(daemon: &Arc<Daemon>, id: InstanceId, mov
 }
 
 /// Tells clients what the account's last move left, and whether going back to it is possible.
+/// A move ends only after this, and the next ones wait for that, so a disk that stops answering
+/// holds nobody up for long.
 pub(super) async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
     let Ok(Some(record)) = record_of_move(&daemon.store, id, move_id).await else {
         return;
     };
     // An account without a disk left nothing to go back to.
-    let Some(mut bytes) = record.total_bytes else {
+    let Some(copied) = record.total_bytes else {
         return;
     };
     let Ok(instance) = read_instance(&daemon.store, id).await else {
         return;
     };
     let from = Place::of(daemon, &instance, record.from);
-    let path = from.shown();
-    let mut is_used_elsewhere = false;
-    if answers(&from).await {
-        let measured = blocking(move || {
-            let folder = from.home();
-            let is_as_left = !is_folder(&folder)? || is_original(&folder, &record)?;
-            Ok::<_, io::Error>((files::freed_by_deleting(&folder), !is_as_left))
-        });
-        (bytes, is_used_elsewhere) = measured.await.unwrap_or((bytes, false));
+    let folder = from.home();
+    let (mut bytes, mut is_used) = (copied, None);
+    if answers(&from).await
+        && let Ok(found) =
+            in_time(move || Ok(is_folder(&folder)? && !is_original(&folder, &record)?)).await
+    {
+        is_used = Some(found);
+        bytes = measure(daemon, from.home()).await.unwrap_or(copied);
     }
     // Under the lock: whoever deletes it or goes back to it meanwhile says so afterwards.
     let lock = daemon.instance_update_lock(id);
@@ -523,13 +561,65 @@ pub(super) async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id:
         && record.step.is_switched()
         && let Some(handle) = daemon.instances.get(id)
     {
+        // While its disk does not answer, what was seen last still holds.
+        let is_used_elsewhere = is_used.unwrap_or_else(|| {
+            handle.with_status(|status| {
+                let old = status.old_disk.as_ref();
+                old.is_some_and(|old| old.is_used_elsewhere)
+            })
+        });
         handle.set_old_disk(Some(OldDisk {
-            path,
+            path: from.shown(),
             bytes,
             can_go_back: record.step == DiskMoveStep::Confirming,
             is_used_elsewhere,
         }));
     }
+}
+
+/// What deleting the original in `folder` frees.
+async fn measure(daemon: &Daemon, folder: PathBuf) -> io::Result<u64> {
+    let gates = Gates::of(daemon);
+    let limit = gates.patience(files::MEASURE_LIMIT + GRACE);
+    within(limit, move || {
+        gates.pass_blocking(MovePoint::Measuring)?;
+        Ok(files::freed_by_deleting(&folder))
+    })
+    .await
+}
+
+/// Looks again at the originals that accounts can still go back to and whose place was there when
+/// last seen: another computer may have used one since. The caller says when, as a disk is not
+/// woken for this alone.
+pub(crate) fn look_again(daemon: &Arc<Daemon>) {
+    let owned = Arc::clone(daemon);
+    daemon.disk_moves.spawn(async move {
+        let look = async {
+            let Ok(records) = owned.store.call(|store| store.disk_moves()).await else {
+                return;
+            };
+            for record in records {
+                let is_there = record.from.is_some_and(|location| {
+                    let missing = owned.disk_locations.missing_place(location);
+                    missing.is_none()
+                });
+                if is_there && can_go_back(&owned, record.instance) {
+                    show_original(&owned, record.instance, record.move_id).await;
+                }
+            }
+        };
+        tokio::select! {
+            () = look => {}
+            () = owned.shutdown.cancelled() => {}
+        }
+    });
+}
+
+/// Whether clients see an original that the account can go back to.
+fn can_go_back(daemon: &Daemon, id: InstanceId) -> bool {
+    daemon.instances.get(id).is_some_and(|handle| {
+        handle.with_status(|status| status.old_disk.as_ref().is_some_and(|old| old.can_go_back))
+    })
 }
 
 /// Follows the account until its Linux came up from the copy, then deletes the original.
@@ -644,7 +734,7 @@ pub(super) async fn remove_original(
 
 /// The move is over, and nothing of it is left to show. Two that delete the original may both
 /// come here.
-async fn forget(daemon: &Daemon, id: InstanceId, move_id: Uuid) -> Result<(), ApiError> {
+pub(super) async fn forget(daemon: &Daemon, id: InstanceId, move_id: Uuid) -> Result<(), ApiError> {
     let ended = daemon
         .store
         .call(move |store| store.end_disk_move(id, move_id))
@@ -781,6 +871,7 @@ pub(crate) async fn recover(daemon: &Arc<Daemon>) {
             if record.error.is_none() {
                 let to = Place::of(daemon, &instance, record.to).shown();
                 daemon.disk_moves.unfinished().push((instance.id, to));
+                note_once_told(daemon, instance.id, record.move_id);
             }
             let why = record.error.as_deref().unwrap_or(INTERRUPTED);
             undo_later(daemon, instance.id, record.move_id, why);

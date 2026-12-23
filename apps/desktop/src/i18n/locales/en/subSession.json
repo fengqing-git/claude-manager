@@ -47,6 +47,58 @@
       "copyNotes": "Copy folder path",
       "showMore": "Show more",
       "showLess": "Show less"
+    },
+    "switch": {
+      "title": {
+        "live": "Switching {count, plural, =0 {the sub-sessions} one {# sub-session} other {# sub-sessions}} to {to}",
+        "asked": "Asked to switch {count, plural, =0 {the sub-sessions} one {# sub-session} other {# sub-sessions}} to {to}",
+        "done": "Switched {count, plural, one {# sub-session} other {# sub-sessions}} to {to}",
+        "some": "Switched {done} of {count} sub-sessions to {to}",
+        "later": "{count, plural, one {# sub-session} other {# sub-sessions}} will switch to {to} once {count, plural, one {its turn ends} other {their turns end}}",
+        "same": "{count, plural, one {# sub-session was} other {# sub-sessions were}} already on {to}",
+        "none": "Didn’t switch {count, plural, =0 {the sub-sessions} one {# sub-session} other {# sub-sessions}} to {to}",
+        "bare": "Switch the sub-sessions’ model"
+      },
+      "tail": {
+        "join": ", ",
+        "waiting": "{count} to follow once {count, plural, one {its turn ends} other {their turns end}}",
+        "already": "{count} already on it",
+        "modelOnly": "{count, plural, one {# kept its effort} other {# kept their effort}}",
+        "noEffort": "effort unchanged",
+        "failed": "{count} not switched"
+      },
+      "effort": "{effort} effort",
+      "row": {
+        "switched": "Switched",
+        "already": "Already on it",
+        "waiting": "Switches once its turn ends",
+        "modelOnly": "Model switched, effort unchanged",
+        "effortLeft": "Already on the model, effort unchanged",
+        "failed": "Not switched",
+        "closed": "Not open"
+      },
+      "untitled": "Untitled sub-session",
+      "pending": "The results will be listed here",
+      "stopped": "The turn was stopped before all of them had answered. Those already asked will still switch",
+      "unknown": "No result came back. Some may have been switched",
+      "refused": {
+        "notAsked": "Sub-sessions are switched only when you ask for it in a message. If you want it, just tell Claude",
+        "notMain": "Only the main conversation can switch its sub-sessions",
+        "noneOpen": "This conversation had no open sub-sessions",
+        "noReach": "The sub-sessions couldn’t be reached",
+        "noModel": "The model menu has no “{name}”",
+        "noEffort": "There is no effort called “{name}”",
+        "nothing": "It wasn’t clear which sub-sessions to switch, or to what"
+      },
+      "reason": {
+        "noFast": "Fast mode is on there, and this model doesn’t have it",
+        "modelNotOffered": "Its model menu doesn’t have this model",
+        "effortNotOffered": "This model doesn’t take that effort",
+        "refused": "Claude Code turned it down",
+        "refusedSaid": "Claude Code said: {said}",
+        "unanswered": "Claude Code didn’t answer in time. It may still take effect",
+        "overridden": "Something else was chosen there since"
+      }
     }
   }
 }

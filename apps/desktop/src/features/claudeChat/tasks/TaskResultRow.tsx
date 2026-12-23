@@ -1,6 +1,7 @@
 import { Check, ChevronRight, CircleAlert, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ChatItem } from '../chatModel';
+import { useChatStore } from '../chatStore';
 import { formatElapsed } from '../format';
 import { ICON_SM } from '../kit/icons';
 import styles from './TaskResultRow.module.css';
@@ -32,22 +33,22 @@ const ICONS = { done: Check, failed: CircleAlert, stopped: Square } satisfies Re
 /** Stands where the title goes while its sentence is translated. No translation contains it. */
 const SLOT = '';
 
-/** Where a background task ended, as one quiet line of the conversation; it opens the task. */
+/**
+ * Where a background task ended, as one quiet line of the conversation; it opens the task, unless
+ * the panel has none to open, as for a conversation read from its record.
+ */
 export function TaskResultRow({ tabId, item }: { tabId: string; item: TaskResultItem }) {
   const { t } = useTranslation();
+  const isListed = useChatStore(
+    (state) => state.chats[tabId]?.tasks.some((task) => task.id === item.taskId) ?? false,
+  );
   const title = item.title || t('chat.tasks.untitled');
   const sentence = t(ENDED_KEYS[item.state], { kind: t(KIND_KEYS[item.taskKind]), title: SLOT });
   const at = sentence.indexOf(SLOT);
-  const exit = exitOf(item.summary);
+  const exitCode = item.exitCode ?? exitOf(item.summary)?.code;
   const Icon = ICONS[item.state];
-  return (
-    <button
-      type="button"
-      className={styles.row}
-      data-state={item.state}
-      data-item-id={item.id}
-      onClick={() => showTasks(tabId, [item.taskId])}
-    >
+  const line = (
+    <>
       <Icon {...ICON_SM} className={styles.icon} />
       {/* Only the title gives way when the line runs out of room; the words around it stay. */}
       <span className={styles.text}>
@@ -63,10 +64,19 @@ export function TaskResultRow({ tabId, item }: { tabId: string; item: TaskResult
           </>
         )}
       </span>
-      {exit && <span className={styles.exit}>{t('chat.tasks.exitCode', { code: exit.code })}</span>}
+      {exitCode !== undefined && (
+        <span className={styles.exit}>{t('chat.tasks.exitCode', { code: exitCode })}</span>
+      )}
       {item.durationMs !== null && (
         <span className={styles.time}>{formatElapsed(item.durationMs)}</span>
       )}
+    </>
+  );
+  const row = { className: styles.row, 'data-state': item.state, 'data-item-id': item.id };
+  if (!isListed) return <div {...row}>{line}</div>;
+  return (
+    <button type="button" {...row} onClick={() => showTasks(tabId, [item.taskId])}>
+      {line}
       <span className="visually-hidden">{t('chat.tasks.lineOpen')}</span>
       <ChevronRight {...ICON_SM} className={styles.chevron} />
     </button>

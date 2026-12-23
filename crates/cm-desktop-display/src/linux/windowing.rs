@@ -171,6 +171,7 @@ impl State {
             self.send(&ToHost::Title { id, title });
         }
         self.damage_whole_window(key);
+        self.windows_changed();
     }
 
     /// Sends `window` when the window's place or size changed since the last one; never the
@@ -286,6 +287,7 @@ impl State {
         }
         self.seat.forget_window(key);
         self.settle_callbacks(key);
+        self.windows_changed();
     }
 
     /// The `xdg_toplevel` or `xdg_popup` is gone.
@@ -307,6 +309,7 @@ impl State {
             }
         }
         self.refresh_keyboard_focus();
+        self.windows_changed();
     }
 
     fn dismiss_children(&mut self, key: WindowKey) {

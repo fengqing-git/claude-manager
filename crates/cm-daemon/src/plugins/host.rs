@@ -66,6 +66,11 @@ pub(crate) trait Host: Send + Sync + 'static {
     /// Ends the conversations the plugin `id` opened: its program stopped, for whatever reason.
     async fn end_conversations(&self, _id: &str) {}
 
+    /// Whether a conversation the plugin `id` opened, and still has, is at work.
+    fn has_busy_conversation(&self, _id: &str) -> bool {
+        false
+    }
+
     /// Light or dark, as the person set the app, or as the system shows apps when the app
     /// follows it.
     async fn theme(&self) -> ColorScheme;
@@ -173,6 +178,12 @@ impl Host for DaemonHost {
         if let Some(daemon) = self.daemon.upgrade() {
             daemon.chat.stop_plugin(id).await;
         }
+    }
+
+    fn has_busy_conversation(&self, id: &str) -> bool {
+        self.daemon
+            .upgrade()
+            .is_some_and(|daemon| daemon.chat.is_busy_for(id))
     }
 
     async fn backend_token(&self, slug: &str) -> Result<BackendToken, cm_plugin_channel::ApiError> {

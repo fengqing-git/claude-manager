@@ -47,6 +47,58 @@
       "copyNotes": "フォルダのパスをコピー",
       "showMore": "さらに表示",
       "showLess": "折りたたむ"
+    },
+    "switch": {
+      "title": {
+        "live": "サブセッション{count, plural, =0 {} other { # 件}}を{to}に切り替え中",
+        "asked": "サブセッション{count, plural, =0 {} other { # 件}}を{to}に切り替えるよう依頼",
+        "done": "サブセッション {count} 件を{to}に切り替え",
+        "some": "サブセッション {count} 件中 {done} 件を{to}に切り替え",
+        "later": "サブセッション {count} 件は、ターンの終了後に{to}へ切り替え",
+        "same": "サブセッション {count} 件は、すでに{to}です",
+        "none": "サブセッション{count, plural, =0 {} other { # 件}}を{to}に切り替えられませんでした",
+        "bare": "サブセッションのモデルを切り替え"
+      },
+      "tail": {
+        "join": "、",
+        "waiting": "{count} 件はターンの終了後",
+        "already": "{count} 件はすでに設定済み",
+        "modelOnly": "{count} 件は思考レベルを変更できず",
+        "noEffort": "思考レベルは変更なし",
+        "failed": "{count} 件は切り替えできず"
+      },
+      "effort": "思考レベル {effort}",
+      "row": {
+        "switched": "切り替え済み",
+        "already": "もともと同じ設定です",
+        "waiting": "ターンの終了後に切り替わります",
+        "modelOnly": "モデルは切り替え済み、思考レベルは変更なし",
+        "effortLeft": "モデルはもともと同じ、思考レベルは変更なし",
+        "failed": "切り替えられませんでした",
+        "closed": "開いていません"
+      },
+      "untitled": "名称未設定のサブセッション",
+      "pending": "結果はここに表示されます",
+      "stopped": "すべての返答がそろう前にターンが停止されました。依頼済みのサブセッションはそのまま切り替わります",
+      "unknown": "結果を受け取れませんでした。一部は切り替わっている可能性があります",
+      "refused": {
+        "notAsked": "切り替えは、メッセージで依頼したときだけ行われます。切り替えたいときは Claude に伝えてください",
+        "notMain": "サブセッションを切り替えられるのは、メインの会話だけです",
+        "noneOpen": "この会話には、開いているサブセッションがありませんでした",
+        "noReach": "サブセッションに接続できませんでした",
+        "noModel": "モデルメニューに「{name}」はありません",
+        "noEffort": "「{name}」という思考レベルはありません",
+        "nothing": "どのサブセッションを何に切り替えるのか、指定がはっきりしませんでした"
+      },
+      "reason": {
+        "noFast": "高速モードがオンのため使えません（このモデルは非対応です）",
+        "modelNotOffered": "そのサブセッションでは、このモデルを選べません",
+        "effortNotOffered": "このモデルでは、この思考レベルを選べません",
+        "refused": "Claude Code が受け付けませんでした",
+        "refusedSaid": "Claude Code の返答：{said}",
+        "unanswered": "Claude Code から応答がありません。あとで反映される場合があります",
+        "overridden": "そのあと、サブセッションで別の設定が選ばれました"
+      }
     }
   }
 }

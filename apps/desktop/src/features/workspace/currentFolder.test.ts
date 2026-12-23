@@ -174,7 +174,7 @@ describe('what is noted as tabs come and go', () => {
       held: { kind: 'attaching' },
     };
     store().closeAll();
-    store().restoreTabs(1, [tab], { active: tab.id, collapsed: [] });
+    store().restoreTabs(1, [tab], tab.id);
     expect(notes).toEqual({ noted: { 1: tabIn(APP) }, opened: {} });
   });
 

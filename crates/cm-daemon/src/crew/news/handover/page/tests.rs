@@ -115,6 +115,7 @@ fn the_page_says_each_part_newest_first_and_leaves_secrets_out() {
             is_detached: true,
             state: cm_proto::CrewJobState::Running,
             exit_code: None,
+            is_stopped: false,
             started_at: time("2026-12-07T07:30:00Z"),
             ended_at: None,
             tail: None,

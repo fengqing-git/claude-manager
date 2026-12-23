@@ -13,7 +13,6 @@ export interface RestoredSlot {
   /** In their order, every sub-session right after its own conversation. */
   tabs: TerminalTab[];
   active: string | null;
-  collapsed: string[];
 }
 
 export interface RestorePlan {
@@ -230,14 +229,7 @@ export function planRestore(hosts: readonly ChatHost[], context: RestoreContext)
       }
       return tab;
     });
-    plan.slots.push({
-      slot,
-      tabs,
-      active: active ?? tabs[0]?.id ?? null,
-      collapsed: ordered
-        .filter((entry) => entry.record.isCollapsed)
-        .map((entry) => entry.record.id),
-    });
+    plan.slots.push({ slot, tabs, active: active ?? tabs[0]?.id ?? null });
   }
   // The tabs that were on screen attach first.
   plan.attach.sort((one, other) => Number(other.isActive) - Number(one.isActive));

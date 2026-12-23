@@ -5,6 +5,7 @@ import { showChatPane } from '../chatActions';
 import { INITIAL_CHAT } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { type TaskResultItem, TaskResultRow } from './TaskResultRow';
+import type { BackgroundTask } from './taskModel';
 import { useTasksPanelStore } from './tasksPanelStore';
 
 vi.mock('../chatRoute', async (original) => ({
@@ -37,9 +38,12 @@ function result(over: Partial<TaskResultItem> = {}): TaskResultItem {
   };
 }
 
+const LISTED = { id: 'call-1' } as BackgroundTask;
+
 beforeEach(() => {
   useTasksPanelStore.setState({ tabs: {} });
-  useChatStore.setState({ chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active' } } });
+  const chat = { ...INITIAL_CHAT, phase: 'active' as const, tasks: [LISTED] };
+  useChatStore.setState({ chats: { [TAB]: chat } });
   vi.mocked(showChatPane).mockClear();
 });
 
@@ -116,6 +120,19 @@ describe('TaskResultRow', () => {
     expect(await screen.findByRole('button')).toHaveAccessibleName(
       /^Background command “npm test” stopped/,
     );
+  });
+
+  it('is no button where the panel has no such task to open', async () => {
+    renderWithProviders(<TaskResultRow tabId={TAB} item={result({ taskId: 'call-2' })} />);
+    const row = (await screen.findByText('npm test')).closest('[data-item-id]');
+    expect(row).toHaveTextContent(/^背景指令「npm test」已完成結束代碼 04s$/);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('takes the exit code that a command left with over the CLI’s line', async () => {
+    const item = result({ state: 'failed', summary: 'MCP task k1 completed.', exitCode: 101 });
+    renderWithProviders(<TaskResultRow tabId={TAB} item={item} />);
+    expect(await screen.findByRole('button')).toHaveTextContent('結束代碼 101');
   });
 
   it('opens the tasks panel at that task', async () => {

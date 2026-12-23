@@ -4,7 +4,7 @@
 //! that account sees, and nothing else.
 
 use std::fs;
-use std::io::Read as _;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use cm_proto::{ApiError, method};
@@ -48,8 +48,11 @@ fn read(path: &Path, roots: &[PathBuf]) -> Result<Vec<u8>, ApiError> {
     }
     read_resolved(&target.path).map_err(|failure| match failure {
         Failure::Moved => refused(Refusal::NotShared),
-        Failure::Closed => refused(closed(path, &target.path, roots)),
-        Failure::Broken(source) => refused(Refusal::Unreadable(source)),
+        Failure::Closed => closed(path, &target.path, roots),
+        Failure::Broken(source) => {
+            tracing::warn!(error = %source, "a picture could not be read to its end");
+            unreadable()
+        }
         Failure::TooLarge => ApiError::invalid_request("the picture is larger than allowed")
             .with_param("reason", "tooLarge"),
         Failure::NotPicture => not_a_picture(),
@@ -62,7 +65,7 @@ enum Failure {
     Moved,
     /// It does not open.
     Closed,
-    Broken(std::io::Error),
+    Broken(io::Error),
     TooLarge,
     NotPicture,
 }
@@ -99,15 +102,26 @@ fn read_resolved(path: &Path) -> Result<Vec<u8>, Failure> {
     Ok(bytes)
 }
 
-/// Why a file that was there a moment ago does not open: it is gone, or this app may not read
-/// the shared folder.
-fn closed(path: &Path, real: &Path, roots: &[PathBuf]) -> Refusal {
-    match (fs::symlink_metadata(real), target::folder_of(path, roots)) {
-        (Ok(_), Some(folder)) => Refusal::AccessDenied {
-            folder: folder.to_owned(),
-        },
-        _ => Refusal::Missing,
+/// Why a file that was there a moment ago does not open: it is gone, this app may not read the
+/// folder it is in, or it is only this file that may not be read or is taken by another program.
+fn closed(path: &Path, real: &Path, roots: &[PathBuf]) -> ApiError {
+    if fs::symlink_metadata(real).is_err() {
+        return refused(Refusal::Missing);
     }
+    // macOS keeps a folder from an app by not listing it: that the file is there it still tells.
+    let is_kept_out = real.parent().is_some_and(|folder| {
+        fs::read_dir(folder).is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
+    });
+    match target::folder_of(path, roots) {
+        Some(folder) if is_kept_out => refused(Refusal::AccessDenied {
+            folder: folder.to_owned(),
+        }),
+        _ => unreadable(),
+    }
+}
+
+fn unreadable() -> ApiError {
+    ApiError::invalid_request("the picture could not be read").with_param("reason", "unreadable")
 }
 
 fn not_a_picture() -> ApiError {
@@ -328,17 +342,49 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn names_the_folder_this_app_may_not_read_and_waits_on_no_socket() {
+    fn tells_a_file_it_may_not_read_from_a_folder_it_may_not_read() {
         use std::os::unix::fs::PermissionsExt as _;
 
         let disk = Disk::new();
-        let file = disk.shared.join("shots/page.png");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-        let error = disk.read(&file).unwrap_err();
-        assert_eq!(error.code, ErrorCode::FolderAccessDenied);
-        let folder = disk.shared.display().to_string();
-        assert_eq!(error.param("path"), Some(folder.as_str()));
+        let (folder, file) = (
+            disk.shared.join("shots"),
+            disk.shared.join("shots/page.png"),
+        );
+        let allow = |path: &Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(&file, 0o000);
+        assert_eq!(disk.refusal(&file), because("unreadable"));
 
+        // As macOS keeps one from an app: not listed, though what is in it is still there to see.
+        allow(&folder, 0o300);
+        let error = disk.read(&file).unwrap_err();
+        allow(&folder, 0o700);
+        assert_eq!(error.code, ErrorCode::FolderAccessDenied);
+        let shared = disk.shared.display().to_string();
+        assert_eq!(error.param("path"), Some(shared.as_str()));
+    }
+
+    /// As one a program is still writing, or has locked.
+    #[cfg(windows)]
+    #[test]
+    fn says_that_a_picture_another_program_holds_cannot_be_read() {
+        use std::os::windows::fs::OpenOptionsExt as _;
+
+        let disk = Disk::new();
+        let file = disk.shared.join("shots/page.png");
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+        assert_eq!(disk.refusal(&file), because("unreadable"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn waits_on_no_socket() {
+        let disk = Disk::new();
         let socket = disk.shared.join("s.png");
         let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         assert_eq!(disk.refusal(&socket), (ErrorCode::InvalidRequest, None));

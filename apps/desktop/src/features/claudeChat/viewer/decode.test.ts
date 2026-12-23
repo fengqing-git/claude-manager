@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readStatus } from './decode';
+import { readQueue, readStatus } from './decode';
 import { readCard } from './decodeCard';
 import { toDesktopFields } from './toDesktopState';
 
@@ -64,6 +64,18 @@ describe('readStatus', () => {
       prompt: { title: 'Settings' },
     });
     expect(need({ options: [] })).toEqual({ kind: 'terminal', reason: 'menu' });
+  });
+});
+
+describe('readQueue', () => {
+  it('reads all that waits, also past what a send may queue', () => {
+    const queue = Array.from({ length: 45 }, (_, index) => ({
+      id: `queued-${index}`,
+      key: `k${index}`,
+      text: `message ${index}`,
+    }));
+    expect(readQueue(queue)?.map((entry) => entry.id)).toEqual(queue.map((entry) => entry.id));
+    expect(readQueue([{ key: 'no-id', text: 'stray' }])).toEqual([]);
   });
 });
 

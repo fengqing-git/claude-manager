@@ -198,7 +198,8 @@ export function opsHandlers(crew: CrewState) {
       if (!job) throw missing('job');
       if (job.state === 'running') {
         job.state = 'exited';
-        job.exitCode = 130;
+        job.exitCode = 143;
+        job.isStopped = true;
         job.endedAt = crew.runtime.timestamp();
         crew.runtime.emit({ event: 'crew.job', data: copy(job) });
       }

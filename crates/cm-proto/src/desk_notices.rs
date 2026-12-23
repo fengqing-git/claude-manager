@@ -400,6 +400,10 @@ pub enum DeskNoticeBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         waiting: Option<u32>,
+        /// It is a limit of the account's second sign-in, Claude Desktop's.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_desktop: bool,
     },
     /// `computer`: what a member, or a goal's 駕駛員, runs on is nearly used up.
     QuotaNearlyFull {

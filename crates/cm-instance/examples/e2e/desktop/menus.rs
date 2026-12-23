@@ -261,7 +261,8 @@ main=$(for p in $mains; do echo \"$(ps -o etimes= -p $p | tr -d ' ') $p\"; done 
 kill -KILL $main && echo \"killed $main\"",
     )
     .await?;
-    host.pump_for(Duration::from_secs(2)).await;
+    // Asked for at once: without a restart of its own, an app that is gone for half a second
+    // counts as quit.
     host.send(&ToGuest::Activate).await?;
     let is_back = host
         .pump_until(Duration::from_secs(60), |host| {

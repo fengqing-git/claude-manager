@@ -36,6 +36,8 @@ pub(in crate::desktop) enum Effect {
     },
     /// The first window appeared.
     Running,
+    /// Linux said that the app is over: the session ends as soon as Linux is done.
+    Leaving,
     /// Bring the session's main window forward: the person just came back from signing in.
     Raise,
     /// Show the folder picker in a toplevel's page.

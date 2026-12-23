@@ -3,10 +3,11 @@
 import type { ToolItem } from '../chatModel';
 import { crewToolOf, isCrewCard } from '../crew/crewTools';
 import { pastTeamTool } from '../crew/pastTeam';
+import { isSwitchCall } from '../subSession/switchCall';
 import { isFailed, isRefused, isStopped } from '../toolActivity';
 import { isReadOnlyTool } from '../toolSummary';
-import { isLeftRunning } from '../tools/hostCommand';
-import { type ShellRead, shellRead } from './shellRead';
+import { isEndUntold, isLeftRunning, isOnHost, wasMoved } from '../tools/hostCommand';
+import { field, shellOf } from './commandWords';
 import type { ShellLook, ShellRisk } from './shellTables';
 import { toolRisk } from './toolRisk';
 
@@ -21,9 +22,10 @@ export type CallKind =
    */
   | { family: 'look'; look: LookKind; files: readonly string[]; onHost: boolean }
   | { family: 'edit'; paths: readonly string[]; isNew: boolean; onHost: boolean }
-  | { family: 'command'; name: string; rest: string; onHost: boolean }
+  /** `about`: what its script says it is for. */
+  | { family: 'command'; name: string; rest: string; about: string; onHost: boolean }
   /** A command started in the background or moved there, or a look at how one is doing. */
-  | { family: 'follow'; starts: string | null; job: string | null }
+  | { family: 'follow'; starts: string | null; job: string | null; onHost: boolean }
   /** 駕駛員's smaller crew calls, and those from before crews. */
   | { family: 'crew' }
   /** Another tool, more of it when it is the very same one. */
@@ -38,44 +40,28 @@ const FOLLOWERS = new Set(['job_read', 'job_list', 'build_queue']);
 /** Crew calls that stop, move or ask something: each is told by itself, as those with a card are. */
 const CREW_DECIDES = new Set(['stop', 'close', 'move', 'ask_user', 'apply_lineup', 'unknown']);
 
-export function field(input: unknown, key: string): string {
-  const value =
-    typeof input === 'object' && input !== null ? (input as Record<string, unknown>)[key] : '';
-  return typeof value === 'string' ? value : '';
-}
-
-const read = new WeakMap<object, ShellRead>();
-
-/** A command's words are read once: the same input stays with its call. */
-export function shellOf({ input }: ToolItem): ShellRead {
-  const known = typeof input === 'object' && input !== null ? read.get(input) : undefined;
-  if (known) return known;
-  const found = shellRead(field(input, 'command'));
-  if (typeof input === 'object' && input !== null) read.set(input, found);
-  return found;
-}
-
-/** Commands on the computer itself, and those in the account's own Linux. */
-export const isOnHost = (tool: ToolItem) => /^mcp__host__(?:run|job_start)$/.test(tool.tool);
-
 function commandKind(tool: ToolItem): CallKind {
-  const { risk, risky, look, files, edits, name, rest } = shellOf(tool);
+  const { risk, risky, look, files, edits, name, rest, about } = shellOf(tool);
   if (risk) return { family: 'alone', reason: risk, command: risky || null };
   const onHost = isOnHost(tool);
   if (edits.length > 0) return { family: 'edit', paths: edits, isNew: false, onHost };
   if (look) return { family: 'look', look, files, onHost };
-  return { family: 'command', name, rest, onHost };
+  return { family: 'command', name, rest, about: about?.words ?? '', onHost };
+}
+
+/** One that went on in the background keeps its own line, also once it is over: lines never merge. */
+function startKind(tool: ToolItem): CallKind {
+  const { risk, risky, name: starts } = shellOf(tool);
+  if (risk) return { family: 'alone', reason: risk, command: risky || null };
+  return { family: 'follow', starts, job: startedJob(tool), onHost: isOnHost(tool) };
 }
 
 function hostKind(tool: ToolItem, name: string): CallKind {
-  if (name === 'run' && !isLeftRunning(tool)) return commandKind(tool);
-  if (name === 'run' || name === 'job_start') {
-    const { risk, risky, name: starts } = shellOf(tool);
-    if (risk) return { family: 'alone', reason: risk, command: risky || null };
-    return { family: 'follow', starts, job: startedJob(tool) };
-  }
+  if (name === 'run' && !wasMoved(tool)) return commandKind(tool);
+  if (name === 'run' || name === 'job_start') return startKind(tool);
   if (FOLLOWERS.has(name)) {
-    return { family: 'follow', starts: null, job: field(tool.input, 'job') || null };
+    const job = field(tool.input, 'job') || null;
+    return { family: 'follow', starts: null, job, onHost: true };
   }
   return toolKind(tool);
 }
@@ -107,7 +93,7 @@ export function callKind(tool: ToolItem): CallKind {
     const isNew = tool.tool === 'Write';
     return { family: 'edit', paths: path ? [path] : [], isNew, onHost: false };
   }
-  if (tool.tool === 'Bash') return commandKind(tool);
+  if (tool.tool === 'Bash') return wasMoved(tool) ? startKind(tool) : commandKind(tool);
   if (pastTeamTool(tool.tool) !== null) return { family: 'crew' };
   const crew = crewToolOf(tool.tool);
   if (crew !== null) {
@@ -115,6 +101,8 @@ export function callKind(tool: ToolItem): CallKind {
       ? { family: 'alone', reason: 'decides', command: null }
       : { family: 'crew' };
   }
+  // It changes what each sub-session costs from then on.
+  if (isSwitchCall(tool.tool)) return { family: 'alone', reason: 'decides', command: null };
   const host = HOST_TOOL.exec(tool.tool)?.[1];
   return host ? hostKind(tool, host) : toolKind(tool);
 }
@@ -125,12 +113,14 @@ export function startedJob(tool: ToolItem): string | null {
   return /^started job (\S+)/.exec(tool.output)?.[1] ?? null;
 }
 
-export type CallEnd = 'done' | 'failed' | 'stopped' | 'interrupted';
+/** `ended`: it is over, and nobody says how. */
+export type CallEnd = 'done' | 'failed' | 'stopped' | 'interrupted' | 'ended';
 
 /** How a call ended; null while it runs, and when it was left running. */
 export function callEnd(tool: ToolItem): CallEnd | null {
   if (tool.state === 'running' || isLeftRunning(tool)) return null;
   if (isFailed(tool)) return 'failed';
   if (isStopped(tool)) return 'stopped';
+  if (isEndUntold(tool)) return 'ended';
   return tool.detail?.kind === 'bash' && tool.detail.isInterrupted ? 'interrupted' : 'done';
 }

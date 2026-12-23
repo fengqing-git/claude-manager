@@ -239,6 +239,10 @@ impl Engine {
         match state.close_requested_at {
             Some(at) if now.saturating_duration_since(at) >= CLOSE_PATIENCE => {
                 self.abandon(toplevel);
+                self.is_given_up = self
+                    .toplevels
+                    .values()
+                    .all(|state| state.is_abandoned && state.close_requested_at.is_some());
             }
             Some(_) => {}
             None => {
@@ -282,6 +286,11 @@ impl Engine {
         if self.toplevels.contains_key(&toplevel) {
             self.native(toplevel, Native::Act(WindowAction::Minimize));
         }
+    }
+
+    /// The person closed every window there was, and Linux kept them: the app is to quit.
+    pub(in crate::desktop) fn is_given_up(&self) -> bool {
+        self.is_given_up
     }
 
     /// Asked to open again with no window: Linux shows Claude Desktop's window again.

@@ -298,6 +298,21 @@ async fn a_detail_a_goal_and_a_project_say_what_crew2_added() {
 }
 
 #[tokio::test]
+async fn a_job_that_was_stopped_is_no_failed_one_on_a_phone() {
+    let (_fixture, view) = viewing(true).await;
+    let shown = |more: Value| {
+        let mut job = json!({"id": "c1.j1", "project": "g1a2b3", "command": "make",
+            "state": "exited", "exitCode": 143, "startedAt": AT});
+        job.as_object_mut()
+            .expect("an object")
+            .extend(more.as_object().expect("an object").clone());
+        view.job(&read(job)).exit_code
+    };
+    assert_eq!(shown(json!({"isStopped": true})), None);
+    assert_eq!(shown(json!({})), Some(143), "something else ended it");
+}
+
+#[tokio::test]
 async fn what_runs_on_this_computer_reads_as_a_tools_output_and_by_id() {
     let (_fixture, view) = viewing(true).await;
     let job: cm_proto::CrewJob = read(json!({

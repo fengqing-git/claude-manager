@@ -257,7 +257,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     communityModeOf(storeFlags) ?? communityModeFromUrl(),
     (slug) => plugins.wasInstalled(slug),
   );
-  const store = new MockStore(runtime, plugins, community, storeFlags);
+  const store = new MockStore(runtime, plugins, community, storeFlags, () => auth.isSignedIn());
   const system = systemHandlers(runtime, lifecycle, () => chatHosts.removeAccount(null));
   const voice = new MockVoice(runtime);
   const grants = new MockGrants(runtime, grantsFromUrl());

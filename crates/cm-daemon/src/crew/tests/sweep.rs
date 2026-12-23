@@ -7,6 +7,7 @@ use cm_proto::{CrewOutcome, CrewTaskState, UpdateCrewGoal};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
+use super::play::Played;
 use super::{Fixture, fixture};
 use crate::crew::engine::End;
 use crate::crew::git::{Cleaned, Committed, Swept};
@@ -15,20 +16,25 @@ const HOUR: Duration = Duration::from_secs(3600);
 
 impl Fixture {
     /// A task that is done, its run over.
-    async fn done(&self) -> String {
+    pub(super) async fn done(&self) -> String {
         let (task, run) = self.playing("Codex").await;
+        self.finishes(&task, run).await;
+        task
+    }
+
+    /// The run does what is left of the task and ends.
+    pub(super) async fn finishes(&self, task: &str, run: Played) {
         self.member(
-            &task,
+            task,
             "report",
             json!({"outcome": "succeeded", "summary": "All done."}),
         )
         .await
         .unwrap();
         run.turn_ended("All done.").await;
-        self.until(&task, CrewTaskState::Done).await;
+        self.until(task, CrewTaskState::Done).await;
         run.end(End::Stopped);
-        self.until_that(&task, |_| true).await;
-        task
+        self.until_that(task, |_| true).await;
     }
 
     /// One that closing could not clean up.

@@ -258,6 +258,9 @@ async fn run(
         Call::InstanceMoveDiskRemoveOld(params) => {
             reply::<method::InstanceMoveDiskRemoveOld>(disk_move::remove_old(daemon, params).await)
         }
+        Call::InstanceMoveDiskKeepOld(params) => {
+            reply::<method::InstanceMoveDiskKeepOld>(disk_move::keep_old(daemon, params).await)
+        }
         Call::InstructionsGet(params) => {
             reply::<method::InstructionsGet>(instructions::get(daemon, params).await)
         }
@@ -904,6 +907,15 @@ async fn run(
         Call::ChatAsk(params) => {
             reply::<method::ChatAsk>(chat::ask(daemon, connection, params).await)
         }
+        Call::ChatSendStateGet(params) => {
+            reply::<method::ChatSendStateGet>(chat::send_state(daemon, connection, params).await)
+        }
+        Call::ChatSubSessionModelsGet(params) => reply::<method::ChatSubSessionModelsGet>(
+            chat::sub_session_models(daemon, connection, params).await,
+        ),
+        Call::ChatSubSessionsSwitch(params) => reply::<method::ChatSubSessionsSwitch>(
+            chat::switch_sub_sessions(daemon, connection, params).await,
+        ),
         Call::ChatRunningTasksGet(params) => {
             reply::<method::ChatRunningTasksGet>(chat::running_tasks(daemon, connection, &params))
         }

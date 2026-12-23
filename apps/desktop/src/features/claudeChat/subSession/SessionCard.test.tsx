@@ -1,17 +1,17 @@
-import { fireEvent, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useOpenedTab } from '@/features/workspace/currentFolder';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
-import { showChat } from '../chatTestKit';
+import { showChat, TEST_SESSION } from '../chatTestKit';
 import { RequestCard } from '../PermissionCard';
 import { namedIds, ReportRow } from './ReportRow';
 import { SessionRecord } from './SessionRecord';
 import { skipAsked, startAsked } from './subSessionActions';
 import { REPORT_HEAD } from './subSessionModel';
-import { useSubSessionStore } from './subSessionStore';
+import { keepLink, nameSubSession, useSubSessionStore } from './subSessionStore';
 
 vi.mock('./subSessionActions', async (original) => ({
   ...(await original<typeof import('./subSessionActions')>()),
@@ -123,39 +123,86 @@ describe('what a start leaves in the conversation', () => {
 });
 
 describe('a report in the parent', () => {
-  it('reads as a report, not as the person’s words, with a way to each sub-session', async () => {
-    const child = useTerminalStore.getState().openTab(1, 'claude', '/Users/me/app', {
+  const store = () => useTerminalStore.getState();
+  /** The session a sub-session was started under, and the one a `/clear` moves it to. */
+  const SESSION = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const CLEARED = '7c9e6679-7425-40de-944b-e07fc1f90ae8';
+
+  /** A sub-session of `under` started by the daemon, its tab opened on the session it runs. */
+  function openOn(session: string, under: string | null = parent, slot = 1): string {
+    return store().openTab(slot, 'claude', '/Users/me/app', {
       chat: true,
-      parent,
+      resume: session,
+      isBackground: true,
+      ...(under ? { parent: under } : {}),
     });
-    useTerminalStore.getState().activateTab(1, parent);
-    const text = `${REPORT_HEAD}\n\n"Fix login" (id ${child}) finished a turn. Its last reply:\n> Done.`;
-    const { user } = renderWithProviders(
-      <ReportRow tabId={parent} itemId="user-9" text={text} onLink={vi.fn()} />,
-    );
+  }
+
+  /** As the daemon words it: by the session a sub-session was started under, never by a tab. */
+  const reportOf = (title: string, session: string) =>
+    `${REPORT_HEAD}\n\n"${title}" (id ${session}) finished a turn. Its last reply:\n> Done.`;
+
+  const draw = (text: string) =>
+    renderWithProviders(<ReportRow tabId={parent} itemId="user-9" text={text} onLink={vi.fn()} />);
+
+  const links = () => screen.queryAllByRole('button', { name: /開啟/ });
+
+  it('reads as a report, not as the person’s words, with a way to each sub-session', async () => {
+    const child = openOn(SESSION);
+    nameSubSession(child, 'Fix login');
+    const { user } = draw(reportOf('Fix login', SESSION));
     expect(await screen.findByText('子對話回報')).toBeInTheDocument();
     expect(screen.getByText(/Its last reply/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /開啟/ }));
-    expect(useTerminalStore.getState().active[1]).toBe(child);
+    expect(store().active[1]).toBe(parent);
+    await user.click(screen.getByRole('button', { name: '開啟 Fix login' }));
+    expect(store().active[1]).toBe(child);
   });
 
   it('opens only this conversation’s own sub-sessions, never one a quoted reply names', async () => {
-    const store = useTerminalStore.getState();
-    const own = store.openTab(1, 'claude', '/Users/me/app', { chat: true, parent });
-    const quoted = store.openTab(1, 'claude', '/Users/me/app', { chat: true, parent });
-    const elsewhere = store.openTab(1, 'claude', '/Users/me/app', { chat: true });
-    const other = store.openTab(2, 'claude', '/Users/me/app', { chat: true });
+    const id = (last: number) => `7c9e6679-7425-40de-944b-00000000000${last}`;
+    openOn(id(1));
+    openOn(id(2));
+    openOn(id(3), null);
+    openOn(id(4), null, 2);
     const text = [
       REPORT_HEAD,
-      `"Fix login" (id ${own}) finished a turn. Its last reply:`,
-      `> Also see (id ${quoted}).`,
-      `"Docs" (id ${elsewhere}) finished a turn.`,
-      `"Keys" (id ${other}) finished a turn.`,
+      `"Fix login" (id ${id(1)}) finished a turn. Its last reply:`,
+      `> Also see (id ${id(2)}).`,
+      `"Docs" (id ${id(3)}) finished a turn.`,
+      `"Keys" (id ${id(4)}) finished a turn.`,
     ].join('\n\n');
-    renderWithProviders(<ReportRow tabId={parent} itemId="user-9" text={text} onLink={vi.fn()} />);
+    draw(text);
     expect(await screen.findByText('子對話回報')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /開啟/ })).toHaveLength(1);
-    expect(namedIds(text.slice(REPORT_HEAD.length))).toEqual([own, elsewhere, other]);
+    expect(links()).toHaveLength(1);
+    expect(namedIds(text.slice(REPORT_HEAD.length))).toEqual([id(1), id(3), id(4)]);
+  });
+
+  it('has the way there only while the tab is open, and by what it goes by now', async () => {
+    draw(reportOf('Fix login', SESSION));
+    expect(await screen.findByText('子對話回報')).toBeInTheDocument();
+    expect(links()).toEqual([]);
+    let child = '';
+    act(() => {
+      child = openOn(SESSION);
+    });
+    expect(links()).toHaveLength(1);
+    act(() => nameSubSession(child, 'Fix login'));
+    expect(links()[0]).toHaveAccessibleName('開啟 Fix login');
+    act(() => store().closeTab(child));
+    expect(links()).toEqual([]);
+  });
+
+  it('still finds one that went on in another session since, as after /clear', async () => {
+    const child = openOn(SESSION);
+    keepLink(CLEARED, { parent: TEST_SESSION, title: 'Fix login', at: 1, id: SESSION });
+    showChat(child, { sessionId: CLEARED });
+    const { user } = draw(reportOf('Fix login', SESSION));
+    expect(await screen.findByText('子對話回報')).toBeInTheDocument();
+    const [link] = links();
+    if (!link) throw new Error('no way there');
+    await user.click(link);
+    expect(store().active[1]).toBe(child);
+    act(() => useChatStore.getState().remove(child));
   });
 });
 

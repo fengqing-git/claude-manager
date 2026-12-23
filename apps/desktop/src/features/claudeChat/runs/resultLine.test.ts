@@ -25,6 +25,13 @@ describe('resultLine', () => {
     expect(resultLine('')).toBe('');
   });
 
+  it('leaves out what the CLI tells Claude in place of an answer', () => {
+    const instead =
+      'Error: result (48,038 characters across 1,511 lines) exceeds maximum allowed tokens. Output has been saved to /home/me/a.txt.\n- If you cannot read the file (file not found), STOP retrying.';
+    expect(resultLine(instead)).toBe('');
+    expect(resultLine(`${instead}\n`, true)).toBe('');
+  });
+
   it('tells how far a build has come without the bar it draws', () => {
     const output =
       'job j1: running · next offset 9\n   Compiling a\n    Building [====>    ] 12/40: a';

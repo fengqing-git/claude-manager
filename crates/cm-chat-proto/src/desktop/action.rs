@@ -128,6 +128,8 @@ pub enum AppRequestKind {
     Sessions,
     /// A message for one of its sub-sessions.
     SessionMessage,
+    /// The model, the effort or both that its sub-sessions go on with.
+    SessionModel,
     /// Claude wants to start a sub-session.
     StartSession,
     #[serde(other)]

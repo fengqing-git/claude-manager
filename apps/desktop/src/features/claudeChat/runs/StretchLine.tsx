@@ -4,12 +4,15 @@ import type { TitleOfTask } from '../crew/crewWords';
 import { FindScopeContext, useOpenOnFind } from '../find/findReveal';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM } from '../kit/icons';
+import { useSwitchTitle } from '../subSession/useSwitchTitle';
 import { ThinkingRow } from '../ThinkingRow';
 import { isRefused } from '../toolActivity';
 import { CallMeta } from '../tools/CallMeta';
 import { toolFileDiff } from '../tools/diffModel';
+import { isOnHost } from '../tools/hostCommand';
 import { ToolBody } from '../tools/ToolBody';
 import { useNow } from '../useNow';
+import { unsaidCommand } from './commandWords';
 import { type AskedCall, StretchCalls } from './StretchCalls';
 import { StretchHead } from './StretchHead';
 import styles from './StretchLine.module.css';
@@ -61,14 +64,18 @@ export function StretchLine({
   const diff = useMemo(() => (single ? toolFileDiff(single) : null), [single]);
   const stats = useMemo(() => (single ? null : stretchStats(stretch)), [single, stretch]);
 
+  const switched = useSwitchTitle(single);
   const title =
-    single && kind && !isFollowed
+    switched?.title ??
+    (single && kind && !isFollowed
       ? callTitle(single, kind, t, titleOf)
-      : stretchTitle(stretch, t, titleOf, isActive);
+      : stretchTitle(stretch, t, titleOf, isActive));
   const detail =
     single && !isFollowed
       ? singleDetail(stretch, title, t, titleOf)
       : stretchDetail(stretch, t, titleOf);
+  const unsaid = single ? unsaidCommand(single) : null;
+  const isWholeBelow = single !== null && (isFollowed || isOnHost(single) || unsaid !== null);
   const Icon = stretchIcon(stretch);
   const isDelete = kind?.family === 'alone' && kind.reason === 'delete';
   const toggle = () => {
@@ -90,9 +97,12 @@ export function StretchLine({
         }
         tone={isDelete ? 'bad' : undefined}
         title={title}
+        tail={switched?.tail}
         detail={detail}
+        unsaid={unsaid}
         note={tools.some(isRefused) ? t('chat.worktree.row.blocked') : undefined}
         isOpen={isOpen}
+        isSaidBelow={isOpen && isWholeBelow}
         controls={panel}
         onToggle={toggle}
       >
@@ -116,7 +126,13 @@ export function StretchLine({
           {single ? (
             <>
               <FindScopeContext.Provider value={[single.id]}>
-                <ToolBody item={single} diff={diff} isExplained={false} labelledBy={head} />
+                <ToolBody
+                  item={single}
+                  diff={diff}
+                  isExplained={false}
+                  isPartAbove={isFollowed}
+                  labelledBy={head}
+                />
               </FindScopeContext.Provider>
               {entries.map(
                 (entry) =>

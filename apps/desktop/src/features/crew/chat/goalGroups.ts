@@ -1,5 +1,6 @@
 // The goals column in three groups (進行中, 等待中, 已完成) and the parts of each goal's strip.
 import type { CrewGoal, CrewGoalWaitReason, CrewTask } from '@/ipc/types';
+import { triedAgainAt } from '../model/goalWait';
 import { isSetAside } from '../model/landing';
 
 export type GoalGroup = 'running' | 'waiting' | 'done';
@@ -85,7 +86,8 @@ const NEEDS_YOU: ReadonlySet<CrewGoalWaitReason> = new Set([
 
 function leadNeedsYou({ state, waiting }: CrewGoal): boolean {
   if (state !== 'waiting' || !waiting) return false;
-  return waiting.wider !== undefined || NEEDS_YOU.has(waiting.reason);
+  if (waiting.wider !== undefined) return true;
+  return NEEDS_YOU.has(waiting.reason) && triedAgainAt(waiting) === undefined;
 }
 
 /** Only the person moves it on: 駕駛員 cannot start, or what its line says in amber (`useGoalWords`). */

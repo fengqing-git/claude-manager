@@ -20,7 +20,8 @@
 //!   [`RunnerHandle::desktop_command`] the desktop's own controls and [`RunnerHandle::desktop`]
 //!   what its panel shows; [`RunnerHandle::ask`] a question for the bridge (`chat.ask`), whose
 //!   answers come back by request id; [`RunnerHandle::history_boundary`] where `chat.items`
-//!   goes on in Claude Code's record; [`RunnerHandle::approx_bytes`] and
+//!   goes on in Claude Code's record; [`RunnerHandle::send_state`] what became of a message
+//!   whose answer never came; [`RunnerHandle::approx_bytes`] and
 //!   [`RunnerHandle::drop_full_texts`] the service's bound on memory.
 //! - The runner ends when the host is removed (`chatHost.end`, which deletes
 //!   `conversation.json` with the host's folder) or on [`RunnerHandle::close`]; a conversation
@@ -35,14 +36,15 @@
 use std::sync::Arc;
 
 use cm_chat::conversation::{
-    CommandOutcome, HistoryBoundary, ItemText, ViewerCommand, ViewerDesktopCommand,
+    CommandOutcome, Conversation, HistoryBoundary, ItemText, SendState, SwitchReport,
+    ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_chat::wire::{BridgeCommand, BridgeMessage};
 use cm_proto::ApiError;
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop, DesktopRunningTask};
 use cm_proto::chat::{
-    ChatEndReason, ChatEvent, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef, ChatStatus,
-    ItemTextQuery, OpenChat, Timestamp,
+    ChatControls, ChatEndReason, ChatEvent, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef,
+    ChatStatus, ItemTextQuery, OpenChat, Timestamp,
 };
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -112,16 +114,40 @@ pub(crate) enum ClaudeStuck {
 pub(crate) struct KeptMessages {
     /// Claude Code's name for the limit's window, where it told.
     pub(crate) window: Option<String>,
+    /// When the limit is over, where it told.
+    pub(crate) resets_at: Option<Timestamp>,
     pub(crate) count: u32,
 }
 
 impl KeptMessages {
-    pub(crate) fn of(conversation: &cm_chat::conversation::Conversation) -> Option<Self> {
+    pub(crate) fn of(conversation: &Conversation) -> Option<Self> {
         let limit = conversation.usage_limit()?;
         Some(Self {
             window: limit.window.clone(),
+            resets_at: limit.resets_at,
             count: u32::try_from(conversation.waiting().len()).unwrap_or(u32::MAX),
         })
+    }
+}
+
+/// What a conversation runs with, for whoever switches it from outside.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RunsWith {
+    /// Its model and effort now, and what its model menu offers.
+    pub(crate) controls: ChatControls,
+    /// What another conversation is asked for to run on the same.
+    pub(crate) own: WantedSwitch,
+    /// The last switch asked for, while it waits or where it came to nothing.
+    pub(crate) switch: Option<SwitchReport>,
+}
+
+impl RunsWith {
+    pub(crate) fn of(conversation: &Conversation) -> Self {
+        Self {
+            controls: conversation.chat_controls(),
+            own: conversation.own_choice(),
+            switch: conversation.unmet_switch().cloned(),
+        }
     }
 }
 
@@ -447,12 +473,72 @@ impl RunnerHandle {
         self.read(|reply| Message::TakenFromPlugin { reply }).await
     }
 
+    /// What became of the `send` under `key`, and the epoch of the log that says so. One an
+    /// earlier runner answered, and the one now knows nothing of, went in there.
+    pub(crate) async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone> {
+        let (state, epoch) = self
+            .read(|reply| Message::SendState {
+                key: key.clone(),
+                reply,
+            })
+            .await?;
+        let went_before = state == SendState::Unknown
+            && matches!(
+                self.shared.answered(false, &key, u32::MAX),
+                Some(Answer::Result(_))
+            );
+        let state = if went_before { SendState::Taken } else { state };
+        Ok((state, epoch))
+    }
+
     /// The messages that have not gone in yet, whole, oldest first: the one going in until its
     /// Enter, then the queue (a rebuilt runner's, the queue it took back).
     pub(crate) async fn waiting(
         &self,
     ) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {
         self.read(|reply| Message::Waiting { reply }).await
+    }
+
+    /// Another model, effort or both for the conversation, before its next turn, in the order
+    /// asked for. Once this returns the runner has it; the receiver hears once what came of it,
+    /// or that it has to wait, and nothing when the conversation or its runner ended first.
+    pub(crate) async fn switch(
+        &self,
+        wanted: WantedSwitch,
+    ) -> Result<oneshot::Receiver<SwitchReport>, RunnerGone> {
+        let _turn = self.shared.switching.lock().await;
+        let mut failed = None;
+        for _ in 0..MAX_READS {
+            let reached = self.shared.current(failed).await.ok_or(RunnerGone)?;
+            let (reply, came) = oneshot::channel();
+            let wanted = wanted.clone();
+            let message = Message::Switch { wanted, reply };
+            // Not taken: nothing was done, and the next runner may take it.
+            if reached.inbox.send(message).await.is_ok() {
+                return Ok(came);
+            }
+            failed = Some(reached.generation);
+        }
+        Err(RunnerGone)
+    }
+
+    /// Its model, its effort and what its model menu offers, with the switch that waits.
+    pub(crate) async fn runs_with(&self) -> Result<RunsWith, RunnerGone> {
+        self.read(|reply| Message::RunsWith { reply }).await
+    }
+
+    /// Whether its next turn is known to run on something else than `wanted`.
+    pub(crate) async fn differs_from(&self, wanted: WantedSwitch) -> Result<bool, RunnerGone> {
+        self.read(|reply| Message::DiffersFrom {
+            wanted: wanted.clone(),
+            reply,
+        })
+        .await
+    }
+
+    /// The switch as it failed after whoever asked was told that it waits; once.
+    pub(crate) async fn take_failed_switch(&self) -> Result<Option<SwitchReport>, RunnerGone> {
+        self.call(|reply| Message::TakeFailedSwitch { reply }).await
     }
 
     /// The service lets go: the programs end and the task with them, and nothing is rebuilt.

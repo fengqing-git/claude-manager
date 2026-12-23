@@ -38,6 +38,7 @@ impl Crew {
             is_detached: job.kind == HostJobKind::Detached,
             state,
             exit_code: (!is_running).then(|| exit_code(job)).flatten(),
+            is_stopped: !is_running && job.cause.is_some(),
             started_at: job.started_at,
             ended_at: job.ended_at.filter(|_| !is_running),
             tail: (!job.tail.is_empty()).then(|| job.tail.clone()),

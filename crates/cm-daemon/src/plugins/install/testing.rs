@@ -71,6 +71,9 @@ pub(crate) const TIMING: Timing = Timing {
     trial: Duration::from_millis(400),
     trial_failures: 3,
     update_every: Duration::from_secs(3600),
+    longest_wait: Duration::from_secs(3600),
+    wait_look: Duration::from_millis(20),
+    wait_rest: Duration::from_secs(3600),
     purge_every: Duration::from_secs(3600),
     progress_every: Duration::ZERO,
 };

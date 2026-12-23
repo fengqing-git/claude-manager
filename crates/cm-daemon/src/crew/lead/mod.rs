@@ -55,14 +55,12 @@ pub(in crate::crew) use prompt::opened;
 use run::Command;
 
 use super::lead_port::{CrewForLead, LeadGoal, LeadUpdate, LeadUsage};
+use super::run::BACKOFF;
 use crate::daemon::Daemon;
 
 /// How long a goal's conversation may go without a turn while nobody watches it before its
 /// program ends (`idle`).
 const IDLE: Duration = Duration::from_secs(30 * 60);
-/// How long a lead's Claude Code may take to get going once its terminal opened (an install
-/// of Claude Code comes before that): past it the goal waits, saying so.
-pub(crate) const READY: Duration = Duration::from_secs(90);
 /// How long a lead's start waits for its account's conversations, which its Linux still moves to
 /// this computer, before the goal waits for them instead, saying so.
 pub(crate) const RECORDS: Duration = Duration::from_secs(30);
@@ -86,8 +84,6 @@ const NOTE: Duration = Duration::from_secs(10 * 60);
 pub(crate) struct Timing {
     pub(crate) idle: Duration,
     pub(crate) tick: Duration,
-    /// How long a lead's Claude Code may take to get going once its terminal opened.
-    pub(crate) ready: Duration,
     /// How long a lead's start waits for conversations still being moved.
     pub(crate) records: Duration,
     /// How long it waits for them to be mounted.
@@ -98,6 +94,8 @@ pub(crate) struct Timing {
     pub(crate) between_boots: Duration,
     /// How long a switch planned ahead waits for the lead's handover note.
     pub(crate) note: Duration,
+    /// Waits before a lead goes on after turns that failed on something that passes.
+    pub(crate) again: [Duration; 3],
 }
 
 impl Default for Timing {
@@ -105,12 +103,12 @@ impl Default for Timing {
         Self {
             idle: IDLE,
             tick: TICK,
-            ready: READY,
             records: RECORDS,
             mount: MOUNT,
             menu: MENU,
             between_boots: BETWEEN_BOOTS,
             note: NOTE,
+            again: BACKOFF,
         }
     }
 }
@@ -222,6 +220,14 @@ pub(crate) struct Leads {
 impl std::fmt::Debug for Leads {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.debug_struct("Leads").finish_non_exhaustive()
+    }
+}
+
+/// Once `at` comes; never without one.
+async fn due(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
     }
 }
 

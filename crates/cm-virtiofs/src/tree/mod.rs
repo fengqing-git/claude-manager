@@ -17,12 +17,15 @@ mod handles;
 mod hidden;
 mod name;
 mod nodes;
+#[allow(unsafe_code)]
+mod pages;
 mod refusals;
 mod resolve;
 mod share;
 mod state;
 #[allow(unsafe_code)]
 mod sys;
+mod table;
 mod view;
 mod view_ops;
 mod view_records;

@@ -4,35 +4,75 @@
 use std::collections::HashSet;
 
 use jiff::Timestamp;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::Store;
+use crate::convert::{millis, timestamp};
 use crate::error::StoreError;
 
-/// Before a session in `crew_meta`; the value is the goal it was opened for.
+/// Before a session in `crew_meta`; the value is the task it was opened for, or its goal, as
+/// earlier versions kept it.
 const SESSION: &str = "session:";
 /// Since when each is kept as it opens.
 const SINCE: &str = "sessions_since";
 
-/// Forgets what was opened for goals of project `id`, before they go.
+/// A conversation of a task that is closed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ClosedCrewSession {
+    pub session: String,
+    pub task: String,
+    pub closed_at: Timestamp,
+}
+
+/// Forgets what was opened for tasks of project `id`, before they go.
 pub(crate) fn forget_sessions(conn: &Connection, id: &str) -> Result<(), StoreError> {
     conn.execute(
         "DELETE FROM crew_meta WHERE substr(key, 1, length(?1)) = ?1 \
-         AND value IN (SELECT id FROM crew_goals WHERE project_id = ?2)",
+         AND value IN (SELECT id FROM crew_tasks WHERE project_id = ?2 \
+         UNION SELECT id FROM crew_goals WHERE project_id = ?2)",
         [SESSION, id],
     )?;
     Ok(())
 }
 
 impl Store {
-    /// `session` is opened for a task of `goal`.
-    pub fn keep_crew_session(&mut self, session: &str, goal: &str) -> Result<(), StoreError> {
+    /// `session` is opened for `task`.
+    pub fn keep_crew_session(&mut self, session: &str, task: &str) -> Result<(), StoreError> {
         self.conn.execute(
             "INSERT INTO crew_meta (key, value) VALUES (?1 || lower(?2), ?3) \
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            [SESSION, session, goal],
+            [SESSION, session, task],
         )?;
         Ok(())
+    }
+
+    /// Every conversation opened for a task that was closed after `after` and no later than
+    /// `until`, the latest closed first, `limit` at most.
+    pub fn closed_crew_sessions(
+        &self,
+        after: Timestamp,
+        until: Timestamp,
+        limit: u32,
+    ) -> Result<Vec<ClosedCrewSession>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT substr(key, length(?1) + 1) AS opened, id, since \
+             FROM crew_meta JOIN crew_tasks ON id = value \
+             WHERE substr(key, 1, length(?1)) = ?1 AND state = 'closed' \
+             AND since > ?2 AND since <= ?3 ORDER BY since DESC, opened LIMIT ?4",
+        )?;
+        let sessions = statement
+            .query_map(
+                params![SESSION, millis(after), millis(until), limit],
+                |row| {
+                    Ok(ClosedCrewSession {
+                        session: row.get("opened")?,
+                        task: row.get("id")?,
+                        closed_at: timestamp(row, "since")?,
+                    })
+                },
+            )?
+            .collect::<Result<_, _>>()?;
+        Ok(sessions)
     }
 
     /// The conversations accounts work on tasks in, closed ones too, and every one that was

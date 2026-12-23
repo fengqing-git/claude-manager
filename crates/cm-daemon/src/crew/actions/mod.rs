@@ -9,6 +9,7 @@ mod fork;
 mod hand_out;
 mod links;
 mod list;
+mod scratch;
 mod sweep;
 mod tier;
 mod update;
@@ -27,6 +28,7 @@ pub(super) use self::claim::Claim;
 pub(super) use self::close::Ended;
 pub(super) use self::hand_out::{Draft, NewTask, rank_of};
 pub(super) use self::list::Query;
+pub(super) use self::scratch::Scratch;
 pub(super) use self::sweep::{Sweeps, is_kept, is_merged};
 pub(super) use self::update::Change;
 use super::Crew;
@@ -240,10 +242,7 @@ impl Crew {
             }
             task.live.said = super::board::Said::default();
             task.live.reported = None;
-            task.live.transients = 0;
-            task.live.failed_starts = 0;
-            task.live.not_ready = 0;
-            task.live.busy_starts = 0;
+            task.live.forget_failures();
         })
         .await?;
         // Only the lead's own call tells of them.

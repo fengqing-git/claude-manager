@@ -207,7 +207,10 @@ impl Engine {
                     error,
                 },
             ),
-            ToHost::Exited { code } => tracing::info!(?code, "Claude Desktop exited in Linux"),
+            ToHost::Exited { code } => {
+                tracing::info!(?code, app = %self.app, "the desktop app is over in Linux");
+                self.effects.push(Effect::Leaving);
+            }
         }
         Ok(())
     }
@@ -238,6 +241,7 @@ impl Engine {
                 };
                 let focus = self.intent.allows_focus(now, self.focused.is_some());
                 let awaited = std::mem::take(&mut self.is_awaited);
+                self.reopening.shown();
                 self.native(
                     id,
                     Native::Create {
@@ -377,6 +381,9 @@ impl Engine {
             }
             self.chooser_window_gone(root);
             self.native(root, Native::Destroy);
+            if self.toplevels.is_empty() {
+                self.last_window_went(now);
+            }
         } else {
             self.flush_surfaces(root);
             for gone in removed.into_iter().rev() {

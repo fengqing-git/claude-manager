@@ -65,7 +65,7 @@ pub async fn give_to_the_crew(data: &Path, session: &str) -> Option<()> {
     let session = session.to_owned();
     let kept = daemon(data)?
         .store
-        .call(move |store| store.keep_crew_session(&session, "oaaaaa"))
+        .call(move |store| store.keep_crew_session(&session, "taaaaa"))
         .await;
     kept.ok()
 }

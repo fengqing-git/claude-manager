@@ -228,6 +228,51 @@ async fn what_a_used_up_limit_keeps_stays_kept_after_a_restart() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_a_stop_left_unsent_stays_unsent_after_a_restart() {
+    let served = Served::start().await;
+    let resume = json!({"resume": {"session": SESSION, "isFork": false}});
+    let (first, started) = served.start_chat(resume.clone()).await;
+    served.hello(&first, 1, SESSION).await;
+    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let send = json!({"kind": "send", "text": "not yet"});
+    served
+        .command(&started.chat, "k1", send, None)
+        .await
+        .unwrap();
+    commands_until(&served.run.bridge(&first), is_fill).await;
+    // Before its Enter: it comes back, not sent.
+    let stop = json!({"kind": "stop"});
+    served
+        .command(&started.chat, "s1", stop, None)
+        .await
+        .unwrap();
+    let file = folder(&served, &first).join("conversation.json");
+    file_until(&file, |bytes| contains(bytes, b"\"isHeld\":true")).await;
+
+    let served = served.restart().await;
+    let (second, again) = served.start_chat(resume).await;
+    served.hello(&second, 2, SESSION).await;
+    let mut tab = served.watch(&again.chat, "main", ViewerPlace::Tab).await;
+    let ChatWatchItem::Opened(ChatOpened::Snapshot(snapshot)) = next(&mut tab).await else {
+        panic!("a snapshot");
+    };
+    let waiting: Vec<_> = snapshot.queue.iter().collect();
+    assert_eq!(waiting.len(), 1, "nothing went by itself");
+    assert!(waiting[0].is_failed, "it still says that it was not sent");
+
+    let retry = json!({"kind": "retry"});
+    served
+        .command(&again.chat, "r1", retry, None)
+        .await
+        .unwrap();
+    let commands = commands_until(&served.run.bridge(&second), is_fill).await;
+    let fills: Vec<_> = commands.iter().filter(|command| is_fill(command)).collect();
+    assert_eq!(fills.len(), 1);
+    assert_eq!(fills[0]["text"], "not yet ");
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ending_the_host_takes_what_was_kept_of_its_conversation_away() {
     let served = Served::start().await;
     let (host, started) = served.start_chat(json!({})).await;

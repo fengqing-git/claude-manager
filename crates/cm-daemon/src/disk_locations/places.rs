@@ -13,6 +13,7 @@ use futures::future::join_all;
 
 use super::look::within;
 use crate::daemon::Daemon;
+use crate::disk_move;
 
 /// How long someone who looks at the places waits for a disk that does not answer.
 const LOOK_LIMIT: Duration = Duration::from_secs(10);
@@ -24,6 +25,7 @@ const GRACE: Duration = Duration::from_secs(2);
 /// Every place, after a look at each location.
 pub(crate) async fn list(daemon: &Arc<Daemon>) -> Result<DiskLocations, ApiError> {
     look(daemon).await;
+    disk_move::look_again(daemon);
     view(daemon).await
 }
 

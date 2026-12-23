@@ -1,9 +1,10 @@
 //! The local `chat.*` methods: each checks what the protocol asks of the caller and passes the
 //! request to the chat service. What a connection may do is what its `chat.hello` was given,
 //! or, before one, what its kind of client is offered. `chat.desktop`, `chat.desktopCommand`,
-//! `chat.ask`, `chat.addFile`, `chat.promptHistory` and `chat.watch` are for the app (`gui`)
-//! only, to avoid accidents rather than as a boundary; fields new to the desktop need
-//! `terminal`, which only the app is given.
+//! `chat.ask`, `chat.addFile`, `chat.sendState`, `chat.subSessionModels`,
+//! `chat.switchSubSessions`, `chat.promptHistory` and `chat.watch` are for the app (`gui`) only,
+//! to avoid accidents rather than as a boundary; fields new to the desktop need `terminal`,
+//! which only the app is given.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,7 +16,8 @@ use cm_proto::chat::{
     ItemTextQuery, MIN_CHAT_PROTOCOL, MarkChatSeen, RequestError, StartChat, ViewerRequest,
 };
 use cm_proto::chat_desktop::{
-    AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded,
+    AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded, ChatSendQuery,
+    ChatSendState, SubSessionModels, SubSessionSwitches,
 };
 use cm_proto::{ApiError, ClientKind, PluginActor, PromptHistoryPage, PromptHistoryQuery};
 use serde_json::Value;
@@ -144,7 +146,12 @@ pub(crate) fn check_shape(method: &str, params: &Value) -> Result<(), ApiError> 
         "chat.command" => ChatCommand::check_shape(params),
         "chat.seen" => MarkChatSeen::check_shape(params),
         "chat.desktopCommand" => ChatDesktopCommand::check_shape(params),
-        "chat.desktop" | "chat.ask" | "chat.watch" => CloseChat::check_shape(params),
+        "chat.desktop"
+        | "chat.ask"
+        | "chat.sendState"
+        | "chat.subSessionModels"
+        | "chat.switchSubSessions"
+        | "chat.watch" => CloseChat::check_shape(params),
         _ => Ok(()),
     };
     checked.map_err(|error| ApiError::invalid_request(format!("invalid parameters: {error}")))
@@ -345,6 +352,39 @@ pub(crate) async fn desktop(
         .chat
         .desktop(&connection.viewer(None)?, &query.chat)
         .await
+}
+
+/// `chat.sendState`: what became of a message whose answer the app's window never heard.
+pub(crate) async fn send_state(
+    daemon: &Daemon,
+    connection: &ChatConnection,
+    query: ChatSendQuery,
+) -> Result<ChatSendState, ApiError> {
+    connection.require_app()?;
+    check(query.validate())?;
+    daemon.chat.send_state(&query.chat, query.key).await
+}
+
+/// `chat.subSessionModels`, for the app's model menu only.
+pub(crate) async fn sub_session_models(
+    daemon: &Daemon,
+    connection: &ChatConnection,
+    query: ChatDesktopQuery,
+) -> Result<SubSessionModels, ApiError> {
+    connection.require_app()?;
+    check(query.validate())?;
+    daemon.chat.sub_session_models(&query.chat).await
+}
+
+/// `chat.switchSubSessions`: the person asks for it in the app's model menu, and nobody else can.
+pub(crate) async fn switch_sub_sessions(
+    daemon: &Daemon,
+    connection: &ChatConnection,
+    query: ChatDesktopQuery,
+) -> Result<SubSessionSwitches, ApiError> {
+    connection.require_app()?;
+    check(query.validate())?;
+    daemon.chat.switch_sub_sessions(&query.chat).await
 }
 
 /// `chat.runningTasks`, for the app's sidebar only.

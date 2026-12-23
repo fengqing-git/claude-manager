@@ -22,22 +22,22 @@ const TERMINAL_SCREENS: ReadonlySet<string> = new Set(routes.terminalScreens);
 /** These do so only with nothing after the name: `/export notes.md` writes the file at once. */
 const TERMINAL_SCREENS_ALONE: ReadonlySet<string> = new Set(routes.terminalScreensAlone);
 /**
- * Other names of such screens, which a command of the person's own may well have. Claude Code
- * lists none of its own by them, so one it lists is theirs, and comes before the screen.
+ * Other names of such screens, and the screen each opens. A command of the person's own may well
+ * have one: Claude Code lists none of its own by them, so one it lists is theirs, and comes first.
  */
-const OTHER_NAMES: ReadonlySet<string> = new Set([
-  'allowed-tools',
-  'android',
-  'bashes',
-  'checkpoint',
-  'continue',
-  'ios',
-  'marketplace',
-  'plugins',
-  'share',
-  'stats',
-  'tp',
-  'undo',
+const OTHER_NAMES: ReadonlyMap<string, string> = new Map([
+  ['allowed-tools', 'permissions'],
+  ['android', 'mobile'],
+  ['bashes', 'tasks'],
+  ['checkpoint', 'rewind'],
+  ['continue', 'resume'],
+  ['ios', 'mobile'],
+  ['marketplace', 'plugin'],
+  ['plugins', 'plugin'],
+  ['share', 'feedback'],
+  ['stats', 'settings'],
+  ['tp', 'teleport'],
+  ['undo', 'rewind'],
 ]);
 
 /** Claude Code reads a name in any case. `listed`: the commands it says the conversation has. */
@@ -47,13 +47,13 @@ export function slashRoute(
 ): SlashRoute | null {
   const [, typed, words = ''] = /^\/(\S+)([\s\S]*)/.exec(text) ?? [];
   if (!typed) return null;
-  const name = typed.toLowerCase();
+  const given = typed.toLowerCase();
+  const isOwn = listed.some((item) => item.name.toLowerCase() === given);
+  const name = (isOwn ? null : OTHER_NAMES.get(given)) ?? given;
   const view = IN_VIEW.get(name);
   if (view) return view;
-  if (TERMINAL_SCREENS.has(name)) return 'terminal';
-  if (words.trim() !== '') return 'pass';
-  const isOther = OTHER_NAMES.has(name) && !listed.some((item) => item.name.toLowerCase() === name);
-  return isOther || TERMINAL_SCREENS_ALONE.has(name) ? 'terminal' : 'pass';
+  const isAlone = words.trim() === '' && TERMINAL_SCREENS_ALONE.has(name);
+  return isAlone || TERMINAL_SCREENS.has(name) ? 'terminal' : 'pass';
 }
 
 /**

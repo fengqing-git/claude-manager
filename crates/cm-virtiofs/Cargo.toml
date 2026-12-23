@@ -10,7 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+allocator-api2.workspace = true
 cm-conversations.workspace = true
+hashbrown.workspace = true
 libc.workspace = true
 nix = { workspace = true, features = ["dir", "fs", "poll", "resource", "socket", "uio"] }
 parking_lot.workspace = true

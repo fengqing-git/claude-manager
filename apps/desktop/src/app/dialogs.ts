@@ -54,6 +54,7 @@ export type DialogRequest =
       path?: string;
       instanceIds?: InstanceId[];
       overlap?: ApiError;
+      /** Hears what was shared, or null once it is away without, also for another dialog. */
       onEnd?: (shared: SharedFolder | null) => void;
     }
   | { kind: 'proxyEditor'; proxyId?: ProxyId }

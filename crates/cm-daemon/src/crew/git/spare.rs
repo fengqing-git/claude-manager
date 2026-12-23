@@ -9,7 +9,7 @@ use cm_proto::MAX_CREW_SPARE_WORKTREES;
 
 use super::gone::is_gone;
 use super::scan::{self, SPARE};
-use super::{GoalGit, LinuxRepos, Site, guest, held, worktree_path};
+use super::{GoalGit, LinuxRepos, Site, guest, worktree_path};
 use crate::team::git::{CHECKOUT_WORKERS, Listed, NO_HOOKS, failed, plain};
 use crate::team::live::token;
 use crate::team::worktrees::WORKTREE_LIMIT;
@@ -187,8 +187,7 @@ impl LinuxRepos {
     /// in it changed.
     async fn is_clean(&self, site: &Site<'_>, spare: &Path) -> Result<bool, String> {
         // Looked at here first, so that what changes while git looks shows the next time.
-        let held = held::held(&site.repository, spare).await;
-        let holds = held.map(|held| held.mark);
+        let holds = site.held(spare).await.map(|held| held.mark);
         if let Some(is_clean) = self.spares_seen.was_clean(spare, holds) {
             return Ok(is_clean);
         }

@@ -276,7 +276,8 @@
       "state": {
         "ended": "已結束",
         "lost": "失聯",
-        "running": "執行中"
+        "running": "執行中",
+        "stopped": "已停止"
       },
       "stop": "停止",
       "stopAsk": "停止這個作業？",

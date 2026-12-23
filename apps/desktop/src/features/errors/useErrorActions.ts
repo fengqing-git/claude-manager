@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
+import { isActive } from '@/features/accounts/accountStatus';
 import { describeAccountError, isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { useStartAccount } from '@/features/accounts/startChoice/useStartAccount';
 import { proxyToFix } from '@/features/proxies/proxyToFix';
@@ -22,9 +23,12 @@ export interface ErrorContext {
   instanceId?: InstanceId;
   /** Repeats what failed; enables the 「重試」 button. */
   retry?: () => void;
+  /** `retry` is on its way: the button that runs it says so. */
+  isRetrying?: boolean;
   /**
    * The error belongs to a conversation or shell: starting again only boots the sandbox, as
-   * the tab itself would, rather than asking which side to use.
+   * the tab itself would, rather than asking which side to use. With `retry` it is the tab that
+   * does so, and goes on once the account is up.
    */
   sandboxOnly?: boolean;
 }
@@ -33,6 +37,8 @@ export interface ErrorAction {
   id: ErrorActionId;
   label: string;
   onPress: () => void;
+  /** It runs the caller's `retry`, which needs no button beside this one. */
+  isRetry?: boolean;
 }
 
 /** The account an error is about: the caller's, or the first one its parameters name. */
@@ -88,22 +94,27 @@ export function useErrorActionResolver() {
           action: fix ? { label: fix.label, onAction: fix.onPress } : undefined,
         });
       };
+      const isUp = instance !== undefined && isActive(instance.status.state);
+      // A tab's own `retry` starts the account too, and then goes on.
+      const goOn = (context.sandboxOnly && context.retry) || null;
       // Starting again is the person's own start: the side they pick, or the remembered one;
       // from a tab, only the sandbox the tab runs in.
       const startAgain = instance
         ? () =>
             context.sandboxOnly ? starter.boot(instance, report) : starter.start(instance, report)
         : null;
+      const restartAccount = instanceId
+        ? () =>
+            void client
+              .call('instance.restart', { instance: instanceId, wait: false })
+              .catch(report)
+        : null;
       const handlers: Record<ErrorActionId, (() => void) | null> = {
         retry: context.retry ?? null,
-        startAgain,
-        tryAgain: startAgain,
-        restartAccount: instanceId
-          ? () =>
-              void client
-                .call('instance.restart', { instance: instanceId, wait: false })
-                .catch(report)
-          : null,
+        startAgain: goOn ?? startAgain,
+        tryAgain: goOn ?? startAgain,
+        // Restarting one that is up is more than a retry: all that runs in it ends.
+        restartAccount: (isUp ? null : goOn) ?? restartAccount,
         showLogs: () => dialogs.open({ kind: 'logs' }),
         checkProxy: isHidden ? null : () => void navigate({ to: '/proxies' }),
         editProxy: proxy ? () => dialogs.open({ kind: 'proxyEditor', proxyId: proxy.id }) : null,
@@ -181,7 +192,11 @@ export function useErrorActionResolver() {
 
       return actionsFor(error.code).flatMap((id) => {
         const onPress = handlers[id];
-        return onPress ? [{ id, label: t(`errorAction.${id}`), onPress }] : [];
+        if (!onPress) return [];
+        const isRetry = onPress === context.retry;
+        // Started meanwhile some other way, the account is not started again.
+        const name = isRetry && isUp ? 'retry' : id;
+        return [{ id, label: t(`errorAction.${name}`), onPress, isRetry }];
       });
     },
     [t, navigate, dialogs, client, host, instances, proxies, folders, starter],

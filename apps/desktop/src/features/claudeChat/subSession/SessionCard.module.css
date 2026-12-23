@@ -197,20 +197,28 @@ div.record {
   flex: none;
 }
 
+/* Never squeezed by the names beside it: they take another line, or are cut short. */
 .reportTitle {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
 }
 
+/* As high as the title's line, so the card keeps its height when a tab opens or closes. */
 .reportLinks {
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
   min-width: 0;
+  margin: -3px -6px -3px 0;
+}
+
+.reportLinks > button {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .linkName {
+  min-width: 0;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;

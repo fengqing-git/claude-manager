@@ -1,7 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chatHostOf, holdChatHost } from '@/features/terminal/chatHosts';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { ChatHost } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { removeWorktree } from './worktreeActions';
@@ -121,6 +123,29 @@ describe('closing a tab that needs no question', () => {
     requestCloseTab(tabId);
     await settled();
     expect(tabIds()).toEqual([]);
+  });
+
+  it('gives one the phone started back to it, still running, its worktree as it is', async () => {
+    listen();
+    const { tabId, bridge } = await openInWorktree();
+    const host = chatHostOf(tabId);
+    if (!host) throw new Error('no host');
+    const taken: ChatHost = {
+      ...host,
+      terminal: { state: { kind: 'running' } } as ChatHost['terminal'],
+      record: { v: 1, tab: { id: tabId, order: 0, title: 'app' }, origin: 'phone' },
+    };
+    holdChatHost(tabId, taken, bridge.client as never);
+    requestCloseTab(tabId);
+    await settled();
+    expect(tabIds()).toEqual([]);
+    expect(bridge.sent('worktree_status')).toEqual([]);
+    expect(bridge.sent('worktree_remove')).toEqual([]);
+    expect(bridge.client.sent('chatHost.update').at(-1)).toMatchObject({
+      record: { madeFor: 'phone' },
+    });
+    expect(bridge.close).not.toHaveBeenCalled();
+    expect(outcomes).toEqual([]);
   });
 
   it('closes a plain shell tab, and does nothing for a tab that is gone', async () => {

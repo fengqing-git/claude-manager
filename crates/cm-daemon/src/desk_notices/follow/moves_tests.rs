@@ -8,7 +8,7 @@ use cm_proto::{
 use super::super::testing::{Watched, last_left, only};
 use super::*;
 use crate::connection::ConnectionId;
-use crate::desk_notices::samples::{at, instance};
+use crate::desk_notices::samples::{at, instance, view};
 
 const THREE: Duration = Duration::from_secs(3);
 const HOME: &str = "/data";
@@ -150,6 +150,31 @@ async fn an_account_that_starts_after_all_has_no_card_left() {
     assert_eq!(only(&list).body, DeskNoticeBody::DiskNotStarted);
     kit.state(InstanceState::Running);
     assert!(kit.watched.now().await.notices.is_empty());
+}
+
+/// It was deleted while events were missed.
+#[tokio::test(start_paused = true)]
+async fn an_account_that_is_gone_unheard_takes_its_card_along() {
+    for outcome in [
+        DiskMoveOutcome::Failed {
+            error: error(ErrorCode::DiskMoveFailed),
+        },
+        DiskMoveOutcome::StartFailed {
+            error: error(ErrorCode::VmStartFailed),
+        },
+    ] {
+        let mut kit = Kit::new();
+        kit.moving();
+        kit.ended(outcome);
+        assert_eq!(kit.watched.after(THREE).await.notices.len(), 1);
+        kit.follower
+            .all(&[view("Work", InstanceStatus::stopped(at()))]);
+        assert_eq!(kit.watched.now().await.notices.len(), 1, "it is there");
+        kit.follower.all(&[]);
+        let list = kit.watched.now().await;
+        assert!(list.notices.is_empty());
+        assert_eq!(last_left(&list), Some(DeskNoticeEnd::Over));
+    }
 }
 
 #[tokio::test(start_paused = true)]

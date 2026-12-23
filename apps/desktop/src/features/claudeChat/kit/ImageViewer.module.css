@@ -68,6 +68,30 @@
   transition: transform var(--duration-panel) var(--ease);
 }
 
+/* In the middle, where the image would be. */
+.broken {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(360px, calc(100% - 152px));
+  color: #bdbdbd;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: var(--motion-fade-in);
+}
+
+.broken p {
+  margin: 0;
+}
+
 .toolbar {
   position: absolute;
   top: calc(14px + var(--top-bar, 0px));
@@ -217,6 +241,7 @@
   .overlay[data-entering],
   .overlay[data-exiting],
   .image[data-ready],
+  .broken,
   .caption {
     animation: none;
   }

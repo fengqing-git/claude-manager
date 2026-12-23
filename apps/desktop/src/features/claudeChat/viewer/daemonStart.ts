@@ -2,7 +2,7 @@
 // taking one up again after a reload or a relaunch from what its host says. The daemon opens the
 // bridge and starts `claude`; the tab watches the conversation and shows the host's terminal once
 // it runs.
-import { holdChatHost } from '@/features/terminal/chatHosts';
+import { chatHostOf, holdChatHost } from '@/features/terminal/chatHosts';
 import { terminalSizeOf } from '@/features/terminal/terminalRegistry';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { chatCalls } from '@/ipc/chat';
@@ -102,7 +102,10 @@ function begin(tabId: string, begun: Begun): void {
   // It carries on a conversation that stopped while the app was away: the conversation says why.
   const endedBy = takeHostEnded(tabId);
   if (endedBy) store.notify(tabId, 'host_ended', endedBy, Date.now());
-  holdChatHost(tabId, { ...host, engine: 'daemon', chat }, client);
+  // What the host said since it was read stays, as that its account would not start.
+  const held = chatHostOf(tabId);
+  const now = held?.id === host.id ? held : host;
+  holdChatHost(tabId, { ...now, engine: 'daemon', chat: now.chat ?? chat }, client);
   watchChat(tabId);
   const seam = currentSeam();
   const { waiting } = readDaemonRecord(seam?.recordOf(tabId));

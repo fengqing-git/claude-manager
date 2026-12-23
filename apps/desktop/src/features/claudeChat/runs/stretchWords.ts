@@ -2,16 +2,26 @@
 // numbers move: what is being done now, and what came of it, stand beside them.
 import type { TFunction } from 'i18next';
 import { baseName } from '@/lib/paths';
-import { tightenPunctuation } from '@/lib/quotes';
+import { closeUp, tightenPunctuation } from '@/lib/quotes';
 import type { ToolItem } from '../chatModel';
 import { crewToolOf, leavesMessage, tasksOfCall } from '../crew/crewTools';
 import type { TitleOfTask } from '../crew/crewWords';
+import { memberBoardPhrases, memberBoardTitle } from '../crew/memberBoard';
 import type { DiffStats } from '../lineDiff';
+import { isSwitchCall } from '../subSession/switchCall';
+import { switchNote } from '../subSession/switchWords';
 import { inputDiff, isFailed, toolTitle } from '../toolActivity';
 import { toolLabel, toolTarget } from '../toolSummary';
 import { toolFileDiff } from '../tools/diffModel';
-import { hostJobState, isLeftRunning } from '../tools/hostCommand';
-import { type CallKind, field, isOnHost } from './callKinds';
+import {
+  hostJobState,
+  isCommand,
+  isEndUntold,
+  isLeftRunning,
+  isOnHost,
+} from '../tools/hostCommand';
+import type { CallKind } from './callKinds';
+import { aboutSentence, commandSentence, commandTitle, field, shellOf } from './commandWords';
 import { crewPhrases, crewTitle, editPhrases, kindsOf, lookPhrases, phrased } from './phrases';
 import { lastLine, resultLine } from './resultLine';
 import { isJobGoing, type Stretch } from './stretches';
@@ -24,12 +34,18 @@ const MAX_GIVEN_CHARS = 200;
 /** `git push --force`, `-f`, `+main`: it takes the place of what others may have. */
 const FORCED = /\s(?:--force\S*|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)(?=\s|$)/;
 
-const isShell = (tool: ToolItem) => tool.tool === 'Bash' || isOnHost(tool);
+/** The call only says that its command began. */
+const isBegun = (tool: ToolItem) => tool.tool === 'mcp__host__job_start' || isLeftRunning(tool);
+
+/** What a call acts on, in one short line: a file's name, a search, a command's own work. */
+const targetOf = (tool: ToolItem) =>
+  isCommand(tool) ? shellOf(tool).line : toolTarget(tool.input).short;
 
 /** What a tool was given, in a few words: what it acts on, else the first thing said to it. */
-function givenTo({ input }: ToolItem): string {
-  const { short } = toolTarget(input);
-  if (short) return short;
+function givenTo(tool: ToolItem): string {
+  const target = targetOf(tool);
+  if (target) return target;
+  const { input } = tool;
   const values: unknown[] = typeof input === 'object' && input !== null ? Object.values(input) : [];
   const said = values.find((value) => typeof value === 'number' || typeof value === 'string');
   return (
@@ -50,18 +66,24 @@ function followTitle(stretch: Stretch, isActive: boolean, t: TFunction): string 
   const started = unique(kinds.flatMap((kind) => kind.starts ?? []));
   const [first] = started;
   if (first) {
-    const what = started.length === 1 ? first : t('chat.runs.jobs', { count: started.length });
-    if (isActive) return t('chat.runs.runningOnHost', { what });
-    return t(isJobGoing(stretch) ? 'chat.runs.startedOnHost' : 'chat.runs.ranOnHost', { what });
+    const stage = isActive ? 'running' : isJobGoing(stretch) ? 'started' : 'ran';
+    const onHost = kinds[0]?.onHost !== false;
+    const [starting, another] = stretch.tools.filter((tool) => isCommand(tool));
+    const about = starting && !another ? shellOf(starting).about : null;
+    if (about) return aboutSentence(about, stage, onHost, t);
+    if (started.length === 1) return commandSentence(first, stage, onHost, t);
+    const several = t('chat.runs.jobs', { count: started.length });
+    return closeUp(commandSentence(several, stage, onHost, t), several);
   }
   const jobs = unique(kinds.flatMap((kind) => kind.job ?? []));
   const [job = ''] = jobs;
   if (jobs.length === 0) return listTitle(stretch.tools, t);
-  const what =
-    jobs.length > 1
-      ? t('chat.runs.jobs', { count: jobs.length })
-      : (stretch.jobs.get(job) ?? t('chat.runs.someJob'));
-  return t(isActive ? 'chat.runs.waiting' : 'chat.runs.waited', { what });
+  const waited = (what: string) => t(isActive ? 'chat.runs.waiting' : 'chat.runs.waited', { what });
+  const name = jobs.length === 1 ? stretch.jobs.get(job) : undefined;
+  if (name) return waited(name);
+  const some =
+    jobs.length > 1 ? t('chat.runs.jobs', { count: jobs.length }) : t('chat.runs.someJob');
+  return closeUp(waited(some), some);
 }
 
 /** One call in a line of its own; a command on the computer says what it ran. */
@@ -73,11 +95,10 @@ export function callTitle(
 ): string {
   const isLive = tool.state === 'running';
   if (kind.family === 'crew' || crewToolOf(tool.tool)) return crewTitle(tool, isLive, t, titleOf);
-  const what = isOnHost(tool) ? toolTarget(tool.input).short : '';
-  if (!what) return toolTitle(tool, isLive, t);
-  if (isLive) return t('chat.runs.runningOnHost', { what });
-  const isStarted = tool.tool === 'mcp__host__job_start' || isLeftRunning(tool);
-  return t(isStarted ? 'chat.runs.startedOnHost' : 'chat.runs.ranOnHost', { what });
+  const onHost = isOnHost(tool);
+  const isTold = onHost || (isBegun(tool) && !field(tool.input, 'description'));
+  const stage = isLive ? 'running' : isBegun(tool) ? 'started' : 'ran';
+  return (isTold && commandTitle(tool, stage, onHost, t)) || toolTitle(tool, isLive, t);
 }
 
 /** What the whole line did; the same words however many calls it holds. */
@@ -96,7 +117,7 @@ export function stretchTitle(
     case 'edit': {
       const isLook = kind.family === 'look';
       const what = phrased(isLook ? lookPhrases(stretch, t) : editPhrases(stretch, t), t);
-      return kind.onHost ? t('chat.runs.onHost', { what }) : what;
+      return kind.onHost ? closeUp(t('chat.runs.onHost', { what }), what) : what;
     }
     case 'command':
       return kind.onHost
@@ -106,8 +127,11 @@ export function stretchTitle(
       return followTitle(stretch, isActive, t);
     case 'crew':
       return tightenPunctuation(phrased(crewPhrases(tools, t, titleOf), t));
-    case 'tool':
+    case 'tool': {
+      const onBoard = memberBoardPhrases(tools, t);
+      if (onBoard) return tightenPunctuation(phrased(onBoard, t));
       return t('chat.done.use', { name: toolLabel(kind.name) });
+    }
     case 'alone':
     case 'refused':
       return callTitle(tool, kind, t, titleOf);
@@ -167,7 +191,7 @@ function lookedAt(stretch: Stretch, t: TFunction): Detail {
   const targets = (isWanted: (kind: CallKind, tool: ToolItem) => boolean) =>
     stretch.tools.flatMap((tool, at) => {
       const kind = stretch.kinds[at];
-      return kind && isWanted(kind, tool) ? [toolTarget(tool.input).short] : [];
+      return kind && isWanted(kind, tool) ? [targetOf(tool)] : [];
     });
   const files = kindsOf(stretch.kinds, 'look').flatMap((kind) => kind.files.map(baseName));
   const pages = targets((kind) => kind.family === 'look' && kind.look === 'page');
@@ -179,29 +203,36 @@ function lookedAt(stretch: Stretch, t: TFunction): Detail {
     (kind, tool) => kind.family === 'look' && (kind.look === 'web' || tool.tool === 'Grep'),
   );
   if (query) return named(query);
-  const commands = targets((_, tool) => isShell(tool));
+  const commands = targets((_, tool) => isCommand(tool));
   return coded(unique(commands).slice(0, MAX_COMMANDS).join(' · '));
 }
 
 /** How far a background command has come: the last thing it wrote, or how it ended. */
-function followed(stretch: Stretch): Detail {
-  const heard = stretch.tools.filter((tool) => hostJobState(tool) !== null);
+function followed({ tools }: Stretch): Detail {
+  const heard = tools.filter((tool) =>
+    tool.isBack ? !isEndUntold(tool) : hostJobState(tool) !== null,
+  );
   const last = heard.at(-1);
-  const state = last ? hostJobState(last) : null;
-  const isBad = state === 'failed';
+  const isGoing = last !== undefined && hostJobState(last) === 'running';
   for (const tool of heard.toReversed()) {
-    const text = state === 'running' ? lastLine(tool.output) : resultLine(tool.output, isBad);
+    // Looks speak of one job, whose last word says how it went; a moved command is its own.
+    const isBad = isFailed(tool.isBack || !last ? tool : last);
+    const text = isGoing ? lastLine(tool.output) : resultLine(tool.output, isBad);
     if (text) return coded(text, isBad);
   }
-  return NO_DETAIL;
+  // Nothing came of it yet, or nothing it wrote was kept: what Claude said it is for.
+  const [only] = tools;
+  return only && tools.length === 1 ? named(field(only.input, 'description')) : NO_DETAIL;
 }
 
 /** What the call that runs now is at: only what sets it apart from the ones before it. */
 function doing(stretch: Stretch, tool: ToolItem, t: TFunction, titleOf?: TitleOfTask): Detail {
+  const onBoard = memberBoardTitle(tool, true, t);
+  if (onBoard) return named(onBoard);
   const kind = stretch.kinds[stretch.tools.indexOf(tool)];
   switch (kind?.family) {
     case 'command': {
-      const said = field(tool.input, 'description');
+      const said = field(tool.input, 'description') || kind.about;
       return said ? named(said) : coded(kind.rest);
     }
     case 'follow':
@@ -212,7 +243,7 @@ function doing(stretch: Stretch, tool: ToolItem, t: TFunction, titleOf?: TitleOf
       return named(crewTitle(tool, true, t, titleOf));
     case 'look':
     case 'tool':
-      return isShell(tool) ? coded(givenTo(tool)) : named(givenTo(tool));
+      return isCommand(tool) ? coded(givenTo(tool)) : named(givenTo(tool));
     default:
       return NO_DETAIL;
   }
@@ -251,7 +282,8 @@ export function stretchDetail(stretch: Stretch, t: TFunction, titleOf?: TitleOfT
     case 'command': {
       // One that says nothing is told by what it was given last.
       const result = resultLine(last.output, isBad);
-      return result ? coded(result, isBad) : coded(kind.rest);
+      if (result) return coded(result, isBad);
+      return kind.about ? named(kind.about) : coded(kind.rest);
     }
     case 'tool':
       return coded(resultLine(last.output, isBad), isBad);
@@ -260,18 +292,22 @@ export function stretchDetail(stretch: Stretch, t: TFunction, titleOf?: TitleOfT
   }
 }
 
+const withoutQuotes = (text: string) => text.replace(/["']/g, '');
+
 /** Of a call told in Claude's own words, what it really runs; of a tool, what it was given. */
 function reasonBeside(tool: ToolItem, kind: CallKind | undefined, title: string): Detail {
   if (kind?.family !== 'alone') return NO_DETAIL;
-  if (!isShell(tool)) {
+  if (!isCommand(tool)) {
     const given = crewToolOf(tool.tool) ? '' : givenTo(tool);
     return title.includes(given) ? NO_DETAIL : named(given);
   }
   const command = kind.command ?? '';
   // Of a commit or a push, that it was one is enough; a forced one and anything else is told whole.
   const isPlain = kind.reason === 'publish' && !FORCED.test(command);
-  const needed = isPlain ? command.split(' ').slice(0, 2).join(' ') : command;
-  return title.replace(/["']/g, '').includes(needed) ? NO_DETAIL : coded(command);
+  const needed = isPlain ? [command.split(' ').slice(0, 2).join(' ')] : command.split(' · ');
+  // What a script says it is for is not what it runs.
+  const said = withoutQuotes(title.replace(shellOf(tool).about?.words ?? '', ''));
+  return needed.every((part) => said.includes(withoutQuotes(part))) ? NO_DETAIL : coded(command);
 }
 
 /** Beside a call of its own: why it is one, which files it changed, why it failed. */
@@ -283,6 +319,7 @@ export function singleDetail(
 ): Detail {
   const [tool] = stretch.tools;
   if (!tool) return NO_DETAIL;
+  if (isSwitchCall(tool.tool)) return { ...NO_DETAIL, ...switchNote(tool, t) };
   const reason = reasonBeside(tool, stretch.kinds[0], title);
   if (reason.text) return reason;
   if (stretch.family === 'edit') return named(editedNames(stretch, title, t));
@@ -311,13 +348,16 @@ export function innerTitle(
     case 'command': {
       const said = field(tool.input, 'description');
       if (said) return said;
+      const given = (each: CallKind) => (each.family === 'command' ? each.about || each.rest : '');
+      const own = given(kind);
       // The same command over: what came of each is what tells them apart.
-      const isRepeated = isSame((each) => (each.family === 'command' ? each.rest : ''));
-      const result = isRepeated ? resultLine(tool.output, isFailed(tool)) : '';
-      return result || kind.rest || kind.name;
+      const result = own && !isSame(given) ? '' : resultLine(tool.output, isFailed(tool));
+      return result || own || kind.name;
     }
     case 'follow':
-      if (kind.starts) return t('chat.runs.started', { what: toolTarget(tool.input).short });
+      if (kind.starts) {
+        return commandTitle(tool, isBegun(tool) ? 'started' : 'ran', false, t);
+      }
       if (tool.state === 'running') return t('chat.runs.looking');
       if (kind.job === null) return listTitle([tool], t);
       return lastLine(tool.output) || t('chat.runs.looked', { count: 1 });
@@ -328,8 +368,10 @@ export function innerTitle(
       if (!line || !name) return line || name;
       return isOneFile ? line : t('chat.runs.inFile', { name, line });
     }
-    case 'tool':
-      return givenTo(tool) || toolLabel(kind.name);
+    case 'tool': {
+      const onBoard = memberBoardTitle(tool, tool.state === 'running', t);
+      return onBoard ?? (givenTo(tool) || toolLabel(kind.name));
+    }
     default:
       return callTitle(tool, kind, t, titleOf);
   }

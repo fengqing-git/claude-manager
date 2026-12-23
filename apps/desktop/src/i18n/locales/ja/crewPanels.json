@@ -276,7 +276,8 @@
       "state": {
         "ended": "終了",
         "lost": "追跡できません",
-        "running": "実行中"
+        "running": "実行中",
+        "stopped": "停止済み"
       },
       "stop": "停止",
       "stopAsk": "このジョブを停止しますか？",

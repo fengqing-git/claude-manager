@@ -3170,8 +3170,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"records-account-stopped"`
    * 
    * `claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last
-   * part of the conversation. Opening the goal starts it; the goal goes on once that part is on
-   * this computer.
+   * part of the conversation, or had too much to do before it stopped. Opening the goal starts
+   * it; the goal goes on by itself once it runs and that part is on this computer.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
@@ -7269,11 +7269,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"record-missing"`
    * 
    * Its conversation has no record any more to take up again: a new one goes on.
+   * ## `"usage-limit"`
+   * 
+   * Its lead reached another limit: its usage credits, an API balance or a quota is used up.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type TeamHandoverCause = "weekly-limit" | "five-hour-limit" | "failures" | "sign-in-ended" | "member-held" | "member-removed" | "unavailable" | "rerouted" | "escalated" | "record-too-large" | "started-anew" | "nearly-full" | "record-missing" | "unknown";
+  export type TeamHandoverCause = "weekly-limit" | "five-hour-limit" | "failures" | "sign-in-ended" | "member-held" | "member-removed" | "unavailable" | "rerouted" | "escalated" | "record-too-large" | "started-anew" | "nearly-full" | "record-missing" | "usage-limit" | "unknown";
   /**
    * An image in a message to the helper.
    */

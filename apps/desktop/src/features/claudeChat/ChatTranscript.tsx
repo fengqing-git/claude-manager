@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -20,6 +21,7 @@ import { ICON_SM } from './kit/icons';
 import { CompanyAnnouncement } from './org/CompanyAnnouncement';
 import { PlanCard } from './PlanCard';
 import { PluginChatNote } from './PluginChatNote';
+import { PictureStage } from './pictures/PictureStage';
 import { StatusLine } from './StatusLine';
 import { TasksWait } from './tasks/TasksWait';
 import { openTasksPanel } from './tasks/tasksActions';
@@ -36,7 +38,7 @@ import {
 import { HoldFollowingContext } from './transcript/holdFollowing';
 import { useKeptRows, useKeptSegments } from './transcript/keptRows';
 import { hasOpened, type Press, pressOf } from './transcript/openedByHand';
-import { onOwnSend } from './transcript/ownSend';
+import { onOwnAnswer, onOwnSend } from './transcript/ownSend';
 import { firstShown, keepPlace, keptPlace } from './transcript/readingPlace';
 import { openingPromptId, type Row, rowIndexOf } from './transcript/rows';
 import { DrawnRow, type RowContext, TurnView } from './transcript/TurnView';
@@ -150,6 +152,9 @@ export function TranscriptFrame({
   const [showsJump, setShowsJump] = useState(false);
   /** The last row the person had seen at the end: what comes after it is new to them. */
   const seen = useRef<string | null>(place?.seen ?? null);
+  const answered = useRef(new Set(place?.answered));
+  useEffect(() => onOwnAnswer(tabId, (id) => answered.current.add(id)), [tabId]);
+  const [, countAnew] = useReducer((times: number) => times + 1, 0);
   const [rowLimit, setRowLimit] = useState(place?.rowLimit ?? ROW_WINDOW);
   const latestLimit = useRef(rowLimit);
   latestLimit.current = rowLimit;
@@ -364,7 +369,15 @@ export function TranscriptFrame({
     }
     return () => {
       const shown = isFollowing.current ? null : firstShown(element, rows);
-      keepPlace(tabId, shown && { ...shown, rowLimit: latestLimit.current, seen: seen.current });
+      keepPlace(
+        tabId,
+        shown && {
+          ...shown,
+          rowLimit: latestLimit.current,
+          seen: seen.current,
+          answered: answered.current,
+        },
+      );
     };
   }, [tabId, place, noteView]);
 
@@ -427,9 +440,15 @@ export function TranscriptFrame({
     if (earlierAnchor.current) noteAnchor();
     const moved = scrolledByPerson(element);
     const isNear = isNearEnd(element);
+    const isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
     const wasFollowing = isFollowing.current;
     if (isHeld.current) {
       isFollowing.current = isNear;
+      const last = latestRows.current.at(-1)?.id ?? null;
+      if (isAtEnd && seen.current !== last) {
+        seen.current = last;
+        countAnew();
+      }
     } else if (wasFollowing) {
       // Only the person's own scroll up stops following, however short. A step of a pixel is not
       // noted: a slow one adds up.
@@ -440,7 +459,6 @@ export function TranscriptFrame({
       isFollowing.current = false;
     } else {
       // Near the end only a scroll back down follows again, or what the person just folded.
-      const isAtEnd = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
       isFollowing.current = isNear && (moved > 0 || (isAtEnd && isByHand()));
     }
     noteView(element);
@@ -466,60 +484,62 @@ export function TranscriptFrame({
   // Whoever sends from here means to see their words, and the answer to them.
   useEffect(() => onOwnSend(tabId, () => toLatest.current()), [tabId]);
 
-  const arrivals = showsJump ? arrivalsAfter(rows, seen.current) : 0;
+  const arrivals = showsJump ? arrivalsAfter(rows, seen.current, answered.current) : 0;
   return (
-    <div className={styles.frame} data-compact={isCompact || undefined}>
-      <div ref={scroller} className={styles.scroller} onScroll={onScroll}>
-        <div className={styles.column}>
-          {header}
-          {(hiddenRows > 0 || (hasEarlier && onEarlier)) && (
-            <EarlierRow
-              problem={hiddenRows > 0 ? null : earlierProblem}
-              isLoading={hiddenRows === 0 && isLoadingEarlier}
-              onShow={showEarlier}
-            />
-          )}
-          {hiddenRows === 0 && isCut && <EarlierCut />}
-          {hiddenRows === 0 && isWhole && (
-            <HoldFollowingContext.Provider value={holdFollowing}>
-              {preface}
-            </HoldFollowingContext.Provider>
-          )}
-          <FindRevealContext.Provider value={revealed}>
-            <div
-              ref={log}
-              className={styles.log}
-              role="log"
-              aria-live={isLive ? 'polite' : 'off'}
-              aria-label={label ?? t('chat.region')}
-            >
-              {segments.map((segment, index) =>
-                segment.kind === 'turn' ? (
-                  <TurnView
-                    key={segment.key}
-                    segment={segment}
-                    isOpen={isRunning && index === segments.length - 1 && !segment.summary}
-                    context={rowContext}
-                  />
-                ) : (
-                  <DrawnRow key={segment.row.id} row={segment.row} context={rowContext} />
-                ),
-              )}
-            </div>
-          </FindRevealContext.Provider>
-          {footer}
+    <PictureStage>
+      <div className={styles.frame} data-compact={isCompact || undefined}>
+        <div ref={scroller} className={styles.scroller} onScroll={onScroll}>
+          <div className={styles.column}>
+            {header}
+            {(hiddenRows > 0 || (hasEarlier && onEarlier)) && (
+              <EarlierRow
+                problem={hiddenRows > 0 ? null : earlierProblem}
+                isLoading={hiddenRows === 0 && isLoadingEarlier}
+                onShow={showEarlier}
+              />
+            )}
+            {hiddenRows === 0 && isCut && <EarlierCut />}
+            {hiddenRows === 0 && isWhole && (
+              <HoldFollowingContext.Provider value={holdFollowing}>
+                {preface}
+              </HoldFollowingContext.Provider>
+            )}
+            <FindRevealContext.Provider value={revealed}>
+              <div
+                ref={log}
+                className={styles.log}
+                role="log"
+                aria-live={isLive ? 'polite' : 'off'}
+                aria-label={label ?? t('chat.region')}
+              >
+                {segments.map((segment, index) =>
+                  segment.kind === 'turn' ? (
+                    <TurnView
+                      key={segment.key}
+                      segment={segment}
+                      isOpen={isRunning && index === segments.length - 1 && !segment.summary}
+                      context={rowContext}
+                    />
+                  ) : (
+                    <DrawnRow key={segment.row.id} row={segment.row} context={rowContext} />
+                  ),
+                )}
+              </div>
+            </FindRevealContext.Provider>
+            {footer}
+          </div>
         </div>
+        {showsJump && (
+          <button type="button" className={styles.jump} onClick={() => toLatest.current()}>
+            <ArrowDown {...ICON_SM} />
+            <span>{t('chat.jumpToLatest')}</span>{' '}
+            {arrivals > 0 && (
+              <span className={styles.jumpNews}>{t('chat.jumpNews', { count: arrivals })}</span>
+            )}
+          </button>
+        )}
       </div>
-      {showsJump && (
-        <button type="button" className={styles.jump} onClick={() => toLatest.current()}>
-          <ArrowDown {...ICON_SM} />
-          <span>{t('chat.jumpToLatest')}</span>{' '}
-          {arrivals > 0 && (
-            <span className={styles.jumpNews}>{t('chat.jumpNews', { count: arrivals })}</span>
-          )}
-        </button>
-      )}
-    </div>
+    </PictureStage>
   );
 }
 

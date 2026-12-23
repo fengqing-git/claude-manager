@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { useCrewPause } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewGoalWaiting, PluginActor, TeamHandoverCause } from '@/ipc/types';
+import { triedAgainAt } from '../model/goalWait';
 import { isSetAside } from '../model/landing';
 import { pluginName } from '../model/plugins';
 import {
@@ -43,7 +44,9 @@ export function goalWaitWords(
     case 'folder_not_shared':
       return t('crew.goalWait.folder_not_shared', { name });
     case 'claude_not_ready':
-      return t('crew.goalWait.claude_not_ready', { name });
+      return triedAgainAt(waiting) === undefined
+        ? t('crew.goalWait.claude_not_ready', { name })
+        : t('crew.goalWait.sandboxBusy', { name });
     case 'paused':
       return pausedBy
         ? t('crew.goalWait.pausedByPlugin', { name: pluginName(t, pausedBy) })
@@ -60,8 +63,11 @@ export function goalWaitWords(
 /** What the wait comes to beside that: in the person's words, or as the programs said it. */
 export function goalWaitDetail(
   waiting: CrewGoalWaiting | undefined,
+  clock: Clock,
   t: TFunction,
 ): string | undefined {
+  const again = triedAgainAt(waiting);
+  if (again !== undefined) return t('crew.goalWait.triedAgainAt', { time: clock(again) });
   if (!waiting?.why) return waiting?.detail;
   const name = waiting.worker?.name ?? t('crew.lead.name');
   return t(`crew.goalWait.why.${waiting.why}`, { name });

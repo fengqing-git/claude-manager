@@ -2,13 +2,21 @@
 //! Monitor's "Memory"), its CPU and wakeups, and how Linux splits its memory, first booted and
 //! idle, then with `claude` open while files are read and written and for twelve quiet minutes
 //! after (past `memory_trim`'s ten), then after everyone leaves. About 35 minutes
-//! (`E2E_IN_USE_QUIET_SECS` and `E2E_AFTER_USE_SECS` shorten the waits, 720 and 780 s by
-//! default). Each sample has QEMU's footprint, what Activity Monitor shows, next to its dirty
-//! memory (`footprint --vmObjectDirty`), what it really costs.
+//! (`E2E_BOOTED_SECS`, `E2E_IN_USE_QUIET_SECS` and `E2E_AFTER_USE_SECS` shorten the waits, 120,
+//! 720 and 780 s by default). Each sample has QEMU's footprint, what Activity Monitor shows,
+//! next to its dirty memory (`footprint --vmObjectDirty`), what it really costs.
 //! `E2E_MEMORY_MIB` / `E2E_CPUS` size the VM. `E2E_CLAUDE_BINARY` names a
 //! Linux `claude` downloaded on the Mac, copied in before provisioning gets to it, for networks
 //! where Linux downloads it too slowly (with `E2E_SYSTEM_DNS=1` the installer fails at once and
 //! its next try finds the copy).
+//!
+//! To compare: `E2E_REPORTING_ORDER` sets Linux's `page_reporting_order` by hand, and
+//! `E2E_THEN_REPORTING_ORDER` another one after the quiet time, for what the same Linux gives
+//! back and costs then; `E2E_QUIET_CPU_SECS` reads the quiet CPU over more than a minute;
+//! `E2E_SHARE_DIRS` shares a made-up project tree of about that many folders, whose
+//! files Linux looks up after the workload and then forgets, as when it needs the memory;
+//! `E2E_WORKLOAD` names a shell script on the Mac to run instead of the workload, such as a
+//! large build.
 //!
 //! While nobody uses the account the samples only look at QEMU from the Mac: a command inside
 //! Linux would count as activity and restart the idle countdown.
@@ -23,11 +31,14 @@ use tokio::io::AsyncReadExt;
 
 use crate::env::{self, Env};
 use crate::guest::{self, Terminal};
+use crate::periodic::{number, share_made_up_tree};
 use crate::timeline::Timeline;
 
+const BOOTED: Duration = Duration::from_secs(2 * 60);
 const IN_USE_QUIET: Duration = Duration::from_secs(12 * 60);
 const AFTER_USE: Duration = Duration::from_secs(13 * 60);
 const SAMPLE_EVERY: Duration = Duration::from_secs(30);
+const QUIET_CPU: Duration = Duration::from_secs(60);
 
 /// Reads every file under /usr and /var/lib, writes and deletes 1 GiB, and has a program
 /// allocate, touch and free 1.5 GiB: page cache, dirty pages and anonymous memory.
@@ -45,7 +56,7 @@ for off in range(0, n, 1 << 20):
 '
 "#;
 
-const GUEST: &str = "cat /proc/meminfo; echo ---; ps -eo rss=,comm= --sort=-rss | head -6";
+const GUEST: &str = "cat /proc/meminfo; echo ---; cat /proc/buddyinfo; echo ---; ps -eo rss=,comm= --sort=-rss | head -6";
 
 pub async fn footprint(
     env: &mut Env,
@@ -61,11 +72,23 @@ pub async fn footprint(
     };
     let helper = env.helper_pid().context("no helper process")?;
     let mut log = Log::new(env.path("footprint.tsv"))?;
+    let workload = match std::env::var_os("E2E_WORKLOAD") {
+        Some(script) => std::fs::read_to_string(script).context("E2E_WORKLOAD")?,
+        None => WORKLOAD.to_owned(),
+    };
+    if let Some(order) = number("E2E_REPORTING_ORDER") {
+        report_from(runtime, order).await?;
+    }
+    let shared = match number("E2E_SHARE_DIRS") {
+        Some(dirs) => Some(share_made_up_tree(env, runtime, dirs).await?),
+        None => None,
+    };
 
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let booted = seconds("E2E_BOOTED_SECS").unwrap_or(BOOTED);
+    tokio::time::sleep(booted / 2).await;
     log.host_and_guest(runtime, qemu, helper, "booted").await?;
-    let idle_cpu = host_window(qemu, helper, Duration::from_secs(120)).await?;
-    log.line(&format!("booted, idle 120 s\t{idle_cpu}"))?;
+    let idle_cpu = host_window(qemu, helper, booted).await?;
+    log.line(&format!("booted, idle {} s\t{idle_cpu}", booted.as_secs()))?;
 
     let has_claude = guest::sh(runtime, "command -v claude")
         .await?
@@ -98,17 +121,25 @@ pub async fn footprint(
     log.host_and_guest(runtime, qemu, helper, label).await?;
 
     let started = Instant::now();
-    let ran = guest::sh(runtime, WORKLOAD).await?;
-    if !ran.status.is_success() {
-        bail!("the workload failed: {}", ran.stderr);
+    let cpu = env::cpu_seconds(qemu).unwrap_or_default();
+    succeeded(guest::sh(runtime, &workload).await?)?;
+    let done = format!(
+        "workload done in {:.0} s, QEMU CPU {:.0} s",
+        started.elapsed().as_secs_f64(),
+        env::cpu_seconds(qemu).unwrap_or_default() - cpu
+    );
+    log.host_and_guest(runtime, qemu, helper, &done).await?;
+    if let Some(project) = shared {
+        let folder = cm_guest::quote(&project.path.to_string_lossy());
+        let look = format!("find {folder} -type f -size +0 | wc -l");
+        let files = succeeded(guest::sh(runtime, &look).await?)?.stdout;
+        let looked_up = format!("{} shared files looked up", files.trim());
+        log.host_and_guest(runtime, qemu, helper, &looked_up)
+            .await?;
+        succeeded(guest::root(runtime, "echo 2 > /proc/sys/vm/drop_caches").await?)?;
+        log.host_and_guest(runtime, qemu, helper, "and forgotten")
+            .await?;
     }
-    log.host_and_guest(
-        runtime,
-        qemu,
-        helper,
-        &format!("workload done in {:.0} s", started.elapsed().as_secs_f64()),
-    )
-    .await?;
 
     let quiet = Instant::now();
     let in_use_quiet = seconds("E2E_IN_USE_QUIET_SECS").unwrap_or(IN_USE_QUIET);
@@ -121,10 +152,28 @@ pub async fn footprint(
             &format!("in use, quiet {:.0} s", quiet.elapsed().as_secs_f64()),
         )?;
     }
-    let busy_cpu = host_window(qemu, helper, Duration::from_secs(60)).await?;
-    log.line(&format!("in use, quiet 60 s\t{busy_cpu}"))?;
+    let watched = seconds("E2E_QUIET_CPU_SECS").unwrap_or(QUIET_CPU);
+    let quiet_cpu = host_window(qemu, helper, watched).await?;
+    log.line(&format!(
+        "in use, quiet {} s\t{quiet_cpu}",
+        watched.as_secs()
+    ))?;
     log.host_and_guest(runtime, qemu, helper, "in use, end")
         .await?;
+    if let Some(order) = number("E2E_THEN_REPORTING_ORDER") {
+        report_from(runtime, order).await?;
+        for _ in 0..4 {
+            claude.pump_for(SAMPLE_EVERY).await;
+            log.host(qemu, helper, &format!("reporting from order {order}"))?;
+        }
+        let quiet_cpu = host_window(qemu, helper, watched).await?;
+        log.line(&format!(
+            "reporting from order {order}, quiet {} s\t{quiet_cpu}",
+            watched.as_secs()
+        ))?;
+        log.host_and_guest(runtime, qemu, helper, "in use, end")
+            .await?;
+    }
 
     drop(claude);
     let left = Instant::now();
@@ -145,9 +194,22 @@ pub async fn footprint(
     Ok(())
 }
 
+/// Linux reports free blocks of 4 KiB << `order` and more from now on.
+async fn report_from(runtime: &InstanceRuntime, order: u64) -> anyhow::Result<()> {
+    let file = "/sys/module/page_reporting/parameters/page_reporting_order";
+    succeeded(guest::root(runtime, &format!("echo {order} > {file}")).await?)?;
+    Ok(())
+}
+
 fn seconds(name: &str) -> Option<Duration> {
-    let seconds = std::env::var(name).ok()?.parse().ok()?;
-    Some(Duration::from_secs(seconds))
+    number(name).map(Duration::from_secs)
+}
+
+fn succeeded(ran: guest::Ran) -> anyhow::Result<guest::Ran> {
+    if !ran.status.is_success() {
+        bail!("a command in Linux failed: {}", ran.stderr);
+    }
+    Ok(ran)
 }
 
 /// The measurement assumes someone is using the account the whole time.
@@ -253,7 +315,8 @@ impl Log {
         phase: &str,
     ) -> anyhow::Result<()> {
         let ran = guest::sh(runtime, GUEST).await?;
-        let (meminfo, top) = ran.stdout.split_once("---\n").unwrap_or((&ran.stdout, ""));
+        let mut parts = ran.stdout.split("---\n");
+        let [meminfo, buddyinfo, top] = [(); 3].map(|()| parts.next().unwrap_or_default());
         let top = top
             .lines()
             .map(|line| {
@@ -267,9 +330,11 @@ impl Log {
             .collect::<Vec<_>>()
             .join(", ");
         let line = format!(
-            "{phase}\t{}\t{} | top: {top}",
+            "{phase}\t{}\t{}, below 16K {}M, below 128K {}M | top: {top}",
             host_columns(qemu, helper)?,
-            guest_columns(meminfo)
+            guest_columns(meminfo),
+            free_below(buddyinfo, 2),
+            free_below(buddyinfo, 5)
         );
         self.line(&line)
     }
@@ -312,6 +377,16 @@ fn guest_columns(meminfo: &str) -> String {
     text.trim_end().to_owned()
 }
 
+/// MiB of free memory in blocks smaller than 4 KiB << `order`.
+fn free_below(buddyinfo: &str, order: usize) -> u64 {
+    let pages: u64 = buddyinfo
+        .lines()
+        .flat_map(|line| line.split_whitespace().skip(4).take(order).enumerate())
+        .filter_map(|(order, blocks)| Some(blocks.parse::<u64>().ok()? << order))
+        .sum();
+    pages >> 8
+}
+
 /// CPU share and wakeups per second of QEMU and the helper over `period`, without touching
 /// Linux.
 async fn host_window(qemu: u32, helper: u32, period: Duration) -> anyhow::Result<String> {
@@ -330,7 +405,7 @@ async fn host_window(qemu: u32, helper: u32, period: Duration) -> anyhow::Result
     );
     let seconds = period.as_secs_f64();
     let share = |before: Option<f64>, after: Option<f64>| match (before, after) {
-        (Some(before), Some(after)) => format!("{:.1}%", (after - before) / seconds * 100.0),
+        (Some(before), Some(after)) => format!("{:.2}%", (after - before) / seconds * 100.0),
         _ => "?".to_owned(),
     };
     Ok(format!(

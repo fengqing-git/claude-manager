@@ -1,14 +1,18 @@
 //! The desktop's part of the local `chat.*` protocol, which only `gui` clients may call:
-//! `chat.desktop`, `chat.desktopCommand`, `chat.ask` and `chat.addFile`. The state and the
-//! commands are the contract's desktop extension, re-exported here; `chat.ask` and
-//! `chat.addFile` are local only, since their questions and answers name paths in the account
-//! (and `chat.ask` answers in the bridge's own lines).
+//! `chat.desktop`, `chat.desktopCommand`, `chat.ask`, `chat.addFile`, `chat.sendState`,
+//! `chat.subSessionModels` and `chat.switchSubSessions`. The state and the commands are the
+//! contract's desktop extension, re-exported here; `chat.ask` and `chat.addFile` are local only,
+//! since their questions and answers name paths in the account (and `chat.ask` answers in the
+//! bridge's own lines), and so are `chat.sendState`, for a window that lost its connection to the
+//! daemon under a message, and the two for a conversation's sub-sessions: no phone and no plugin
+//! switches the model of a conversation but the one it is in.
 
 use std::fmt;
 use std::time::Duration;
 
 pub use cm_chat_proto::desktop::*;
 
+use cm_chat_proto::limits::is_valid_key;
 use cm_chat_proto::{ChatRef, InstanceId, RequestError, ViewerRequest, is_session_id};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -49,6 +53,133 @@ impl ViewerRequest for ChatDesktopQuery {
         }
         .validate()
     }
+}
+
+/// Parameters of `chat.sendState`: a message by the `key` its `send` went under.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatSendQuery {
+    pub chat: ChatRef,
+    pub key: String,
+}
+
+impl ChatSendQuery {
+    pub fn validate(&self) -> Result<(), RequestError> {
+        ChatDesktopQuery {
+            chat: self.chat.clone(),
+        }
+        .validate()?;
+        if is_valid_key(&self.key) {
+            Ok(())
+        } else {
+            Err(RequestError::Invalid("key"))
+        }
+    }
+}
+
+/// What became of a message whose answer its window never heard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSendState {
+    pub state: SendState,
+    /// The log that was asked. A log knows the keys of the commands it took itself, for an hour:
+    /// from another one than the message went to, `unknown` says nothing.
+    pub epoch: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SendState {
+    /// No `send` came under this key.
+    Unknown,
+    /// It stands on the queue's list, also one that waits for the person.
+    Waiting,
+    /// It went in, or is on its way into the terminal.
+    Taken,
+    /// Somebody took it back out of the queue: it went nowhere.
+    Withdrawn,
+}
+
+/// `chat.subSessionModels`: whether the open sub-sessions of `chat` go on with its own model and
+/// effort. Asked as its model menu opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SubSessionModels {
+    /// How many it opened itself are open now.
+    pub open: u32,
+    /// Those of them that go on with something else, and wait for no switch to it.
+    pub others: u32,
+}
+
+/// `chat.switchSubSessions`: how each open sub-session of `chat` came to the model and the effort
+/// `chat` runs with, in the order they were opened. Answered once every one is over or waits.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SubSessionSwitches {
+    pub sessions: Vec<SubSessionSwitch>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct SubSessionSwitch {
+    /// The session it was started under.
+    pub session: String,
+    pub title: String,
+    pub outcome: SubSessionSwitchOutcome,
+    /// Why it was not switched, or not wholly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub reason: Option<SubSessionSwitchReason>,
+    /// Claude Code's own words for that, where it gave any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub said: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SubSessionSwitchOutcome {
+    /// It runs on both now.
+    Switched,
+    /// It did before.
+    Already,
+    /// It is busy, or still starting: both go in once it is free, before its next turn.
+    Waiting,
+    /// The model is in force, the effort is not.
+    ModelOnly,
+    /// Neither is, or nobody could tell.
+    Failed,
+    /// It ended meanwhile.
+    Closed,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum SubSessionSwitchReason {
+    /// Fast mode is on there, which the model does not have.
+    NoFast,
+    /// Its own model menu does not have the model.
+    ModelNotOffered,
+    /// The model does not take the effort.
+    EffortNotOffered,
+    /// Claude Code turned it down.
+    Refused,
+    /// Claude Code did not answer in time: it may still act on it.
+    Unanswered,
+    /// Something else was chosen in the sub-session itself meanwhile.
+    Overridden,
+    #[serde(other)]
+    Unknown,
 }
 
 /// `chat.addFile`: a file for a message. Once whole it is written into the account's Linux,
@@ -376,6 +507,63 @@ mod tests {
             let asked = read(question.clone()).unwrap();
             assert!(asked.validate().is_err(), "{question}");
         }
+    }
+
+    #[test]
+    fn a_message_is_asked_after_by_its_key() {
+        let asked = |key: &str| -> ChatSendQuery {
+            serde_json::from_value(
+                json!({"chat": {"instance": INSTANCE, "session": SESSION}, "key": key}),
+            )
+            .unwrap()
+        };
+        assert!(asked("send-1").validate().is_ok());
+        for key in ["", "a key", &"k".repeat(65)] {
+            assert!(asked(key).validate().is_err(), "{key:?}");
+        }
+        let answer = ChatSendState {
+            state: SendState::Withdrawn,
+            epoch: "e-1".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&answer).unwrap(),
+            json!({"state": "withdrawn", "epoch": "e-1"})
+        );
+    }
+
+    #[test]
+    fn a_switch_of_the_sub_sessions_says_how_each_came_out() {
+        let answer = SubSessionSwitches {
+            sessions: vec![
+                SubSessionSwitch {
+                    session: SESSION.into(),
+                    title: "Docs".into(),
+                    outcome: SubSessionSwitchOutcome::Switched,
+                    reason: None,
+                    said: None,
+                },
+                SubSessionSwitch {
+                    session: SESSION.into(),
+                    title: "CI".into(),
+                    outcome: SubSessionSwitchOutcome::Failed,
+                    reason: Some(SubSessionSwitchReason::Refused),
+                    said: Some("model not found".into()),
+                },
+            ],
+        };
+        assert_eq!(
+            serde_json::to_value(&answer).unwrap(),
+            json!({"sessions": [
+                {"session": SESSION, "title": "Docs", "outcome": "switched"},
+                {"session": SESSION, "title": "CI", "outcome": "failed", "reason": "refused", "said": "model not found"},
+            ]})
+        );
+        let newer: SubSessionSwitch = serde_json::from_value(
+            json!({"session": SESSION, "title": "", "outcome": "beamed", "reason": "stars"}),
+        )
+        .unwrap();
+        assert_eq!(newer.outcome, SubSessionSwitchOutcome::Unknown);
+        assert_eq!(newer.reason, Some(SubSessionSwitchReason::Unknown));
     }
 
     #[test]

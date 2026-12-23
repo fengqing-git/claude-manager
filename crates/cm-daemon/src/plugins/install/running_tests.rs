@@ -1,6 +1,6 @@
 //! Updating a plugin while it runs, through the place plugins really run: the program that ran
-//! stops, the new release starts in its place, and a session the plugin hosts ends with it,
-//! unless the update is an automatic one, which waits for the session to end.
+//! stops, the new release starts in its place, and a session the plugin hosts and the
+//! conversations it opened end with it, unless the update is an automatic one, which waits.
 
 use std::sync::Arc;
 
@@ -41,6 +41,7 @@ fn native(version: &str) -> Package {
 /// The plugin installed and running at 1.2.0, with 1.3.0 in the store.
 struct Live {
     _folder: tempfile::TempDir,
+    host: Arc<FakeHost>,
     plugins: Arc<Plugins>,
     desk: Arc<Desk>,
     started: mpsc::UnboundedReceiver<Started>,
@@ -54,7 +55,8 @@ impl Live {
         let folder = tempfile::tempdir().unwrap();
         let store = Arc::new(FakeStore::default());
         let (launcher, mut started) = FakeLauncher::new();
-        let plugins = Arc::new(Plugins::with(FakeHost::new(64), launcher));
+        let host = FakeHost::new(64);
+        let plugins = Arc::new(Plugins::with(host.clone(), launcher));
         let desk = Desk::of(plugins.grants());
         let installer = Installer::new(Setup {
             data_dir: folder.path().to_owned(),
@@ -73,7 +75,7 @@ impl Live {
             clock: Box::new(Timestamp::now),
         });
         installer.recover().await.unwrap();
-        tokio::spawn(Arc::clone(&installer).follow_sessions(CancellationToken::new()));
+        tokio::spawn(Arc::clone(&installer).follow_waiting(CancellationToken::new()));
         store.publish(&native("1.2.0"));
         let sha = store.package_now().document.package.sha256;
         installer.install(SLUG, &sha, Vec::new()).await.unwrap();
@@ -82,6 +84,7 @@ impl Live {
         store.publish(&native("1.3.0"));
         Self {
             _folder: folder,
+            host,
             plugins,
             desk,
             started,
@@ -154,4 +157,24 @@ async fn an_automatic_update_waits_for_the_session_to_end() {
         .unwrap();
     live.replaced().await;
     assert_eq!(live.desk.told(), ["asking", "waiting", "ByPlugin"]);
+}
+
+#[tokio::test]
+async fn an_automatic_update_waits_for_a_conversation_the_plugin_opened() {
+    let mut live = Live::running().await;
+    live.host.busy.lock().unwrap().push(ID.to_owned());
+    live.installer.update_all().await;
+    assert_eq!(live.plugins.status(ID).unwrap().version, "1.2.0");
+
+    live.host.busy.lock().unwrap().clear();
+    live.replaced().await;
+}
+
+#[tokio::test]
+async fn updating_by_hand_does_not_wait_for_a_conversation_the_plugin_opened() {
+    let mut live = Live::running().await;
+    live.host.busy.lock().unwrap().push(ID.to_owned());
+    live.installer.update(ID).await.expect("updated");
+    live.replaced().await;
+    assert!(live.host.busy.lock().unwrap().is_empty(), "ended with it");
 }

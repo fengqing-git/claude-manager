@@ -19,14 +19,15 @@ import { isReport, ReportRow } from '../subSession/ReportRow';
 import { SessionRecord } from '../subSession/SessionRecord';
 import { TaskBriefCard } from '../subSession/TaskBriefCard';
 import { isTaskBrief, parseTaskBrief } from '../subSession/taskBrief';
+import { SwitchTab } from '../subSession/useSwitchTitle';
 import { ThinkingRow } from '../ThinkingRow';
 import { ToolGroup } from '../ToolGroup';
-import { TaskLine } from '../tasks/TaskLine';
 import { TaskResultRow } from '../tasks/TaskResultRow';
 import { WorktreeRow } from '../worktree/WorktreeRow';
 import { PluginSaid } from './PluginSaid';
 import type { Row } from './rows';
 import { CommandRow, NoticeRow } from './SystemRows';
+import { TasksRow } from './TasksRow';
 
 type UserRow = Extract<Row, { kind: 'user' }>;
 
@@ -194,15 +195,18 @@ export const RowView = memo(function RowView({
     case 'tools':
       return (
         <ReadCallsContext.Provider value={row.tools}>
-          <ToolGroup entries={row.entries} tools={row.tools} jobs={row.jobs} isLive={isStreaming} />
+          <SwitchTab.Provider value={tabId}>
+            <ToolGroup
+              entries={row.entries}
+              tools={row.tools}
+              jobs={row.jobs}
+              isLive={isStreaming}
+            />
+          </SwitchTab.Provider>
         </ReadCallsContext.Provider>
       );
     case 'tasks':
-      return (
-        <ItemFrame ids={row.tools.map((tool) => tool.id)}>
-          <TaskLine tabId={tabId} tools={row.tools} />
-        </ItemFrame>
-      );
+      return <TasksRow tabId={tabId} tools={row.tools} />;
     case 'crewCard':
       return (
         <ItemFrame ids={[row.tool.id]}>

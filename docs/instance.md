@@ -387,12 +387,16 @@ VM 自己結束時（monitor 收到事件）：
 
 ## Linux 釋放的記憶體
 
-Linux 用過又釋放的記憶體由 virtio-balloon 的 free page reporting 交還給主機（Proxmox 的做法）。Linux 會把連續 128 KiB 以上的空頁回報給 QEMU，QEMU 再請主機收回；氣球本身從不充氣，App 也不設定目標大小。帳號的 RAM 設定因此只是上限：Linux 用多少、主機就付多少，另外靠下面三件事把「用過沒還」的部分拿回來：安靜時收回 page cache、macOS 上使用中也收回冷的 page cache、整理零碎的空頁。
+Linux 用過又釋放的記憶體由 virtio-balloon 的 free page reporting 交還給主機（Proxmox 的做法）。Linux 會把連續的空頁（macOS 從 16 KiB 起，Windows 從 128 KiB 起）回報給 QEMU，QEMU 再請主機收回；氣球本身從不充氣，App 也不設定目標大小。帳號的 RAM 設定因此只是上限：Linux 用多少、主機就付多少，另外靠下面三件事把「用過沒還」的部分拿回來：安靜時收回 page cache、macOS 上使用中也收回冷的 page cache、整理零碎的空頁。
 
 - 裝置：`virtio-balloon-pci,free-page-reporting=on`，一律放在最後一個 `-device`，既有 VM 的其他裝置 PCI 位置不變；不隨硬體呈現變化，和管理通道、共用資料夾一樣是每台 VM 都相同的基礎裝置（見 `docs/vm.md`〈硬體指紋〉）。沒有寫入磁碟或 UEFI 變數的狀態，所以既有帳號下次開機直接帶上，備份、還原、帳號副本與磁碟身分都不受影響；VM 不做 QEMU 快照或遷移。
 - Linux 端：Debian cloud kernel 6.12 有 `CONFIG_PAGE_REPORTING=y`、`CONFIG_VIRTIO_BALLOON=m`，裝置出現時 udev 自動載入模組。客體若要求非零的 poison 值，QEMU 不收回（上游行為）。
-- 回報粒度（`free_page_reporting::set_reporting_order!`）：核心預設只回報 2 MiB（pageblock）以上的空區塊，夾在快取檔案與核心物件之間的空頁永遠還不回去。每次開機把 `/sys/module/page_reporting/parameters/page_reporting_order` 設成 5（128 KiB，Mac 16 KiB 頁的 8 倍）：macOS 在佈建結束後由 `cold_cache` 設定，Windows 在回報開啟時由開啟腳本設定。這是執行期狀態，不寫進客體。
-- 整理零碎空頁：收回 page cache 之後（兩個平台），以及 macOS 上小於 128 KiB 的空頁合計超過 64 MiB 時，寫 `/proc/sys/vm/compact_memory`，讓空頁併成可回報的區塊。
+- 回報粒度（`HypervisorCaps::reporting_order`，由 `free_page_reporting::set_reporting_order` 寫進 Linux）：核心預設只回報 2 MiB（pageblock）以上的空區塊，夾在快取檔案與核心物件之間的空頁永遠還不回去。每次開機把 `/sys/module/page_reporting/parameters/page_reporting_order` 改成平台的值；這是執行期狀態，不寫進客體的磁碟。
+  - macOS 是 2（16 KiB，Mac 的一頁，再小就還不了）。Windows 是 5（128 KiB）：修補 `0002` 只能快速補回整塊 128 KiB，更小的會退回一次補 4 KiB 的慢路。
+  - 一直回報的平台（`MemoryReturn::Always`）在佈建結束後由 `cold_cache` 設定，只在安靜時回報的 Windows 由開啟腳本設定。
+  - 每次開機只設一次（`/run/cm-reporting-order` 記著），而且只取代核心自己的預設值，所以在 Linux 裡手動改過的值不會被蓋掉。
+  - macOS 原本也從 128 KiB 起。2026-12-23 在一台 16 GB、忙了一個早上的客體裡，小於 128 KiB 的空頁有 0.64 GB，那時整理一次只少 11 MiB（大多夾在核心自己的資料之間，搬不動）；其中 0.54 GB 是 16 KiB 以上，改了就還得回去。
+- 整理零碎空頁：收回 page cache 之後（兩個平台），以及一直回報的平台上，小於回報粒度的空頁合計超過 64 MiB 時，寫 `/proc/sys/vm/compact_memory`，讓空頁併成可回報的區塊。
 - macOS：`scripts/macos/qemu-patches/0003-macos-discard-guest-ram.patch`。客體記憶體是 POSIX shared memory（vhost-user 共用資料夾需要），macOS 不能在其中打洞，`MADV_DONTNEED` 也不釋放任何東西；改用 `MADV_FREE` 加 `MADV_FREE_REUSABLE`（macOS 自己的配置器還記憶體的方式）：
   - 壓縮過的副本立刻丟掉；常駐頁變成乾淨、可重用，不再計入 QEMU 的 footprint（活動監視器的「記憶體」），macOS 需要記憶體時可以直接收走，不壓縮、不寫 swap。在記憶體還很多的 Mac 上，這些頁可能一直留在 RAM 裡、只是不再算在 QEMU 頭上；系統層的「已使用記憶體」要等 macOS 真的收走才會下降。
   - macOS 只對「有行程對應過」的頁套用這兩個建議，而 HVF 自己對應客體記憶體，所以 QEMU 每次先開一個暫時的對應、讀一下其中常駐的頁（不複製、壓縮的頁不解壓），再下建議、關掉對應。
@@ -408,6 +412,14 @@ Linux 用過又釋放的記憶體由 virtio-balloon 的 free page reporting 交�
 - 使用中的冷快取（`cold_cache.rs`，`MemoryReturn::Always`：macOS，以及能快速補回交還記憶體的 Windows）：對話一直開著的帳號等不到安靜，讀過一次的檔案會一路累積到客體 RAM 用完。佈建結束後先跑一次（設定回報粒度），之後每 2 分鐘檢查：未使用的檔案快取（`Inactive(file)`，讀過一次後沒再用到）超過 256 MiB 就經 `memory.reclaim` 每次 32 MiB 收回到 128 MiB，再整理零碎空頁。正在用的檔案留在快取；再讀時資料來自 Mac 對磁碟映像檔的快取（根磁碟是 `cache=writeback`），macOS 隨時可以丟掉。
   - 不能快速補回的 Windows（`MemoryReturn::WhileIdle`，例如 Windows 10）也跑，只收回冷快取：使用中不回報，收回的頁先留在 QEMU 裡，但 Linux 讀下一批檔案時會重用這些頁，不會把快取鋪到從沒碰過的記憶體上，working set 就停在「同一時間用得最多的量加上留下的快取」，不會一路爬向整個客體。不檢查 balloon（使用中沒有綁定）、不設回報粒度（回報開啟時才設）、不整理零碎空頁（搬頁會碰到 Linux 沒用過的記憶體）。
   - 實測（2026-11-19，Windows 測試機上的拋棄式帳號、0.1.38-memtest、4 GiB／4 CPU；工作階段一直有輸出，冷快取腳本在客體裡手動照產品的間隔執行）：使用中每 150 秒讀一個 768 MiB 的檔案、共四個。沒有收回時 QEMU 的 private working set 0.68 → 1.45 → 2.21 → 2.93 → 3.71 GB，最後 Linux 只剩 0.49 GB 空頁；有收回時 0.69 → 1.47 GB 後一直持平，每次收回 0.86 → 0.12 GiB 的冷快取。
+- 沒人要的暫存檔（`scratch/`，`InstanceRuntime::clear_scratch`；清哪些對話、什麼時候清由協作決定，見 `docs/crew.md`〈git〉）：`/tmp` 是 tmpfs，檔案就是記憶體，Linux 又沒有 swap 可放。Claude Code 給每個對話一個 `/tmp/claude-<uid>/s/<12 位數>`，數字是對話 id 的 SHA-256 前 8 個位元組（big-endian）除以 10¹² 的餘數、補滿 12 位。只認算得出來的名稱；它哪天改了命名，就什麼都找不到，也就什麼都不刪。
+  - 一個資料夾要全部成立才清，看不清楚就留：
+    - 裡面每個檔案與資料夾 1 小時內沒變過，檔案也沒讀過（systemd 的 `/tmp` 是 `strictatime`，讀過看得到）。
+    - 沒有活著的 Claude Code 登記著這個對話，也沒有程式的指令列提到它。哪個還在跑的程式登記了什麼讀不懂時，這一輪什麼都不清。
+    - 沒有程式在用：工作目錄、根目錄、執行檔、開著或載入的檔案、指令列、環境變數、監聽的 socket、掛載，都不在裡面。
+    - 到那裡的路上沒有連結；裡面沒有別人的資料夾，也沒有掛載點。
+  - 以 root 啟動只為了看得到每個程式在用什麼；碰檔案時一律是帳號自己的使用者，不跟連結。看完立刻把要清的全部改名（`.cleared`）再慢慢刪，這時回到那個對話的 Claude Code 會拿到新的資料夾；刪到一半中斷的，下次接著刪。
+  - 小幫手最多跑 45 秒，daemon 等 60 秒：daemon 不等了之後，不會再有東西被刪。不算活動，也不會為了它啟動 Linux。
 - 實測（2026-11-17，Apple Silicon Mac、4 GiB／4 CPU 的 e2e 帳號、Debian 6.12.111 cloud kernel）：
   | 情境 | 沒有 balloon | 有 balloon |
   |---|---|---|
@@ -430,8 +442,17 @@ Linux 用過又釋放的記憶體由 virtio-balloon 的 free page reporting 交�
   - 「之後」開著 Claude Code 共量 5 次，其中第一次停在 2.4 GB，原因沒查到；見本節最後的未決事項。
   - 重複計算：讓 Linux 程式重用 QEMU 寫過的 2.4 GiB，原本的 QEMU 顯示 5.4 GB，修補後 3.1 GB，實際髒頁兩者都是 2.87 GB。
   - 回報粒度與整理（同一份工作量，收回 page cache 並整理之後）：粒度 2 MiB 時 1.49 GB（實際 0.95 GB），128 KiB 時 1.17 GB（0.78 GB）；其中整理一次少 0.1–0.25 GB。
+  - 粒度 128 KiB 對 16 KiB（2026-12-23，4 GB 的拋棄式帳號，`e2e footprint` 加上掃過一棵 25 萬個資料夾的專案；同時換上會縮小的節點表，見 `docs/vm.md`；其他建置同時在跑，兩種各量兩次）：
+    | 工作完、安靜下來以後 | 之前 | 之後 |
+    |---|---|---|
+    | QEMU 的 footprint | 650、644 MiB | 581、590 MiB |
+    | helper 的 footprint | 83、258 MiB | 22、13 MiB |
+    | QEMU 閒置 5 分鐘的 CPU（一顆核心） | 0.19%、0.14%（去掉一次 5 秒的短忙，含它是 0.79%） | 0.17%、0.17% |
+    - 同一台 Linux 當場只換粒度：650 → 593 MiB。剛開的 Linux 還不碎，開得越久、空頁越碎，差得越多。
+    - 空頁很碎時（寫滿 1.5 GiB 後每隔 32 KiB 放掉一塊，換的時候有兩萬多塊 16～128 KiB 的空頁、共約 340 MiB）：2,044 → 1,325 MiB，約 340 MiB 是這些小塊，其餘是剛好在那時整理出來的大塊，粒度 128 KiB 也會還。之後 QEMU 閒置 CPU 0.11%～0.13%；整台 Mac 的位址表（`zprint` 的 `VM map entries`，約 131 萬筆）只多約 6,000 筆，五分鐘裡沒有再增加。
+    - 大編譯（4 個 gcc 同時，每個幾百 MiB）：量不出差別。之前 35.4～45.7 秒，之後 37.8～46.9 秒，另有一次 103.7 秒，那時電腦最忙，熱身那次也要 105 秒。
   - 閒置 CPU：QEMU 約 0.2–0.6%（一顆核心）、每秒 0–4 次閒置喚醒，前後沒有差別；冷快取檢查每 2 分鐘一次 SSH 指令。
-  - 重跑：`e2e footprint`（約 22 分鐘，`E2E_AFTER_USE_SECS` 可縮短最後的等待）。`E2E_CLAUDE_BINARY` 可放入在 Mac 上下載好的 Linux 版 `claude`（客體下載太慢的網路用）。
+  - 重跑：`e2e footprint`（約 22 分鐘，`E2E_AFTER_USE_SECS` 可縮短最後的等待）。`E2E_CLAUDE_BINARY` 可放入在 Mac 上下載好的 Linux 版 `claude`（客體下載太慢的網路用）。要比較兩種做法時：`E2E_REPORTING_ORDER` 手動設定回報粒度（`E2E_THEN_REPORTING_ORDER` 在安靜之後當場換一個，看同一台 Linux 多還多少、多花多少 CPU；`E2E_QUIET_CPU_SECS` 把讀閒置 CPU 的 60 秒拉長），`E2E_SHARE_DIRS` 分享一棵假的專案（看 helper 的檔案表），`E2E_WORKLOAD` 換成 Mac 上的另一段腳本（例如大編譯）。
 - Windows（`cm_runtime_service::linux_memory_policy::FREE_PAGE_REPORTING`，已開啟；broker 與 `cm-vm` 的檢查共用這個開關）：stock QEMU 11.1 在 Windows 沒有收回客體記憶體的實作，每次回報都記一筆錯誤、什麼也不釋放，所以 `package.py` 把 stock 的 `qemu-system-x86_64.exe` 換成 `scripts/windows/build-qemu.sh` 用同一版 QEMU 建置、加上 `scripts/windows/qemu-patches/0001-windows-discard-guest-ram.patch` 的版本（見 `docs/windows/BUILD.md`）。修補以 `DiscardVirtualMemory` 收回：實體頁立刻釋放、離開 QEMU 的 working set，範圍仍保持 commit；WHPX 不釘住客體記憶體，客體再用到時經同一個對應補回新頁，不需要解除或重新對應。理由、捨棄的做法與實測見該目錄的 README。
   - 實測（Windows 11、amd64 cloud kernel 6.12.117 自動載入 `virtio_balloon`、4 GiB 客體）：客體釋放 3 GiB 後，QEMU 的 working set 約 3–5 秒開始下降、約 30 秒內從 3.44 回到 0.48 GiB，主機可用記憶體同步增加；4,822 次收回全部成功，重用後的資料（含 `O_DIRECT` 磁碟往返）逐 MiB 驗證無誤。
   - Commit 不變：VM 一開機就以整個客體大小（4 GiB 客體約 4.13 GiB）計入 Windows 的 commit 上限，開啟前後都一樣；任務管理員的「記憶體」（private working set）與實體記憶體會下降，「已認可」不會。要連 commit 一起交還，得改成 `VirtualFree(MEM_DECOMMIT)`，再在 WHPX 存取例外與 QEMU 自己的存取裡重新 commit、重新對應，而且 commit 用盡時客體無法繼續，所以不採用。

@@ -5,6 +5,11 @@
   margin-top: 10px;
 }
 
+/* Follows the keyboard only: the update's note in it stays an item of the grid. */
+.update {
+  display: contents;
+}
+
 /* Notes sit right under the row, across its text columns, like the account rows' notices. */
 .notice {
   --button-fill: var(--color-fill);

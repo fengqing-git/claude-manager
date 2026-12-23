@@ -206,6 +206,7 @@ pub enum RequestKind {
 pub enum AppRequestKind {
     Sessions,
     SessionMessage,
+    SessionModel,
 }
 
 const MARKETPLACE_STATES: &[(&str, MarketplaceState)] = &[
@@ -234,6 +235,7 @@ const CARD_KINDS: &[(&str, RequestKind)] = &[
 const APP_REQUEST_KINDS: &[(&str, AppRequestKind)] = &[
     ("sessions", AppRequestKind::Sessions),
     ("session_message", AppRequestKind::SessionMessage),
+    ("session_model", AppRequestKind::SessionModel),
 ];
 
 const DECISIONS: &[(&str, Decision)] = &[

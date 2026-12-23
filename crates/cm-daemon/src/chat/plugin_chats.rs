@@ -9,7 +9,8 @@
 use std::sync::Arc;
 
 use cm_proto::chat::{
-    ChatAction, ChatCommand, ChatItem, ChatItemsPage, ItemBody, PermissionModeId, StartChat,
+    ChatAction, ChatCommand, ChatItem, ChatItemsPage, ConversationState, ItemBody,
+    PermissionModeId, StartChat,
 };
 use cm_proto::{ApiError, ChatRecord, ErrorCode, PluginActor};
 
@@ -331,6 +332,30 @@ impl ChatService {
                     && opened_by(&status.running.plugin, plugin)
             })
             .count()
+    }
+
+    /// Whether a conversation `plugin` opened and still has is at work, so that ending it would
+    /// cut something short: its `claude` starts, a turn or a background task runs, or it waits
+    /// for an answer of the person's. Messages kept for a used-up limit are no work: they wait
+    /// for the person to send them again.
+    pub(crate) fn is_busy_for(&self, plugin: &str) -> bool {
+        self.lives().iter().any(|live| {
+            let status = live.runner.status();
+            let status = status.borrow();
+            let is_at_work = !status.is_linked
+                || !status.tasks.is_empty()
+                || matches!(
+                    status.status.state,
+                    ConversationState::Replying
+                        | ConversationState::NeedsApproval
+                        | ConversationState::NeedsAnswer
+                        | ConversationState::NeedsPlanReview
+                );
+            is_at_work
+                && status.ended.is_none()
+                && !live.runner.is_finished()
+                && opened_by(&status.running.plugin, plugin)
+        })
     }
 
     /// Whether the conversation running in `host` is one a plugin opened that the person took

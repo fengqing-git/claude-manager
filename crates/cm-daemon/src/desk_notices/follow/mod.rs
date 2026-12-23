@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::news;
 use crate::chat::Glance;
+use crate::chat::limit_over::LimitOver;
 use crate::daemon::Daemon;
 use crate::handlers::preferences::record_quiet;
 use crate::remote::accounts::{Accounts, QuotaAlert};
@@ -51,6 +52,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     tokio::spawn(tell_news(
         Arc::clone(daemon),
         daemon.remote_accounts.alerts(),
+        daemon.chat.subscribe_limits_over(),
         daemon.events.subscribe(),
         stop(),
     ));
@@ -155,6 +157,7 @@ async fn watch_clock(daemon: Arc<Daemon>, shutdown: CancellationToken) {
 async fn tell_news(
     daemon: Arc<Daemon>,
     mut alerts: Receiver<QuotaAlert>,
+    mut limits_over: Receiver<LimitOver>,
     mut events: Receiver<Event>,
     shutdown: CancellationToken,
 ) {
@@ -166,6 +169,14 @@ async fn tell_news(
                     let account = InstanceId::from(alert.account.as_uuid());
                     let kept = daemon.chat.kept_for_window(account, &alert.kind);
                     Some(news::quota(&alert, &kept, Timestamp::now()))
+                }
+                Err(RecvError::Lagged(_)) => None,
+                Err(RecvError::Closed) => return,
+            },
+            over = limits_over.recv() => match over {
+                Ok(over) => {
+                    let title = daemon.chat_titles.title(&over.entry, list_language(&daemon));
+                    Some(news::limit_over(&over, &title, Timestamp::now()))
                 }
                 Err(RecvError::Lagged(_)) => None,
                 Err(RecvError::Closed) => return,
@@ -236,19 +247,18 @@ async fn follow_member(
     }
 }
 
+/// The language the titles are given in.
+fn list_language(daemon: &Daemon) -> ListLanguage {
+    ListLanguage::of(Some(match daemon.language() {
+        Language::En => "en",
+        Language::ZhTw => "zh-TW",
+        Language::ZhCn => "zh-CN",
+        Language::Ja => "ja",
+    }))
+}
+
 /// Where the followers read in the running daemon.
 struct OfDaemon(Arc<Daemon>);
-
-impl OfDaemon {
-    fn language(&self) -> ListLanguage {
-        ListLanguage::of(Some(match self.0.language() {
-            Language::En => "en",
-            Language::ZhTw => "zh-TW",
-            Language::ZhCn => "zh-CN",
-            Language::Ja => "ja",
-        }))
-    }
-}
 
 impl chats::Source for OfDaemon {
     fn live(&self) -> Vec<ChatListEntry> {
@@ -262,7 +272,7 @@ impl chats::Source for OfDaemon {
     async fn title(&self, entry: &ChatListEntry) -> String {
         let titles = &self.0.chat_titles;
         titles.ready([entry.chat.instance]).await;
-        titles.title(entry, self.language())
+        titles.title(entry, list_language(&self.0))
     }
 }
 

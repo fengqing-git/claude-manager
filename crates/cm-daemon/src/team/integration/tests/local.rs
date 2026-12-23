@@ -38,6 +38,8 @@ pub(crate) struct LocalLinux {
     pub(crate) capacity: Mutex<Option<LinuxCapacity>>,
     /// The accounts whose Linux has nothing to do, whatever `capacity` says.
     pub(crate) idle: Mutex<Vec<InstanceId>>,
+    /// The accounts whose Linux does not run.
+    pub(crate) stopped: Mutex<Vec<InstanceId>>,
     /// The accounts' engines, where a test says how they stand.
     pub(crate) engines: Mutex<
         std::collections::HashMap<
@@ -47,6 +49,22 @@ pub(crate) struct LocalLinux {
     >,
     /// The accounts whose seats a test says an organisation monitors.
     pub(crate) monitored: Mutex<Vec<InstanceId>>,
+    /// Since when every account's runs.
+    pub(crate) ready: Mutex<jiff::Timestamp>,
+    pub(crate) scratch: Scratch,
+}
+
+/// Conversations' temporary files, as a test says they are.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    /// Each time an account was asked to clear those of some conversations.
+    pub(crate) asked: Mutex<Vec<(InstanceId, Vec<String>)>>,
+    /// The conversations whose files stay.
+    pub(crate) in_use: Mutex<Vec<String>>,
+    /// Why nothing can be cleared, if so.
+    pub(crate) trouble: Mutex<Option<String>>,
+    /// Clearing takes a permit of it, when there is one.
+    pub(crate) gate: Mutex<Option<Arc<Semaphore>>>,
 }
 
 impl LocalLinux {
@@ -57,8 +75,11 @@ impl LocalLinux {
             gate: Mutex::default(),
             capacity: Mutex::new(Some(IDLE)),
             idle: Mutex::default(),
+            stopped: Mutex::default(),
             engines: Mutex::default(),
             monitored: Mutex::default(),
+            ready: Mutex::new(jiff::Timestamp::UNIX_EPOCH),
+            scratch: Scratch::default(),
         })
     }
 
@@ -168,8 +189,12 @@ impl Linux for LocalLinux {
         })
     }
 
-    fn state(&self, _account: InstanceId) -> InstanceState {
-        InstanceState::Running
+    fn state(&self, account: InstanceId) -> InstanceState {
+        if self.stopped.lock().unwrap().contains(&account) {
+            InstanceState::Stopped
+        } else {
+            InstanceState::Running
+        }
     }
 
     fn is_sign_in_ended(&self, _account: InstanceId) -> bool {
@@ -201,11 +226,41 @@ impl Linux for LocalLinux {
     fn recheck_sign_in(&self, _account: InstanceId) {}
 
     fn running_since(&self, _account: InstanceId) -> Option<jiff::Timestamp> {
-        Some(jiff::Timestamp::UNIX_EPOCH)
+        Some(*self.ready.lock().unwrap())
     }
 
     fn read_usage(&self, _account: InstanceId) -> BoxFuture<'static, Result<Vec<u8>, String>> {
         Box::pin(async { Err("no usage here".to_owned()) })
+    }
+
+    fn clear_scratch(
+        &self,
+        account: InstanceId,
+        sessions: Vec<String>,
+        _quiet: std::time::Duration,
+    ) -> BoxFuture<'static, Result<cm_instance::ClearedScratch, String>> {
+        let in_use = self.scratch.in_use.lock().unwrap().clone();
+        let trouble = self.scratch.trouble.lock().unwrap().clone();
+        let gate = self.scratch.gate.lock().unwrap().clone();
+        let asked = (account, sessions.clone());
+        self.scratch.asked.lock().unwrap().push(asked);
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.acquire().await.unwrap().forget();
+            }
+            if let Some(trouble) = trouble {
+                return Err(trouble);
+            }
+            let mut answer = cm_instance::ClearedScratch::default();
+            for session in sessions {
+                if in_use.contains(&session) {
+                    answer.kept.insert(session, "used".into());
+                } else {
+                    answer.cleared.insert(session, 4096);
+                }
+            }
+            Ok(answer)
+        })
     }
 
     fn share_folder(&self, _share: FolderShare) -> BoxFuture<'static, Result<(), String>> {

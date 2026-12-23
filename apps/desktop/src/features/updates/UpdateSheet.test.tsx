@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDialogs } from '@/app/dialogs';
+import { keepLastPlace, lastPlace } from '@/app/lastPlace';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import { nextVersion } from '@/ipc/mock/updates';
@@ -52,6 +53,31 @@ describe('the update sheet', () => {
     await waitFor(() => expect(installUpdate).toHaveBeenCalledTimes(1));
     // Back as the new version, nothing is left to show.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    unmount();
+  });
+
+  it('keeps the place on screen for the new version, just moved to as it is', async () => {
+    const connection = await quietConnection();
+    connection.scenarios.appUpdate('ready');
+    let kept: ReturnType<typeof lastPlace> = null;
+    const installUpdate = vi
+      .spyOn(connection.host, 'installUpdate')
+      .mockImplementation(async () => {
+        kept = lastPlace();
+      });
+    const { user, unmount } = renderWithProviders(<OpenSheet />, { connection });
+    await user.click(await screen.findByRole('button', { name: 'open' }));
+    const sheet = await screen.findByRole('dialog', { name: `新版本 ${NEXT}` });
+    const install = within(sheet).getByRole('button', { name: '安裝並重新開啟' });
+    await waitFor(() => expect(install).toBeEnabled());
+    await user.click(install);
+    const confirm = await screen.findByRole('alertdialog', { name: '要安裝並重新開啟嗎？' });
+
+    keepLastPlace({ account: 'a-1', tab: 'tab-1' });
+    expect(lastPlace()).toBeNull();
+    await user.click(within(confirm).getByRole('button', { name: '安裝並重新開啟' }));
+    await waitFor(() => expect(installUpdate).toHaveBeenCalledTimes(1));
+    expect(kept).toEqual({ account: 'a-1', tab: 'tab-1' });
     unmount();
   });
 

@@ -130,6 +130,36 @@ describe('splitStretches', () => {
     expect(lines.map(stretchEnd)).toEqual(['done', null, 'failed', null, 'done']);
   });
 
+  it('keeps the line of a command moved to the background once it is over, and says how it ended', () => {
+    const ran = (id: string) =>
+      host(id, 'run', { command: 'pnpm vitest' }, 'exit code 0 · 9 s\nstdout:\nok');
+    const back = (id: string, output: string) => ({ ...ran(id), output, isBack: true as const });
+    const calls = [ran('a'), back('b', 'exit code 1 · 130 s\nstderr:\nerror: no'), ran('c')];
+    const parts = splitStretches(calls);
+    expect(shape(parts)).toEqual(['command:a', 'follow:b', 'command:c']);
+    const [, line] = parts as Stretch[];
+    if (!line) throw new Error('no line');
+    expect([isJobGoing(line), stretchEnd(line)]).toEqual([false, 'failed']);
+    expect(failuresOf(line).map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('never puts one moved there in the account’s own Linux in a line with the computer’s', () => {
+    const moved = (id: string) =>
+      bash(id, 'pnpm build', {
+        output:
+          'Command did not complete within its 2m timeout and was moved to the background (ID: b1).',
+      });
+    const start = host('s', 'job_start', { command: 'pnpm build' }, 'started job j1 (pid 1)');
+    const parts = splitStretches([bash('a', 'pnpm build'), moved('b'), start, moved('c')]);
+    expect(shape(parts)).toEqual(['command:a', 'follow:b', 'follow:s', 'follow:c']);
+    expect(parts.filter((part) => part.kind === 'stretch').map(stretchEnd)).toEqual([
+      'done',
+      null,
+      'done',
+      null,
+    ]);
+  });
+
   it('knows of each background command whether it still ran when it was last heard of', () => {
     const start = (id: string, job: string) =>
       host(id, 'job_start', { command: 'x' }, `started job ${job} (pid 1)`);
@@ -274,5 +304,15 @@ describe('how long a line took', () => {
     ]);
     expect(timeFollowed(line, 500, true)).toBe(500);
     expect(timeFollowed(line, 500, false)).toBe(100);
+  });
+
+  it('counts several moved side by side to the end of the last one over', () => {
+    const back = (id: string, startedAt: number, endedAt: number): ToolItem => ({
+      ...host(id, 'run', { command: id }, 'exit code 0 · 1 s'),
+      isBack: true,
+      startedAt,
+      endedAt,
+    });
+    expect(timeFollowed(firstLine([back('a', 0, 900), back('b', 5, 300)]), 5000, false)).toBe(900);
   });
 });

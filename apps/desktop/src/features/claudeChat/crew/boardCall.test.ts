@@ -59,6 +59,7 @@ describe('駕駛員 on the board', () => {
       thread: null,
       state: null,
       reached: ['前端', '測試'],
+      hasReachedPerson: false,
       answeredThread: 'h1abc',
       isRepeated: false,
     });
@@ -70,6 +71,8 @@ describe('駕駛員 on the board', () => {
     expect(to(['Everyone'])).toMatchObject({ isToAll: true, to: [] });
     expect(to(['@everyone', '@後端'])).toMatchObject({ isToAll: true, to: ['後端'] });
     expect(to(['@Pilot', 'lead'])).toMatchObject({ isToLead: true, to: [] });
+    expect(to(['駕駛員', '你'])).toMatchObject({ isToLead: true, to: ['你'] });
+    expect(to(['you'])).toMatchObject({ isToLead: false, to: [] });
   });
 
   it('says a repeated post posted nothing', () => {

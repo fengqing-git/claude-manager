@@ -1,13 +1,13 @@
 //! Commands started to outlive the connection. Their output goes to a file in the account's
 //! state folder, listed there so later connections can still read and stop them, and their
-//! exit code to a file beside it; another there says that it was told to stop.
+//! exit code to a file beside it; another there tells when it was last told to stop.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -47,13 +47,17 @@ impl Detached {
 
     /// Any connection may ask later how it ended, so this is kept on disk.
     pub(crate) fn note_told_to_stop(&self) {
-        if let Err(error) = File::create(self.stop_file()) {
+        if let Err(error) = fs::write(self.stop_file(), "stop\n") {
             tracing::warn!(%error, "could not note that a detached job was told to stop");
         }
     }
 
-    pub(crate) fn is_told_to_stop(&self) -> bool {
-        self.stop_file().exists()
+    /// How long after it was last told to stop it ended; `None` if it never was.
+    pub(crate) fn ended_after_told_to_stop(&self) -> Option<Duration> {
+        let written = |file: PathBuf| fs::metadata(file)?.modified();
+        let told = written(self.stop_file()).ok()?;
+        let ended = written(self.exit_file()).ok()?;
+        Some(ended.duration_since(told).unwrap_or_default())
     }
 
     /// Whether it still runs, and not just a later process with its pid.

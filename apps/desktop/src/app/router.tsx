@@ -18,7 +18,7 @@ import {
 } from '@/features/store/storeSearch';
 import { AppErrorPage, AppErrorWindow } from './AppErrorPage';
 import { AppLayout } from './AppLayout';
-import { lastPlace } from './lastPlace';
+import { hasLastPlaceFailed, lastPlace } from './lastPlace';
 import { MainWindowLayout } from './MainWindowLayout';
 import { ReturnPage } from './ReturnPage';
 import { RootLayout } from './RootLayout';
@@ -231,6 +231,10 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(context: RouterContext = { isLinked: false }) {
+  // A page that dies is loaded again at its own address, which may be what it died of.
+  if (!context.isLinked && hasLastPlaceFailed()) {
+    window.history.replaceState(null, '', '#/accounts');
+  }
   return createRouter({
     routeTree,
     context,

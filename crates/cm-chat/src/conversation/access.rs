@@ -1,7 +1,7 @@
 //! What a conversation tells of itself, and the few ways its state changes that the desktop's
 //! revision must hear of.
 
-use cm_chat_proto::{ChatRef, Timestamp};
+use cm_chat_proto::{ChatControls, ChatRef, Timestamp};
 
 use super::tasks::Tasks;
 use super::{Attention, Conversation, Desktop, Effects, Log, Phase, Task};
@@ -114,6 +114,15 @@ impl Conversation {
         match &self.successor {
             Some(successor) => successor.picked_model(),
             None => self.controls.picked_model.as_deref(),
+        }
+    }
+
+    /// The mode, the model and the effort now, and what may be picked of them; after `/clear`
+    /// already the next conversation's, as [`Conversation::picked_model`].
+    pub fn chat_controls(&self) -> ChatControls {
+        match &self.successor {
+            Some(successor) => successor.chat_controls(),
+            None => self.controls.view(),
         }
     }
 

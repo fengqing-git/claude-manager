@@ -2,16 +2,19 @@
 //! the desktop's own controls (whose keys the service keeps), `chat.seen`, and `chat.addImage`.
 //! Every request is checked again here, so that every caller gets the same rules.
 
-use cm_chat::conversation::{Checked, CommandRefused, ViewerCommand, ViewerDesktopCommand};
-use cm_proto::ApiError;
+use cm_chat::conversation::{
+    Checked, CommandRefused, SendState, ViewerCommand, ViewerDesktopCommand,
+};
 use cm_proto::chat::desktop::{ChatDesktopCommand, DesktopAction};
 use cm_proto::chat::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatRef,
     ViewerRequest,
 };
+use cm_proto::{ApiError, ChatSendState, SubSessionModels, SubSessionSwitches};
 
 use super::handlers::check;
 use super::service::{ChatService, gone, refused};
+use super::sub_sessions;
 use super::viewers::Viewer;
 
 impl ChatService {
@@ -132,6 +135,42 @@ impl ChatService {
         };
         result.redact_for(&viewer.capabilities);
         Ok(result)
+    }
+
+    /// `chat.sendState`: what became of the `send` under `key`, for the window that never heard.
+    pub(crate) async fn send_state(
+        &self,
+        chat: &ChatRef,
+        key: String,
+    ) -> Result<ChatSendState, ApiError> {
+        let live = self.live(&self.resolve(chat))?;
+        let (state, epoch) = live.runner.send_state(key).await.map_err(gone)?;
+        let state = match state {
+            SendState::Unknown => cm_proto::SendState::Unknown,
+            SendState::Waiting => cm_proto::SendState::Waiting,
+            SendState::Taken => cm_proto::SendState::Taken,
+            SendState::Withdrawn => cm_proto::SendState::Withdrawn,
+        };
+        Ok(ChatSendState { state, epoch })
+    }
+
+    /// `chat.subSessionModels`: whether the open sub-sessions of `chat` go on with what it runs
+    /// with.
+    pub(crate) async fn sub_session_models(
+        &self,
+        chat: &ChatRef,
+    ) -> Result<SubSessionModels, ApiError> {
+        let live = self.live(&self.resolve(chat))?;
+        sub_sessions::compare(self, &live).await
+    }
+
+    /// `chat.switchSubSessions`: they do from now on, each from its next turn at the latest.
+    pub(crate) async fn switch_sub_sessions(
+        &self,
+        chat: &ChatRef,
+    ) -> Result<SubSessionSwitches, ApiError> {
+        let live = self.live(&self.resolve(chat))?;
+        sub_sessions::switch_to_own(self, &live).await
     }
 
     /// `chat.desktopCommand`: the desktop's own controls; the engine answers a key once.

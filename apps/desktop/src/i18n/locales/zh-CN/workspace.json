@@ -88,7 +88,9 @@
     },
     "others": {
       "waiting": "有对话在等你回复",
-      "unseen": "有对话已完成，尚未查看"
+      "working": "有对话进行中",
+      "unseen": "有对话已完成，尚未查看",
+      "tasks": "有对话在等后台任务"
     },
     "activity": {
       "working": "进行中",
@@ -180,7 +182,7 @@
       "claudeDesktop": "已转到桌面版继续",
       "relaunching": "切换中，Claude Code 正在重新启动…",
       "queued": "还有 {count, plural, other {# 条}}排队的消息，继续后会发送",
-      "kept": "还有 {count, plural, other {# 条}}消息先留着，继续后按“立即发送”才会发送"
+      "kept": "还有 {count, plural, other {# 条}}消息先留着，继续后按“{button}”才会发送"
     },
     "copiedFromLinux": "已拷贝到剪贴板",
     "windows": {
@@ -265,6 +267,7 @@
     "turnNotStarted": "有一条消息发出后，Claude 没有及时开始回答。请到终端查看：如果文字还在输入框里，按回车就能发送。",
     "turnError": "本轮因出错而结束",
     "submitFailed": "消息未发送",
+    "failedWith": "{what}：{why}",
     "submitBlocked": {
       "draft": "消息未发送：终端的输入框里还有未发送的文字。请到终端中发送或清除它，再重新发送。",
       "dialog": "消息未发送：终端正在等你回答（例如权限确认或选择菜单）。请先在终端中回答，再重新发送。",
@@ -389,7 +392,8 @@
       "copyTooLarge": "图片太大，无法复制。可以下载后使用。",
       "saved": "图片已保存",
       "saveFailed": "图片保存失败，请重试。",
-      "unavailable": "无法读取此图片，点击重试"
+      "unavailable": "无法读取此图片，点击重试",
+      "broken": "这张图片无法显示，文件可能已损坏或不完整。"
     },
     "picture": {
       "open": "打开图片",
@@ -397,7 +401,8 @@
       "notSharedTitle": "图片不在共享文件夹中",
       "notShared": "它只存在于 {name} 的沙箱中，这里无法打开。让 Claude 把它保存到共享文件夹并重新读取一次，即可在这里打开。",
       "tooLarge": "图片超过 64 MB，无法在这里打开。",
-      "notPicture": "这个文件已不是可以显示的图片，无法在这里打开。"
+      "notPicture": "这个文件已不是可以显示的图片，无法在这里打开。",
+      "unreadable": "无法读取这张图片。可能有别的程序正在使用它，或者没有读取这个文件的权限。"
     },
     "file": {
       "add": "添加文件或图片",
@@ -491,7 +496,26 @@
       "changed": "已改用 {name}，从下一条消息起生效",
       "failed": "无法切换到 {name}",
       "unconfirmed": "模型尚未确认",
-      "reread": "已切换到 {name}；下一条回复会重新读取整段对话，会慢一点、多用一些 token"
+      "reread": "已切换到 {name}；下一条回复会重新读取整段对话，会慢一点、多用一些 token",
+      "subSessions": {
+        "label": "子对话也用这个",
+        "detail": "把 {count} 段开着的换成 {target}，正忙的做完这一轮再换；新对话也会沿用",
+        "ownSwitch": "这段对话自己还在切换，请稍候再试",
+        "underWay": "子对话正在切换，完成后会通知你",
+        "done": "{count} 段子对话已换成 {target}",
+        "waiting": "{count} 段子对话做完这一轮就换成 {target}",
+        "already": "开着的子对话都已经是 {target}",
+        "none": "没有开着的子对话了",
+        "modelOnly": "{count} 段子对话的模型已是 {model}，思考强度没换",
+        "failed": "{count} 段子对话没换成 {target}",
+        "error": "没能把子对话换成 {target}",
+        "unheard": "没等到子对话切换的结果",
+        "unheardDetail": "有几段可能已经换成 {target}。再打开模型菜单，就看得到还差几段",
+        "moreWaiting": "另外 {count} 段做完这一轮再换",
+        "moreModelOnly": "另外 {count} 段只有思考强度没换",
+        "why": "“{title}”：{reason}",
+        "joined": "{first}。{next}"
+      }
     },
     "effort": {
       "label": "思考强度",
@@ -574,7 +598,8 @@
       "looks": "查看了 {count} 次",
       "sent": "发了 {count} 条消息",
       "tasks": "看了 {count} 个任务",
-      "inFile": "{name}：{line}"
+      "inFile": "{name}：{line}",
+      "about": "{name}（{about}）"
     },
     "done": {
       "run": "运行了 {target}",
@@ -916,6 +941,7 @@
       "stderr": "错误输出",
       "noOutput": "没有输出",
       "interrupted": "已中断",
+      "ended": "已结束",
       "succeeded": "成功",
       "matches": "{files, plural, one {# 个文件} other {# 个文件}}，{lines, plural, one {# 行} other {# 行}}",
       "files": "{count, plural, one {# 个文件} other {# 个文件}}",
@@ -1113,7 +1139,14 @@
       "answer": "你的回答没有发送，请再按一次。",
       "disconnected": "消息未发送：与后台服务的连接已断开。文字还在，请稍等片刻，再重新发送。",
       "unsure": "不确定这条消息有没有送到：与后台服务的连接刚才断开了。文字先放回输入框；连接恢复后会自动核对，已经送到的会从输入框移除。",
+      "unsureStill": "核对过了，还是不确定刚才那条指令有没有执行。请先看一眼对话或终端，没有执行再重新发送。",
+      "unsurePress": "不确定刚才那一下有没有送到：与后台服务的连接断开了。连接恢复后会自动核对。",
+      "pressAgain": "刚才那一下没有送到：与后台服务的连接断开了。请再按一次。",
+      "withdrawn": "消息未发送：排队时已经在别处撤回。文字还在输入框，需要的话可以重新发送。",
       "arrived": "刚才那条消息已经送到，不用再发送。",
+      "arrivedRest": "刚才那条消息已经送到。输入框里现在的内容还没有发送。",
+      "queued": "刚才那条消息已经在排队，不用再发送。",
+      "queuedRest": "刚才那条消息已经在排队。输入框里现在的内容还没有发送。",
       "notReady": "消息未发送：对话还没有准备好。文字还在，请稍等片刻，再重新发送。",
       "switching": "消息未发送：对话正在切换设置。文字还在，请等切换完成，再重新发送。",
       "ended": "消息未发送：这段对话已经结束。文字还在，请重新打开对话，再重新发送。",
@@ -1140,6 +1173,8 @@
       "network": "与 Claude 的连接出了问题，这一轮没有做完。",
       "signIn": "Claude 的登录失效了，要重新登录才能接着做。",
       "credit": "账号的余额不足，充值后才能接着做。",
+      "overLength": "内容超过了 Claude 一次能读的长度，这一轮没有做完。发送 /compact 压缩对话，或把消息写短一些，再试一次。",
+      "messageTooLong": "这条消息连同附件超过了 Claude 一次能读的长度，这一轮没有做完。请写短一些，或少放一些附件，再发一次。",
       "tooLong": "这段对话太长，已经接不下去了。请新开一段对话再继续。",
       "goOnHint": "按“继续”接着做，不会把你的话再发一遍。",
       "goOnWords": "继续"

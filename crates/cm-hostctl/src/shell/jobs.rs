@@ -3,9 +3,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::ChildStdin;
@@ -25,6 +24,9 @@ use crate::ledger::Kind;
 
 /// How long output still on its way is waited for before a job's end is recorded.
 const DRAIN: Duration = Duration::from_secs(1);
+/// A job that ends within this of being told to stop ended because of it. One that goes on longer
+/// did not heed it, as no program without a window does on Windows: its end is its own doing.
+const HEEDS_WITHIN: Duration = Duration::from_secs(30);
 
 struct Job {
     pid: u32,
@@ -32,7 +34,8 @@ struct Job {
     started: u64,
     log: Arc<Mutex<OutputLog>>,
     state: Arc<Mutex<JobState>>,
-    is_told_to_stop: Arc<AtomicBool>,
+    /// When it was last told to stop.
+    told_to_stop: Arc<Mutex<Option<Instant>>>,
     changed: Arc<Notify>,
     stdin: Arc<tokio::sync::Mutex<Option<ChildStdin>>>,
 }
@@ -122,7 +125,7 @@ impl Jobs {
             started: now(),
             log,
             state: Arc::new(Mutex::new(JobState::Running)),
-            is_told_to_stop: Arc::default(),
+            told_to_stop: Arc::default(),
             changed: Arc::default(),
             stdin: Arc::new(tokio::sync::Mutex::new(child.stdin.take())),
         });
@@ -141,7 +144,7 @@ impl Jobs {
         })
         .collect();
         let state = Arc::clone(&job.state);
-        let is_told_to_stop = Arc::clone(&job.is_told_to_stop);
+        let told_to_stop = Arc::clone(&job.told_to_stop);
         let changed = Arc::clone(&job.changed);
         tokio::spawn(async move {
             let exit = match child.wait().await {
@@ -153,8 +156,9 @@ impl Jobs {
             };
             // The build is over (ended, stopped or killed): the next one may start.
             drop(slot);
+            let told = *told_to_stop.lock().unwrap_or_else(PoisonError::into_inner);
             *state.lock().unwrap_or_else(PoisonError::into_inner) =
-                ended(exit.clone(), is_told_to_stop.load(Ordering::Relaxed));
+                ended(exit.clone(), told.map(|told| told.elapsed()));
             changed.notify_waiters();
             let drained = async {
                 for reader in readers {
@@ -186,7 +190,11 @@ impl Jobs {
                     .get(&number)
                     .cloned()
                     .ok_or_else(|| JobError::NotFound(id.to_owned()))?;
-                read_session(&job, from, max_bytes, wait).await
+                let read = read_session(&job, from, max_bytes, wait).await;
+                JobRead {
+                    state: self.as_told(id, read.state),
+                    ..read
+                }
             }
             Some(JobId::Detached(pid)) => {
                 let entry = self
@@ -211,6 +219,18 @@ impl Jobs {
         };
         self.lock().cursors.insert(id.to_owned(), read.chunk.next);
         Ok(read)
+    }
+
+    /// What the daemon stopped is told like what `signal` stopped.
+    fn as_told(&self, id: &str, state: JobState) -> JobState {
+        match state {
+            JobState::Exited(Exit::Code(code))
+                if code != 0 && self.processes.is_stopped_by_daemon(id) =>
+            {
+                JobState::Stopped(code)
+            }
+            state => state,
+        }
     }
 
     pub(crate) async fn write(
@@ -254,7 +274,9 @@ impl Jobs {
                 if !self.processes.holds(job.pid) {
                     return Err(over());
                 }
-                job.is_told_to_stop.store(true, Ordering::Relaxed);
+                *job.told_to_stop
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
                 job.pid
             }
             JobId::Detached(pid) => {
@@ -277,6 +299,10 @@ impl Jobs {
             .jobs
             .iter()
             .map(|(number, job)| summary(&format!("j{number}"), job))
+            .map(|job| JobSummary {
+                state: self.as_told(&job.id, job.state),
+                ..job
+            })
             .collect();
         if let Some(store) = &self.detached {
             summaries.extend(store.list().into_iter().map(|entry| JobSummary {
@@ -359,16 +385,17 @@ fn detached_state(entry: &Detached) -> JobState {
     if entry.is_running() {
         JobState::Running
     } else if let Some(code) = entry.exit_code() {
-        ended(Exit::Code(code), entry.is_told_to_stop())
+        ended(Exit::Code(code), entry.ended_after_told_to_stop())
     } else {
         JobState::Ended
     }
 }
 
-/// How a job stands that ended with `exit`.
-fn ended(exit: Exit, is_told_to_stop: bool) -> JobState {
+/// How a job stands that ended with `exit`, this long after it was told to stop if it was.
+fn ended(exit: Exit, after_told: Option<Duration>) -> JobState {
+    let is_heeded = after_told.is_some_and(|after| after <= HEEDS_WITHIN);
     match exit {
-        Exit::Code(code) if is_told_to_stop && code != 0 => JobState::Stopped(code),
+        Exit::Code(code) if is_heeded && code != 0 => JobState::Stopped(code),
         exit => JobState::Exited(exit),
     }
 }

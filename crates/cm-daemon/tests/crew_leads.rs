@@ -12,6 +12,8 @@
 mod common;
 mod crew_chat;
 
+#[path = "crew_leads/again.rs"]
+mod again;
 #[path = "crew_leads/at_once.rs"]
 mod at_once;
 #[path = "crew_leads/code_mode.rs"]
@@ -44,6 +46,8 @@ mod planned;
 mod record;
 #[path = "crew_leads/restart.rs"]
 mod restart;
+#[path = "crew_leads/sub_sessions.rs"]
+mod sub_sessions;
 #[path = "crew_leads/support.rs"]
 mod support;
 #[path = "crew_leads/waiting.rs"]

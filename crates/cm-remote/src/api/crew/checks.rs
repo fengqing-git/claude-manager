@@ -1,7 +1,8 @@
 //! How the computer reads the requests about 協作 its second phone version added: strictly, as
 //! every other (`validate.rs`). Words for a conversation hold no control characters but line
-//! breaks and tabs, and do not start with `/`: a slash command goes to a conversation at the
-//! computer only.
+//! breaks and tabs, and are no slash command: those go to a conversation at the computer only.
+
+use cm_chat_proto::is_slash_command;
 
 use super::validate::{
     bytes, check, cursor, goal, key, line, member, message, project, reads, task,
@@ -38,7 +39,7 @@ fn words(field: &str, text: &str, most: usize) -> Result<(), ApiError> {
     bytes(field, text, most)?;
     check(!text.trim().is_empty(), field)?;
     plain(field, text)?;
-    if text.trim_start().starts_with('/') {
+    if is_slash_command(text) {
         return Err(ApiError::unsupported("slashCommand"));
     }
     Ok(())

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useDialogs } from '@/app/dialogs';
+import { keepLastPlace, lastPlace } from '@/app/lastPlace';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { apiError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
@@ -90,6 +91,25 @@ describe('the move dialog', () => {
 
     finish();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    unmount();
+  });
+
+  it('keeps the place on screen for the app opened there, just moved to as it is', async () => {
+    const connection = await quietConnection();
+    connection.scenarios.appUpdate('readOnlyLocation');
+    let kept: ReturnType<typeof lastPlace> = null;
+    const move = vi.spyOn(connection.host, 'moveToApplications').mockImplementation(async () => {
+      kept = lastPlace();
+    });
+    const { user, unmount } = renderWithProviders(<OpenDialog />, { connection });
+    await user.click(await screen.findByRole('button', { name: 'open' }));
+    const dialog = await screen.findByRole('alertdialog', { name: TITLE });
+
+    keepLastPlace({ account: 'a-1', tab: 'tab-1' });
+    expect(lastPlace()).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: '移動並重新開啟' }));
+    await waitFor(() => expect(move).toHaveBeenCalledTimes(1));
+    expect(kept).toEqual({ account: 'a-1', tab: 'tab-1' });
     unmount();
   });
 

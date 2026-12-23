@@ -103,6 +103,8 @@
       "retries": "Not deleted yet. Claude Manager will try again by itself.",
       "theirs": "Another computer has used the original disk since the move. These are its files now, so they won’t be deleted.",
       "theirsBack": "If you move back, the account goes on with those files.",
+      "gotIt": "Got it",
+      "kept": "No longer shown. The files are still at the old location.",
       "delete": "Delete now",
       "title": "Delete the {size} at the old location?",
       "body": "You won’t be able to move it back.",

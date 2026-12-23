@@ -3,6 +3,7 @@
 //! `assistant` one, the results and the background tasks' last words they bring, and the
 //! titles Claude Code writes. Everything borrows from the parsed record.
 
+use cm_chat_proto::TaskEnd;
 use serde_json::Value;
 
 use super::strings::{clean, first_chars, is_plain_name, py_str, py_trim};
@@ -19,7 +20,6 @@ const STOPPED: [&str; 2] = [
 /// The model Claude Code names on a reply it made up itself.
 pub(crate) const SYNTHETIC_MODEL: &str = "<synthetic>";
 pub(crate) const MAX_NAME_CHARS: usize = 100;
-const MAX_STATUS_CHARS: usize = 40;
 const MAX_SUMMARY_CHARS: usize = 2000;
 const MAX_AGENT_ID: usize = 64;
 
@@ -48,13 +48,23 @@ impl Draft<'_> {
     pub(crate) fn is_call(&self) -> bool {
         matches!(self, Draft::Tool { name, .. } if !WORKTREE_TOOLS.contains(name))
     }
+
+    /// Whether it is an item of its own; else it only adds to its call.
+    pub(crate) fn has_row(&self) -> bool {
+        !matches!(self, Draft::TaskEnded(word) if word.end.is_none())
+    }
 }
 
 /// What a background task said when it ended, from the CLI's own notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Notification {
-    pub(crate) call: String,
-    pub(crate) status: String,
+    /// The call that started the task. The CLI does not name one to a server that it moved to
+    /// the background: only its answer to the call ties that to the task ([`moved_to`]).
+    pub(crate) call: Option<String>,
+    /// The CLI's own name for the task.
+    pub(crate) task: Option<String>,
+    /// How it ended; None for a command on the computer that only began with it.
+    pub(crate) end: Option<TaskEnd>,
     pub(crate) summary: String,
     pub(crate) result: Option<String>,
 }
@@ -94,6 +104,10 @@ pub(crate) fn drafts(record: &Value) -> Vec<Draft<'_>> {
             drafts
         }
         Some("assistant") => assistant_drafts(record),
+        Some("attachment") => notification(record)
+            .map(Draft::TaskEnded)
+            .into_iter()
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -230,13 +244,24 @@ pub(crate) fn started_agent(record: &Value) -> Option<&str> {
     is_plain_name(agent, MAX_AGENT_ID).then_some(agent)
 }
 
+/// What the CLI itself told Claude of a background task: in a message of its own when Claude had
+/// nothing to do, else put in among what Claude was working on, which `history.py` does not read.
+fn told_of_task(record: &Value) -> Option<&Value> {
+    let (told, words) = match kind(record)? {
+        "user" => (record, content(record)?),
+        "attachment" => {
+            let attachment = record.get("attachment")?;
+            (attachment, attachment.get("prompt")?)
+        }
+        _ => return None,
+    };
+    let origin = told.get("origin")?.as_object()?;
+    (origin.get("kind").and_then(Value::as_str) == Some("task-notification")).then_some(words)
+}
+
 /// The background task's last word, when the CLI itself wrote this record to say it.
 pub(crate) fn notification(record: &Value) -> Option<Notification> {
-    let origin = record.get("origin")?.as_object()?;
-    if origin.get("kind").and_then(Value::as_str) != Some("task-notification") {
-        return None;
-    }
-    let text = match content(record)? {
+    let text = match told_of_task(record)? {
         Value::String(text) => text.clone(),
         Value::Array(blocks) => blocks
             .iter()
@@ -247,16 +272,71 @@ pub(crate) fn notification(record: &Value) -> Option<Notification> {
         _ => return None,
     };
     let head = text.split("<result>").next().unwrap_or_default();
-    let call = tagged_word(head, "tool-use-id")?;
-    let status = tagged_word(head, "status")?;
+    let name = |tag| tagged_word(head, tag).map(|id| first_chars(id, MAX_NAME_CHARS).to_owned());
+    let call = name("tool-use-id");
     let summary = between(head, "<summary>", "</summary>", false);
     let result = between(&text, "<result>", "</result>", true);
+    let end = match tagged_word(head, "status")? {
+        "failed" => Some(TaskEnd::Failed),
+        "killed" | "stopped" => Some(TaskEnd::Stopped),
+        _ if call.is_some() => Some(TaskEnd::Done),
+        // The CLI calls one to a server completed once that answered, whatever the answer is.
+        _ => match server_tool(summary?)? {
+            "host/run" => Some(how_it_left(result?)?),
+            "host/job_start" => None,
+            _ => Some(TaskEnd::Done),
+        },
+    };
     Some(Notification {
-        call: first_chars(call, MAX_NAME_CHARS).to_owned(),
-        status: first_chars(status, MAX_STATUS_CHARS).to_owned(),
+        call,
+        task: name("task-id"),
+        end,
         summary: summary.map_or_else(String::new, |text| clean(text, MAX_SUMMARY_CHARS)),
         result: result.map(str::to_owned),
     })
+}
+
+/// The server and the tool of `MCP task k1 (host/run) completed.`
+fn server_tool(summary: &str) -> Option<&str> {
+    let (_, named) = summary.strip_prefix("MCP task ")?.split_once(" (")?;
+    Some(named.split_once(')')?.0)
+}
+
+/// How a command on the computer left, by the words its answer begins with (`cm-hostctl`).
+fn how_it_left(answer: &str) -> Option<TaskEnd> {
+    let answer = answer.trim_start();
+    if let Some(code) = answer.strip_prefix("exit code ") {
+        let is_fine = code.split_whitespace().next() == Some("0");
+        return Some(if is_fine {
+            TaskEnd::Done
+        } else {
+            TaskEnd::Failed
+        });
+    }
+    let is_cut_short =
+        answer.starts_with("killed by signal ") || answer.starts_with("timed out after ");
+    is_cut_short.then_some(TaskEnd::Failed)
+}
+
+/// The task a call to a server goes on as, when the result block at `at` is the CLI's word that
+/// it waits for the call no longer.
+pub(crate) fn moved_to(record: &Value, at: usize) -> Option<&str> {
+    let said = match blocks(record).get(at)?.get("content")? {
+        Value::String(text) => text,
+        Value::Array(parts) => parts.first()?.get("text")?.as_str()?,
+        _ => return None,
+    };
+    let (_, said) = said.strip_prefix("MCP tool \"")?.split_once('"')?;
+    let (waited, task) = said
+        .lines()
+        .next()?
+        .split_once(" was moved to the background as task ")?;
+    if !waited.is_empty() && !waited.starts_with(" is still running after ") {
+        return None;
+    }
+    let is_named = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
+    let task = &task[..task.find(|letter| !is_named(letter)).unwrap_or(task.len())];
+    (!task.is_empty() && task.len() <= MAX_NAME_CHARS).then_some(task)
 }
 
 /// `<tag>([^<]+)</tag>`, the first that matches.
@@ -315,14 +395,77 @@ mod tests {
             "message": {"content": [{"type": "text", "text": text}]}});
         let found = notification(&record).unwrap();
         assert_eq!(
-            (found.call.as_str(), found.status.as_str()),
-            ("t1", "failed")
+            (found.call.as_deref(), found.end),
+            (Some("t1"), Some(TaskEnd::Failed))
         );
         assert_eq!(found.summary, "it <b>failed");
         assert_eq!(found.result.as_deref(), Some("a</result> b "));
         let mut plain = record.clone();
         plain["origin"] = json!(null);
         assert_eq!(notification(&plain), None);
+    }
+
+    #[test]
+    fn reads_one_put_in_among_claudes_work_only_when_the_cli_says_whose_it_is() {
+        let text = "<task-notification>\n<task-id>k1</task-id>\n<status>completed</status>\n\
+            <summary>MCP task k1 (host/run) completed.</summary>\n<result>\nexit code 3 · 1.00 s\n\
+            </result>\n</task-notification>";
+        let record = json!({"type": "attachment", "attachment": {"type": "queued_command",
+            "commandMode": "task-notification", "prompt": text,
+            "origin": {"kind": "task-notification"}}});
+        let found = notification(&record).unwrap();
+        assert_eq!((found.call, found.task.as_deref()), (None, Some("k1")));
+        assert_eq!(found.end, Some(TaskEnd::Failed));
+        assert_eq!(found.result.as_deref(), Some("\nexit code 3 · 1.00 s\n"));
+        for (field, value) in [
+            ("origin", json!(null)),
+            ("origin", json!({"kind": "human"})),
+        ] {
+            let mut other = record.clone();
+            other["attachment"][field] = value;
+            assert_eq!(notification(&other), None);
+        }
+        let mut outside = record.clone();
+        outside["origin"] = outside["attachment"]["origin"].take();
+        assert_eq!(notification(&outside), None);
+    }
+
+    #[test]
+    fn a_call_to_a_server_names_the_task_it_was_moved_to_only_in_the_clis_own_words() {
+        let brings = |content: Value| {
+            json!({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": content}]}})
+        };
+        let slow = "MCP tool \"host/run\" is still running after 120s. It was moved to the \
+            background as task k1a and keeps running; you'll receive a notification.";
+        let freed =
+            "MCP tool \"host/run\" was moved to the background as task k2-b. You can go on.";
+        for (said, task) in [
+            (slow, Some("k1a")),
+            (freed, Some("k2-b")),
+            (
+                "MCP tool \"host/run\" was moved to the background as task ",
+                None,
+            ),
+            (
+                "MCP tool \"host/run\" says: it was moved to the background as task k1",
+                None,
+            ),
+            (
+                "MCP tool \"host/run\" ended.\nIt was moved to the background as task k1",
+                None,
+            ),
+            (
+                "1\tMCP tool \"host/run\" was moved to the background as task k1.",
+                None,
+            ),
+        ] {
+            assert_eq!(moved_to(&brings(json!(said)), 0), task, "{said}");
+            let parts = json!([{"type": "text", "text": said}]);
+            assert_eq!(moved_to(&brings(parts), 0), task, "{said}");
+        }
+        assert_eq!(moved_to(&brings(json!([])), 0), None);
+        assert_eq!(moved_to(&brings(json!(slow)), 1), None);
     }
 
     #[test]

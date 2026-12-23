@@ -4,9 +4,9 @@
 use std::fs;
 
 use cm_daemon::testing::MovePoint;
-use cm_proto::{DiskMoveOutcome, ErrorCode};
+use cm_proto::{DiskMoveOutcome, ErrorCode, Event, NoticeCode};
 
-use super::support::{DATA, FIRST, SECOND, World, assert_failed, assert_moved};
+use super::support::{DATA, FIRST, SECOND, World, assert_failed, assert_moved, until};
 use crate::common::disks::start_account;
 
 #[tokio::test]
@@ -245,6 +245,63 @@ async fn a_move_cut_short_whose_place_is_away() {
     world.starts().await;
     world.disks[0].connect();
     world.settles().await;
+}
+
+fn is_unfinished(event: &Event) -> bool {
+    matches!(event, Event::Notice(notice) if notice.code == NoticeCode::DiskMoveUnfinished)
+}
+
+/// Whether clients hear that a move was not finished. They do before anything that happens later,
+/// such as that another account has its disk in another place.
+async fn hears_of_a_move(world: &mut World) -> bool {
+    let other = world.other;
+    world.ask_for(other, SECOND).await.unwrap();
+    world
+        .event(|event| match event {
+            Event::DiskMoveEnded(ended) if ended.instance == other => Some(false),
+            event => is_unfinished(&event).then_some(true),
+        })
+        .await
+}
+
+/// The copy waits for its disk, but how the move ended was told already.
+#[tokio::test]
+async fn a_move_whose_end_was_told() {
+    async fn is_not_told_again(is_cancelled: bool) {
+        let mut world = World::new(DATA).await;
+        let gate = world.stopped_at(FIRST, MovePoint::Copied).await;
+        world.disks[0].disconnect();
+        if is_cancelled {
+            world.cancel().await;
+        }
+        gate.go_on();
+        let outcome = world.outcome().await;
+        assert_eq!(outcome == DiskMoveOutcome::Cancelled, is_cancelled);
+        let mut world = world.restarted().await;
+        assert!(!hears_of_a_move(&mut world).await);
+        world.disks[0].connect();
+        world.settles().await;
+        world.starts().await;
+    }
+    tokio::join!(is_not_told_again(false), is_not_told_again(true));
+}
+
+/// Only the daemon after the one that was cut off tells of it, however long the copy stays.
+#[tokio::test]
+async fn a_move_cut_short_is_told_once() {
+    let world = World::new(DATA).await;
+    let _gate = world.stopped_at(FIRST, MovePoint::Copied).await;
+    world.disks[0].disconnect();
+    let mut world = world.restarted().await;
+    world
+        .event(|event| is_unfinished(&event).then_some(()))
+        .await;
+    until(|| world.record().unwrap().error.is_some()).await;
+    let mut world = world.restarted().await;
+    assert!(!hears_of_a_move(&mut world).await);
+    world.disks[0].connect();
+    world.settles().await;
+    world.starts().await;
 }
 
 /// The disk stops answering in the middle of a write.

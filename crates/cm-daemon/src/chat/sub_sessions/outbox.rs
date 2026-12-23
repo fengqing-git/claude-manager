@@ -50,12 +50,18 @@ pub(super) fn next_delivery(parcels: &[Parcel]) -> Option<(String, usize)> {
 }
 
 /// Adds `parcel` to `parcels`: a report takes the place of one of the same sub-session still
-/// waiting. False, adding nothing, when too much waits already.
-pub(super) fn put(parcels: &mut Vec<Parcel>, parcel: Parcel) -> bool {
-    if let Parcel::Report { report } = &parcel {
-        parcels.retain(
-            |waiting| !matches!(waiting, Parcel::Report { report: other } if other.id == report.id),
-        );
+/// waiting, with what that one alone would have said of a switch. False, adding nothing, when
+/// too much waits already.
+pub(super) fn put(parcels: &mut Vec<Parcel>, mut parcel: Parcel) -> bool {
+    if let Parcel::Report { report } = &mut parcel {
+        parcels.retain_mut(|waiting| match waiting {
+            Parcel::Report { report: older } if older.id == report.id => {
+                let untold = older.switch.take();
+                report.switch = report.switch.take().or(untold);
+                false
+            }
+            _ => true,
+        });
     }
     if parcels.len() >= MAX_PARCELS {
         return false;
@@ -132,6 +138,7 @@ mod tests {
                 title: id.to_owned(),
                 outcome: TurnOutcome::Answer,
                 reply: format!("from {id}"),
+                switch: None,
             },
         }
     }
@@ -171,6 +178,42 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_report_says_what_the_older_had_yet_to_say_of_a_switch() {
+        let with = |switch: Option<&str>, reply: &str| Report {
+            id: "a".to_owned(),
+            title: "A".to_owned(),
+            outcome: TurnOutcome::Answer,
+            reply: reply.to_owned(),
+            switch: switch.map(str::to_owned),
+        };
+        let put_all = |reports: Vec<Report>| {
+            let mut parcels = Vec::new();
+            for report in reports {
+                assert!(put(&mut parcels, Parcel::Report { report }));
+            }
+            parcels
+        };
+        let failed = Some("model Opus 5.6: not switched");
+        assert_eq!(
+            put_all(vec![with(failed, "one"), with(None, "two")]),
+            put_all(vec![with(failed, "two")])
+        );
+        // Of two that failed, the later is the one that counts.
+        let later = Some("effort max: not switched");
+        assert_eq!(
+            put_all(vec![with(failed, "one"), with(later, "two")]),
+            put_all(vec![with(later, "two")])
+        );
+        // One kept by an app that knew of none reads the same.
+        let kept =
+            serde_json::json!({"id": "a", "title": "A", "outcome": "answer", "reply": "one"});
+        assert_eq!(
+            serde_json::from_value::<Report>(kept).expect("reads"),
+            with(None, "one")
+        );
+    }
+
+    #[test]
     fn is_kept_across_a_restart_and_gone_once_empty() {
         let folder = tempfile::tempdir().expect("a folder");
         let long = Parcel::Report {
@@ -179,6 +222,7 @@ mod tests {
                 title: "A".to_owned(),
                 outcome: TurnOutcome::Answer,
                 reply: "x".repeat(5000),
+                switch: None,
             },
         };
         let session = "0b0e4d7c-5c55-4e07-9a43-8d2c0f1e2b3a";

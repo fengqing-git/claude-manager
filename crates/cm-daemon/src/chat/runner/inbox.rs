@@ -1,8 +1,8 @@
 //! The service's messages, each answered once it was carried out, in order of arrival.
 
 use cm_chat::conversation::{
-    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, ViewerCommand,
-    ViewerDesktopCommand,
+    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, SendState, SwitchReport,
+    ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop};
 use cm_proto::chat::{
@@ -11,7 +11,7 @@ use cm_proto::chat::{
 use tokio::sync::oneshot;
 
 use super::Runner;
-use crate::chat::handle::{Answers, AskRefused, DeliveredImage, Opened, Question};
+use crate::chat::handle::{Answers, AskRefused, DeliveredImage, Opened, Question, RunsWith};
 
 pub(crate) enum Message {
     Open {
@@ -70,8 +70,30 @@ pub(crate) enum Message {
     TakenFromPlugin {
         reply: oneshot::Sender<()>,
     },
+    /// What became of the `send` under `key`, and the epoch of the log that says so.
+    SendState {
+        key: String,
+        reply: oneshot::Sender<(SendState, String)>,
+    },
     Waiting {
         reply: oneshot::Sender<Vec<cm_chat::conversation::WaitingMessage>>,
+    },
+    /// Another model, effort or both, asked for from outside the conversation.
+    Switch {
+        wanted: WantedSwitch,
+        /// Told once it is over or has to wait; dropped by a conversation that ended.
+        reply: oneshot::Sender<SwitchReport>,
+    },
+    RunsWith {
+        reply: oneshot::Sender<RunsWith>,
+    },
+    /// Whether the next turn is known to run on something else than `wanted`.
+    DiffersFrom {
+        wanted: WantedSwitch,
+        reply: oneshot::Sender<bool>,
+    },
+    TakeFailedSwitch {
+        reply: oneshot::Sender<Option<SwitchReport>>,
     },
     Close {
         reply: oneshot::Sender<()>,
@@ -149,8 +171,29 @@ impl Runner {
                 self.drain().await;
                 let _ = reply.send(());
             }
+            Message::SendState { key, reply } => {
+                let state = self.conversation.send_state(Timestamp::now(), &key);
+                let _ = reply.send((state, self.conversation.log().epoch().to_owned()));
+            }
             Message::Waiting { reply } => {
                 let _ = reply.send(self.conversation.untaken());
+            }
+            Message::Switch { wanted, reply } => {
+                let taken = self.feed(Input::SwitchWhenIdle(wanted)).await;
+                if taken.is_some_and(|taken| taken.is_ok()) {
+                    self.switch_waiters.push(reply);
+                    self.after_input();
+                }
+            }
+            Message::RunsWith { reply } => {
+                let _ = reply.send(RunsWith::of(&self.conversation));
+            }
+            Message::DiffersFrom { wanted, reply } => {
+                let _ = reply.send(self.conversation.differs_from(&wanted));
+            }
+            Message::TakeFailedSwitch { reply } => {
+                let _ = reply.send(self.conversation.take_failed_switch());
+                self.after_input();
             }
             Message::Close { reply } => {
                 self.done();

@@ -74,6 +74,20 @@ pub(super) fn children(service: &ChatService, parent: &Live) -> Vec<(Arc<Live>, 
     found
 }
 
+/// The one of `children` Claude knows as `id`: by the session it was started under, else by the
+/// one it is in now.
+pub(super) fn find<'a>(
+    children: &'a [(Arc<Live>, RunnerStatus)],
+    id: &str,
+) -> Option<&'a (Arc<Live>, RunnerStatus)> {
+    let mut started = children.iter();
+    let started = started.find(|(_, status)| sub_session_id(status) == id);
+    started.or_else(|| {
+        let mut now = children.iter();
+        now.find(|(_, status)| status.chat.session == id)
+    })
+}
+
 /// The sub-sessions open in the account, however they nest.
 pub(super) fn of_account_sub_sessions(service: &ChatService, live: &Live) -> Vec<RunnerStatus> {
     of_account(service, live)

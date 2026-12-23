@@ -57,6 +57,7 @@ impl Conversation {
         is_restart: bool,
     ) {
         self.controls.end_switches();
+        self.wanted.ask_again();
         for purpose in [
             Purpose::ModePress,
             Purpose::ModelAnswer,

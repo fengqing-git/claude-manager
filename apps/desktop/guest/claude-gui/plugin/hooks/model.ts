@@ -66,7 +66,13 @@ export function decideModelSwitch(
   return { ...decided, permissionDecision: 'allow' };
 }
 
+type SwitchSource = ClassicEventOf['classic.PostModelSwitch']['source'];
+
+/** Switches Claude Code makes by itself: nobody chose the model. */
+const OWN_SOURCES: ReadonlySet<SwitchSource> = new Set(['auto', 'resume']);
+
 /** The session now runs on `model`: a `/model` typed in the terminal, fast mode, a fallback. */
-export function reportModel(model: string) {
-  push({ kind: 'model', requestId: null, model, text: '' });
+export function reportModel(model: string, source: SwitchSource) {
+  const isAuto = OWN_SOURCES.has(source);
+  push({ kind: 'model', requestId: null, model, text: '', ...(isAuto ? { isAuto } : {}) });
 }

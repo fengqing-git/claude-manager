@@ -27,6 +27,11 @@ pub struct StoreStatus {
     /// Whether the app shows the store. While the server can't be reached this is its last
     /// answer; `false` while nobody is signed in or before the server ever answered.
     pub open: bool,
+    /// Whether `open` is the server's answer for whoever is signed in, rather than what stands
+    /// until it gives one: only then may the app say that the store is not open to them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_answered: bool,
     /// Whether this build can check the store's packages. A build made for a server whose
     /// store key it does not carry installs nothing: installing answers `unavailable`.
     pub installable: bool,

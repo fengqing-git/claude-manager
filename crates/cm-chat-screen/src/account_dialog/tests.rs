@@ -161,16 +161,16 @@ fn joins_what_a_narrow_terminal_wrapped() {
         "  This session belongs to another account",
         "",
         "  Started as",
-        "  alice.with.a.rather.long.address@example-company.com",
+        "  alice.with.a.rather.long.address@company.example.com",
         "  (Acme Corporation Internat…",
         "  Logged in as",
-        "  bob.with.a.rather.long.address@example-company.com (Acme",
+        "  bob.with.a.rather.long.address@company.example.com (Acme",
         "  Corporation Internatio…",
         "",
         "  ❯ Exit Claude Code",
         "    Change login",
         "    Copy to",
-        "    bob.with.a.rather.long.address@example-company.com",
+        "    bob.with.a.rather.long.address@company.example.com",
         "    (Acme Corporation Internatio… and continue",
         "",
         "",
@@ -179,13 +179,13 @@ fn joins_what_a_narrow_terminal_wrapped() {
     let choose = chosen(&text);
     assert_eq!(
         choose.started_as.as_deref(),
-        Some("alice.with.a.rather.long.address@example-company.com (Acme Corporation Internat…")
+        Some("alice.with.a.rather.long.address@company.example.com (Acme Corporation Internat…")
     );
     assert_eq!(choose.copy(), Some(2));
     assert_eq!(choose.moves_to_copy(), Some(vec![ARROW_DOWN, ARROW_DOWN]));
     let confirm = screen(&[
         "  Copy this session to",
-        "  bob.with.a.rather.long.address@example-company.com (Acme",
+        "  bob.with.a.rather.long.address@company.example.com (Acme",
         "  Corporation Internatio…?",
         "",
         "  Continuing this conversation in a new account shares its",

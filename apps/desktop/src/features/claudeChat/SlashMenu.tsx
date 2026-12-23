@@ -98,8 +98,12 @@ export function useSlashMenu(tabId: string, text: string, caret: number | null):
   const chosen = matches[selected]?.name ?? null;
   // Enter sends a name typed whole: only the arrows choose another command over it.
   const entered = isWhole && moved.by !== 'keys' ? word : chosen;
-  const enterOn = (name: string) =>
-    needsWords(name) && withCommand(text, name).text.trim() === `/${name}` ? 'complete' : 'run';
+  // Words that stood there before the `/`: a command nobody has named or chosen is not to have them.
+  const isUnnamed = word === '' && moved.by !== 'keys' && withoutCommandStart(text) !== null;
+  const enterOn = (name: string) => {
+    const isBare = withCommand(text, name).text.trim() === `/${name}`;
+    return isUnnamed || (isBare && needsWords(name)) ? 'complete' : 'run';
+  };
 
   return {
     matches,

@@ -62,6 +62,8 @@ mod stop_served;
 mod sub_sessions_rules_served;
 #[path = "chat_runner/sub_sessions_served.rs"]
 mod sub_sessions_served;
+#[path = "chat_runner/sub_sessions_switch_served.rs"]
+mod sub_sessions_switch_served;
 #[path = "chat_runner/succession_served.rs"]
 mod succession_served;
 #[path = "chat_runner/support.rs"]

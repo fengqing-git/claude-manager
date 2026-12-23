@@ -271,7 +271,8 @@ impl State {
         self.discard(handles);
         let cached = self.cache.clear();
         self.discard(cached);
-        self.nodes.clear();
+        let nodes = self.nodes.clear();
+        self.discard(nodes);
         self.observe_handles();
     }
 }

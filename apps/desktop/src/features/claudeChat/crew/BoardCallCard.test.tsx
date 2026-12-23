@@ -41,3 +41,18 @@ it('says whom a warning reached', async () => {
   expect(screen.getByText('前端')).toBeInTheDocument();
   expect(screen.getByText('測試')).toBeInTheDocument();
 });
+
+it('names the person as the page does, and no task of theirs', async () => {
+  renderWithProviders(
+    <BoardCallCard
+      tool={board(
+        { op: 'post', kind: 'warning', to: ['you', '前端'], text: 'API 改了' },
+        JSON.stringify({ thread: 'h1abc', reached: [{ to: '前端' }, { to: 'you' }] }),
+      )}
+    />,
+  );
+  expect(await screen.findByText('在討論板提醒了 1 個任務')).toBeInTheDocument();
+  expect(screen.getByText('前端')).toBeInTheDocument();
+  expect(screen.getByText('你')).toBeInTheDocument();
+  expect(screen.queryByText('you')).toBeNull();
+});

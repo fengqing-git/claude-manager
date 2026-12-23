@@ -22,12 +22,15 @@
 //! it. Taking a goal up begins no turn by itself unless one was cut short: the person's words, or
 //! news, do.
 
+use std::time::Duration;
+
 use cm_proto::CrewHandoverNote;
 
 use super::pending::{Anew, Handover, Pending, Queued};
 use super::pick::Lead;
 use super::{Leads, account, prompt, record};
 use crate::chat::runners::LaunchStart;
+use crate::crew::engine::READY;
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
 
@@ -44,6 +47,8 @@ pub(super) struct Plan {
     pub(super) said: usize,
     /// The goal's open items, as its instructions tell them.
     pub(super) open: String,
+    /// How long its Claude Code may take to get going.
+    pub(super) ready_within: Duration,
 }
 
 impl Plan {
@@ -60,6 +65,7 @@ impl Plan {
             is_context_lost: false,
             anew: None,
             open: String::new(),
+            ready_within: READY,
         }
     }
 }

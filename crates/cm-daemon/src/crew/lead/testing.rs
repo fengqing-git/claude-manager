@@ -17,7 +17,8 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
-use super::{Leads, MENU, MOUNT, NOTE, READY, RECORDS, Timing, goal_not_found, lock};
+use super::{BACKOFF, Leads, MENU, MOUNT, NOTE, RECORDS, Timing, goal_not_found, lock};
+use crate::crew::engine::{READY, ready_wait};
 use crate::crew::lead_port::{
     CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate, LeadUsage,
 };
@@ -66,10 +67,18 @@ struct State {
     is_unreadable: bool,
     admissions: Vec<Admission>,
     spoke: Vec<Timestamp>,
+    answered: Vec<String>,
     usage: HashMap<InstanceId, Vec<LeadUsage>>,
     is_merging: bool,
     page: String,
     alone: Vec<(String, InstanceId, LeadUsage)>,
+    busy: HashMap<InstanceId, Busy>,
+}
+
+/// An account whose Linux has, or had, more to do than it can.
+struct Busy {
+    waits: Vec<Duration>,
+    is_over: bool,
 }
 
 /// What was asked of this computer's memory.
@@ -187,6 +196,12 @@ impl FakeCore {
         lock(&self.0).spoke.clone()
     }
 
+    /// Goals whose lead answered the person, once for each time the computer and the phones
+    /// were to tell of it.
+    pub fn answered(&self) -> Vec<String> {
+        lock(&self.0).answered.clone()
+    }
+
     /// What was asked of this computer's memory, oldest first.
     pub fn admissions(&self) -> Vec<Admission> {
         lock(&self.0).admissions.clone()
@@ -212,6 +227,27 @@ impl FakeCore {
             })
             .collect();
         lock(&self.0).usage.insert(account, usage);
+    }
+
+    /// `account`'s Linux has more to do than it can from now on: a lead not ready in time there
+    /// is started again after each of `waits`, one after another, and then no more. None: it has
+    /// not.
+    pub fn set_busy(&self, account: InstanceId, waits: &[Duration]) {
+        let mut state = lock(&self.0);
+        if waits.is_empty() {
+            state.busy.remove(&account);
+        } else {
+            let (waits, is_over) = (waits.to_vec(), false);
+            state.busy.insert(account, Busy { waits, is_over });
+        }
+    }
+
+    /// `account`'s Linux has less to do from now on; a lead it slowed as it started is still
+    /// started again as [`Self::set_busy`] says.
+    pub fn no_longer_busy(&self, account: InstanceId) {
+        if let Some(busy) = lock(&self.0).busy.get_mut(&account) {
+            busy.is_over = true;
+        }
     }
 
     /// Whether a task of every goal is being merged from now on.
@@ -398,6 +434,10 @@ impl CrewForLead for FakeCore {
         lock(&self.0).spoke.push(at);
     }
 
+    fn answered(&self, goal: &str) {
+        lock(&self.0).answered.push(goal.to_owned());
+    }
+
     fn handover_page<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, String> {
         let page = lock(&self.0).page.clone();
         async move { page }.boxed()
@@ -425,6 +465,25 @@ impl CrewForLead for FakeCore {
 
     fn is_paused(&self) -> bool {
         lock(&self.0).is_paused
+    }
+
+    fn ready_within(&self, account: InstanceId) -> BoxFuture<'_, Duration> {
+        let state = lock(&self.0);
+        let is_busy = state.busy.get(&account).is_some_and(|busy| !busy.is_over);
+        async move { if is_busy { ready_wait(None) } else { READY } }.boxed()
+    }
+
+    fn starts_again_in(
+        &self,
+        account: InstanceId,
+        had: Duration,
+        tries: u32,
+    ) -> BoxFuture<'_, Option<Duration>> {
+        let state = lock(&self.0);
+        let busy = state.busy.get(&account);
+        let slowed = busy.filter(|busy| !busy.is_over || had > READY);
+        let wait = slowed.and_then(|busy| busy.waits.get(tries as usize - 1).copied());
+        async move { wait }.boxed()
     }
 
     fn resting(
@@ -530,12 +589,12 @@ pub async fn start_crew_leads(
     leads.set_timing(Timing {
         idle,
         tick,
-        ready: READY,
         records: RECORDS,
         mount: MOUNT,
         menu: MENU,
         between_boots: Duration::ZERO,
         note: NOTE,
+        again: BACKOFF,
     });
     Some(leads)
 }
@@ -578,6 +637,14 @@ impl CrewLeads {
     pub fn time_notes(&self, note: Duration) {
         self.set_timing(Timing {
             note,
+            ..self.0.timing()
+        });
+    }
+
+    /// A lead goes on this long after each turn in a row that failed on something that passes.
+    pub fn time_again(&self, again: [Duration; 3]) {
+        self.set_timing(Timing {
+            again,
             ..self.0.timing()
         });
     }

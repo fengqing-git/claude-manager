@@ -1,5 +1,6 @@
 import {
   Bot,
+  CornerDownRight,
   FilePenLine,
   FilePlus2,
   FileText,
@@ -14,6 +15,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { isCrewCall } from '../crew/isCrewCall';
+import { SWITCH_TOOL } from '../subSession/switchCall';
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   Bash: SquareTerminal,
@@ -30,6 +32,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   Agent: Bot,
   Task: Bot,
   Skill: Sparkles,
+  [SWITCH_TOOL]: CornerDownRight,
 };
 
 /** The small picture at the head of a call's row. */

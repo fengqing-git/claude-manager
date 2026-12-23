@@ -76,6 +76,9 @@ describe('an update that ends a session', () => {
     await user.click(within(again).getByRole('button', { name: '更新' }));
     await waitFor(() => expect(updates).toEqual([{ plugin: EXPORTER }]));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // 「立即更新」 went with the update, so the keyboard comes back to the row's menu.
+    const menu = within(exporter).getByRole('button', { name: '「對話匯出」的動作' });
+    await waitFor(() => expect(menu).toHaveFocus());
     unmount();
   });
 

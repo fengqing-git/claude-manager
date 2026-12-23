@@ -2,33 +2,21 @@ use std::time::Duration;
 
 use cm_model::Color;
 use cm_proto::{DeskNoticeBody, DeskNoticeSource, DeskNotices, Removed, StatusChanged};
-use serde_json::json;
 
 use super::super::testing::{Watched, last_left, only};
 use super::*;
 use crate::desk_notices::chats::failed;
-use crate::desk_notices::samples::{at, chat, instance, read};
+use crate::desk_notices::samples::{self, at, chat, instance};
 
 const SIX: Duration = Duration::from_secs(6);
 
 fn view(name: &str, signed_in_as: Option<&str>, sign_in_ended: bool) -> InstanceView {
-    let at = "2026-12-22T09:00:00Z";
-    InstanceView {
-        instance: read(json!({
-            "id": instance(), "slot": 1, "name": name, "color": "blue", "avatar": "v1",
-            "proxyId": null,
-            "environment": {"timezone": "UTC", "locale": "en_US.UTF-8"},
-            "resources": {"cpus": 4, "memoryMib": 4096, "diskGib": 32},
-            "shareSessions": false, "sortOrder": 1, "createdAt": at, "updatedAt": at,
-        })),
-        status: InstanceStatus {
-            signed_in_as: signed_in_as.map(str::to_owned),
-            sign_in_ended,
-            ..InstanceStatus::stopped(at.parse().unwrap())
-        },
-        proxy_hidden: false,
-        managed: false,
-    }
+    let status = InstanceStatus {
+        signed_in_as: signed_in_as.map(str::to_owned),
+        sign_in_ended,
+        ..InstanceStatus::stopped(at())
+    };
+    samples::view(name, status)
 }
 
 fn told(follower: &mut Follower, view: InstanceView) {

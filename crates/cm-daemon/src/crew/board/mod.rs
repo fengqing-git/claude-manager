@@ -105,13 +105,15 @@ pub(super) struct Live {
     pub(super) last_words: Option<String>,
     /// The model and effort its program last said it works with.
     pub(super) said: Said,
-    /// Transient errors, and failed starts, since a turn last ended.
+    /// Transient errors, and failed starts, since a turn last ended or it last stopped.
     pub(super) transients: u32,
     pub(super) failed_starts: u32,
     /// Those failed starts whose program did not get ready in time.
     pub(super) not_ready: u32,
     /// Starts that took too long in a busy Linux, none of those failed ones.
     pub(super) busy_starts: u32,
+    /// Its stop as the store holds it, when a later version noted more there than this one reads.
+    pub(super) stop_as_kept: Option<String>,
     /// How often its changes were to be counted, and which of those counts they are of.
     pub(super) counts: u64,
     pub(super) counted: u64,
@@ -291,6 +293,16 @@ pub(super) enum Stage {
 const MAX_ASKED: usize = 8;
 /// Commands one task may have approved for the rest of it.
 const MAX_ALLOWED: usize = 32;
+
+impl Live {
+    /// Earlier failures no longer count: whatever fails next is the first again.
+    pub(super) fn forget_failures(&mut self) {
+        self.transients = 0;
+        self.failed_starts = 0;
+        self.not_ready = 0;
+        self.busy_starts = 0;
+    }
+}
 
 impl Task {
     /// The question of that id, while it waits for its answer.

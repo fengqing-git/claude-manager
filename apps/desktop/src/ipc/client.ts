@@ -346,7 +346,8 @@ export interface HostBridge {
    * The bytes of a picture (PNG, JPEG, GIF or WebP) at `path`, a path of `instance`'s Linux, for
    * the app's own viewer. Only one really inside a folder shared with that account, links
    * followed, else `folder_not_shared`; a missing one is `not_found`, and `invalid_request` says
-   * with `reason` that it is `tooLarge` or `notPicture`.
+   * with `reason` that it is `tooLarge` or `notPicture`, or `unreadable`: only this one does not
+   * open, while a folder kept from the app is `folder_access_denied`.
    */
   readSharedImage(instance: string, path: string): Promise<Blob>;
   /**

@@ -10,6 +10,11 @@ export type StoreStatus = {
  */
 open: boolean, 
 /**
+ * Whether `open` is the server's answer for whoever is signed in, rather than what stands
+ * until it gives one: only then may the app say that the store is not open to them.
+ */
+isAnswered?: boolean, 
+/**
  * Whether this build can check the store's packages. A build made for a server whose
  * store key it does not carry installs nothing: installing answers `unavailable`.
  */

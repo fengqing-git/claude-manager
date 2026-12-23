@@ -108,7 +108,7 @@ describe('a message to 駕駛員', () => {
     const { lead, say } = await open(busy('compacting'));
     await say('先回我');
     const queue = await unread(lead);
-    await within(queue).findByText('正在整理對話，整理完就讀');
+    await within(queue).findByText('正在壓縮對話，壓縮完就讀');
     expect(button(lead, '撤回')).toBeNull();
     expect(button(lead, '立刻打斷')).toBeNull();
     await isRead(lead);
@@ -148,7 +148,7 @@ describe('a message to 駕駛員', () => {
   });
 
   it('is kept while no lead can take the goal, and the reason stands', async () => {
-    const { lead, say, box, client } = await open((crew) =>
+    const { lead, say, box, client, user } = await open((crew) =>
       crew.changeGoal(goalIds.signIn, {
         state: 'waiting',
         chat: undefined,
@@ -170,6 +170,11 @@ describe('a message to 駕駛員', () => {
     await say('/compact');
     expect(await screen.findByText('駕駛員的對話開著才能用指令')).toBeInTheDocument();
     expect(box).toHaveValue('/compact');
+    // A path at the start makes no command of the words.
+    await user.clear(box);
+    await say('/Users/me/app/out.log 寫了原因');
+    expect(await within(queue).findByText('/Users/me/app/out.log 寫了原因')).toBeInTheDocument();
+    expect(box).toHaveValue('');
   });
 
   it('says why a lead’s Claude Code is not ready in the person’s language', async () => {
@@ -339,7 +344,7 @@ describe('what an answer waits for', () => {
     ['linux', 'Personal 的 Linux 正在開機…'],
     ['claude', 'Claude Code 正在啟動…'],
     ['handover', 'Work 5 小時額度用完，正在換 Personal 接手…'],
-    ['compacting', '正在整理對話，整理完就回你…'],
+    ['compacting', '正在壓縮對話，壓縮完就回你…'],
   ] as const)('says %s in words, under the box and in the list', async (reason, words) => {
     const { lead, crew } = await open((each) =>
       // Nothing of the goal needs the person, which its line would say first.
@@ -383,14 +388,14 @@ describe('what an answer waits for', () => {
       crew.delays.begin(goal, 'compacting');
       crew.changedGoal(goal);
     });
-    await within(lead).findByText('正在整理對話，整理完就回你…');
+    await within(lead).findByText('正在壓縮對話，壓縮完就回你…');
     expect(within(lead).queryByText(words)).toBeNull();
     act(() => {
       const goal = crew.goal(goalIds.signIn);
       crew.delays.end(goal);
       crew.changeGoal(goal.id, { newsWaits: false });
     });
-    await waitFor(() => expect(lead).not.toHaveTextContent('正在整理對話'));
+    await waitFor(() => expect(lead).not.toHaveTextContent('正在壓縮對話'));
     await waitFor(() => expect(within(lead).queryByText(words)).toBeNull());
   });
 

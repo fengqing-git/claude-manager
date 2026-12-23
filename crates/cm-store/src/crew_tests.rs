@@ -734,9 +734,11 @@ fn what_the_crew_opened_is_known_until_its_project_goes() {
     store
         .add_crew_tasks(&[(working, "Do it.".into()), (here, "Do that.".into())])
         .unwrap();
-    store.keep_crew_session("S2", "oaaaaa").unwrap();
+    store.keep_crew_session("S2", "taaaaa").unwrap();
+    // As earlier versions kept it.
     store.keep_crew_session("s2", "oaaaaa").unwrap();
-    store.keep_crew_session("s3", "obbbbb").unwrap();
+    store.keep_crew_session("s1", "taaaaa").unwrap();
+    store.keep_crew_session("s3", "tccccc").unwrap();
     let mut sessions = store.crew_sessions().unwrap();
     sessions.sort();
     assert_eq!(sessions, ["s1", "s2", "s3"]);
@@ -751,4 +753,53 @@ fn what_the_crew_opened_is_known_until_its_project_goes() {
     store.delete_crew_project("gaaaaa").unwrap();
     assert_eq!(store.crew_sessions().unwrap(), ["s3"], "another's stays");
     assert!(!store.is_crew_session("s1").unwrap());
+}
+
+#[test]
+fn a_closed_tasks_conversations_are_known_by_when_it_was_closed() {
+    let (_dir, mut store, _account) = with_goal();
+    let closed = |id: &str, since: i64| {
+        let mut closed = task(id, "oaaaaa", "closed");
+        closed.since = at(since);
+        (closed, "Do it.".to_owned())
+    };
+    let mut open = task("tddddd", "oaaaaa", "done");
+    open.since = at(20);
+    store
+        .add_crew_tasks(&[
+            closed("taaaaa", 10),
+            closed("tbbbbb", 20),
+            closed("tccccc", 30),
+            (open, "Do it.".into()),
+        ])
+        .unwrap();
+    // One was given to another member in between: its earlier conversation counts too.
+    for (session, task) in [
+        ("s1", "taaaaa"),
+        ("s2", "tbbbbb"),
+        ("S3", "tbbbbb"),
+        ("s4", "tccccc"),
+        ("s5", "tddddd"),
+        ("s6", "oaaaaa"),
+    ] {
+        store.keep_crew_session(session, task).unwrap();
+    }
+    let found = |store: &Store, after, until, limit| {
+        store
+            .closed_crew_sessions(at(after), at(until), limit)
+            .unwrap()
+            .into_iter()
+            .map(|found| (found.session, found.task, found.closed_at))
+            .collect::<Vec<_>>()
+    };
+    let of = |session: &str, task: &str, closed| (session.to_owned(), task.to_owned(), at(closed));
+    let all = [
+        of("s4", "tccccc", 30),
+        of("s2", "tbbbbb", 20),
+        of("s3", "tbbbbb", 20),
+        of("s1", "taaaaa", 10),
+    ];
+    assert_eq!(found(&store, 0, 30, 9), all);
+    assert_eq!(found(&store, 0, 30, 1), all[..1]);
+    assert_eq!(found(&store, 10, 29, 9), all[1..3], "after, and until");
 }

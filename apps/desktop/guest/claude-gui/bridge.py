@@ -9,6 +9,7 @@ of Claude Code's own security plugin (docs/organizations.md): the one step here 
 """
 
 import base64
+import contextlib
 import fcntl
 import hashlib
 import hmac
@@ -107,7 +108,7 @@ DECISIONS = ("allow", "allow_session", "deny", "terminal")
 # Why the plugin withdraws a request: a stop, its hook's time running out, a failed hook.
 CANCEL_REASONS = ("aborted", "expired", "terminal")
 # Requests the app itself answers, whichever pane is on screen: the terminal has no dialog for them.
-APP_KINDS = ("session", "session_message", "sessions")
+APP_KINDS = ("session", "session_message", "session_model", "sessions")
 # The CLI's own `permission_suggestions` (PermissionUpdate), as far as the view may be told of them.
 MAX_SUGGESTIONS = 8
 MAX_SUGGESTIONS_BYTES = 16 * 1024
@@ -1114,13 +1115,16 @@ def main():
         # Started without its folder and never heard from: the organization seats it no more.
         if was_seated and not bridge.greeted:
             set_seated(False)
-        bridge.set_view("terminal", is_ending=True)
+        # What was still asked is withdrawn, though a closed channel takes no word of it.
+        with contextlib.suppress(OSError):
+            bridge.set_view("terminal", is_ending=True)
         for leftover in (path, rendezvous):
             try:
                 os.unlink(leftover)
             except OSError:
                 pass
         shutil.rmtree(os.path.join(BASE, f"s-{session}-images"), ignore_errors=True)
+        release_left_worktrees(bridge.is_plugin_alive, lambda: bridge.plugin)
 
 
 if __name__ == "__main__":

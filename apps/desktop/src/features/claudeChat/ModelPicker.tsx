@@ -35,9 +35,13 @@ import {
 import { switchModel } from './modelSwitch';
 import { EFFORT_ROW, EffortMenu } from './models/EffortMenu';
 import { ModelIdDialog } from './models/ModelIdDialog';
+import modelMenu from './models/ModelMenu.module.css';
 import { MORE_ROW, MoreModels } from './models/MoreModels';
+import { SUB_SESSIONS_ROW, SubSessionsRow } from './models/SubSessionsRow';
+import { switchSubSessions } from './models/subSessionSwitch';
 import { useAsOpened } from './models/useAsOpened';
 import { useTabModels } from './models/useModelRows';
+import { useSubSessionModels } from './models/useSubSessionModels';
 import styles from './PromptFooter.module.css';
 import {
   isDefaultStyle,
@@ -124,6 +128,13 @@ export function ModelPicker({
   const shownEffortName = isEffort(shownEffort) ? effortName(shownEffort, t) : null;
   // One that takes none has no such menu; what is on can still be turned off.
   const hasEffortMenu = efforts.length > 0 || isUltracode;
+
+  const runsOn = { model: shownName, effort: shownEffortName };
+  const subSessions = useSubSessionModels(
+    tabId,
+    isOpen,
+    shownModel && `${shownModel} ${switchingEffort ?? effort}`,
+  );
 
   const isFast = modes.isFast === true;
   // An unknown model is the CLI's to refuse; one that is on can always be turned off.
@@ -260,6 +271,11 @@ export function ModelPicker({
       unconfirmed: t('chat.model.styleUnconfirmed'),
     });
   };
+  const switchOthers = async () => {
+    onOpenChange(false);
+    await switchSubSessions(tabId, runsOn);
+    subSessions.forget();
+  };
   /** The CLI has styles this view was not told of: its own screen lists them all. */
   const chooseStyleInTerminal = async () => {
     onOpenChange(false);
@@ -269,13 +285,17 @@ export function ModelPicker({
 
   return (
     <>
-      <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
+      <MenuTrigger isOpen={isOpen && subSessions.isReady} onOpenChange={onOpenChange}>
         <ChatTooltip
           content={t('chat.model.label')}
           keys={shortcutLabel('⇧⌘I')}
           isDisabled={isOpen}
         >
-          <Button className={classNames(styles.control, styles.model)}>
+          <Button
+            className={classNames(styles.control, styles.model)}
+            onHoverStart={subSessions.askAhead}
+            onFocus={subSessions.askAhead}
+          >
             <span className={styles.modelName}>{shownName}</span>
             {shownEffortName && <span className={styles.modelEffort}>{shownEffortName}</span>}
             {isUltracode && (
@@ -297,15 +317,16 @@ export function ModelPicker({
           </Button>
         </ChatTooltip>
         <ChatPopover placement="top end" offset={4} width={280}>
-          <div onKeyDownCapture={pickByNumber}>
+          <div className={modelMenu.room} onKeyDownCapture={pickByNumber}>
             <Menu
               aria-label={t('chat.model.label')}
-              className={menuClass}
+              className={classNames(menuClass, modelMenu.menu)}
               selectionMode="single"
               disallowEmptySelection
               selectedKeys={current ? [current] : []}
               onAction={(key) => {
                 if (key === FAST_ROW) void toggleFast();
+                else if (key === SUB_SESSIONS_ROW) void switchOthers();
                 else if (key !== MORE_ROW && key !== EFFORT_ROW && key !== STYLE_ROW) {
                   void pick(String(key));
                 }
@@ -344,6 +365,14 @@ export function ModelPicker({
                 />
               )}
               {hasEffortMenu && <ChatMenuSeparator />}
+              {subSessions.others > 0 && (
+                <SubSessionsRow
+                  tabId={tabId}
+                  count={subSessions.others}
+                  runsOn={runsOn}
+                  isSwitchingItself={switchingModel !== null || switchingEffort !== null}
+                />
+              )}
               <MenuSection
                 aria-label={t('chat.model.fast')}
                 selectionMode="multiple"

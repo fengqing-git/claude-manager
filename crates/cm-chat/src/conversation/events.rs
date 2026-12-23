@@ -21,7 +21,7 @@ const ENDS_HANDOVER: [&str; 3] = [
 const MAX_REF_KEY_CHARS: usize = 120;
 
 /// A message's words to match it by: no image markers, white space as single spaces.
-fn prompt_key(text: &str) -> String {
+pub(super) fn prompt_key(text: &str) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("[Image #") {
@@ -59,6 +59,9 @@ impl Conversation {
             self.turn.is_awaiting = false;
             self.turn.is_queued_handover = false;
         }
+        if code == notice::SUBMIT_FAILED {
+            self.delivery.unrecorded.all_told();
+        }
         let params = if detail.is_empty() {
             BTreeMap::new()
         } else {
@@ -74,7 +77,7 @@ impl Conversation {
 
     fn on_user(&mut self, text: &str, origin: &str, images: u32) {
         if is_persons(origin) {
-            self.told_of_message();
+            self.delivery.unrecorded.told(text);
         }
         let count = (images as usize).min(self.delivery.sent_images.len());
         let images: Vec<_> = self.delivery.sent_images.drain(..count).collect();
@@ -201,15 +204,19 @@ impl Conversation {
                 model,
                 text,
                 is_cache_warm,
+                is_auto,
             } => self.on_model(
                 request_id.as_deref(),
                 model.as_deref(),
                 text,
                 *is_cache_warm,
+                *is_auto,
             ),
             BridgeEvent::Effort {
-                request_id, level, ..
-            } => self.on_effort(request_id.as_deref(), level.as_deref()),
+                request_id,
+                level,
+                text,
+            } => self.on_effort(request_id.as_deref(), level.as_deref(), text),
             BridgeEvent::Models { options } => self.controls.model_options = options.clone(),
             BridgeEvent::ToolStart { agent, .. } => {
                 if agent.is_none() {
@@ -222,7 +229,10 @@ impl Conversation {
                 self.reach_referred(text);
                 self.attach_reference(reference, text);
             }
-            BridgeEvent::UserRead { text } => self.reach_read(text),
+            BridgeEvent::UserRead { text } => {
+                self.reach_read(text);
+                self.delivery.unrecorded.recorded(text);
+            }
             BridgeEvent::Compact { is_on } => self.on_compact(*is_on),
             BridgeEvent::CommandOutput { name, args, text } => {
                 self.on_command_output(name, args, text);
@@ -230,6 +240,7 @@ impl Conversation {
             BridgeEvent::TurnEnd { .. } => {
                 let is_stopped = self.end_turn(event);
                 self.reach_turn_ended(is_stopped);
+                self.rest_before_switch();
                 // Whatever way a turn ends, what waits goes next, unless a limit keeps it.
                 self.pump();
             }
@@ -267,6 +278,7 @@ impl Conversation {
                 self.desktop_mut().ultracode_unanswered = 0;
                 self.turn.is_awaiting = false;
                 self.turn.is_queued_handover = false;
+                self.delivery.unrecorded.all_told();
                 self.add_notice(notice::EVENTS_LOST, &lost.to_string());
                 self.compaction_told_over();
             }

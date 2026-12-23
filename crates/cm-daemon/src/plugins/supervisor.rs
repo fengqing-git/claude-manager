@@ -65,10 +65,11 @@ pub(super) async fn supervise(
         let ended = run(&entry, &host, launcher.as_ref(), &mut first).await;
         *entry.lock_channel() = None;
         entry.official.windows.run_ended(&entry.spec.id);
-        // No conversation it opened goes on without it (`chat::plugin_chats`).
-        host.end_conversations(&entry.spec.id).await;
         let (reason, ran_for, is_final) = match ended {
-            Ended::Stopped => break,
+            Ended::Stopped => {
+                host.end_conversations(&entry.spec.id).await;
+                break;
+            }
             Ended::Failed {
                 reason,
                 ran_for,
@@ -82,37 +83,35 @@ pub(super) async fn supervise(
             failures = 0;
         }
         failures += 1;
-        // The status says what comes next before whoever waits for the first start hears.
-        let first_failed = first.take();
-        let tell = |first: Option<oneshot::Sender<_>>, reason: &str| {
-            if let Some(first) = first {
-                let _ = first.send(Err(StartError::Failed(reason.to_owned())));
-            }
-        };
-        if is_final || failures >= MAX_FAILURES {
-            entry.set_state(
-                PluginState::Failed {
-                    reason: reason.clone(),
-                },
-                failures,
-            );
-            tell(first_failed, &reason);
-            return;
-        }
+        let is_over = is_final || failures >= MAX_FAILURES;
         let wait = pause(failures);
-        let retry_at = Timestamp::now()
-            .checked_add(jiff::SignedDuration::try_from(wait).unwrap_or_default())
-            .unwrap_or_else(|_| Timestamp::now());
-        entry.set_state(
+        let retry = Instant::now() + wait;
+        let state = if is_over {
+            PluginState::Failed {
+                reason: reason.clone(),
+            }
+        } else {
+            let retry_at = Timestamp::now()
+                .checked_add(jiff::SignedDuration::try_from(wait).unwrap_or_default())
+                .unwrap_or_else(|_| Timestamp::now());
             PluginState::Waiting {
                 reason: reason.clone(),
                 retry_at,
-            },
-            failures,
-        );
-        tell(first_failed, &reason);
+            }
+        };
+        // The status says what comes next before its conversations end, which takes seconds, and
+        // before whoever waits for the first start hears.
+        entry.set_state(state, failures);
+        // No conversation it opened goes on without it (`chat::plugin_chats`).
+        host.end_conversations(&entry.spec.id).await;
+        if let Some(first) = first.take() {
+            let _ = first.send(Err(StartError::Failed(reason.clone())));
+        }
+        if is_over {
+            return;
+        }
         tokio::select! {
-            () = tokio::time::sleep(wait) => {}
+            () = tokio::time::sleep_until(retry) => {}
             () = entry.stop.cancelled() => break,
         }
         entry.usage.restarted(&reason);

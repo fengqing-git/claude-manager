@@ -2975,6 +2975,7 @@ impl FromWire for t::TeamHandoverCause {
             "started_anew" => Self::StartedAnew,
             "nearly_full" => Self::NearlyFull,
             "record_missing" => Self::RecordMissing,
+            "usage_limit" => Self::UsageLimit,
             _ => Self::Unknown,
         })
     }

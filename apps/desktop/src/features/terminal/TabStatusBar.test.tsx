@@ -57,17 +57,20 @@ describe('the bar under an ended chat tab', () => {
     }
   });
 
-  it('says that what a used-up limit keeps takes one press more', async () => {
+  it.each([
+    ['a used-up limit keeps', { window: 'five_hour', resetsAt: null }, '立即送出'],
+    ['was not sent', null, '再送一次'],
+  ])('says that what %s takes one press more', async (_name, usageLimit, button) => {
     showChat('tab', {
       waiting: [waiting('one', 'failed'), waiting('two')],
-      usageLimit: { window: 'five_hour', resetsAt: null },
+      usageLimit,
     });
     const held = { kind: 'ended', reason: 'instance_stopping' } as const;
     const { unmount } = renderWithProviders(
       <TabStatusBar tab={{ ...ended, id: 'tab', held }} onReopen={() => {}} onClose={() => {}} />,
     );
     const bar = await screen.findByRole('status');
-    expect(bar).toHaveTextContent('還有 2 則訊息先留著，繼續後按「立即送出」才會送出');
+    expect(bar).toHaveTextContent(`還有 2 則訊息先留著，繼續後按「${button}」才會送出`);
     expect(bar).not.toHaveTextContent('繼續後會送出');
     unmount();
   });

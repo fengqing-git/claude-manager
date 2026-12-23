@@ -58,8 +58,12 @@ pub(in crate::plugins) struct FakeHost {
     pub(super) dark: bool,
     /// The language the app shows.
     pub(super) language: Mutex<String>,
+    /// While set, ending a plugin's conversations waits for it.
+    pub(super) ending: Mutex<Option<Arc<Notify>>>,
     /// The plugins whose conversations were ended, in order.
     pub(super) ended: Mutex<Vec<String>>,
+    /// The plugins with a conversation at work, until it is ended.
+    pub(in crate::plugins) busy: Mutex<Vec<String>>,
     /// For each call, whether the run it came from has ended (`Caller::ended`).
     pub(super) runs: Mutex<Vec<CancellationToken>>,
     /// The plugins that asked for a token, by slug.
@@ -84,7 +88,9 @@ impl FakeHost {
             published: Mutex::default(),
             dark: true,
             language: Mutex::new("zh-TW".to_owned()),
+            ending: Mutex::default(),
             ended: Mutex::default(),
+            busy: Mutex::default(),
             runs: Mutex::default(),
             tokens: Mutex::default(),
         })
@@ -153,7 +159,16 @@ impl Host for FakeHost {
     }
 
     async fn end_conversations(&self, id: &str) {
+        let ending = self.ending.lock().unwrap().clone();
+        if let Some(ending) = ending {
+            ending.notified().await;
+        }
         self.ended.lock().unwrap().push(id.to_owned());
+        self.busy.lock().unwrap().retain(|plugin| plugin != id);
+    }
+
+    fn has_busy_conversation(&self, id: &str) -> bool {
+        self.busy.lock().unwrap().iter().any(|plugin| plugin == id)
     }
 
     async fn theme(&self) -> ColorScheme {

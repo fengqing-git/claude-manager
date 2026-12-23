@@ -346,21 +346,27 @@ fn is_as_left(folder: &Path, leftover: &DiskLeftoverRecord) -> io::Result<bool> 
     // itself, on a disk that answered late.
     let [unfinished, _] = copy_folders(leftover.instance);
     let is_unfinished = leftover.move_id.is_some() && leftover.folder == unfinished;
-    Ok(is_expected && (is_unfinished || !is_changed_since(folder, leftover.deleted_at)?))
+    Ok(is_expected && (is_unfinished || !is_changed_since(folder, leftover)?))
 }
 
-/// Whether a file in `folder` was written after `at`. Finder writes one of its own into folders
-/// it shows.
-fn is_changed_since(folder: &Path, at: Timestamp) -> io::Result<bool> {
+/// Whether a file in `folder` was written after `leftover` was. Finder writes one of its own into
+/// folders it shows. Nor does the marker of the very move that made the folder tell of any use: a
+/// disk that hung may write it long after the move was given up on.
+fn is_changed_since(folder: &Path, leftover: &DiskLeftoverRecord) -> io::Result<bool> {
+    let is_made_by_move = match leftover.move_id {
+        Some(move_id) => disk_move::is_made_by(folder, move_id)?,
+        None => false,
+    };
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
-        if entry.file_name() == ".DS_Store" {
+        let name = entry.file_name();
+        if name == ".DS_Store" || (is_made_by_move && disk_move::is_marker(&name)) {
             continue;
         }
         let modified =
             Timestamp::try_from(entry.metadata()?.modified()?).map_err(io::Error::other)?;
-        // As exact as `at` is written down.
-        if modified.as_millisecond() > at.as_millisecond() {
+        // As exact as it is written down.
+        if modified.as_millisecond() > leftover.deleted_at.as_millisecond() {
             return Ok(true);
         }
     }

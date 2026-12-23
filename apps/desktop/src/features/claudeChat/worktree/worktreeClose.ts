@@ -4,6 +4,7 @@
 // takes a while, as on a slow shared folder, the question comes at once and can be answered while
 // git still counts.
 import { create } from 'zustand';
+import { goesBackTo } from '@/features/terminal/hostEnd';
 import { closeTabs } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { ask, detach } from '../chatRoute';
@@ -121,7 +122,9 @@ async function closeAndKeep(
 function needsNoQuestion(tabId: string): boolean {
   const tab = useTerminalStore.getState().tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
-  return tab?.phase !== 'ready' || chat?.phase !== 'active' || chat.worktree?.isManaged !== true;
+  if (tab?.phase !== 'ready' || chat?.phase !== 'active') return true;
+  // One the phone started, or a plugin opened, goes on there without the tab, in its worktree.
+  return chat.worktree?.isManaged !== true || goesBackTo(tabId) !== null;
 }
 
 /** Shows the tab's question, or puts what is now known in the one already shown. */

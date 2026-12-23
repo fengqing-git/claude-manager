@@ -13,10 +13,10 @@ const taken = vi.fn();
 const named = (names: readonly string[]) =>
   names.map((name) => ({ name, description: `about ${name}` }));
 
-/** A box holding `initial`, the caret at its end; `taken` hears whether the menu took a key. */
-function Box({ initial }: { initial: string }) {
+/** A box holding `initial`, the caret at its end by default; `taken` hears if a key was taken. */
+function Box({ initial, caret }: { initial: string; caret?: number }) {
   const [text, setText] = useState(initial);
-  const slash = useSlashMenu(TAB, text, text.length);
+  const slash = useSlashMenu(TAB, text, caret ?? text.length);
   return (
     <>
       <textarea
@@ -33,7 +33,8 @@ function Box({ initial }: { initial: string }) {
 
 const THIRTY = Array.from({ length: 30 }, (_, index) => `c${index}`);
 
-const press = (key: string) => fireEvent.keyDown(screen.getByRole('textbox'), { key });
+const press = (key: string, held = {}) =>
+  fireEvent.keyDown(screen.getByRole('textbox'), { key, ...held });
 const rows = () => screen.getAllByRole('option');
 const nameOf = (row: HTMLElement | undefined) => row?.firstElementChild?.textContent;
 const highlightedRow = () => rows().find((row) => row.hasAttribute('data-active'));
@@ -80,6 +81,52 @@ describe('SlashMenu', () => {
     press('Enter');
     expect(put).toHaveBeenCalledTimes(2);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('gives words typed before the `/` to no command on Enter until one is named or chosen', async () => {
+    act(() => patchChat(TAB, { commands: named(['add-dir', 'compact', 'review']) }));
+    renderWithProviders(<Box initial="/ fix the login" caret={1} />);
+    await screen.findByRole('textbox');
+    expect(keys()).toBe('↵Tab補全');
+    press('Enter');
+    press('Enter', { metaKey: true });
+    expect(put.mock.calls).toEqual([
+      [{ text: '/add-dir fix the login', caret: 9 }],
+      [{ text: '/add-dir fix the login', caret: 9 }],
+    ]);
+    // A pointer that happens to be there chooses nothing.
+    const other = rows()[1] as HTMLElement;
+    fireEvent.mouseMove(other, { screenX: 9, movementX: 8 });
+    expect(highlighted()).toBe('/compact');
+    expect(keys()).toBe('↵Tab補全');
+    press('Enter');
+    expect(put).toHaveBeenLastCalledWith({ text: '/compact fix the login', caret: 9 });
+    expect(run).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/r fix the login' } });
+    press('Enter');
+    expect(run).toHaveBeenCalledExactlyOnceWith('/review fix the login');
+  });
+
+  it.each([{}, { metaKey: true }, { ctrlKey: true }])(
+    'runs one the arrows chose with the words that were there, on one Enter %j',
+    async (held) => {
+      act(() => patchChat(TAB, { commands: named(['add-dir', 'compact', 'review']) }));
+      renderWithProviders(<Box initial="/ fix the login" caret={1} />);
+      await screen.findByRole('textbox');
+      press('ArrowUp');
+      expect(highlighted()).toBe('/review');
+      expect(keys()).toBe('↵執行Tab補全');
+      press('Enter', held);
+      expect(run).toHaveBeenCalledExactlyOnceWith('/review fix the login');
+      expect(put).not.toHaveBeenCalled();
+    },
+  );
+
+  it('runs the first command on Enter behind a `/` alone', async () => {
+    await mount('/', 'compact', 'review');
+    expect(keys()).toBe('↵執行Tab補全');
+    press('Enter');
+    expect(run).toHaveBeenCalledExactlyOnceWith('/compact');
   });
 
   it('sends a name typed whole on Enter, whatever else starts with it', async () => {

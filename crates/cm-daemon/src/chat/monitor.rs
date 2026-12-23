@@ -1,18 +1,21 @@
 //! What the service follows of each runner for as long as it runs, viewers or not: which
 //! conversation it is now (`/clear`, a fork named), the list entry to tell (none for a fork's
-//! stand-in), whether a plugin still has it, and what it holds while nobody watches. A
-//! conversation that ended and nobody watched for ten minutes is let go; one nobody watches that
-//! holds more than 24 MiB drops its full texts.
+//! stand-in), whether a plugin still has it, when a limit it keeps messages for is over, and
+//! what it holds while nobody watches. A conversation that ended and nobody watched for ten
+//! minutes is let go; one nobody watches that holds more than 24 MiB drops its full texts.
 
 use std::sync::{Arc, Weak};
 
-use cm_proto::chat::{ChatControls, ChatEventBody, ChatOpened, ChatRef, ItemBody, OpenChat};
+use cm_proto::chat::{
+    ChatControls, ChatEventBody, ChatOpened, ChatRef, ItemBody, OpenChat, Timestamp,
+};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
 
 use super::engines::Remembered;
 use super::handle::RunnerStatus;
+use super::limit_over::{LimitClock, LimitOver};
 use super::list::{Throttle, entry};
 use super::plugin_chats::runs_for_plugin;
 use super::record_lookup::says_gone;
@@ -130,6 +133,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     tokio::pin!(finished);
     let mut throttle = Throttle::default();
     let mut tasks = TaskThrottle::default();
+    let mut limit = LimitClock::default();
     let mut ended_at: Option<Instant> = None;
     let mut engine = Remembered::default();
     let mut tick = tokio::time::interval(
@@ -169,6 +173,12 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     loop {
         let due = throttle.due();
         let tasks_due = tasks.due();
+        let limit_due = {
+            // The account's own sign-in has readings that tell.
+            let now = status.borrow();
+            let kept = now.kept.as_ref().filter(|_| live.host.is_second_sign_in());
+            limit.follow(kept, Timestamp::now())
+        };
         tokio::select! {
             () = &mut finished => break,
             changed = status.changed() => {
@@ -239,6 +249,14 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
             () = sleep_or_never(due) => tell(&teller, throttle.take_due(Instant::now())),
             () = sleep_or_never(tasks_due) => {
                 tell_tasks(&teller, tasks.take_due(Instant::now()));
+            }
+            () = sleep_or_never(limit_due) => {
+                if limit.take_over(Timestamp::now())
+                    && let Some(service) = teller.upgrade()
+                    && let Some(over) = LimitOver::of(&live, &status.borrow())
+                {
+                    service.tell_limit_over(over);
+                }
             }
             _ = tick.tick() => {
                 let Some(service) = service.upgrade() else { return };

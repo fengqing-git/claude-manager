@@ -92,7 +92,11 @@ pub struct CrewTask {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub question: Option<CrewQuestion>,
     /// With `stopped`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub stop: Option<CrewStop>,
     /// With `done`, and kept once closed.
@@ -535,7 +539,11 @@ pub struct CrewStop {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub detail: Option<String>,
     /// What it was, when known: the app says it plainly and offers the way out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cause: Option<CrewStopCause>,
     /// With `by_plugin`: which plugin.

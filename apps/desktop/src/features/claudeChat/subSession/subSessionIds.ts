@@ -32,15 +32,23 @@ export function carrySubSession(tabId: string, session: string): void {
   keepLink(session, { parent: link.parent, title: link.title, at: Date.now(), id: link.id ?? own });
 }
 
-/**
- * The open tab of the account in `slot` whose conversation Claude knows by `session`: the one that
- * holds it now, or one that went on from it in another session (`/clear`, a rewind's copy).
- */
+/** Whether the tab holds `session`, or went on from it in another (`/clear`, a rewind's copy). */
+function isKnownBy(tabId: string, session: string): boolean {
+  return conversationOf(tabId) === session || subSessionIdOf(tabId) === session;
+}
+
+/** The open tab of the account in `slot` whose conversation Claude knows by `session`. */
 export function sessionTabOf(slot: number, session: string): string | null {
   const { tabs, order } = useTerminalStore.getState();
-  for (const id of order[slot] ?? []) {
-    if (!tabs[id]) continue;
-    if (conversationOf(id) === session || subSessionIdOf(id) === session) return id;
-  }
-  return null;
+  return (order[slot] ?? []).find((id) => tabs[id] && isKnownBy(id, session)) ?? null;
+}
+
+/** The tab's own sub-sessions Claude knows by `sessions`, as tabs still open, in that order. */
+export function ownTabsOf(tabId: string, sessions: readonly string[]): string[] {
+  const { tabs, order } = useTerminalStore.getState();
+  const slot = tabs[tabId]?.slot;
+  if (slot === undefined || sessions.length === 0) return [];
+  const own = (order[slot] ?? []).filter((id) => tabs[id]?.parent === tabId);
+  const found = sessions.flatMap((session) => own.find((id) => isKnownBy(id, session)) ?? []);
+  return [...new Set(found)];
 }

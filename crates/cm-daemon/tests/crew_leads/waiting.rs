@@ -1,12 +1,20 @@
 //! Why a goal waits for a lead, and that it says so with whom and until when.
 
-use cm_proto::{CrewGoalState, CrewGoalWaitReason, CrewGoalWaiting};
+use std::time::Duration;
+
+use cm_proto::{
+    CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, InstanceState,
+};
 
 use crate::common::{project_dir, share};
+use crate::missing::{state_of, stop, waits};
 use crate::support::{
     Crew, GOAL, LIMIT, OTHER, PERSONAL_CARD, Setup, WORK_CARD, answered, entered, failed,
     failed_end, hello, settle,
 };
+
+/// Time enough to see a goal wait.
+const LATER: Duration = Duration::from_millis(800);
 
 fn alone() -> Setup {
     Setup {
@@ -198,6 +206,7 @@ async fn a_folder_the_project_no_longer_has_is_given_to_nobody() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_whose_claude_code_cannot_get_going_waits_until_opened_again() {
     let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
     let goal = crew.start_goal(GOAL, "Fix the login page").await;
     let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
     // The bridge is ready and `claude` started, but its plugin never says `hello`.
@@ -236,6 +245,194 @@ async fn a_lead_whose_claude_code_cannot_get_going_waits_until_opened_again() {
     again.lines(hello());
     crew.until_running(GOAL).await;
     entered(&again, "Fix the login page").await;
+    crew.stop().await;
+}
+
+/// Nothing is wrong with its Claude Code there, as with a member's, and nobody has to open the
+/// goal.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_too_slow_in_a_busy_linux_is_started_again_by_itself() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    crew.core.set_busy(crew.work, &[LATER; 2]);
+    let mut goal = crew.start_goal(GOAL, "Fix the login page").await;
+    for _ in 0..2 {
+        let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+        assert_eq!(work.started_with()["readySeconds"], 300);
+        work.claude_stuck();
+        let waiting = why(&crew, GOAL).await;
+        assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+        assert_eq!(waiting.why, Some(CrewGoalWaitWhy::TimedOut));
+        assert!(waiting.until.is_some(), "it says when");
+        let detail = waiting.detail.unwrap();
+        assert!(
+            detail.contains("within 300 seconds") && detail.contains("its Linux is busy"),
+            "{detail}"
+        );
+        goal = crew
+            .until(GOAL, "started again", |goal| goal.chat.is_some())
+            .await;
+        assert_eq!(goal.lead, Some(crew.work), "on the same lead");
+    }
+    // Busy for too long, someone should look.
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.claude_stuck();
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.until, None);
+    let detail = waiting.detail.unwrap();
+    assert!(detail.contains("open the goal to try again"), "{detail}");
+    tokio::time::sleep(LATER * 3 / 2).await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+
+    // Opened, it has all its tries again, and what the person says does not wait for the next.
+    crew.core.set_busy(crew.work, &[Duration::from_secs(600)]);
+    crew.leads.open(GOAL).await.unwrap();
+    let work = crew.conversation(&crew.goal(GOAL).chat.unwrap()).await;
+    work.claude_stuck();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    crew.core.set_busy(crew.work, &[]);
+    crew.leads.say(GOAL, "k1", "And the tests").await.unwrap();
+    let goal = crew
+        .until(GOAL, "started again", |goal| goal.chat.is_some())
+        .await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    assert_eq!(work.started_with()["readySeconds"], 90);
+    work.lines(hello());
+    crew.until_running(GOAL).await;
+    entered(&work, "Fix the login page").await;
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_slowed_as_it_started_is_started_again_though_its_linux_is_free_by_then() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    crew.core.set_busy(crew.work, &[LATER; 2]);
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    assert_eq!(work.started_with()["readySeconds"], 300);
+    crew.core.no_longer_busy(crew.work);
+    work.claude_stuck();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    let goal = crew
+        .until(GOAL, "started again", |goal| goal.chat.is_some())
+        .await;
+    // With nothing to slow it, what is wrong is its own.
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    assert_eq!(work.started_with()["readySeconds"], 90);
+    work.claude_stuck();
+    assert_eq!(why(&crew, GOAL).await.until, None);
+    crew.stop().await;
+}
+
+/// From a phone or by a plugin: the app shows no stop for a goal that waits.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_the_person_stopped_meanwhile_is_not_started_again_by_itself() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    crew.core.set_busy(crew.work, &[LATER; 3]);
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.claude_stuck();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    crew.leads.interrupt(GOAL).await;
+    // Whoever stopped it hears so once the goal says it.
+    let waiting = crew.goal(GOAL).waiting.unwrap();
+    assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+    assert_eq!(waiting.until, None);
+    let detail = waiting.detail.unwrap();
+    assert!(detail.contains("open the goal to try again"), "{detail}");
+    tokio::time::sleep(LATER * 3 / 2).await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+
+    // Nor is one stopped while it starts.
+    crew.leads.open(GOAL).await.unwrap();
+    let work = crew.conversation(&crew.goal(GOAL).chat.unwrap()).await;
+    crew.leads.interrupt(GOAL).await;
+    work.claude_stuck();
+    assert_eq!(why(&crew, GOAL).await.until, None);
+    tokio::time::sleep(LATER * 3 / 2).await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+
+    // Opened again, it is tried by itself as before.
+    crew.leads.open(GOAL).await.unwrap();
+    let work = crew.conversation(&crew.goal(GOAL).chat.unwrap()).await;
+    work.claude_stuck();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    crew.stop().await;
+}
+
+/// Perhaps for all it had to do.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_stopped_meanwhile_is_not_started_again_for_it() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    crew.core.set_busy(crew.work, &[LATER; 3]);
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.claude_stuck();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    stop(&crew, crew.work).await;
+    let waiting = waits(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+    assert_eq!(waiting.until, None);
+    let detail = waiting.detail.unwrap();
+    assert!(detail.contains("opening the goal starts it"), "{detail}");
+    tokio::time::sleep(LATER * 3 / 2).await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+    assert_eq!(state_of(&crew, crew.work).await, InstanceState::Stopped);
+    // Unless the person opens the goal.
+    crew.leads.open(GOAL).await.unwrap();
+    crew.conversation(&crew.goal(GOAL).chat.unwrap()).await;
+    crew.stop().await;
+}
+
+/// Such as to give it more processors.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_whose_account_was_restarted_meanwhile_is_started_again_by_itself() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    // Long after this test.
+    crew.core.set_busy(crew.work, &[Duration::from_secs(600)]);
+    let mut goal = crew.start_goal(GOAL, "Fix the login page").await;
+    for _ in 0..2 {
+        let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+        work.claude_stuck();
+        assert!(
+            why(&crew, GOAL).await.until.is_some(),
+            "with all its tries each time"
+        );
+        stop(&crew, crew.work).await;
+        waits(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+        crew.boot(crew.work).await;
+        goal = crew
+            .until(GOAL, "started again", |goal| goal.chat.is_some())
+            .await;
+        assert_eq!(goal.lead, Some(crew.work), "on the same lead");
+    }
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.lines(hello());
+    crew.until_running(GOAL).await;
+    entered(&work, "Fix the login page").await;
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_stopped_as_well_as_its_account_waits_for_the_person() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    crew.core.set_busy(crew.work, &[Duration::from_secs(600)]);
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.claude_stuck();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    stop(&crew, crew.work).await;
+    waits(&crew, CrewGoalWaitWhy::RecordsAccountStopped).await;
+    crew.leads.interrupt(GOAL).await;
+    let waiting = crew.goal(GOAL).waiting.unwrap();
+    assert_eq!(waiting.why, Some(CrewGoalWaitWhy::TimedOut));
+    crew.boot(crew.work).await;
+    settle().await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
     crew.stop().await;
 }
 

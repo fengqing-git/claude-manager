@@ -27,6 +27,7 @@ import { ICON_SM, ICON_XS } from '../kit/icons';
 import { limitKeeping, type UsageLimit } from '../limit/limitModel';
 import { useHasReset, useLimitWords } from '../limit/useLimit';
 import { useTabPlugin } from '../pluginChat';
+import { hasUnsent } from './sendButton';
 import { wasTakenBack } from './takenBack';
 import styles from './WaitingList.module.css';
 
@@ -117,7 +118,7 @@ export function WaitingList({
   };
 
   if (waiting.length === 0) return null;
-  const isFailed = waiting[0]?.state === 'failed' && !limit;
+  const isFailed = hasUnsent(waiting) && !limit;
   const action = isFailed ? t('chat.queue.retry') : t('chat.queue.sendNow');
   const hint = limit ? 'chat.limit.sendNowHint' : 'chat.queue.sendNowHint';
 

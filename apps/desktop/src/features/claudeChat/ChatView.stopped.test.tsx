@@ -6,7 +6,7 @@ import type { InstanceView } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatView } from './ChatView';
-import type { ChatItem } from './chatModel';
+import type { ChatItem, NoticeCode } from './chatModel';
 import { useChatStore } from './chatStore';
 import { patchChat, setRunning, showChat } from './chatTestKit';
 import { readDraft, setDraftText } from './draft/draftStore';
@@ -114,6 +114,34 @@ describe('a conversation that is over', () => {
     expect(live.chat.queryAllByText(RUNNING)).not.toEqual([]);
     pressEscape();
     expect(answerRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no way to send anything from what went wrong: it would go to the other window', async () => {
+    const failed = (id: string, code: NoticeCode, detail: string): ChatItem => ({
+      kind: 'notice',
+      id,
+      code,
+      detail,
+    });
+    const goOn = { name: '繼續' };
+    const close = { name: '關閉終端機裡的選單' };
+    showChat(TAB, {
+      items: [said('fix the login'), failed('e1', 'turn_error', 'API Error: 529 Overloaded.')],
+    });
+    const over = await view();
+    expect(within(over.chat.getByRole('log')).queryByRole('button', goOn)).toBeNull();
+    over.unmount();
+    const live = await view(false);
+    expect(within(live.chat.getByRole('log')).getByRole('button', goOn)).toBeInTheDocument();
+    live.unmount();
+
+    const blocked = [said('fix the login'), failed('e2', 'submit_blocked', 'dialog')];
+    showChat(TAB, { items: blocked, terminalMenu: true });
+    const second = await view();
+    expect(within(second.chat.getByRole('log')).queryByRole('button', close)).toBeNull();
+    second.unmount();
+    const held = await view(false);
+    expect(within(held.chat.getByRole('log')).getByRole('button', close)).toBeInTheDocument();
   });
 
   it('keeps what was being written, and has it in the box again once it goes on', async () => {

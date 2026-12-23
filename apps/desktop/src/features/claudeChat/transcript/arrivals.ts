@@ -9,15 +9,22 @@ function holds(row: Row, id: string): boolean {
   return row.id === id || (row.kind === 'tools' && row.entries.some((entry) => entry.id === id));
 }
 
-/** How many came after `seen`, the last row the person had seen; 0 once that is not known. */
-export function arrivalsAfter(rows: readonly Row[], seen: string | null): number {
+/**
+ * How many came after `seen`, the last row the person had seen, the cards they `answered`
+ * themselves aside; 0 once that is not known.
+ */
+export function arrivalsAfter(
+  rows: readonly Row[],
+  seen: string | null,
+  answered: ReadonlySet<string>,
+): number {
   if (seen === null) return 0;
   let count = 0;
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index];
     if (!row) continue;
     if (holds(row, seen)) return count;
-    if (ARRIVALS.has(row.kind)) count += 1;
+    if (ARRIVALS.has(row.kind) && !answered.has(row.id)) count += 1;
   }
   return 0;
 }

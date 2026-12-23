@@ -7,7 +7,7 @@ import { Spinner } from '@/ui/Spinner';
 import { useChatStore } from '../chatStore';
 import { ChatButton } from '../kit/ChatButton';
 import { ICON_SM } from '../kit/icons';
-import { limitKeeping } from '../limit/limitModel';
+import { sendButtonOf } from '../queue/sendButton';
 import styles from './StoppedBar.module.css';
 
 function barId(tabId: string): string {
@@ -45,8 +45,8 @@ export function StoppedBar({
   const waiting = useChatStore((state) =>
     isTakenOver ? 0 : (state.chats[tab.id]?.waiting.length ?? 0),
   );
-  // What a used-up limit keeps is not sent by going on.
-  const isKept = useChatStore((state) => limitKeeping(state.chats[tab.id]) !== null);
+  // What was not sent, or a used-up limit keeps, is not sent by going on.
+  const button = useChatStore((state) => sendButtonOf(state.chats[tab.id]));
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: only on the way in.
   useEffect(() => {
@@ -62,7 +62,9 @@ export function StoppedBar({
         {!isSaidAlone && <span className={styles.line}>{message}</span>}
         {waiting > 0 && (
           <span className={styles.line}>
-            {t(isKept ? 'terminal.held.kept' : 'terminal.held.queued', { count: waiting })}
+            {button
+              ? t('terminal.held.kept', { count: waiting, button: t(`chat.queue.${button}`) })
+              : t('terminal.held.queued', { count: waiting })}
           </span>
         )}
       </div>

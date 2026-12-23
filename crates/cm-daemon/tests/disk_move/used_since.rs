@@ -4,9 +4,10 @@
 
 use std::time::Duration;
 
-use cm_proto::{ApiError, OldDisk};
+use cm_proto::{ApiError, ErrorCode, OldDisk, method};
+use serde_json::json;
 
-use super::files::{Contents, contents, write_as_linux};
+use super::files::{Contents, contents, marked, write_as_linux};
 use super::support::{
     DATA, FIRST, Place, Places, SECOND, World, assert_failed, assert_moved, until,
 };
@@ -83,6 +84,51 @@ async fn clients_hear_of_it_once_its_place_is_back() {
         .await;
 }
 
+/// The account can still go back to it, so people have to know before they do. The app asks for
+/// the places when it shows the account.
+#[tokio::test]
+async fn clients_hear_of_it_before_the_account_starts() {
+    async fn hear(is_seen_away: bool) {
+        let mut world = World::new(FIRST).await;
+        world.moves_unchecked(DATA).await;
+        used_elsewhere(&world, FIRST);
+        if is_seen_away {
+            world.disks[0].disconnect();
+        }
+        assert!(!shown(&world).await.is_used_elsewhere);
+        let places = world.client.call::<method::DiskLocationList>(());
+        let is_away = places.await.unwrap().locations[0].missing.is_some();
+        assert_eq!(is_away, is_seen_away);
+        if is_seen_away {
+            assert!(!shown(&world).await.is_used_elsewhere);
+            world.disks[0].connect();
+        }
+        let is_told = |old: &OldDisk| old.is_used_elsewhere;
+        let status = world
+            .becomes(|status| status.old_disk.as_ref().is_some_and(is_told))
+            .await;
+        assert!(status.old_disk.unwrap().can_go_back);
+    }
+    tokio::join!(hear(true), hear(false));
+}
+
+/// Nobody can look again while its place is away, and nobody else's files become this account's
+/// by that.
+#[tokio::test]
+async fn clients_still_hear_of_it_while_its_place_is_away() {
+    let mut world = World::new(FIRST).await;
+    world.moves_unchecked(DATA).await;
+    used_elsewhere(&world, FIRST);
+    assert_theirs(&world.remove_old().await.unwrap_err());
+    world.disks[0].disconnect();
+    world.starts().await;
+    let has_started = |old: &OldDisk| !old.can_go_back;
+    let status = world
+        .becomes(|status| status.old_disk.as_ref().is_some_and(has_started))
+        .await;
+    assert!(status.old_disk.unwrap().is_used_elsewhere);
+}
+
 #[tokio::test]
 async fn it_stays_when_the_account_starts_from_the_copy() {
     async fn stays(from: Place, to: Place) {
@@ -106,6 +152,57 @@ async fn it_stays_when_the_account_starts_from_the_copy() {
         assert_eq!(world.in_use(), SECOND);
         world.starts().await;
         assert_eq!(contents(&world.folder(from)), used);
+    }
+    tokio::join!(stays(FIRST, DATA), stays(DATA, FIRST));
+}
+
+/// The person knows, and it is shown no more. That deletes nothing, then or later.
+#[tokio::test]
+async fn it_stays_once_nobody_is_told_of_it_any_more() {
+    async fn stays(from: Place, to: Place) {
+        let refused = |answer: Result<(), ApiError>| {
+            assert_eq!(answer.unwrap_err().code, ErrorCode::InvalidRequest);
+        };
+        let mut world = World::new(from).await;
+        refused(world.keep_old().await);
+        world.moves_unchecked(to).await;
+        // What nobody used goes by itself once the account started.
+        refused(world.keep_old().await);
+        // Its marker is that of an earlier move, whose record is long gone.
+        let earlier = json!({
+            "format": 1,
+            "account": world.id,
+            "move": uuid::Uuid::new_v4(),
+            "state": "current",
+        });
+        let marker = world.folder(from).join(".cm-move.json");
+        std::fs::write(marker, earlier.to_string()).unwrap();
+        let used = used_elsewhere(&world, from);
+        assert_theirs(&world.remove_old().await.unwrap_err());
+        // The account can still go back to it.
+        refused(world.keep_old().await);
+        assert!(shown(&world).await.can_go_back);
+
+        world.starts().await;
+        let is_over = |old: &OldDisk| old.is_used_elsewhere && !old.can_go_back;
+        world
+            .becomes(|status| status.old_disk.as_ref().is_some_and(is_over))
+            .await;
+        world.keep_old().await.unwrap();
+        world.becomes(|status| status.old_disk.is_none()).await;
+        assert_eq!(world.record(), None);
+        assert_eq!(marked(&world.folder(to)), None);
+        assert_eq!(contents(&world.folder(from)), used);
+        refused(world.keep_old().await);
+
+        let mut world = world.restarted_after(Places::check).await;
+        world.starts().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(world.status().await.old_disk, None);
+        assert_eq!(contents(&world.folder(from)), used);
+        assert_moved(&world.moves(SECOND).await);
+        assert_eq!(contents(&world.folder(from)), used);
+        assert!(world.store().disk_leftovers().unwrap().is_empty());
     }
     tokio::join!(stays(FIRST, DATA), stays(DATA, FIRST));
 }

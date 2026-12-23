@@ -1,16 +1,21 @@
 //! Plugins run only while someone is signed in to Claude Manager (`docs/plugins.md`): signing
 //! out, the server ending the sign-in, or someone else signing in stops every plugin; signing in
-//! starts again those that are on. Switches, data and accounts stay as they are. A server out of
-//! reach signs nobody out, so it stops nothing; the blocklist applies either way.
+//! starts again those that are on and checks for updates. Switches, data and accounts stay as
+//! they are. A server out of reach signs nobody out, so it stops nothing; the blocklist applies
+//! either way.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use cm_proto::PluginGrantEnd;
 use tokio::sync::watch;
 
 use super::ports::RunState;
-use super::service::{Installer, guard};
+use super::service::Installer;
+
+/// How long the check a sign-in starts waits for the store to open.
+const OPENS_WITHIN: Duration = Duration::from_secs(60);
 
 /// Who is signed in, as `Auth::signed_in_user` says: nobody, or someone the server may not have
 /// named yet.
@@ -70,7 +75,8 @@ impl Member {
 }
 
 impl Installer {
-    /// Someone signed in: the plugins that are on start, as at a start.
+    /// Someone signed in: the plugins that are on start and updates are checked for, as at a
+    /// start.
     pub(crate) async fn sign_in(&self) {
         if self.signed_in.swap(true, Ordering::SeqCst) {
             return;
@@ -95,12 +101,14 @@ impl Installer {
             }
         }
         self.changed();
-        // The sign-out ended the sessions these updates waited for.
-        if !guard(&self.held).is_empty()
-            && let Some(installer) = self.me()
-        {
-            tokio::spawn(async move { installer.update_all().await });
-        }
+        let (store, installer) = (Arc::clone(&self.store), self.weak());
+        tokio::spawn(async move {
+            // To someone new here the store is closed until the server has said it is open.
+            let _ = tokio::time::timeout(OPENS_WITHIN, store.opened()).await;
+            if let Some(installer) = installer.upgrade() {
+                installer.update_all().await;
+            }
+        });
     }
 
     /// Nobody is signed in any more, or someone else is about to be: every plugin stops.

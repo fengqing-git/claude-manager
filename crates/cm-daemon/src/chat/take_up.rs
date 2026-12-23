@@ -14,6 +14,7 @@
 //!   service runs is not started again (the message goes to it), and one a tab on the app's own
 //!   engine holds is refused.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use cm_proto::chat::{CannotResume, ChatCommandResult, ChatRef, PermissionModeId};
@@ -139,42 +140,49 @@ impl ChatService {
     ) -> Result<TakenUp, ApiError> {
         let asked = lowered(&request.chat);
         let session = asked.session.clone();
-        let ahead = self.ahead(&asked, self.held_elsewhere(&asked)).await;
         let archive = &self.surroundings.archive;
         let asked_under = model_id(asked.instance);
-        // A disk takes its time to answer: the starts of other accounts do not wait for it.
-        let ready = archive.check_ready(asked_under).await;
-        let starts = self.starts.lock().await;
-        self.refuse_what_goes_to_desktop(&session)?;
-        let ended = match self.find(&self.resolve(&asked)) {
-            Found::Live(live) if live.runner.status().borrow().ended.is_none() => {
-                let status = live.runner.status().borrow().clone();
-                return Ok(TakenUp::Running {
-                    chat: status.chat,
-                    mode: status.running.mode,
-                });
+        // A disk takes its time to answer: the starts of other accounts do not wait for it. Where
+        // the conversation is open is asked last: that it is open nowhere holds for seconds only.
+        let mut disks = HashMap::from([(asked_under, archive.check_ready(asked_under).await)]);
+        let (starts, ended, plan) = loop {
+            let ahead = self.ahead(&asked, self.held_elsewhere(&asked)).await;
+            let starts = self.starts.lock().await;
+            self.refuse_what_goes_to_desktop(&session)?;
+            let ended = match self.find(&self.resolve(&asked)) {
+                Found::Live(live) if live.runner.status().borrow().ended.is_none() => {
+                    let status = live.runner.status().borrow().clone();
+                    return Ok(TakenUp::Running {
+                        chat: status.chat,
+                        mode: status.running.mode,
+                    });
+                }
+                Found::Live(live) => Some(live),
+                Found::Ended { .. } | Found::Closed => None,
+            };
+            if self.surroundings.hosts.app_runs_claude(&session)
+                || self.held_as_known(&session).is_some()
+                || self
+                    .still(ahead, self.held_elsewhere(&asked))
+                    .await
+                    .is_some()
+            {
+                return Err(super::service::in_use());
             }
-            Found::Live(live) => Some(live),
-            Found::Ended { .. } | Found::Closed => None,
-        };
-        if self.surroundings.hosts.app_runs_claude(&session)
-            || self.held_as_known(&session).is_some()
-            || self
-                .still(ahead, self.held_elsewhere(&asked))
+            let plan = self
+                .plan_as(&asked, ended.as_ref(), true)
                 .await
-                .is_some()
-        {
-            return Err(super::service::in_use());
-        }
-        let plan = self
-            .plan_as(&asked, ended.as_ref(), true)
-            .await
-            .map_err(Block::refusal)?;
-        if plan.owner == asked_under {
-            ready?;
-        } else {
-            archive.check_ready(plan.owner).await?;
-        }
+                .map_err(Block::refusal)?;
+            if let Some(ready) = disks.remove(&plan.owner) {
+                ready?;
+                break (starts, ended, plan);
+            }
+            // Another account's: its disk is asked with the lock let go, and all the rest is
+            // looked at again. Each account's is asked once, so this ends.
+            drop(starts);
+            let ready = archive.check_ready(plan.owner).await;
+            disks.insert(plan.owner, ready);
+        };
         let mode = mode_for(plan.last.mode);
         let images = self.images.take(asked.instance, &request.images)?;
         let kept = match ended {

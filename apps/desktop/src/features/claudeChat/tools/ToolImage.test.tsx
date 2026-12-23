@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { PictureStage } from '../pictures/PictureStage';
 import { ToolImage } from './ToolImage';
 
 // One transparent pixel.
@@ -15,10 +16,12 @@ beforeEach(() => {
 describe('ToolImage', () => {
   it('shows the image a Read gave back, small, and opens it in the viewer', async () => {
     const { user, unmount } = renderWithProviders(
-      <ToolImage
-        name="zoom.png"
-        detail={{ kind: 'image', mediaType: 'image/png', data: PNG, bytes: 68 }}
-      />,
+      <PictureStage>
+        <ToolImage
+          name="zoom.png"
+          detail={{ kind: 'image', mediaType: 'image/png', data: PNG, bytes: 68 }}
+        />
+      </PictureStage>,
     );
     const image = await screen.findByRole('img', { name: 'zoom.png 的縮圖' });
     expect(image).toHaveAttribute('src', 'blob:tool-image');

@@ -4,7 +4,7 @@ import { OverviewPage } from '@/features/accounts/OverviewPage';
 import { areTabsBack, onTabsBack } from '@/features/terminal/hostRestore';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useInstances } from '@/ipc/queries';
-import { lastPlace } from './lastPlace';
+import { keepLastPlace, lastPlace } from './lastPlace';
 
 /** The account's page opens without its tabs when they take longer than this to come back. */
 const TABS_WAIT_MS = 1000;
@@ -16,7 +16,7 @@ type Way = number | 'overview' | null;
  * The window's first page when the app closed at an account: it goes on to that account and the
  * tab that was on screen, and starts nothing there. With the account or the tab gone it goes to
  * every account's page. Whoever goes elsewhere first, as from a notice or a link, leaves this page
- * and stays there.
+ * and stays there. The place has to settle again: one that ends the page is not gone back to twice.
  */
 export function ReturnPage() {
   const navigate = useNavigate();
@@ -51,6 +51,7 @@ export function ReturnPage() {
       void navigate({ to: '/accounts', replace: true });
       return;
     }
+    if (place) keepLastPlace(place);
     if (place?.tab && isTabBack) useTerminalStore.getState().activateTab(way, place.tab);
     void navigate({ to: '/accounts/$slot', params: { slot: way }, replace: true });
   }, [way, place, isTabBack, navigate, router]);

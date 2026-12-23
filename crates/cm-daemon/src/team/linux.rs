@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 use std::sync::{OnceLock, Weak};
+use std::time::Duration;
 
+use cm_instance::ClearedScratch;
 use cm_model::{FolderId, InstanceId, SessionId};
 use cm_proto::{ClientKind, InstanceState, Program, SessionKind, SetupState, TerminalEnv};
 use futures::future::BoxFuture;
@@ -90,6 +92,18 @@ pub(crate) trait Linux: Send + Sync + 'static {
     /// daemon's own session, never counted as activity; an error unless its Linux is ready.
     fn read_usage(&self, account: InstanceId) -> BoxFuture<'static, Result<Vec<u8>, String>>;
 
+    /// Clears the temporary files Claude Code left in the account's Linux for `sessions`,
+    /// conversations nobody goes on with, where nothing touched them for `quiet` or uses them.
+    /// Never counted as activity; an error unless its Linux is ready.
+    fn clear_scratch(
+        &self,
+        _account: InstanceId,
+        _sessions: Vec<String>,
+        _quiet: Duration,
+    ) -> BoxFuture<'static, Result<ClearedScratch, String>> {
+        Box::pin(std::future::ready(Ok(ClearedScratch::default())))
+    }
+
     /// Lets the account see and change the task's folder: at once while its Linux runs, else
     /// from its next start. Changes nothing for an account that may change it already.
     fn share_folder(&self, share: FolderShare) -> BoxFuture<'static, Result<(), String>>;
@@ -108,7 +122,7 @@ pub(crate) trait Linux: Send + Sync + 'static {
 
 /// Most of `/usage`'s output read, and how long it may take.
 const USAGE_OUTPUT: usize = 256 * 1024;
-const USAGE_TIME: std::time::Duration = std::time::Duration::from_secs(45);
+const USAGE_TIME: Duration = Duration::from_secs(45);
 
 /// The daemon's accounts.
 #[derive(Default)]
@@ -226,6 +240,24 @@ impl Linux for Accounts {
             account
                 .service_output(super::quota::usage_command(), USAGE_OUTPUT, USAGE_TIME)
                 .await
+        })
+    }
+
+    fn clear_scratch(
+        &self,
+        account: InstanceId,
+        sessions: Vec<String>,
+        quiet: Duration,
+    ) -> BoxFuture<'static, Result<ClearedScratch, String>> {
+        let handle = self
+            .daemon()
+            .and_then(|daemon| daemon.instances.get(account));
+        Box::pin(async move {
+            let account = handle
+                .as_ref()
+                .and_then(|handle| handle.account())
+                .ok_or("the account does not run")?;
+            account.clear_scratch(&sessions, quiet).await
         })
     }
 

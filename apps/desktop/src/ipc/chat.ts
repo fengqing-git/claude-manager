@@ -19,11 +19,15 @@ import type {
   ChatItemsQuery,
   ChatListPage,
   ChatListQuery,
+  ChatSendQuery,
+  ChatSendState,
   ChatStarted,
   ItemTextPage,
   ItemTextQuery,
   MarkChatSeen,
   StartChat,
+  SubSessionModels,
+  SubSessionSwitches,
   WatchChatParams,
 } from './types';
 
@@ -45,6 +49,9 @@ export interface ChatCalls {
   desktop(params: ChatDesktopQuery): Promise<ChatDesktop>;
   desktopCommand(params: ChatDesktopCommand): Promise<void>;
   ask(params: AskChat): Promise<ChatAskAnswer>;
+  sendState(params: ChatSendQuery): Promise<ChatSendState>;
+  subSessionModels(params: ChatDesktopQuery): Promise<SubSessionModels>;
+  switchSubSessions(params: ChatDesktopQuery): Promise<SubSessionSwitches>;
   /** `chat.watch`: one place of this window becomes a viewer of the conversation. */
   watch(params: WatchChatParams, handlers: ChatWatchHandlers): ChatWatch;
 }
@@ -68,6 +75,9 @@ export function chatCalls(client: DaemonClient): ChatCalls {
       await client.call('chat.desktopCommand', params);
     },
     ask: (params) => client.call('chat.ask', params),
+    sendState: (params) => client.call('chat.sendState', params),
+    subSessionModels: (params) => client.call('chat.subSessionModels', params),
+    switchSubSessions: (params) => client.call('chat.switchSubSessions', params),
     watch: (params, handlers) => client.watchChat(params, handlers),
   };
 }

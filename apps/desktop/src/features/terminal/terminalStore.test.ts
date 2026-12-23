@@ -130,11 +130,9 @@ describe('sub-sessions in the list', () => {
     const root = store().openTab(1, 'claude', '/work/app', { chat: true });
     const middle = store().openTab(1, 'claude', '/work/app', { chat: true, parent: root });
     const leaf = store().openTab(1, 'claude', '/work/app', { chat: true, parent: middle });
-    store().setCollapsed(middle, true);
     store().closeTab(middle);
     expect(order()).toEqual([root, leaf]);
     expect(store().tabs[leaf]?.parent).toBe(root);
-    expect(store().collapsed).toEqual({});
     store().closeTab(root);
     expect(store().tabs[leaf]).not.toHaveProperty('parent');
   });
@@ -153,14 +151,5 @@ describe('sub-sessions in the list', () => {
     expect(store().tabs[a]).not.toHaveProperty('parent');
     store().setParent(b, null);
     expect(store().tabs[b]).not.toHaveProperty('parent');
-  });
-
-  it('fold away only while their parent is open', () => {
-    const parent = store().openTab(1, 'claude', '/work/app', { chat: true });
-    store().setCollapsed(parent, true);
-    expect(store().collapsed).toEqual({ [parent]: true });
-    store().setCollapsed('tab-nowhere', true);
-    store().closeAll(1);
-    expect(store().collapsed).toEqual({});
   });
 });

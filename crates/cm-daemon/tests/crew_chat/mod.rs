@@ -65,10 +65,12 @@ pub async fn entered(conversation: &ScriptedConversation, text: &str) -> String 
 }
 
 /// Has the plugin fill the box each time it is asked to from now on, until what it returns goes.
+/// An ask from before stays as it is: a line written just as the test writes its own can have the
+/// engine pass one of those over as old.
 pub fn filling(conversation: &ScriptedConversation) -> tokio_util::task::AbortOnDropHandle<()> {
     let conversation = conversation.clone();
+    let mut done = conversation.sent("fill_prompt").len();
     tokio_util::task::AbortOnDropHandle::new(tokio::spawn(async move {
-        let mut done = 0;
         loop {
             let fills = conversation.sent("fill_prompt");
             for fill in &fills[done..] {

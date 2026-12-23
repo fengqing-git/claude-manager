@@ -1,9 +1,11 @@
 import type { ChatItem, ToolItem } from '../chatModel';
 import { crewToolOf, isCrewCard } from '../crew/crewTools';
-import { shellOf, startedJob } from '../runs/callKinds';
+import { startedJob } from '../runs/callKinds';
+import { shellOf } from '../runs/commandWords';
 import type { JobNames, ToolEntry } from '../runs/stretches';
 import { isQuietTool } from '../toolSummary';
 import type { TurnSummaryItem } from '../turnSummary';
+import { movedCallsOf } from './movedCalls';
 import { isResumedMark, keepLastResumed } from './resumedMarks';
 
 type ThinkingItem = Extract<ChatItem, { kind: 'thinking' }>;
@@ -75,11 +77,13 @@ function addCall(row: OpenGroup, item: ToolItem, started: Map<string, string>): 
 export function groupRows(items: readonly ChatItem[], crewCards = false): readonly Row[] {
   const rows: Row[] = [];
   const started = new Map<string, string>();
+  const moved = movedCallsOf(items);
   let group: OpenGroup | null = null;
   let tasks: { kind: 'tasks'; id: string; tools: ToolItem[] } | null = null;
   let held: ThinkingItem[] = [];
-  for (const item of items) {
-    if (leavesNoRow(item)) continue;
+  for (const each of items) {
+    if (leavesNoRow(each)) continue;
+    const item = each.kind === 'tool' ? moved.settled(each) : each;
     if (item.kind === 'thinking') {
       held.push(item);
       if (held.length === 1) tasks = null;
@@ -107,7 +111,9 @@ export function groupRows(items: readonly ChatItem[], crewCards = false): readon
       addCall(group, item, started);
       held = [];
     } else {
-      rows.push(...held, item);
+      const row = item.kind === 'task_result' ? moved.told(item) : item;
+      if (!row) continue;
+      rows.push(...held, row);
       group = null;
       tasks = null;
       held = [];

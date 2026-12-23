@@ -4,11 +4,13 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_client::{Client, ConnectOptions};
-use cm_proto::chat::{AddChatImage, ChatImageQuery, ImageType};
-use cm_proto::{ApiError, ClientKind, ErrorCode, ViewerPlace, method};
+use cm_proto::chat::{AddChatImage, ChatImageQuery, ChatRef, ImageType};
+use cm_proto::{
+    ApiError, ChatSendQuery, ChatSendState, ClientKind, ErrorCode, SendState, ViewerPlace, method,
+};
 use serde_json::{Value, json};
 
-use crate::support::{Chats, eventually};
+use crate::support::{Chats, eventually, next, snapshot, turn_end, turn_start};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n0123456789abcdef";
 
@@ -102,6 +104,18 @@ async fn the_app_alone_watches_asks_and_reads_the_desktop_state() {
         .await
         .unwrap_err();
     assert!(is_unsupported(&desktop));
+    let models = chats
+        .cli
+        .call::<method::ChatSubSessionModelsGet>(serde_json::from_value(chat.clone()).unwrap())
+        .await
+        .unwrap_err();
+    assert!(is_unsupported(&models));
+    let switched = chats
+        .cli
+        .call::<method::ChatSubSessionsSwitch>(serde_json::from_value(chat.clone()).unwrap())
+        .await
+        .unwrap_err();
+    assert!(is_unsupported(&switched));
     let command =
         json!({"chat": started.chat, "key": "d1", "action": {"kind": "stopTask", "task": "t1"}});
     let refused = chats
@@ -169,6 +183,48 @@ async fn the_app_alone_watches_asks_and_reads_the_desktop_state() {
     let replies = answer.await.unwrap().unwrap().replies;
     assert_eq!(replies.len(), 1);
     assert_eq!(replies[0]["type"], "files");
+    chats.stop().await;
+}
+
+/// What `client` is told of the message that went under `key`.
+async fn send_state(client: &Client, chat: &ChatRef, key: &str) -> Result<ChatSendState, ApiError> {
+    let query = ChatSendQuery {
+        chat: chat.clone(),
+        key: key.into(),
+    };
+    client.call::<method::ChatSendStateGet>(query).await
+}
+
+#[tokio::test]
+async fn what_became_of_a_message_is_told_by_its_key_to_the_app_alone() {
+    let chats = Chats::start().await;
+    let started = chats.start_chat().await;
+    let chat = &started.chat;
+    let refused = send_state(&chats.cli, chat, "s1").await.unwrap_err();
+    assert!(is_unsupported(&refused));
+    let not_a_key = send_state(&chats.app, chat, "s 1").await.unwrap_err();
+    assert_eq!(not_a_key.code, ErrorCode::InvalidRequest);
+
+    let mut watch = chats.watch(chat, "main", ViewerPlace::Tab).await;
+    let epoch = snapshot(&next(&mut watch).await).epoch.clone();
+    let told = async |key: &str| {
+        let told = send_state(&chats.app, chat, key).await.unwrap();
+        assert_eq!(told.epoch, epoch, "the log the window watches");
+        told.state
+    };
+    assert_eq!(told("s1").await, SendState::Unknown);
+    started.script.lines([turn_start("t1")]);
+    for key in ["s1", "s2"] {
+        let send = json!({"kind": "send", "text": "then this"});
+        chats.command(chat, key, send, None).await.unwrap();
+        assert_eq!(told(key).await, SendState::Waiting);
+    }
+    // Taken back from another window, or a phone.
+    let unqueue = json!({"kind": "unqueue", "entry": "s1"});
+    chats.command(chat, "u1", unqueue, None).await.unwrap();
+    assert_eq!(told("s1").await, SendState::Withdrawn);
+    started.script.lines([turn_end("t1")]);
+    eventually(|| async { told("s2").await == SendState::Taken }).await;
     chats.stop().await;
 }
 

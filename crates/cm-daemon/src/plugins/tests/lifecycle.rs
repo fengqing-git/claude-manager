@@ -10,6 +10,7 @@ use cm_plugin_channel::testing::{Answers, hello};
 use cm_plugin_channel::{ExportError, ExportErrorCode, Invoke};
 use cm_proto::{ErrorCode as DaemonCode, PluginGrantEnd, PluginUiCall};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use super::fakes::{
     FakeHost, FakeLauncher, PLUGIN_ID, Run, SLUG, Script, alice, grant, program, spec,
@@ -358,4 +359,28 @@ async fn the_conversations_a_plugin_opened_end_when_it_stops() {
 
     plugins.stop(PLUGIN_ID, PluginGrantEnd::PluginStopped).await;
     assert_eq!(*host.ended.lock().unwrap(), [PLUGIN_ID.to_owned()]);
+}
+
+/// The app tells by its state whether a conversation it opened still has a plugin to go on for:
+/// one that failed no longer counts as running while they end, which takes seconds.
+#[tokio::test(start_paused = true)]
+async fn a_plugin_that_failed_does_not_run_while_its_conversations_end() {
+    let mut run = Run::start(grant(AttachKind::App, &[], &[])).await;
+    let ending = Arc::new(Notify::new());
+    *run.host.ending.lock().unwrap() = Some(Arc::clone(&ending));
+    let mut watch = run.plugins.watch(PLUGIN_ID).unwrap();
+    run.exit.cancel();
+    let waiting = watch.wait_for(|status| matches!(status.state, PluginState::Waiting { .. }));
+    tokio::time::timeout(Duration::from_secs(60), waiting)
+        .await
+        .expect("it says so before they have ended")
+        .unwrap();
+    assert!(run.host.ended.lock().unwrap().is_empty());
+
+    // It starts again only after them.
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(run.started.try_recv().is_err());
+    ending.notify_one();
+    assert_eq!(run.started.recv().await.unwrap().attempt, 2);
+    assert_eq!(*run.host.ended.lock().unwrap(), [PLUGIN_ID.to_owned()]);
 }

@@ -405,8 +405,11 @@ impl Runner {
     }
 
     /// A queue a restart kept goes back to the engine, which sends it once it can, and so does
-    /// a turn's end nobody saw.
+    /// a turn's end nobody saw, and a switch that goes before either.
     pub(super) async fn restore_queue(&mut self) {
+        if let Some(switch) = self.config.switch.take() {
+            self.conversation.take_up_switch(switch);
+        }
         let mut waiting = Vec::new();
         for saved in std::mem::take(&mut self.config.queue) {
             self.images.adopt(&self.host, &saved.images);
@@ -414,6 +417,7 @@ impl Runner {
                 key: saved.key,
                 text: saved.text,
                 images: saved.images.into_iter().map(|image| image.image).collect(),
+                is_held: saved.is_held,
             });
         }
         let limit = self.config.limit.take();

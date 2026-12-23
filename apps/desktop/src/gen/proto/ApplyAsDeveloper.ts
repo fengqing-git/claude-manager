@@ -9,7 +9,7 @@ export type ApplyAsDeveloper = {
  */
 displayName: string, 
 /**
- * One line, only for the store's staff ([`MAX_DEVELOPER_CONTACT_CHARS`]).
+ * One line, seen only in the review ([`MAX_DEVELOPER_CONTACT_CHARS`]).
  */
 contact: string, 
 /**

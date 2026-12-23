@@ -11,6 +11,7 @@ use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::{Display, DisplayHandle};
 
+use crate::closing::Closing;
 use crate::input_queue::InputQueue;
 use crate::linux::activation::Activation;
 use crate::linux::app::App;
@@ -51,6 +52,7 @@ pub(crate) struct State {
     pub app: App,
     pub ending: Option<Ending>,
     pub presence: Presence<ClientId>,
+    pub closing: Closing,
     pub lingering: Lingering,
     pub drag: Drag,
     pub transfers: Transfers,
@@ -76,6 +78,8 @@ pub(crate) enum Ending {
     HostGone,
     /// The app exited by itself.
     AppExited,
+    /// The app runs on without a window (`closing`): stop it.
+    Windowless,
     /// A broken message or a failure here.
     Failed,
 }
@@ -90,7 +94,7 @@ impl State {
         app: App,
         transfers: Transfers,
     ) -> Self {
-        let restart_grace = app.kind.spec().restart_grace;
+        let spec = app.kind.spec();
         Self {
             handle: display.handle(),
             display: Some(display),
@@ -106,7 +110,8 @@ impl State {
             activation: Activation::default(),
             app,
             ending: None,
-            presence: Presence::new(restart_grace),
+            presence: Presence::new(spec.restart_grace),
+            closing: Closing::new(spec.windowless_grace, spec.quits_with_last_window),
             lingering: Lingering::default(),
             drag: Drag::default(),
             transfers,

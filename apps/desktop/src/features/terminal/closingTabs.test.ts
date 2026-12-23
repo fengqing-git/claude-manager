@@ -58,7 +58,7 @@ describe('closing the conversation on screen', () => {
     const ids = [open(APP), open(APP), open(SITE), open(SITE)] as const;
     const tabs = ids.flatMap((id) => store().tabs[id] ?? []);
     store().closeAll();
-    store().restoreTabs(1, tabs, { active: ids[1], collapsed: [] });
+    store().restoreTabs(1, tabs, ids[1]);
     closeTab(ids[1]);
     expect(shown()).toBe(ids[2]);
   });

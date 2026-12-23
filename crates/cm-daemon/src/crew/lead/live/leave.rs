@@ -70,14 +70,15 @@ impl Follow<'_> {
     }
 
     /// Its Claude Code could not get going by itself (`chat::runner::lead_start`): the run
-    /// ends, what waited goes along, and the goal waits until someone opens it again.
+    /// ends, what waited goes along, and the goal waits (`run`).
     pub(super) async fn not_ready(&self, stuck: ClaudeStuck) -> Next {
-        tracing::warn!(goal = self.slot.goal, instance = %self.started.lead.account, ?stuck, "a goal's Claude Code did not get going; it waits until opened again");
+        tracing::warn!(goal = self.slot.goal, instance = %self.started.lead.account, ?stuck, "a goal's Claude Code did not get going");
         self.carry_waiting().await;
         self.end().await;
         Next::NotReady {
             lead: self.started.lead.clone(),
             stuck,
+            ready_within: self.started.ready_within,
             session: self.chat.session.clone(),
         }
     }

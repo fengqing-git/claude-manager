@@ -6,7 +6,10 @@ use cm_chat_proto::{
     CardAsk, ChatControls, ChatRef, ChatStatus, ConversationState, PermissionModeId,
 };
 use cm_model::InstanceId;
-use cm_proto::{CrewGoal, CrewInboxItem, CrewProject, CrewTask, CrewThread, CrewWorker};
+use cm_proto::{
+    CrewGoal, CrewInboxItem, CrewProject, CrewTask, CrewThread, CrewWorker, InstanceStatus,
+    InstanceView,
+};
 use jiff::Timestamp;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -30,6 +33,22 @@ pub(super) fn at() -> Timestamp {
 
 pub(super) fn instance() -> InstanceId {
     InstanceId::from(ACCOUNT.parse::<uuid::Uuid>().unwrap())
+}
+
+/// The account as the list of all has it.
+pub(super) fn view(name: &str, status: InstanceStatus) -> InstanceView {
+    InstanceView {
+        instance: read(json!({
+            "id": instance(), "slot": 1, "name": name, "color": "blue", "avatar": "v1",
+            "proxyId": null,
+            "environment": {"timezone": "UTC", "locale": "en_US.UTF-8"},
+            "resources": {"cpus": 4, "memoryMib": 4096, "diskGib": 32},
+            "shareSessions": false, "sortOrder": 1, "createdAt": AT, "updatedAt": AT,
+        })),
+        status,
+        proxy_hidden: false,
+        managed: false,
+    }
 }
 
 pub(super) fn chat(session: &str) -> ChatRef {

@@ -60,6 +60,8 @@ async fn removing_keeps_the_data_seven_days_to_restore() {
 #[tokio::test]
 async fn whatever_stops_a_plugin_says_why() {
     let harness = installed().await;
+    // Only the person updates it here: signing in checks for updates too.
+    harness.installer.set_auto_update(false).await.unwrap();
     let stops = || std::mem::take(&mut *guard(&harness.runner.stops));
     harness.installer.set_enabled(ID, false).await.unwrap();
     assert_eq!(stops(), [Some(PluginGrantEnd::PluginDisabled)]);

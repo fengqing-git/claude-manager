@@ -114,13 +114,14 @@ function toTool(
 }
 
 function toTaskResult(
-  id: string,
+  { id, at }: ChatItem,
   body: Extract<ItemBody, { kind: 'taskResult' }>,
   context: ItemContext,
 ): ShownItem {
   const task = context.tasks.get(body.task);
   const started = millis(task?.startedAt);
   const ended = millis(task?.endedAt);
+  const endedAt = ended ?? millis(at);
   return {
     kind: 'task_result',
     id,
@@ -130,6 +131,8 @@ function toTaskResult(
     state: body.state === 'unknown' ? 'done' : body.state,
     summary: body.summary,
     durationMs: started !== null && ended !== null ? ended - started : null,
+    ...(endedAt === null ? {} : { endedAt }),
+    ...(task?.result ? { output: task.result } : {}),
   };
 }
 
@@ -211,7 +214,7 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
         defaultBranch: body.change === 'created' ? (body.defaultBranch ?? null) : null,
       };
     case 'taskResult':
-      return toTaskResult(id, body, context);
+      return toTaskResult(item, body, context);
     default:
       return fallbackOf(item);
   }

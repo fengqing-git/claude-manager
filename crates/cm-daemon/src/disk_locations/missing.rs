@@ -12,6 +12,7 @@ use cm_proto::{ApiError, DiskLocations, Event, InstanceState};
 use super::look::{Missing, START_LIMIT};
 use super::places;
 use crate::daemon::Daemon;
+use crate::disk_move;
 
 /// How long one of the repeated looks waits before the next one may start. A look that takes
 /// longer goes on, and its answer counts.
@@ -52,6 +53,8 @@ pub(crate) fn follow(daemon: &Arc<Daemon>, every: Duration) {
                     break;
                 },
             }
+            // One that is back may have been at another computer.
+            disk_move::look_again(&telling);
             tell(&telling).await;
         }
     });

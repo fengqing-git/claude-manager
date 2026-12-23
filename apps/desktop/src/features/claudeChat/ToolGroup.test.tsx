@@ -60,7 +60,7 @@ describe('a run of tool calls', () => {
       group([job('j1', 'killed by signal 15'), job('j2', 'killed by signal 11')]),
     );
     // Both are waited for in one line, which says that one failed; under it, how each ended.
-    await user.click(await screen.findByRole('button', { name: /^等 2 個背景指令 跑完.*失敗$/ }));
+    await user.click(await screen.findByRole('button', { name: /^等 2 個背景指令跑完.*失敗$/ }));
     expect(screen.getByRole('button', { name: /已停止$/ })).toBeInTheDocument();
     expect(screen.queryByText('成功')).toBeNull();
   });

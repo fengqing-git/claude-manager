@@ -2,14 +2,14 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use cm_platform::ProcessIdentity;
 
 use super::*;
 use crate::ledger::{Ledger, Record};
 use crate::shell::command::Priority;
-use crate::shell::{JobError, JobSignal, Jobs, RunRequest, StartRequest, run};
+use crate::shell::{JobError, JobSignal, JobState, Jobs, RunRequest, StartRequest, run};
 
 fn recording(folder: &Path) -> Processes {
     let processes = Processes::default();
@@ -89,6 +89,64 @@ async fn records_a_job_from_start_to_end() {
         jobs.signal("j1", JobSignal::Kill),
         Err(JobError::NotRunning(_))
     ));
+}
+
+/// The daemon notes it beside the record, then ends what runs itself.
+#[tokio::test]
+async fn a_job_the_daemon_stopped_is_told_as_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("c1");
+    let jobs = Jobs::new(recording(&folder), None);
+    let caught = "trap 'exit 1' TERM; echo ready; while :; do sleep 0.05; done";
+    let wait = Duration::from_secs(10);
+    let failed = JobState::Exited(Exit::Code(1));
+    let (now, long_ago) = (Duration::ZERO, Duration::from_secs(600));
+    for (id, noted, expected) in [
+        ("j1", Some(now), JobState::Stopped(1)),
+        ("j2", None, failed.clone()),
+        // It could not be stopped then, and went on.
+        ("j3", Some(long_ago), failed),
+    ] {
+        let job = jobs.start(start(caught)).await.unwrap();
+        assert_eq!(job.id, id);
+        let ready = jobs.read(id, None, 1024, wait).await.unwrap();
+        assert_eq!(ready.chunk.text, "ready\n");
+        if let Some(ago) = noted {
+            let note = std::fs::File::create(folder.join(format!("{id}.stopped"))).unwrap();
+            note.set_modified(SystemTime::now() - ago).unwrap();
+        }
+        assert_eq!(jobs.list().last().unwrap().state, JobState::Running);
+        kill_tree(job.pid, false);
+        let state = loop {
+            let read = jobs.read(id, None, 1024, wait).await.unwrap();
+            if read.state != JobState::Running {
+                break read.state;
+            }
+        };
+        assert_eq!(state, expected);
+        assert_eq!(jobs.list().last().unwrap().state, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_failed_did_so_though_the_daemon_stopped_what_it_left_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("c1");
+    let processes = recording(&folder);
+    let jobs = Jobs::new(processes.clone(), None);
+    let job = jobs
+        .start(start("sleep 30 > /dev/null 2>&1 & exit 1"))
+        .await
+        .unwrap();
+    until(|| record(&folder, "j1").filter(|record| record.end.is_some())).await;
+    assert!(processes.holds(job.pid));
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    std::fs::write(folder.join("j1.stopped"), "").unwrap();
+    kill_tree(job.pid, true);
+    let failed = JobState::Exited(Exit::Code(1));
+    let read = jobs.read("j1", None, 1024, Duration::ZERO).await.unwrap();
+    assert_eq!(read.state, failed);
+    assert_eq!(jobs.list()[0].state, failed);
 }
 
 #[tokio::test]

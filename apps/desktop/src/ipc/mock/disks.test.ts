@@ -329,7 +329,26 @@ describe('mock sandbox moves', () => {
       client.call('instance.moveDisk.removeOld', { instance: ids.research }),
     ).rejects.toMatchObject({ apiError: { params: { reason: 'used_elsewhere' } } });
     expect((await account(ids.research)).status.oldDisk?.isUsedElsewhere).toBe(true);
+    const started = client.call('instance.start', { instance: ids.research, wait: true });
+    await pass(20_000);
+    expect((await started).state.kind).toBe('running');
+    expect((await account(ids.research)).status.oldDisk?.isUsedElsewhere).toBe(true);
+
+    const keep = () => client.call('instance.moveDisk.keepOld', { instance: ids.research });
+    await keep();
+    expect((await account(ids.research)).status.oldDisk).toBeUndefined();
+    expect((await refusalOf(keep())).code).toBe('invalid_request');
   });
+
+  it.each<MockDiskScene>(['old-left', 'old-waits'])(
+    'goes on telling of an old copy that is not another computer’s (%s)',
+    async (scene) => {
+      const { client, account } = await setup(scene);
+      const kept = client.call('instance.moveDisk.keepOld', { instance: ids.research });
+      expect((await refusalOf(kept)).code).toBe('invalid_request');
+      expect((await account(ids.research)).status.oldDisk).toBeDefined();
+    },
+  );
 
   it('says after a crash that a move was called off', async () => {
     const { scenarios, account, notices, ends } = await setup('moving');

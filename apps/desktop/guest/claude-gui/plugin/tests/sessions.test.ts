@@ -1,8 +1,13 @@
+import type { EngineInterface } from 'claude-code';
 import { expect, test } from 'claude-code/testing';
+import { closeLink, openLink } from '../hooks/channel.ts';
+import { answerSessionCall } from '../hooks/sessions.ts';
 import { bridge } from './bridge.ts';
 
 const START = 'mcp__cm__start_session';
+const SEND = 'mcp__cm__send_to_session';
 const LIST = 'mcp__cm__list_sessions';
+const SWITCH = 'mcp__cm__set_session_model';
 const CONTEXT = 'Read MEMORY.md first. Run tests with pnpm test. Never push.';
 const NOTES = '/home/dev/.local/share/claude-manager/session-notes/root-1';
 const STARTED = {
@@ -94,8 +99,8 @@ test('what the model gives wrong is refused without asking the view', async ($, 
     await $.tool.call({ ...given, prompt: 'x'.repeat(20_001) }),
     await $.tool.call({ ...given, folder: 'relative/path' }),
     await $.tool.call({ ...given, folder: '/work/../etc' }),
-    await $.tool.call({ tool: 'mcp__cm__send_to_session', session: '../x', message: 'Hi' }),
-    await $.tool.call({ tool: 'mcp__cm__send_to_session', session: 'tab-a1', message: ' ' }),
+    await $.tool.call({ tool: SEND, session: '../x', message: 'Hi' }),
+    await $.tool.call({ tool: SEND, session: 'tab-a1', message: ' ' }),
     await $.tool.call({ ...given, agentId: 'a1' }),
   ];
 
@@ -219,7 +224,7 @@ test('a message to a sub-session goes to the view, which says whether it waits',
 
   await view.open($);
   const result = await $.tool.call({
-    tool: 'mcp__cm__send_to_session',
+    tool: SEND,
     session: 'tab-a1',
     message: 'Also cover the expired token.',
   });
@@ -227,7 +232,7 @@ test('a message to a sub-session goes to the view, which says whether it waits',
   expect(view.requested()).toEqual([
     {
       kind: 'session_message',
-      tool: 'mcp__cm__send_to_session',
+      tool: SEND,
       input: { session: 'tab-a1', message: 'Also cover the expired token.' },
     },
   ]);
@@ -266,6 +271,197 @@ test('the list names each sub-session on a line of its own, even for a subagent'
   await view.close();
 });
 
+test('the list says what each runs on, what it was asked to switch to, and what there is', async ($, on) => {
+  const sessions = [
+    {
+      id: 'tab-a1',
+      title: 'Docs',
+      status: 'working',
+      folder: '/work/app',
+      worktree: 'docs',
+      model: 'Opus 5.5',
+      effort: 'high',
+      switch: 'model Opus 5.6: waits; effort xhigh: waits',
+    },
+    { id: 'tab-a2', title: 'CI', status: 'idle', folder: '/work/app', model: 'Haiku 5.5' },
+  ];
+  const own = { id: 'claude-opus-5-6', model: 'Opus 5.6', effort: 'xhigh' };
+  const models = [
+    { id: 'opus', name: 'Opus 5.6', efforts: ['low', 'high', 'xhigh'] },
+    { id: 'haiku', name: 'Haiku 5.5', efforts: [] },
+    { id: 'claude-opus-5-5', name: 'Opus 5.5' },
+    { name: 'no id' },
+  ];
+  const view = bridge(on, {
+    answer: { decision: 'allow', answers: { sessions, own, models, notes: NOTES } },
+  });
+
+  await view.open($);
+  const some = await $.tool.call({ tool: LIST });
+  await view.answer({ decision: 'allow', answers: { sessions: [], own, models } });
+  const none = await $.tool.call({ tool: LIST });
+
+  expect(some.result).toBe(
+    'Open sub-sessions of this conversation:\n' +
+      '- tab-a1: "Docs" — working, on Opus 5.5 with effort high, in /work/app (worktree docs); ' +
+      'asked to switch: model Opus 5.6: waits; effort xhigh: waits\n' +
+      '- tab-a2: "CI" — idle, on Haiku 5.5, in /work/app\n' +
+      'This conversation itself runs on Opus 5.6 with effort xhigh.\n' +
+      'Models set_session_model can switch to:\n' +
+      '- opus: Opus 5.6, efforts low, high, xhigh\n' +
+      '- haiku: Haiku 5.5, no effort to choose\n' +
+      '- claude-opus-5-5: Opus 5.5\n' +
+      `Shared notes folder for this group of sessions (outside the repository): ${NOTES}`,
+  );
+  expect(none.result).toBe('This conversation has no open sub-sessions.');
+  await view.close();
+});
+
+/** What the view answers a switch with: the words of each are the app's. */
+const switched = (said: Record<string, string>, isWaiting: boolean) => ({
+  decision: 'allow',
+  answers: {
+    sessions: Object.entries(said).map(([id, words]) => ({ id, title: `The ${id}`, said: words })),
+    isWaiting,
+  },
+});
+const KEPT = 'as the default for new conversations of this account too: say so to the person.';
+
+test('a switch goes to the view, and is a call of the conversation with a line for each', async ($, on) => {
+  const both = 'model Opus 5.6: switched; effort xhigh: switched';
+  const waits = 'working; model Opus 5.6: waits; effort xhigh: waits';
+  const view = bridge(on, { answer: switched({ a1: both, a2: waits }, true) });
+  const input = { sessions: ['a1', 'a2'], model: ' opus ', effort: 'xhigh', person_asked: true };
+
+  await view.open($);
+  const result = await $.tool.call({ tool: SWITCH, tool_use_id: 'use-1', ...input });
+
+  expect(view.requested()).toEqual([
+    {
+      kind: 'session_model',
+      tool: SWITCH,
+      input: { sessions: ['a1', 'a2'], model: 'opus', effort: 'xhigh', isAsked: true },
+    },
+  ]);
+  // The lines the app reads back (`sub_session_switch.json` of the daemon's tests), then a blank
+  // one, then what is for Claude alone.
+  const [lines, words] = String(result.result).split('\n\n');
+  expect(lines).toBe(`- a1: "The a1" — ${both}\n- a2: "The a2" — ${waits}`);
+  expect(words).toContain('before its next turn; list_sessions shows how it went');
+  expect(words).toContain(`keeps the model and the effort it was switched to ${KEPT}`);
+  expect(await view.sent('tool_start', 'tool_end')).toEqual([
+    { kind: 'tool_start', id: 'use-1', tool: SWITCH, input },
+    { kind: 'tool_end', id: 'use-1', isError: false, text: result.result, task: null },
+  ]);
+  await view.close();
+});
+
+test('a switch says only what is so of what waits and of what Claude Code keeps', async ($, on) => {
+  const view = bridge(on);
+  // What came of each, and what of it is the default for new conversations from now on.
+  const cases: [string[], string | undefined][] = [
+    [['effort max: switched'], undefined],
+    [['model Opus 5.6: switched; effort max: switched'], 'the model'],
+    [['effort low: switched'], 'the effort'],
+    [['model Opus 5.6: already so; effort xhigh: switched'], 'the effort'],
+    [['model vendor.claude-opus-5-6-v1:0: switched; effort low: already so'], 'the model'],
+    [['model Opus 5.6: already so', 'not open'], undefined],
+    [
+      ['model Opus 5.6: already so; effort xhigh: switched', 'model Opus 5.6: switched'],
+      'the model and the effort',
+    ],
+    [['model Opus 5.6: not switched, Claude Code said "effort xhigh: switched"'], undefined],
+  ];
+
+  await view.open($);
+  for (const [came, kept] of cases) {
+    const said = Object.fromEntries(came.map((words, index) => [`a${index}`, words]));
+    await view.answer(switched(said, false));
+    const result = await $.tool.call({ tool: SWITCH, model: 'opus', person_asked: true });
+    const [, words] = String(result.result).split('\n\n');
+    expect(words).toBe(kept && `Claude Code keeps ${kept} it was switched to ${KEPT}`);
+  }
+
+  // What is to change yet counts too.
+  await view.answer(switched({ a1: 'waiting for an answer; model Opus 5.6: waits' }, true));
+  const later = await $.tool.call({ tool: SWITCH, model: 'opus', person_asked: true });
+  expect(String(later.result)).toContain('What waits is switched when that session next has');
+  expect(String(later.result)).toContain(`Claude Code keeps the model it was switched to ${KEPT}`);
+  await view.close();
+});
+
+test('a switch the app refuses is a call that failed, with its reason', async ($, on) => {
+  const message =
+    'Not switched: the person did not ask for it in the message this turn began with.';
+  const view = bridge(on, { answer: { decision: 'deny', message } });
+
+  await view.open($);
+  const result = await $.tool.call({ tool: SWITCH, tool_use_id: 'use-1', model: 'opus' });
+
+  expect(view.requested()[0]?.input).toEqual({ model: 'opus', isAsked: false });
+  expect(result.deny).toBe(message);
+  expect(await view.sent('tool_end')).toEqual([
+    { kind: 'tool_end', id: 'use-1', isError: true, text: message, task: null },
+  ]);
+  await view.close();
+});
+
+test('a switch of nothing, or by a subagent, never reaches the app', async ($, on) => {
+  const view = bridge(on, { answer: switched({ a1: 'effort low: switched' }, false) });
+  const wrong = [
+    {},
+    { sessions: ['a1'] },
+    { model: ' ' },
+    { model: 5 },
+    { model: 'x'.repeat(101) },
+    { effort: ['low'] },
+    { model: 'opus', sessions: [] },
+    { model: 'opus', sessions: 'a1' },
+    { model: 'opus', sessions: ['../a1'] },
+    { model: 'opus', sessions: Array.from({ length: 65 }, (_, index) => `a${index}`) },
+  ];
+
+  await view.open($);
+  for (const input of wrong) {
+    const result = await $.tool.call({ tool: SWITCH, ...input, person_asked: true });
+    expect(String(result.deny)).toContain('Not switched: name a model, an effort or both');
+  }
+  const agents = { tool: SWITCH, tool_use_id: 'use-2', model: 'opus', person_asked: true };
+  const result = await $.tool.call({ ...agents, agentId: 'a1' });
+
+  expect(result.deny).toBe('Not switched: only the main conversation can switch its sub-sessions.');
+  expect((await view.sent('tool_end')).at(-1)).toMatchObject({ id: 'use-2', agent: 'a1' });
+  expect(view.asked()).toBe(0);
+  await view.close();
+});
+
+test('a turn stopped before the app answered says that what it asked for goes on', async () => {
+  // The kit stops no call, so the answer is asked for directly, of a bridge that has none yet.
+  const stop = new AbortController();
+  const asked: string[] = [];
+  const session = {
+    http: {
+      fetch: async (url: string) => {
+        asked.push(url.replace('http://bridge', ''));
+        stop.abort();
+        return { ok: true, status: 200, text: JSON.stringify({ id: 'p1', decision: 'pending' }) };
+      },
+    },
+  } as unknown as EngineInterface;
+  const input = { model: 'opus', person_asked: true };
+
+  openLink('/bridge.sock', 'test');
+  const reply = await answerSessionCall(session, SWITCH, input, undefined, stop.signal);
+  closeLink();
+
+  expect(asked).toEqual(['/permission', '/permission/p1/cancel']);
+  expect(reply).toEqual({
+    deny:
+      'The turn was stopped before every sub-session had answered: those that were asked switch ' +
+      'all the same. list_sessions shows how it went.',
+  });
+});
+
 test('the view stands in for Claude Code’s own ask alone; every other verdict stands', async ($, on) => {
   const view = bridge(on, { answer: STARTED });
   let beneath: Record<string, unknown> = { decision: 'ask' };
@@ -273,7 +469,7 @@ test('the view stands in for Claude Code’s own ask alone; every other verdict 
 
   await view.open($);
   const verdict = async (tool: string) => (await $.tool.check({ tool, input: {} })).decision;
-  const tools = [START, 'mcp__cm__send_to_session', LIST];
+  const tools = [START, SEND, LIST, SWITCH];
   for (const tool of tools) expect(await verdict(tool)).toBe('allow');
 
   beneath = { decision: 'deny', reason: 'Not in this organization.' };

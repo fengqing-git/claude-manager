@@ -26,6 +26,9 @@ pub enum MovePoint {
     Naming,
     /// The copy has its final name.
     Renamed,
+    /// The copy is about to say what it is about to be, whether or not the move is given up on
+    /// meanwhile.
+    Marking,
     /// The copy says what it is about to be; the account's disk is still the original.
     Marked,
     /// The account's disk is the copy. Failing here is a change that was made and reported as
@@ -33,6 +36,8 @@ pub enum MovePoint {
     Switched,
     /// Linux started from the copy and stopped again.
     Confirmed,
+    /// The original stays for now, and clients are about to hear how much it takes.
+    Measuring,
     /// The original has another name and waits to be erased.
     Trashed,
     /// One file of a folder nothing needs is erased.

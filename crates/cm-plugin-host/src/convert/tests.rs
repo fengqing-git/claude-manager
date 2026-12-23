@@ -35,6 +35,16 @@ fn api() -> Api {
                 {"name": "disk-moving", "wire": "disk_moving"},
                 {"name": "unknown"}
             ]},
+            "lead-change": {"record": [
+                {"name": "cause", "wire": "cause", "type": {"option": {"ref": "handover-cause"}},
+                    "optional": true},
+                {"name": "at", "wire": "at", "type": "string"}
+            ]},
+            "handover-cause": {"enum": [
+                {"name": "record-missing", "wire": "record_missing"},
+                {"name": "usage-limit", "wire": "usage_limit"},
+                {"name": "unknown"}
+            ]},
             "account-id": {"alias": "string"}
         }
     }))
@@ -42,7 +52,8 @@ fn api() -> Api {
 }
 
 /// The plugin's side, as an older plugin was built: `state` has no `deleting`, `cause` no
-/// `disk-moving`, `status` has no `labels` but a field of its own, and `color` has no `unknown`.
+/// `disk-moving`, `handover-cause` no `usage-limit`, `status` has no `labels` but a field of its
+/// own, and `color` has no `unknown`.
 const PLUGIN: &str = r#"(component
   (import "claude-manager:plugin/test@1.0.0" (instance
     (type $failure' (record (field "reason" string)))
@@ -57,9 +68,14 @@ const PLUGIN: &str = r#"(component
     (export "color" (type $color (eq $color')))
     (type $cause' (enum "network" "unknown"))
     (export "cause" (type $cause (eq $cause')))
+    (type $handover' (enum "record-missing" "unknown"))
+    (export "handover-cause" (type $handover (eq $handover')))
+    (type $change' (record (field "cause" (option $handover)) (field "at" string)))
+    (export "lead-change" (type $change (eq $change')))
     (export "take-status" (func (param "p" $status)))
     (export "take-color" (func (param "p" $color)))
     (export "take-cause" (func (param "p" (option $cause))))
+    (export "take-change" (func (param "p" $change)))
     (export "take-labels" (func (param "p" (option (list (tuple string string))))))
     (export "take-id" (func (param "p" string)))
   ))
@@ -147,6 +163,25 @@ fn a_cause_the_plugin_does_not_know_becomes_unknown() {
     assert_eq!(read(json!("disk_moving")), cause("unknown"));
     assert_eq!(read(json!("frozen")), cause("unknown"));
     assert_eq!(read(Value::Null), Val::Option(None));
+}
+
+#[test]
+fn a_change_of_leads_arrives_whatever_its_cause() {
+    let plugin = plugin_type("change");
+    let at = "2026-12-23T06:00:00Z";
+    for (wire, name) in [
+        ("record_missing", "record-missing"),
+        ("usage_limit", "unknown"),
+    ] {
+        let json = json!({"cause": wire, "at": at});
+        let change = to_val(&api(), &reference("lead-change"), &json, &plugin).unwrap();
+        let cause = Val::Option(Some(Box::new(Val::Enum(name.into()))));
+        let expected = Val::Record(vec![
+            ("cause".into(), cause),
+            ("at".into(), Val::String(at.into())),
+        ]);
+        assert_eq!(change, expected, "{wire}");
+    }
 }
 
 #[test]

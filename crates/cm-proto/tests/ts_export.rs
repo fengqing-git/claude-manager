@@ -615,6 +615,10 @@ fn exports_typescript_bindings() {
     export::<cm_proto::chat_desktop::ChatDesktopCommand>(&config, write);
     export::<cm_proto::AskChat>(&config, write);
     export::<cm_proto::ChatAskAnswer>(&config, write);
+    export::<cm_proto::ChatSendQuery>(&config, write);
+    export::<cm_proto::ChatSendState>(&config, write);
+    export::<cm_proto::SubSessionModels>(&config, write);
+    export::<cm_proto::SubSessionSwitches>(&config, write);
     export::<cm_proto::AddChatFile>(&config, write);
     export::<cm_proto::ChatFileAdded>(&config, write);
     export::<cm_proto::RunningTasksQuery>(&config, write);

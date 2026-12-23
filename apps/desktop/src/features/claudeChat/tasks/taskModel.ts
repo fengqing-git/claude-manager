@@ -146,8 +146,8 @@ export function plainOutput(text: string): string {
     .join('\n');
 }
 
-/** `exit code 1: No matches found` out of the CLI's line about a finished command. */
+/** `(exit code 1: No matches found)`, `with exit code 2` out of the CLI's line on a command's end. */
 export function exitOf(summary: string): { code: number; note: string } | null {
-  const match = /\(exit code (\d+)(?::\s*([^)]*))?\)\s*$/.exec(summary);
+  const match = /(?:\(|\bwith )exit code (\d+)(?::\s*([^)]*))?\)?\s*$/.exec(summary);
   return match ? { code: Number(match[1]), note: match[2] ?? '' } : null;
 }

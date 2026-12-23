@@ -539,6 +539,71 @@ mod service {
         open(&lab, &person(), "k5").await;
     }
 
+    /// What an automatic update of the plugin waits for (`plugins::install`).
+    #[tokio::test]
+    async fn a_plugin_is_busy_while_a_conversation_of_its_starts_answers_or_asks() {
+        let lab = lab();
+        let is_busy = || lab.chat.is_busy_for("p-tidy");
+        let event = |raw: Value| json!({"type": "event", "event": raw});
+        let turn_start = |turn: &str| event(json!({"kind": "turn_start", "turn": turn}));
+        let turn_end = |turn: &str| {
+            event(json!({"kind": "turn_end", "turn": turn, "reason": "answer", "detail": ""}))
+        };
+        assert!(!is_busy(), "it opened none");
+        let chat = open(&lab, &as_plugin(tidy()), "k1").await;
+        assert!(is_busy(), "its first message waits for its claude");
+        let script = lab.runners.find(&chat).unwrap();
+        script.lines(crate::testing::ready_and_hello());
+        assert!(is_busy(), "its first message goes in");
+        lab.chat.end_for_plugin(&tidy(), &chat).await.unwrap();
+        assert!(!is_busy(), "it is over");
+
+        let chat = open(&lab, &as_plugin(tidy()), "k2").await;
+        let script = lab.runners.find(&chat).unwrap();
+        script.lines(crate::testing::ready_and_hello());
+        let fill = script.sent("fill_prompt").remove(0);
+        script.line(event(json!({
+            "kind": "prompt_filled", "requestId": fill["requestId"], "isFilled": true,
+            "refusal": null,
+        })));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !script.typed().iter().any(|typed| typed == "Type(\"\\r\")") {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(is_busy(), "its first message is in, its turn yet to start");
+        script.lines([turn_start("t0"), turn_end("t0")]);
+        assert!(!is_busy(), "it answered its first message");
+        script.line(turn_start("t1"));
+        assert!(is_busy(), "it answers");
+        assert!(!lab.chat.is_busy_for("p-other"));
+        script.line(json!({
+            "type": "permission", "id": "p1", "kind": "permission", "tool": "Read",
+            "input": {"file_path": "/etc/hosts"}, "canRemember": false,
+        }));
+        assert!(is_busy(), "it asks the person");
+        script.line(turn_end("t1"));
+        assert!(!is_busy(), "it answered");
+
+        script.lines([
+            turn_start("t2"),
+            event(json!({
+                "kind": "tool_start", "id": "c1", "tool": "Agent", "agent": null,
+                "input": {"description": "Read the parser", "run_in_background": true},
+            })),
+            event(json!({
+                "kind": "agent_start", "tool": "c1", "agent": "a1", "parent": null,
+                "description": "Read the parser", "type": "Explore", "isBackground": true,
+            })),
+            turn_end("t2"),
+        ]);
+        assert!(is_busy(), "what it left running still comes back to it");
+        person_sends(&lab, &chat, &desktop()).await;
+        assert!(!is_busy(), "it is the person's, which no update ends");
+    }
+
     #[tokio::test]
     async fn turning_a_plugin_off_ends_its_conversations_and_no_one_elses() {
         let lab = lab();

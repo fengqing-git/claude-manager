@@ -13,7 +13,11 @@ id: string, project: string, goal?: string,
 /**
  * Absent: the goal's lead.
  */
-task?: string, command: string, isDetached?: boolean, state: CrewJobState, exitCode?: number, startedAt: string, endedAt?: string, 
+task?: string, command: string, isDetached?: boolean, state: CrewJobState, exitCode?: number, 
+/**
+ * It was stopped, by someone or as its session ended: its exit code is no failure of its own.
+ */
+isStopped?: boolean, startedAt: string, endedAt?: string, 
 /**
  * Its last lines.
  */

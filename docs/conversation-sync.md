@@ -102,7 +102,7 @@
 
 ### 使用中
 
-Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions/<pid>.json`（`sessionId`、`cwd`、`status`、`updatedAt`）。要續聊時，背景服務查這台電腦和每個執行中帳號的登記，行程還在的就算使用中，並回報在哪裡、是否正在回覆。各處同時問，3 秒內沒答完的就不等，先回報已經知道的（App 等 4 秒），所以一個帳號答得慢，不會蓋掉別處「開著」的答案。App 剛關掉的分頁不算開著：先等它的 `claude` 結束再問那個帳號，最多等 2 秒；`claude` 有 5 秒可以結束，2 秒後還在就照實說開著。這台電腦的登記在背景服務讀對話紀錄的同一個家目錄底下找（`Options::home`，正式環境就是使用者的家目錄；假環境與測試是 `CM_USER_HOME` 或測試給的暫存家目錄，不碰使用者真正的 `~/.claude/sessions`，2026-12-04）。桌面版 Code 分頁的 Claude Code 一樣登記；帳號 Linux 的小幫手把它標成 `cmDesktop`（登記的 `entrypoint` 含 `desktop`、程式在 `~/.config/Claude/claude-code/` 底下，或往上 32 層內有 Claude Desktop 自己的程序），`conversations.inUse` 的那一處帶 `desktop: true`，App 寫成「X 的桌面版」。
+Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions/<pid>.json`（`sessionId`、`cwd`、`status`、`updatedAt`）。要續聊時，背景服務查這台電腦和每個執行中帳號的登記，行程還在的就算使用中，並回報在哪裡、是否正在回覆。各處同時問，3 秒內沒答完的就不等，先回報已經知道的（App 等 4 秒），所以一個帳號答得慢，不會蓋掉別處「開著」的答案。App 剛關掉的分頁不算開著：先等它的 `claude` 結束再問那個帳號，最多等 2 秒；`claude` 有 5 秒可以結束，2 秒後還在就照實說開著。關分頁時要移除或放開 worktree 的，它的 host 還留著替 App 收尾，這裡等不到：App 自己記得哪一段還在收尾（`terminal/hostEnd.ts` 的 `closingOf`），再打開同一段時等 host 結束才開始（`claudeChat/chatStart.ts`，2026-12-23）。這台電腦的登記在背景服務讀對話紀錄的同一個家目錄底下找（`Options::home`，正式環境就是使用者的家目錄；假環境與測試是 `CM_USER_HOME` 或測試給的暫存家目錄，不碰使用者真正的 `~/.claude/sessions`，2026-12-04）。桌面版 Code 分頁的 Claude Code 一樣登記；帳號 Linux 的小幫手把它標成 `cmDesktop`（登記的 `entrypoint` 含 `desktop`、程式在 `~/.config/Claude/claude-code/` 底下，或往上 32 層內有 Claude Desktop 自己的程序），`conversations.inUse` 的那一處帶 `desktop: true`，App 寫成「X 的桌面版」。
 
 「在桌面版繼續」（`conversations.continueInDesktop`，2026-12-22）用同一份登記，確保不會兩邊同時寫：
 

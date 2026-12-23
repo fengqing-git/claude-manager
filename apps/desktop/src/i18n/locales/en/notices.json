@@ -92,6 +92,11 @@
           "weekly": "Weekly limit has reset",
           "other": "Usage limit has reset"
         },
+        "restoredDesktop": {
+          "fiveHour": "Claude Desktop’s 5-hour limit has reset",
+          "weekly": "Claude Desktop’s weekly limit has reset",
+          "other": "Claude Desktop’s usage limit has reset"
+        },
         "nearlyFull": {
           "fiveHour": "5-hour limit is nearly used up",
           "weekly": "Weekly limit is nearly used up",

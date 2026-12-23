@@ -326,6 +326,7 @@ fn play(steps: &[Step]) -> Run {
                     key: key.clone(),
                     text: text.clone(),
                     images: Vec::new(),
+                    is_held: text.len() % 2 == 1,
                 }];
                 let effects =
                     harness

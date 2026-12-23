@@ -4,6 +4,11 @@
   min-width: 0;
 }
 
+/* Where the page moves the focus itself it draws no ring. */
+.lines:focus {
+  outline: none;
+}
+
 /* A path has nowhere good to break, so it breaks anywhere rather than push the button out. */
 .place {
   overflow-wrap: anywhere;

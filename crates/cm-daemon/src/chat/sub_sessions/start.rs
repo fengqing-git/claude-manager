@@ -276,7 +276,7 @@ async fn open(
         .sub_sessions
         .lock()
         .consent
-        .expect_relayed(&child.host.id, Instant::now());
+        .expect_relayed(&child.host.id, &brief, Instant::now());
     if let Err(error) = service
         .send_as_daemon(&child, format!("sub-session-brief-{session}"), brief)
         .await

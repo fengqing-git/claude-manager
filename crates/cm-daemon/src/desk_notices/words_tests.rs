@@ -65,6 +65,14 @@ fn moved_to(place: &str) -> DeskNoticeBody {
     }
 }
 
+fn restored(window: &str, waiting: Option<u32>, is_desktop: bool) -> DeskNoticeBody {
+    DeskNoticeBody::QuotaRestored {
+        window: window.to_owned(),
+        waiting,
+        is_desktop,
+    }
+}
+
 fn every_body() -> Vec<DeskNoticeBody> {
     let mut all = vec![
         question("Which one?"),
@@ -106,14 +114,10 @@ fn every_body() -> Vec<DeskNoticeBody> {
             window: "five_hour".to_owned(),
             until: at(),
         },
-        DeskNoticeBody::QuotaRestored {
-            window: "seven_day".to_owned(),
-            waiting: None,
-        },
-        DeskNoticeBody::QuotaRestored {
-            window: "five_hour".to_owned(),
-            waiting: Some(2),
-        },
+        restored("seven_day", None, false),
+        restored("five_hour", Some(2), false),
+        restored("five_hour", Some(20), true),
+        restored("seven_day_sonnet", Some(20), true),
         DeskNoticeBody::QuotaNearlyFull {
             name: "Work".to_owned(),
             window: "seven_day".to_owned(),
@@ -228,6 +232,29 @@ fn a_task_its_queue_has_says_what_to_do_about_it() {
     assert_eq!(hand_in(None)[1], "已交给合并队列，结果要你来标记");
     let merged = hand_in(Some("fatal: not something to commit"));
     assert_eq!(merged[1], "队列已合并，这台电脑还接不上");
+}
+
+#[test]
+fn a_limit_of_the_second_sign_in_says_so() {
+    let own = said(restored("five_hour", Some(1), false));
+    assert_eq!(
+        own[1],
+        "5 小时额度恢复了，可以继续使用，有 1 条消息还没有发送"
+    );
+    assert_eq!(own[3], "5-hour limit is back. 1 message unsent");
+    let desktops = said(restored("five_hour", Some(2), true));
+    assert_eq!(
+        desktops,
+        [
+            "桌面版的 5 小時額度恢復了，可以繼續使用，有 2 則訊息還沒送出",
+            "桌面版的 5 小时额度恢复了，可以继续使用，有 2 条消息还没有发送",
+            "デスクトップ版の 5 時間の利用枠が回復しました。2 件のメッセージはまだ送信していません",
+            "Desktop’s 5-hour limit is back. 2 messages unsent",
+        ]
+    );
+    let weekly = said(restored("seven_day", None, true));
+    assert_eq!(weekly[1], "桌面版的本周额度恢复了，可以继续使用");
+    assert_eq!(weekly[3], "Desktop’s weekly limit is back");
 }
 
 #[test]

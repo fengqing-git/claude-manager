@@ -93,6 +93,11 @@ describe('how a goal’s tasks stand', () => {
       { state: 'waiting' },
       { state: 'waiting', waiting: { reason: 'resting' } },
       { state: 'waiting', waiting: { reason: 'seats_full' } },
+      // Its lead's sandbox was busy.
+      {
+        state: 'waiting',
+        waiting: { reason: 'claude_not_ready', why: 'timed_out', until: '2026-12-01T08:00:00Z' },
+      },
       // What it waited for before it went on.
       { state: 'running', waiting: { reason: 'claude_not_ready' } },
       { landing: { ...blocked, state: 'open' } },

@@ -40,7 +40,7 @@ export function MoveDialog({ work, answer, ...props }: MoveDialogProps) {
     close();
   };
 
-  const { kind, tasks, queued, isKept } = work;
+  const { kind, tasks, queued, button } = work;
   const cutOff = [
     t(`continueInDesktop.ask.now.${kind}`, { count: tasks }),
     ...(kind !== 'tasks' && tasks > 0
@@ -48,9 +48,9 @@ export function MoveDialog({ work, answer, ...props }: MoveDialogProps) {
       : []),
     ...(queued > 0
       ? [
-          t(isKept ? 'continueInDesktop.ask.kept' : 'continueInDesktop.ask.queued', {
-            count: queued,
-          }),
+          button
+            ? t('continueInDesktop.ask.kept', { count: queued, button: t(`chat.queue.${button}`) })
+            : t('continueInDesktop.ask.queued', { count: queued }),
         ]
       : []),
   ].join(i18n.language === 'en' ? ' ' : '');

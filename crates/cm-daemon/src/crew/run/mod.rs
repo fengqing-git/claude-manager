@@ -27,6 +27,7 @@ use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 pub(in crate::crew) use self::agents::{Agents, of_panel};
+pub(in crate::crew) use self::end::BACKOFF;
 use super::Crew;
 use super::board::{Run, Stage, Task};
 use super::engine::{End, Engine, Input, Message, RunSpec, Start, ToolsGrant};
@@ -138,6 +139,7 @@ impl Crew {
 
     /// Everything the run needs, with its place made ready.
     async fn spec_for(self: &Arc<Self>, id: &str, run: u64) -> Result<RunSpec, String> {
+        self.scratch.until_cleared(id).await;
         let task = self
             .state()
             .tasks

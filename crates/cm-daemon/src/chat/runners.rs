@@ -8,18 +8,19 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use cm_chat::conversation::{
-    CommandOutcome, HistoryBoundary, ItemText, ViewerCommand, ViewerDesktopCommand, WaitingMessage,
+    CommandOutcome, HistoryBoundary, ItemText, SendState, SwitchReport, ViewerCommand,
+    ViewerDesktopCommand, WaitingMessage, WantedSwitch,
 };
 use cm_proto::ApiError;
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop};
 use cm_proto::chat::{ChatItem, ChatItemsPage, ChatItemsQuery, ItemTextQuery, OpenChat};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 use super::handle::RoleOpener;
 pub(crate) use super::handle::{
     Answers, AskRefused, DeliveredImage, EndedChat, LaunchChoice, LaunchStart, Opened, OwnServer,
     OwnedLaunch, Question, RunnerConfig, RunnerEvent, RunnerGone, RunnerHandle, RunnerStart,
-    RunnerStatus, WorktreeLaunch,
+    RunnerStatus, RunsWith, WorktreeLaunch,
 };
 use crate::chat_host::Host;
 
@@ -65,9 +66,31 @@ pub(crate) trait Runner: Send + Sync {
     async fn take_from_plugin(&self) -> Result<(), RunnerGone> {
         Ok(())
     }
+    /// What became of the `send` under `key`, and the epoch of the log that says so.
+    async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone>;
     /// The messages that have not gone in yet, whole: the one going in until its Enter, then
     /// the queue. Viewers see only their first characters.
     async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone>;
+    /// Another model, effort or both for the conversation, before its next turn; the receiver
+    /// hears once what came of it, or that it has to wait.
+    async fn switch(
+        &self,
+        _wanted: WantedSwitch,
+    ) -> Result<oneshot::Receiver<SwitchReport>, RunnerGone> {
+        Err(RunnerGone)
+    }
+    /// Its model, its effort and what its model menu offers, with the switch that waits.
+    async fn runs_with(&self) -> Result<RunsWith, RunnerGone> {
+        Err(RunnerGone)
+    }
+    /// Whether its next turn is known to run on something else than `wanted`.
+    async fn differs_from(&self, _wanted: WantedSwitch) -> Result<bool, RunnerGone> {
+        Err(RunnerGone)
+    }
+    /// The switch as it failed after whoever asked was told that it waits; once.
+    async fn take_failed_switch(&self) -> Result<Option<SwitchReport>, RunnerGone> {
+        Ok(None)
+    }
     async fn approx_bytes(&self) -> Result<usize, RunnerGone>;
     /// Lets go of the items' whole texts; the bytes it freed.
     async fn drop_full_texts(&self) -> Result<usize, RunnerGone>;
@@ -194,8 +217,31 @@ impl Runner for RunnerHandle {
         RunnerHandle::take_from_plugin(self).await
     }
 
+    async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone> {
+        RunnerHandle::send_state(self, key).await
+    }
+
     async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone> {
         RunnerHandle::waiting(self).await
+    }
+
+    async fn switch(
+        &self,
+        wanted: WantedSwitch,
+    ) -> Result<oneshot::Receiver<SwitchReport>, RunnerGone> {
+        RunnerHandle::switch(self, wanted).await
+    }
+
+    async fn runs_with(&self) -> Result<RunsWith, RunnerGone> {
+        RunnerHandle::runs_with(self).await
+    }
+
+    async fn differs_from(&self, wanted: WantedSwitch) -> Result<bool, RunnerGone> {
+        RunnerHandle::differs_from(self, wanted).await
+    }
+
+    async fn take_failed_switch(&self) -> Result<Option<SwitchReport>, RunnerGone> {
+        RunnerHandle::take_failed_switch(self).await
     }
 
     async fn approx_bytes(&self) -> Result<usize, RunnerGone> {

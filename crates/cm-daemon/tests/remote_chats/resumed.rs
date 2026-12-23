@@ -30,14 +30,16 @@ pub fn resume(chat: &Value, key: &str, text: &str) -> Value {
     json!({"chat": chat, "key": key, "text": text})
 }
 
-/// A turn in `session` on `host`'s bridge: what was said becomes the session's own, which is
-/// what `--resume` takes up.
+/// A turn in `session` on `host`'s bridge, told in the order the plugin tells of one: Claude Code
+/// takes the message, its record holds it, the turn starts. What was said becomes the session's
+/// own, which is what `--resume` takes up.
 pub fn turn(computer: &Computer, host: &str, session: &str, turn: &str, said: &str, reply: &str) {
     computer.served.run.say(
         host,
         &[
-            event(json!({"kind": "turn_start", "turn": turn, "session": session})),
             event(json!({"kind": "user", "text": said, "origin": "composer", "images": 0})),
+            event(json!({"kind": "user_read", "text": said})),
+            event(json!({"kind": "turn_start", "turn": turn, "session": session})),
             event(json!({"kind": "text", "turn": turn, "block": "b1", "text": reply})),
             event(json!({"kind": "turn_end", "turn": turn, "reason": "end_turn", "detail": ""})),
         ],

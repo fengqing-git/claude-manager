@@ -23,6 +23,13 @@ pub(super) fn is_command(text: &str) -> bool {
         .is_some_and(|name| !name.is_empty() && !name.contains('/'))
 }
 
+/// Words alone in the box that the CLI takes as `/exit`.
+const EXITS: [&str; 6] = ["exit", "quit", ":q", ":q!", ":wq", ":wq!"];
+
+pub(super) fn is_exit(text: &str) -> bool {
+    EXITS.contains(&text)
+}
+
 /// Words opening the box with `!` or `#` would switch it to bash or memory mode, and a path would
 /// open the menu of commands, which takes the Enter; a space won't. A command stays one.
 pub(super) fn as_prompt(words: &str) -> String {
@@ -82,6 +89,16 @@ mod tests {
             "see /compact",
         ] {
             assert!(!is_command(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn tells_the_words_that_leave_the_cli_from_others() {
+        for text in EXITS {
+            assert!(is_exit(text), "{text}");
+        }
+        for text in ["Exit", "exit now", "quit\n\nsee you", "logout", ""] {
+            assert!(!is_exit(text), "{text}");
         }
     }
 

@@ -1,10 +1,11 @@
 import type { CrewJob } from '@/ipc/types';
 
-export type JobOutcome = 'running' | 'ended' | 'failed' | 'lost';
+export type JobOutcome = 'running' | 'ended' | 'stopped' | 'failed' | 'lost';
 
-export function jobOutcome({ state, exitCode }: CrewJob): JobOutcome {
-  if (state === 'exited') return exitCode === undefined || exitCode === 0 ? 'ended' : 'failed';
-  return state;
+export function jobOutcome({ state, isStopped, exitCode }: CrewJob): JobOutcome {
+  if (state !== 'exited') return state;
+  if (isStopped) return 'stopped';
+  return exitCode === undefined || exitCode === 0 ? 'ended' : 'failed';
 }
 
 /** Those running first, newest first; then those over, the latest end first. */

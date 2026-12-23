@@ -192,6 +192,7 @@ pub(crate) fn spawn(
         questions: Questions::default(),
         app_requests: HashMap::new(),
         is_switching: false,
+        switch_waiters: Vec::new(),
         mode: config.launch.mode,
         picked_model: config.launch.model.clone(),
         effort: config.launch.effort.clone(),

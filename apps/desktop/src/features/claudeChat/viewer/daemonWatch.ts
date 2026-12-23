@@ -39,6 +39,7 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
   if (!link || !state) return;
   link.watch?.close();
   link.watch = null;
+  link.isOpen = false;
   const token = {};
   tokens.set(link, token);
   const isCurrent = () => linkOf(tabId) === link && tokens.get(link) === token;
@@ -56,6 +57,7 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
     },
     onOpened: (opened: ChatOpened) => {
       if (!isCurrent()) return;
+      link.isOpen = true;
       const isSnapshot = opened.kind === 'snapshot';
       if (isSnapshot) followNamed(tabId, link, opened.chat);
       const before = nextOf(tabId);
@@ -100,6 +102,7 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
     onEnd: (error) => {
       if (!isCurrent()) return;
       link.watch = null;
+      link.isOpen = false;
       onEnd(tabId, link, error);
     },
   });
@@ -130,6 +133,7 @@ function letWatchGo(link: DaemonLink): void {
   tokens.delete(link);
   link.watch?.close();
   link.watch = null;
+  link.isOpen = false;
 }
 
 function take(tabId: string, input: ViewerInput): void {

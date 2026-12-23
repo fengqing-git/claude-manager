@@ -231,6 +231,7 @@ forbidden! {
     sub_sessions_are_refused: "mcp__cm__start_session",
     messages_to_sub_sessions_are_refused: "mcp__cm__send_to_session",
     listing_sub_sessions_is_refused: "mcp__cm__list_sessions",
+    switching_sub_sessions_is_refused: "mcp__cm__set_session_model",
     the_task_list_tool_is_refused: "mcp__cm__update_plan",
     the_mac_is_out_of_reach: "mcp__host__run",
     mcp_servers_of_the_account_are_refused: "mcp__github__create_issue",

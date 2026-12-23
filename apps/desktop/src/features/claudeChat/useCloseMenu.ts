@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import { showChatPane } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { useChatStore } from './chatStore';
+import { ReadOnlyContext } from './stopped/readOnly';
 import { closeTerminalMenu } from './terminalMenu';
 
 type Notice = Extract<ChatItem, { kind: 'notice' }>;
@@ -19,8 +20,9 @@ function isBlockedByDialog(item: ChatItem): item is Notice {
  * once the menu closes.
  */
 export function useMenuOffer(tabId: string | undefined, item: Notice): boolean {
+  const isReadOnly = useContext(ReadOnlyContext);
   return useChatStore((state) => {
-    const chat = tabId ? state.chats[tabId] : undefined;
+    const chat = tabId && !isReadOnly ? state.chats[tabId] : undefined;
     if (!chat?.terminalMenu || !isBlockedByDialog(item)) return false;
     return chat.items.findLast(isBlockedByDialog)?.id === item.id;
   });

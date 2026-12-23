@@ -104,7 +104,7 @@ pub(crate) fn run(mut context: tauri::Context<Wry>, launch: HostLaunch) -> ExitC
     app.run(move |app, event| match event {
         // A click on the Dock icon: the windows come up, or Linux shows its main one.
         RunEvent::Reopen { .. } => open_again(app, key),
-        // Closing the last window leaves the app running, as a Mac app's does.
+        // The helper goes with its session (`server`), which outlasts the last window a moment.
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),

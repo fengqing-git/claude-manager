@@ -85,6 +85,7 @@ export function ProjectRow({
     isCurrentFolder ? t('sidebar.project.current') : null,
     t('sidebar.project.count', { count }),
     project.isLinuxOnly ? t('sidebar.project.linuxOnlyShort') : null,
+    activity ? t(`tabs.others.${activity}`) : null,
   ]
     .filter(Boolean)
     .join(t('common.listSeparator'));
@@ -119,7 +120,7 @@ export function ProjectRow({
           </span>
           {name.hint && !isThisComputer && <span className={own.hint}>{name.hint}</span>}
         </span>
-        {!isOpen && activity && (
+        {activity && (
           <span className={styles.status} aria-hidden="true">
             <TabActivityMark activity={activity} />
           </span>

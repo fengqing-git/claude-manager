@@ -231,7 +231,7 @@ fn words_of(text: &str) -> String {
 }
 
 /// Whether row `row` holds what was entered as `text`.
-fn holds(row: &str, text: &str) -> bool {
+pub(super) fn holds(row: &str, text: &str) -> bool {
     let words = words_of(text);
     if words.is_empty() {
         return false;

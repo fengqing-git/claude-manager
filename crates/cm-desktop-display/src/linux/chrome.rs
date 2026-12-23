@@ -19,6 +19,11 @@ impl State {
     /// This computer asks for the app's window. Claude Desktop is launched again, which shows
     /// it. For Google Chrome that would add a window, so one that is there is raised.
     pub fn activate_app(&mut self) {
+        // Nothing is started in a session that is stopping its app.
+        if self.ending.is_some() {
+            return;
+        }
+        self.closing.window_asked(Instant::now());
         if self.app.kind == AppKind::Claude {
             self.app.relaunch();
             return;
@@ -32,6 +37,14 @@ impl State {
             }
             Show::Launch => self.run_chrome(Vec::new()),
             Show::Wait => {}
+        }
+    }
+
+    /// A `claude://` link for Claude Desktop, which shows its window for it.
+    pub fn open_uri(&mut self, url: &str) {
+        if self.ending.is_none() {
+            self.closing.window_asked(Instant::now());
+            self.app.open_uri(url);
         }
     }
 
@@ -52,6 +65,7 @@ impl State {
                 }
             }
         };
+        self.closing.window_asked(Instant::now());
         if let Some(url) = self.app.pages.offer(url) {
             self.run_chrome(vec![url]);
         }

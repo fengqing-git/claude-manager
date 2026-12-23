@@ -96,18 +96,31 @@ pub(super) fn is_untouched(folder: &Path) -> io::Result<bool> {
 /// Whether the move `move_id` made `folder` or left it behind. Blocks. A folder without a marker,
 /// or with one nobody can read, is not, nor is an original that was used since.
 pub(crate) fn is_copy_of(folder: &Path, move_id: Uuid) -> io::Result<bool> {
-    let marker = match read(folder) {
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
-        read => read?,
-    };
-    match marker.filter(|marker| marker.move_id == move_id) {
+    match of_move(folder, move_id)? {
         Some(marker) if marker.state == State::Left => is_untouched(folder),
         marker => Ok(marker.is_some()),
     }
 }
 
+/// Whether the move `move_id` made `folder`, rather than left it behind. Blocks. The marker of
+/// such a copy only names the move, however late it was written; that of an original also tells
+/// since when nobody used it.
+pub(crate) fn is_made_by(folder: &Path, move_id: Uuid) -> io::Result<bool> {
+    let marker = of_move(folder, move_id)?;
+    Ok(marker.is_some_and(|marker| marker.state != State::Left))
+}
+
+/// The marker in `folder`, if it is of the move `move_id`.
+fn of_move(folder: &Path, move_id: Uuid) -> io::Result<Option<Marker>> {
+    let marker = match read(folder) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => None,
+        read => read?,
+    };
+    Ok(marker.filter(|marker| marker.move_id == move_id))
+}
+
 /// Whether `name` is the marker or a part of one that was being written.
-pub(super) fn is_marker(name: &std::ffi::OsStr) -> bool {
+pub(crate) fn is_marker(name: &std::ffi::OsStr) -> bool {
     name.to_str()
         .and_then(|name| name.strip_prefix(NAME))
         .is_some_and(|rest| rest.is_empty() || rest == ".new")
@@ -185,6 +198,8 @@ mod tests {
             let marker = Marker::new(InstanceId::generate(), id, state);
             write(folder.path(), &marker).unwrap();
             assert!(is_copy_of(folder.path(), id).unwrap(), "{state:?}");
+            assert_eq!(is_made_by(folder.path(), id).unwrap(), stays_ours);
+            assert!(!is_made_by(folder.path(), Uuid::new_v4()).unwrap());
             let later = SystemTime::now() + std::time::Duration::from_secs(1);
             let file = File::options().write(true).open(&disk).unwrap();
             file.set_modified(later).unwrap();

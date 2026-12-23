@@ -1878,7 +1878,7 @@
         {"name":"not-shared","wire":"not_shared","docs":"`folder_not_shared`: the folder is in no shared folder any more."},
         {"name":"records-not-mounted","wire":"records_not_mounted","docs":"`claude_not_ready`: the account's conversations are not in its Linux yet; the goal goes on\nby itself once they are."},
         {"name":"record-not-found","wire":"record_not_found","docs":"`claude_not_ready`: its Claude Code does not find the conversation's record, which is there."},
-        {"name":"records-account-stopped","wire":"records_account_stopped","docs":"`claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last\npart of the conversation. Opening the goal starts it; the goal goes on once that part is on\nthis computer."},
+        {"name":"records-account-stopped","wire":"records_account_stopped","docs":"`claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last\npart of the conversation, or had too much to do before it stopped. Opening the goal starts\nit; the goal goes on by itself once it runs and that part is on this computer."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -4783,6 +4783,7 @@
         {"name":"started-anew","wire":"started_anew","docs":"The person had it go on in a new conversation."},
         {"name":"nearly-full","wire":"nearly_full","docs":"Its lead had nearly used up a usage window: another lead card took over before the limit."},
         {"name":"record-missing","wire":"record_missing","docs":"Its conversation has no record any more to take up again: a new one goes on."},
+        {"name":"usage-limit","wire":"usage_limit","docs":"Its lead reached another limit: its usage credits, an API balance or a quota is used up."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
       "docs": "Why a goal went from one lead to another."

@@ -1,6 +1,6 @@
-// 駕駛員's `board` calls (docs/crew-board.md〈駕駛員〉) as its conversation holds them: what it asked
-// for, whom it reached and what the daemon made of it. Whatever does not read as expected is
-// left out, so a call never breaks its row.
+// 駕駛員's and a member's `board` calls (docs/crew-board.md) as their conversation holds them: what
+// they asked for, whom they reached and what the daemon made of it. Whatever does not read as
+// expected is left out, so a call never breaks its row.
 import type { ToolChild } from '../chatModel';
 import { answerOf } from './answer';
 
@@ -20,16 +20,19 @@ function text(value: unknown): string {
 
 export interface BoardCall {
   op: 'read' | 'post' | 'settle' | null;
-  kind: 'question' | 'answer' | 'warning' | 'decision' | null;
-  /** Task ids or member names, as 駕駛員 gave them. */
+  /** `claim` is a member's alone, `decision` 駕駛員's. */
+  kind: 'question' | 'answer' | 'warning' | 'claim' | 'decision' | null;
+  /** Task ids or member names, as they were given. */
   to: string[];
+  /** Meant for 駕駛員, or it went there instead. */
   isToLead: boolean;
   isToAll: boolean;
   text: string;
   thread: string | null;
   state: 'decided' | 'closed' | 'open' | null;
-  /** Whom the post reached, by name, once it answered. */
+  /** The members the post reached, by name, once it answered. */
   reached: string[];
+  hasReachedPerson: boolean;
   /** The thread it answered with. */
   answeredThread: string | null;
   /** The same words within half an hour: the daemon sent nothing again. */
@@ -37,16 +40,21 @@ export interface BoardCall {
 }
 
 const BOARD_OPS = ['read', 'post', 'settle'] as const;
-const BOARD_KINDS = ['question', 'answer', 'warning', 'decision'] as const;
+const BOARD_KINDS = ['question', 'answer', 'warning', 'claim', 'decision'] as const;
 const BOARD_STATES = ['decided', 'closed', 'open'] as const;
 const THREAD_ID = /^[a-z0-9]{1,16}$/;
 
-/** `to` as the daemon reads it: `@` aside and any case, `lead`/`pilot` and `all`/`everyone`. */
-function addressOf(to: string): 'lead' | 'all' | null {
+/** `to` as the daemon reads it, where it names no member: `@` aside, in any case. */
+function addressOf(to: string): 'lead' | 'all' | 'you' | null {
   const word = to.trim().replace(/^@+/, '').toLowerCase();
-  if (word === 'lead' || word === 'pilot') return 'lead';
+  if (['lead', 'pilot', '駕駛員', '驾驶员'].includes(word)) return 'lead';
+  if (['you', 'person', 'user'].includes(word)) return 'you';
   return word === 'all' || word === 'everyone' ? 'all' : null;
 }
+
+/** Those a post reached who are no members, as the daemon names them. */
+const PILOT = 'pilot';
+const PERSON = 'you';
 
 /** What a `board` call asked for and, once answered, what came of it. */
 export function boardCallOf(item: Pick<ToolChild, 'input' | 'output'>): BoardCall {
@@ -55,7 +63,7 @@ export function boardCallOf(item: Pick<ToolChild, 'input' | 'output'>): BoardCal
   const list = (value: unknown) =>
     Array.isArray(value) ? value.map(text).filter((one) => one !== '') : [];
   const to = list(fields.to);
-  const reached = Array.isArray(answer?.reached)
+  const names = Array.isArray(answer?.reached)
     ? answer.reached.flatMap((one) => {
         const name = text(record(one)?.to);
         return name ? [name] : [];
@@ -67,12 +75,13 @@ export function boardCallOf(item: Pick<ToolChild, 'input' | 'output'>): BoardCal
     op: BOARD_OPS.find((one) => one === fields.op) ?? null,
     kind: BOARD_KINDS.find((one) => one === fields.kind) ?? null,
     to: to.filter((one) => addressOf(one) === null).map((one) => one.replace(/^@+/, '')),
-    isToLead: to.some((one) => addressOf(one) === 'lead'),
+    isToLead: names.includes(PILOT) || to.some((one) => addressOf(one) === 'lead'),
     isToAll: to.some((one) => addressOf(one) === 'all'),
     text: text(fields.text),
     thread: THREAD_ID.test(thread) ? thread : null,
     state: BOARD_STATES.find((one) => one === fields.state) ?? null,
-    reached,
+    reached: names.filter((one) => one !== PILOT && one !== PERSON),
+    hasReachedPerson: names.includes(PERSON),
     answeredThread: THREAD_ID.test(answered) ? answered : null,
     isRepeated: answer?.posted === false,
   };

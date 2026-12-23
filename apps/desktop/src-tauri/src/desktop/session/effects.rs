@@ -28,29 +28,29 @@ use crate::streams::{send_bytes, send_json};
 
 impl Session {
     /// Carries out the effects, those that follow from them included, and hands Linux what
-    /// they said in one write; ends the session once Linux stopped reading.
+    /// they said in one write; ends the session once Linux stopped reading, or said that the
+    /// app is over.
     pub(super) fn flush(&mut self) -> Option<End> {
         let mut outgoing = Vec::new();
+        let mut is_leaving = false;
         loop {
             let effects = self.engine.take_effects();
             if effects.is_empty() {
                 break;
             }
             for effect in effects {
+                is_leaving |= effect == Effect::Leaving;
                 self.apply(effect, &mut outgoing);
             }
         }
-        if outgoing.is_empty() {
-            return None;
+        if !outgoing.is_empty()
+            && let Some(outbox) = &self.outbox
+            && outbox.send(outgoing).is_err()
+        {
+            tracing::warn!(instance = %self.instance, app = %self.kind, "the desktop display stopped reading");
+            return Some(stalled());
         }
-        let outbox = self.outbox.as_ref()?;
-        match outbox.send(outgoing) {
-            Ok(()) => None,
-            Err(_) => {
-                tracing::warn!(instance = %self.instance, app = %self.kind, "the desktop display stopped reading");
-                Some(stalled())
-            }
-        }
+        is_leaving.then_some(End::Leaving)
     }
 
     fn apply(&mut self, effect: Effect, outgoing: &mut Vec<u8>) {
@@ -86,6 +86,8 @@ impl Session {
             Effect::OpenUrl(url) => self.open_link(url),
             Effect::OpenPath { path, reveal } => self.open_path(path, reveal),
             Effect::Running => self.report(DesktopStatus::new(self.key(), Phase::Running)),
+            // The session's end (`flush`).
+            Effect::Leaving => {}
             Effect::Raise => self.raise_main(),
             Effect::Pick(toplevel, chooser) => self.show_picker(toplevel, chooser),
             Effect::Folders(listing, folders) => self.folders_listed(listing, folders),

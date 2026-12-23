@@ -245,6 +245,7 @@ mod tests {
             key: "k1".into(),
             text: long.clone(),
             images: Vec::new(),
+            is_held: false,
         }];
         let queued = whole(&queue, held);
         assert_eq!(queued[0].id, "q1");

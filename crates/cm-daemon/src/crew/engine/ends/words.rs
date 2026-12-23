@@ -71,6 +71,10 @@ pub(super) const SIGNED_OUT: &[&str] = &[
     "[unauthenticated]",
 ];
 
+/// Claude Code says so of a rate limit of the service itself: "Server is temporarily limiting
+/// requests (not your usage limit) · …".
+pub(super) const NOT_THE_PLANS: &str = "not your usage limit";
+
 /// The plan's limits; a rate limit of the service itself (429) passes within minutes.
 pub(super) const LIMIT: &[&str] = &[
     "usage limit",
@@ -80,6 +84,8 @@ pub(super) const LIMIT: &[&str] = &[
     "you've hit your",
     "you\u{2019}ve hit your",
     "out of extra usage",
+    // What newer versions of Claude Code call that, an organization's too.
+    "out of usage credits",
     "credit balance is too low",
     "quota exceeded",
     // Antigravity: "Individual quota reached. … Resets in 127h14m10s."
@@ -123,6 +129,7 @@ pub(super) const CONVERSATION_GONE: &[&str] = &[
 
 /// Besides what [`crate::team::recovery::is_transient`] finds.
 pub(super) const PASSING: &[&str] = &[
+    NOT_THE_PLANS,
     "not_found (code 404)",
     "404 not found",
     "status 404",

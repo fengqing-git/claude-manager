@@ -18,7 +18,7 @@
       },
       "tasksToo": "{count, plural, one {Its background task stops too.} other {Its # background tasks stop too.}}",
       "queued": "{count, plural, one {The message waiting in line stays here and is sent} other {The # messages waiting in line stay here and are sent}} when you continue here.",
-      "kept": "{count, plural, one {The message kept for you stays here until you come back and press Send now.} other {The # messages kept for you stay here until you come back and press Send now.}}",
+      "kept": "{count, plural, one {The message kept for you stays here until you come back and press “{button}”.} other {The # messages kept for you stay here until you come back and press “{button}”.}}",
       "wait": "Move once it’s done",
       "stop": "Stop it and move now"
     },
@@ -116,7 +116,7 @@
       "closedTitle": "This conversation went to Claude Desktop",
       "closedBody": "Claude Desktop is closed now. Continue here to see what was said there.",
       "queued": "{count, plural, one {A message is still waiting in line here and will be sent} other {# messages are still waiting in line here and will be sent}} when you continue here.",
-      "kept": "{count, plural, one {A message is kept here. Continue here, then press Send now to send it.} other {# messages are kept here. Continue here, then press Send now to send them.}}",
+      "kept": "{count, plural, one {A message is kept here. Continue here, then press “{button}” to send it.} other {# messages are kept here. Continue here, then press “{button}” to send them.}}",
       "back": "Back to Claude Desktop",
       "open": "Open in Claude Desktop",
       "here": "Continue here"

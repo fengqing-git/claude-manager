@@ -132,6 +132,8 @@
       "seats_full": "Every pilot is busy; it starts when one is free",
       "folder_not_shared": "The folder isn’t shared with {name}",
       "claude_not_ready": "{name}’s Claude Code wasn’t ready",
+      "sandboxBusy": "{name}’s sandbox is busy, trying again later",
+      "triedAgainAt": "Claude Code was too slow to get ready. It’s tried again at {time}; you don’t need to do anything.",
       "why": {
         "trust_prompt": "Claude Code asks whether to trust this folder, which Claude Manager couldn’t answer for you.",
         "code_mode": "Claude Code asks whether to turn on Code Mode. Answer it once in a conversation of {name}’s, then try again.",
@@ -199,7 +201,7 @@
         "converted": "Moved to the new collaboration",
         "convertedBody": "This goal and its conversation are kept. The pilot hands out work the new way; tasks that were not finished are stopped with their branches and conversations kept, and the pilot decides whether to go on, merge or close them.",
         "goesOn": "The pilot goes on",
-        "goesOnBody": "After a change of pilots or a pause, the pilot goes on in the same conversation from where it stopped.",
+        "goesOnBody": "After a change of pilots, a pause or a brief service error, the pilot goes on in the same conversation from where it stopped.",
         "brief": "The pilot starts from a brief",
         "briefBody": "The earlier conversation could not come along; the pilot goes on from how the goal and its tasks stand.",
         "opened": "The pilot of “{from}” opened this goal",
@@ -254,6 +256,7 @@
       "started_anew": "started a new conversation",
       "nearly_full": "had nearly used up its usage",
       "record_missing": "lost its conversation’s record",
+      "usage_limit": "ran out of usage",
       "other": "handed it on"
     },
     "terminal": {
@@ -1219,6 +1222,7 @@
           "question": "Asking on the board",
           "answer": "Replying on the board",
           "warning": "Warning on the board",
+          "claim": "Claiming files on the board",
           "decision": "Deciding on the board",
           "decided": "Deciding on the board",
           "closed": "Putting a thread away",
@@ -1229,6 +1233,7 @@
           "question": "Asked a question on the board",
           "answer": "Replied on the board",
           "warning": "Warned on the board",
+          "claim": "Claimed files on the board",
           "decision": "Decided on the board",
           "decided": "Decided on the board",
           "closed": "Put a thread away",

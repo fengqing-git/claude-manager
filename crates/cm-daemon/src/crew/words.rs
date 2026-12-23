@@ -2,6 +2,7 @@
 //! box takes: line breaks and tabs and no other control character. A word it refuses would stand
 //! at the head of the goal's queue for good, before everything said after it.
 
+use cm_chat_proto::is_slash_command;
 use cm_proto::ApiError;
 
 use super::directory::validate::invalid;
@@ -32,9 +33,9 @@ pub(crate) fn plain(field: &str, text: &str) -> Result<String, ApiError> {
 }
 
 /// Refuses what a goal's conversation would take for a command of Claude Code's: only a
-/// conversation that runs takes those.
+/// conversation that runs takes those. What opens with a path is words.
 pub(crate) fn no_command(text: &str) -> Result<(), ApiError> {
-    if text.trim_start().starts_with('/') {
+    if is_slash_command(text) {
         return Err(ApiError::invalid_request(
             "a slash command goes to the goal's conversation, not to the goal",
         )
@@ -47,7 +48,7 @@ pub(crate) fn no_command(text: &str) -> Result<(), ApiError> {
 pub(crate) fn takeable(text: &str, has_pictures: bool) -> String {
     let mut text = unified(text);
     text.retain(|character| !is_key(character));
-    if text.trim_start().starts_with('/') {
+    if is_slash_command(&text) {
         return format!("[Claude Manager] {}", text.trim_start());
     }
     if text.trim().is_empty() && !has_pictures {
@@ -84,7 +85,9 @@ mod tests {
             let error = no_command(text).unwrap_err();
             assert_eq!(error.param("reason"), Some("command"), "{text:?}");
         }
-        assert!(no_command("fix /login").is_ok());
+        for words in ["fix /login", "/Users/me/app/out.log says why"] {
+            assert!(no_command(words).is_ok(), "{words:?}");
+        }
         assert!(no_command("").is_ok(), "pictures alone");
     }
 
@@ -92,6 +95,10 @@ mod tests {
     fn what_was_kept_before_goes_in_as_words() {
         assert_eq!(takeable("ring\u{7}\r\nit", false), "ring\nit");
         assert_eq!(takeable("\u{feff}/clear", false), "[Claude Manager] /clear");
+        assert_eq!(
+            takeable("/srv/site/ is empty", false),
+            "/srv/site/ is empty"
+        );
         assert!(takeable("\u{1b}", false).contains("no words"));
         assert_eq!(takeable("", true), "");
     }

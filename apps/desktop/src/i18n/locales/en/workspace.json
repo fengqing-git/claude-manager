@@ -88,7 +88,9 @@
     },
     "others": {
       "waiting": "A conversation is waiting for you",
-      "unseen": "A conversation finished, not seen yet"
+      "working": "A conversation is working",
+      "unseen": "A conversation finished, not seen yet",
+      "tasks": "A conversation is waiting for background tasks"
     },
     "activity": {
       "working": "Working",
@@ -180,7 +182,7 @@
       "claudeDesktop": "Continued in Claude Desktop",
       "relaunching": "Switching… Claude Code is starting again",
       "queued": "{count, plural, one {A message is still waiting in line and will be sent} other {# messages are still waiting in line and will be sent}} when you continue",
-      "kept": "{count, plural, one {A message is kept here. Continue, then press Send now to send it} other {# messages are kept here. Continue, then press Send now to send them}}"
+      "kept": "{count, plural, one {A message is kept here. Continue, then press “{button}” to send it} other {# messages are kept here. Continue, then press “{button}” to send them}}"
     },
     "copiedFromLinux": "Copied to the clipboard",
     "windows": {
@@ -265,6 +267,7 @@
     "turnNotStarted": "Claude did not start on a message in time after it was sent. Look in the terminal: if its text is still in the input box, press Enter there to send it.",
     "turnError": "This turn ended with an error",
     "submitFailed": "The message was not sent",
+    "failedWith": "{what}: {why}",
     "submitBlocked": {
       "draft": "Message not sent: the terminal’s input box still holds unsent text. Send or clear it in the terminal, then send again.",
       "dialog": "Message not sent: the terminal is waiting for your answer (such as a permission prompt or a menu). Answer it in the terminal, then send again.",
@@ -389,7 +392,8 @@
       "copyTooLarge": "This image is too large to copy. You can download it instead.",
       "saved": "Image saved",
       "saveFailed": "The image wasn’t saved. Please try again.",
-      "unavailable": "Couldn’t read this image. Press to try again"
+      "unavailable": "Couldn’t read this image. Press to try again",
+      "broken": "This image can’t be shown. The file may be damaged or incomplete."
     },
     "picture": {
       "open": "Open image",
@@ -397,7 +401,8 @@
       "notSharedTitle": "This image isn’t in a shared folder",
       "notShared": "It only exists in {name}’s sandbox, so it can’t be opened here. Ask Claude to save it to a shared folder and read it again from there, then open it here.",
       "tooLarge": "This image is over 64 MB, so it can’t be opened here.",
-      "notPicture": "This file is no longer an image that can be shown here."
+      "notPicture": "This file is no longer an image that can be shown here.",
+      "unreadable": "Couldn’t read this image. Another program may be using it, or its permissions don’t allow reading it."
     },
     "file": {
       "add": "Add files or photos",
@@ -491,7 +496,26 @@
       "changed": "Now on {name}, starting with your next message",
       "failed": "Couldn’t switch to {name}",
       "unconfirmed": "Model not confirmed yet",
-      "reread": "Switched to {name}. The next reply reads the whole conversation again, so it takes longer and uses more tokens"
+      "reread": "Switched to {name}. The next reply reads the whole conversation again, so it takes longer and uses more tokens",
+      "subSessions": {
+        "label": "Use for sub-sessions too",
+        "detail": "Switches {count, plural, one {# open sub-session to {target}, after its turn if busy} other {# open sub-sessions to {target}, busy ones after their turn}}. New sessions keep it too",
+        "ownSwitch": "This conversation is still switching. Try again in a moment",
+        "underWay": "Still switching the sub-sessions. You’ll be told how it went",
+        "done": "Switched {count, plural, one {# sub-session} other {# sub-sessions}} to {target}",
+        "waiting": "{count, plural, one {# sub-session switches to {target} once its turn ends} other {# sub-sessions switch to {target} once their turns end}}",
+        "already": "All open sub-sessions are on {target} already",
+        "none": "No sub-sessions are open any more",
+        "modelOnly": "{count, plural, one {# sub-session is on {model}, but its effort didn’t change} other {# sub-sessions are on {model}, but their effort didn’t change}}",
+        "failed": "Couldn’t switch {count, plural, one {# sub-session} other {# sub-sessions}} to {target}",
+        "error": "Couldn’t switch the sub-sessions to {target}",
+        "unheard": "Couldn’t confirm whether the sub-sessions switched",
+        "unheardDetail": "Some may be on {target} already. Open the model menu again to see how many are left",
+        "moreWaiting": "{count, plural, one {# more switches once its turn ends} other {# more switch once their turns end}}",
+        "moreModelOnly": "{count} more got the model but not the effort",
+        "why": "“{title}”: {reason}",
+        "joined": "{first}. {next}"
+      }
     },
     "effort": {
       "label": "Effort",
@@ -574,7 +598,8 @@
       "looks": "looked around {count, plural, one {# time} other {# times}}",
       "sent": "sent {count, plural, one {# message} other {# messages}}",
       "tasks": "looked at {count, plural, one {# task} other {# tasks}}",
-      "inFile": "{name}: {line}"
+      "inFile": "{name}: {line}",
+      "about": "{name} ({about})"
     },
     "done": {
       "run": "Ran {target}",
@@ -916,6 +941,7 @@
       "stderr": "Error output",
       "noOutput": "No output",
       "interrupted": "Interrupted",
+      "ended": "Ended",
       "succeeded": "Succeeded",
       "matches": "{files, plural, one {# file} other {# files}}, {lines, plural, one {# line} other {# lines}}",
       "files": "{count, plural, one {# file} other {# files}}",
@@ -1113,7 +1139,14 @@
       "answer": "Your answer was not sent. Press it again.",
       "disconnected": "Message not sent: the connection to the background service was lost. Your text is still there. Wait a moment, then send again.",
       "unsure": "This message may or may not have been sent: the connection to the background service was lost. Your text is back in the box. Once the connection returns it is checked, and leaves the box if it was sent.",
+      "unsureStill": "Checked, but it’s still unclear whether that command ran. Look at the conversation or the terminal first, and send it again only if it didn’t.",
+      "unsurePress": "That may or may not have gone through: the connection to the background service was lost. It is checked once the connection returns.",
+      "pressAgain": "That didn’t go through: the connection to the background service was lost. Press it again.",
+      "withdrawn": "Message not sent: it was taken back elsewhere while it waited. Your text is still in the box. Send it again if you want to.",
       "arrived": "Your last message was sent after all. No need to send it again.",
+      "arrivedRest": "Your last message was sent after all. What is in the box now has not been sent.",
+      "queued": "Your last message is already waiting to be sent. No need to send it again.",
+      "queuedRest": "Your last message is already waiting to be sent. What is in the box now has not been sent.",
       "notReady": "Message not sent: the conversation isn’t ready yet. Your text is still there. Wait a moment, then send again.",
       "switching": "Message not sent: the conversation is switching settings. Your text is still there. Send again once the switch is done.",
       "ended": "Message not sent: this conversation has ended. Your text is still there. Open the conversation again, then send again.",
@@ -1140,6 +1173,8 @@
       "network": "There was a problem with the connection to Claude, so this turn wasn’t finished.",
       "signIn": "Claude’s sign-in has ended. Sign in again to go on.",
       "credit": "The account is out of credit. Add credit to go on.",
+      "overLength": "There is more here than Claude can read at once, so this turn wasn’t finished. Send /compact to compact the conversation, or shorten your message, then try again.",
+      "messageTooLong": "Your message with its attachments is more than Claude can read at once, so this turn wasn’t finished. Shorten it or attach less, then send it again.",
       "tooLong": "This conversation is too long to go on. Start a new one to continue.",
       "goOnHint": "Press Continue to go on from here. Your message isn’t sent again.",
       "goOnWords": "Continue"

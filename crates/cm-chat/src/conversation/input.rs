@@ -8,6 +8,7 @@ use cm_chat_proto::{
 };
 
 use super::effects::TimerId;
+use super::wanted::WantedSwitch;
 use crate::wire::{BridgeMessage, LineRejected, parse_line};
 
 #[derive(Debug, Clone)]
@@ -29,6 +30,9 @@ pub enum Input {
     /// `claude` starts again on the same conversation, as it runs: another sign-in is under it
     /// (`docs/engines.md`). Refused while a turn runs.
     Restart,
+    /// The conversation this one was opened from asks for another model, effort or both: they come
+    /// into force before the next turn, and never cut short the one that runs.
+    SwitchWhenIdle(WantedSwitch),
     /// What the account's Claude Code offers now, whole: the first list is `Config::models`.
     Models(Vec<ModelChoice>),
     Screen(Observation),

@@ -4,6 +4,7 @@
 use cm_chat_proto::{ChatControls, ModelChoice, PermissionModeId, Switching};
 
 use super::input::TerminalDialog;
+use super::wanted::WantedSwitch;
 
 pub(super) const MODES: [PermissionModeId; 5] = [
     PermissionModeId::Default,
@@ -31,6 +32,18 @@ fn plain(name: &str) -> String {
         .next()
         .unwrap_or_default()
         .to_ascii_lowercase()
+}
+
+/// Whether a name asks for the model's long context (`opus[1m]`).
+fn is_long(name: &str) -> bool {
+    name.contains('[')
+}
+
+/// `name` with the long context `asked` asks for, unless it names one itself.
+fn as_long_as(name: &str, asked: &str) -> String {
+    let long = asked.find('[').map_or("", |at| &asked[at..]);
+    let long = if is_long(name) { "" } else { long };
+    format!("{name}{long}")
 }
 
 /// Watches for a dialog that opens after a switch was sent; one open already is someone else's.
@@ -134,6 +147,12 @@ impl Controls {
         self.relaunching = None;
     }
 
+    /// Whether the CLI has yet to answer `request`.
+    pub(super) fn is_out(&self, request: &str) -> bool {
+        let switches = self.model_switch.iter().chain(&self.effort_switch);
+        switches.into_iter().any(|sent| sent.request_id == request)
+    }
+
     pub(super) fn watch(&self) -> Watch {
         Watch {
             is_armed: self.dialog.is_none(),
@@ -155,21 +174,33 @@ impl Controls {
             .collect()
     }
 
+    /// The row of a model, by its id or by the full name it stands for.
+    fn row(&self, name: &str) -> Option<&ModelChoice> {
+        let name = plain(name);
+        self.offered.iter().find(|choice| {
+            plain(&choice.id) == name
+                || choice
+                    .model
+                    .as_deref()
+                    .is_some_and(|full| plain(full) == name)
+        })
+    }
+
+    /// Whether the list has `model`.
+    pub(super) fn lists(&self, model: &str) -> bool {
+        self.row(model).is_some()
+    }
+
+    /// Whether the list has `model`, as far as there is one.
+    pub(super) fn may_list(&self, model: &str) -> bool {
+        self.offered.is_empty() || self.lists(model)
+    }
+
     /// The row of the model the CLI runs on, however it was named.
     fn running(&self) -> Option<&ModelChoice> {
-        let row = |name: &str| {
-            let name = plain(name);
-            self.offered.iter().find(|choice| {
-                plain(&choice.id) == name
-                    || choice
-                        .model
-                        .as_deref()
-                        .is_some_and(|full| plain(full) == name)
-            })
-        };
         match (&self.model, &self.picked_model) {
-            (Some(model), _) => row(model),
-            (None, picked) => row(picked.as_deref()?),
+            (Some(model), _) => self.row(model),
+            (None, picked) => self.row(picked.as_deref()?),
         }
     }
 
@@ -205,20 +236,99 @@ impl Controls {
             || self.listed_efforts().any(|effort| effort == level)
     }
 
-    /// Whether the CLI's model is the one asked for: an alias is a part of the model's name, a
-    /// listed id stands for the model its row names, and any other id for itself.
+    /// Whether `model`, or the one the CLI runs on, takes `level`; for one that did not say which
+    /// efforts it takes, whether any does.
+    pub(super) fn takes_effort(&self, model: Option<&str>, level: &str) -> bool {
+        match model {
+            Some(model) => match self.row(model).and_then(|row| row.efforts.as_ref()) {
+                Some(efforts) => efforts.iter().any(|effort| effort == level),
+                None => self.is_offered_effort(level),
+            },
+            None => self.efforts().iter().any(|effort| effort == level),
+        }
+    }
+
+    /// Whether the CLI said that `model` has no fast mode.
+    pub(super) fn lacks_fast(&self, model: &str) -> bool {
+        self.row(model)
+            .is_some_and(|row| row.has_fast == Some(false))
+    }
+
+    /// The full name of the model the list says `asked` stands for.
+    fn stands_for(&self, asked: &str) -> Option<&str> {
+        let wanted = plain(asked);
+        let mut rows = self.offered.iter();
+        rows.find(|row| plain(&row.id) == wanted)?.model.as_deref()
+    }
+
+    /// Whether the list says which model `asked` stands for.
+    pub(super) fn is_explained(&self, asked: &str) -> bool {
+        self.stands_for(asked).is_some()
+    }
+
+    /// The full name of what the alias `asked` stands for, its long context kept; none for a name
+    /// that is one already or that no row explains.
+    pub(super) fn full_name(&self, asked: &str) -> Option<String> {
+        let full = self.stands_for(asked)?;
+        if plain(full) == plain(asked) {
+            return None;
+        }
+        Some(as_long_as(full, asked))
+    }
+
+    /// Whether the CLI's model is the one asked for: a listed id stands for the one model its row
+    /// names, so an earlier one of the family is not it; an alias no row explains is a part of the
+    /// model's name, and any other id stands for itself (`isModelOf` of `modelSwitch.ts`).
     pub(super) fn is_model_of(&self, model: &str, asked: &str) -> bool {
         let (running, wanted) = (plain(model), plain(asked));
+        if running == wanted {
+            return true;
+        }
+        if let Some(full) = self.stands_for(asked) {
+            return plain(full) == running;
+        }
         let is_alias = wanted != "claude" && wanted.bytes().all(|byte| byte.is_ascii_lowercase());
-        running == wanted
-            || (is_alias && running.split('-').any(|part| part == wanted))
-            || self.offered.iter().any(|row| {
-                plain(&row.id) == wanted
-                    && row
-                        .model
-                        .as_deref()
-                        .is_some_and(|full| plain(full) == running)
-            })
+        is_alias && running.split('-').any(|part| part == wanted)
+    }
+
+    /// Whether the CLI runs on `asked` already, as surely as the names tell: an alias no row
+    /// explains may stand for a newer one. The long context counts where it is asked for; a name
+    /// without it is the same model's.
+    pub(super) fn runs_on(&self, asked: &str) -> bool {
+        let Some(model) = self.model.as_deref() else {
+            return false;
+        };
+        let is_sure = plain(model) == plain(asked) || self.is_explained(asked);
+        let named = self.picked_model.as_deref().unwrap_or(model);
+        is_sure && self.is_model_of(model, asked) && (!is_long(asked) || is_long(named))
+    }
+
+    /// Whether both names are one model's by the list, its long context asked for by both or by
+    /// neither.
+    pub(super) fn is_same_model(&self, one: &str, other: &str) -> bool {
+        let full = |name: &str| plain(self.stands_for(name).unwrap_or(name));
+        full(one) == full(other) && is_long(one) == is_long(other)
+    }
+
+    /// The model and the effort as another conversation is asked for them, those on their way
+    /// here first: a listed model by its id, as the model menu names it, and an effort only
+    /// where the model takes it.
+    pub(super) fn own_choice(&self) -> WantedSwitch {
+        let coming = |switch: &Option<Answering>| switch.as_ref().map(|sent| sent.value.clone());
+        let model = coming(&self.model_switch).or_else(|| {
+            let running = self.model.as_deref()?;
+            let id = self.row(running).map(|row| row.id.as_str());
+            let named = self.picked_model.as_deref().unwrap_or(running);
+            Some(as_long_as(id.unwrap_or(running), named))
+        });
+        let effort = coming(&self.effort_switch)
+            .or_else(|| self.effort.clone())
+            .filter(|level| self.takes_effort(model.as_deref(), level));
+        WantedSwitch {
+            is_from_menu: model.as_deref().is_some_and(|model| self.lists(model)),
+            model,
+            effort,
+        }
     }
 
     pub(super) fn view(&self) -> ChatControls {
@@ -301,6 +411,72 @@ mod tests {
         assert!(controls.is_model_of("claude-opus-6", "default"));
         assert!(controls.is_model_of("claude-opus-6[1m]", "default"));
         assert!(!controls.is_model_of("claude-sonnet-6", "default"));
+    }
+
+    #[test]
+    fn takes_an_alias_the_list_explains_for_no_earlier_model_of_the_family() {
+        let mut controls = offering(vec![row("opus", "claude-opus-5-6", &[])]);
+        assert!(controls.is_model_of("claude-opus-5-6[1m]", "opus"));
+        assert!(!controls.is_model_of("claude-opus-5-5", "opus"));
+        for (model, picked, asked, is_so) in [
+            ("claude-opus-5-6", None, "opus", true),
+            ("claude-opus-5-6[1m]", None, "opus", true),
+            ("claude-opus-5-6", Some("opus[1m]"), "opus[1m]", true),
+            ("claude-opus-5-6", None, "claude-opus-5-6", true),
+            ("claude-opus-5-5", Some("opus"), "opus", false),
+            ("claude-opus-5-6", Some("opus"), "opus[1m]", false),
+            // No row says which one it is now.
+            ("claude-sonnet-5-5", None, "sonnet", false),
+            ("claude-sonnet-5-5", None, "claude-sonnet-5-5", true),
+        ] {
+            controls.model = Some(model.to_owned());
+            controls.picked_model = picked.map(str::to_owned);
+            assert_eq!(
+                controls.runs_on(asked),
+                is_so,
+                "{model} {picked:?}: {asked}"
+            );
+        }
+        controls.model = None;
+        assert!(!controls.runs_on("opus"));
+    }
+
+    #[test]
+    fn gives_an_alias_its_full_name_with_the_long_context_it_was_asked_with() {
+        let controls = offering(vec![
+            row("opus", "claude-opus-5-6", &[]),
+            row("default", "claude-opus-5-6[1m]", &[]),
+            row("claude-opus-5-5", "claude-opus-5-5", &[]),
+        ]);
+        for (asked, full) in [
+            ("opus", Some("claude-opus-5-6")),
+            ("opus[1m]", Some("claude-opus-5-6[1m]")),
+            ("default", Some("claude-opus-5-6[1m]")),
+            ("default[1m]", Some("claude-opus-5-6[1m]")),
+            ("claude-opus-5-5", None),
+            ("claude-opus-5-6", None),
+            ("sonnet", None),
+        ] {
+            assert_eq!(controls.full_name(asked).as_deref(), full, "{asked}");
+        }
+    }
+
+    #[test]
+    fn asks_the_list_what_a_model_takes_before_it_runs() {
+        let mut opus = row("opus", "claude-opus-6", &["low", "xhigh"]);
+        opus.has_fast = Some(true);
+        let mut haiku = row("haiku", "claude-haiku-5", &[]);
+        haiku.has_fast = Some(false);
+        let mut controls = offering(vec![opus, haiku]);
+        controls.model = Some("claude-haiku-5".to_owned());
+        assert!(controls.takes_effort(Some("claude-opus-6"), "xhigh"));
+        assert!(!controls.takes_effort(Some("opus"), "max"));
+        assert!(!controls.takes_effort(Some("haiku"), "low"));
+        assert!(!controls.takes_effort(None, "low"), "it runs on Haiku");
+        // Not listed: whatever any of them takes.
+        assert!(controls.takes_effort(Some("claude-sonata-7"), "xhigh"));
+        assert!(controls.lacks_fast("haiku"));
+        assert!(!controls.lacks_fast("claude-opus-6") && !controls.lacks_fast("claude-sonata-7"));
     }
 
     #[test]

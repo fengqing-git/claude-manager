@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+import threading
 import time
 import unittest
 from unittest import mock
@@ -565,6 +566,78 @@ class LeftLockTest(WorktreeCase):
         with mock.patch.dict(PROGRAM, {"run_git": git}):
             self.assertIs(self.release(self.tree), False)
             self.assertEqual(self.remove(self.tree, True, has_wait=True), ("locked", False))
+        self.assertEqual(self.lock_of(self.tree), lock_reason())
+
+    def close(self, is_plugin_alive=lambda: False, folder=None):
+        """The channel closes on a bridge whose tab stood in `folder`."""
+        with mock.patch.object(os, "getcwd", lambda: folder or self.root):
+            PROGRAM["release_left_worktrees"](is_plugin_alive, lambda: PLUGIN, self.proc)
+
+    def test_a_closing_channel_takes_off_every_lock_the_claude_left_once_it_is_gone(self):
+        second, theirs, free = (self.worktree(self.root, name) for name in ("second", "theirs", "free"))
+        outside = os.path.join(self.scratch, "outside")
+        self.git(self.root, "worktree", "add", "--quiet", "-b", "outside", outside)
+        for path in (self.tree, outside):
+            self.lock(path)
+        # The one a subagent of the same `claude` worked in.
+        self.lock(second, f"claude agent agent-a0123456789abcdef (pid {PID} start {START})")
+        self.lock(theirs, lock_reason(pid=1274, name="theirs"))
+        asked = []
+
+        def is_alive():
+            asked.append(self.lock_of(self.tree))
+            return len(asked) < 4
+
+        self.close(is_alive)
+        # Nothing was taken off while it still ran.
+        self.assertEqual(asked[:4], [lock_reason()] * 4)
+        self.assertEqual([self.lock_of(path) for path in (self.tree, second, free)], [None] * 3)
+        self.assertEqual([self.lock_of(path) for path in (theirs, outside)], [lock_reason(pid=1274, name="theirs"), lock_reason()])
+        # The worktrees and what they hold stay.
+        self.assertEqual(sorted(self.listed()), sorted([self.root, self.tree, second, theirs, free, outside]))
+        self.assertTrue(os.path.isfile(os.path.join(self.tree, "README.md")))
+
+    def test_a_closing_channel_leaves_the_lock_of_a_claude_that_goes_on(self):
+        self.runs()
+        self.lock(self.tree)
+        with mock.patch.dict(PROGRAM, {"GONE_TIMEOUT_S": 0.1}):
+            self.close(lambda: True)
+        self.assertEqual(self.lock_of(self.tree), lock_reason())
+
+    def test_a_closing_channel_lets_a_removal_under_way_end_first(self):
+        self.lock(self.tree)
+        held, seen = threading.Event(), []
+
+        def removal(*_):
+            held.wait(20)
+            seen.append(self.lock_of(self.tree))
+            return PROGRAM["removal_answer"]("dirty")
+
+        command = {"type": "worktree_remove", "requestId": "w-1", "path": self.tree, "wait": True}
+        with mock.patch.dict(PROGRAM, {"remove_worktree": removal, "worktree_changes": []}):
+            PROGRAM["start_worktree"](lambda _: None, command, lambda: False, lambda: PLUGIN)
+            threading.Timer(0.3, held.set).start()
+            self.close()
+        self.assertEqual((seen, self.lock_of(self.tree)), ([lock_reason()], None))
+
+    def test_a_closing_channel_waits_and_lists_only_for_a_lock_of_its_own_claude(self):
+        self.worktree(self.root, "free")
+        self.lock(self.tree, lock_reason(pid=1274))
+        ran, asked, real = [], [], PROGRAM["run_git"]
+
+        def git(folder, arguments, *more, **options):
+            ran.append(arguments[0])
+            return real(folder, arguments, *more, **options)
+
+        with mock.patch.dict(PROGRAM, {"run_git": git}):
+            self.close(lambda: asked.append("alive"))
+        self.assertEqual((ran, asked), (["rev-parse"], []))
+        self.assertEqual(self.lock_of(self.tree), lock_reason(pid=1274))
+
+    def test_a_channel_that_closes_outside_any_repository_ends_quietly(self):
+        self.lock(self.tree)
+        for folder in (self.scratch, os.path.join(self.scratch, "gone")):
+            self.close(folder=folder)
         self.assertEqual(self.lock_of(self.tree), lock_reason())
 
     def test_the_start_is_field_22_whatever_the_process_is_called(self):

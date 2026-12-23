@@ -3,7 +3,7 @@
 //! A node remembers where it lives (`parent` + `name`) rather than holding an fd. Its parent stays
 //! alive for as long as it does, so the path back to a share root can always be walked again.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 
@@ -11,11 +11,24 @@ use nix::errno::Errno;
 
 use super::attr::{Kind, OwnerOverride};
 use super::share::ShareState;
+use super::table::{Key, Table};
 use super::{NodeId, ROOT_NODE};
 
 /// (share generation, st_dev, st_ino). The share is part of the key because the same file linked
 /// into two shares must keep each share's read-only flag and revocation.
 type InodeKey = (u64, u64, u64);
+
+impl Key for NodeId {
+    fn number(&self) -> u64 {
+        *self
+    }
+}
+
+impl Key for InodeKey {
+    fn number(&self) -> u64 {
+        self.2
+    }
+}
 
 pub(super) struct Node {
     pub(super) share: Arc<ShareState>,
@@ -59,8 +72,8 @@ pub(super) struct NewNode<'a> {
 pub(super) struct NodeTable {
     limit: usize,
     next_id: NodeId,
-    nodes: HashMap<NodeId, Node>,
-    by_inode: HashMap<InodeKey, NodeId>,
+    nodes: Table<NodeId, Node>,
+    by_inode: Table<InodeKey, NodeId>,
     /// How many nodes hold a pin that counts against the handles' descriptor budget.
     pins: usize,
     /// Nodes that have just gone away; the caller closes their fds outside its lock.
@@ -72,8 +85,8 @@ impl NodeTable {
         Self {
             limit,
             next_id: ROOT_NODE + 1,
-            nodes: HashMap::new(),
-            by_inode: HashMap::new(),
+            nodes: Table::default(),
+            by_inode: Table::default(),
             pins: 0,
             removed: Vec::new(),
         }
@@ -130,8 +143,8 @@ impl NodeTable {
     pub(super) fn purge_below(&mut self, tops: &HashSet<NodeId>) -> HashSet<NodeId> {
         let gone: HashSet<NodeId> = self
             .nodes
-            .keys()
-            .copied()
+            .iter()
+            .map(|(&id, _)| id)
             .filter(|&id| self.has_ancestor_in(id, tops))
             .collect();
         let mut parents = Vec::new();
@@ -382,12 +395,14 @@ impl NodeTable {
         self.by_inode.retain(|key, _| !generations.contains(&key.0));
     }
 
-    /// Forgets everything. Node ids keep counting, so an id from before never comes back.
-    pub(super) fn clear(&mut self) {
-        self.by_inode.clear();
+    /// Forgets everything, and returns it for the caller to drop outside its lock. Node ids keep
+    /// counting, so an id from before never comes back.
+    pub(super) fn clear(&mut self) -> (Table<NodeId, Node>, Table<InodeKey, NodeId>) {
         self.pins = 0;
-        let removed: Vec<_> = self.nodes.drain().collect();
-        self.removed.extend(removed);
+        (
+            std::mem::take(&mut self.nodes),
+            std::mem::take(&mut self.by_inode),
+        )
     }
 
     fn collect_if_unused(&mut self, mut id: NodeId) {
@@ -413,5 +428,81 @@ impl NodeTable {
             parent_node.children = parent_node.children.saturating_sub(1);
             id = parent;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+
+    use super::super::share::Role;
+    use super::*;
+
+    const FILES: u64 = 200_000;
+
+    fn share() -> Arc<ShareState> {
+        Arc::new(ShareState {
+            id: 1,
+            key: "share".into(),
+            path: "/".into(),
+            read_only: false,
+            root_fd: Arc::new(File::open("/").expect("open /").into()),
+            root_dev: 1,
+            root_ino: 1,
+            role: Role::Folder,
+            hidden: Vec::new(),
+            refusals: Default::default(),
+        })
+    }
+
+    /// A share with `FILES` files the guest has looked up once each.
+    fn looked_up(share: &Arc<ShareState>) -> (NodeTable, Vec<NodeId>) {
+        let mut table = NodeTable::new(usize::MAX);
+        let parent = table.upsert_share_root(share, 1, 1).expect("root");
+        let files = (0..FILES).map(|file| {
+            let file = NewNode {
+                share,
+                dev: 1,
+                ino: 100 + file,
+                kind: Kind::Regular,
+                parent,
+                name: b"file",
+            };
+            table.upsert(file).expect("file")
+        });
+        let files = files.collect();
+        (table, files)
+    }
+
+    fn room(table: &NodeTable) -> usize {
+        let parts = table.nodes.room().into_iter().chain(table.by_inode.room());
+        parts.sum()
+    }
+
+    #[test]
+    fn files_the_guest_forgets_give_their_room_back() {
+        let (mut table, files) = looked_up(&share());
+        let full = room(&table);
+        let (kept, forgotten) = files.split_at(1_000);
+        for &id in forgotten {
+            table.forget(id, 1);
+            assert_eq!(std::mem::take(&mut table.removed).len(), 1);
+        }
+        let left = room(&table);
+        assert!(left < full / 4, "{left} of {full} bytes");
+        assert!(kept.iter().all(|&id| table.get(id).is_some()));
+        assert!((0..1_000).all(|file| table.by_inode((1, 1, 100 + file)).is_some()));
+    }
+
+    #[test]
+    fn a_new_session_starts_without_the_old_ones_room() {
+        let share = share();
+        let (mut table, files) = looked_up(&share);
+        let (nodes, _) = table.clear();
+        assert_eq!(nodes.len(), files.len() + 1);
+        assert_eq!((table.len(), room(&table)), (0, 0));
+        assert!(table.removed.is_empty());
+        let root = table.upsert_share_root(&share, 1, 1).expect("root");
+        assert!(files.iter().all(|&old| old < root), "an old id came back");
     }
 }

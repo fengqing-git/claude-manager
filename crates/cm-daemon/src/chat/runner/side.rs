@@ -113,6 +113,7 @@ impl Runner {
                 let kind = match kind {
                     AppRequestKind::Sessions => desktop::AppRequestKind::Sessions,
                     AppRequestKind::SessionMessage => desktop::AppRequestKind::SessionMessage,
+                    AppRequestKind::SessionModel => desktop::AppRequestKind::SessionModel,
                 };
                 self.app_request(id, kind, input.clone());
             }
@@ -150,7 +151,6 @@ impl Runner {
                     "the bridge refused an answer: its request had expired"
                 );
             }
-            BridgeMessage::ImageFailed { id, .. } => self.images.failed(id),
             BridgeMessage::History(HistoryMessage::SessionTitle {
                 request_id, title, ..
             }) if request_id.starts_with(&format!("{}t-", self.request_prefix)) => {
@@ -377,6 +377,7 @@ fn forbidden_tool(message: &BridgeMessage) -> Option<&str> {
             return Some(match kind {
                 AppRequestKind::Sessions => "mcp__cm__list_sessions",
                 AppRequestKind::SessionMessage => "mcp__cm__send_to_session",
+                AppRequestKind::SessionModel => "mcp__cm__set_session_model",
             });
         }
         _ => return None,

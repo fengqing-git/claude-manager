@@ -107,7 +107,14 @@ class BridgeCase(unittest.TestCase):
         self.base = os.path.join(handle.name, "cm")
         self.marker = os.path.join(self.base, "seated")
         self.installs = []
-        doubles = {"BASE": self.base, "install_marketplace": self.install, "cli_version": lambda: "2.1.325"}
+        # What each session that ended had its worktrees released with.
+        self.released = []
+        doubles = {
+            "BASE": self.base,
+            "install_marketplace": self.install,
+            "cli_version": lambda: "2.1.325",
+            "release_left_worktrees": lambda *arguments: self.released.append(arguments),
+        }
         patcher = mock.patch.dict(PROGRAM, doubles)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -502,6 +509,26 @@ class WorktreeHookupTest(BridgeCase):
             speaker[0] = 4545
             self.assertEqual(post(ready, "/hello", HELLO, token="6" * 64), {"error": "unauthorized"})
             self.assertEqual(plugin_process(), (4444, 61000))
+
+    def test_a_session_that_ends_has_the_locks_its_claude_left_taken_off(self):
+        doubles = {"peer_pid": lambda connection: os.getpid(), "process_start": lambda pid: 54063}
+        with mock.patch.dict(PROGRAM, doubles), self.session() as (ready, _):
+            self.assertEqual(post(ready, "/events", []), {"ok": True})
+            self.assertEqual(self.released, [])
+        self.assertEqual(len(self.released), 1)
+        is_plugin_alive, plugin_process = self.released[0]
+        self.assertEqual((is_plugin_alive(), plugin_process()), (True, (os.getpid(), 54063)))
+
+    def test_a_channel_that_closes_on_an_open_question_is_cleared_up_all_the_same(self):
+        def closed():
+            raise BrokenPipeError("nobody reads")
+
+        with self.session() as (ready, out):
+            asked = post(ready, "/permission", {"tool": "Bash", "input": {"command": "ls"}})
+            self.assertEqual(asked["decision"], "pending")
+            out.flush = closed
+        self.assertFalse(os.path.lexists(ready["rendezvous"]))
+        self.assertEqual(len(self.released), 1)
 
     def test_the_process_at_the_other_end_is_asked_of_the_socket(self):
         peer_pid = PROGRAM["peer_pid"]

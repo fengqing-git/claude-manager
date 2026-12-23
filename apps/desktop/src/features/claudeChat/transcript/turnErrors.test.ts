@@ -32,6 +32,15 @@ const SAID = {
     'Invalid API key · Fix external API key',
   ],
   credit: ['Credit balance is too low', "You're out of usage credits. /model to switch models."],
+  overLength: [
+    'Prompt is too long',
+    'Prompt is too long · automatic compaction failed: API Error: 500 Internal server error',
+    'Prompt is too long · compacted, but not by enough',
+  ],
+  messageTooLong: [
+    'Prompt is too long · the request is ~250000 tokens (limit 200000) but this conversation is only ~3229 tokens — the rest is system prompt, tool definitions, and attachment content. A single-exchange conversation cannot be compacted; reduce attached files/tools or start with less context.',
+    'Prompt is too long · this conversation is a single exchange and cannot be compacted — the request size comes mostly from system prompt, tool definitions, or attachments.',
+  ],
   tooLong: [
     'Prompt is too long · compacted as far as it can go, but the request is still about 250k tokens, over the 200k context limit',
   ],
@@ -62,6 +71,7 @@ describe('what a failed turn’s words say', () => {
 
   it('knows which trouble passes by itself', () => {
     expect((['overloaded', 'server', 'busy', 'network'] as const).every(passes)).toBe(true);
-    expect((['signIn', 'credit', 'tooLong', 'limit'] as const).some(passes)).toBe(false);
+    const stays = ['signIn', 'credit', 'overLength', 'messageTooLong', 'tooLong', 'limit'] as const;
+    expect(stays.some(passes)).toBe(false);
   });
 });

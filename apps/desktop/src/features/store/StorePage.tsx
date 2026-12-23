@@ -3,6 +3,7 @@ import { Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useOpenPlugin } from '@/features/plugins/frame/openPlugin';
 import { InstalledPlugins, useInstalledSummary } from '@/features/plugins/installed';
+import { useIsStoreClosed } from '@/features/plugins/useIsStoreClosed';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { apiError } from '@/ipc/errors';
@@ -10,6 +11,7 @@ import { useDebounced } from '@/lib/useDebounced';
 import { PageHeader } from '@/ui/PageHeader';
 import { PageLayout } from '@/ui/PageLayout';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { Spinner } from '@/ui/Spinner';
 import { CatalogSearch } from './catalog/CatalogSearch';
 import { CatalogView } from './catalog/CatalogView';
 import { setCatalogSort, useCatalogSort } from './data/catalogSort';
@@ -121,9 +123,13 @@ function StoreContent() {
   );
 }
 
-/** Closed to this member, as while signed out: the plugins installed here, and why only those. */
+/**
+ * Closed to this member, or not known to be open yet, as right after signing in: the plugins
+ * installed here, and why only those.
+ */
 function ClosedStore() {
   const { t } = useTranslation();
+  const isClosed = useIsStoreClosed();
   const summary = useInstalledSummary();
   const openPlugin = useOpenPlugin();
   const note = describeError(apiError('store_closed', 'the store is closed'), currentLanguage());
@@ -132,8 +138,8 @@ function ClosedStore() {
     <PageLayout header={<PageHeader title={t('store.title')} meta={meta} />}>
       <div className={styles.closed}>
         <p className={styles.closedNote}>
-          <Info aria-hidden="true" />
-          {note.title}
+          {isClosed ? <Info aria-hidden="true" /> : <Spinner size="small" />}
+          {isClosed ? note.title : t('common.loading')}
         </p>
         <InstalledPlugins onOpenPlugin={openPlugin} />
       </div>

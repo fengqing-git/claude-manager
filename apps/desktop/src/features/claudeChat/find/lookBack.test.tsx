@@ -1,5 +1,5 @@
 // Find goes on through what is not loaded yet: the real transcript, its older pages brought by hand.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ErrorCode } from '@/gen/proto';
@@ -46,7 +46,12 @@ async function open(...said: string[]) {
     await user.type(field, words);
     await waitFor(() => expect(queryOf(TAB)).toBe(words));
   };
-  return { user, field, lookFor };
+  /** Said just now, below all there is. */
+  const say = (id: string, words: string) => {
+    log.add(id, userBody(words));
+    act(() => feedViewer(TAB, { kind: 'events', batch: log.batch() }));
+  };
+  return { user, field, lookFor, say };
 }
 
 const queryOf = (tabId: string) => useFindStore.getState().finds[tabId]?.query;
@@ -147,6 +152,42 @@ describe('what the loaded part does not have', () => {
     expect(field).toHaveFocus();
     bring(['a needle']);
     expect(screen.getByText('第 1 個，共 1 個')).toBeInTheDocument();
+    expect(jumpedTo()).toBe('p1-0');
+  });
+
+  it('is gone to as well where a page had failed before it was looked for', async () => {
+    const { user, lookFor } = await open('hello', 'a needle');
+    await user.click(screen.getByRole('button', { name: '顯示更早的內容' }));
+    fail('internal');
+    await lookFor('needle');
+    expect(await screen.findByText('第 1 個，共 1 個')).toBeInTheDocument();
+    expect(jumpedTo()).toBe('user-1');
+    const bar = within(
+      screen.getByRole('textbox', { name: '在對話中尋找' }).closest('search') as HTMLElement,
+    );
+    await user.click(bar.getByRole('button', { name: '重試' }));
+    expect(screen.getByText(LOOKING)).toBeInTheDocument();
+    bring(['an old needle', 'nothing here'], 'p2');
+    expect(screen.getByText('第 1 個，共 2 個')).toBeInTheDocument();
+    expect(jumpedTo()).toBe('p1-0');
+    expect(awaited()).toBeNull();
+  });
+
+  it('is still looked for further back when it is said once more meanwhile', async () => {
+    const { lookFor, say } = await open('hello');
+    await lookFor('needle');
+    await screen.findByText(LOOKING);
+    say('new', 'a needle just now');
+    expect(await screen.findByText('第 1 個，共 1 個')).toBeInTheDocument();
+    expect(screen.getByText(LOOKING)).toBeInTheDocument();
+    expect(jumpedTo()).toBeNull();
+    bring(['nothing here'], 'p2');
+    expect(awaited()).toBe('p2');
+    bring(['an old needle'], 'p3');
+    expect(screen.getByText('第 1 個，共 2 個')).toBeInTheDocument();
+    expect(jumpedTo()).toBe('p2-0');
+    expect(screen.queryByText(LOOKING)).toBeNull();
+    expect(awaited()).toBeNull();
   });
 });
 
@@ -275,6 +316,19 @@ describe('looking further back', () => {
     expect(screen.getByText('第 2 個，共 3 個')).toBeInTheDocument();
     expect(jumpedTo()).toBe('p1-2');
     expect(awaited()).toBeNull();
+  });
+
+  it('goes on past one said meanwhile below', async () => {
+    const { user, lookFor, say } = await open('hello', 'a needle');
+    await lookFor('needle');
+    await screen.findByText('第 1 個，共 1 個');
+    await user.click(screen.getByRole('button', { name: '往前找' }));
+    say('new', 'one more needle');
+    expect(await screen.findByText('第 1 個，共 2 個')).toBeInTheDocument();
+    expect(screen.getByText(LOOKING)).toBeInTheDocument();
+    bring(['an old needle'], 'p2');
+    expect(screen.getByText('第 1 個，共 3 個')).toBeInTheDocument();
+    expect(jumpedTo()).toBe('p1-0');
   });
 });
 

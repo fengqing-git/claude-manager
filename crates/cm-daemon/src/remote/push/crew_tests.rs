@@ -1,4 +1,6 @@
-use cm_proto::CrewGoalWaitWhy::{self, RecordNotFound, RecordsAccountStopped, RecordsNotMounted};
+use cm_proto::CrewGoalWaitWhy::{
+    self, RecordNotFound, RecordsAccountStopped, RecordsNotMounted, TimedOut,
+};
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -253,6 +255,18 @@ fn a_goal_that_waits_for_its_conversations_goes_on_by_itself() {
     policy.goal(&not_ready(RecordsNotMounted), now);
     policy.goal(&not_ready(RecordNotFound), now);
     assert_eq!(policy.due(now + NOW), [goal()]);
+}
+
+#[test]
+fn a_goal_whose_lead_is_started_again_by_itself_needs_nobody_until_that_is_given_up() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let mut busy = not_ready(TimedOut);
+    busy.waiting.as_mut().unwrap().until = Some(Timestamp::now());
+    policy.goal(&busy, now);
+    let later = now + RECORDS_AFTER * 2;
+    assert_eq!(policy.due(later), []);
+    policy.goal(&not_ready(TimedOut), later);
+    assert_eq!(policy.due(later + NOW), [goal()]);
 }
 
 #[test]

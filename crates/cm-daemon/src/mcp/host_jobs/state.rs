@@ -2,16 +2,19 @@
 
 use std::io::Read;
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 
 use cm_model::InstanceId;
 use cm_proto::MAX_CREW_JOB_COMMAND_CHARS;
 use jiff::Timestamp;
 
 use super::alive::{Alive, is_same};
-use super::record::{Marker, Record, RecordKind, has_marker};
+use super::record::{Marker, Record, RecordKind, marked_ms, written_ms};
 use super::tail;
 use super::types::{EndCause, HostJob, HostJobKey, HostJobKind, HostJobState, JobOwner};
+
+/// A command that leaves within this of being stopped does so because of it. One that could not be
+/// stopped, as another user's cannot, goes on, and ends in its own way.
+const HEEDS_WITHIN_MS: u64 = 30_000;
 
 /// What surrounds a record.
 pub(super) struct Around<'a> {
@@ -43,8 +46,8 @@ const RUNNING: Ending = Ending {
 };
 
 pub(super) fn describe(around: &Around<'_>, name: &str, record: &Record) -> HostJob {
-    let was_stopped = has_marker(around.folder, name, Marker::Stopped);
-    let ending = ending(record, around.is_open, was_stopped);
+    let stopped_ms = marked_ms(around.folder, name, Marker::Stopped);
+    let ending = ending(record, around.is_open, stopped_ms);
     let is_own = around.instance.is_none();
     let is_lingering = ending.state != HostJobState::Running
         && !Alive::of_record(record, is_own, around.daemon_started_ms).is_empty();
@@ -79,8 +82,7 @@ pub(super) fn describe(around: &Around<'_>, name: &str, record: &Record) -> Host
     }
 }
 
-fn ending(record: &Record, is_open: bool, was_stopped: bool) -> Ending {
-    let stopped = was_stopped.then_some(EndCause::Stopped);
+fn ending(record: &Record, is_open: bool, stopped_ms: Option<u64>) -> Ending {
     if record.kind == RecordKind::Detached {
         if is_same(record.pid, record.start_us) {
             return RUNNING;
@@ -91,9 +93,9 @@ fn ending(record: &Record, is_open: bool, was_stopped: bool) -> Ending {
                 ended_ms,
                 exit_code: Some(code),
                 signal: None,
-                cause: stopped,
+                cause: stopped(stopped_ms, ended_ms),
             },
-            None => unknown_end(stopped),
+            None => unknown_end(stopped(stopped_ms, None)),
         };
     }
     match record.end {
@@ -102,11 +104,19 @@ fn ending(record: &Record, is_open: bool, was_stopped: bool) -> Ending {
             ended_ms: Some(end.ended_ms),
             exit_code: end.code,
             signal: end.signal,
-            cause: stopped.or(end.by_connection.then_some(EndCause::ConnectionEnded)),
+            cause: stopped(stopped_ms, end.code.map(|_| end.ended_ms))
+                .or(end.by_connection.then_some(EndCause::ConnectionEnded)),
         },
         None if is_open || is_same(record.pid, record.start_us) => RUNNING,
-        None => unknown_end(stopped),
+        None => unknown_end(stopped(stopped_ms, None)),
     }
+}
+
+/// Whether being stopped at `stopped_ms` ended a command; `left_ms` is when it left with a code,
+/// which one a signal ended did not.
+fn stopped(stopped_ms: Option<u64>, left_ms: Option<u64>) -> Option<EndCause> {
+    let went_on = left_ms.unwrap_or(0).saturating_sub(stopped_ms?);
+    (went_on <= HEEDS_WITHIN_MS).then_some(EndCause::Stopped)
 }
 
 /// Ended without saying how: known to have been stopped, or lost.
@@ -129,28 +139,17 @@ fn detached_exit(record: &Record) -> Option<(i32, Option<u64>)> {
     let written = file
         .metadata()
         .ok()
-        .and_then(|metadata| metadata.modified().ok())
-        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-        .and_then(|since| u64::try_from(since.as_millis()).ok());
+        .and_then(|metadata| written_ms(&metadata));
     let mut text = String::new();
     file.take(32).read_to_string(&mut text).ok()?;
     Some((text.trim().parse().ok()?, written))
 }
 
 fn tail_of(folder: &Path, record: &Record) -> String {
-    let Some(log) = &record.log else {
+    if record.log.is_none() {
         return tail::last_lines(&record.output);
-    };
-    // Only a log in the account's own folder, as cm-hostctl writes them, or the daemon's.
-    let logs = folder
-        .parent()
-        .and_then(Path::parent)
-        .map(|state| state.join("logs"));
-    if log.parent().map(Path::to_owned) == logs {
-        tail::of_log(log)
-    } else {
-        String::new()
     }
+    record.own_log(folder).map(tail::of_log).unwrap_or_default()
 }
 
 pub(super) fn timestamp(millis: u64) -> Timestamp {

@@ -264,6 +264,7 @@ fn pins_the_requests_claude_makes_of_the_app() {
     for (kind, word) in [
         (AppRequestKind::Sessions, "sessions"),
         (AppRequestKind::SessionMessage, "sessionMessage"),
+        (AppRequestKind::SessionModel, "sessionModel"),
     ] {
         pins(&kind, json!(word));
     }

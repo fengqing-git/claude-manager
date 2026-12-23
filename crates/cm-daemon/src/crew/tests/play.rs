@@ -172,6 +172,8 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) at: Mutex<Option<String>>,
     /// How long git takes to say how a goal's branch stands.
     pub(in crate::crew) slow: Mutex<Duration>,
+    /// Git does not say how a goal's branch stands.
+    pub(in crate::crew) is_unclear: Mutex<bool>,
     pub(in crate::crew) cleaned: Mutex<Vec<(String, Keeping)>>,
     pub(in crate::crew) shared: Mutex<Vec<(String, TeamMemberRef)>>,
     /// How cleaning and sweeping end, when not well.
@@ -375,9 +377,13 @@ impl Repos for Places {
         let ahead = self.ahead.lock().unwrap().unwrap_or(1);
         let at = self.at.lock().unwrap().clone();
         let slow = *self.slow.lock().unwrap();
+        let is_unclear = *self.is_unclear.lock().unwrap();
         Box::pin(async move {
             if !slow.is_zero() {
                 tokio::time::sleep(slow).await;
+            }
+            if is_unclear {
+                return Ok(None);
             }
             Ok(Some(Standing {
                 into: "main".into(),

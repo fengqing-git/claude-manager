@@ -47,6 +47,58 @@
       "copyNotes": "複製資料夾路徑",
       "showMore": "顯示更多",
       "showLess": "收合"
+    },
+    "switch": {
+      "title": {
+        "live": "正在把{count, plural, =0 {子對話} other { # 段子對話}}換成{to}",
+        "asked": "要求把{count, plural, =0 {子對話} other { # 段子對話}}換成{to}",
+        "done": "把 {count} 段子對話換成{to}",
+        "some": "把 {count} 段子對話中的 {done} 段換成{to}",
+        "later": "{count} 段子對話等這一輪做完再換成{to}",
+        "same": "{count} 段子對話本來就是{to}",
+        "none": "{count, plural, =0 {子對話} other {# 段子對話}}沒換成{to}",
+        "bare": "換子對話的模型"
+      },
+      "tail": {
+        "join": "，",
+        "waiting": "{count} 段等這一輪做完",
+        "already": "{count} 段本來就是",
+        "modelOnly": "{count} 段的思考強度沒換",
+        "noEffort": "思考強度沒換",
+        "failed": "{count} 段沒換成"
+      },
+      "effort": "{effort} 思考強度",
+      "row": {
+        "switched": "換好了",
+        "already": "本來就是",
+        "waiting": "這一輪做完再換",
+        "modelOnly": "模型換好了，思考強度沒換",
+        "effortLeft": "模型本來就是，思考強度沒換",
+        "failed": "沒換成",
+        "closed": "沒開著"
+      },
+      "untitled": "未命名的子對話",
+      "pending": "結果出來後會列在這裡",
+      "stopped": "這一輪停下時還沒等到全部回答，已經問到的會照樣換",
+      "unknown": "沒等到結果，有幾段可能已經換了",
+      "refused": {
+        "notAsked": "你傳訊息說要換時才會換。想換的話，跟 Claude 說一聲就好",
+        "notMain": "只有主對話能換它的子對話",
+        "noneOpen": "這段對話沒有開著的子對話",
+        "noReach": "連不上子對話",
+        "noModel": "模型選單裡沒有「{name}」",
+        "noEffort": "沒有「{name}」這一檔思考強度",
+        "nothing": "沒有說清楚要換哪些子對話、換成什麼"
+      },
+      "reason": {
+        "noFast": "那邊開著快速模式，這個模型沒有",
+        "modelNotOffered": "它的模型選單裡沒有這個模型",
+        "effortNotOffered": "這個模型沒有這一檔思考強度",
+        "refused": "Claude Code 沒有接受",
+        "refusedSaid": "Claude Code 說：{said}",
+        "unanswered": "Claude Code 沒有及時回應，稍後可能仍會生效",
+        "overridden": "那段對話裡後來另選了別的"
+      }
     }
   }
 }

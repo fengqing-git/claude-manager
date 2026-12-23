@@ -22,6 +22,9 @@ pub(crate) enum Purpose {
     FirstMode,
     ModelAnswer,
     EffortAnswer,
+    /// After a turn, a switch asked for by the conversation's opener lets the CLI's own queue go
+    /// first for this long.
+    SwitchRest,
     /// An approved plan has this long to have its mode set.
     PlanDeadline,
     /// The CLI redraws its footer a moment after leaving plan mode.

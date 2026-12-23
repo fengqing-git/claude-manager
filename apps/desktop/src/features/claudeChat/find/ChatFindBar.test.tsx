@@ -92,6 +92,24 @@ async function open(items: readonly ChatItem[] = FOLDED) {
   return { ...rendered, field };
 }
 
+/** The marks as the highlight API is given them; there is none in a test. */
+function stubHighlights() {
+  const registry = new Map<string, { ranges: Range[]; priority: number }>();
+  vi.stubGlobal('CSS', { highlights: registry });
+  vi.stubGlobal(
+    'Highlight',
+    class {
+      priority = 0;
+      ranges: Range[];
+      constructor(...ranges: Range[]) {
+        this.ranges = ranges;
+      }
+    },
+  );
+  const marked = (name: string) => registry.get(name)?.ranges.map((range) => range.toString());
+  return { registry, marked };
+}
+
 beforeEach(() => useFindStore.setState({ finds: {} }));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -176,6 +194,45 @@ describe('a jump to a match', () => {
     expect(screen.getByText('thinking about the needle')).toBeInTheDocument();
   });
 
+  it.each([
+    ['one of several', 2, {}],
+    [
+      'one that went on in the background',
+      1,
+      { output: 'Command running in background with ID: b1.' },
+    ],
+    ['one of several that did', 2, { output: 'Command running in background with ID: b1.' }],
+  ])(
+    'marks what Claude said %s is for, where the line tells the command',
+    async (_, count, over) => {
+      const { marked } = stubHighlights();
+      const calls = Array.from(
+        { length: count },
+        (_, at): ChatItem => ({
+          kind: 'tool',
+          id: `b${at}`,
+          tool: 'Bash',
+          input: { command: `pnpm serve needle-${at}`, description: `Serve needle ${at}` },
+          state: 'done',
+          output: '',
+          ...over,
+        }),
+      );
+      const { user, field } = await open([prompt('p1'), ...calls, reply('a1', 'Done.')]);
+      await user.type(field, `needle ${count - 1}`);
+      await screen.findByText('第 1 個，共 1 個');
+      expect(marked(ACTIVE_MARK)).toEqual([`needle ${count - 1}`]);
+      expect(document.querySelector('[data-find-flash]')).toBeNull();
+      // Its words and its command, each once.
+      await user.clear(field);
+      await user.type(field, 'needle');
+      await screen.findByText(`第 1 個，共 ${count * 2} 個`);
+      for (let step = 1; step < count * 2; step += 1) await user.keyboard('{Enter}');
+      await waitFor(() => expect(marked(MARK)).toHaveLength(count * 2 - 1));
+      expect(marked(ACTIVE_MARK)).toEqual(['needle']);
+    },
+  );
+
   it('opens an answered plan and a slash command’s folded output', async () => {
     const { user, field } = await open([
       prompt('p1'),
@@ -224,24 +281,12 @@ describe('a jump to a match', () => {
   });
 
   it('marks the words with the highlight API where there is one, and clears them on close', async () => {
-    const registry = new Map<string, { ranges: Range[]; priority: number }>();
-    vi.stubGlobal('CSS', { highlights: registry });
-    vi.stubGlobal(
-      'Highlight',
-      class {
-        priority = 0;
-        ranges: Range[];
-        constructor(...ranges: Range[]) {
-          this.ranges = ranges;
-        }
-      },
-    );
+    const { registry, marked } = stubHighlights();
     const { user, field } = await open();
     await user.type(field, 'needle');
     await screen.findByText('第 1 個，共 4 個');
-    const active = registry.get(ACTIVE_MARK);
-    expect(active?.ranges.map((range) => range.toString())).toEqual(['needle']);
-    expect(active?.priority).toBe(1);
+    expect(marked(ACTIVE_MARK)).toEqual(['needle']);
+    expect(registry.get(ACTIVE_MARK)?.priority).toBe(1);
     expect(registry.get(MARK)?.ranges).toEqual([]);
     expect(document.querySelector('[data-find-flash]')).toBeNull();
 
@@ -304,15 +349,15 @@ describe('which match a query starts at', () => {
       active: 2,
       revealed: null,
       earlier: 'none',
-      beyond: 0,
+      isLooking: false,
     } as const;
     expect(keptActive(find, [{ itemId: 'a', index: 0 }, ...matches])).toBe(3);
-    // Further back, it is the nearest of those that came in.
-    const older = [
-      { itemId: 'y', index: 0 },
-      { itemId: 'z', index: 0 },
-    ];
-    expect(olderActive(find, [...older, ...matches])).toBe(1);
-    expect(olderActive(find, matches)).toBe(2);
+  });
+
+  it('is the nearest of what came in further back, and none below', () => {
+    expect(olderActive(matches, order, 2)).toBe(0);
+    expect(olderActive(matches.slice(1), order, 1)).toBe(-1);
+    // What it began from is not there any more: nothing says what is older.
+    expect(olderActive(matches, order, -1)).toBe(-1);
   });
 });

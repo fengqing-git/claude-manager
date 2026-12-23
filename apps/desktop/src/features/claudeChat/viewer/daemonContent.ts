@@ -124,8 +124,8 @@ export async function addImage(tabId: string, image: PendingImage): Promise<stri
     const data = await toBase64(image.file);
     const added = await link.calls.addImage({ instance: link.instance, data });
     if (added.next !== undefined) return null;
-    // Its preview goes with it: the tab lets it go when it closes.
-    const sent = { preview: image.preview, file: image.file, ext: image.ext };
+    // Of its own, which the tab lets go as it closes: the message may yet go back in the box.
+    const sent = { preview: imageUrl(image.file), file: image.file, ext: image.ext };
     changeDaemonChat(tabId, (state) =>
       withView(state, (view) => noteSentImage(view, added.id, sent)),
     );

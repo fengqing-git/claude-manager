@@ -72,6 +72,7 @@ export const CHANGERS = new Set([
   ...['su', 'runuser', 'chroot', 'unshare', 'nsenter', 'wsl', 'alembic'],
   ...['mail', 'mailx', 'sendmail', 'msmtp', 'mutt', 'swaks'],
   ...['claude', 'codex', 'gemini', 'aider', 'opencode', 'cursor-agent'],
+  ...['nc', 'ncat', 'netcat', 'socat', 'telnet', 'ssh-copy-id'],
   ...['aws', 'gcloud', 'az', 'gsutil', 's3cmd', 'rclone', 'fly', 'flyctl', 'vercel', 'netlify'],
   ...['wrangler', 'heroku', 'firebase', 'supabase', 'railway', 'doctl', 'hcloud', 'stripe'],
   ...['ansible', 'ansible-playbook', 'pulumi', 'terragrunt', 'cdk', 'sst', 'kamal', 'cap'],
@@ -96,8 +97,11 @@ export interface Subcommands {
   delete?: RegExp;
   publish?: RegExp;
   decides?: RegExp;
+  unsure?: RegExp;
   /** What any other subcommand counts as; without it, one like any command. */
   rest?: ShellRisk;
+  /** The ones like any command, where the rest are not. */
+  run?: RegExp;
   /** What deletes or stops may stand after options nothing here knows: every word is looked at. */
   isAnywhere?: boolean;
 }
@@ -108,19 +112,23 @@ const PACKAGES: Subcommands = {
   delete:
     /^(?:rm|remove|uninstall|un|unlink|prune|purge|autoremove|cleanup|clean|untap|unpublish)$/,
   publish: /^(?:publish|push|yank|deprecate|dist-tag|version)$/,
+  // Somebody is asked who they are.
+  decides: /^(?:login|logout|adduser)$/,
+  unsure: /^(?:owner|access|token|org|team|hook)$/,
 };
 const CONTAINERS: Subcommands = {
   groups:
     /^(?:compose|container|image|volume|network|system|context|builder|buildx|machine|secret)$/,
   look: /^(?:ps|logs|images|inspect|version|info|ls|list|top|stats|port|history|diff|config)$/,
   delete: /^(?:rm|rmi|prune|down|remove)$/,
-  decides: /^(?:stop|kill|restart|pause|unpause)$/,
+  decides: /^(?:stop|kill|restart|pause|unpause|login|logout)$/,
   publish: /^push$/,
   isAnywhere: true,
 };
 const TERRAFORM: Subcommands = {
   groups: /^(?:state|workspace)$/,
-  look: /^(?:plan|show|validate|output|version|graph|providers|list|pull|fmt|init)$/,
+  look: /^(?:plan|show|validate|output|version|graph|providers|list|pull)$/,
+  run: /^(?:fmt|init)$/,
   delete: /^(?:destroy|rm|delete)$/,
   rest: 'unsure',
   isAnywhere: true,
@@ -140,14 +148,16 @@ export const SUBCOMMANDS: Readonly<Record<string, Subcommands>> = {
   },
   docker: CONTAINERS,
   podman: CONTAINERS,
+  'docker-compose': CONTAINERS,
+  'podman-compose': CONTAINERS,
   terraform: TERRAFORM,
   tofu: TERRAFORM,
   gh: {
     groups:
       /^(?:pr|issue|run|release|repo|workflow|gist|label|secret|variable|project|cache|ruleset|auth)$/,
     look: /^(?:view|list|status|checks|diff|watch|search|verify)$/,
-    delete: /^(?:delete|remove|logout)$/,
-    decides: /^cancel$/,
+    delete: /^(?:delete|remove)$/,
+    decides: /^(?:cancel|login|logout)$/,
     publish:
       /^(?:create|merge|close|comment|review|edit|reopen|ready|upload|rerun|run|sync|fork|transfer|lock|unlock|pin|unpin|rename|archive|set)$/,
     rest: 'unsure',
@@ -177,6 +187,7 @@ export const SUBCOMMANDS: Readonly<Record<string, Subcommands>> = {
   cargo: {
     look: /^(?:tree|metadata|search|info|locate-project|pkgid)$/,
     delete: /^(?:clean|remove|rm|uninstall)$/,
+    decides: /^(?:login|logout)$/,
     publish: /^(?:publish|yank|owner)$/,
   },
   go: { look: /^(?:list|version|env|doc)$/, delete: /^clean$/ },
@@ -195,8 +206,28 @@ export const SUBCOMMANDS: Readonly<Record<string, Subcommands>> = {
   },
   adb: {
     look: /^(?:devices|logcat|version|get-state)$/,
-    delete: /^uninstall$/,
+    // `-c` empties the device's own log.
+    delete: /^(?:uninstall|logcat (?:.* )?(?:-c|--clear)(?: .*)?)$/,
     decides: /^(?:kill-server|reboot)$/,
+  },
+  vagrant: {
+    groups: /^(?:box|snapshot|plugin)$/,
+    look: /^(?:status|global-status|version|port|ssh-config|validate|list|outdated)$/,
+    run: /^(?:up|init|add|save|install|update|provision|rsync|package)$/,
+    delete: /^(?:destroy|remove|prune|uninstall|delete|restore|pop)$/,
+    decides: /^(?:halt|suspend|resume|reload)$/,
+    rest: 'unsure',
+  },
+  openssl: { unsure: /^s_(?:client|server)$/ },
+  // They let others in from outside.
+  ngrok: { look: /^(?:version|help|diagnose)$/, run: /^(?:config|update)$/, rest: 'publish' },
+  cloudflared: {
+    groups: /^(?:tunnel|access)$/,
+    look: /^(?:list|info|version|help)$/,
+    run: /^update$/,
+    delete: /^(?:delete|cleanup)$/,
+    decides: /^login$/,
+    rest: 'publish',
   },
 };
 

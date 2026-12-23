@@ -44,7 +44,8 @@ export function stretchIcon(stretch: Stretch): LucideIcon {
       }
       break;
     case 'follow':
-      return Laptop;
+      if (kind.onHost) return Laptop;
+      break;
   }
   // Where it was done says more than what was: the computer itself is not the account's Linux.
   if (/^mcp__host__(?:run|job_)/.test(tool?.tool ?? '')) return Laptop;

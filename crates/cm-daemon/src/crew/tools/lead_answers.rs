@@ -174,6 +174,7 @@ pub(super) fn jobs(jobs: &[CrewJob]) -> Value {
             "pid": job.pid,
             "log": job.log,
             "exit_code": job.exit_code,
+            "was_stopped": job.is_stopped,
             "started_at": local(job.started_at),
             "ended_at": job.ended_at.map(local),
             "command": data.maybe(Some(job.command.as_str())),

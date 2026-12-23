@@ -1,4 +1,5 @@
 // The mock's answers on goals and tasks.
+import { isCommand } from '@/features/crew/chat/leadSlash';
 import { MAX_GOAL_TITLE_CHARS } from '@/features/crew/lineup/model/limits';
 import type { CrewGoal, CrewSent, CrewTask } from '../../types';
 import { leadChatsOf } from './leadChats';
@@ -58,7 +59,7 @@ function checkWords(text: string) {
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) {
     throw refused('invalid_request', 'control characters', { field: 'text', reason: 'control' });
   }
-  if (text.trim().startsWith('/')) {
+  if (isCommand(text)) {
     throw refused('invalid_request', 'not a command', { reason: 'command' });
   }
 }

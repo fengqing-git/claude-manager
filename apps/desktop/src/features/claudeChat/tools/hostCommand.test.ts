@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ToolItem } from '../chatModel';
-import { hasFailedOnHost, hostJobState, isLeftRunning, wasStoppedOnHost } from './hostCommand';
+import {
+  exitCodeOnHost,
+  hasFailedOnHost,
+  hostJobState,
+  isEndUntold,
+  isLeftRunning,
+  movedTo,
+  saysHowItLeft,
+  wasMoved,
+  wasStoppedOnHost,
+} from './hostCommand';
 
 function run(output: string, command = 'pnpm test', patch: Partial<ToolItem> = {}): ToolItem {
   return {
@@ -22,6 +32,34 @@ describe('a command on the computer', () => {
     'timed out after 120 s; it and what it started were stopped · 120.00 s',
   ])('failed when it says %j', (output) => {
     expect(hasFailedOnHost(run(output))).toBe(true);
+  });
+
+  it('is read from its own words where the CLI put a long answer in a file', () => {
+    const cut = (answer: string) =>
+      `<persisted-output>\nOutput too large (58.6KB). Full output saved to: /home/me/.claude/projects/-work/s1/tool-results/toolu_1.txt\n\nPreview (first 2KB):\n${answer}\n...\n</persisted-output>`;
+    const failed = cut('exit code 3 · 4.00 s\nstdout:\nerror: line 0');
+    expect(hasFailedOnHost(run(failed))).toBe(true);
+    expect(saysHowItLeft(failed)).toBe(true);
+    expect(exitCodeOnHost(failed)).toBe(3);
+    expect(hasFailedOnHost(run(cut('exit code 0 · 4.00 s\nstdout:\nexit code 1')))).toBe(false);
+    const look = (answer: string) =>
+      hostJobState(run(cut(answer), '', { tool: 'mcp__host__job_read', input: { job: 'j1' } }));
+    expect(look('job j1: exited with code 2 · next offset 9')).toBe('failed');
+    expect(look('job j1: running · next offset 9')).toBe('running');
+  });
+
+  it('is over without a word on how where the CLI gives its own words for the answer', () => {
+    const instead =
+      'Error: result (48,038 characters across 1,511 lines) exceeds maximum allowed tokens. Output has been saved to /home/me/a.txt.';
+    expect(isEndUntold(run(instead))).toBe(true);
+    expect(hasFailedOnHost(run(instead))).toBe(false);
+    expect(isEndUntold(run('', 'pnpm test', { isBack: true }))).toBe(true);
+    // Words of its own, one that runs on, a job, and a command in the account's own Linux.
+    expect(isEndUntold(run('exit code 1 · 2 s', 'pnpm test', { isBack: true }))).toBe(false);
+    expect(isEndUntold(run(`exit code 0 · 2 s\nstdout:\n${instead}`))).toBe(false);
+    expect(isEndUntold(run('', 'pnpm test', { state: 'running' }))).toBe(false);
+    expect(isEndUntold(run(instead, '', { tool: 'mcp__host__job_start' }))).toBe(false);
+    expect(isEndUntold(run(instead, 'pnpm test', { tool: 'Bash', isBack: true }))).toBe(false);
   });
 
   it('did not fail when it ended well, or still runs', () => {
@@ -108,6 +146,37 @@ describe('a command on the computer', () => {
     expect(isLeftRunning({ ...call, state: 'running' })).toBe(false);
     expect(isLeftRunning({ ...call, tool: 'mcp__files__read' })).toBe(false);
     expect(isLeftRunning({ ...call, output: `exit code 0 · 1 s\nstdout:\n${moved}` })).toBe(false);
+  });
+
+  it.each([
+    'MCP tool "host/run" is still running after 120s. It was moved to the background as task k1a and keeps running; to stop it, use TaskStop.',
+    'MCP tool "host/run" was moved to the background as task k1a. You can keep working in the meantime.',
+    'MCP tool "host/run" was moved to the background as task k1a so that a message that arrived while it was running can reach you.',
+  ])('knows the task the CLI moved it to from %j', (output) => {
+    expect(movedTo(run(output))).toBe('k1a');
+    expect(isLeftRunning(run(output))).toBe(true);
+    // Over there: what it gave back stands in the place of those words.
+    const back = run('exit code 1 · 2 s', 'pnpm test', { isBack: true });
+    expect([wasMoved(back), isLeftRunning(back), hasFailedOnHost(back)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it.each([
+    'Command running in background with ID: b1a. Output is being written to: /tmp/b1a.output.',
+    'step 1\nCommand did not complete within its 5s timeout and was moved to the background (ID: b1a). Output is being written to: /tmp/b1a.output.',
+    'Command did not complete within its 10m 0s timeout and was moved to the background (ID: b1a). It is running now.\n',
+    'Command was manually backgrounded by user with ID: b1a. Output is being written to: /tmp/b1a.output.',
+    'Command was moved to the background (ID: b1a) after running for 12s so that a message can reach you.',
+  ])('knows it of a command in the account’s own Linux too: %j', (output) => {
+    const call = run(output, 'pnpm test', { tool: 'Bash' });
+    expect(movedTo(call)).toBe('b1a');
+    expect(isLeftRunning(call)).toBe(true);
+    // Said by a file it read, not by the CLI at its end.
+    expect(isLeftRunning({ ...call, output: `${output.trim()}\nok` })).toBe(false);
+    expect(isLeftRunning({ ...call, tool: 'mcp__host__run' })).toBe(false);
   });
 
   it('says nothing of another tool, whose words are its own', () => {

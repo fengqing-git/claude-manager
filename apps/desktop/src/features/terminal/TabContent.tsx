@@ -1,9 +1,7 @@
-import { X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isSettingUp } from '@/features/accounts/accountStatus';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
-import { isCopyRestrictedError } from '@/features/accounts/copyRestriction';
 import { ChatView } from '@/features/claudeChat/ChatView';
 import { reopenAfterFailure } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
@@ -23,8 +21,6 @@ import { HandedOverState } from '@/features/continueInDesktop/HandedOverState';
 import { moveKey, useMoves } from '@/features/continueInDesktop/moves';
 import { useTakeBack } from '@/features/continueInDesktop/useTakeBack';
 import { EnginePanel } from '@/features/engines/EnginePanel';
-import { ErrorNotice } from '@/features/errors/ErrorNotice';
-import { actionsFor } from '@/features/errors/errorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { PhoneTerminalBar } from '@/features/phoneRemote/PhoneTerminalBar';
 import { useTabHost } from '@/features/phoneRemote/phonesAtTerminal';
@@ -33,7 +29,6 @@ import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { SetupChecklist } from '@/features/workspace/SetupChecklist';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { ChatHostWait, ClaudeEngine, InstanceStatus, InstanceView } from '@/ipc/types';
-import { Button } from '@/ui/Button';
 import { Spinner } from '@/ui/Spinner';
 import { reopenChatTab } from './chatTabReopen';
 import { useIsClaudeComing } from './claudeComing';
@@ -43,6 +38,7 @@ import { isBrowsingConversations } from './listFocus';
 import { useShownChat } from './shownChat';
 import { useStartWait } from './startWait';
 import styles from './TabContent.module.css';
+import { TabFailure } from './TabFailure';
 import { TabStatusBar } from './TabStatusBar';
 import { TerminalView } from './TerminalView';
 import { closeTabByPerson as closeTab, openTerminalTab } from './tabActions';
@@ -214,27 +210,16 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
 
   if (tab.phase === 'failed' && tab.error) {
     return (
-      <div className={styles.failure}>
-        <ErrorNotice
-          error={tab.error}
+      <>
+        <TabFailure
           instanceId={view.instance.id}
-          title={t('terminal.failedTitle')}
-          retry={back.request}
-          sandboxOnly
+          error={tab.error}
+          isRetrying={back.isBusy}
+          onRetry={back.request}
+          onClose={() => closeTab(tab.id)}
         />
-        <div className={styles.failureActions}>
-          {/* A copy the company keeps stopped here would only fail again. */}
-          {!actionsFor(tab.error.code).includes('retry') && !isCopyRestrictedError(tab.error) && (
-            <Button size="small" isPending={back.isBusy} onPress={back.request}>
-              {t('common.retry')}
-            </Button>
-          )}
-          <Button size="small" variant="plain" icon={<X />} onPress={() => closeTab(tab.id)}>
-            {t('terminal.closeTab')}
-          </Button>
-        </div>
         {inUse}
-      </div>
+      </>
     );
   }
 

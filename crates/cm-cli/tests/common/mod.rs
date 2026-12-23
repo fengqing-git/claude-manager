@@ -25,6 +25,9 @@ use tokio_util::sync::CancellationToken;
 
 pub mod pty;
 
+/// For the daemon to be up, which a busy computer takes its time over.
+const START_WAIT: Duration = Duration::from_secs(30);
+
 pub struct TestDaemon {
     pub dir: TempDir,
     pub paths: Paths,
@@ -81,13 +84,15 @@ impl TestDaemon {
         };
         let shutdown = CancellationToken::new();
         let task = tokio::spawn(serve(options, lock, LogFeed::new(), shutdown.clone()));
-        for _ in 0..500 {
-            if tokio::net::UnixStream::connect(paths.socket())
-                .await
-                .is_ok()
-            {
-                break;
-            }
+        let deadline = tokio::time::Instant::now() + START_WAIT;
+        while tokio::net::UnixStream::connect(paths.socket())
+            .await
+            .is_err()
+        {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the daemon starts in time"
+            );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Self {

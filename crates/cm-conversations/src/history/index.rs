@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use super::branch;
 use super::lines::{Bytes, Lines, byte_at, read_at};
-use super::record::{self, Draft, TitleKind, drafts, flag};
+use super::record::{self, Draft, Notification, TitleKind, drafts, flag};
 use super::storage::{Identity, Stat};
 use super::{MAX_RECORD, MAX_RECORD_ITEMS, MAX_RECORDS};
 use crate::prompt::is_truthy;
@@ -26,6 +26,10 @@ use crate::transcript::{MAX_CWD, Titles, one_line};
 use crate::{MAX_TITLE, MAX_TITLE_SCAN};
 
 pub(crate) type Key = u64;
+
+/// Records other than messages looked through between a background task's last word and the
+/// message it follows.
+const MAX_BETWEEN: usize = 256;
 
 /// What a read of a transcript left out.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -94,6 +98,9 @@ pub(crate) struct Index {
     results: HashMap<Key, (u32, u16)>,
     agents: HashMap<Key, u32>,
     notifications: HashMap<Key, u32>,
+    /// The ids of calls the CLI moved to the background, by the task each goes on as: all that
+    /// such a task's last word names.
+    moved: HashMap<Key, String>,
     pub(crate) titles: Titles,
     pub(crate) first_prompt: Option<String>,
     pub(crate) cwd: Option<String>,
@@ -126,6 +133,7 @@ impl Index {
             results: HashMap::new(),
             agents: HashMap::new(),
             notifications: HashMap::new(),
+            moved: HashMap::new(),
             titles: Titles::default(),
             first_prompt: None,
             cwd: None,
@@ -227,6 +235,8 @@ impl Index {
             + table(&self.results)
             + table(&self.agents)
             + table(&self.notifications)
+            + table(&self.moved)
+            + self.moved.values().map(String::len).sum::<usize>()
             + titles
     }
 
@@ -258,18 +268,25 @@ impl Index {
                 self.summarized.insert(uuid, last);
             }
         }
-        if !matches!(record::kind(record), Some("user" | "assistant")) {
-            return;
+        let is_message = matches!(record::kind(record), Some("user" | "assistant"));
+        if is_message {
+            self.leaf = uuid.or(self.leaf);
         }
-        self.leaf = uuid.or(self.leaf);
         let mut shown = drafts(record);
         if shown.len() > MAX_RECORD_ITEMS {
             shown.truncate(MAX_RECORD_ITEMS);
             self.skipped.lost_records += 1;
         }
+        shown.retain(|draft| match draft {
+            Draft::TaskEnded(word) => self.starter_of(word).is_some(),
+            _ => true,
+        });
         let results = record::tool_results(record);
         if shown.is_empty() && results.is_empty() {
             return;
+        }
+        if !is_message && uuid.is_some_and(|uuid| self.follows_leaf(uuid)) {
+            self.leaf = uuid;
         }
         let Ok(at) = u32::try_from(self.entries.len()) else {
             return;
@@ -283,7 +300,7 @@ impl Index {
         {
             self.first_prompt = Some(text.chars().take(MAX_TITLE_SCAN).collect());
         }
-        let items = shown.len();
+        let items = shown.iter().filter(|draft| draft.has_row()).count();
         for (position, draft) in shown.iter().enumerate() {
             match draft {
                 Draft::Tool { call, .. } => {
@@ -292,8 +309,10 @@ impl Index {
                     self.first_call.entry(call).or_insert((at, position));
                 }
                 Draft::TaskEnded(word) => {
+                    let Some(call) = self.starter_of(word).map(|call| self.key(call)) else {
+                        continue;
+                    };
                     // One row per task: an earlier word for the same call is no longer shown.
-                    let call = self.key(&word.call);
                     if let Some(earlier) = self.notifications.insert(call, at)
                         && let Some(entry) = self.entries.get_mut(earlier as usize)
                     {
@@ -304,8 +323,13 @@ impl Index {
             }
         }
         let agent = record::started_agent(record).is_some();
-        for (block, call) in &results {
-            let call = self.key(call);
+        for (block, name) in &results {
+            if let Some(task) = record::moved_to(record, *block) {
+                // The first says it for good: what a word was found to be about never changes.
+                let task = self.key(task);
+                self.moved.entry(task).or_insert_with(|| name.clone());
+            }
+            let call = self.key(name);
             let block = u16::try_from(*block).unwrap_or(u16::MAX);
             self.results.insert(call, (at, block));
             if agent {
@@ -337,6 +361,23 @@ impl Index {
             items: u16::try_from(items).unwrap_or(0),
             tail_calls: u16::try_from(tail_calls).unwrap_or(0),
         });
+    }
+
+    /// Whether the conversation went on from its last message to record `uuid`, with no other
+    /// message in between.
+    fn follows_leaf(&self, uuid: Key) -> bool {
+        let before = |at: &Key| self.parents.get(at).copied().flatten();
+        std::iter::successors(Some(uuid), before)
+            .take(MAX_BETWEEN)
+            .any(|at| Some(at) == self.leaf)
+    }
+
+    /// The call whose task `word` ends, when the word or an earlier record says which that is.
+    pub(crate) fn starter_of<'a>(&'a self, word: &'a Notification) -> Option<&'a str> {
+        word.call.as_deref().or_else(|| {
+            let task = self.key(word.task.as_deref()?);
+            self.moved.get(&task).map(String::as_str)
+        })
     }
 
     /// The record's time, place and titles.

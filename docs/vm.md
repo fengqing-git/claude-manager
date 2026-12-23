@@ -590,6 +590,9 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
 - 所有操作都是 `*at(已驗證的目錄 fd, 單一名稱, 不跟隨 symlink)`，絕不組路徑字串。LOOKUP 到 symlink 就回報 symlink，開它回 `ELOOP`。
 - 根目錄從 `/` 逐段 `O_NOFOLLOW` 開啟：路徑上任何一段是 symlink 就失敗。
 - 節點記 `parent + 名稱`，加上 LRU fd 快取：guest 可能快取上百萬個 inode，而行程的 fd 有上限。重開時比對 (dev, ino)，不符回 `ESTALE`。
+- 節點表（`tree/table.rs`）切成 64 份，變大、變小一次只搬一份，其他請求不用等整張表。一份剩不到四分之一就縮一半，最多半滿，所以同一批檔案反覆忘掉再查，不會一直搬。
+  - 每份是自己的 `mmap`（`tree/pages.rs`），搬完馬上 `munmap`。放掉的大塊交給 `malloc` 的話，macOS 要等行程再進出別的大塊一陣子才收回，沒事做的 helper 會一直算在自己頭上。
+  - 以前表只長不縮：Linux 掃過兩百萬個檔案、再忘掉九成以後，helper 仍留著約 0.6 GB。實測（2026-12-23，直接用節點表，記 190 萬個、忘到剩 16.5 萬個）：記滿時 1,170 → 672 MiB，忘掉後 643 → 137 MiB，當場就還。
 - 開啟檔案的上限（`tree/fd_budget.rs`）：helper 建立 `SharedTree` 時，把自己的 `RLIMIT_NOFILE` 軟、硬上限都設成 Mac 整個檔案表（`kern.maxfiles`）的 1/16，介於 4096 到 32768 之間，且不超過 1/8 與 `kern.maxfilesperproc`；之後啟動的 QEMU 也繼承這個上限，無法再調高。常見的 122,880 是 7,680（其中 5,504 給 guest 開著的檔案），8 個帳號同時用滿仍留一半給 macOS。
   - 原因：macOS 讓每個行程最多開 `kern.maxfiles` 的一半。以前 helper 開到這個上限，guest 開著的檔案多少全由 guest 決定，兩個忙碌的帳號就能用完整台 Mac 的檔案表（`ENFILE`），macOS 會卡住，直到 watchdog 重新開機。
   - 0.1.42 用 1/32：122,880 的 Mac 只剩 4,096（guest 2,816），忙碌的帳號在共用資料夾建暫存檔時就拿到 `Too many open files`（使用者回報），所以改成 1/16。

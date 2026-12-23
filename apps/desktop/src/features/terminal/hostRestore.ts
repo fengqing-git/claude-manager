@@ -145,9 +145,7 @@ async function restore(target: RestoreTarget): Promise<void> {
   for (const host of plan.closing) void endLeftHost(target.client, host.id);
   for (const { tabId, host } of plan.restored) holdChatHost(tabId, host, target.client);
   const store = useTerminalStore.getState();
-  for (const { slot, tabs, active, collapsed } of plan.slots) {
-    store.restoreTabs(slot, tabs, { active, collapsed });
-  }
+  for (const { slot, tabs, active } of plan.slots) store.restoreTabs(slot, tabs, active);
   for (const { tabId, host } of plan.blank) {
     store.closeTab(tabId);
     void endLeftHost(target.client, host.id);

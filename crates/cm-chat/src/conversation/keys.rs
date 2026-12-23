@@ -5,6 +5,9 @@
 //! Results are kept within [`KEPT_KEY_BYTES`]: an `alreadyAnswered` by its card's id alone, the
 //! card told as it stands when asked again; past the bound the oldest `withdrawn` results give
 //! up their message and are told as `done`. A key itself is let go only by age or count.
+//!
+//! A message taken back out of the queue leaves its key marked: sent again by itself under it, it
+//! still goes nowhere, and whoever asks is told ([`Keys::is_withdrawn`]).
 
 use std::collections::VecDeque;
 
@@ -48,6 +51,8 @@ struct Taken {
     key: String,
     at: Timestamp,
     kept: Kept,
+    /// What was sent under it left the queue again, and went nowhere.
+    is_withdrawn: bool,
 }
 
 impl Taken {
@@ -103,10 +108,31 @@ impl Keys {
             key: key.to_owned(),
             at: now,
             kept: Kept::of(result),
+            is_withdrawn: false,
         };
         self.bytes += taken.bytes();
         self.taken.push_back(taken);
         self.fit();
+    }
+
+    /// The message sent under `key` was taken back before it went. One sent before `/clear`, or
+    /// long ago, is on no list here any more.
+    pub(crate) fn withdraw(&mut self, key: &str, now: Timestamp) {
+        if self.result_of(key, now).is_none() {
+            self.remember(key, now, &ChatCommandResult::Done);
+        }
+        if let Some(taken) = self.taken.iter_mut().find(|taken| taken.key == key) {
+            taken.is_withdrawn = true;
+        }
+    }
+
+    /// Whether what was sent under `key` was taken back; nothing for a key not known.
+    pub(crate) fn is_withdrawn(&mut self, key: &str, now: Timestamp) -> Option<bool> {
+        self.forget_old(now);
+        self.taken
+            .iter()
+            .find(|taken| taken.key == key)
+            .map(|taken| taken.is_withdrawn)
     }
 
     /// The oldest messages given back go first, then, should that not do, the oldest keys.

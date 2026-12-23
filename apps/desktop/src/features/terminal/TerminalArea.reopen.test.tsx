@@ -11,7 +11,9 @@ import { i18n } from '@/i18n';
 import { createMockConnection } from '@/ipc/mock';
 import { workConversation } from '@/ipc/mock/conversationIndex';
 import { mockSessionId } from '@/ipc/mock/scripts/chatHistory';
-import { pretendPlatform, sampleInstance } from '@/test/fixtures';
+import { queryKeys } from '@/ipc/queryKeys';
+import type { ConversationIndex } from '@/ipc/types';
+import { ids, pretendPlatform, sampleInstance } from '@/test/fixtures';
 import { pressChord } from '@/test/keys';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { forgetAllClosed } from './closedConversations';
@@ -68,8 +70,22 @@ async function show(account = sampleInstance('work'), row = /^首頁載入速度
   return { ...view, list, told };
 }
 
+type Shown = Awaited<ReturnType<typeof show>>;
+
+/** Done once the list was read again. */
+async function deleteElsewhere({ connection, queryClient }: Shown, session: string) {
+  const { work } = ids;
+  await act(() =>
+    connection.client.call('conversations.delete', { instance: work, session, stop: true }),
+  );
+  await waitFor(() => {
+    const index = queryClient.getQueryData<ConversationIndex>(queryKeys.conversationIndex(work));
+    expect(index?.conversations.map((listed) => listed.session)).not.toContain(session);
+  });
+}
+
 /** The ＋ menu's item. */
-async function item(user: Awaited<ReturnType<typeof show>>['user']) {
+async function item(user: Shown['user']) {
   await user.click(await screen.findByRole('button', { name: '新增對話或 Shell' }));
   return screen.findByRole('menuitem', { name: /^重新開啟上次關閉的對話/ });
 }
@@ -129,6 +145,36 @@ describe('⇧⌘T', () => {
     await waitFor(() => expect(onScreen()).toBe(SPEED));
     expect(openNow()).toHaveLength(2);
     unmount();
+  });
+
+  it('passes over one deleted on the phone, its tab closed before that or after', async () => {
+    const [speed, login, rss] = [openTab(SPEED), openTab(LOGIN), openTab(RSS, WEBSITE)];
+    const shown = await show();
+    act(() => requestCloseTab(speed));
+    act(() => requestCloseTab(login));
+    await deleteElsewhere(shown, LOGIN);
+    await deleteElsewhere(shown, RSS);
+    act(() => requestCloseTab(rss));
+    await press('⇧⌘T');
+    await waitFor(() => expect(openNow()).toEqual([SPEED]));
+    await waitFor(() => expect(shown.told.mock.lastCall).toEqual([false]));
+    shown.unmount();
+  });
+
+  it('still offers one that a list cut short leaves out', async () => {
+    const id = openTab(SPEED);
+    const shown = await show();
+    act(() => requestCloseTab(id));
+    const { client } = shown.connection;
+    const call = client.call.bind(client);
+    vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+      const answer = await call(method, params as never);
+      if (method !== 'conversations.index') return answer;
+      return { ...(answer as object), isPartial: true } as never;
+    });
+    await deleteElsewhere(shown, SPEED);
+    expect(shown.told.mock.lastCall).toEqual([true]);
+    shown.unmount();
   });
 
   it('offers one that is open elsewhere again as long as it was left there', async () => {

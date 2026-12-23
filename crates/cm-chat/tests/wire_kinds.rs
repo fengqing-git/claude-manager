@@ -24,6 +24,12 @@ fn reads_the_top_level_messages() {
         ),
         &json!({ "type": "app_request", "id": "3", "kind": "session_message", "input": { "m": 1 } }),
     );
+    assert_equal(
+        parse(
+            &json!({ "type": "permission", "id": "3", "tool": "mcp__cm__set_session_model", "kind": "session_model", "input": { "model": "opus" } }),
+        ),
+        &json!({ "type": "app_request", "id": "3", "kind": "session_model", "input": { "model": "opus" } }),
+    );
     assert_matches(
         parse(
             &json!({ "type": "permission", "id": "4", "tool": "AskUserQuestion", "kind": "question", "canRemember": 1 }),
