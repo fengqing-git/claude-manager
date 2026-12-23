@@ -7,17 +7,17 @@ import { SidebarSearch } from './SidebarSearch';
 
 const QUERY = '登入';
 
-function Search({ onLeave }: { onLeave: () => void }) {
+function Search({ onLeave, onOpen }: { onLeave: () => void; onOpen: () => void }) {
   const [value, setValue] = useState(QUERY);
-  return <SidebarSearch value={value} onChange={setValue} onLeave={onLeave} />;
+  return <SidebarSearch value={value} onChange={setValue} onLeave={onLeave} onOpen={onOpen} />;
 }
 
 async function show() {
-  const onLeave = vi.fn();
-  const rendered = renderWithProviders(<Search onLeave={onLeave} />);
+  const [onLeave, onOpen] = [vi.fn(), vi.fn()];
+  const rendered = renderWithProviders(<Search onLeave={onLeave} onOpen={onOpen} />);
   const field = await screen.findByRole('searchbox', { name: '搜尋對話' });
   act(() => field.focus());
-  return { ...rendered, onLeave, field };
+  return { ...rendered, onLeave, onOpen, field };
 }
 
 describe('the search over the conversation list', () => {
@@ -26,23 +26,25 @@ describe('the search over the conversation list', () => {
     // WebKit tells the key that ends a composition by its keyCode alone.
     ['told by the keyCode alone', { keyCode: 229 }],
   ])('leaves the keys that choose a candidate to the input method: %s', async (_, init) => {
-    const { field, onLeave } = await show();
+    const { field, onLeave, onOpen } = await show();
     for (const key of ['ArrowDown', 'Enter', 'Escape']) fireEvent.keyDown(field, { key, ...init });
     expect(onLeave).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
     expect(field).toHaveValue(QUERY);
   });
 
-  it('goes on into the list with ↓ and Return, and clears with Escape', async () => {
-    const { user, field, onLeave } = await show();
+  it('goes on into the list with ↓, opens what was found with Return, clears with Escape', async () => {
+    const { user, field, onLeave, onOpen } = await show();
     await user.keyboard('{ArrowDown}');
     expect(onLeave).toHaveBeenCalledTimes(1);
-    await user.keyboard('{Enter}');
-    expect(onLeave).toHaveBeenCalledTimes(2);
+    expect(onOpen).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    // Held down, it opens no more than one.
+    fireEvent.keyDown(field, { key: 'Enter', repeat: true });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onLeave).toHaveBeenCalledTimes(1);
     await user.keyboard('{Escape}');
     expect(field).toHaveValue('');
-    // With nothing searched for, Return has nothing to go on to.
-    await user.keyboard('{Enter}');
-    expect(onLeave).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the keyboard from a conversation that comes up while the person types', async () => {

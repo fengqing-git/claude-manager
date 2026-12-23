@@ -25,7 +25,7 @@
       "active": "Remote support from {peer} has ended",
       "waiting": "{peer} never connected to Claude Manager",
       "withdrawn": "{peer}’s request was withdrawn",
-      "asking": "{peer}’s request was canceled",
+      "asking": "{peer}’s request was cancelled",
       "unanswered": "Denied {peer} automatically",
       "lasted": "Lasted {time}",
       "view": "View history"

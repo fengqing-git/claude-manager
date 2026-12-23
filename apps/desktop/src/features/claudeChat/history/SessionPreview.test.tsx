@@ -144,7 +144,7 @@ describe('continuing a session open somewhere else', () => {
     const dialog = await screen.findByRole('alertdialog', {
       name: 'Claude 正在這台 Mac 上回覆這段對話',
     });
-    await userEvent.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: '在這裡也繼續' }));
     expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, { takesOver: true });
   });
 

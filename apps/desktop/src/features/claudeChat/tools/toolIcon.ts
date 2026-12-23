@@ -8,13 +8,11 @@ import {
   Handshake,
   type LucideIcon,
   Plug,
-  ScanSearch,
   Search,
   Sparkles,
   SquareTerminal,
   Wrench,
 } from 'lucide-react';
-import type { ToolChild } from '../chatModel';
 import { isCrewCall } from '../crew/isCrewCall';
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -38,12 +36,4 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 export function toolIcon(tool: string): LucideIcon {
   if (isCrewCall(tool)) return Handshake;
   return ICONS[tool] ?? (tool.startsWith('mcp__') ? Plug : Wrench);
-}
-
-/** A row of several calls: the picture they all share, as crew calls do, else a look around. */
-export function groupIcon(tools: readonly ToolChild[]): LucideIcon {
-  const first = tools[0]?.tool;
-  if (first === undefined) return ScanSearch;
-  const icon = toolIcon(first);
-  return tools.every((tool) => toolIcon(tool.tool) === icon) ? icon : ScanSearch;
 }

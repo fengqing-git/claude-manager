@@ -58,13 +58,17 @@ impl Runner {
 
     /// Starts `claude` again for a change that waits, once nothing runs.
     pub(super) async fn try_engine(&mut self) {
+        let status = &self.shown_status;
+        let is_free = match status.state {
+            ConversationState::Idle => true,
+            // Its last turn went wrong: a used-up limit is what a sign-in is changed for.
+            ConversationState::Failed => status.is_live,
+            _ => false,
+        };
         let Some(change) = &mut self.engine.change else {
             return;
         };
-        if change.step != Step::Waits
-            || self.is_done
-            || self.shown_status.state != ConversationState::Idle
-        {
+        if change.step != Step::Waits || self.is_done || !is_free {
             return;
         }
         let to = change.to;

@@ -1,4 +1,5 @@
 import type { DaemonClient } from '@/ipc/client';
+import { toApiError } from '@/ipc/errors';
 import type { ChatHost, InstanceView } from '@/ipc/types';
 import { AttachQueue } from './attachQueue';
 import { chatHostOf, holdChatHost, releaseChatHost, withoutClosed } from './chatHosts';
@@ -9,11 +10,34 @@ import { useTerminalStore } from './terminalStore';
 
 /** Replays that run at once; the rest wait their turn, the tabs on screen first. */
 const MAX_ATTACHING = 4;
+/** How long after each failed read of the hosts the next one comes; the last goes on. */
+const READ_AGAIN_MS = [2_000, 5_000, 10_000];
 
 const listeners = new Set<(tabId: string, host: ChatHost) => void>();
 const queue = new AttachQueue(MAX_ATTACHING);
 let restoring: Promise<void> | null = null;
 let isAskedAgain = false;
+let readingAgain: ReturnType<typeof setTimeout> | undefined;
+let failedReads = 0;
+let areBack = false;
+const waiting = new Set<() => void>();
+
+/** Whether the tabs of the app's last run are back: one that is not there by then is gone. */
+export const areTabsBack = () => areBack;
+
+/** Hears that they are, once. */
+export function onTabsBack(listener: () => void): () => void {
+  waiting.add(listener);
+  return () => {
+    waiting.delete(listener);
+  };
+}
+
+function noteTabsBack(): void {
+  if (areBack) return;
+  areBack = true;
+  for (const listener of [...waiting]) listener();
+}
 
 /**
  * Hears each chat tab put back into this window from the host the background service kept it in:
@@ -91,14 +115,27 @@ function rejoin(tabId: string, host: ChatHost, target: RestoreTarget): void {
   notifyHostRestored(tabId, host);
 }
 
+/**
+ * The hosts could not be read, and the window is without its tabs: they are read again in a while.
+ * An older background service holds none, and one that went away is asked once it is back.
+ */
+function readAgainLater(target: RestoreTarget, error: unknown): void {
+  const { code } = toApiError(error);
+  if (code === 'invalid_request' || code === 'disconnected') return;
+  const wait = READ_AGAIN_MS[failedReads] ?? READ_AGAIN_MS.at(-1);
+  failedReads += 1;
+  readingAgain = setTimeout(() => void restoreHeldTabs(target), wait);
+}
+
 async function restore(target: RestoreTarget): Promise<void> {
   let hosts: ChatHost[];
   try {
     hosts = withoutClosed(target.client, await target.client.call('chatHost.list', {}));
-  } catch {
-    // An older background service holds no chats.
+  } catch (error) {
+    readAgainLater(target, error);
     return;
   }
+  failedReads = 0;
   const slots = new Map(target.instances.map((view) => [view.instance.id, view.instance.slot]));
   const plan = planRestore(hosts, {
     appVersion: target.appVersion,
@@ -111,6 +148,11 @@ async function restore(target: RestoreTarget): Promise<void> {
   for (const { slot, tabs, active, collapsed } of plan.slots) {
     store.restoreTabs(slot, tabs, { active, collapsed });
   }
+  for (const { tabId, host } of plan.blank) {
+    store.closeTab(tabId);
+    void endLeftHost(target.client, host.id);
+  }
+  noteTabsBack();
   for (const { tabId, host } of plan.left) {
     if (isHostLeft(host.id)) continue;
     // Its live one was made, but the window never heard: the tab takes that over (`rejoin`).
@@ -133,6 +175,7 @@ export function restoreHeldTabs(target: RestoreTarget): Promise<void> {
     isAskedAgain = true;
     return restoring;
   }
+  clearTimeout(readingAgain);
   restoring = restore(target).finally(() => {
     restoring = null;
     if (isAskedAgain) {
@@ -151,5 +194,8 @@ export function promoteAttach(tabId: string): void {
 /** Forgets what waits to attach, as a relaunch of the app would. */
 export function resetHostRestore(): void {
   queue.clear();
+  areBack = false;
   isAskedAgain = false;
+  clearTimeout(readingAgain);
+  failedReads = 0;
 }

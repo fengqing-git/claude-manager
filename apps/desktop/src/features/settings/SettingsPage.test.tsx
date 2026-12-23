@@ -4,9 +4,13 @@ import { grantKeys } from '@/features/grants/useGrants';
 import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import { devKeys } from '@/features/plugins/developer/devKeys';
 import { storeKeys } from '@/features/store/data/storeKeys';
+import type { MethodName } from '@/ipc/methods';
+import { createMockConnection } from '@/ipc/mock';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { SettingsPage } from './SettingsPage';
+
+type Call = (method: MethodName, params: unknown) => Promise<unknown>;
 
 afterEach(() => {
   window.history.replaceState(null, '', '/');
@@ -83,27 +87,50 @@ describe('SettingsPage', () => {
 
   it('lists 開發者 for developers, and for everyone while the store is open', async () => {
     const page = { route: '/settings/$section', path: '/settings/general' };
-    // The mock reads the store and developer mode from the address, as the browser preview does.
-    window.history.replaceState(null, '', '/?store=closed');
-    const closed = renderWithProviders(<SettingsPage />, page);
-    await waitFor(() => {
-      expect(closed.queryClient.getQueryData(devKeys.status)).toBeDefined();
-      expect(closed.queryClient.getQueryData(storeKeys.status)).toBeDefined();
-    });
-    expect(screen.getByRole('link', { name: '一般' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '開發者' })).toBeNull();
-    closed.unmount();
-
     // Not a developer, but the store is open: the section is where one applies.
-    window.history.replaceState(null, '', '/');
     const open = renderWithProviders(<SettingsPage />, page);
     expect(await screen.findByRole('link', { name: '開發者' })).toBeInTheDocument();
     open.unmount();
+
+    // The mock reads the store and developer mode from the address, as the browser preview does.
 
     window.history.replaceState(null, '', '/?dev=off&store=closed');
     const developer = renderWithProviders(<SettingsPage />, page);
     expect(await screen.findByRole('link', { name: '開發者' })).toBeInTheDocument();
     developer.unmount();
+  });
+
+  it('lists 插件 and 開發者 while the store isn’t open to the member, once it said so', async () => {
+    window.history.replaceState(null, '', '/?store=closed&plugins=empty');
+    const page = { route: '/settings/$section', path: '/settings/general' };
+    const closed = renderWithProviders(<SettingsPage />, page);
+    expect(await screen.findByRole('link', { name: '開發者' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '插件' })).toBeInTheDocument();
+    closed.unmount();
+
+    // It reads as closed as well with nobody signed in, and before the store ever answered.
+    for (const access of ['signedOut', 'checking', 'unknown'] as const) {
+      const connection = createMockConnection({ live: false, latency: 0 });
+      const status = await connection.client.call('plugin.devStatus', null);
+      const original = connection.client.call.bind(connection.client) as Call;
+      const answer: Call = async (method, params) =>
+        method === 'plugin.devStatus' ? { ...status, access } : original(method, params);
+      vi.spyOn(connection.client, 'call').mockImplementation(
+        answer as typeof connection.client.call,
+      );
+      const { queryClient, unmount } = renderWithProviders(<SettingsPage />, {
+        ...page,
+        connection,
+      });
+      await waitFor(() => {
+        expect(queryClient.getQueryData(devKeys.status)).toMatchObject({ access });
+        expect(queryClient.getQueryData(storeKeys.status)).toMatchObject({ open: false });
+      });
+      expect(screen.getByRole('link', { name: '一般' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: '開發者' })).toBeNull();
+      expect(screen.queryByRole('link', { name: '插件' })).toBeNull();
+      unmount();
+    }
   });
 });
 

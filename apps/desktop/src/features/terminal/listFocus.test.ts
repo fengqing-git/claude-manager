@@ -3,6 +3,7 @@ import {
   CONVERSATION_FIELD_ATTRIBUTE,
   CONVERSATION_LIST_ATTRIBUTE,
   isBrowsingConversations,
+  noteListRow,
 } from './listFocus';
 
 function list(): { row: HTMLElement; outside: HTMLElement } {
@@ -17,6 +18,7 @@ function list(): { row: HTMLElement; outside: HTMLElement } {
 
 afterEach(() => {
   document.body.innerHTML = '';
+  noteListRow(null);
 });
 
 describe('moving through the conversation list', () => {
@@ -25,6 +27,22 @@ describe('moving through the conversation list', () => {
     row.setAttribute('data-focus-visible', 'true');
     row.focus();
     expect(isBrowsingConversations()).toBe(true);
+  });
+
+  it('goes on while the row it was on has gone, until the list has put it on the next', () => {
+    const { row } = list();
+    const tree = row.parentElement as HTMLElement;
+    row.setAttribute('data-focus-visible', 'true');
+    row.focus();
+    noteListRow(row);
+    row.remove();
+    expect(isBrowsingConversations()).toBe(true);
+    // As the tree does by itself.
+    tree.tabIndex = -1;
+    tree.focus();
+    expect(isBrowsingConversations()).toBe(true);
+    noteListRow(null);
+    expect(isBrowsingConversations()).toBe(false);
   });
 
   it('is not a row a click put the focus on', () => {

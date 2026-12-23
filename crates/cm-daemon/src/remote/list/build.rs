@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use cm_chat_proto::{ChatListEntry, ChatRef, ConversationState, InstanceId};
 use cm_proto::{ConversationIndexSource, ConversationStart, IndexedConversation};
 use cm_remote::api::list_rules::{
-    TitlePlace, TitleSources, TitleWords, Tree, TreeChat, TreeProject, build_tree, is_within,
-    project_key, row_title,
+    TitlePlace, TitleSources, TitleWords, Tree, TreeChat, TreeProject, build_tree, project_key,
+    row_title,
 };
 use cm_remote::api::{
     ListChat, ListOrigin, ListProject, ListSource, ListSummary, ListTitleFrom, limits,
@@ -111,9 +111,11 @@ pub(super) fn non_empty(text: Option<&str>) -> Option<&str> {
     text.filter(|text| !text.is_empty())
 }
 
-/// Whether `path` is in one of the accounts' own folders (「這臺電腦」).
+/// Whether `path` is one of the accounts' own folders (「這臺電腦」); a folder in one goes by its
+/// own name.
 pub(super) fn is_here(workspaces: &[String], path: &str) -> bool {
-    workspaces.iter().any(|folder| is_within(path, folder))
+    let key = project_key(path);
+    workspaces.iter().any(|folder| project_key(folder) == key)
 }
 
 /// What a conversation could be called, `custom` being the person's own name for it.

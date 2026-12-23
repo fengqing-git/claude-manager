@@ -408,9 +408,9 @@ describe('a plugin’s page', () => {
     const connection = connectionAt('closed');
     const spy = vi.spyOn(connection.client, 'call');
     renderPage('team-bridge', connection);
-    const title = await screen.findByRole('heading', { name: '插件商店還沒有對你開放' });
+    const title = await screen.findByRole('heading', { name: '應用商店還沒有對你開放' });
     expect(title).toBeInTheDocument();
-    expect(screen.getByText('開放後就會出現在 App 裡。')).toBeInTheDocument();
+    expect(screen.getByText(/目前分批開放，你不用做什麼/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '回到應用商店' })).toBeInTheDocument();
     expect(callsTo(spy, 'store.plugin')).toHaveLength(0);
   });

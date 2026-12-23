@@ -17,6 +17,9 @@ use crate::chat_host::{ChatViewerSeat, Host};
 
 static NEXT_STREAM: AtomicU64 = AtomicU64::new(1);
 
+/// The daemon's own id among the viewers.
+const DAEMON: &str = "daemon";
+
 /// A new number for a connection or a stream, unique in this daemon.
 pub(crate) fn next_number() -> u64 {
     NEXT_STREAM.fetch_add(1, Ordering::Relaxed)
@@ -100,7 +103,7 @@ impl Viewer {
     /// `crate::crew::engine`): nothing a viewer of the app could not send.
     pub(crate) fn daemon() -> Self {
         Self {
-            id: "daemon".to_owned(),
+            id: DAEMON.to_owned(),
             origin: ViewerOrigin::Desktop {
                 connection: 0,
                 stream: None,
@@ -151,6 +154,11 @@ impl Viewer {
 
     pub(crate) fn is_desktop(&self) -> bool {
         self.kind() == ViewerKind::Desktop
+    }
+
+    /// The person, in a window or on a phone: not a plugin, nor the daemon itself.
+    pub(crate) fn is_person(&self) -> bool {
+        self.as_plugin().is_none() && self.id != DAEMON
     }
 
     pub(crate) fn has(&self, capability: Capability) -> bool {
@@ -325,6 +333,19 @@ mod tests {
         assert!(Viewer::desktop(1, Some("main:preview"), Vec::new()).is_ok());
         assert!(Viewer::desktop(1, Some("phone-x"), Vec::new()).is_err());
         assert!(Viewer::desktop(1, Some(":tab"), Vec::new()).is_err());
+    }
+
+    #[test]
+    fn a_window_and_a_phone_are_the_person_a_plugin_and_the_daemon_are_not() {
+        let plugin = Arc::new(cm_proto::PluginActor {
+            id: "p1".to_owned(),
+            slug: "tidy".to_owned(),
+            name: "Tidy".to_owned(),
+        });
+        assert!(Viewer::window("main", ViewerPlace::Tab, 1, Vec::new()).is_person());
+        assert!(Viewer::phone("1", None, Vec::new()).is_person());
+        assert!(!Viewer::plugin(plugin, Vec::new()).is_person());
+        assert!(!Viewer::daemon().is_person());
     }
 
     #[tokio::test]

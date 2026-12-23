@@ -361,10 +361,11 @@ async fn follows_linux_resizing_its_window_but_not_it_catching_up() {
     );
 }
 
-fn strip(top_inset: u32, has_buttons: bool) -> PageMessage {
+fn strip(top_inset: u32, has_buttons: bool, is_fullscreen: bool) -> PageMessage {
     PageMessage::Inset {
         top_inset,
         has_buttons,
+        is_fullscreen,
     }
 }
 
@@ -376,7 +377,11 @@ async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
     linux
         .engine
         .native_state(1, state(1000, 700), Instant::now());
-    assert!(linux.effects().contains(&Effect::Page(1, strip(28, true))));
+    assert!(
+        linux
+            .effects()
+            .contains(&Effect::Page(1, strip(28, true, false)))
+    );
     let fullscreen = NativeState {
         height: 728,
         fullscreen: true,
@@ -389,7 +394,7 @@ async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
     assert_eq!(
         effects,
         [
-            Effect::Page(1, strip(0, false)),
+            Effect::Page(1, strip(0, false, true)),
             Effect::Guest(ToGuest::Configure {
                 id: 1,
                 width: 1000,
@@ -401,16 +406,48 @@ async fn drops_the_strip_in_full_screen_and_gives_linux_the_whole_height() {
         ]
     );
     assert_eq!(
-        serde_json::to_value(strip(0, false)).unwrap(),
-        json!({"type": "inset", "topInset": 0, "hasButtons": false})
+        serde_json::to_value(strip(0, false, true)).unwrap(),
+        json!({"type": "inset", "topInset": 0, "hasButtons": false, "isFullscreen": true})
     );
     // A page that loads again learns the strip as it is now.
     linux.engine.detach(1);
-    assert!(linux.attach(1).contains(&Effect::Page(1, strip(0, false))));
+    assert!(
+        linux
+            .attach(1)
+            .contains(&Effect::Page(1, strip(0, false, true)))
+    );
     linux
         .engine
         .native_state(1, state(1000, 700), Instant::now());
-    assert!(linux.effects().contains(&Effect::Page(1, strip(28, true))));
+    assert!(
+        linux
+            .effects()
+            .contains(&Effect::Page(1, strip(28, true, false)))
+    );
+}
+
+/// As on Windows: maximized, the window may be as large as in full screen.
+#[tokio::test(start_paused = true)]
+async fn the_page_hears_of_full_screen_where_there_is_no_strip() {
+    let mut linux = Linux::new();
+    linux.open(1);
+    linux.attach(1);
+    let maximized = NativeState {
+        maximized: true,
+        top_inset: 0,
+        has_buttons: false,
+        ..state(1920, 1080)
+    };
+    let fullscreen = NativeState {
+        maximized: false,
+        fullscreen: true,
+        ..maximized
+    };
+    for (now, is_fullscreen) in [(maximized, false), (fullscreen, true), (maximized, false)] {
+        linux.engine.native_state(1, now, Instant::now());
+        let told = Effect::Page(1, strip(0, false, is_fullscreen));
+        assert!(linux.effects().contains(&told), "{now:?}");
+    }
 }
 
 /// Someone else operates this computer: the bar takes its height from Linux's part, and in full
@@ -430,7 +467,11 @@ async fn the_strip_stays_for_the_bar_in_full_screen_without_the_windows_buttons(
         ..state(1000, 700)
     };
     linux.engine.native_state(1, fullscreen, Instant::now());
-    assert!(linux.effects().contains(&Effect::Page(1, strip(28, false))));
+    assert!(
+        linux
+            .effects()
+            .contains(&Effect::Page(1, strip(28, false, true)))
+    );
     linux.engine.native_state(1, fullscreen, Instant::now());
     assert!(linux.effects().is_empty());
 }

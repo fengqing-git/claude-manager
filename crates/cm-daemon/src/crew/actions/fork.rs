@@ -15,7 +15,7 @@ use crate::crew::Crew;
 use crate::crew::board::state::Refused;
 use crate::crew::board::{Live, Task};
 use crate::crew::directory::validate::{self, invalid};
-use crate::crew::git::TaskGit;
+use crate::crew::git::{TaskGit, Urgency};
 use crate::crew::news::text::boundary;
 use crate::crew::persist::refused;
 use crate::crew::workers::Given;
@@ -226,7 +226,7 @@ impl Crew {
                  what it had not committed then is not in yours."
             ));
         }
-        let digest = match self.compose_digest(original).await {
+        let digest = match self.compose_digest(original, Some(Urgency::Waited)).await {
             Some(digest) if original.state != CrewTaskState::Closed => Some(digest),
             composed => self.takeover_text(&original.id).await.or(composed),
         };

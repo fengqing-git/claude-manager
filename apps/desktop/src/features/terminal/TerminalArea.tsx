@@ -12,7 +12,7 @@ import { MoveStrip } from '@/features/continueInDesktop/MoveStrip';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { PhoneTerminalChip } from '@/features/phoneRemote/PhoneTerminalChip';
 import { ConversationSidebar } from '@/features/sidebar/ConversationSidebar';
-import { StartAccountDialog } from '@/features/sidebar/SidebarDialogs';
+import { CantStartDialog } from '@/features/sidebar/SidebarDialogs';
 import { type MenuRequest, SidebarMenu } from '@/features/sidebar/SidebarMenu';
 import { setQuery, useSidebarStore } from '@/features/sidebar/sidebarStore';
 import { descendants, hasRow, type SidebarNode } from '@/features/sidebar/sidebarTree';
@@ -37,6 +37,7 @@ import { TabContent } from './TabContent';
 import styles from './TerminalArea.module.css';
 import { useTerminalStore } from './terminalStore';
 import { useConversationPanel } from './useConversationPanel';
+import { useReopenClosed } from './useReopenClosed';
 import { useScreenChange } from './useScreenChange';
 
 const NO_TABS: string[] = [];
@@ -107,6 +108,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   });
 
   const opener = useSidebarOpen(view);
+  const reopen = useReopenClosed(slot, sidebar.tree, opener);
   // Waiting for a sign-in, it has neither a conversation nor a terminal to show.
   const isRefused = useEngineRefusal(activeTab ?? null) !== null;
 
@@ -133,6 +135,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           onMenu={setMenu}
           renaming={renaming}
           onRenameEnd={() => setRenaming(null)}
+          reopen={reopen}
           projectOrder={projectOrder}
           onPicked={() => {
             if (panel.isOverlay) panel.dismiss();
@@ -152,7 +155,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
             onPress={panel.toggle}
           />
         )}
-        {!isListShown && <NewTabMenu view={view} />}
+        {!isListShown && <NewTabMenu view={view} reopen={reopen} />}
         {activeTab ? (
           <ConversationHeading id={headingId} tab={activeTab} />
         ) : (
@@ -230,13 +233,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           }}
         />
       )}
-      <StartAccountDialog
-        view={view}
-        title={opener.starting ? (sidebar.titles.get(opener.starting.key)?.title ?? '') : ''}
-        isOpen={opener.starting !== null}
-        onStart={opener.confirmStart}
-        onCancel={opener.cancelStart}
-      />
+      <CantStartDialog view={view} isOpen={opener.isBlocked} onClose={opener.dismissBlocked} />
       <InUseDialog
         places={opener.places}
         onFork={opener.forkInstead}

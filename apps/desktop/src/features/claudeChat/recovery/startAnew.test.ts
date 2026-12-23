@@ -4,6 +4,7 @@ import type { QueuedMessage } from '@/gen/proto';
 import { INITIAL_CHAT } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { EMPTY_DRAFT, readDraft, setDraftText, useDraftStore } from '../draft/draftStore';
+import { walkUp } from '../promptHistory/promptWalk';
 import { createDaemonChat } from '../viewer/daemonState';
 import { putDaemonChat } from '../viewer/daemonStore';
 import { chatRef, SESSION } from '../viewer/fixtures/daemonLog';
@@ -13,6 +14,9 @@ import { startAnew } from './startAnew';
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   disposeTerminal: vi.fn(),
   readTerminalTail: () => '',
+}));
+vi.mock('../promptHistory/historyPages', () => ({
+  loadPage: async () => ({ prompts: ['Sent long ago'] }),
 }));
 
 const terminal = () => useTerminalStore.getState();
@@ -89,6 +93,15 @@ describe('a new conversation in place of one without a record', () => {
     const id = startAnew(ended) ?? '';
     expect(readDraft(id).text).toBe('first\n\nthen this\n\nhalf a thought');
     expect(tabOf(ended)).toBeUndefined();
+  });
+
+  it('has what was being written, not the old message ↑ brought up over it', async () => {
+    const ended = endedTab(null);
+    setDraftText(ended, 'half a thought');
+    walkUp(ended, (text) => setDraftText(ended, text));
+    await vi.waitFor(() => expect(readDraft(ended).text).toBe('Sent long ago'));
+    expect(readDraft(startAnew(ended) ?? '').text).toBe('half a thought');
+    expect(readDraft(ended)).toBe(EMPTY_DRAFT);
   });
 
   it.each([

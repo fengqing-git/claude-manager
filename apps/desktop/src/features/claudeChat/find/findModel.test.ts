@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatItem } from '../chatModel';
+import type { ChatItem, NoticeCode } from '../chatModel';
+import { NOT_KEPT } from '../viewer/attachmentsNotKept';
 import { findMatches, findTargets, MAX_FIND_MATCHES } from './findModel';
 
 const target = (itemId: string, text: string) => ({ itemId, text });
@@ -106,6 +107,33 @@ describe('findTargets', () => {
       { itemId: 'tr', text: 'npm run build' },
       { itemId: 'w', text: 'fix-login\nworktree-fix-login\nmain' },
     ]);
+  });
+
+  it('searches a notice for the words it shows, never for a code it stands for', () => {
+    const notice = (code: NoticeCode, detail: string): ChatItem => ({
+      kind: 'notice',
+      id: `${code}-${detail}`,
+      code,
+      detail,
+    });
+    const shown = [
+      notice('submit_failed', 'the CLI’s own words'),
+      notice('file_failed', 'notes.txt'),
+      notice('disk_full', '/dev/vda1'),
+    ];
+    expect(findTargets(shown).map((target) => target.text)).toEqual([
+      'the CLI’s own words',
+      'notes.txt',
+      '/dev/vda1',
+    ]);
+    expect(
+      findTargets([
+        notice('full_access_ended', 'default'),
+        notice('mode_switch_failed', 'plan'),
+        notice('submit_failed', 'accountStopped'),
+        notice('file_failed', NOT_KEPT),
+      ]),
+    ).toEqual([]);
   });
 
   it('searches a diff’s lines and a search’s sources', () => {

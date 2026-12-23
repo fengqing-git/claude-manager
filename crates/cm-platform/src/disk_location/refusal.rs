@@ -41,6 +41,10 @@ pub enum DiskFolderRefusal {
     /// An optical drive, a RAM disk, or a drive only some program knows how to read.
     #[error("{} is not a hard or solid-state disk", path.display())]
     UnsupportedDrive { path: PathBuf },
+    /// Windows only: this program may not learn what any drive letter stands for, as when another
+    /// program opened it with lowered rights.
+    #[error("{} is hidden from this program, like every drive", path.display())]
+    DrivesHidden { path: PathBuf },
     #[error("{} is on another computer", path.display())]
     Network { path: PathBuf },
     #[error("{} is formatted as {file_system}", path.display())]
@@ -115,6 +119,7 @@ impl DiskFolderRefusal {
             Self::DriveAlias { .. } => "drive_alias",
             Self::Removable { .. } => "removable",
             Self::UnsupportedDrive { .. } => "unsupported_drive",
+            Self::DrivesHidden { .. } => "drives_hidden",
             Self::Network { .. } => "network",
             Self::FileSystem { .. } => "file_system",
             Self::ReadOnly { .. } => "read_only",
@@ -147,6 +152,7 @@ impl DiskFolderRefusal {
             | Self::DriveAlias { path }
             | Self::Removable { path }
             | Self::UnsupportedDrive { path }
+            | Self::DrivesHidden { path }
             | Self::Network { path }
             | Self::FileSystem { path, .. }
             | Self::ReadOnly { path }
@@ -222,6 +228,7 @@ mod tests {
             DiskFolderRefusal::DriveAlias { path: path.clone() },
             DiskFolderRefusal::Removable { path: path.clone() },
             DiskFolderRefusal::UnsupportedDrive { path: path.clone() },
+            DiskFolderRefusal::DrivesHidden { path: path.clone() },
             DiskFolderRefusal::Network { path: path.clone() },
             DiskFolderRefusal::FileSystem {
                 path: path.clone(),

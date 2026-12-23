@@ -6,6 +6,7 @@ import { ask } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { type TakeUpChoice, tabHolding } from '../history/historyActions';
 import { parseSessionId } from '../history/historyProtocol';
+import { isUnusedTab } from '../unusedTab';
 import type {
   RemoveResult,
   RepoInfo,
@@ -179,17 +180,6 @@ export function skipIgnore(tabId: string): void {
   rememberAsked(tabId);
 }
 
-/** Nothing was said, nothing runs and nothing is written: opening elsewhere can take its place. */
-function isUnused(tabId: string): boolean {
-  const chat = useChatStore.getState().chats[tabId];
-  return (
-    chat !== undefined &&
-    !chat.isRunning &&
-    !chat.hasDraft &&
-    !chat.items.some((item) => item.kind === 'user')
-  );
-}
-
 /**
  * Takes up the worktree's latest conversation: in the tab that has it, else in a new tab of this
  * folder, where `claude --resume` returns the session to its worktree by itself. A fork starts a
@@ -209,7 +199,7 @@ export function resumeWorktree(
     terminal.activateTab(tab.slot, holder);
     return;
   }
-  const replaces = isUnused(tabId);
+  const replaces = isUnusedTab(tabId);
   terminal.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     resume: session,
@@ -230,7 +220,7 @@ export function openWorktreeChat(tabId: string, row: WorktreeRow): void {
     setsBase: false,
     isExisting: true,
   };
-  const replaces = isUnused(tabId);
+  const replaces = isUnusedTab(tabId);
   terminal.openTab(tab.slot, 'claude', tab.cwd, { chat: true, worktree });
   if (replaces) closeTab(tabId);
 }
@@ -294,7 +284,7 @@ export function showWorktreeList(slot: number, cwd: string): void {
   const isLive = active !== undefined && active.phase !== 'exited' && active.phase !== 'failed';
   // A tab whose session has not started yet is as unused as one can be.
   const isFree =
-    isLive && (useChatStore.getState().chats[active.id] === undefined || isUnused(active.id));
+    isLive && (useChatStore.getState().chats[active.id] === undefined || isUnusedTab(active.id));
   if (isFree && active.kind === 'claude' && active.chat && active.cwd === cwd) {
     setEmptySegment(active.id, 'worktrees');
     showChatPane(active.id, 'chat');

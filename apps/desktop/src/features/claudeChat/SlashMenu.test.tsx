@@ -7,6 +7,7 @@ import { SlashMenu, useSlashMenu } from './SlashMenu';
 
 const TAB = 'tab';
 const put = vi.fn();
+const run = vi.fn();
 const taken = vi.fn();
 
 const named = (names: readonly string[]) =>
@@ -22,7 +23,8 @@ function Box({ initial }: { initial: string }) {
         aria-label="box"
         value={text}
         onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => taken(slash.onKeyDown(event, put))}
+        onKeyDown={(event) => taken(slash.onKeyDown(event, { put, run }))}
+        {...slash.fieldProps}
       />
       <SlashMenu slash={slash} onPick={put} />
     </>
@@ -32,9 +34,16 @@ function Box({ initial }: { initial: string }) {
 const THIRTY = Array.from({ length: 30 }, (_, index) => `c${index}`);
 
 const press = (key: string) => fireEvent.keyDown(screen.getByRole('textbox'), { key });
-const rows = () => screen.getAllByRole('button');
-const highlighted = () => rows().find((row) => row.hasAttribute('data-active'))?.textContent;
+const rows = () => screen.getAllByRole('option');
+const nameOf = (row: HTMLElement | undefined) => row?.firstElementChild?.textContent;
+const highlightedRow = () => rows().find((row) => row.hasAttribute('data-active'));
+const highlighted = () => nameOf(highlightedRow());
+/** What the highlighted row says of the two keys. */
+const keys = () => highlightedRow()?.lastElementChild?.textContent;
 const listed = () => rows()[0]?.parentElement as HTMLElement;
+/** Where the row stands that `words` are beside. */
+const rowTopOf = (words: string) =>
+  screen.getByText(words).closest<HTMLElement>('[style]')?.style.getPropertyValue('--row-top');
 
 async function mount(text: string, ...names: string[]) {
   act(() => patchChat(TAB, { commands: named(names) }));
@@ -48,39 +57,98 @@ beforeEach(() => {
 });
 
 describe('SlashMenu', () => {
+  it('runs the highlighted command on Enter and completes it on Tab', async () => {
+    await mount('/co', 'compact', 'context');
+    expect(keys()).toBe('↵執行Tab補全');
+    press('ArrowDown');
+    press('Enter');
+    expect(run).toHaveBeenCalledWith('/context');
+    expect(put).not.toHaveBeenCalled();
+    press('Tab');
+    expect(put).toHaveBeenCalledWith({ text: '/context ', caret: 9 });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(taken).toHaveBeenLastCalledWith(true);
+  });
+
+  it('completes on Enter too a command that is nothing without words after it', async () => {
+    await mount('/bt', 'btw', 'compact');
+    expect(keys()).toBe('↵Tab補全');
+    press('Enter');
+    expect(put).toHaveBeenLastCalledWith({ text: '/btw ', caret: 5 });
+    // Typed whole, it waits for them all the same.
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/btw' } });
+    press('Enter');
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('sends a name typed whole on Enter, whatever else starts with it', async () => {
     await mount('/review', 'review-pr', 'review');
     expect(highlighted()).toBe('/review');
     press('Enter');
-    expect(taken).toHaveBeenLastCalledWith(false);
-    // A pointer that happens to be there chooses nothing for the keyboard.
+    expect(run).toHaveBeenLastCalledWith('/review');
+    // A pointer that happens to be there chooses nothing for Enter, and its row says so.
     const other = rows()[1] as HTMLElement;
     fireEvent.mouseMove(other, { screenX: 1, movementX: 1 });
     fireEvent.mouseMove(other, { screenX: 9, movementX: 8 });
     expect(highlighted()).toBe('/review-pr');
+    expect(keys()).toBe('Tab補全');
     press('Enter');
-    expect(taken).toHaveBeenLastCalledWith(false);
-    expect(put).not.toHaveBeenCalled();
+    expect(run).toHaveBeenLastCalledWith('/review');
     // The arrows do.
     press('ArrowUp');
     press('ArrowDown');
     expect(highlighted()).toBe('/review-pr');
     press('Enter');
-    expect(put).toHaveBeenCalledWith({ text: '/review-pr ', caret: 11 });
+    expect(run).toHaveBeenLastCalledWith('/review-pr');
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('chooses afresh for the next command, whatever was chosen for the last one', async () => {
+    await mount('/commit', 'commit', 'commit-push-pr', ...THIRTY);
+    const type = (value: string) =>
+      fireEvent.change(screen.getByRole('textbox'), { target: { value } });
+    press('ArrowDown');
+    press('Enter');
+    expect(run).toHaveBeenLastCalledWith('/commit-push-pr');
+    // Sent, the box is empty; the name typed whole again is the one that goes.
+    type('');
+    type('/commit');
+    expect(highlighted()).toBe('/commit');
+    press('Enter');
+    expect(run).toHaveBeenLastCalledWith('/commit');
+    // So it is with other words in between.
+    press('ArrowDown');
+    type('/commit-');
+    type('/commit');
+    press('Enter');
+    expect(run).toHaveBeenLastCalledWith('/commit');
+    // And after a pointer that moved onto a row out of sight from the top.
+    type('/c');
+    const far = rows()[25] as HTMLElement;
+    listed().scrollTop = 400;
+    fireEvent.mouseMove(far, { screenX: 1, movementX: 1 });
+    fireEvent.mouseMove(far, { screenX: 9, movementX: 8 });
+    expect(highlighted()).toBe('/c23');
+    type('');
+    type('/c');
+    expect(highlighted()).toBe('/commit');
+    expect(listed().scrollTop).toBe(0);
+    press('Enter');
+    expect(run).toHaveBeenLastCalledWith('/commit');
   });
 
   it('sends one the app answers itself, though the list has only another like it', async () => {
     await mount('/usage', 'tools:usage-report');
     press('Enter');
-    expect(taken).toHaveBeenLastCalledWith(false);
-    expect(put).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith('/usage');
   });
 
   it('finds a plugin’s skill by its own name', async () => {
     await mount('/brain', 'compact', 'powers:brainstorm');
-    expect(rows().map((row) => row.textContent)).toEqual(['/powers:brainstorm']);
+    expect(rows().map(nameOf)).toEqual(['/powers:brainstorm']);
     press('Enter');
-    expect(put).toHaveBeenCalledWith({ text: '/powers:brainstorm ', caret: 19 });
+    expect(run).toHaveBeenCalledWith('/powers:brainstorm');
   });
 
   it('lists every command, keeps the highlighted one in view and its words beside it', async () => {
@@ -90,11 +158,26 @@ describe('SlashMenu', () => {
     expect(highlighted()).toBe('/c12');
     // Twelve rows fit: the thirteenth moves the list by one.
     expect(listed().scrollTop).toBe(24);
-    expect(screen.getByText('about c12')).toHaveStyle({ top: '264px' });
+    expect(rowTopOf('about c12')).toBe('264px');
     for (let step = 0; step < 13; step += 1) press('ArrowUp');
     expect(highlighted()).toBe('/c29');
     expect(listed().scrollTop).toBe(432);
-    expect(screen.getByText('about c29')).toHaveStyle({ top: '264px' });
+    expect(rowTopOf('about c29')).toBe('264px');
+  });
+
+  it('tells a screen reader which command the keys act on, and what it is for', async () => {
+    await mount('/co', 'compact', 'context');
+    const box = screen.getByRole('textbox');
+    expect(box).toHaveAttribute('aria-expanded', 'true');
+    expect(box).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+    press('ArrowDown');
+    const row = screen.getByRole('option', { name: '/context', selected: true });
+    expect(box).toHaveAttribute('aria-activedescendant', row.id);
+    expect(row).toHaveAccessibleDescription('about context');
+    fireEvent.change(box, { target: { value: 'co' } });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(box).not.toHaveAttribute('aria-expanded');
+    expect(box).not.toHaveAttribute('aria-activedescendant');
   });
 
   it('starts from the top again when other words are typed', async () => {

@@ -21,7 +21,7 @@ function Ask({ work, answer }: { work: Work; answer: (choice: unknown) => void }
 function ask(work: Partial<Work> = {}, language: Language = 'zh-CN') {
   const answer = vi.fn();
   const rendered = renderWithProviders(
-    <Ask work={{ kind: 'working', tasks: 0, queued: 0, ...work }} answer={answer} />,
+    <Ask work={{ kind: 'working', tasks: 0, queued: 0, isKept: false, ...work }} answer={answer} />,
     { language },
   );
   return { ...rendered, answer };
@@ -79,7 +79,15 @@ describe('taking a conversation still at work to Claude Desktop', () => {
     const { unmount } = ask({ tasks: 2, queued: 1 });
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('还在跑的 2 个后台任务也会停掉。');
-    expect(dialog).toHaveTextContent('排队的 1 条消息会留在这里');
+    expect(dialog).toHaveTextContent('排队的 1 条消息会留在这里，等你回到这里继续时再发送。');
+    unmount();
+  });
+
+  it('says that what a used-up limit keeps is sent only when the person says so', async () => {
+    const { unmount } = ask({ kind: 'tasks', tasks: 1, queued: 2, isKept: true });
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('先留着的 2 条消息还在这里，等你回到这里按“立即发送”再发送。');
+    expect(dialog).not.toHaveTextContent('继续时再发送');
     unmount();
   });
 

@@ -137,9 +137,13 @@ impl Conversation {
         self.has_hello
     }
 
-    /// A turn runs, a prompt handed over has not started one, or a message is going in.
+    /// A turn runs, a prompt handed over has not started one, a message is going in, or the CLI
+    /// compacts the conversation.
     pub(super) fn is_busy(&self) -> bool {
-        self.turn.is_running || self.turn.is_awaiting || self.delivery.is_going()
+        self.turn.is_running
+            || self.turn.is_awaiting
+            || self.delivery.is_going()
+            || self.reach.compacting_since().is_some()
     }
 
     pub(super) fn desktop_mut(&mut self) -> &mut Desktop {

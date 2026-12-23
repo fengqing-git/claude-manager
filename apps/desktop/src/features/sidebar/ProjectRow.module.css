@@ -70,15 +70,21 @@
  * No fill and no bar, which are the conversation on screen's, so the two never read alike.
  */
 .project[data-current-folder] {
+  --folder: var(--hue);
   color: var(--color-text);
 }
 
+/* Graphite is all but the grey of the other folders' icons: full ink stands in for it. */
+.project[data-current-folder][data-color="graphite"] {
+  --folder: var(--color-text);
+}
+
 .project[data-current-folder] .toggle {
-  color: color-mix(in srgb, var(--hue) 84%, var(--color-text));
+  color: color-mix(in srgb, var(--folder) 84%, var(--color-text));
 }
 
 .project[data-current-folder] .toggle .folder {
-  fill: color-mix(in srgb, var(--hue) 22%, transparent);
+  fill: color-mix(in srgb, var(--folder) 22%, transparent);
 }
 
 .projectName {

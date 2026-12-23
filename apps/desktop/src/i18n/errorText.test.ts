@@ -220,6 +220,48 @@ describe('a stopped Windows runtime service', () => {
   });
 });
 
+describe('drives that Windows hides from Claude Manager', () => {
+  const folder = {
+    code: 'disk_location_unusable' as const,
+    message: 'private detail',
+    params: { path: 'D:\\', reason: 'drives_hidden' },
+  };
+  const start = {
+    code: 'vm_start_failed' as const,
+    message: 'the VM failed to start: runtime service rejected Linux disk drive lookup',
+    params: { account: 'Work', detail: 'private detail', reason: 'windows_drives_hidden' },
+  };
+  const places = {
+    en: ['the Start menu', 'Settings › About and diagnostics'],
+    'zh-TW': ['「開始」功能表', '「設定 › 關於與診斷」'],
+    'zh-CN': ['“开始”菜单', '“设置 › 关于与诊断”'],
+    ja: ['「スタート」メニュー', '「設定 › 情報と診断」'],
+  };
+
+  it('send people to the Start menu and the background service, in every language', () => {
+    platform.windows = true;
+    for (const language of ['en', 'zh-TW', 'zh-CN', 'ja'] as const) {
+      for (const error of [folder, start]) {
+        const text = describeError(error, language);
+        for (const place of places[language]) expect(text.hint).toContain(place);
+        expect(`${text.title} ${text.hint}`).not.toContain('private');
+      }
+    }
+    expect(describeError(folder, 'zh-CN').title).toBe('“D:\\”放不了沙箱');
+    expect(describeError(start, 'zh-CN')).toEqual({
+      title: 'Windows 不让 Claude Manager 查看这台电脑的磁盘',
+      hint: '多半是因为 Claude Manager 由别的程序打开，数据都还在。请先退出，从“开始”菜单重新打开，到“设置 › 关于与诊断”重启后台服务，然后再次启动账号。',
+    });
+    expect(describeError(start, 'en').hint).toMatch(/then start the account again\.$/);
+  });
+
+  it('fall back to the general start failure on the Mac', () => {
+    platform.windows = false;
+    const { reason: _, ...params } = start.params;
+    expect(describeError(start, 'en')).toEqual(describeError({ ...start, params }, 'en'));
+  });
+});
+
 describe.each([false, true])('a damaged sandbox disk on Windows=%s', (windows) => {
   const damaged = {
     code: 'account_archive_unsupported' as const,

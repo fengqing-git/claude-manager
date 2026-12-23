@@ -72,6 +72,7 @@ describe('routeKey on Windows', () => {
     pretendPlatform('windows');
     for (const chord of [
       'Ctrl+Shift+T',
+      'Ctrl+Shift+U',
       'Ctrl+Shift+W',
       'Ctrl+Shift+F',
       'Ctrl+Shift+`',
@@ -88,7 +89,7 @@ describe('routeKey on Windows', () => {
       expect(routeKey(pressChord(chord)), chord).toBe('app');
     }
     expect(routeKey(pressChord('Ctrl+Shift+A'))).toBe('terminal');
-    expect(routeKey(pressChord('Ctrl+Shift+U'))).toBe('terminal');
+    expect(routeKey(pressChord('Ctrl+Shift+Y'))).toBe('terminal');
   });
 
   it('leaves function keys, AltGr typing, and the Windows key to the program', () => {

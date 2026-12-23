@@ -19,6 +19,11 @@ const LinkAccount = createContext<InstanceId | null>(null);
 
 export const LinkAccountProvider = LinkAccount.Provider;
 
+/** The account whose conversation this is part of; null outside one. */
+export function useLinkAccount(): InstanceId | null {
+  return useContext(LinkAccount);
+}
+
 /** The account in the slot; the caller is drawn again only when that changes. */
 export function useAccountInSlot(slot: number | undefined): InstanceId | null {
   const client = useDaemon();

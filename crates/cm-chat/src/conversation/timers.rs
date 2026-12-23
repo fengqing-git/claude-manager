@@ -46,6 +46,8 @@ pub(crate) enum Purpose {
     Reach,
     /// What a turn's end left unread is looked after next.
     Settle,
+    /// A stopped compaction has this long to be over.
+    Compaction,
 }
 
 #[derive(Debug, Default)]

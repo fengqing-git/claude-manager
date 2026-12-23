@@ -130,6 +130,7 @@ mod tests {
                 cannot_resume: None,
                 is_unseen: false,
                 engine_block: None,
+                cannot_start: None,
             },
             controls: ChatControls::default(),
             queue: Vec::new(),

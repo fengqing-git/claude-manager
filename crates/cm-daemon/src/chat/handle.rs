@@ -107,6 +107,24 @@ pub(crate) enum ClaudeStuck {
     NotReady,
 }
 
+/// Messages kept for a used-up limit, which the person sends (`ChatDesktop::usage_limit`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeptMessages {
+    /// Claude Code's name for the limit's window, where it told.
+    pub(crate) window: Option<String>,
+    pub(crate) count: u32,
+}
+
+impl KeptMessages {
+    pub(crate) fn of(conversation: &cm_chat::conversation::Conversation) -> Option<Self> {
+        let limit = conversation.usage_limit()?;
+        Some(Self {
+            window: limit.window.clone(),
+            count: u32::try_from(conversation.waiting().len()).unwrap_or(u32::MAX),
+        })
+    }
+}
+
 /// Where the conversation stands, whenever any of it changes.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RunnerStatus {
@@ -145,6 +163,7 @@ pub(crate) struct RunnerStatus {
     /// Its `claude` could not start for its engine's sign-in (`crate::engines`).
     pub(crate) refused: Option<cm_proto::ErrorCode>,
     pub(crate) running: LaunchChoice,
+    pub(crate) kept: Option<KeptMessages>,
     /// The tasks still running, for the sidebar (`chat.tasks`). A change of these alone leaves
     /// `updated_at` as it was: the list entry is the same.
     pub(crate) tasks: Vec<DesktopRunningTask>,

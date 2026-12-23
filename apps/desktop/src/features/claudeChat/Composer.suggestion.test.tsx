@@ -84,12 +84,12 @@ describe('Composer suggestion', () => {
     await mount();
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() =>
-      expect(mocks.tryCommand).toHaveBeenCalledWith(TAB, 'send', {
-        kind: 'send',
-        text: NEXT,
-        images: [],
-        when: 'queue',
-      }),
+      expect(mocks.tryCommand).toHaveBeenCalledWith(
+        TAB,
+        'send',
+        { kind: 'send', text: NEXT, images: [], when: 'queue' },
+        expect.any(String),
+      ),
     );
     await waitFor(() => expect(field()).toHaveValue(''));
     expect(ghost()).toBeNull();

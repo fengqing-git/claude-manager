@@ -130,6 +130,9 @@ pub(in crate::desktop) enum PageMessage {
         /// The window's own buttons lie in it, at its left end.
         #[serde(rename = "hasButtons")]
         has_buttons: bool,
+        /// Its size does not tell the page: a maximized window may cover the whole screen too.
+        #[serde(rename = "isFullscreen")]
+        is_fullscreen: bool,
     },
     /// Someone else operates this computer: the page draws the app's bar in the strip. Without
     /// `grant`, it is over.
@@ -200,6 +203,7 @@ impl NativeState {
         PageMessage::Inset {
             top_inset: self.top_inset,
             has_buttons: self.has_buttons,
+            is_fullscreen: self.fullscreen,
         }
     }
 }

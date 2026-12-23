@@ -112,6 +112,9 @@ export function pressesOf(notice: DeskNotice, sight: Sight): Presses {
       return { field: null, presses: answer?.kind === 'crewAsk' ? ['gotIt', 'open'] : ['open'] };
     case 'terminal':
     case 'memberDown':
+    case 'diskMoved':
+    case 'diskNotMoved':
+    case 'diskNotStarted':
       return { field: null, presses: ['open'] };
     case 'hidden':
       return { field: null, presses: notice.group === 'needsYou' ? ['open'] : [] };

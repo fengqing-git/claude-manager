@@ -227,14 +227,12 @@ describe('the mock’s chat hosts', () => {
     expect((await list())[0]?.state).toEqual({ kind: 'ended', endedBy: 'exited' });
     const restarted = await create();
     await startTerminal(restarted);
-    // A restarted service knows only the records: every host it had ended with it.
+    // A restarted service knows only the records: what ran ended with it, the rest as before.
     connection.chatHosts.hosts.daemonRestarted();
-    for (const host of await list()) {
-      expect(host).toMatchObject({
-        state: { kind: 'ended', endedBy: 'daemon_restarted' },
-        terminal: null,
-      });
-    }
+    expect(await list()).toMatchObject([
+      { id: closed.id, state: { kind: 'ended', endedBy: 'exited' }, terminal: null },
+      { id: restarted.id, state: { kind: 'ended', endedBy: 'daemon_restarted' }, terminal: null },
+    ]);
 
     const idle = await create();
     await startTerminal(idle);

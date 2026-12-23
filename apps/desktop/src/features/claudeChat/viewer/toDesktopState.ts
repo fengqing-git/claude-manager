@@ -13,6 +13,7 @@ import {
   type ToolChild,
   type UltracodeReply,
 } from '../chatModel';
+import { readLimit } from '../limit/limitModel';
 import type { McpServerState, McpSource, McpStatus } from '../mcp/mcpProtocol';
 import { EMPTY_ORG_STATUS, type OrgStatus } from '../org/orgStatus';
 import type { ChatUsage, PlanItem, SlashCommand } from '../protocol';
@@ -40,6 +41,8 @@ export type DesktopFields = Pick<
   | 'accountDialog'
   | 'baseRef'
   | 'streamChars'
+  | 'compactingSince'
+  | 'usageLimit'
   | 'engine'
 >;
 
@@ -239,6 +242,8 @@ export function toDesktopFields(desktop: unknown): DesktopFields {
     accountDialog: accountDialogOf(frame.accountDialog),
     baseRef: oneOf(frame.baseRef, ['fresh', 'head'] as const),
     streamChars: count(frame.streamChars) ?? 0,
+    compactingSince: millis(frame.compactingSince),
+    usageLimit: readLimit(frame.usageLimit),
     engine: engineOf(frame.engine),
   };
 }

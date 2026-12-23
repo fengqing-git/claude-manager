@@ -343,6 +343,19 @@ async fn the_inbox_tells_what_waits_for_the_person() {
     assert_eq!(told, inbox);
 }
 
+/// What a takeover of the task reads, once `said` is in it or it was long enough.
+async fn digest_with(fixture: &Fixture, task: &str, said: &str) -> String {
+    let mut digest = None;
+    for _ in 0..2000 {
+        digest = fixture.crew.takeover_text(task).await;
+        if digest.as_ref().is_some_and(|text| text.contains(said)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    digest.unwrap_or_default()
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_turn_leaves_a_digest_and_the_day_lists_what_was_merged() {
     let fixture = fixture().await;
@@ -350,18 +363,7 @@ async fn a_turn_leaves_a_digest_and_the_day_lists_what_was_merged() {
     report(&fixture, &task, "Moved the cache.").await;
     run.turn_ended("All moved.").await;
     fixture.until(&task, CrewTaskState::Done).await;
-    let mut digest = None;
-    for _ in 0..2000 {
-        digest = fixture.crew.takeover_text(&task).await;
-        if digest
-            .as_ref()
-            .is_some_and(|text| text.contains("Moved the cache."))
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-    let digest = digest.unwrap();
+    let digest = digest_with(&fixture, &task, "Moved the cache.").await;
     assert!(digest.contains("Moved the cache."), "{digest}");
 
     run.end(End::Stopped);
@@ -382,6 +384,17 @@ async fn a_turn_leaves_a_digest_and_the_day_lists_what_was_merged() {
     assert_eq!(listed, [task.as_str()], "{merged}");
     assert!(!day.quota.is_empty());
     assert!(day.working.is_empty() && day.waiting.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_takes_a_task_over_reads_its_last_turn_while_git_still_looks() {
+    let fixture = fixture().await;
+    *fixture.places.is_looking.lock().unwrap() = true;
+    let (task, run) = fixture.playing("Front").await;
+    report(&fixture, &task, "Moved the cache.").await;
+    run.turn_ended("All moved.").await;
+    let digest = digest_with(&fixture, &task, "Moved the cache.").await;
+    assert!(digest.contains("Moved the cache."), "{digest}");
 }
 
 #[tokio::test(start_paused = true)]

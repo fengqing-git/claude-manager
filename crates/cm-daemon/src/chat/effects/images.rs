@@ -38,32 +38,29 @@ fn extension(kind: ImageKind) -> &'static str {
 
 impl SendImages {
     /// Keeps a send's images in the host's folder; refused, keeping none, when one is not an
-    /// image or they do not fit the host's limits.
+    /// image or they do not fit the host's limits. Their ids.
     pub(crate) async fn keep(
         &mut self,
         host: &Arc<Host>,
         images: Vec<DeliveredImage>,
-    ) -> Result<Vec<SavedImage>, ApiError> {
-        let mut saved = Vec::new();
+    ) -> Result<Vec<String>, ApiError> {
+        let mut ids = Vec::new();
         for delivered in images {
-            match self.keep_one(host, delivered).await {
-                Ok(image) => saved.push(image),
-                Err(error) => {
-                    let ids: Vec<String> =
-                        saved.iter().map(|image| image.image.id.clone()).collect();
-                    self.discard(host, &ids);
-                    return Err(error);
-                }
+            let id = delivered.image.id.clone();
+            if let Err(error) = self.keep_one(host, delivered).await {
+                self.discard(host, &ids);
+                return Err(error);
             }
+            ids.push(id);
         }
-        Ok(saved)
+        Ok(ids)
     }
 
     async fn keep_one(
         &mut self,
         host: &Arc<Host>,
         delivered: DeliveredImage,
-    ) -> Result<SavedImage, ApiError> {
+    ) -> Result<(), ApiError> {
         let DeliveredImage { image, bytes } = delivered;
         let kind = ImageKind::sniff(&bytes)
             .ok_or_else(|| ApiError::invalid_request("send a PNG, JPEG, GIF or WebP image"))?;
@@ -82,11 +79,8 @@ impl SendImages {
             .map_err(|error| crate::errors::internal("could not keep an image", &error))?
             .map_err(|error| crate::errors::internal("could not keep an image", &error))?;
         host.lock().images.push(stored.clone());
-        self.kept.insert(image.id.clone(), stored.clone());
-        Ok(SavedImage {
-            image,
-            stored: stored.id,
-        })
+        self.kept.insert(image.id, stored);
+        Ok(())
     }
 
     /// The images a restart kept for its queue, found among the host's.

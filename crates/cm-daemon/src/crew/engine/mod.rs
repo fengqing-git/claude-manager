@@ -17,7 +17,8 @@ mod steps;
 mod testing;
 
 pub(in crate::crew) use self::ends::{
-    NOT_READY_DETAIL, OPEN_FILES_DETAIL, ORG_SETTINGS_DETAIL, cause_of, is_org_settings,
+    LINUX_BUSY_DETAIL, NOT_READY_DETAIL, OPEN_FILES_DETAIL, ORG_SETTINGS_DETAIL, cause_of,
+    is_org_settings, is_slow_start,
 };
 pub(in crate::crew) use self::frame::without_pictures;
 pub(crate) use self::select::{Engines, Unfit};

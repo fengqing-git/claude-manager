@@ -161,7 +161,7 @@
   },
   "disk_move_in_progress": {
     "title": "「{account}」的沙箱正在搬移",
-    "hint": "請等搬移完成後再試一次。"
+    "hint": "請等搬移完成後再試一次。如果剛才沒有搬過去，是那個磁碟還沒有回應：把它接好或拔掉後再試一次。"
   },
   "instance_not_running": {
     "title": "「{account}」沒有在執行",
@@ -524,8 +524,8 @@
     "hint": "請更新 Claude Manager 後再試一次。"
   },
   "store_closed": {
-    "title": "插件商店還沒有對你開放",
-    "hint": "開放後就會出現在 App 裡。"
+    "title": "應用商店還沒有對你開放",
+    "hint": "目前分批開放，你不用做什麼；開放後就會出現在 App 裡。"
   },
   "muted": {
     "title": "你目前不能在商店留言、評分或檢舉",
@@ -569,7 +569,7 @@
   },
   "not_developer": {
     "title": "只有開發者能使用開發者模式",
-    "hint": "用開發者帳號登入，或先在商店申請成為開發者，再回來打開。"
+    "hint": "用開發者帳號登入，或先在「設定 › 開發者」申請成為開發者，再回來打開。"
   },
   "developer_mode_off": {
     "title": "開發者模式沒有打開",
@@ -585,7 +585,7 @@
   },
   "application_pending": {
     "title": "你的申請還在審核",
-    "hint": "請等商店的工作人員回覆；在那之前不能再送一份。"
+    "hint": "請等 AI 審核的結果；在那之前不能再送一份。"
   },
   "already_developer": {
     "title": "你已經是開發者了",

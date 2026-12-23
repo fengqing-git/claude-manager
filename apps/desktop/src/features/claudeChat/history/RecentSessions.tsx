@@ -3,6 +3,7 @@ import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectKey } from '@/features/sidebar/projectPaths';
 import { revealProject, useShowHeadless } from '@/features/sidebar/sidebarStore';
+import { useConversationLabel } from '@/features/terminal/conversationLabel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useInstanceBySlot } from '@/ipc/queries';
 import { useNow } from '@/lib/useFormat';
@@ -68,8 +69,9 @@ export function RecentSessions({
   const heading = useId();
   const all = useHistoryStore((state) => state.tabs[tabId]?.sessions ?? NO_SESSIONS);
   const listState = useHistoryStore((state) => state.tabs[tabId]?.listState);
-  const slot = useTerminalStore((state) => state.tabs[tabId]?.slot ?? -1);
-  const showHeadless = useShowHeadless(useInstanceBySlot(slot)?.instance.id);
+  const tab = useTerminalStore((state) => state.tabs[tabId] ?? null);
+  const { place } = useConversationLabel(tab);
+  const showHeadless = useShowHeadless(useInstanceBySlot(tab?.slot ?? -1)?.instance.id);
   const sessions = useMemo(() => listed(all, showHeadless), [all, showHeadless]);
   const origins = useOrigins(tabId, sessions);
   if (sessions.length === 0) {
@@ -108,7 +110,7 @@ export function RecentSessions({
                 className={styles.row}
                 onClick={() => previewSession(tabId, session)}
               >
-                <span className={styles.title}>{session.title}</span>
+                <span className={styles.title}>{session.title || place}</span>
                 {session.isHeadless && (
                   <span className={styles.headless}>{t('sidebar.row.headless')}</span>
                 )}

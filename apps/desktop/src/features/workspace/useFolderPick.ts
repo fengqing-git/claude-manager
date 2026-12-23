@@ -9,9 +9,9 @@ import { baseName } from '@/lib/paths';
 import { showToast } from '@/ui/Toast';
 
 /**
- * Asks for a folder and shares it with the account first when it is not yet. Resolves to the
- * folder, or null when there is none to go to: nothing was chosen, it failed, or the sharing
- * sheet took over.
+ * Asks for a folder and shares it with the account first when it is not yet; where that overlaps
+ * a shared one, the sharing sheet asks how. Resolves to the folder, or null when there is none to
+ * go to: nothing was chosen, it failed, or the account still does not see it.
  */
 export function useFolderPick(view: InstanceView) {
   const { t } = useTranslation();
@@ -38,8 +38,15 @@ export function useFolderPick(view: InstanceView) {
       const apiError = toApiError(error);
       if (apiError.code === 'folder_inside_shared' || apiError.code === 'folder_contains_shared') {
         // Sharing more, or replacing shared folders, is the person's call: the sheet asks.
-        dialogs.open({ kind: 'shareFolder', path, instanceIds: [id], overlap: apiError });
-        return null;
+        return new Promise((resolve) =>
+          dialogs.open({
+            kind: 'shareFolder',
+            path,
+            instanceIds: [id],
+            overlap: apiError,
+            onEnd: (shared) => resolve(shared?.folder.instances.includes(id) ? shared.path : null),
+          }),
+        );
       }
       showError(apiError, { instanceId: id });
       return null;

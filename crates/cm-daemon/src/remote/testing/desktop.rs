@@ -138,6 +138,8 @@ pub(crate) fn desktop() -> ChatDesktop {
             can_remember: true,
         }],
         is_clearing: false,
+        compacting_since: None,
+        usage_limit: None,
         engine: Some(DesktopEngine {
             choice: None,
             engine: ClaudeEngine::Cli,

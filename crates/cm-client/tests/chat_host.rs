@@ -284,6 +284,7 @@ async fn chat_host_calls_travel_as_typed_requests() {
         bridge: None,
         engine: cm_model::ChatEngine::App,
         chat: None,
+        is_blank: false,
         recovery: None,
         phone_terminals: Vec::new(),
         terminal_fit: None,

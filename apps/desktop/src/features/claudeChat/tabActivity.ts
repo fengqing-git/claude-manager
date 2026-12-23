@@ -1,11 +1,13 @@
-// The one mark a Claude tab shows on the tab strip: it waits for the person, it works, or a turn
-// ended that nobody has seen. Nothing is asked of the CLI: the chat already knows all three.
+// The one mark a Claude tab shows on the tab strip: it waits for the person, it works, a turn
+// ended that nobody has seen, or only what it left in the background still runs. Nothing is asked
+// of the CLI: the chat already knows them all.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { type ChatState, isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
+import { runningCount } from './tasks/panelTasks';
 import * as daemon from './viewer/daemonChat';
 
-export type TabActivity = 'waiting' | 'working' | 'unseen';
+export type TabActivity = 'waiting' | 'working' | 'unseen' | 'tasks';
 
 function isWaiting(chat: ChatState): boolean {
   if (chat.attention !== null) return true;
@@ -17,22 +19,26 @@ function isWaiting(chat: ChatState): boolean {
   return false;
 }
 
-/** Waiting, then working, then unseen; null unless the chat is active. */
-export function tabActivityOf(chat: ChatState | undefined): TabActivity | null {
+/**
+ * Waiting, then working, then unseen, then background tasks; null unless the chat is active. A
+ * task may run for days (a dev server), so it never hides that a turn ended. What ended on screen
+ * is no news.
+ */
+export function tabActivityOf(chat: ChatState | undefined, isOnScreen = false): TabActivity | null {
   if (chat?.phase !== 'active') return null;
   if (isWaiting(chat)) return 'waiting';
   if (isBusy(chat)) return 'working';
-  return chat.hasUnseenEnd ? 'unseen' : null;
+  if (chat.hasUnseenEnd && !isOnScreen) return 'unseen';
+  return runningCount(chat.tasks) > 0 ? 'tasks' : null;
 }
 
 /** The tab's mark. The selected tab of its account never shows the unseen one. */
 export function useTabActivity(tabId: string): TabActivity | null {
-  const activity = useChatStore((state) => tabActivityOf(state.chats[tabId]));
   const isSelected = useTerminalStore((state) => {
     const slot = state.tabs[tabId]?.slot;
     return slot !== undefined && state.active[slot] === tabId;
   });
-  return activity === 'unseen' && isSelected ? null : activity;
+  return useChatStore((state) => tabActivityOf(state.chats[tabId], isSelected));
 }
 
 /** The person has seen the tab since its last turn ended. */

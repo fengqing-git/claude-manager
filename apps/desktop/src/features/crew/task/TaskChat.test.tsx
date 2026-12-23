@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import { showChat } from '@/features/claudeChat/chatTestKit';
+import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
+import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { markedAsPlugins } from '@/ipc/mock/pluginChats';
 import type { CrewTask } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -58,4 +59,26 @@ it('draws a member’s conversation as before: 駕駛員’s words, a plugin’s
   expect(within(row('plugin')).getByText('記得更新文件')).toBeInTheDocument();
   expect(row('own')).not.toHaveAttribute('data-from');
   expect(screen.queryByText(/Message from plugin/)).toBeNull();
+});
+
+it('says how many background tasks a member who finished its turn waits for', async () => {
+  const chat = { instance: 'work', session: '0192f7a0-0006-7000-8001-000000000005' };
+  const tasks = [{ id: 'dev', kind: 'shell', state: 'running' } as BackgroundTask];
+  showChat(CHAT, { items: [said('own', '測試放到背景跑')], isRunning: true, tasks });
+  renderWithProviders(
+    <TaskChat
+      task={{ ...TASK, state: 'working', chat }}
+      chatKey={CHAT}
+      onShowTerminal={() => {}}
+      onFocusBox={() => {}}
+    />,
+  );
+  expect(await screen.findByRole('status')).toHaveTextContent('思考中');
+  expect(screen.queryByText(/在等/)).toBeNull();
+  act(() => patchChat(CHAT, { isRunning: false }));
+  expect(screen.getByRole('status')).toHaveTextContent('在等 1 個背景任務');
+  // No panel of them opens here, so there is nothing to press.
+  expect(screen.queryByRole('button', { name: /背景任務/ })).toBeNull();
+  act(() => patchChat(CHAT, { tasks: [] }));
+  expect(screen.queryByText(/在等/)).toBeNull();
 });

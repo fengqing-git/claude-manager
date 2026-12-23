@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { holdLastPlace } from '@/app/lastPlace';
 import { useSshTerminalStore } from '@/features/sshServers/terminal/sshTerminalStore';
 import { resetUpdateWait } from '@/features/updates/updateWaitStore';
 import type { DaemonClient } from '@/ipc/client';
@@ -55,8 +56,8 @@ function connected(client: DaemonClient): Promise<void> {
  * Development only: quits the app and opens it again around the mock background service, which
  * goes on. What waited is saved, the window's streams drop the way the shell drops them (held
  * chats go on unwatched, everything else ends), every tab, terminal and cached answer is
- * forgotten, and the app connects again to put its chat tabs back. `kind` says what happened to
- * the chats meanwhile.
+ * forgotten, and the app connects again to put its chat tabs back and opens where it was left.
+ * `kind` says what happened to the chats meanwhile.
  */
 export async function simulateRelaunch(
   kind: RelaunchKind,
@@ -65,8 +66,10 @@ export async function simulateRelaunch(
 ): Promise<void> {
   const mock = mockChatHosts();
   if (!mock) return;
-  // As quitting does: what the chats have waiting is written to their hosts first.
+  // As quitting does: what the chats have waiting is written to their hosts first, and the place
+  // to go back to stays.
   await saveHeldChats();
+  holdLastPlace(true);
   const live = mock.hosts.list().filter((host) => host.state.kind === 'live');
   mock.leaveApp();
   forgetWindow();
@@ -79,6 +82,8 @@ export async function simulateRelaunch(
   mock.returnApp();
   await connected(client);
   await queryClient.resetQueries();
+  holdLastPlace(false);
+  window.location.hash = '#/';
 }
 
 /** Development only: another window takes the chats over, or the terminals fall behind. */

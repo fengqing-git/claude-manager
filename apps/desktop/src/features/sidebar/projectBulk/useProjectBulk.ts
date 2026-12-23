@@ -1,10 +1,12 @@
 // Opening and closing all of a project folder's conversations, and closing every tab but one, for
 // the account on screen: what each would do now, the one question it may ask, and doing it.
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getUiPreferences } from '@/app/uiPreferences';
 import { desktopStatusesOf } from '@/features/accounts/desktop/desktopStatuses';
+import { isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { hasChosenBoth, rememberBothChosen } from '@/features/accounts/startChoice/startMemory';
 import { desktopInUse, hasLiveTabs } from '@/features/accounts/startChoice/startSides';
 import { requestCloseTabs } from '@/features/claudeChat/worktree/worktreeClose';
@@ -15,7 +17,7 @@ import { desktopAppFor } from '@/ipc/desktopApp';
 import { useFolders } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { InstanceView } from '@/ipc/types';
-import { baseName, plainPath } from '@/lib/paths';
+import { projectNames, wholeName } from '../projectPaths';
 import type { RowTitle } from '../rowTitles';
 import type { ProjectGroup, SidebarTree } from '../sidebarTree';
 import { needsStart } from '../useSidebarOpen';
@@ -33,6 +35,7 @@ import {
   type OpenRow,
   openIn,
   othersOpen,
+  stillAmong,
 } from './bulkRules';
 import { sayAllOpen, sayClosed, sayOpened } from './bulkToasts';
 import { openFactsOf, planOpening } from './openFacts';
@@ -68,7 +71,8 @@ export type CloseScope = { kind: 'folder'; project: string } | { kind: 'others';
 
 export interface CloseAsk {
   scope: CloseScope;
-  total: number;
+  /** The ones it is about: no other is closed, whatever opens while it waits. */
+  counted: readonly OpenRow[];
   /** The conversations among them that stay in the list. */
   stays: Stays;
   /** The ones closing cuts off or loses something of. */
@@ -99,6 +103,7 @@ export function useProjectBulk(
   const client = useDaemon();
   const host = useHost();
   const queries = useQueryClient();
+  const navigate = useNavigate();
   const { data: folders } = useFolders();
   const { id: instance, slot, name: account } = view.instance;
   const run = useOpenRuns((state) => state.runs[instance] ?? null);
@@ -123,8 +128,12 @@ export function useProjectBulk(
   /** The whole folder, whatever a search leaves of it on screen. */
   const groupOf = (project: string) =>
     latest.current.tree.projects.find((group) => group.key === project);
-  const nameOf = (group: ProjectGroup) =>
-    isThisComputer(group.path, folders) ? t('tabs.thisComputer') : baseName(plainPath(group.path));
+  /** As the list tells it apart from others of the same name. */
+  const nameOf = ({ path }: ProjectGroup) => {
+    if (isThisComputer(path, folders)) return t('tabs.thisComputer');
+    const name = projectNames(latest.current.tree.projects.map((group) => group.path)).get(path);
+    return name ? wholeName(name) : path;
+  };
   const titleOf = (key: string) =>
     latest.current.titles.get(key)?.title ?? t('sidebar.newConversation');
   /** As for a single conversation (`useBothSides.ts`): the first one beside an open 桌面版. */
@@ -140,7 +149,7 @@ export function useProjectBulk(
       const views = queries.getQueryData<InstanceView[]>(queryKeys.instances);
       if (!views) return 'unknown';
       const kind = views.find((one) => one.instance.id === instance)?.status.state.kind;
-      return kind === 'running' || kind === 'starting' ? 'up' : 'down';
+      return kind === 'running' || kind === 'starting' ? kind : 'down';
     },
   };
 
@@ -153,8 +162,9 @@ export function useProjectBulk(
       takesOver: chosen.takesOver,
     }));
     if (isFirstBesideDesktop()) rememberBothChosen(statuses, instance);
+    const goToAccount = () => void navigate({ to: '/accounts/$slot', params: { slot } });
     void openMany({ instance, slot, project, name }, items, tools).then((end) =>
-      sayOpened(end, { slot, account }),
+      sayOpened(end, { slot, account, proxyHidden: isProxyHidden(view), goToAccount }),
     );
   };
 
@@ -221,12 +231,12 @@ export function useProjectBulk(
     );
     if (busy.length === 0) closeNow(scope, rows);
     else {
-      setClosing({ scope, total: rows.length, stays: staysOf(rows), busy });
+      setClosing({ scope, counted: rows, stays: staysOf(rows), busy });
     }
   };
 
-  const closeIdle = async (scope: CloseScope) => {
-    const found = await withUnfinished(rowsOf(scope));
+  const closeIdle = async (scope: CloseScope, rows: readonly OpenRow[]) => {
+    const found = await withUnfinished(rows);
     closeNow(
       scope,
       found.flatMap(({ row, unfinished }) => (unfinished ? [] : [row])),
@@ -247,8 +257,12 @@ export function useProjectBulk(
     },
     closing,
     answerClose: (answer) => {
-      if (closing && answer === 'idle') void closeIdle(closing.scope);
-      else if (closing && answer) closeNow(closing.scope, rowsOf(closing.scope));
+      if (closing && answer) {
+        const { scope, counted } = closing;
+        const rows = stillAmong(rowsOf(scope), counted);
+        if (answer === 'idle') void closeIdle(scope, rows);
+        else closeNow(scope, rows);
+      }
       setClosing(null);
     },
   };

@@ -2,7 +2,7 @@
 //! the desktop's own controls (whose keys the service keeps), `chat.seen`, and `chat.addImage`.
 //! Every request is checked again here, so that every caller gets the same rules.
 
-use cm_chat::conversation::{Checked, ViewerCommand, ViewerDesktopCommand};
+use cm_chat::conversation::{Checked, CommandRefused, ViewerCommand, ViewerDesktopCommand};
 use cm_proto::ApiError;
 use cm_proto::chat::desktop::{ChatDesktopCommand, DesktopAction};
 use cm_proto::chat::{
@@ -61,8 +61,7 @@ impl ChatService {
         super::plugin_chats::check_fixed(&live, &command.action)?;
         // The person's own message or answer in a plugin's conversation makes it theirs for
         // good, before it goes in, so the plugin never reads it.
-        let is_persons_message = viewer.as_plugin().is_none()
-            && viewer.id != "daemon"
+        let is_persons_message = viewer.is_person()
             && matches!(
                 command.action,
                 ChatAction::Send { .. } | ChatAction::Answer { .. }
@@ -81,11 +80,22 @@ impl ChatService {
             ChatAction::Send { images, .. } => images.clone(),
             _ => Vec::new(),
         };
-        let delivered = self.images.take(instance, &ids)?;
+        // One sent again under its key took its images the first time: they are missed only when
+        // the conversation does not know the key.
+        let (delivered, missing) = match self.images.take(instance, &ids) {
+            Ok(delivered) => (delivered, None),
+            Err(missing) => (Vec::new(), Some(missing)),
+        };
+        let give_back = || {
+            if missing.is_none() {
+                self.images.put_back(instance, &ids);
+            }
+        };
         let chat_images = delivered.iter().map(|image| image.image.clone()).collect();
         let request = ViewerCommand {
             viewer: viewer.reference(),
             kind: viewer.kind(),
+            is_persons: viewer.is_person(),
             capabilities: viewer.capabilities.clone(),
             command,
             images: chat_images,
@@ -99,11 +109,14 @@ impl ChatService {
         let result = match outcome {
             Ok(Ok(result)) => result,
             Ok(Err(refusal)) => {
-                self.images.put_back(instance, &ids);
-                return Err(refused(refusal));
+                give_back();
+                return match (refusal, missing) {
+                    (CommandRefused::Invalid(_), Some(missing)) => Err(missing),
+                    (refusal, _) => Err(refused(refusal)),
+                };
             }
             Err(error) => {
-                self.images.put_back(instance, &ids);
+                give_back();
                 return Err(gone(error));
             }
         };

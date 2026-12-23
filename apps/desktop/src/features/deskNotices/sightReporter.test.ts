@@ -5,7 +5,11 @@ import { SETTLE_MS, SightReporter } from './sightReporter';
 
 const chat = (session: string) => ({ instance: 'work', session });
 const showing = (session: string): OnScreen => ({ chats: [chat(session)] });
-const sight = (session: string): SetDeskSight => ({ window: 'main', chats: [chat(session)] });
+const sight = (session: string): SetDeskSight => ({
+  window: 'main',
+  isFront: true,
+  chats: [chat(session)],
+});
 const AWAY: SetDeskSight = { window: 'main' };
 
 function reporting(answer: () => Promise<unknown> = () => Promise.resolve(null)) {

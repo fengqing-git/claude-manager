@@ -4,7 +4,7 @@
 // `/mcp reconnect`, run as the person would type it.
 import type { EngineInterface, On, Origin } from 'claude-code';
 import { cutText, hasLink, push } from './channel.ts';
-import { runPrinting } from './printed.ts';
+import { isOwnDoing, runPrinting } from './printed.ts';
 
 const MAX_SERVERS = 64;
 const MAX_NAME_CHARS = 200;
@@ -243,8 +243,7 @@ export function registerMcp(on: On) {
 
   on('command.run', { command: 'mcp' }, async ($, e, next) => {
     const result = await next(e);
-    const isOwnRun = e.origin.kind === 'plugin' && e.origin.name === $.plugin.name;
-    if (hasLink() && !isOwnRun) settleThenRead($);
+    if (hasLink() && !isOwnDoing($, e.origin)) settleThenRead($);
     return result;
   });
 }

@@ -21,15 +21,27 @@ use crate::chat_host::{ChatViewerSeat, team_owned};
 use crate::crew::TASK_SERVER_PREFIX;
 use crate::crew::lead::code_mode::CodeMode;
 use crate::team::agents::command;
+use crate::team::linux::LinuxCapacity;
 use crate::team::models::CLAUDE_DEFAULT;
 
 /// Claude Code that is not ready this long after its terminal opened is stuck, as a 駕駛員's.
-const READY: Duration = Duration::from_secs(90);
+pub(super) const READY: Duration = Duration::from_secs(90);
+/// Where many programs wait for a processor, it may only be slow: starting it over is no faster.
+const BUSY_READY: Duration = Duration::from_mins(5);
 const MAX_TITLE_CHARS: usize = 200;
 const TOO_LARGE: &str = "its conversation grew too large to take up again; it goes on in a new \
                          one from what was done";
 const OTHER_SIGN_IN: &str = "its conversation is another Claude sign-in's than the one the account \
                              runs as now; it goes on in a new one from what was done";
+
+/// How long it may take in a Linux that is as `now` says; one that says nothing is taken for
+/// busy.
+pub(super) fn ready_wait(now: Option<LinuxCapacity>) -> Duration {
+    match now {
+        Some(now) if !now.is_busy() => READY,
+        _ => BUSY_READY,
+    }
+}
 
 pub(super) struct Launched {
     pub(super) chat: Arc<ChatService>,
@@ -108,6 +120,7 @@ pub(super) async fn launch(
             (session.clone(), LaunchStart::Resume { session })
         }
     };
+    let ready_within = heeding(accounts.ready_wait(account), input, &mut waiting).await?;
     let is_option = accounts.has_code_mode(account).await;
     let code_mode = accounts.code_modes().of(&spec.task, account, is_option);
     // Hidden before it starts, so that no list ever shows it, also once the daemon starts again.
@@ -122,7 +135,7 @@ pub(super) async fn launch(
             instance: account,
             folder: spec.worktree.display().to_string(),
             record: team_owned::member_record(&spec.project, &spec.goal, &spec.task),
-            config: config(&chat, account, spec, start, code_mode),
+            config: config(&chat, account, spec, start, code_mode, ready_within),
         },
     );
     let started = match heeding(&mut starting, input, &mut waiting).await {
@@ -181,6 +194,7 @@ fn config(
     spec: &RunSpec,
     start: LaunchStart,
     code_mode: CodeMode,
+    ready_within: Duration,
 ) -> RunnerConfig {
     let instance = cm_proto::chat::InstanceId::from(account.as_uuid());
     let choice = LaunchChoice {
@@ -206,7 +220,7 @@ fn config(
         env: spec.env.iter().cloned().chain(code_mode.env()).collect(),
         // The person may type to it too: read at its next step, and the crew alone interrupts.
         person: PersonMessages::NextStep,
-        ready_within: READY,
+        ready_within,
         fallback_mode: Some(fallback_mode(chat.known.of(instance).desktop_mode)),
     });
     // What ends under it ends the run: the crew says whether it goes on.

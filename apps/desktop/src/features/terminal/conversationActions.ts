@@ -5,8 +5,10 @@ import { restoreDraft, takeDraft } from '@/features/claudeChat/draft/draftStore'
 import { forgetKeptDraft } from '@/features/claudeChat/draft/keptDrafts';
 import { engineOption } from '@/features/claudeChat/engine/engineControl';
 import { useHistoryStore } from '@/features/claudeChat/history/historyStore';
+import { closeWalk } from '@/features/claudeChat/promptHistory/promptWalk';
 import { forgetSessionLinks } from '@/features/claudeChat/subSession/subSessionStore';
 import type { ClaudeEngine } from '@/ipc/types';
+import { forgetClosed } from './closedConversations';
 import { descendantsOf } from './conversationTree';
 import { handOnChatHost } from './hostEnd';
 import { closeTab } from './tabActions';
@@ -54,6 +56,7 @@ export function resumeConversation(
     ...(tab.mode ? { mode: tab.mode } : {}),
     ...engineOption(tabId),
   });
+  closeWalk(tabId);
   restoreDraft(id, takeDraft(tabId));
   handOnChatHost(tabId, id);
   closeTab(tabId);
@@ -88,9 +91,13 @@ export function duplicateConversation(
   return id;
 }
 
-/** Forgets what the app kept of a deleted session: its draft, sub-session links and history rows. */
+/**
+ * Forgets what the app kept of a deleted session: its draft, sub-session links and history rows,
+ * and that it was closed.
+ */
 export function forgetDeletedSession(session: string): void {
   forgetKeptDraft(session);
+  forgetClosed(session);
   forgetSessionLinks(session);
   const { tabs, update } = useHistoryStore.getState();
   for (const [tabId, history] of Object.entries(tabs)) {

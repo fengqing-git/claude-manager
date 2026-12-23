@@ -10,6 +10,7 @@ import {
   fakeShell,
   holdingTab,
   laterReply,
+  NOTHING_MORE,
   refusal,
   resetMoves,
   SESSION,
@@ -315,7 +316,7 @@ describe('a conversation still at work', () => {
     );
     const done = startMove(tools, subject);
     await pass();
-    expect(tools.ask).toHaveBeenCalledExactlyOnceWith({ kind: 'working', tasks: 0, queued: 0 });
+    expect(tools.ask).toHaveBeenCalledExactlyOnceWith({ ...NOTHING_MORE, kind: 'working' });
     expect(shownStep()).toEqual({ kind: 'waiting', work: 'working' });
     await pass(15_000);
     // The daemon isn't asked every time the turn is looked at.
@@ -345,7 +346,7 @@ describe('a conversation still at work', () => {
     );
     const done = startMove(tools, subject);
     await pass();
-    expect(tools.ask).toHaveBeenCalledExactlyOnceWith({ kind: 'busy', tasks: 0, queued: 0 });
+    expect(tools.ask).toHaveBeenCalledExactlyOnceWith({ ...NOTHING_MORE, kind: 'busy' });
     expect(shownStep()).toEqual({ kind: 'waiting', work: 'busy' });
     await pass(4000);
     expect(asked).toHaveLength(2);

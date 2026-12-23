@@ -71,7 +71,7 @@ describe('申請成為開發者', () => {
     await user.type(screen.getByRole('textbox', { name: '聯絡方式' }), 'mina@example.com');
     await user.type(screen.getByRole('textbox', { name: '申請原因' }), '想做一個整理對話的插件。');
     expect(send).toBeEnabled();
-    expect(screen.getByText(/送出後由商店的工作人員審核/)).toBeVisible();
+    expect(screen.getByText(/送出後由 AI 審核/)).toBeVisible();
 
     await user.click(send);
     expect(await screen.findByRole('heading', { name: '申請審核中' })).toBeVisible();
@@ -144,10 +144,10 @@ describe('申請成為開發者', () => {
     unmount();
   });
 
-  it('rejected: the staff’s note, then applying again with what was sent', async () => {
+  it('rejected: the review’s note, then applying again with what was sent', async () => {
     const { user, sent, unmount } = setup('?apply=rejected');
     expect(await screen.findByRole('heading', { name: '這次的申請沒有通過' })).toBeVisible();
-    expect(screen.getByText('工作人員的說明')).toBeVisible();
+    expect(screen.getByText('審核說明')).toBeVisible();
     expect(screen.getByText(/目前看不到你做過的作品/)).toBeVisible();
     expect(screen.getByText('隨時可以再申請一次，一天最多 5 次。')).toBeVisible();
 

@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { goThrough } from '@/features/proxies/proxyTestKit';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { queryKeys } from '@/ipc/queryKeys';
-import { ids } from '@/test/fixtures';
+import { stubDisks } from '@/test/disks';
+import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
-import { answerDisks, missingFor, placesWith } from './disk/missingDiskTestKit';
+import { answerDisks, missingFor, placesWith, T7 } from './disk/missingDiskTestKit';
 
 async function openDialog(connection?: MockConnection) {
   const onOpenChange = vi.fn();
@@ -38,6 +39,22 @@ describe('DeleteAccountDialog', () => {
     expect(
       await screen.findByText('磁碟「T7」沒接上，上面那一份會在下次接上時刪除。'),
     ).toBeVisible();
+    unmount();
+  });
+
+  it.each([
+    [false, 1],
+    [true, 0],
+  ])('says so of what a move left there, used elsewhere: %s', async (isUsedElsewhere, lines) => {
+    const oldDisk = { path: T7, bytes: 1, canGoBack: false, isUsedElsewhere };
+    const { instance, status } = sampleInstance('research');
+    const { connection } = stubDisks({
+      locations: placesWith(missingFor(), []),
+      accounts: [{ instance, status: { ...status, oldDisk } }],
+    });
+    const { queryClient, unmount } = await openDialog(connection);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.diskLocations)).toBeDefined());
+    expect(screen.queryAllByText(/^磁碟「T7」沒接上/)).toHaveLength(lines);
     unmount();
   });
 

@@ -161,7 +161,7 @@
   },
   "disk_move_in_progress": {
     "title": "The sandbox of “{account}” is being moved",
-    "hint": "Try again when the move is done."
+    "hint": "Try again when the move is done. If the last move didn't go through, its disk still isn't responding: reconnect or unplug it, then try again."
   },
   "instance_not_running": {
     "title": "“{account}” isn't running",
@@ -492,7 +492,7 @@
     "hint": "A computer pairs with up to {limit} phones. Remove one in Settings › Phones, then add the new one."
   },
   "presence_cancelled": {
-    "title": "Verification canceled",
+    "title": "Verification cancelled",
     "hint": "Nothing changed. Press the button again when you’re ready."
   },
   "presence_failed": {
@@ -524,8 +524,8 @@
     "hint": "Update Claude Manager, then try again."
   },
   "store_closed": {
-    "title": "The plugin store isn't open to you yet",
-    "hint": "It shows up in the app once it opens."
+    "title": "The store isn't open to you yet",
+    "hint": "It's opening in stages, so there's nothing you need to do. It shows up in the app once it's open to you."
   },
   "muted": {
     "title": "You can't comment, rate or report in the store for now",
@@ -569,7 +569,7 @@
   },
   "not_developer": {
     "title": "Developer mode is for developers",
-    "hint": "Sign in with a developer account, or become a developer in the store first, then come back to turn it on."
+    "hint": "Sign in with a developer account, or apply to be a developer in Settings › Developer first, then come back to turn it on."
   },
   "developer_mode_off": {
     "title": "Developer mode is off",
@@ -585,7 +585,7 @@
   },
   "application_pending": {
     "title": "Your application is still being reviewed",
-    "hint": "The store's staff will answer it; you can't send another one until then."
+    "hint": "Wait for the AI review to finish; you can't send another one until then."
   },
   "already_developer": {
     "title": "You're a developer already",

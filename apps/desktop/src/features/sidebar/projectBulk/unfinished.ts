@@ -15,8 +15,8 @@ import { type ConversationNode, isLiveTab, type ShellNode } from '../sidebarTree
 import { chatKey, useRunningTasksStore } from '../useDaemonRunningTasks';
 
 export interface Unfinished {
-  /** Claude answers, or waits for the person's answer. */
-  activity: 'working' | 'waiting' | null;
+  /** Claude answers, or waits for the person's answer; `unknown`: only its terminal could say. */
+  activity: 'working' | 'waiting' | 'unknown' | null;
   /** Subagents and background tasks that run. */
   tasks: number;
   /** Messages that wait for the turn to end. */
@@ -67,11 +67,13 @@ export function unfinishedIn(instance: InstanceId, node: ConversationNode): Unfi
   const chat = useChatStore.getState().chats[tab.id];
   const goesOn = goesOnWithoutTab(tab.id);
   const isCutOff = isLiveTab(tab) && !goesOn;
-  const mark = isCutOff ? tabActivityOf(chat) : null;
+  // Down to its terminal, the conversation says nothing here of what Claude does.
+  const isUnknown = isCutOff && chat?.phase === 'unavailable';
+  const mark = isUnknown ? 'unknown' : isCutOff ? tabActivityOf(chat) : null;
   const key = node.session ? chatKey(instance, node.session) : '';
   const known = useRunningTasksStore.getState().chats[key]?.length ?? 0;
   const found: Unfinished = {
-    activity: mark === 'unseen' ? null : mark,
+    activity: mark === 'unseen' || mark === 'tasks' ? null : mark,
     tasks: isCutOff ? Math.max(chat ? runningCount(chat.tasks) : 0, known) : 0,
     queued: goesOn ? 0 : (chat?.waiting.length ?? 0),
     losesDraft,

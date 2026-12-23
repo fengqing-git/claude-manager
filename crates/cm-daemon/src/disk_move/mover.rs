@@ -22,7 +22,7 @@ use super::marker::{self, Marker, State};
 use super::place::{Place, create_private, is_taken, marker_in};
 use super::progress::{ALL_STAGES, CLONE_STAGES, EMPTY_STAGES, Progress};
 use super::{
-    answers, away, blocking, follow_switch, in_progress, keep_stopped, read_instance,
+    answers, away, blocking, follow_switch, in_progress, keep_stopped, outlast, read_instance,
     record_of_move, stop_first, tell_later,
 };
 use crate::daemon::Daemon;
@@ -386,13 +386,22 @@ impl Move {
             self.to.clone(),
             self.marker(State::Current),
         );
-        let gates = self.gates.clone();
-        let naming = blocking(move || name_copy(&from, &to, &originals, &marker, &gates));
-        // What a disk does when it answers after all is undone with the move: the database never
-        // hears of that copy.
-        let named = tokio::time::timeout(NAMING_LIMIT, naming)
-            .await
-            .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()));
+        let (gates, given_up) = (self.gates.clone(), CancellationToken::new());
+        let is_given_up = given_up.clone();
+        let mut naming = Box::pin(blocking(move || {
+            name_copy(&from, &to, &originals, &marker, &gates, &is_given_up)
+        }));
+        let limit = self.gates.patience(NAMING_LIMIT);
+        let named = match tokio::time::timeout(limit, &mut naming).await {
+            Ok(named) => named,
+            // What the disk does when it answers after all is undone with the move: the database
+            // never hears of that copy.
+            Err(_) => {
+                given_up.cancel();
+                self.give_up_on(naming);
+                Err(io::ErrorKind::TimedOut.into())
+            }
+        };
         if let Err(error) = named {
             return Err(self.stopped_by(error).await);
         }
@@ -554,21 +563,35 @@ impl Move {
     }
 
     /// Runs file work before the switch. Once the move is called off nothing depends on what
-    /// that still does: it only reads the original, and writes to a folder with this move's id.
+    /// that still does: it only reads the original, and writes to a folder with this move's id,
+    /// which stays until it is done.
     async fn attempt<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> io::Result<T> + Send + 'static,
     ) -> Result<io::Result<T>, Stop> {
-        let mut work = std::pin::pin!(blocking(work));
+        let mut work = Box::pin(blocking(work));
         let done = tokio::select! {
             biased;
             done = &mut work => done,
-            () = self.called_off() => tokio::time::timeout(STUCK_LIMIT, work)
-                .await
-                .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into())),
+            () = self.called_off() => {
+                let limit = self.gates.patience(STUCK_LIMIT);
+                match tokio::time::timeout(limit, &mut work).await {
+                    Ok(done) => done,
+                    Err(_) => {
+                        self.give_up_on(work);
+                        Err(io::ErrorKind::TimedOut.into())
+                    }
+                }
+            }
         };
         self.go_on()?;
         Ok(done)
+    }
+
+    fn give_up_on<T: 'static>(&self, work: impl Future<Output = io::Result<T>> + Send + 'static) {
+        outlast(&self.daemon, self.instance.id, async move {
+            drop(work.await);
+        });
     }
 
     async fn called_off(&self) {
@@ -644,14 +667,19 @@ fn make_staging(to: &Place, marker: &Marker) -> io::Result<PathBuf> {
 
 /// Gives the finished copy its final name and says in it what it is about to be. All of it is on
 /// the disk before the database hears of it, and the original has not changed since it was
-/// copied. Blocks.
+/// copied. Once it was given up on it writes nothing more. Blocks.
 fn name_copy(
     from: &Place,
     to: &Place,
     originals: &[Original],
     marker: &Marker,
     gates: &Gates,
+    given_up: &CancellationToken,
 ) -> io::Result<()> {
+    let go_on = || match given_up.is_cancelled() {
+        true => Err(io::Error::from(io::ErrorKind::TimedOut)),
+        false => Ok(()),
+    };
     if !files::is_unchanged(&from.home(), originals)? {
         return Err(files::changed());
     }
@@ -663,9 +691,12 @@ fn name_copy(
             format!("{} is in the way", home.display()),
         ));
     }
+    gates.pass_blocking(MovePoint::Naming)?;
+    go_on()?;
     rename_when_free(&to.staging(), &home)?;
     files::flush_folder(to.parent())?;
     gates.pass_blocking(MovePoint::Renamed)?;
+    go_on()?;
     // On Windows writing it is also what makes the new name last.
     marker::write(&home, marker)?;
     // Another disk may have taken the place's name meanwhile.

@@ -427,6 +427,7 @@
         "tool": "處理 {text}",
         "toolBare": "使用工具",
         "retrying": "剛才出錯，正在接著試",
+        "sandboxBusy": "沙箱很忙，稍後自動重試",
         "pausing": "做完這一步就暫停",
         "plain": "進行中"
       },

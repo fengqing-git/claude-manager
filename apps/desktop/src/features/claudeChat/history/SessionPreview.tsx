@@ -1,6 +1,8 @@
 import { ArrowUpRight, CircleAlert, CornerDownLeft } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useConversationLabel } from '@/features/terminal/conversationLabel';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { shortcutLabel } from '@/lib/platform';
 import { useFormat, useNow } from '@/lib/useFormat';
 import { groupRows, TranscriptFrame } from '../ChatTranscript';
@@ -94,6 +96,8 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
   const format = useFormat();
   const now = useNow();
   const { session } = preview;
+  const { place } = useConversationLabel(useTerminalStore((state) => state.tabs[tabId] ?? null));
+  const title = session.title || place;
   const holder = tabHolding(tabId, session.id);
   const canContinue = preview.state !== 'loading';
   const continuing = useContinueSession(tabId, session);
@@ -126,9 +130,9 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
   }, [tabId, canContinue, isAsking, request]);
 
   return (
-    <section id={barId(tabId)} className={styles.bar} aria-label={session.title} tabIndex={-1}>
+    <section id={barId(tabId)} className={styles.bar} aria-label={title} tabIndex={-1}>
       <div className={styles.info}>
-        <span className={styles.title}>{session.title}</span>
+        <span className={styles.title}>{title}</span>
         <span className={styles.meta}>
           {t('chat.history.readOnly')}
           <span aria-hidden="true">·</span>

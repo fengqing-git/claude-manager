@@ -128,6 +128,9 @@ export function createTauriHost(): HostBridge {
       ]),
     readDroppedFile: async (path) =>
       new Blob([await command<ArrayBuffer>('dropped_file_read', { path })]),
+    readSharedImage: async (instance, path) =>
+      new Blob([await command<ArrayBuffer>('shared_image_read', { instance, path })]),
+    copyImage: (png) => command('image_copy', png),
     saveImage: (suggestedName, data) =>
       command<string | null>('image_save', data, { headers: { 'x-file-name': suggestedName } }),
     revealInFinder: (path, within) =>
@@ -150,6 +153,7 @@ export function createTauriHost(): HostBridge {
     showWindow: () => command('window_show'),
     setBadgeCount: (count) => command('attention_badge', { count }),
     requestAttention: () => command('attention_request'),
+    setCanReopen: (canReopen) => command('menu_can_reopen', { canReopen }),
     takeNoticePlace: () => command<NoticePlace | null>('notice_open_take'),
     onNoticeOpen: (listener) => on<unknown>(NOTICE_OPEN_EVENT, () => listener()),
     quit: ({ stopAll }) => command('app_quit', { stopAll }),

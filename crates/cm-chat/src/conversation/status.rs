@@ -22,6 +22,7 @@ pub(super) fn initial() -> ChatStatus {
         cannot_resume: None,
         is_unseen: false,
         engine_block: None,
+        cannot_start: None,
     }
 }
 
@@ -120,6 +121,7 @@ impl Conversation {
             cannot_resume: None,
             is_unseen: self.turn.has_unseen_end,
             engine_block: None,
+            cannot_start: None,
         }
     }
 }

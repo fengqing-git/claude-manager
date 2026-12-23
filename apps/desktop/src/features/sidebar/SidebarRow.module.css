@@ -112,6 +112,16 @@
   background: var(--color-danger-dot);
 }
 
+/* Ended, its tab still open: a faint hollow ring, neither the dot of one that runs nor the empty
+   place of one that was never opened. */
+.ended {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--color-text-tertiary) 80%, transparent);
+  border-radius: 50%;
+  animation: var(--motion-fade-in);
+}
+
 .status :global(.lucide) {
   width: 13px;
   height: 13px;
@@ -391,6 +401,10 @@
 
   .row:not([data-running]):not(.project) {
     color: var(--color-text);
+  }
+
+  .ended {
+    border-color: var(--color-text-secondary);
   }
 }
 

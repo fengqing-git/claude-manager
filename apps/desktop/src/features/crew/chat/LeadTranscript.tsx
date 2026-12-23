@@ -10,6 +10,7 @@ import { Markdown } from '@/features/claudeChat/Markdown';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
 import { isReport } from '@/features/claudeChat/subSession/ReportRow';
 import { isTaskBrief } from '@/features/claudeChat/subSession/taskBrief';
+import { TasksWait } from '@/features/claudeChat/tasks/TasksWait';
 import { useKeptRows } from '@/features/claudeChat/transcript/keptRows';
 import { LeadNotes } from '@/features/claudeChat/transcript/RowView';
 import type { Row } from '@/features/claudeChat/transcript/rows';
@@ -214,7 +215,12 @@ export function LeadTranscript({
         hasEarlier={hasEarlier}
         onEarlier={hasEarlier ? () => showEarlier(chatKey) : undefined}
         label={label}
-        footer={footer}
+        footer={
+          <>
+            {footer}
+            <TasksWait tabId={chatKey} takesRoom />
+          </>
+        }
       />
     </div>
   );

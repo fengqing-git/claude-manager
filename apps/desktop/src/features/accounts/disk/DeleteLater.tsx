@@ -13,9 +13,10 @@ export function DeleteLater({ view }: { view?: InstanceView }) {
   const { t } = useTranslation();
   const { data } = useDiskLocations({ fresh: true });
   if (!data) return null;
+  const oldDisk = view?.status.oldDisk;
   const isConcerned = (place: DiskPlaceView) =>
     !view ||
-    place.path === view.status.oldDisk?.path ||
+    (place.path === oldDisk?.path && !oldDisk.isUsedElsewhere) ||
     place.accounts.some(({ instance }) => instance === view.instance.id);
   const say = ({ cause, path }: DiskMissing) =>
     t(cause === 'notConnected' ? 'disks.deleteLater' : 'disks.deleteLaterClosed', {

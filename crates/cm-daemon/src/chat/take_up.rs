@@ -140,6 +140,10 @@ impl ChatService {
         let asked = lowered(&request.chat);
         let session = asked.session.clone();
         let ahead = self.ahead(&asked, self.held_elsewhere(&asked)).await;
+        let archive = &self.surroundings.archive;
+        let asked_under = model_id(asked.instance);
+        // A disk takes its time to answer: the starts of other accounts do not wait for it.
+        let ready = archive.check_ready(asked_under).await;
         let starts = self.starts.lock().await;
         self.refuse_what_goes_to_desktop(&session)?;
         let ended = match self.find(&self.resolve(&asked)) {
@@ -166,6 +170,11 @@ impl ChatService {
             .plan_as(&asked, ended.as_ref(), true)
             .await
             .map_err(Block::refusal)?;
+        if plan.owner == asked_under {
+            ready?;
+        } else {
+            archive.check_ready(plan.owner).await?;
+        }
         let mode = mode_for(plan.last.mode);
         let images = self.images.take(asked.instance, &request.images)?;
         let kept = match ended {

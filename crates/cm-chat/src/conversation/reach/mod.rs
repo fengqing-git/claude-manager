@@ -35,6 +35,7 @@
 //! Until then the message is on the queue's list with its [`QueuedStage`]; once read it is a row
 //! of the conversation.
 
+mod compact;
 mod held;
 mod ladder;
 mod settle;
@@ -134,7 +135,9 @@ pub(super) struct Reach {
     is_resubmitting: bool,
     /// The turn before was stopped, with nothing of the person's on its way.
     is_stopped: bool,
-    is_compacting: bool,
+    /// Since when the CLI compacts the conversation.
+    compacting_since: Option<Timestamp>,
+    is_compaction_stopped: bool,
     /// Since when the clocks stand still.
     held_since: Option<Timestamp>,
     /// When the ladder is looked at next, while a timer waits for it.
@@ -177,7 +180,7 @@ impl Reach {
     }
 
     fn stage(&self, handed: &Handed) -> QueuedStage {
-        if self.is_compacting {
+        if self.compacting_since.is_some() {
             QueuedStage::Compacting
         } else if self.interrupt.is_some() || (handed.is_interrupted && self.settling.is_some()) {
             QueuedStage::Interrupting
@@ -349,12 +352,12 @@ impl Conversation {
         self.reach.turn_steps += 1;
         self.reach.step_at = Some(self.now);
         self.reach.has_output = false;
-        self.reach.is_compacting = false;
+        self.compaction_over();
     }
 
     /// The main loop put something out: a step that began after a message's Enter has read it.
     pub(super) fn reach_output(&mut self) {
-        self.reach.is_compacting = false;
+        self.compaction_over();
         self.queue.release_held();
         if std::mem::replace(&mut self.reach.has_output, true) && self.reach.turn_steps > 0 {
             return;
@@ -373,18 +376,6 @@ impl Conversation {
             }
         });
         self.look_for_unproved();
-    }
-
-    pub(super) fn reach_compact(&mut self, is_on: bool) {
-        self.reach.is_compacting = is_on;
-    }
-
-    /// Whether the CLI compacts the conversation now.
-    pub fn is_compacting(&self) -> bool {
-        match &self.successor {
-            Some(successor) => successor.is_compacting(),
-            None => self.reach.is_compacting,
-        }
     }
 
     /// Those that were read are rows of the conversation from now on.

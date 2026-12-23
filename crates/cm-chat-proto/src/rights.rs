@@ -7,9 +7,15 @@ use crate::request::RequestError;
 use crate::status::PermissionModeId;
 use crate::version::Capability;
 
-/// Whether `text` would reach the CLI as a slash command; leading blanks do not hide one.
+/// Whether the CLI could take `text` as a slash command: `/` and a name, after any blanks. A
+/// first word with another `/` in it is a path, and what it opens is words.
 pub fn is_slash_command(text: &str) -> bool {
-    text.trim_start().starts_with('/')
+    // The CLI counts U+FEFF among the blanks, as JavaScript does.
+    let is_blank = |c: char| c.is_whitespace() || c == '\u{feff}';
+    text.trim_start_matches(is_blank)
+        .strip_prefix('/')
+        .and_then(|rest| rest.split(is_blank).next())
+        .is_some_and(|name| !name.contains('/'))
 }
 
 fn require(

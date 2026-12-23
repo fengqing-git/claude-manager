@@ -52,6 +52,27 @@ describe('keepUnchangedRows', () => {
     expect(next[3]).toBe(drawn[3]);
   });
 
+  it('draws a group again when the command it asks after gets its name', () => {
+    const look: ToolItem = {
+      ...read('r1'),
+      tool: 'mcp__host__job_read',
+      input: { job: 'j7' },
+      output: 'job j7: running',
+    };
+    const start: ToolItem = {
+      ...read('s1'),
+      tool: 'mcp__host__job_start',
+      input: { command: 'pnpm build' },
+      output: 'started job j7 (pid 1)',
+    };
+    const drawn = groupRows([look, reply('a1')]);
+    const items = [start, reply('a0'), look, reply('a1')];
+    const next = keepUnchangedRows(groupRows(items), drawn);
+    expect(next[2]).not.toBe(drawn[0]);
+    expect(next[2]).toMatchObject({ jobs: new Map([['j7', 'pnpm build']]) });
+    expect(keepUnchangedRows(groupRows(items), next)).toBe(next);
+  });
+
   it('keeps the rows that stay when the oldest turn falls off the front', () => {
     // Forty whole turns of eleven items each.
     const items = longChatItems(440);

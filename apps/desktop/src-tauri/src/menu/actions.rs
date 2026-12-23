@@ -29,6 +29,7 @@ window_actions! {
     NewAccount => "newAccount",
     ClaudeTab => "claudeTab",
     ShellTab => "shellTab",
+    ReopenTab => "reopenTab",
     ShareFolder => "shareFolder",
     CloseTab => "closeTab",
     Find => "find",

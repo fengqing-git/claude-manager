@@ -21,6 +21,17 @@ export function peerInQuotes(grant: { peerLabel: string }): string {
   return quotableLine(grant.peerLabel, MAX_PEER_CHARS);
 }
 
+/** 「官方」 as the names of Claude Manager's own plugins write it, in any of its languages. */
+const SAYS_OFFICIAL = /官方|公式|\bofficial\b/i;
+
+/**
+ * The plugin a session goes through. Only official ones may ask for a session, so each is said
+ * to be one, unless its name already does.
+ */
+export function sourceText(plugin: string, t: TFunction): string {
+  return SAYS_OFFICIAL.test(plugin) ? plugin : t('grants.bar.source', { plugin });
+}
+
 const SHORT_CHARS = 24;
 
 /**

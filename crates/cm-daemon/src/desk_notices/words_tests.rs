@@ -56,6 +56,15 @@ fn waits_for(what: CrewInboxKind) -> DeskNoticeBody {
     DeskNoticeBody::Waits { what, text: None }
 }
 
+fn moved_to(place: &str) -> DeskNoticeBody {
+    DeskNoticeBody::DiskMoved {
+        to: place.to_owned(),
+        is_default: false,
+        freed: 7,
+        is_unchecked: false,
+    }
+}
+
 fn every_body() -> Vec<DeskNoticeBody> {
     let mut all = vec![
         question("Which one?"),
@@ -89,6 +98,9 @@ fn every_body() -> Vec<DeskNoticeBody> {
             text: None,
         },
         DeskNoticeBody::ChatFailed { text: None },
+        moved_to("/Volumes/T7"),
+        DeskNoticeBody::DiskNotMoved { why: None },
+        DeskNoticeBody::DiskNotStarted,
         DeskNoticeBody::SignInNeeded { chat: None },
         DeskNoticeBody::QuotaReached {
             window: "five_hour".to_owned(),
@@ -96,6 +108,11 @@ fn every_body() -> Vec<DeskNoticeBody> {
         },
         DeskNoticeBody::QuotaRestored {
             window: "seven_day".to_owned(),
+            waiting: None,
+        },
+        DeskNoticeBody::QuotaRestored {
+            window: "five_hour".to_owned(),
+            waiting: Some(2),
         },
         DeskNoticeBody::QuotaNearlyFull {
             name: "Work".to_owned(),
@@ -290,6 +307,7 @@ fn hidden_it_says_nothing_anyone_wrote() {
             tasks: 1,
             text: Some(secret.to_owned()),
         },
+        moved_to(secret),
     ] {
         let mut notice = notice(DeskNoticeGroup::Finished, body);
         notice.source.goal = Some(secret.to_owned());
@@ -302,4 +320,11 @@ fn hidden_it_says_nothing_anyone_wrote() {
         assert!(!sent.contains(secret), "{sent}");
         assert_eq!(notice.source.account, Some(named()));
     }
+}
+
+/// A disk's name shows only on the card, which hides it.
+#[test]
+fn a_move_says_how_it_ended_even_where_the_content_is_hidden() {
+    let notice = notice(DeskNoticeGroup::Finished, moved_to("/Volumes/Secret"));
+    assert_eq!(brief(&notice, Language::ZhCn, false).what, "沙箱搬好了");
 }

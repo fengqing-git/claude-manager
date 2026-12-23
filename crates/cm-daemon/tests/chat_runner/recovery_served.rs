@@ -15,8 +15,8 @@ use cm_proto::{ChatHostState, ChatRecoveryCause, ChatRecoveryState, ViewerPlace,
 use serde_json::{Value, json};
 
 use crate::recovery_support::{
-    QUICK, add_image, fills, hello_again, host_of, is_ended, is_listed, queue_after, queue_keys,
-    rebuilt, running, send, start_turn, until_recovery,
+    QUICK, add_image, fills, hello_again, host_of, is_ended, is_listed, notices, queue_after,
+    queue_keys, rebuilt, running, send, start_turn, until_recovery,
 };
 use crate::served::{Served, events, eventually, has, next, until};
 use crate::support::{SESSION, commands_until, contains, event, file_until};
@@ -132,6 +132,7 @@ async fn a_bridge_that_is_killed_is_rebuilt_and_its_claude_started_again() {
     std::fs::write(served.run.bridge(&running.host).join("kill"), "").unwrap();
     let (_, snapshot) = rebuilt(&mut running.tab, &running.epoch).await;
     assert_eq!(snapshot.chat, chat);
+    assert_eq!(notices(&snapshot), [""; 0], "no turn was cut off");
     until_recovery(
         &served,
         &running.host,
@@ -156,6 +157,68 @@ async fn a_bridge_that_is_killed_is_rebuilt_and_its_claude_started_again() {
         command["type"] == "image"
     })
     .await;
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_going_in_when_its_claude_is_killed_goes_in_again() {
+    let served = Served::start().await;
+    served.rebuild_within(QUICK);
+    let mut running = running(&served, 1).await;
+    let chat = running.chat.clone();
+    let done = send(&served, &chat, "k1", "on its way", &[]).await;
+    assert_eq!(done, ChatCommandResult::Done);
+    // The plugin has not said that its words are in: Enter was not pressed.
+    commands_until(&served.run.bridge(&running.host), |command| {
+        command["type"] == "fill_prompt"
+    })
+    .await;
+
+    std::fs::write(served.run.ctl_file("claude-1.kill"), "").unwrap();
+    let (_, snapshot) = rebuilt(&mut running.tab, &running.epoch).await;
+    queue_after(&mut running.tab, &snapshot, &["k1"]).await;
+    hello_again(&served, &running.host, 2, 2).await;
+    eventually(|| async { fills(&served, &running.host, "on its way ") == 2 }).await;
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_sent_again_under_its_key_is_answered_as_it_was_and_keeps_its_picture() {
+    let served = Served::start().await;
+    let mut running = running(&served, 1).await;
+    let chat = running.chat.clone();
+    start_turn(&served, &mut running).await;
+    let image = add_image(&served, &chat).await;
+    let folder = served
+        .run
+        .daemon
+        .paths
+        .data_dir()
+        .join("chats")
+        .join(&running.host);
+    // The first answer was lost on its way: the same picture again, then the same one anew.
+    for images in [[image.clone()], [image], [add_image(&served, &chat).await]] {
+        let queued = send(&served, &chat, "k1", "look", &images).await;
+        assert_eq!(queued, ChatCommandResult::Queued { position: 1 });
+    }
+    send(&served, &chat, "k2", "and this", &[]).await;
+    let kept = file_until(&folder.join("conversation.json"), |bytes| {
+        contains(bytes, b"\"k2\"")
+    })
+    .await;
+    let kept: Value = serde_json::from_slice(&kept).unwrap();
+    assert_eq!(queue_keys(&kept["queue"]), ["k1", "k2"]);
+    assert_eq!(kept["queue"][0]["images"].as_array().map(Vec::len), Some(1));
+    assert_eq!(
+        std::fs::read_dir(folder.join("images")).unwrap().count(),
+        1,
+        "the picture is kept once"
+    );
+
+    // Under a key of its own, a message names pictures that are still there.
+    let gone = json!({"kind": "send", "text": "look", "images": ["img-gone"]});
+    let refused = served.command(&chat, "k3", gone, None).await.unwrap_err();
+    assert!(refused.message.contains("attach it again"), "{refused:?}");
     served.stop().await;
 }
 
@@ -191,6 +254,7 @@ async fn a_claude_that_is_killed_is_rebuilt_and_its_waiting_card_goes() {
         snapshot.items
     );
     assert_ne!(snapshot.status.state, ConversationState::NeedsApproval);
+    assert_eq!(notices(&snapshot), ["turn_interrupted"]);
     until_recovery(
         &served,
         &running.host,

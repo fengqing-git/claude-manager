@@ -1,11 +1,12 @@
 // Opening a row: a tab that runs the conversation comes on screen; one that is not running is
 // taken up again with `--resume` (an ended tab where it was, else a new tab in its project folder,
 // Claude Code going back to a worktree by itself). The click, the menu's 「接續對話」 and its
-// 「複製成新對話」 all go the same way: first whether the account's Linux has to start, then, for
-// taking it up, whether it is open somewhere else.
+// 「複製成新對話」 all go the same way: an account that is stopped starts with it, as with 「＋」,
+// and, for taking it up, the person is asked when it is open somewhere else.
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
+import { useCantStart } from '@/features/accounts/useAccountStatus';
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
 import { endedSession } from '@/features/claudeChat/ownSession';
 import { recordRefusalOf } from '@/features/claudeChat/recovery/goneRecords';
@@ -28,15 +29,15 @@ import {
 } from './sidebarTree';
 
 export interface SidebarOpen {
-  open(node: SidebarNode): void;
+  /** Done once a tab has it on screen, or the person was asked or told something first. */
+  open(node: SidebarNode): Promise<void>;
   /** Takes the conversation up again, also from a tab that ended or failed. */
   resume(node: ConversationNode): void;
   /** Takes the conversation up in a new conversation of its own (`--fork-session`). */
   fork(node: ConversationNode): void;
-  /** A conversation waiting for the account's Linux to start, while the person decides. */
-  starting: ConversationNode | null;
-  confirmStart(): void;
-  cancelStart(): void;
+  /** One was chosen in an account that can't start; its dialog says why. */
+  isBlocked: boolean;
+  dismissBlocked(): void;
   /** Where the conversation is open elsewhere, while the person decides. */
   places: readonly OpenConversation[] | null;
   takeOver(): void;
@@ -84,7 +85,10 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
   const host = useHost();
   const sides = useBothSides(view);
   const { slot } = view.instance;
-  const [pending, setPending] = useState<{ node: ConversationNode; intent: Intent } | null>(null);
+  const cantStart = useCantStart(view) !== undefined;
+  const [isBlocked, setBlocked] = useState(false);
+  // It can by now, as with its disk back: there is nothing left to say.
+  if (isBlocked && !cantStart) setBlocked(false);
   const [asking, setAsking] = useState<{
     node: ConversationNode;
     places: readonly OpenConversation[];
@@ -195,7 +199,7 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     });
   };
 
-  const request = (node: ConversationNode, intent: Intent) => {
+  const request = async (node: ConversationNode, intent: Intent) => {
     const session = sessionOf(node);
     if (!session) {
       if (node.tab) activate(node.tab.id);
@@ -216,11 +220,17 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
       sayLinuxOnly(node);
       return;
     }
-    // Taking it up opens a tab: beside an open 桌面版, the person hears about that first.
+    if (cantStart && needsStart(view)) {
+      setBlocked(true);
+      return;
+    }
+    // Taking it up opens a tab, which starts the account: beside an open 桌面版, the person hears
+    // about that first.
+    let taken = Promise.resolve();
     sides.beforeTab(() => {
-      if (needsStart(view)) setPending({ node, intent });
-      else void proceed(node, intent);
+      taken = proceed(node, intent);
     });
+    await taken;
   };
 
   /** The task in its conversation's tasks panel; a conversation no tab holds is taken up first. */
@@ -240,29 +250,23 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     }
     if (!session) return;
     revealWhenHeld(slot, session, task);
-    request(node.holder, 'continue');
+    void request(node.holder, 'continue');
   };
 
   return {
-    open: (node) => {
+    open: async (node) => {
       if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
       else if (node.tab && (node.kind === 'shell' || isShownAsIs(node.tab))) {
         activate(node.tab.id);
       } else if (node.tab && needsStart(view) && node.tab.id !== onScreen()) {
-        // Where it stopped is there to read, with its own 「繼續」, before the account has to start.
+        // Where it stopped is there to read, with its own 「繼續」, before the account starts.
         activate(node.tab.id);
-      } else if (node.kind === 'conversation') request(node, 'continue');
+      } else if (node.kind === 'conversation') await request(node, 'continue');
     },
-    resume: (node) => request(node, 'continue'),
-    fork: (node) => request(node, 'fork'),
-    starting: pending?.node ?? null,
-    confirmStart: () => {
-      const asked = pending;
-      setPending(null);
-      // Opening the tab starts the account; the other places it may be open are asked first.
-      if (asked) void proceed(asked.node, asked.intent);
-    },
-    cancelStart: () => setPending(null),
+    resume: (node) => void request(node, 'continue'),
+    fork: (node) => void request(node, 'fork'),
+    isBlocked,
+    dismissBlocked: () => setBlocked(false),
     places: asking?.places ?? null,
     takeOver: () => {
       if (asking) begin(asking.node, 'takeOver');

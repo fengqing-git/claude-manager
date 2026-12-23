@@ -80,6 +80,7 @@ mod tests {
             memory_total: 4 << 30,
             cpus: 4,
             sessions: 4,
+            load: 0,
         };
         assert!(
             !is_memory_low(&at(SESSION_MEMORY), 0),

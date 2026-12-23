@@ -278,6 +278,7 @@ fn an_accounts_linux_takes_only_as_many_as_fit() {
                     memory_total: 4 * GIB,
                     cpus: 4,
                     sessions: 1,
+                    load: 0,
                 }),
                 ..AccountRoom::default()
             },

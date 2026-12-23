@@ -4,7 +4,8 @@
 //! The idle rule, as decided: a conversation with a window attached, at work, or waiting for an
 //! answer keeps its programs, and so its account. Once nothing of that holds for the account's
 //! idle-stop time, its programs end (it can be resumed later), and the account's own idle stop
-//! goes on from there.
+//! goes on from there. One a plugin started and still has is not idle: it ends with the plugin's
+//! program, and follows the rule once the person takes it over or goes on with it later.
 
 use std::path::PathBuf;
 use std::sync::Arc;

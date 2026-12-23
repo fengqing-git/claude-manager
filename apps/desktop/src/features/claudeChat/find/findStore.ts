@@ -14,6 +14,12 @@ export interface FindReveal {
   serial: number;
 }
 
+/**
+ * What lies before the part that is searched: nothing, more to load, a part that could not be
+ * loaded, or one the view has no room for.
+ */
+export type FindEarlier = 'none' | 'more' | 'away' | 'cut';
+
 export interface ChatFind {
   /** What is looked for, once typing paused. */
   query: string;
@@ -25,6 +31,12 @@ export interface ChatFind {
   /** Which of `matches` is the current one; -1 while there is none. */
   active: number;
   revealed: FindReveal | null;
+  earlier: FindEarlier;
+  /**
+   * It looks further back until there are more matches than this: as many as were there when
+   * that began. Null once the person stopped it.
+   */
+  beyond: number | null;
 }
 
 interface FindStore {
@@ -38,6 +50,8 @@ const NEW_FIND: ChatFind = {
   isCapped: false,
   active: -1,
   revealed: null,
+  earlier: 'none',
+  beyond: 0,
 };
 
 export const useFindStore = create<FindStore>()(() => ({ finds: {} }));
@@ -80,7 +94,32 @@ export function closeChatFind(tabId: string): void {
 /** A new thing to look for. */
 export function searchChat(tabId: string, query: string): void {
   const next = query.slice(0, MAX_QUERY_CHARS);
-  update(tabId, (find) => (find.query === next ? find : { ...find, query: next }));
+  update(tabId, (find) => (find.query === next ? find : { ...find, query: next, beyond: 0 }));
+}
+
+/** What was looked for is not in the part that is loaded: page by page, more of it is. */
+export function isLookingBack(find: ChatFind): boolean {
+  return (
+    find.earlier === 'more' &&
+    find.beyond !== null &&
+    find.query.trim() !== '' &&
+    !find.isCapped &&
+    find.matches.length <= find.beyond
+  );
+}
+
+/** Goes on back to the next match before those there are. */
+export function lookBack(tabId: string): void {
+  update(tabId, (find) => ({ ...find, beyond: find.matches.length }));
+}
+
+export function stopLookingBack(tabId: string): void {
+  update(tabId, (find) => ({ ...find, beyond: null }));
+}
+
+/** The transcript says what lies before what it holds. */
+export function noteEarlier(tabId: string, earlier: FindEarlier): void {
+  update(tabId, (find) => (find.earlier === earlier ? find : { ...find, earlier }));
 }
 
 /**

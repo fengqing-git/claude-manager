@@ -10,6 +10,10 @@ function sameMembers<T>(a: readonly T[], b: readonly T[]): boolean {
   return a === b || (a.length === b.length && a.every((value, at) => value === b[at]));
 }
 
+function sameNames(a?: ReadonlyMap<string, string>, b?: ReadonlyMap<string, string>): boolean {
+  return a?.size === b?.size && [...(a ?? [])].every(([id, name]) => b?.get(id) === name);
+}
+
 /** Whether a row grouped again draws exactly what `was` drew. Item rows are their items. */
 function isSameRow(row: Row, was: Row): boolean {
   if (row === was) return true;
@@ -18,10 +22,10 @@ function isSameRow(row: Row, was: Row): boolean {
       return (
         was.kind === 'tools' &&
         sameMembers(row.entries, was.entries) &&
-        sameMembers(row.tools, was.tools)
+        sameMembers(row.tools, was.tools) &&
+        sameNames(row.jobs, was.jobs)
       );
     case 'tasks':
-    case 'crewSteps':
       return was.kind === row.kind && sameMembers(row.tools, was.tools);
     case 'crewCard':
       return was.kind === 'crewCard' && row.tool === was.tool;

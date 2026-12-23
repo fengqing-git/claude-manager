@@ -3,6 +3,7 @@ import type { MethodName } from '../methods';
 import type { ChatRecord } from '../types';
 import { checkRecord, imageType, MAX_CHAT_HOSTS } from './chatHostLimits';
 import { hostState, hostView, type MockHost, newHost } from './chatHostModel';
+import { isLabelled } from './conversations';
 import { sharedFolderFor } from './folderHandlers';
 import type { MockRuntime } from './runtime';
 
@@ -32,7 +33,10 @@ export function chatHostHandlers(
       const id = instance === undefined ? null : runtime.findInstance(instance).instance.id;
       return [...table.hosts.values()]
         .filter((host) => id === null || host.instance === id)
-        .map(hostView);
+        .map((host) => ({
+          ...hostView(host),
+          ...(host.isBlank && !isLabelled(runtime, host.chat) ? { isBlank: true } : {}),
+        }));
     },
     'chatHost.create': (params) => {
       const { instance, cwd, record } = params as {

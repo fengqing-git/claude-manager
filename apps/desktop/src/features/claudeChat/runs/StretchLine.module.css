@@ -1,0 +1,49 @@
+.part {
+  min-width: 0;
+  animation: var(--motion-row-in);
+}
+
+.panel {
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+/* The calls of an open line, 16px in, as everything opened under a line is. The longest command
+   does not widen them: each is cut where the column ends. */
+.calls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 0 4px 16px;
+}
+
+/* Which of them a call is, where its picture would be the same as all the others'. */
+.nth {
+  color: var(--cc-text-faint);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.earlier {
+  justify-self: start;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 13px;
+}
+
+.earlier:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text-secondary);
+}
+
+.earlier:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}

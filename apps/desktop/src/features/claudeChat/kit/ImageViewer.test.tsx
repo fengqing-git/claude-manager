@@ -1,0 +1,92 @@
+// The shell is a fake throughout: no test may touch the clipboard of whoever runs it.
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiError } from '@/ipc/errors';
+import { createMockConnection } from '@/ipc/mock';
+import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
+import { ImageViewer } from './ImageViewer';
+import { imageUrl, releaseImage } from './imageBlobs';
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
+let url = '';
+
+async function view() {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const copyImage = vi.spyOn(connection.host, 'copyImage').mockResolvedValue();
+  const { user } = renderWithProviders(
+    <>
+      <p>words behind it</p>
+      <ImageViewer images={[url]} index={0} onIndexChange={() => {}} onClose={() => {}} />
+    </>,
+    { connection },
+  );
+  const copy = await screen.findByRole('button', { name: '複製' });
+  return { user, copy, copyImage };
+}
+
+const select = (text: string) =>
+  window.getSelection()?.selectAllChildren(screen.getByText(text, { ignore: '[inert] *' }));
+
+beforeEach(() => {
+  URL.createObjectURL = vi.fn(() => 'blob:picture');
+  URL.revokeObjectURL = vi.fn();
+  url = imageUrl(new Blob([PNG], { type: 'image/png' }));
+});
+afterEach(() => {
+  window.getSelection()?.removeAllRanges();
+  releaseImage(url);
+  toastQueue.clear();
+});
+
+describe('copying the picture in view', () => {
+  it('puts it on the clipboard only when asked to', async () => {
+    const { user, copy, copyImage } = await view();
+    expect(copyImage).not.toHaveBeenCalled();
+    await user.click(copy);
+    expect(await screen.findByText('圖片已複製')).toBeInTheDocument();
+    expect(copyImage.mock.calls).toEqual([[PNG]]);
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])(
+    'copies it with %o and C, once a press',
+    async (held) => {
+      const { copyImage } = await view();
+      fireEvent.keyDown(document.body, { key: 'c', ...held });
+      await waitFor(() => expect(copyImage).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText('圖片已複製')).toBeInTheDocument();
+      fireEvent.keyDown(document.body, { key: 'c', repeat: true, ...held });
+      fireEvent.keyDown(document.body, { key: 'c', shiftKey: true, ...held });
+      fireEvent.keyDown(document.body, { key: 'c' });
+      expect(copyImage).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('leaves ⌘C to the words selected in it, not to those left selected behind it', async () => {
+    window.getSelection()?.selectAllChildren(document.body);
+    const { copyImage } = await view();
+    expect(window.getSelection()?.isCollapsed ?? true).toBe(true);
+    select('100%');
+    const pressed = fireEvent.keyDown(document.body, { key: 'c', metaKey: true });
+    // Not taken: the browser copies the words.
+    expect(pressed).toBe(true);
+    expect(copyImage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      apiError('invalid_request', 'too large', { reason: 'tooLarge' }),
+      '圖片太大，不能複製。可以下載後使用。',
+    ],
+    [apiError('internal', 'clipboard'), '圖片沒有複製成功，請再試一次。'],
+  ])('says why it was not copied', async (error, words) => {
+    const { user, copy, copyImage } = await view();
+    copyImage.mockRejectedValueOnce(error);
+    await user.click(copy);
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.queryByText('圖片已複製')).toBeNull();
+    // It may be tried again.
+    await user.click(copy);
+    expect(await screen.findByText('圖片已複製')).toBeInTheDocument();
+  });
+});

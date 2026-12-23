@@ -53,6 +53,7 @@ pub(super) fn glance(session: &str, state: ConversationState) -> Glance {
             cannot_resume: None,
             is_unseen: false,
             engine_block: None,
+            cannot_start: None,
         },
         controls: ChatControls {
             mode: Some(PermissionModeId::Default),

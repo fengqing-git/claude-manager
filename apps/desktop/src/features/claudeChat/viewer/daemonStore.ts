@@ -3,10 +3,16 @@
 import { i18n } from '@/i18n';
 import { installDaemonProjection, useChatStore } from '../chatStore';
 import { optionLabel } from '../permission/PermissionOptions';
-import { applyViewerInput, type ViewerAction, type ViewerInput } from './chatViewer';
+import {
+  applyViewerInput,
+  type ChatViewer,
+  type ViewerAction,
+  type ViewerInput,
+} from './chatViewer';
 import { projectDaemonChat } from './daemonProjection';
 import { type DaemonChatState, settleLocal } from './daemonState';
 import type { ProjectionWords } from './toChatState';
+import { isClearingOf } from './toDesktopState';
 
 /** One object for the life of the app: rows made with it are kept while it is the same. */
 const WORDS: ProjectionWords = {
@@ -40,14 +46,32 @@ export function putDaemonChat(tabId: string, state: DaemonChatState): void {
   useChatStore.getState().putViewer(tabId, state);
 }
 
+/** `/clear` ran: what was said until then is no longer this tab's. */
+const isCleared = ({ desktop, end }: ChatViewer): boolean =>
+  end?.kind === 'cleared' || isClearingOf(desktop);
+
+/**
+ * What the tab holds once its viewer went on to `viewer`. `/clear` takes the notices along with
+ * the conversation they were about; and one the daemon started again numbers its entries anew, so
+ * a place among the former ones means nothing there.
+ */
+export function withViewer(state: DaemonChatState, viewer: ChatViewer): DaemonChatState {
+  const { viewer: was } = state;
+  let { notices } = state;
+  if (isCleared(viewer) && !isCleared(was)) notices = [];
+  else if (was.epoch !== null && was.epoch !== viewer.epoch) {
+    notices = notices.filter(({ place }) => place === undefined);
+  }
+  return settleLocal({ ...state, viewer, notices });
+}
+
 /** Gives the tab's viewer one input; returns what it asks for, which the caller carries out. */
 export function feedViewer(tabId: string, input: ViewerInput): readonly ViewerAction[] {
   let actions: readonly ViewerAction[] = [];
   changeDaemonChat(tabId, (state) => {
     const step = applyViewerInput(state.viewer, input);
     actions = step.actions;
-    if (step.viewer === state.viewer) return state;
-    return settleLocal({ ...state, viewer: step.viewer });
+    return step.viewer === state.viewer ? state : withViewer(state, step.viewer);
   });
   return actions;
 }

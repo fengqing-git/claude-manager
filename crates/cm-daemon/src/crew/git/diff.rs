@@ -7,10 +7,11 @@ use std::time::Duration;
 use cm_proto::{CrewDiffFile, CrewDiffStatus, CrewWorkspace, MAX_CREW_DIFF_FILES};
 
 use super::hunks;
+use super::looks::Asked;
 use super::place::task_place;
 use super::start::{self, Start};
 use super::trees::{Compare, Diffed};
-use super::{GoalGit, LinuxRepos, Site, TaskGit, is_object_id};
+use super::{GoalGit, LinuxRepos, Site, TaskGit, Urgency, is_object_id};
 use crate::team::git::{NO_HOOKS, Unran, failed, plain};
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -43,6 +44,8 @@ struct Range {
     base: String,
     /// None: the files of the worktree.
     head: Option<String>,
+    /// About those files.
+    asked: Option<Asked>,
 }
 
 impl LinuxRepos {
@@ -65,8 +68,8 @@ impl LinuxRepos {
         let mut files = hunks::files(&names, &counts);
         let tracked = files.len();
         let mut is_new_cut = false;
-        if range.head.is_none() {
-            let (new, is_cut) = untracked(&site, &range.cwd).await?;
+        if let Some(asked) = &range.asked {
+            let (new, is_cut) = untracked(&site, &range.cwd, asked).await?;
             is_new_cut = is_cut;
             files.extend(new);
         }
@@ -94,7 +97,7 @@ impl LinuxRepos {
         let options = ["--unified=3", "--inter-hunk-context=0"];
         let (text, is_text_cut) = if is_new {
             let args = [&options[..], &["--no-index", "--", "/dev/null", &file.path]].concat();
-            run_diff(&site, &range.cwd, &args, MAX_FILE_BYTES).await?
+            run_diff(&site, &range.cwd, &args, MAX_FILE_BYTES, None).await?
         } else {
             let paths: Vec<String> = std::iter::once(&file.path)
                 .chain(&file.from)
@@ -131,10 +134,12 @@ impl LinuxRepos {
                     cwd: site.repository.clone(),
                     base,
                     head: Some(head),
+                    asked: None,
                 });
             }
             Compare::Upto { head } => resolve(site, &head).await?,
             Compare::Open if self.is_listed(site, &worktree).await? => {
+                let asked = site.asking(&worktree).await;
                 let head = site
                     .repo(&worktree)
                     .commit_of("HEAD")
@@ -145,6 +150,7 @@ impl LinuxRepos {
                     cwd: worktree,
                     base,
                     head: None,
+                    asked: Some(asked),
                 });
             }
             Compare::Open | Compare::Branch => repo
@@ -157,6 +163,7 @@ impl LinuxRepos {
             cwd: site.repository.clone(),
             base,
             head: Some(head),
+            asked: None,
         })
     }
 }
@@ -213,7 +220,9 @@ async fn read(
     args.extend(range.head.as_deref());
     args.push("--");
     args.extend(paths.iter().map(String::as_str));
-    run_diff(site, &range.cwd, &args, max).await
+    // One file's diff looks at no other.
+    let asked = range.asked.as_ref().filter(|_| paths.is_empty());
+    run_diff(site, &range.cwd, &args, max, asked).await
 }
 
 async fn run_diff(
@@ -221,11 +230,13 @@ async fn run_diff(
     cwd: &Path,
     args: &[&str],
     max: usize,
+    asked: Option<&Asked>,
 ) -> Result<(String, bool), String> {
     let args: Vec<&str> = DIFF.iter().chain(args).copied().collect();
+    let git = site.git();
+    let git = git.run_capped(cwd, &args, plain(), LIMIT, max);
     let ran = site
-        .git()
-        .run_capped(cwd, &args, plain(), LIMIT, max)
+        .look(cwd, &args, asked, Urgency::Waited, git)
         .await
         .map_err(Unran::into_text)?;
     // Comparing two files outside the index says "they differ" with 1.
@@ -234,12 +245,16 @@ async fn run_diff(
         return Err(failed("git diff", &ran));
     }
     let is_cut = ran.stdout.len() >= max;
-    Ok((ran.stdout, is_cut))
+    Ok((ran.stdout.clone(), is_cut))
 }
 
 /// The new files git does not follow yet, which `git diff` leaves out, and whether there were
 /// more than can be listed. Their lines are not counted.
-async fn untracked(site: &Site<'_>, cwd: &Path) -> Result<(Vec<CrewDiffFile>, bool), String> {
+async fn untracked(
+    site: &Site<'_>,
+    cwd: &Path,
+    asked: &Asked,
+) -> Result<(Vec<CrewDiffFile>, bool), String> {
     let args = [
         "-c",
         NO_HOOKS,
@@ -249,9 +264,10 @@ async fn untracked(site: &Site<'_>, cwd: &Path) -> Result<(Vec<CrewDiffFile>, bo
         "--exclude-standard",
         "-z",
     ];
+    let git = site.git();
+    let git = git.run_capped(cwd, &args, plain(), LIMIT, MAX_LIST_BYTES);
     let ran = site
-        .git()
-        .run_capped(cwd, &args, plain(), LIMIT, MAX_LIST_BYTES)
+        .look(cwd, &args, Some(asked), Urgency::Waited, git)
         .await
         .map_err(Unran::into_text)?;
     if ran.code != Some(0) {

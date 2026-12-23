@@ -10,7 +10,7 @@ use crate::crew::Crew;
 use crate::crew::board::Task;
 use crate::crew::board::record::{from_json, from_word, word};
 use crate::crew::directory::validate::invalid;
-use crate::crew::git::TaskGit;
+use crate::crew::git::{TaskGit, Urgency};
 
 const DEFAULT_PAGE: u32 = 200;
 const MAX_QUERY_CHARS: usize = 200;
@@ -242,7 +242,7 @@ impl Crew {
         };
         let mut files = self
             .repos
-            .files(goal, TaskGit::of(task))
+            .files(goal, TaskGit::of(task), Urgency::Waited)
             .await
             .unwrap_or_default();
         files.truncate(MAX_FILES);

@@ -18,6 +18,7 @@ import {
 } from '@/features/terminal/treeGuides';
 import type { Color } from '@/ipc/types';
 import { tildePath } from '@/lib/paths';
+import { type FoldedRows, NOTHING_FOLDED } from './foldedRows';
 import {
   Age,
   Marked,
@@ -37,15 +38,15 @@ const ACTIVITY_WORDS = {
   waiting: 'tabs.activity.waiting',
   working: 'tabs.activity.working',
   unseen: 'tabs.activity.unseen',
+  tasks: 'tabs.activity.tasks',
 } as const satisfies Record<TabActivity, string>;
 
 const FOLDED_ACTIVITY_WORDS = {
   waiting: 'tabs.tree.folded.waiting',
   working: 'tabs.tree.folded.working',
   unseen: 'tabs.tree.folded.unseen',
+  tasks: 'tabs.tree.folded.tasks',
 } as const satisfies Record<TabActivity, string>;
-
-const NO_IDS: readonly string[] = [];
 
 export interface ConversationItemProps {
   node: ConversationNode | ShellNode;
@@ -59,8 +60,8 @@ export interface ConversationItemProps {
   holdsCurrent: boolean;
   /** Shows what hangs under it. */
   isOpen: boolean;
-  /** Tabs folded away under it, at any depth. */
-  foldedTabs?: readonly string[];
+  /** What is open folded away under it, at any depth. */
+  folded?: FoldedRows;
   /** It changed since the person last looked. */
   isUnseen: boolean;
   /** Where it is open is being checked before it is taken up. */
@@ -89,12 +90,14 @@ function statusOf(
   if (phase === 'ready') return activity ?? 'live';
   if (run) return run.activity ?? 'live';
   if (node.kind === 'conversation' && node.indexed?.isOpen) return 'live';
-  return isUnseen ? 'unseen' : null;
+  if (isUnseen) return 'unseen';
+  return phase === 'exited' ? 'ended' : null;
 }
 
 /**
- * One conversation or shell. Its mark says whether it runs and what it is doing; one that is not
- * running reads quieter and has none, unless it changed since the person last looked.
+ * One conversation or shell. Its mark says whether it runs and what it is doing, or that it ended
+ * and its tab is still open; one that is not running reads quieter, and has none when no tab holds
+ * it, unless it changed since the person last looked.
  */
 export function ConversationItem({
   node,
@@ -106,7 +109,7 @@ export function ConversationItem({
   isCurrent,
   holdsCurrent,
   isOpen,
-  foldedTabs = NO_IDS,
+  folded = NOTHING_FOLDED,
   isUnseen,
   isChecking = false,
   run,
@@ -141,8 +144,7 @@ export function ConversationItem({
     phase === 'ready' ||
     run !== undefined ||
     (node.kind === 'conversation' && node.indexed?.isOpen === true);
-  const foldedActivity = useFoldedActivity(foldedTabs);
-  const foldedCount = foldedTabs.length;
+  const foldedActivity = useFoldedActivity(folded.tabs, folded.runs);
   const column = guides?.column ?? 1;
   const lines = guides ? guidePath(guides) : '';
   const width = linesWidth(column);
@@ -168,18 +170,21 @@ export function ConversationItem({
         : status === 'unseen' && !isRunning
           ? t('sidebar.row.unseen')
           : (terminalWords ??
-            (status === 'waiting' || status === 'working' || status === 'unseen'
+            (status === 'waiting' ||
+            status === 'working' ||
+            status === 'unseen' ||
+            status === 'tasks'
               ? t(ACTIVITY_WORDS[status])
               : null));
-  const runWords = isShell
-    ? null
-    : isRunning
-      ? t('sidebar.row.running')
-      : t('sidebar.row.notRunning');
+  const endedWords = phase === 'exited' && !isRunning ? t('sidebar.row.ended') : null;
+  const runWords =
+    endedWords ??
+    (isShell ? null : isRunning ? t('sidebar.row.running') : t('sidebar.row.notRunning'));
+  const markTitle = status === 'ended' ? (endedWords ?? undefined) : undefined;
   const foldedWords =
-    foldedCount > 0
+    folded.count > 0
       ? [
-          t('tabs.tree.folded.count', { count: foldedCount }),
+          t('tabs.tree.folded.count', { count: folded.count }),
           foldedActivity ? t(FOLDED_ACTIVITY_WORDS[foldedActivity]) : null,
         ]
           .filter(Boolean)
@@ -255,7 +260,7 @@ export function ConversationItem({
               <SquareTerminal />
             </span>
           ) : (
-            <StatusMark status={status} />
+            <StatusMark status={status} title={markTitle} />
           ))}
         <span className={styles.name}>
           <span className={styles.title} title={tooltip} data-row-title="">
@@ -278,8 +283,11 @@ export function ConversationItem({
             </Button>
           )}
         </span>
-        {/* A sub-session has no mark of its own before its title; it says what it does here. */}
-        {column > 1 && status && <StatusMark status={status} />}
+        {/* A sub-session has no mark of its own before its title, and a shell has its glyph there:
+            they say it here. */}
+        {(column > 1 || (isShell && status === 'ended')) && status && (
+          <StatusMark status={status} title={markTitle} />
+        )}
         {foldedWords && (
           <span
             className={styles.count}
@@ -288,7 +296,7 @@ export function ConversationItem({
             aria-hidden="true"
           >
             {foldedActivity && <TabActivityMark activity={foldedActivity} />}
-            {foldedCount}
+            {folded.count}
           </span>
         )}
         {origin && <OriginBadge origin={origin} />}

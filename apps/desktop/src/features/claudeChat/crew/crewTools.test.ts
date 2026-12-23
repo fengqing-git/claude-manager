@@ -285,12 +285,8 @@ describe('a crew call in words', () => {
 describe('crew calls among the rows', () => {
   const items = [tool('members'), tool('tasks'), tool('start'), tool('read')] as ChatItem[];
 
-  it('stand as cards or share a quiet line on the 協作 page', () => {
-    expect(groupRows(items, true).map((row) => row.kind)).toEqual([
-      'crewSteps',
-      'crewCard',
-      'crewSteps',
-    ]);
+  it('stand as cards on the 協作 page, the smaller ones among the tool calls', () => {
+    expect(groupRows(items, true).map((row) => row.kind)).toEqual(['tools', 'crewCard', 'tools']);
   });
 
   it('are tools like any other elsewhere', () => {

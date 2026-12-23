@@ -49,6 +49,13 @@ engine: ChatEngine,
  */
 chat: ChatRef | null, 
 /**
+ * Said by `chatHost.list` of an ended host: the daemon's conversation was a new one, nothing
+ * was ever sent in it, from any window or phone, no message waits, and the person neither
+ * named nor pinned it. There is nothing to go back to but what `record` holds. Absent
+ * otherwise, and from older daemons.
+ */
+isBlank?: boolean, 
+/**
  * The daemon's conversation lost its runner or a program under it: the daemon starts it
  * again by itself, or gave up doing so. Absent otherwise, and from older daemons.
  */

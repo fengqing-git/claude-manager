@@ -2,10 +2,11 @@
 // narrow card, to a project brought into view from elsewhere, and what the list's own keys do
 // before the tree handles the rest.
 import { type KeyboardEvent, type RefObject, useEffect } from 'react';
+import { isComposing } from '@/features/claudeChat/kit/isComposing';
 import { isMac } from '@/lib/platform';
 import type { MenuPoint } from './RowParts';
 import type { MenuRequest } from './SidebarMenu';
-import { sidebarRow } from './sidebarDom';
+import { rowPageAway, sidebarRow } from './sidebarDom';
 import { clearReveal, useSidebarStore } from './sidebarStore';
 import {
   type ConversationNode,
@@ -75,6 +76,8 @@ export function useReveal(list: RefObject<HTMLElement | null>, account: string):
 export interface SidebarKeys {
   tree: SidebarTree;
   search: RefObject<HTMLInputElement | null>;
+  /** What the rows scroll in. */
+  scroller: RefObject<HTMLElement | null>;
   isSearching: boolean;
   isOverlay: boolean;
   onMenu(request: MenuRequest): void;
@@ -88,7 +91,8 @@ export interface SidebarKeys {
 /**
  * The list's own keys, before the tree's: ⌘F to the search, the menu key and Shift+F10 for a
  * row's menu, Return to open a conversation (the tree itself takes only Space once one is on
- * screen), ⌥↑ ⌥↓ to move a project, and Escape to put a floating list away.
+ * screen), Page Up and Page Down (the tree, which does not scroll itself, would go to its end),
+ * ⌥↑ ⌥↓ to move a project, and Escape to put a floating list away, from an empty search too.
  */
 export function sidebarKeyHandler(keys: SidebarKeys) {
   return (event: KeyboardEvent<HTMLElement>) => {
@@ -100,7 +104,9 @@ export function sidebarKeyHandler(keys: SidebarKeys) {
       keys.search.current?.select();
       return;
     }
-    if (isTyping(event.target)) return;
+    const isSpentSearch = event.target === keys.search.current && !keys.search.current?.value;
+    const leavesSearch = isSpentSearch && event.key === 'Escape' && !isComposing(event);
+    if (isTyping(event.target) && !leavesSearch) return;
     const row =
       event.target instanceof Element ? event.target.closest<HTMLElement>('[data-key]') : null;
     const key = row?.dataset.key ?? null;
@@ -124,6 +130,14 @@ export function sidebarKeyHandler(keys: SidebarKeys) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) keys.onPick(key);
+      return;
+    }
+    const isPage = event.key === 'PageDown' || event.key === 'PageUp';
+    if (isPage && !hasModifier && row && keys.scroller.current) {
+      event.preventDefault();
+      event.stopPropagation();
+      const direction = event.key === 'PageDown' ? 'down' : 'up';
+      rowPageAway(row, keys.scroller.current, direction).focus();
       return;
     }
     const isMove = event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown');

@@ -35,7 +35,7 @@ const AGREED_FOR_MS = 60_000;
 const REOPEN_AFTER_MS = 1500;
 const MAX_OPENINGS = 2;
 
-const UNKNOWN_WORK: Work = { kind: 'busy', tasks: 0, queued: 0 };
+const UNKNOWN_WORK: Work = { kind: 'busy', tasks: 0, queued: 0, isKept: false };
 /** Claude Desktop went away before it could take the conversation. */
 const CLOSED: MoveProblem = { kind: 'answer', answer: 'closed' };
 

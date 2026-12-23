@@ -30,14 +30,19 @@ fn api() -> Api {
                 {"name": "dark", "wire": "dark"},
                 {"name": "unknown"}
             ]},
+            "cause": {"enum": [
+                {"name": "network", "wire": "network"},
+                {"name": "disk-moving", "wire": "disk_moving"},
+                {"name": "unknown"}
+            ]},
             "account-id": {"alias": "string"}
         }
     }))
     .unwrap()
 }
 
-/// The plugin's side, as an older plugin was built: `state` has no `deleting`, `status` has no
-/// `labels` but a field of its own, and `color` has no `unknown`.
+/// The plugin's side, as an older plugin was built: `state` has no `deleting`, `cause` no
+/// `disk-moving`, `status` has no `labels` but a field of its own, and `color` has no `unknown`.
 const PLUGIN: &str = r#"(component
   (import "claude-manager:plugin/test@1.0.0" (instance
     (type $failure' (record (field "reason" string)))
@@ -50,8 +55,11 @@ const PLUGIN: &str = r#"(component
     (export "status" (type $status (eq $status')))
     (type $color' (enum "light" "dark"))
     (export "color" (type $color (eq $color')))
+    (type $cause' (enum "network" "unknown"))
+    (export "cause" (type $cause (eq $cause')))
     (export "take-status" (func (param "p" $status)))
     (export "take-color" (func (param "p" $color)))
+    (export "take-cause" (func (param "p" (option $cause))))
     (export "take-labels" (func (param "p" (option (list (tuple string string))))))
     (export "take-id" (func (param "p" string)))
   ))
@@ -125,6 +133,20 @@ fn a_state_the_plugin_does_not_know_becomes_unknown() {
     let newer = json!({"sessions": 2, "state": {"kind": "frozen"}, "signedInAs": "a@b"});
     let val = to_val(&api(), &reference("status"), &newer, &plugin_type("status")).unwrap();
     assert_eq!(val, status(Val::Variant("unknown".into(), None), None));
+}
+
+/// Such as why a task of a crew stopped: the task still arrives.
+#[test]
+fn a_cause_the_plugin_does_not_know_becomes_unknown() {
+    let ty = json!({"option": {"ref": "cause"}});
+    let plugin = plugin_type("cause");
+    let read = |wire: Value| to_val(&api(), &ty, &wire, &plugin).unwrap();
+    let cause = |name: &str| Val::Option(Some(Box::new(Val::Enum(name.into()))));
+    assert_eq!(read(json!("network")), cause("network"));
+    // One this app has a name for, and one that even this app does not.
+    assert_eq!(read(json!("disk_moving")), cause("unknown"));
+    assert_eq!(read(json!("frozen")), cause("unknown"));
+    assert_eq!(read(Value::Null), Val::Option(None));
 }
 
 #[test]

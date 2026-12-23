@@ -222,10 +222,10 @@ describe('a task’s live transcript', () => {
       ]),
     );
     expect(scroll.top()).toBe(200);
-    const jump = screen.getByRole('button', { name: '跳到最新' });
+    const jump = screen.getByRole('button', { name: '跳到最新 1 則新的' });
     fireEvent.click(jump);
     expect(scroll.top()).toBe(1600);
-    expect(screen.queryByRole('button', { name: '跳到最新' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^跳到最新/ })).toBeNull();
   });
 
   it('says older activity was trimmed, or asks the daemon for it', async () => {

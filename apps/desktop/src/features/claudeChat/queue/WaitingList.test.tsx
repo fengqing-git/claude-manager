@@ -5,7 +5,8 @@ import type { ChatItem, QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { patchChat, showChat } from '../chatTestKit';
 import type { PendingImage } from '../composerFiles';
-import { trackTakeBack, WaitingList } from './WaitingList';
+import { trackTakeBack } from './takenBack';
+import { WaitingList } from './WaitingList';
 
 const mocks = vi.hoisted(() => ({
   announce: vi.fn(),

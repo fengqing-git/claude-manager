@@ -4,11 +4,15 @@ import shared from '@/features/settings/sections/settings.module.css';
 import { toApiError } from '@/ipc/errors';
 import type { DevStatus } from '@/ipc/types';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { StoreClosedState } from '../StoreClosedState';
+import { useIsStoreClosed } from '../useIsStoreClosed';
+import applyStyles from './apply/Apply.module.css';
 import { DeveloperApplication } from './apply/DeveloperApplication';
 import { SignInPrompt } from './apply/SignInPrompt';
 import { DevInstallSheet } from './DevInstallSheet';
 import { DevModeGroup } from './DevModeGroup';
 import { DevPluginList } from './DevPluginList';
+import { DocsGroup } from './DocsGroup';
 import { DeveloperKeysGroup } from './keys/DeveloperKeysGroup';
 import { LoadGroup } from './LoadGroup';
 import { DeveloperProfileGroup } from './profile/DeveloperProfileGroup';
@@ -33,19 +37,22 @@ function showsDevMode(status: DevStatus): boolean {
 }
 
 /**
- * 「設定 › 開發者」: developer mode on or off, loading a plugin from a folder with the build
- * in view, and the plugins loaded so far; the keys a developer gives Claude Code outside the
- * app; and for a member who is not a developer yet, applying to be one.
+ * 「設定 › 開發者」: the documentation, for anyone; developer mode on or off, loading a plugin
+ * from a folder with the build in view, and the plugins loaded so far; the keys a developer
+ * gives Claude Code outside the app; and for a member who is not a developer yet, applying to
+ * be one, or that the store isn't open to them.
  */
 export function DeveloperSettings() {
   const { t } = useTranslation();
   const query = useDevStatus();
   const { preview, dismiss } = useDevPreview();
+  const isStoreClosed = useIsStoreClosed();
   const status = query.data;
 
   if (!status) {
     return (
       <div className={shared.stack}>
+        <DocsGroup />
         {query.error ? (
           <ErrorNotice
             error={toApiError(query.error)}
@@ -71,11 +78,21 @@ export function DeveloperSettings() {
   const isDeveloper = status.access === 'developer' || status.access === 'suspended';
   return (
     <div className={shared.stack}>
+      <DocsGroup />
       {status.access === 'signedOut' && <SignInPrompt />}
       {showsDevMode(status) && <DevModeGroup status={status} />}
       {status.enabled && <LoadGroup status={status} />}
       {status.plugins.length > 0 && <DevPluginList status={status} />}
-      {status.access === 'notDeveloper' && <DeveloperApplication />}
+      {status.access === 'notDeveloper' &&
+        (isStoreClosed ? (
+          <SettingsGroup>
+            <SettingsRow>
+              <StoreClosedState place="developer" className={applyStyles.empty} />
+            </SettingsRow>
+          </SettingsGroup>
+        ) : (
+          <DeveloperApplication />
+        ))}
       {isDeveloper && <DeveloperProfileGroup isSuspended={status.access === 'suspended'} />}
       {isDeveloper && <DeveloperKeysGroup isSuspended={status.access === 'suspended'} />}
       {preview && (

@@ -65,6 +65,7 @@ describe('the ＋ menu', () => {
       '新增 Claude 對話 → 這臺電腦',
       '新增 Claude 對話（Worktree） → app',
       '新增 Shell → app',
+      '重新開啟上次關閉的對話',
       '選擇資料夾…',
       'Worktree… → app',
     ]);
@@ -111,6 +112,7 @@ describe('the ＋ menu in a folder', () => {
       '新增 Claude 對話 → website',
       '新增 Claude 對話（Worktree）',
       '新增 Shell',
+      '重新開啟上次關閉的對話',
       '在這臺電腦上',
       '選擇資料夾…',
       'Worktree…',
@@ -156,7 +158,7 @@ describe('the ＋ menu in a folder', () => {
     useTerminalStore.setState({ recentFolders: [WEBSITE, APP] });
     noteFolder(1, `${WEBSITE}/`);
     const { user, unmount } = renderWithProviders(<NewTabMenu view={sampleInstance('work')} />);
-    expect(words(await openMenu(user, 'website')).slice(6)).toEqual(['app']);
+    expect(words(await openMenu(user, 'website')).slice(7)).toEqual(['app']);
     unmount();
   });
 
@@ -179,10 +181,11 @@ describe('the ＋ menu in a folder', () => {
     noteFolder(1, '/Users/me/Developer/legacy-api');
     const { user, unmount } = renderWithProviders(<NewTabMenu view={sampleInstance('work')} />);
     const menu = await openMenu(user);
-    expect(words(menu).slice(0, 4)).toEqual([
+    expect(words(menu).slice(0, 5)).toEqual([
       '新增 Claude 對話 → 這臺電腦',
       '新增 Claude 對話（Worktree） → app',
       '新增 Shell',
+      '重新開啟上次關閉的對話',
       '選擇資料夾…',
     ]);
     unmount();
@@ -196,10 +199,11 @@ describe('the ＋ menu in a folder', () => {
       connection,
     });
     const menu = await openMenu(user);
-    expect(words(menu).slice(0, 4)).toEqual([
+    expect(words(menu).slice(0, 5)).toEqual([
       '新增 Claude 對話 → 這臺電腦',
       '新增 Claude 對話（Worktree） → app',
       '新增 Shell',
+      '重新開啟上次關閉的對話',
       '選擇資料夾…',
     ]);
     await user.click(within(menu).getByRole('menuitem', { name: /^新增 Shell/ }));

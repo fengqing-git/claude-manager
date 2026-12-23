@@ -3,12 +3,14 @@ import type {
   AccountSettingsField,
   AccountSettingsSection,
 } from '@/features/accounts/accountSettingsSections';
+import type { MoveTrouble } from '@/features/accounts/disk/moveEnds';
 import type { MoveChoice } from '@/features/continueInDesktop/moveFlow';
 import type { Work } from '@/features/continueInDesktop/work';
 import type {
   ApiError,
   ClaudeEngine,
   DesktopApp,
+  FolderView,
   InstanceId,
   ProxyId,
   SshServerId,
@@ -25,6 +27,12 @@ export interface EngineSignInRequest {
   onDone?: () => void;
 }
 
+/** The folder the person chose, and the shared one that now holds it. */
+export interface SharedFolder {
+  path: string;
+  folder: FolderView;
+}
+
 /** Sheets and dialogs that can be opened from anywhere in the app. */
 export type DialogRequest =
   | { kind: 'newAccount' }
@@ -36,9 +44,18 @@ export type DialogRequest =
       field?: AccountSettingsField;
     }
   | { kind: 'deleteAccount'; instanceId: InstanceId }
-  /** Moving an account's sandbox to another disk: where to, or how the move under way goes. */
-  | { kind: 'moveDisk'; instanceId: InstanceId }
-  | { kind: 'shareFolder'; path?: string; instanceIds?: InstanceId[]; overlap?: ApiError }
+  /**
+   * Moving an account's sandbox to another disk: where to, or how the move under way goes.
+   * `trouble` is what went wrong with the last one.
+   */
+  | { kind: 'moveDisk'; instanceId: InstanceId; trouble?: MoveTrouble }
+  | {
+      kind: 'shareFolder';
+      path?: string;
+      instanceIds?: InstanceId[];
+      overlap?: ApiError;
+      onEnd?: (shared: SharedFolder | null) => void;
+    }
   | { kind: 'proxyEditor'; proxyId?: ProxyId }
   | { kind: 'sshServerEditor'; serverId?: SshServerId }
   /** The hosts of `~/.ssh/config`, to register several at once. */

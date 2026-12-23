@@ -10,6 +10,7 @@ export const MENU_ACTIONS = {
   newAccount: SHORTCUTS.newAccount,
   claudeTab: SHORTCUTS.claudeTab,
   shellTab: SHORTCUTS.shellTab,
+  reopenTab: SHORTCUTS.reopenTab,
   shareFolder: SHORTCUTS.shareFolder,
   closeTab: SHORTCUTS.closeTab,
   find: SHORTCUTS.find,

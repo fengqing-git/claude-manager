@@ -4,6 +4,10 @@
     "sidebar": {
       "updates": "Store, {count, plural, one {# plugin can be updated} other {# plugins can be updated}}"
     },
+    "closed": {
+      "developer": "It’s opening in stages, so there’s nothing you need to do. Once it’s open to you, you can apply to be a developer here.",
+      "plugins": "It’s opening in stages, so there’s nothing you need to do. Once it’s open to you, you can install plugins from Store in the sidebar."
+    },
     "tabs": {
       "explore": "Explore",
       "installed": "Installed",

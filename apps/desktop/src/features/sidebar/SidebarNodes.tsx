@@ -5,13 +5,13 @@ import type { RowGuides } from '@/features/terminal/treeGuides';
 import type { Color, ConversationStart, InstanceView } from '@/ipc/types';
 import { ChatTaskItem, ChatTasksMoreItem } from './ChatTaskItem';
 import { ConversationItem } from './ConversationItem';
+import { foldedRows } from './foldedRows';
 import type { MenuPoint, Origin } from './RowParts';
 import type { RowTitle } from './rowTitles';
 import { isUnseen, type SeenState } from './sidebarStore';
 import {
   type ConversationNode,
   descendants,
-  isTaskRow,
   type ShellNode,
   type SidebarNode,
 } from './sidebarTree';
@@ -145,7 +145,7 @@ export function NodeRow({
       isCurrent={node.key === current}
       holdsCurrent={under?.some((child) => child.key === current) === true}
       isOpen={isOpen}
-      foldedTabs={under?.flatMap((child) => (!isTaskRow(child) && child.tab ? [child.tab.id] : []))}
+      folded={under ? foldedRows(under, context.runs) : undefined}
       isUnseen={unseen}
       isChecking={session !== null && context.checking.has(session)}
       origin={runOrigin(run) ?? originOf(indexed?.origin, context)}

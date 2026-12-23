@@ -1,6 +1,7 @@
 import { Folder, FolderOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { SharedFolder } from '@/app/dialogs';
 import { commandOf } from '@/features/accounts/accountStatus';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -24,6 +25,8 @@ export interface ShareFolderSheetProps extends ModalProps {
   instanceIds?: InstanceId[];
   /** An overlap found while sharing `path` elsewhere, shown with its choices right away. */
   overlap?: ApiError;
+  /** Hears what was shared, or null once it was put away without. */
+  onEnd?: (shared: SharedFolder | null) => void;
 }
 
 /** ⇧⌘O: choose a folder and the accounts that may see it. */
@@ -31,6 +34,7 @@ export function ShareFolderSheet({
   path: initialPath,
   instanceIds,
   overlap,
+  onEnd,
   ...props
 }: ShareFolderSheetProps) {
   const { t } = useTranslation();
@@ -54,6 +58,7 @@ export function ShareFolderSheet({
         }),
         tone: 'success',
       });
+      onEnd?.({ path: path ?? folder.path, folder });
     },
     overlap && initialPath
       ? { request: { path: initialPath, instanceIds: instanceIds ?? [] }, error: overlap }
@@ -82,6 +87,10 @@ export function ShareFolderSheet({
   return (
     <Sheet
       {...props}
+      onOpenChange={(isOpen) => {
+        props.onOpenChange(isOpen);
+        if (!isOpen) onEnd?.(null);
+      }}
       title={t('folders.sheet.title')}
       footer={(close) => (
         <>

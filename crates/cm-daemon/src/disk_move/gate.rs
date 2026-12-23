@@ -3,6 +3,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
@@ -21,6 +22,8 @@ pub enum MovePoint {
     Copying,
     Copied,
     Verified,
+    /// The copy is about to get its final name.
+    Naming,
     /// The copy has its final name.
     Renamed,
     /// The copy says what it is about to be; the account's disk is still the original.
@@ -58,6 +61,15 @@ impl Gates {
             data: daemon.paths.data_dir().to_owned(),
             shutdown: daemon.shutdown.clone(),
         }
+    }
+
+    /// How long file work may hang that is given up on after `limit`.
+    pub(super) fn patience(&self, limit: Duration) -> Duration {
+        #[cfg(all(feature = "fake", unix))]
+        if closed::gives_up_soon(&self.data) {
+            return Duration::from_millis(200);
+        }
+        limit
     }
 
     /// Fails with `Interrupted` when the daemon ends: everything is to stay as it is.
@@ -116,7 +128,9 @@ pub(super) fn check_flush(folder: &Path) -> io::Result<()> {
 }
 
 #[cfg(all(feature = "fake", unix))]
-pub use closed::{FlushFault, MoveGate, copy_in_full, fail_flushes_of, stop_moves_at};
+pub use closed::{
+    FlushFault, Impatience, MoveGate, copy_in_full, fail_flushes_of, give_up_soon, stop_moves_at,
+};
 
 #[cfg(all(feature = "fake", unix))]
 mod closed {
@@ -131,6 +145,7 @@ mod closed {
     static CLOSED: Mutex<Vec<(PathBuf, MovePoint, Arc<Gate>)>> = Mutex::new(Vec::new());
     static FAULTS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
     static COPYING_IN_FULL: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static GIVING_UP_SOON: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     #[derive(Default)]
     pub(super) struct Gate {
@@ -192,6 +207,26 @@ mod closed {
 
     pub(super) fn copies_in_full(data: &Path) -> bool {
         lock(&COPYING_IN_FULL).iter().any(|folder| folder == data)
+    }
+
+    /// Until it is dropped, [`give_up_soon`] holds.
+    pub struct Impatience(PathBuf);
+
+    impl Drop for Impatience {
+        fn drop(&mut self) {
+            lock(&GIVING_UP_SOON).retain(|folder| *folder != self.0);
+        }
+    }
+
+    /// Lets moves of the daemon whose data folder is `data` not wait for minutes before they give
+    /// up on a disk that does not answer.
+    pub fn give_up_soon(data: &Path) -> Impatience {
+        lock(&GIVING_UP_SOON).push(data.to_owned());
+        Impatience(data.to_owned())
+    }
+
+    pub(super) fn gives_up_soon(data: &Path) -> bool {
+        lock(&GIVING_UP_SOON).iter().any(|folder| folder == data)
     }
 
     /// Until it is dropped, [`fail_flushes_of`] holds.

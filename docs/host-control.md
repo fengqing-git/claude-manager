@@ -124,6 +124,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
   - Mac：以新的 session 啟動（`setsid`），不在 `cm-hostctl` 的程序群組裡；`.app` 經 LaunchServices 開啟。
   - Windows：daemon 以 `cm_platform::spawn_child_allowing_breakaway` 啟動 `cm-hostctl`，它的 Job 帶 `JOB_OBJECT_LIMIT_BREAKAWAY_OK`；脫離的程序以 `CREATE_BREAKAWAY_FROM_JOB` 啟動。一般指令不另建 Job（否則 PowerShell 一結束，它用 `Start-Process` 開的 App 就跟著被關），所以都留在 `cm-hostctl` 的 Job 裡，連線結束時一起結束。
 - 脫離的程序由 `cm-hostctl` 記在帳號的狀態資料夾，之後的連線也能用 `job_list` 列出、`job_signal` 結束。脫離的指令由一層外殼啟動，指令結束時把結束碼寫到 log 旁的 `.exit` 檔，連線結束後也寫得到。
+- `job_signal` 要求停下的工作記著「是要求停的」（脫離的另在 log 旁留一個 `.stop` 檔，之後的連線也知道）：它以 0 以外的結束碼結束時說 `stopped (exit code N)`，不當成失敗；自己以 0 結束的照舊是 `exited with code 0`，被訊號結束的是 `killed by signal N`，脫離的被強制結束、來不及寫下結束碼的是 `ended`。Windows 沒有訊號，被停掉的只剩結束碼，靠這個記號才分得出來。
 
 怎麼停（2026-12-05）：
 

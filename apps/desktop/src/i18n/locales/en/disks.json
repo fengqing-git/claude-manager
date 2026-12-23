@@ -61,13 +61,13 @@
       },
       "bytes": "{done} / {total}",
       "cancel": "Cancel move",
-      "cancelling": "Canceling…",
+      "cancelling": "Cancelling…",
       "background": "Continue in background",
       "done": "“{name}” is now in {path}",
       "doneDefault": "“{name}” is now in the default location",
       "freed": "{size} freed on “{drive}”",
       "kept": "The original files couldn’t be deleted yet, so they stay where they are for now.",
-      "cancelled": "Move canceled. “{name}” is still where it was",
+      "cancelled": "Move cancelled. “{name}” is still where it was",
       "notChecked": "It couldn’t start to check yet. The {size} at the old location will be deleted after the next successful start.",
       "startFailed": {
         "title": "“{name}” couldn’t start at the new location",
@@ -87,7 +87,7 @@
         "targetFull": "“{drive}” filled up during the move. The account is still where it was. Free up space, then move it again.",
         "copy": "Reading or writing failed during the copy. The account is still where it was. Move it again; if that fails too, choose another location."
       },
-      "callsOff": "{count, plural, one {The sandbox move in progress is canceled. The account stays where it is, and you can move it again later.} other {# sandbox moves are canceled. The accounts stay where they are, and you can move them again later.}}",
+      "callsOff": "{count, plural, one {The sandbox move in progress is cancelled. The account stays where it is, and you can move it again later.} other {# sandbox moves are cancelled. The accounts stay where they are, and you can move them again later.}}",
       "whenQuitting": "Sandbox moves keep going too. “Stop all and quit” cancels them, and the accounts stay where they are."
     },
     "account": {
@@ -100,15 +100,18 @@
     "old": {
       "left": "{size} still at the old location",
       "waits": "Deleted after the next successful start",
-      "retries": "Not deleted yet. If another computer has used this disk since, these files may belong to it: don’t delete them yourself.",
+      "retries": "Not deleted yet. Claude Manager will try again by itself.",
+      "theirs": "Another computer has used the original disk since the move. These are its files now, so they won’t be deleted.",
+      "theirsBack": "If you move back, the account goes on with those files.",
       "delete": "Delete now",
       "title": "Delete the {size} at the old location?",
       "body": "You won’t be able to move it back.",
-      "unused": "The account has started at its new location and no longer uses these files. They’re checked first: if another computer has used this disk since, its files are kept.",
+      "unused": "The account has started at its new location and no longer uses these files.",
       "deleted": "Old files deleted, {size} freed",
       "failed": {
         "title": "The files at the old location weren’t deleted",
-        "hint": "The account isn’t affected, and the files stay where they are for now. If another computer has used this disk since, they may belong to it and are kept."
+        "hint": "The account isn’t affected. The files stay where they are for now, and Claude Manager will try again by itself.",
+        "theirs": "Another computer has used the original disk since the move. These are its files now, so they’re kept. The account isn’t affected."
       }
     },
     "missing": {
@@ -162,6 +165,7 @@
       "unsafeDrive": "Other users can change everything on “{drive}”, so sandboxes can’t go there. Choose another disk.",
       "driveAlias": "“{drive}” points to another folder and isn’t a disk. Choose the disk that folder is on.",
       "unsupportedDrive": "Optical discs, RAM disks and virtual disks can’t be used.",
+      "drivesHidden": "Windows isn’t letting Claude Manager see this computer’s drives, usually because another program opened it. Quit it, open it from the Start menu, then restart the background service in Settings › About and diagnostics.",
       "removable": "Removable drives such as USB flash drives can’t be used.",
       "notWritable": "Can’t write to this folder.",
       "readOnly": "This disk is read-only.",
@@ -187,6 +191,10 @@
       "locationRefused": {
         "title": "The sandbox’s folder is no longer safe",
         "hint": "The folder was replaced, or other users can change it. Your data is still there. Make the folder yours alone again, or move the sandbox elsewhere in the account’s settings › Transfer."
+      },
+      "drivesHidden": {
+        "title": "Windows isn’t letting Claude Manager see this computer’s drives",
+        "hint": "This usually happens when another program opened Claude Manager. Your data is still there. Quit it, open it from the Start menu, restart the background service in Settings › About and diagnostics, then start the account again."
       },
       "serviceOutdated": {
         "title": "Claude Manager’s runtime service is out of date",

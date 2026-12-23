@@ -37,9 +37,14 @@ describe('the chats an update would interrupt', () => {
   it('knows a tab with messages waiting to go after its turn', () => {
     const tabId = openChat(1, '排隊', START);
     expect(hasQueuedMessages(tabId)).toBe(false);
-    patchChat(tabId, { waiting: [{ id: 'w1', text: '然後提交', images: [], state: 'waiting' }] });
+    const next = { id: 'w1', text: '然後提交', images: [], state: 'waiting' } as const;
+    patchChat(tabId, { waiting: [next] });
     expect(hasQueuedMessages(tabId)).toBe(true);
-    patchChat(tabId, { waiting: [{ id: 'w1', text: '然後提交', images: [], state: 'failed' }] });
+    // Not sent, or kept for a used-up limit: what is behind it goes nowhere either.
+    const held = { ...next, id: 'w0', state: 'failed' } as const;
+    patchChat(tabId, { waiting: [held] });
+    expect(hasQueuedMessages(tabId)).toBe(false);
+    patchChat(tabId, { waiting: [held, next] });
     expect(hasQueuedMessages(tabId)).toBe(false);
   });
 });

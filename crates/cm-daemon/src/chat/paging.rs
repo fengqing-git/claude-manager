@@ -8,6 +8,7 @@
 //! own cursor (`h1.…`). Where memory began mid-turn, the record repeats the end of that turn once.
 
 use cm_chat::conversation::HistoryBoundary;
+use cm_conversations::history::HistoryError;
 use cm_proto::chat::limits::MAX_PAGE_ITEMS;
 use cm_proto::chat::{
     ChatItem, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef, ItemBody, ViewerRequest,
@@ -20,8 +21,6 @@ use super::runners::EndedChat;
 use super::service::{ChatService, Found, Live, gone};
 use super::viewers::Viewer;
 
-/// Pages of a record looked through for the message memory begins at.
-const MAX_SCANNED_PAGES: usize = 50;
 /// Pages of memory looked through for its oldest message of the person's.
 const MAX_MEMORY_PAGES: usize = 20;
 const NEWEST: &str = "hn";
@@ -180,43 +179,10 @@ impl ChatService {
         limit: u32,
     ) -> Result<ChatItemsPage, ApiError> {
         self.with_history(chat, move |history| {
-            let mut cursor: Option<String> = None;
-            for _ in 0..MAX_SCANNED_PAGES {
-                let page = history
-                    .page(cursor.as_deref(), Some(MAX_PAGE_ITEMS))
-                    .map_err(|error| from_history(&error))?;
-                let Some(at) = page.items.iter().position(|item| item.id == id) else {
-                    match page.earlier {
-                        Some(earlier) => {
-                            cursor = Some(earlier);
-                            continue;
-                        }
-                        None => return Ok(empty()),
-                    }
-                };
-                if at == 0 {
-                    return match page.earlier {
-                        Some(earlier) => history
-                            .page(Some(earlier.as_str()), Some(limit))
-                            .map_err(|error| from_history(&error)),
-                        None => Ok(empty()),
-                    };
-                }
-                let mut items = page.items;
-                items.truncate(at);
-                let skip = items.len().saturating_sub(limit as usize);
-                let kept = items.split_off(skip);
-                // What the limit left out of this page comes next, before the oldest kept.
-                let earlier = match kept.first() {
-                    Some(oldest) if skip > 0 => Some(format!("{BEFORE}{}", oldest.id)),
-                    _ => page.earlier,
-                };
-                return Ok(ChatItemsPage {
-                    items: kept,
-                    earlier,
-                });
+            match history.page_before(&id, Some(limit)) {
+                Err(HistoryError::NoItem) => Ok(empty()),
+                page => page.map_err(|error| from_history(&error)),
             }
-            Ok(empty())
         })
         .await
     }

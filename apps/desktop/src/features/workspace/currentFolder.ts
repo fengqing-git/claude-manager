@@ -3,11 +3,11 @@
 // while the app runs: after a relaunch, the conversation put back on screen says it again.
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { projectKey } from '@/features/sidebar/projectPaths';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useFolders } from '@/ipc/queries';
 import type { FolderView, InstanceView } from '@/ipc/types';
 import { isWithin } from '@/lib/paths';
+import { isThisComputer } from './thisComputer';
 
 /** Where what opens next in an account starts. */
 export type CurrentFolder =
@@ -42,10 +42,11 @@ function repositoryOf(cwd: string, isAccepted: (repository: string) => boolean):
 }
 
 /**
- * What the folder last noted comes to: itself while it is shared with the account and where it
- * was, else "This computer", as for a folder that is only in the account's Linux. For a tab in a
- * worktree it is the repository, so nothing opens where another conversation works; the worktree
- * itself only when its folder was chosen.
+ * What the folder last noted comes to: itself while it is shared with the account, also while it
+ * can't be found or read (what opens there says why); "This computer" once it no longer is, or
+ * another folder took its place, as for one only in the account's Linux. For a tab in a worktree
+ * it is the repository, so nothing opens where another conversation works; the worktree itself
+ * only when its folder was chosen.
  */
 export function currentFolderOf(
   noted: NotedFolder | undefined,
@@ -57,7 +58,7 @@ export function currentFolderOf(
   const [shared] = folders
     .filter(
       (folder) =>
-        folder.state === 'ok' &&
+        folder.state !== 'changed' &&
         folder.instances.includes(instanceId) &&
         isWithin(noted.path, folder.path),
     )
@@ -66,11 +67,7 @@ export function currentFolderOf(
   const path = noted.isChosen
     ? noted.path
     : repositoryOf(noted.path, (repository) => isWithin(repository, shared.path));
-  // The account's own folder itself: one made inside it is a project like any other.
-  const isThisComputer = folders.some(
-    (folder) => folder.workspaceOf != null && projectKey(folder.path) === projectKey(path),
-  );
-  return isThisComputer ? { kind: 'thisComputer' } : { kind: 'project', path };
+  return isThisComputer(path, folders) ? { kind: 'thisComputer' } : { kind: 'project', path };
 }
 
 /** By account slot. */
@@ -79,7 +76,7 @@ type BySlot<T> = Readonly<Record<number, T>>;
 export interface FolderNotes {
   /** The folder last chosen in the account's list, or of the tab that came on screen last. */
   noted: BySlot<NotedFolder>;
-  /** The tab on screen while it is new there: the list has yet to bring its row into sight. */
+  /** The tab on screen while the list has yet to bring its row into sight: one that is new there. */
   opened: BySlot<string>;
 }
 
@@ -159,6 +156,12 @@ export function keepFolderNotes(slots: ReadonlySet<number>): void {
 /** The account's tab on screen, from when it opened until the list has shown where it is. */
 export function useOpenedTab(slot: number): string | null {
   return useFolderNotes((state) => state.opened[slot] ?? null);
+}
+
+/** Brings a tab on screen and the list down to its row, as for one that just opened. */
+export function showInList(slot: number, tab: string): void {
+  useTerminalStore.getState().activateTab(slot, tab);
+  useFolderNotes.setState((state) => ({ opened: withOpened(state.opened, slot, tab) }));
 }
 
 export function forgetOpenedTab(slot: number): void {

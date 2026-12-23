@@ -150,7 +150,9 @@
         "network": "网络连不上",
         "signed_out": "账号已登出",
         "open_files": "打开的文件太多",
-        "records_not_mounted": "对话文件夹还没连上"
+        "records_not_mounted": "对话文件夹还没连上",
+        "disk_moving": "要用的沙箱正在搬到别的位置",
+        "disk_missing": "读不到沙箱所在的磁盘"
       }
     },
     "question": {

@@ -355,6 +355,25 @@ mod tests {
         assert!(describe_check(&check, Language::ZhTw).contains("只剩 25 GB"));
     }
 
+    /// Whoever holds a disk without encryption can change what is on it, not only read it.
+    #[test]
+    fn says_that_an_unencrypted_disk_can_be_changed_too() {
+        let check = Check::new(
+            CheckId::DiskLocationEncryption,
+            CheckStatus::Warning,
+            CheckOutcome::Off,
+        );
+        for (language, changes) in [
+            (Language::En, "read and change"),
+            (Language::ZhTw, "也能修改"),
+            (Language::ZhCn, "也能修改"),
+            (Language::Ja, "書き換え"),
+        ] {
+            let said = describe_check(&check, language);
+            assert!(said.contains(changes), "{language:?}: {said}");
+        }
+    }
+
     /// Wording that only fits the Mac. Base entries that use it need Windows wording.
     const MAC_TERMS: &[&str] = &[
         "Mac",

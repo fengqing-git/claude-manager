@@ -15,6 +15,8 @@ use self::words::{
 };
 use super::End;
 use crate::chat_host::NOT_MOUNTED;
+use crate::disk_locations::Away;
+use crate::disk_move;
 use crate::team::stream;
 use crate::team::{cause, recovery};
 
@@ -26,6 +28,20 @@ const VERSION_REFUSED: &str = "newer than the maximum version";
 /// A member's Claude Code that did not get going once its terminal opened.
 pub(in crate::crew) const NOT_READY_DETAIL: &str =
     "Claude Code did not get ready in time after it started";
+/// What a start says that may only have taken too long.
+const SLOW: &[&str] = &[
+    NOT_READY_DETAIL,
+    "Claude Code did not start",
+    "began no turn within",
+    "did not finish within",
+    "was not ready within",
+    "took longer than",
+    "took too long",
+];
+/// What a task waits for whose start took too long in a Linux with more to do than it can; the
+/// app knows it by these words (`crew/model/taskWords.ts`).
+pub(in crate::crew) const LINUX_BUSY_DETAIL: &str =
+    "The account's Linux is too busy to start this now; it is tried again later";
 /// What 駕駛員 and the person read when Claude Code cannot load the settings its organization
 /// requires. It keeps the words "remote managed settings", by which a stop is known as one.
 pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str = "Claude Code could not load the remote \
@@ -222,10 +238,15 @@ pub(super) fn of_exit(status: &str, said: &str, has_started: bool) -> End {
     }
 }
 
+/// Whether a start that failed with these words may only have taken too long.
+pub(in crate::crew) fn is_slow_start(detail: &str) -> bool {
+    SLOW.iter().any(|words| detail.contains(words))
+}
+
 /// What kept a run from getting going: its worktree, Linux or program.
 pub(super) fn of_start(said: &str) -> End {
     let now = Timestamp::now();
-    match says(said) {
+    match says(said).filter(|_| of_disk(said).is_none()) {
         Some(Says::Passing) | None => End::CannotStart {
             detail: detail(said),
         },
@@ -296,6 +317,19 @@ fn telling(said: &str, words: &[&str]) -> String {
         .map_or(shown, detail)
 }
 
+/// The disk of a Linux the run needs is on its way to another place, or can't be reached: Claude
+/// Manager's own words, which come before every program's. The folder they name may be called
+/// anything, `/Volumes/login` too.
+pub(super) fn of_disk(said: &str) -> Option<CrewStopCause> {
+    if said.contains(disk_move::IN_PROGRESS) {
+        Some(CrewStopCause::DiskMoving)
+    } else if said.contains(Away::WORDS) {
+        Some(CrewStopCause::DiskMissing)
+    } else {
+        None
+    }
+}
+
 /// Why a task stopped, where the app has one sentence for it and a button that helps. A full
 /// chat limit never stops one: it waits.
 pub(in crate::crew) fn cause_of(reason: CrewStopReason, detail: &str) -> Option<CrewStopCause> {
@@ -306,7 +340,9 @@ pub(in crate::crew) fn cause_of(reason: CrewStopReason, detail: &str) -> Option<
         Reason::Quiet | Reason::ByLead | Reason::ByYou | Reason::ByPlugin | Reason::Update => None,
         Reason::Refused => has(CONTEXT_FULL).then_some(CrewStopCause::ContextFull),
         Reason::Exited | Reason::Error | Reason::CannotStart => {
-            if detail.contains(NOT_MOUNTED) {
+            if let Some(cause) = of_disk(detail) {
+                Some(cause)
+            } else if detail.contains(NOT_MOUNTED) {
                 Some(CrewStopCause::RecordsNotMounted)
             } else if has(OPEN_ELSEWHERE) {
                 Some(CrewStopCause::OpenElsewhere)

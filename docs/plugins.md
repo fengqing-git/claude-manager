@@ -171,7 +171,7 @@
 - **版本**：這些參數在 Claude Code 2.1.340 與 2.1.346 上逐條試過，結果相同（`cm_model::ClaudeVersion::PLUGIN_CHATS` 是 2.1.340）。帳號的 Claude Code 比它舊、或固定在比它舊的版本時，`chats.start` 回 `claude_version_too_old`（`params.minimum`）；開始時才發現太舊，對話不啟動 `claude` 就結束。絕不在沒有這些參數的情況下開。
 - **沒信任過的資料夾**：資料夾要先在 Claude Manager 裡用一般對話打開、信任過一次，插件才開得了對話。Claude Code 的互動模式在使用者沒信任過的資料夾裡會先問要不要信任它（2.1.340、2.1.346 都會，帶著這些參數也一樣；上層資料夾信任過就不問）。這個問題只有使用者能答：daemon 和插件都不替使用者答「信任」（信任會記在帳號裡，之後使用者自己在那裡開的對話就不再問、會載入專案的 hooks 與 MCP）。插件的對話在 Claude Code 準備好之前，daemon 一看到這一頁就結束它（`runner::plugin_start`，擁有者 2026-12-13 決定）：`claude` 停掉，什麼鍵都不按。`chats.start` 照常先回來（那時 Claude Code 還在啟動）；之後插件對這段對話的 `chats.items`、`chats.itemText`、`chats.command`、`chats.end` 都回 `folder_not_trusted`（插件看到的是 `denied`，`appCode` 是 `folder_not_trusted`），直到對話被放掉（沒人看 10 分鐘）。結束的對話不算進名額，使用者信任之後插件馬上能再開。
 - **只准的欄位**：`chats.start` 必須說模式，只能是 `default` 或 `plan`；`resume`、`host`、`parent`、`worktree`、`worktreeStart`、`size`、`engine`、`model`、`effort`、`confirmDangerous`、`images` 都回 `denied`（`only_the_person`，`params.field` 是哪一個）。模式、模型、用力程度之後誰都換不了，接手的使用者也一樣（`plugin_conversation`），直到那段對話結束。
-- **歸屬**：daemon 替它開一個自己的主機，紀錄是 `{"madeFor": "plugin", "plugin": {id, slug, name}}`。插件只能對自己開的對話 `send`、`stop`、`unqueue`，用 `chats.end` 結束它，只能讀自己開的對話（`chats.items`、`chats.itemText`）：對話要是以它的檔位開的、使用者沒接手，主機紀錄也要還是它的，App 寫回的紀錄單獨交不出別的對話；別人的、別的插件的、別的帳號的、使用者接手的都回 `denied`（`not_its_conversation`，帳號不在綁定裡的在閘門就擋下）。回答卡片、換模式模型與用力程度、重試都是使用者的事（`only_the_person`）。插件的 `key` 只記在它自己名下，拿不回 App 或手機用同一個 `key` 開的對話。對話不會因為閒著自己結束，用完要插件自己 `chats.end`，或等插件停下。
+- **歸屬**：daemon 替它開一個自己的主機，紀錄是 `{"madeFor": "plugin", "plugin": {id, slug, name}}`。插件只能對自己開的對話 `send`、`stop`、`unqueue`，用 `chats.end` 結束它，只能讀自己開的對話（`chats.items`、`chats.itemText`）：對話要是以它的檔位開的、使用者沒接手，主機紀錄也要還是它的，App 寫回的紀錄單獨交不出別的對話；別人的、別的插件的、別的帳號的、使用者接手的都回 `denied`（`not_its_conversation`，帳號不在綁定裡的在閘門就擋下）。回答卡片、換模式模型與用力程度、重試都是使用者的事（`only_the_person`）。插件的 `key` 只記在它自己名下，拿不回 App 或手機用同一個 `key` 開的對話。對話不會因為閒著自己結束，用完要插件自己 `chats.end`，或等插件停下。這只算插件自己開起來、程式還在跑、使用者沒接手的那一次（`HostState::runs_for_plugin`）：它開著時帳號也不會因為閒置而停止：對話清單寫著是哪個插件開的，「閒置自動停止」的說明寫明包括插件開的對話；使用者在分頁裡打開著的、接手了的，或結束後由使用者按［繼續］的，都照一般對話閒置（`chat_host/supervisor.rs`）。
 - **插件說的話**：一律用協作的包框（`plugins::said`，隨機邊界、寫明是哪個插件說的、是資料不是指示），Claude 與使用者都看得到；裡面的字結束不了這一段。文字裡有 `@` 提及（前面不是英文字母、數字或 `._-+%` 的 `@`）就拒絕（`invalid`，`reason` 是 `mention`）：不加限制的 Claude Code 會不經詢問把工作目錄外的檔案讀進對話。原文與包框整理過、Claude 真正讀到的字都檢查一次，包框拿掉的控制字元與換行（例如 U+000B、U+0085、U+2028）藏不住 `@`。清單與 App 的標題取插件說的第一行字，不取包框的說明（`cm_conversations::prompt_title`、`history.py`）。
 - **插件讀到的**（照插件等級重建每個項目，不照抄）：使用者與 Claude 的話；工具只有名稱、分類、狀態，沒有目標、輸入、輸出、路徑與改動；回合結束只有原因與時間；通知只有代碼；想法、卡片、指令輸出與其他種類都變成 `unknown`，`fallback` 一律拿掉。`chats.itemText` 只給使用者與 Claude 的話的全文。Claude 自己的話若引用了檔案內容，這裡管不到。
 - **名額與頻率**：每個插件同時最多 2 段（`too_many_conversations`）；這些對話的主機另算，最多 16 個，不佔使用者的 32 個。頻率照 `chat.send` 群組。
@@ -426,13 +426,15 @@ App 怎麼顯示：畫面右下角通知小窗的一張卡片（`apps/desktop/sr
 
 daemon 啟動時與之後每 6 小時向商店問每個插件的最新版本；「檢查更新」（`plugin.checkUpdates`）做的是同一件事。商店對每個插件都有回答時（「維護中」「找不到」「已下架」也算回答），這次的時間記成 `plugin.list` 的 `checkedAt`；離線、商店沒開、沒登入，或有一個插件沒問到，都不動它。從沒問到過就沒有 `checkedAt`，畫面也不顯示。
 
+自動更新開著時，查到的新版本由 daemon 自己裝。更新會結束插件替遠端服務開著的工作階段，所以先等它結束（`Installer::held`）；等的時候登出或 daemon 停止就不裝，下次登入或啟動時再查、再裝；等著的名單只在記憶體裡，登出以後 daemon 又重新啟動過的，登入時不會馬上查，等下一次定時的檢查（最多 6 小時）。更新或安裝正在做的時候，`plugin.list` 的那個插件帶 `updating: true`，不管是使用者按的還是 daemon 自己開始的；開始與結束（裝好、失敗、取消、改成等工作階段）各送一次 `plugin.changed`，已安裝頁據此顯示進度與［取消］。
+
 ### 更新失敗
 
-沒裝成的較新版本記在那個插件的 `failedUpdate`：版本、`build`、時間與原因代碼。畫面依代碼用自己的話說明，daemon 的英文原因只寫進插件的記錄。裝好任何一個更新，或商店的最新版本換了（更新的版本出來、或不再提供這個版本），它就清掉；按「取消」停下的更新不算失敗。
+沒裝成的較新版本記在那個插件的 `failedUpdate`：版本、`build`、時間與原因代碼。畫面依代碼用自己的話說明，daemon 的英文原因只寫進插件的記錄。裝好任何一個更新，或商店的最新版本換了（更新的版本出來、或不再提供這個版本），它就清掉；按「取消」停下的更新不算失敗，沒登入時商店不給也不算。
 
 | 代碼 | 什麼時候 | 自動更新會不會再試 |
 |---|---|---|
-| `download` | 連不上商店、商店沒開或沒登入、下載中斷 | 會 |
+| `download` | 連不上商店、商店沒開、下載中斷 | 會 |
 | `package` | 套件和簽章文件不符，或不是這個 App 能裝的 | 會 |
 | `needsNewerApp` | 要較新的 App | 會：App 更新後就裝得上 |
 | `prepare` | 編譯不成，或沒有這台電腦能用的程式 | 會 |
@@ -600,6 +602,8 @@ Rust 的 `HashMap`、`HashSet` 預設要亂數，會匯入 `wasi:random`（`wasi
 ## 在自己電腦上開發
 
 開發者模式讓商店的開發者（哪一級都可以）在自己電腦上從資料夾載入插件，改一行就看到結果，不必每次都送審。程式在 `crates/cm-daemon/src/plugins/dev/`，方法是 `plugin.dev*`，事件是 `plugin.devChanged`；全部 `never`，手機與插件都碰不到。
+
+「設定 › 開發者」的第一列「開發文件」在這台電腦的瀏覽器打開官網的 `https://cmc.moe/<語言>/developers/`，語言跟著介面（`zh-hant`、`zh-hans`、`ja`、`en`）；沒登入、不是開發者或沒開開發者模式時也在，讀不到開發者模式的狀態時也一樣。
 
 ### 開關
 

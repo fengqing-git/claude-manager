@@ -2,6 +2,7 @@
 // to Claude Desktop, and for how long it is waited for. The daemon has the last word.
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
+import { limitKeeping } from '@/features/claudeChat/limit/limitModel';
 import { tabActivityOf } from '@/features/claudeChat/tabActivity';
 import { runningCount } from '@/features/claudeChat/tasks/panelTasks';
 import { chatKey, useRunningTasksStore } from '@/features/sidebar/useDaemonRunningTasks';
@@ -19,6 +20,8 @@ export interface Work {
   tasks: number;
   /** Messages that wait for the turn to end. */
   queued: number;
+  /** They wait for the person instead: a used-up limit keeps them. */
+  isKept: boolean;
 }
 
 /** Null when nothing here says that it works. */
@@ -27,8 +30,8 @@ export function workHere(subject: MoveSubject): Work | null {
   const chat = tab ? useChatStore.getState().chats[tab] : undefined;
   const known = useRunningTasksStore.getState().chats[chatKey(subject.instance, subject.session)];
   const tasks = Math.max(chat ? runningCount(chat.tasks) : 0, known?.length ?? 0);
-  const queued = chat?.waiting.length ?? 0;
+  const work = { tasks, queued: chat?.waiting.length ?? 0, isKept: limitKeeping(chat) !== null };
   const activity = tabActivityOf(chat);
-  if (activity === 'waiting' || activity === 'working') return { kind: activity, tasks, queued };
-  return tasks > 0 ? { kind: 'tasks', tasks, queued } : null;
+  if (activity === 'waiting' || activity === 'working') return { kind: activity, ...work };
+  return tasks > 0 ? { kind: 'tasks', ...work } : null;
 }

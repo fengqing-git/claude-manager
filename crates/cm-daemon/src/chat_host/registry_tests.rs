@@ -1,9 +1,13 @@
 //! The registry of held hosts: kept ones coming back and going, and what the hosts say about
 //! the conversations they ran.
 
+use cm_proto::ChatHostRole;
 use serde_json::json;
 
 use super::*;
+use crate::chat_host::lifecycle::{NewLog, Outcome, Reservation};
+use crate::chat_host::screen::TerminalSize;
+use crate::chat_host::terminal_log::TerminalLog;
 
 fn days_ago(days: i64) -> Timestamp {
     Timestamp::now()
@@ -68,6 +72,92 @@ async fn kept_hosts_come_back_ended_and_go_two_weeks_after_their_last_use() {
         "hosts of deleted accounts go"
     );
     assert!(!store::folder(&data.join("chats"), &recent.id).exists());
+}
+
+#[tokio::test]
+async fn a_kept_host_still_says_why_it_ended() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let chats = dir.path().join("data").join("chats");
+    let ends = [
+        (Some(ChatHostEndedBy::Idle), ChatHostEndedBy::Idle),
+        (
+            Some(ChatHostEndedBy::InstanceStopping),
+            ChatHostEndedBy::InstanceStopping,
+        ),
+        // It ran as its daemon stopped, or that daemon did not keep why.
+        (None, ChatHostEndedBy::DaemonRestarted),
+    ];
+    let mut expected = Vec::new();
+    for (kept, told) in ends {
+        let host = Saved {
+            ended_by: kept,
+            ..saved(1)
+        };
+        store::save(&chats, &host).unwrap();
+        expected.push((host.id, cm_proto::ChatHostState::Ended { ended_by: told }));
+    }
+    let (_preferences, receiver) = watch::channel(Preferences::default());
+    let hosts = ChatHosts::new(
+        &dir.path().join("data"),
+        &dir.path().join("run"),
+        EventBus::new(),
+        receiver,
+        Duration::from_secs(60),
+    );
+    let mut listed: Vec<_> = hosts.list(None, |_| true).await;
+    listed.sort_by(|a, b| a.id.cmp(&b.id));
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
+    let listed: Vec<_> = listed
+        .into_iter()
+        .map(|host| (host.id, host.state))
+        .collect();
+    assert_eq!(listed, expected);
+}
+
+#[tokio::test]
+async fn a_removed_host_is_leaving_until_its_claude_ended() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let (_preferences, receiver) = watch::channel(Preferences::default());
+    let hosts = ChatHosts::new(
+        &dir.path().join("data"),
+        &dir.path().join("run"),
+        EventBus::new(),
+        receiver,
+        Duration::from_secs(60),
+    );
+    let session = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    let made = new_host(&hosts).await.unwrap();
+    let host = hosts.get(&made.id, |_| true).await.unwrap();
+    host.lock().launched = Some(session.to_owned());
+    let size = TerminalSize::new(80, 24).unwrap();
+    let terminal = host
+        .reserve(Reservation {
+            role: ChatHostRole::Terminal,
+            log: NewLog::Terminal(Box::new(TerminalLog::new(size))),
+            clipboard: false,
+            accepts_images: false,
+            viewer_id: Some(1),
+        })
+        .unwrap();
+    let is_leaving = |session: &str| !hosts.leaving(host.instance, session).is_empty();
+    assert!(!is_leaving(session), "it stays");
+
+    hosts.remove(&host).await;
+    assert!(is_leaving(session), "its claude was only told to end");
+    assert!(!is_leaving("1f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"));
+    assert!(hosts.leaving(InstanceId::generate(), session).is_empty());
+    let early = tokio::time::timeout(Duration::from_millis(50), host.until_claude_ended());
+    assert!(early.await.is_err());
+
+    let status = cm_proto::ExitStatus::Code(0);
+    host.session_ended(
+        ChatHostRole::Terminal,
+        terminal.generation,
+        Outcome::Exited(status),
+        None,
+    );
+    host.until_claude_ended().await;
+    assert!(!is_leaving(session));
 }
 
 #[tokio::test]

@@ -13,7 +13,7 @@ const said = (count: number): ChatItem[] =>
     text: 'Hi',
     images: [],
   }));
-const PLACE = { item: 'user-2', offset: -30, rowLimit: 5 };
+const PLACE = { item: 'user-2', offset: -30, rowLimit: 5, seen: 'user-5' };
 
 beforeEach(() => showChat(TAB));
 afterEach(() => {

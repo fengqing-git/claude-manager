@@ -34,8 +34,8 @@ export function commandLineOf(input: unknown): string | null {
   return isNamed ? command : null;
 }
 
-function CommandLine({ input }: { input: unknown }) {
-  const command = commandLineOf(input);
+function CommandLine({ input, isAlways }: { input: unknown; isAlways: boolean }) {
+  const command = isAlways ? field(input, 'command') : commandLineOf(input);
   if (!command) return null;
   const shown =
     command.length > MAX_COMMAND_CHARS ? `${command.slice(0, MAX_COMMAND_CHARS)}…` : command;
@@ -139,12 +139,15 @@ export function ToolBody({
   item,
   diff,
   isExplained,
+  showsCommand = false,
   labelledBy,
 }: {
   item: ToolChild;
   /** What it changes, for a call that changes a file. */
   diff: FileDiff | null;
   isExplained: boolean;
+  /** The line above tells the command only in part. */
+  showsCommand?: boolean;
   labelledBy?: string;
 }) {
   const isRefusal = isRefused(item);
@@ -156,7 +159,7 @@ export function ToolBody({
   return (
     <div className={styles.body}>
       {isRefusal && <Refusal words={item.output} isExplained={isExplained} />}
-      {isBash && <CommandLine input={item.input} />}
+      {isBash && <CommandLine input={item.input} isAlways={showsCommand} />}
       {item.state === 'error' && !isRefusal && <Failure item={item} labelledBy={labelledBy} />}
       {rest}
     </div>

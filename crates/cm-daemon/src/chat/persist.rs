@@ -9,6 +9,7 @@ use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
 
+use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatEndReason, Timestamp};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -37,7 +38,7 @@ pub(crate) struct SavedConversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) made_worktree: Option<String>,
     /// The mode and the model it last ran with, as far as its log said: what a phone that takes
-    /// it up again starts it in. Not what [繼續] starts it with, which is `launch`.
+    /// it up again starts it in. [繼續] starts it with `launch`, but for a model picked since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) last: Option<LaunchChoice>,
     /// The session whose file the conversation writes, once something was said in it: what
@@ -50,12 +51,19 @@ pub(crate) struct SavedConversation {
     pub(crate) is_sub_session: bool,
     #[serde(default)]
     pub(crate) queue: Vec<SavedMessage>,
+    /// The used-up limit the queue is kept for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) limit: Option<DesktopUsageLimit>,
     #[serde(default)]
     pub(crate) is_unseen: bool,
     #[serde(default)]
     pub(crate) title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ended_by: Option<ChatEndReason>,
+    /// A new conversation nothing was ever sent in, with no message waiting: there is nothing in
+    /// it to go back to.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_blank: bool,
     pub(crate) updated_at: Timestamp,
 }
 
@@ -80,9 +88,11 @@ impl SavedConversation {
             parent: config.parent.clone(),
             is_sub_session: config.is_sub_session,
             queue: config.queue.clone(),
+            limit: config.limit.clone(),
             is_unseen: config.is_unseen,
             title: config.title.clone(),
             ended_by: None,
+            is_blank: false,
             updated_at: Timestamp::now(),
         }
     }
@@ -101,10 +111,18 @@ impl SavedConversation {
         }
     }
 
+    /// The model [繼續] names: the one picked last, where the start named one. Named none,
+    /// `claude` resumes a session on that session's own.
+    fn named_model(&self) -> Option<String> {
+        let started = self.launch.model.as_ref()?;
+        let last = self.last.as_ref().and_then(|last| last.model.as_ref());
+        Some(last.unwrap_or(started).clone())
+    }
+
     /// How [繼續] goes on after a restart: the session the conversation writes, resumed (it
     /// finds its worktree by itself), or, when nothing was said in it yet, started as it first
-    /// was, in the worktree `claude` made then; in the mode, model and effort it started with,
-    /// the queue handed back to the engine.
+    /// was, in the worktree `claude` made then; in the mode and effort it started with, the
+    /// queue handed back to the engine.
     pub(crate) fn resume_config(&self) -> Option<RunnerConfig> {
         let chain = match self.chats.split_last() {
             Some((_, chain)) => chain,
@@ -125,6 +143,7 @@ impl SavedConversation {
             start,
             LaunchChoice {
                 worktree,
+                model: self.named_model(),
                 ..self.launch.clone()
             },
         );
@@ -133,6 +152,7 @@ impl SavedConversation {
         config.parent = self.parent.clone();
         config.is_sub_session = self.is_sub_session;
         config.queue = self.queue.clone();
+        config.limit = self.limit.clone();
         config.is_unseen = self.is_unseen;
         config.chain = chain.to_vec();
         Some(config)
@@ -166,6 +186,7 @@ pub(crate) fn load(folder: &Path) -> Option<SavedConversation> {
 
 /// Writes the newest state off the runner's task, in order, the last one always.
 pub(crate) struct Persister {
+    host: Arc<Host>,
     latest: watch::Sender<Option<SavedConversation>>,
 }
 
@@ -175,11 +196,12 @@ impl Persister {
     pub(crate) fn start(host: Arc<Host>) -> (Self, CancellationToken) {
         let (latest, receiver) = watch::channel(None);
         let flushed = CancellationToken::new();
-        tokio::spawn(write_all(host, receiver, flushed.clone()));
-        (Self { latest }, flushed)
+        tokio::spawn(write_all(Arc::clone(&host), receiver, flushed.clone()));
+        (Self { host, latest }, flushed)
     }
 
     pub(crate) fn save(&self, saved: SavedConversation) {
+        self.host.lock().is_blank = saved.is_blank;
         self.latest.send_replace(Some(saved));
     }
 }

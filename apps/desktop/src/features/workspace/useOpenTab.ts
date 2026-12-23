@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { openWorktreeTab, showWorktreeList } from '@/features/claudeChat/worktree/worktreeActions';
-import { projectKey, projectNames } from '@/features/sidebar/projectPaths';
+import { projectKey, projectNames, wholeName } from '@/features/sidebar/projectPaths';
 import { openTerminalTab } from '@/features/terminal/tabActions';
 import { defaultFolderFor, useTerminalStore } from '@/features/terminal/terminalStore';
 import { useFolders } from '@/ipc/queries';
@@ -91,8 +91,7 @@ export function useOpenTab(view: InstanceView) {
       /** A folder's name, with the folder it is in when another the account has shares it. */
       nameOf: (path: string) => {
         const known = byKey.get(projectKey(path));
-        const { name, hint } = (known && names.get(known)) || { name: baseName(path), hint: null };
-        return hint ? `${name} · ${hint}` : name;
+        return wholeName((known && names.get(known)) || { name: baseName(path), hint: null });
       },
       openIn: (kind: SessionKind, cwd: string) => gate(() => openIn(kind, cwd)),
       openDefault: (kind: SessionKind) => gate(() => openDefault(kind)),

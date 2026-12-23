@@ -20,6 +20,7 @@ mod holds;
 mod kept;
 mod landing;
 mod lead;
+mod looks;
 mod memory;
 mod merges;
 pub(in crate::crew) mod play;
@@ -232,7 +233,18 @@ impl Fixture {
     pub(super) async fn restart(&mut self) {
         let setup = setup(&self.root, &self.store, &self.events, &self.linux);
         self.team = Arc::clone(&setup.team);
-        let crew = Crew::with_repos(setup, Arc::clone(&self.places) as Arc<dyn super::Repos>);
+        let repos = Arc::clone(&self.places) as Arc<dyn super::Repos>;
+        self.go_on(Crew::with_repos(setup, repos)).await;
+    }
+
+    /// The same with git itself instead of places the test says; the test makes the repository.
+    pub(super) async fn use_git(&mut self) {
+        let setup = setup(&self.root, &self.store, &self.events, &self.linux);
+        self.team = Arc::clone(&setup.team);
+        self.go_on(Crew::new(setup)).await;
+    }
+
+    async fn go_on(&mut self, crew: Arc<Crew>) {
         crew.load().await.unwrap();
         self.stop.cancel();
         self.stop = tokio_util::sync::CancellationToken::new();

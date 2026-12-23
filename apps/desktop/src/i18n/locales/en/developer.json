@@ -5,6 +5,10 @@
       "hint": "Loaded from a folder on your computer. Not reviewed, and runs only on this computer."
     },
     "loadFailed": "Couldn’t read developer mode",
+    "docs": {
+      "label": "Developer docs",
+      "description": "From your first plugin to publishing it in the store"
+    },
     "mode": {
       "label": "Developer mode",
       "description": "Load plugins from folders on this computer",
@@ -131,7 +135,7 @@
       },
       "official_only": {
         "title": "This plugin uses abilities only official plugins have",
-        "hint": "Only official developers can load it. Remove those abilities and try again."
+        "hint": "Nobody can use them in a plugin loaded from a folder, not even official developers. Remove them and try again."
       },
       "not_a_plugin": {
         "title": "This folder isn’t a plugin",
@@ -214,7 +218,7 @@
         },
         "contact": {
           "label": "Contact",
-          "hint": "An email address or another way to reach you. Only the store’s staff see it"
+          "hint": "An email address or another way to reach you. Seen during review, never made public"
         },
         "portfolio": {
           "label": "Portfolio",
@@ -231,7 +235,7 @@
         "refused": "The store didn’t accept this. Change it and send again"
       },
       "incomplete": "Fill in your display name, contact and why you’re applying to send it.",
-      "ready": "The store’s staff review it. Once it’s approved, your developer settings appear here.",
+      "ready": "It’s reviewed by AI. Once it’s approved, your developer settings appear here.",
       "send": "Send application",
       "sent": "Application sent",
       "rateLimited": "You can send up to {count, plural, one {# application} other {# applications}} a day. Try again in {time}.",
@@ -243,8 +247,8 @@
       "rejected": {
         "title": "Your application wasn’t approved",
         "detail": "The store answered {time}",
-        "note": "From the store’s staff",
-        "noNote": "The staff didn’t leave a note.",
+        "note": "Note from the review",
+        "noNote": "The review didn’t leave a note.",
         "again": "You can apply again any time, up to {count, plural, one {# time} other {# times}} a day.",
         "applyAgain": "Apply again"
       },

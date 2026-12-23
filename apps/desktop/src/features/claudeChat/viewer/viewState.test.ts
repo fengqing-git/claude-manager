@@ -3,6 +3,7 @@ import {
   activateView,
   clearViewTasks,
   dismissViewSuggestion,
+  endView,
   fallBackView,
   forgetSentImages,
   INITIAL_VIEW,
@@ -38,6 +39,20 @@ describe('what only the window knows of a conversation', () => {
     expect(unavailableReason('failed')).toBe('bridge_failed');
     expect(unavailableReason('exited')).toBe('bridge_ended');
     expect(unavailableReason('unknown')).toBe('bridge_ended');
+  });
+
+  it('stays in the pane it was in once the conversation is over, and still switches', () => {
+    const view = setViewRewind(activateView(INITIAL_VIEW), point);
+    const over = endView(view, unavailableReason('exited'));
+    expect(over).toMatchObject({
+      phase: 'unavailable',
+      reason: 'bridge_ended',
+      pane: 'chat',
+      pendingRewind: null,
+    });
+    const last = showViewPane(over, 'terminal');
+    expect(last.pane).toBe('terminal');
+    expect(showViewPane(last, 'chat')).toEqual(over);
   });
 
   it('keeps the same state when nothing changed', () => {

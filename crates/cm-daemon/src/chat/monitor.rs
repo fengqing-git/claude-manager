@@ -1,8 +1,8 @@
 //! What the service follows of each runner for as long as it runs, viewers or not: which
 //! conversation it is now (`/clear`, a fork named), the list entry to tell (none for a fork's
-//! stand-in), and what it holds while nobody watches. A conversation that ended and nobody
-//! watched for ten minutes is let go; one nobody watches that holds more than 24 MiB drops its
-//! full texts.
+//! stand-in), whether a plugin still has it, and what it holds while nobody watches. A
+//! conversation that ended and nobody watched for ten minutes is let go; one nobody watches that
+//! holds more than 24 MiB drops its full texts.
 
 use std::sync::{Arc, Weak};
 
@@ -14,6 +14,7 @@ use tokio::time::Instant;
 use super::engines::Remembered;
 use super::handle::RunnerStatus;
 use super::list::{Throttle, entry};
+use super::plugin_chats::runs_for_plugin;
 use super::record_lookup::says_gone;
 use super::runners::RunnerEvent;
 use super::running_tasks::TaskThrottle;
@@ -67,6 +68,13 @@ async fn recv(
     match events {
         Some(events) => events.recv().await,
         None => std::future::pending().await,
+    }
+}
+
+/// A conversation its plugin lost, to the person or to its end, is kept for it no longer.
+fn leave_plugin(live: &Live, now: &RunnerStatus) {
+    if !runs_for_plugin(now) {
+        live.host.set_runs_for_plugin(false);
     }
 }
 
@@ -130,6 +138,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
             .map_or(super::service::TICK, |service| service.tick()),
     );
     let first = status.borrow_and_update().clone();
+    leave_plugin(&live, &first);
     let remember = |engine: &mut Remembered, now: &RunnerStatus| {
         if live.is_stand_in(&now.chat) {
             return;
@@ -167,6 +176,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                     break;
                 }
                 let now = status.borrow_and_update().clone();
+                leave_plugin(&live, &now);
                 let Some(strong) = service.upgrade() else { return };
                 strong.renamed(&host, &now.chat);
                 strong.sub_sessions.changed(&live, &now);
@@ -240,6 +250,8 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
             }
         }
     }
+    // Nothing ends it with its plugin from here on.
+    live.host.set_runs_for_plugin(false);
     tell_tasks(&teller, tasks.finish());
     if let Some(service) = service.upgrade() {
         service.sub_sessions.forget(&host);

@@ -15,7 +15,7 @@
 | `update/` | 安裝背景服務已下載並驗證的 App 更新（`update_install`）：macOS 解壓、檢查並由分離的 helper（`swap.sh`）替換 App（`macos`），Windows 靜默執行安裝程式（`windows`）；macOS 另有 App 在磁碟上的位置（`location`，被 App Translocation 搬去執行時查出原位置：`translocation`）與「移到應用程式資料夾」（`relocate`），見 `docs/release.md` |
 | `commands/` | 前端能呼叫的指令：背景服務（`daemon`）、串流（`streams`）、生命週期（`app`）、原生功能（`host`）、拖進視窗的圖片（`dropped`）、背景服務沒有回應時的出路（`recovery`） |
 | `diagnostics/` | 背景服務沒有回應時，殼自己收集的診斷資訊：版本、位置、占用資料夾的程序與記錄檔的結尾（`tail`），一律先遮蔽，見「背景服務沒有回應」 |
-| `editor/` | 用這台電腦的編輯器開啟對話裡的檔案路徑（`open_in_editor`）：請求檢查（`mod`）、共用資料夾內的實際位置（`target`）、`vscode://` 連結（`vscode`）、選擇開啟方式（`launch`）、平台的偵測與啟動（`macos`、`windows`），見「開啟對話裡的檔案」 |
+| `editor/` | 用這台電腦的編輯器開啟對話裡的檔案路徑（`open_in_editor`）：請求檢查（`mod`）、共用資料夾內的實際位置（`target`）、`vscode://` 連結（`vscode`）、選擇開啟方式（`launch`）、平台的偵測與啟動（`macos`、`windows`）；讀一張共用資料夾裡的圖片給 App 自己的圖片檢視器（`shared_image_read`：`picture`），見「開啟對話裡的檔案」 |
 | `lifecycle.rs` | 第一次繪製後才顯示視窗、結束 App、Dock 與系統事件 |
 | `window.rs` | 主視窗：顯示、叫到前面、關閉時隱藏、關掉 AppKit 的自動分頁 |
 | `dock/` | macOS：Claude Manager 自己的 Dock 圖示，「在背景執行時隱藏 Dock 圖示」開啟時跟著主視窗進出 Dock（判斷在 `policy`），見「視窗與生命週期」 |
@@ -120,6 +120,7 @@
 | `window_show` | — | — | 把視窗叫到前面（例如結束對話框需要回答時） |
 | `attention_badge` | `count`（`null` 或 0 拿掉） | — | 協作「需要你」的任務數：Dock 圖示的數字（最多 9999）；App 不在 Dock 時改由選單列圖示表示（見「選單與選單列圖示」） |
 | `attention_request` | — | — | 讓 Dock 圖示跳一次（App 在 Dock 時）。只用在通知小窗管不到的事：要不要讓別人操作這台電腦 |
+| `menu_can_reopen` | `canReopen` | — | 畫面上的帳號有沒有關掉的對話可以重新開啟：「檔案」選單那一項亮著或是灰色（Windows 沒有選單列，不做事） |
 | `notice_open_take` | — | `place` 或 `null` | 通知小窗或舊的系統通知要主視窗打開的地方（見「通知小窗」），拿走就沒有了 |
 | `folder_pick` | — | 路徑或 `null` | 選擇要共用的資料夾 |
 | `backup_pick` | — | 路徑或 `null` | 選擇要還原的 `.cmbackup` |
@@ -127,6 +128,7 @@
 | `reveal_path` | `path`（絕對路徑） | — | 在 Finder 中顯示 |
 | `open_external` | `url` | — | 只接受 http／https 網址 |
 | `open_in_editor` | `instance`（帳號 UUID）、`path`（Linux 的絕對路徑）、`line`（可省略，1 起算） | — | 用編輯器開啟帳號看得到的共用資料夾裡的檔案或資料夾，見「開啟對話裡的檔案」 |
+| `shared_image_read` | `instance`（帳號 UUID）、`path`（Linux 的絕對路徑） | 圖片的位元組（`ArrayBuffer`） | 只讀帳號看得到的共用資料夾裡的 PNG、JPEG、GIF、WebP，最多 64 MiB，見「開啟對話裡的檔案」 |
 | `open_system_settings` | `pane`（`filesAndFolders`、`storage`、`screenRecording`、`accessibility`、`microphone`） | — | 固定的系統設定頁面；Windows 上 `microphone` 是麥克風隱私權設定，`screenRecording`、`accessibility` 是隱私權首頁 |
 | `voice_toggle` | `tab?` | `VoiceState` | 語音輸入：對話輸入框的麥克風按鈕，開始或結束錄音（`docs/voice-input.md`〈殼與介面之間〉） |
 | `voice_cancel` | — | — | 取消這一段，或關掉失敗卡片 |
@@ -135,6 +137,7 @@
 | `voice_request_permission` | `kind`（`microphone`、`accessibility`） | `VoiceAccess` | 請系統詢問，不能再問時打開系統設定 |
 | `voice_suspend_hotkey` | `suspended` | — | 設定頁錄製快捷鍵時讓全域快捷鍵暫停：30 秒沒有續期、`false` 或主視窗失去焦點時恢復 |
 | `clipboard_write` | `text`（最多 1 MiB） | — | |
+| `image_copy` | PNG 的位元組（最多 64 MiB，整個 body） | — | 把看著的圖片放進剪貼簿：殼先解碼，每邊最多 16,384 px、總共最多 4,000 萬像素，解得開才寫入；太大回 `invalid_request`，`reason` 是 `tooLarge` |
 | `autostart_get`／`autostart_set` | `enabled` | 是否開啟 | 登入時開啟（LaunchAgent，名稱為 App 識別碼；macOS 啟動參數帶 `--login-item`，安裝好的 App 每次啟動時若已開啟就重寫一次，舊的登入項目也帶上它） |
 | `voice_over_running` | — | 是否開啟 | 外觀設定據此建議開啟螢幕閱讀器支援 |
 
@@ -177,6 +180,13 @@
   - `.code-workspace` 檔案不交給 VS Code（它會當成工作區開啟，裡面的設定與資料夾可以指向任何地方），改用文字編輯器。
   - 外部程式都以參數陣列啟動、不經 shell：macOS 經 `cm_platform::std_child_output`，Windows 的 Notepad 經 `cm_platform::spawn_detached`。
 - **記錄**：只在 debug 等級記下用了哪一種方式，不記路徑；錯誤的 `message` 與記錄也不含路徑。
+
+Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_image_read` 在 App 自己的圖片檢視器裡打開（沒有 VS Code 時，`open_in_editor` 會把圖片當文字打開）。介面只給帳號與 Linux 裡的路徑（那次 Read 的 `file_path`），從不給這台電腦的路徑；`instance`、`path`、資料夾與實際位置的檢查和上面完全一樣，另外：
+
+- 開檔時不跟隨連結（`nofollow`），開了以後才看它是不是一般檔案、多大、是不是圖片，看的和讀的是同一個檔案。
+- 只認內容：開頭的位元組是 PNG、JPEG、GIF 或 WebP 才交出去，不看副檔名；SVG 不算（它是文件，不是圖片）。不是圖片回 `invalid_request`（`reason` 是 `notPicture`），超過 64 MiB 是 `tooLarge`。
+- 只有主視窗能呼叫，外接視窗不行；讀到的內容只在介面裡，不回到 Linux，也不寫到磁碟。
+- 檔案的大小和 Claude 讀的時候不同時，檢視器下方說明它後來改過，這是現在的樣子。
 
 
 ## 終端機與記錄
@@ -317,10 +327,12 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | App 沒開時帳號停止 | 程式隨帳號結束 | 分頁放回，顯示「對話已中斷：帳號停止了。」與［繼續］，按了才開機以 `--resume` 續接 |
 | 全部停止並結束、App 更新、背景服務重新啟動或當掉 | 所有帳號跟著停止（更新與全部停止先停帳號；當掉時 VM 隨 helper 的控制通道一起停），程式結束 | 分頁放回，顯示「對話已中斷：App 更新或背景服務重新啟動了。」與［繼續］；不會自動開機 |
 | 沒人看、沒在工作超過 `idleStopMinutes` | 背景服務結束兩個程式，帳號之後照常閒置停止 | 「對話已暫停：閒置太久。」與［繼續］ |
-| `claude` 自己結束 | 30 秒後背景服務關掉橋接 | 「對話在 App 沒開時結束了。」 |
+| `claude` 自己結束 | 30 秒後背景服務關掉橋接 | 「對話已經結束。」 |
 
+- 分頁說的是對話當初為什麼停：先因為帳號停止、閒置或自己結束而停的，之後背景服務重新啟動過，說的還是原本的原因；停的時候背景服務正在跑它，才說是更新或重新啟動。
 - 進行中的那一輪被中斷時，續接只回到 Claude Code 工作階段檔裡已寫下的內容；未答的詢問消失，分頁說明原因。
 - 另一個版本的 App 開的對話不接回，改走續接（橋接與外掛的協定可能不同）。
+- 插件開著、還歸插件的對話不依閒置規則結束，跟著插件停下（[plugins.md](plugins.md)〈插件開的對話〉）。
 - 更新的確認對話框目前只說「開著的對話與 Shell 也會結束」，還沒有列出進行中的對話，也還沒有「這一輪結束後再更新」（已決定，`docs/daemon-chat/hosting.md`「已決定」1）。
 
 ## 選單與選單列圖示
@@ -330,7 +342,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | 選單 | 項目 |
 |---|---|
 | Claude Manager | 關於、設定⋯（⌘,）、服務、隱藏、隱藏其他、顯示全部、結束（⌘Q）、全部停止並結束（⌥⌘Q） |
-| 檔案 | 新增帳號⋯（⌘N）、新增 Claude 對話（⌘T）、新增 Shell（⌥⌘T）、共用資料夾⋯（⇧⌘O）、關閉對話（⌘W）、關閉視窗（⇧⌘W） |
+| 檔案 | 新增帳號⋯（⌘N）、新增 Claude 對話（⌘T）、新增 Shell（⌥⌘T）、重新開啟上次關閉的對話（⇧⌘T；沒有可以重新開啟的時是灰色）、共用資料夾⋯（⇧⌘O）、關閉對話（⌘W）、關閉視窗（⇧⌘W） |
 | 編輯 | 還原、重做、剪下、拷貝、貼上、全選、尋找⋯（⌘F）、尋找下一個（⌘G）、尋找上一個（⇧⌘G）、清除終端機（⌘K） |
 | 顯示方式 | 帳號總覽（⌥⌘0）、切換側邊欄（⌃⌘S）、放大文字（⌘=）、縮小文字（⌘−）、實際大小（⌘0）、進入全螢幕 |
 | 帳號 | 啟動帳號（⌥⌘R）、停止帳號（⌥⌘.）、顯示上一個／下一個對話（⇧⌘[／⇧⌘]） |
@@ -427,7 +439,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 專案順序先改畫面再存（`conversations.arrangeProjects`），被拒絕時只退回那一次並以錯誤通知說明；只有分頁才有的資料夾不在索引裡，放下的位置記在視窗裡，到 App 結束為止；拖曳用指標事件，不用 HTML 拖放（Windows 上殼的檔案拖放會攔下）。
   - 存在 `localStorage`（`cm:sidebar`）：每個帳號收合的專案與對話、打開的已完成任務列、看過每段對話的時間（看過就記在每個帳號上，只留最近看的 4,000 筆；索引暫時沒列出的也留著）、是否顯示背景對話。讀回時只取格式正確的項目。
   - 背景對話：索引的 `isHeadless` 為真、又沒有分頁開著的對話，在建樹前濾掉（`visibleConversations`），除非帳號開了「顯示背景對話」（`ListFilterMenu`）；新對話畫面的「最近的對話」以 guest `history.py` 的 `headless` 欄位照同一個設定篩選。
-  - 接續沒在執行的對話：先問 `conversations.inUse`（4 秒內沒答案就照常接續；這段時間人換到別的對話時，開在背景），帳號沒在執行時先確認再開分頁（開分頁就會啟動帳號）。
+  - 接續沒在執行的對話：先問 `conversations.inUse`（4 秒內沒答案就照常接續；這段時間人換到別的對話時，開在背景），帳號沒在執行時不先問，開分頁就會啟動它；現在開不了（`useCantStart`）時改用對話框說明原因，不開分頁。
   - 分頁關掉時還沒送出的草稿以工作階段 id 留著（`claudeChat/draft/keptDrafts.ts`），再開那段對話的分頁時放回輸入框；用 ↑ 翻出來、沒改過的舊訊息不算草稿，留的是翻之前寫的；從背景服務放回的分頁用它自己記錄裡的草稿。
   - 關掉的分頁，背景服務要是沒收到（斷線），`chatHosts.ts` 記著它的 host，連回來讀到清單時結束它，不放回。
   - 一次開啟或關閉很多段（`projectBulk/`）：

@@ -427,6 +427,7 @@
         "tool": "Working on {text}",
         "toolBare": "Using a tool",
         "retrying": "Hit an error, trying again",
+        "sandboxBusy": "The sandbox is busy, trying again later",
         "pausing": "Pausing after this step",
         "plain": "In progress"
       },

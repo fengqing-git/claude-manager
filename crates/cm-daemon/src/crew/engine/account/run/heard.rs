@@ -320,13 +320,16 @@ impl Run<'_> {
                 detail: "Claude Code ended".into(),
             };
         }
-        // Nothing was started, so its terminal has no words of it.
-        let kept_back = self
-            .launched
-            .live
-            .host
+        // Nothing was started, so its terminal has no words of it. There is none at all when the
+        // account's disk went away meanwhile: its bridge, which opens first, met that.
+        let host = &self.launched.live.host;
+        let kept_back = host
             .terminal_failure()
-            .filter(|error| error.code == ErrorCode::ConversationsNotMounted);
+            .or_else(|| host.bridge_failure())
+            .filter(|error| {
+                error.code == ErrorCode::ConversationsNotMounted
+                    || ends::of_disk(&error.message).is_some()
+            });
         End::CannotStart {
             detail: match kept_back {
                 Some(error) => error.message,

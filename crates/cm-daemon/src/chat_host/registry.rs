@@ -1,12 +1,12 @@
-//! Every host the daemon keeps. Hosts saved by an earlier daemon come back ended
-//! (`daemon_restarted`) the first time anything asks; ended hosts nobody attached to for
-//! [`RETENTION`] are removed, as are an account's when it is deleted and all of them on
+//! Every host the daemon keeps. Hosts saved by an earlier daemon come back ended, those that ran
+//! as it stopped as `daemon_restarted`, the first time anything asks; ended hosts nobody attached
+//! to for [`RETENTION`] are removed, as are an account's when it is deleted and all of them on
 //! `system.reset`.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use cm_model::{InstanceId, Preferences};
@@ -38,6 +38,8 @@ pub(crate) struct ChatHosts {
     preferences: watch::Receiver<Preferences>,
     idle_unit: Duration,
     hosts: Mutex<BTreeMap<String, Arc<Host>>>,
+    /// Hosts removed while their `claude` ran, as closing a tab does: it ends a moment later.
+    leaving: Mutex<Vec<Weak<Host>>>,
     loaded: OnceCell<()>,
     /// Held across changes that check a limit before they make room, such as creating a host or
     /// keeping an image.
@@ -69,6 +71,7 @@ impl ChatHosts {
             preferences,
             idle_unit,
             hosts: Mutex::new(BTreeMap::new()),
+            leaving: Mutex::default(),
             loaded: OnceCell::new(),
             changes: tokio::sync::Mutex::new(()),
             next_viewer: AtomicU64::new(1),
@@ -137,8 +140,10 @@ impl ChatHosts {
                     let mut map = self.map();
                     for found in loaded {
                         let is_unsaved = found.saved.ended_at.is_none();
-                        let ended = Some(ChatHostEndedBy::DaemonRestarted);
-                        let host = Arc::new(self.host(found.saved, ended, found.images));
+                        let ended_by = found.saved.ended_by;
+                        let ended = ended_by.unwrap_or(ChatHostEndedBy::DaemonRestarted);
+                        let host = Arc::new(self.host(found.saved, Some(ended), found.images));
+                        host.lock().is_blank = found.is_blank;
                         if is_unsaved {
                             unsaved.push(host.saved(&host.lock()));
                         }
@@ -216,6 +221,18 @@ impl ChatHosts {
         hosts.retain(|host| {
             let state = host.lock();
             state.is_live() && state.is_of(session)
+        });
+        hosts
+    }
+
+    /// `instance`'s hosts of conversation `session` that were removed and whose `claude` is still
+    /// on its way out: its account's Linux says for that long that it is open there.
+    pub(crate) fn leaving(&self, instance: InstanceId, session: &str) -> Vec<Arc<Host>> {
+        let leaving = self.leaving.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut hosts: Vec<Arc<Host>> = leaving.iter().filter_map(Weak::upgrade).collect();
+        drop(leaving);
+        hosts.retain(|host| {
+            host.instance == instance && host.has_claude() && host.lock().is_of(session)
         });
         hosts
     }
@@ -304,7 +321,11 @@ impl ChatHosts {
             } else if instance.is_none_or(|instance| instance == host.instance)
                 && !super::team_owned::is_teams(&host.lock().record)
             {
-                views.push((host.created_at, host.view()));
+                let view = ChatHost {
+                    is_blank: host.is_blank(),
+                    ..host.view()
+                };
+                views.push((host.created_at, view));
             }
         }
         views.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
@@ -393,6 +414,12 @@ impl ChatHosts {
 
     /// Removes a host for good: its programs end, its files go, and clients are told.
     pub(crate) async fn remove(&self, host: &Arc<Host>) {
+        // Before it is out of the map, so that whoever looks for its `claude` finds it.
+        if host.has_claude() {
+            let mut leaving = self.leaving.lock().unwrap_or_else(PoisonError::into_inner);
+            leaving.retain(|host| host.strong_count() > 0);
+            leaving.push(Arc::downgrade(host));
+        }
         let was_kept = self
             .map()
             .remove(&host.id)

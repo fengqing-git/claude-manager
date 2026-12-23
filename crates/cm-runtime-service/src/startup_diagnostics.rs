@@ -36,6 +36,8 @@ pub(crate) mod stage {
     pub(crate) const VERIFY_HELPER_LOGON: &str = "verify guest helper BATCH and NETWORK groups";
     /// The rules of `linux_location_policy`, never an error Windows itself reported.
     pub(crate) const LOCATION_REFUSED: &str = "refuse Linux disk location";
+    /// Windows lets the person's sign-in read no drive letter at all, not just the location's.
+    pub(crate) const DRIVES_HIDDEN: &str = "read what any drive letter stands for";
     /// QEMU does not find the file at a path whose characters the computer's code page lacks: one
     /// of the account's files, or the installed firmware.
     pub(crate) const STORAGE_CHARACTERS: &str = "find what QEMU opens as Linux storage";
@@ -148,6 +150,7 @@ fn linux_stage(name: &str) -> Option<&'static str> {
         stage::HELPER_PLATFORM => Some("linux_helper_domain_controller"),
         "prepare Linux storage" => Some("linux_storage"),
         stage::LOCATION_REFUSED => Some("linux_storage_location"),
+        stage::DRIVES_HIDDEN => Some("linux_storage_drives"),
         stage::STORAGE_CHARACTERS => Some("linux_storage_characters"),
         stage::INSTALL_CHARACTERS => Some("linux_install_characters"),
         "prepare Linux WFP filters" => Some("linux_network_policy"),
@@ -322,8 +325,9 @@ mod tests {
     }
 
     #[test]
-    fn characters_qemu_cannot_read_have_their_own_code_whatever_went_wrong_there() {
+    fn stages_inside_the_storage_have_their_own_code_whatever_went_wrong_there() {
         for (name, code) in [
+            (stage::DRIVES_HIDDEN, "linux_storage_drives"),
             (stage::STORAGE_CHARACTERS, "linux_storage_characters"),
             (stage::INSTALL_CHARACTERS, "linux_install_characters"),
         ] {

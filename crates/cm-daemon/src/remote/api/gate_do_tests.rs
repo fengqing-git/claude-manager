@@ -58,7 +58,7 @@ fn all_given() -> Granted {
 fn every_screen_of_the_terminal_is_refused_and_every_other_command_goes() {
     let state = live(PermissionModeId::Default);
     let screens = slash::terminal_screens();
-    assert_eq!(screens.len(), 31);
+    assert_eq!(screens.len(), 42);
     for screen in &screens {
         for text in [
             format!("/{screen}"),
@@ -73,7 +73,18 @@ fn every_screen_of_the_terminal_is_refused_and_every_other_command_goes() {
             assert_eq!(check_slash(&text), terminal_menu(), "{text}");
         }
     }
+    for text in ["/export", "/goal ", "/FAST"] {
+        assert_eq!(
+            check(&full(), &state, send(text)),
+            terminal_menu(),
+            "{text}"
+        );
+        assert_eq!(check_slash(text), terminal_menu(), "{text}");
+    }
     for text in [
+        "/export notes.md",
+        "/goal ship it",
+        "/fast on",
         "/compact keep the plan",
         "/review",
         "/clear",

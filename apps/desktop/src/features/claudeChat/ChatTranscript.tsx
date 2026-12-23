@@ -21,6 +21,9 @@ import { CompanyAnnouncement } from './org/CompanyAnnouncement';
 import { PlanCard } from './PlanCard';
 import { PluginChatNote } from './PluginChatNote';
 import { StatusLine } from './StatusLine';
+import { TasksWait } from './tasks/TasksWait';
+import { openTasksPanel } from './tasks/tasksActions';
+import { arrivalsAfter } from './transcript/arrivals';
 import { EarlierCut, EarlierRow } from './transcript/EarlierRow';
 import {
   arrivedBelow,
@@ -93,7 +96,7 @@ export interface TranscriptFrameProps {
   label?: string;
 }
 
-/** The first item drawn when earlier rows were asked for, and where: it stays there as they arrive. */
+/** The first item drawn while earlier rows are on their way, and where: it stays there. */
 interface EarlierAnchor {
   first: string | undefined;
   item: string;
@@ -145,11 +148,18 @@ export function TranscriptFrame({
   const heightBeforeEarlier = useRef<number | null>(null);
   const earlierAnchor = useRef<EarlierAnchor | null>(null);
   const [showsJump, setShowsJump] = useState(false);
+  /** The last row the person had seen at the end: what comes after it is new to them. */
+  const seen = useRef<string | null>(place?.seen ?? null);
   const [rowLimit, setRowLimit] = useState(place?.rowLimit ?? ROW_WINDOW);
   const latestLimit = useRef(rowLimit);
   latestLimit.current = rowLimit;
 
-  const find = useTranscriptFind(tabId, rows, scroller);
+  const isAway = earlierProblem !== null && !isLoadingEarlier;
+  const find = useTranscriptFind(tabId, rows, scroller, {
+    state: hasEarlier && onEarlier ? (isAway ? 'away' : 'more') : isCut ? 'cut' : 'none',
+    isLoading: isLoadingEarlier,
+    load: () => onEarlier?.(),
+  });
   const revealed = find?.revealed ?? null;
   // A jump to a match in a row not drawn yet draws every row down from it first.
   const [drawnFor, setDrawnFor] = useState(0);
@@ -220,6 +230,10 @@ export function TranscriptFrame({
   const press = useRef<Press | null>(null);
   const latestRows = useRef(rows);
   latestRows.current = rows;
+  const noteSeen = useCallback(() => {
+    if (isFollowing.current && !isHeld.current)
+      seen.current = latestRows.current.at(-1)?.id ?? null;
+  }, []);
   useEffect(() => {
     isShown.current = true;
     const element = scroller.current;
@@ -313,12 +327,14 @@ export function TranscriptFrame({
     isHeld.current = false;
     setShowsJump(!isFollowing.current && !isNearEnd(scroller.current));
     if (isFollowing.current) setRowLimit((limit) => Math.min(limit, ROW_WINDOW));
-  }, [isFinding]);
+    noteSeen();
+  }, [isFinding, noteSeen]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new content is what moves the end.
   useLayoutEffect(() => {
     followEnd();
-  }, [rows, isRunning, followEnd]);
+    noteSeen();
+  }, [rows, isRunning, followEnd, noteSeen]);
 
   // Rows added above keep what the person was reading where it was; rows taken away above leave
   // a reader at the end there.
@@ -348,15 +364,29 @@ export function TranscriptFrame({
     }
     return () => {
       const shown = isFollowing.current ? null : firstShown(element, rows);
-      keepPlace(tabId, shown && { ...shown, rowLimit: latestLimit.current });
+      keepPlace(tabId, shown && { ...shown, rowLimit: latestLimit.current, seen: seen.current });
     };
   }, [tabId, place, noteView]);
 
-  // Rows that came from asking for earlier ones keep what the person was reading where it was.
+  const noteAnchor = useCallback(() => {
+    const element = log.current?.querySelector('[data-item-id]');
+    const item = element?.getAttribute('data-item-id')?.split(' ')[0];
+    const first = latestRows.current[0]?.id;
+    earlierAnchor.current =
+      element && item ? { first, item, top: element.getBoundingClientRect().top } : null;
+  }, []);
+  // Whoever asked for them: a find loads one page after another.
+  useLayoutEffect(() => {
+    if (isLoadingEarlier) noteAnchor();
+  }, [isLoadingEarlier, noteAnchor]);
+
+  // Earlier rows that came in keep what the person was reading where it was.
   useLayoutEffect(() => {
     const anchor = earlierAnchor.current;
     if (!anchor || rows[0]?.id === anchor.first) return;
     earlierAnchor.current = null;
+    // At the end, that is what stays.
+    if (isFollowing.current && !isHeld.current) return;
     const element = itemElement(log.current, anchor.item);
     if (element && scroller.current) {
       scroller.current.scrollTop += element.getBoundingClientRect().top - anchor.top;
@@ -370,12 +400,7 @@ export function TranscriptFrame({
       setRowLimit((limit) => limit + ROW_WINDOW);
       return;
     }
-    const element = log.current?.querySelector('[data-item-id]');
-    const item = element?.getAttribute('data-item-id')?.split(' ')[0];
-    earlierAnchor.current =
-      element && item
-        ? { first: rows[0]?.id, item, top: element.getBoundingClientRect().top }
-        : null;
+    noteAnchor();
     // What arrives is drawn whole, however many rows it makes.
     setRowLimit(rows.length + ROW_WINDOW);
     onEarlier?.();
@@ -399,6 +424,7 @@ export function TranscriptFrame({
   const onScroll = () => {
     const element = scroller.current;
     if (!element) return;
+    if (earlierAnchor.current) noteAnchor();
     const moved = scrolledByPerson(element);
     const isNear = isNearEnd(element);
     const wasFollowing = isFollowing.current;
@@ -421,6 +447,7 @@ export function TranscriptFrame({
     setShowsJump(!isNear || (isHeld.current && isRunning));
     if (isFollowing.current && !wasFollowing) {
       press.current = null;
+      noteSeen();
       settleWindow();
     }
   };
@@ -431,6 +458,7 @@ export function TranscriptFrame({
     isFollowing.current = true;
     isHeld.current = false;
     press.current = null;
+    noteSeen();
     setShowsJump(false);
     settleWindow();
     scrollToEnd(true);
@@ -438,6 +466,7 @@ export function TranscriptFrame({
   // Whoever sends from here means to see their words, and the answer to them.
   useEffect(() => onOwnSend(tabId, () => toLatest.current()), [tabId]);
 
+  const arrivals = showsJump ? arrivalsAfter(rows, seen.current) : 0;
   return (
     <div className={styles.frame} data-compact={isCompact || undefined}>
       <div ref={scroller} className={styles.scroller} onScroll={onScroll}>
@@ -484,7 +513,10 @@ export function TranscriptFrame({
       {showsJump && (
         <button type="button" className={styles.jump} onClick={() => toLatest.current()}>
           <ArrowDown {...ICON_SM} />
-          {t('chat.jumpToLatest')}
+          <span>{t('chat.jumpToLatest')}</span>{' '}
+          {arrivals > 0 && (
+            <span className={styles.jumpNews}>{t('chat.jumpNews', { count: arrivals })}</span>
+          )}
         </button>
       )}
     </div>
@@ -498,10 +530,13 @@ export function ChatTranscript({
   isAwaiting,
   onShowTerminal,
 }: ChatTranscriptProps) {
+  const { t } = useTranslation();
   const turnStartedAt = useChatStore((state) => state.chats[tabId]?.turnStartedAt ?? null);
+  // A `/compact` is no turn: it shows how long it has run by itself.
+  const compactingSince = useChatStore((state) => state.chats[tabId]?.compactingSince ?? null);
   const tokens = useChatStore((state) => {
     const chat = state.chats[tabId];
-    return chat ? chat.turnTokens + Math.round(chat.streamChars / 4) : 0;
+    return chat?.isRunning ? chat.turnTokens + Math.round(chat.streamChars / 4) : 0;
   });
   const items = useChatStore((state) => state.chats[tabId]?.items ?? NO_ITEMS);
   const rows = useKeptRows(items);
@@ -516,7 +551,7 @@ export function ChatTranscript({
   const isStepShown =
     lastRow?.kind === 'crewCard'
       ? lastRow.tool.state === 'running'
-      : (lastRow?.kind === 'tools' || lastRow?.kind === 'tasks' || lastRow?.kind === 'crewSteps') &&
+      : (lastRow?.kind === 'tools' || lastRow?.kind === 'tasks') &&
         lastRow.tools.some((tool) => tool.state === 'running');
 
   return (
@@ -540,15 +575,17 @@ export function ChatTranscript({
       footer={
         <>
           {/* Right under the turn: when it ends, the turn's line takes this very space. */}
-          {isRunning && (
+          {(isRunning || compactingSince !== null) && (
             <StatusLine
-              startedAt={turnStartedAt}
+              startedAt={turnStartedAt ?? compactingSince}
               tokens={tokens}
               isAwaiting={isAwaiting}
-              isHidden={isStepShown && !isAwaiting}
+              isHidden={isStepShown && !isAwaiting && compactingSince === null}
+              activity={compactingSince === null ? undefined : t('chat.statusCompacting')}
             />
           )}
           <PlanCard tabId={tabId} />
+          <TasksWait tabId={tabId} onOpen={() => openTasksPanel(tabId)} />
         </>
       }
     />

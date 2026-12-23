@@ -1,11 +1,13 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { isBrowsingConversations } from '@/features/terminal/listFocus';
 import { createMockConnection } from '@/ipc/mock';
+import { idleAccount, movingAccount } from '@/test/disks';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
-import { RenameOver, StartAccountDialog } from './SidebarDialogs';
+import { CantStartDialog, RenameOver } from './SidebarDialogs';
 
 const work = sampleInstance('work');
 const SESSION = '0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f';
@@ -62,50 +64,36 @@ afterEach(() => {
   page.remove();
 });
 
-describe('the start dialog', () => {
-  it('offers to start a stopped account and continue', async () => {
-    const onStart = vi.fn();
-    const { user } = renderWithProviders(
-      <StartAccountDialog
-        view={sampleInstance('work')}
-        title="Fix the build"
-        isOpen
-        onStart={onStart}
-        onCancel={() => {}}
-      />,
-    );
-    const view = sampleInstance('work');
-    expect(
-      await screen.findByRole('alertdialog', {
-        name: `要啟動「${view.instance.name}」嗎？`,
-      }),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '啟動並接續' }));
-    expect(onStart).toHaveBeenCalledOnce();
-  });
+describe('the dialog for an account that can’t start', () => {
+  const blocked = {
+    ...work,
+    status: { ...work.status, copyRestricted: true, copyBlocked: true },
+  };
 
-  it('says why a blocked company copy cannot start, with nothing to start', async () => {
-    const base = sampleInstance('work');
-    const view = { ...base, status: { ...base.status, copyRestricted: true, copyBlocked: true } };
-    const onStart = vi.fn();
-    const onCancel = vi.fn();
-    const { user } = renderWithProviders(
-      <StartAccountDialog
-        view={view}
-        title="Fix the build"
-        isOpen
-        onStart={onStart}
-        onCancel={onCancel}
-      />,
+  it.each([
+    ['the company keeps it stopped here', blocked, '公司'],
+    ['its disk is missing', unplugged(), '磁碟「T7」未連接。接上後，帳號會自動恢復。'],
+    ['its sandbox moves', movingAccount(work, 'copying'), '「Work」的沙箱正在搬移。'],
+  ])('says why, with nothing to press but close: %s', async (_, view, why) => {
+    const onClose = vi.fn();
+    const { user, unmount } = renderWithProviders(
+      <CantStartDialog view={view} isOpen onClose={onClose} />,
     );
     const dialog = await screen.findByRole('alertdialog', {
       name: `無法啟動「${view.instance.name}」`,
     });
-    expect(dialog).toHaveTextContent('公司');
-    expect(screen.queryByRole('button', { name: '啟動並接續' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '關閉' }));
-    expect(onCancel).toHaveBeenCalled();
-    expect(onStart).not.toHaveBeenCalled();
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining(why));
+    await user.click(within(dialog).getByRole('button'));
+    expect(onClose).toHaveBeenCalled();
+    unmount();
+  });
+
+  it('is not there for one that can', () => {
+    const { unmount } = renderWithProviders(
+      <CantStartDialog view={idleAccount('work')} isOpen onClose={() => {}} />,
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    unmount();
   });
 });
 

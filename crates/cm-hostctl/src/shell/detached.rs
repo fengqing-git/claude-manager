@@ -1,6 +1,6 @@
 //! Commands started to outlive the connection. Their output goes to a file in the account's
 //! state folder, listed there so later connections can still read and stop them, and their
-//! exit code to a file beside it.
+//! exit code to a file beside it; another there says that it was told to stop.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -39,6 +39,21 @@ pub(crate) struct Detached {
 impl Detached {
     pub(crate) fn exit_file(&self) -> PathBuf {
         self.log.with_extension("exit")
+    }
+
+    fn stop_file(&self) -> PathBuf {
+        self.log.with_extension("stop")
+    }
+
+    /// Any connection may ask later how it ended, so this is kept on disk.
+    pub(crate) fn note_told_to_stop(&self) {
+        if let Err(error) = File::create(self.stop_file()) {
+            tracing::warn!(%error, "could not note that a detached job was told to stop");
+        }
+    }
+
+    pub(crate) fn is_told_to_stop(&self) -> bool {
+        self.stop_file().exists()
     }
 
     /// Whether it still runs, and not just a later process with its pid.
@@ -120,6 +135,7 @@ impl DetachedStore {
             if !old.is_running() {
                 let _ = fs::remove_file(&old.log);
                 let _ = fs::remove_file(old.exit_file());
+                let _ = fs::remove_file(old.stop_file());
             }
         }
         let bytes = serde_json::to_vec_pretty(&entries).map_err(io::Error::other)?;

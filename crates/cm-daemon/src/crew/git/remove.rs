@@ -102,7 +102,7 @@ impl LinuxRepos {
                         ));
                     }
                 }
-                if !site.git().uncommitted(worktree).await?.lines.is_empty() {
+                if site.has_uncommitted(worktree).await? {
                     return Err("it has changes that are not committed; it stays".into());
                 }
                 if let Some(shown) = self.secrets_only_here(site, worktree).await? {

@@ -64,6 +64,7 @@ import { communityModeOf, MockStore, storeFlagsFromUrl } from './store';
 import { communityModeFromUrl, MockStoreCommunity } from './storeCommunity';
 import { systemHandlers } from './systemHandlers';
 import { attachTerminal } from './terminal';
+import { MockToolRuns } from './toolRuns';
 import { MockTraffic } from './traffic';
 import { MockUpdates } from './updates';
 import { usageHandlers } from './usage';
@@ -202,13 +203,19 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     runtime.options.live ? phoneTerminalFromUrl() : 'off',
   );
   remote.terminals = phoneTerminals;
-  const startAccount = async (instance: string) => {
+  const startAccount = async (instance: string): Promise<ApiError | null> => {
     const entry = runtime.findInstance(instance);
-    if (entry.status.state.kind === 'running') return true;
-    if (lifecycle.startGuard?.(entry)) return false;
-    return (await lifecycle.start(entry)).state.kind === 'running';
+    if (entry.status.state.kind === 'running') return null;
+    const refusal = lifecycle.startGuard?.(entry);
+    if (refusal) return refusal;
+    const { state } = await lifecycle.start(entry);
+    if (state.kind === 'running') return null;
+    return state.kind === 'failed' ? state.error : apiError('cancelled', 'the account stopped');
   };
-  const engines = new MockEngines({ runtime, startAccount });
+  const engines = new MockEngines({
+    runtime,
+    startAccount: async (instance) => (await startAccount(instance)) === null,
+  });
   const claudeModels = new MockClaudeModels(runtime, engines);
   const tabChats = new MockTabChats({
     runtime,
@@ -230,6 +237,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     runtime.options.pluginChat ?? 'off',
     () => host.appVersion,
   );
+  const toolRuns = new MockToolRuns(runtime, () => host.appVersion);
   const streams = new AppStreams();
   // One list of installed plugins for the store and the installed page alike; the store's counts
   // are the community's.
@@ -320,6 +328,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   Object.assign(handlers, pluginChats.handlers({ ...handlers }));
   const leadChats = leadChatsOf(runtime);
   Object.assign(handlers, leadChats.handlers({ ...handlers }));
+  Object.assign(handlers, toolRuns.handlers({ ...handlers }));
 
   const waitForConnection = () =>
     new Promise<void>((resolve) => {
@@ -358,10 +367,12 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     startHeldTerminal: (params, slot, terminalHandlers) =>
       chatHosts.startHeld(params, slot, terminalHandlers),
     attachChatHost: (params, terminalHandlers) =>
+      toolRuns.attachTerminal(params.host, terminalHandlers) ??
       leadChats.attachTerminal(params.host, terminalHandlers) ??
       pluginChats.attachTerminal(params.host, terminalHandlers) ??
       chatHosts.attach(params, terminalHandlers),
     watchChat: (params, watchHandlers) =>
+      toolRuns.watch(params, watchHandlers) ??
       leadChats.watch(params, watchHandlers) ??
       pluginChats.watch(params, watchHandlers) ??
       tabChats.watch(params, watchHandlers) ??

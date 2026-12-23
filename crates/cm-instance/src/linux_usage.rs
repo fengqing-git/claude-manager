@@ -1,6 +1,6 @@
 //! Linux's own view of its processors and memory, for the account's usage details. Asked only
 //! while someone asks for it, at most once per period per account; callers in between, and
-//! callers that arrive while it is being asked, share the last answer. Asking runs two reads
+//! callers that arrive while it is being asked, share the last answer. Asking runs a few reads
 //! of `/proc` over SSH, which is no session and never counts as activity.
 
 use std::future::Future;
@@ -10,6 +10,7 @@ use cm_guest::RunOpts;
 use tokio::time::Instant;
 
 use crate::error::Result;
+use crate::memory_trim::load_average;
 use crate::runtime::Inner;
 
 /// Linux gets this long to answer; a slower answer is given up and the previous one stands.
@@ -22,6 +23,7 @@ const CPU_FIELDS: usize = 8;
 
 const PROBE_SCRIPT: &str = "# cm-usage
 head -n 1 /proc/stat
+head -n 1 /proc/loadavg
 grep -E '^(MemTotal|MemAvailable|Active\\(file\\)|Inactive\\(file\\)):' /proc/meminfo
 ";
 
@@ -31,6 +33,9 @@ pub struct LinuxUsage {
     /// The share of its processors that were busy since its previous answer, 0 to 1; `None` on
     /// its first answer.
     pub cpu_busy: Option<f64>,
+    /// How many programs ran, or waited for a processor or a disk, on average over the last
+    /// minute; 0 when it did not say.
+    pub load: f64,
     pub memory_total: u64,
     /// Total minus available: what it could not free at once.
     pub memory_used: u64,
@@ -47,9 +52,10 @@ struct CpuTimes {
     idle: u64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Sample {
     cpu: CpuTimes,
+    load: f64,
     memory_total: u64,
     memory_available: u64,
     memory_cached: u64,
@@ -104,6 +110,7 @@ impl LinuxProbe {
         probed.cpu = Some(sample.cpu);
         probed.last = Some(LinuxUsage {
             cpu_busy,
+            load: sample.load,
             memory_total: sample.memory_total,
             memory_used: sample.memory_total.saturating_sub(sample.memory_available),
             memory_cached: sample.memory_cached.min(sample.memory_total),
@@ -148,7 +155,7 @@ pub(crate) async fn read(inner: &Inner, period: Duration) -> Result<Option<Linux
 /// Reads the probe's output, which comes from Linux and is untrusted: only the first lines,
 /// only plain numbers, and a reading that does not add up is none.
 fn parse(text: &str) -> Option<Sample> {
-    let mut cpu = None;
+    let (mut cpu, mut load) = (None, 0.0);
     let (mut total, mut available, mut cached) = (None, None, 0_u64);
     for line in text.lines().take(MAX_LINES) {
         if let Some(fields) = line.strip_prefix("cpu ") {
@@ -156,6 +163,7 @@ fn parse(text: &str) -> Option<Sample> {
             continue;
         }
         let Some((key, value)) = line.split_once(':') else {
+            load = load_average(line).unwrap_or(load);
             continue;
         };
         let Some(bytes) = kibibytes(value) else {
@@ -171,6 +179,7 @@ fn parse(text: &str) -> Option<Sample> {
     let memory_total = total.filter(|total| *total > 0)?;
     Some(Sample {
         cpu: cpu?,
+        load,
         memory_total,
         memory_available: available?,
         memory_cached: cached,
@@ -221,6 +230,7 @@ mod tests {
     use super::*;
 
     const OUTPUT: &str = "cpu  100 5 50 800 45 0 0 0 0 0
+8.25 6.10 3.05 9/412 31337
 MemTotal:        4027372 kB
 MemAvailable:    3000000 kB
 Active(file):     100000 kB
@@ -230,6 +240,7 @@ Inactive(file):   200000 kB
     fn sample(total: u64, idle: u64) -> Sample {
         Sample {
             cpu: CpuTimes { total, idle },
+            load: 1.5,
             memory_total: 4 << 30,
             memory_available: 3 << 30,
             memory_cached: 1 << 30,
@@ -245,6 +256,7 @@ Inactive(file):   200000 kB
                     total: 1000,
                     idle: 845,
                 },
+                load: 8.25,
                 memory_total: 4_027_372 * 1024,
                 memory_available: 3_000_000 * 1024,
                 memory_cached: 300_000 * 1024,
@@ -281,6 +293,9 @@ Inactive(file):   200000 kB
         // Without file pages, nothing is cached.
         let uncached = parse(&without("Active(file)").replace("Inactive(file)", "Other"));
         assert_eq!(uncached.map(|sample| sample.memory_cached), Some(0));
+        // Nor is it busy when it does not say how busy it is.
+        let unsaid = parse(&without("8.25"));
+        assert_eq!(unsaid.map(|sample| sample.load), Some(0.0));
     }
 
     #[test]
@@ -322,6 +337,7 @@ Inactive(file):   200000 kB
             .await
             .unwrap();
         assert_eq!(first.cpu_busy, None);
+        assert_eq!(first.load, 1.5);
         assert_eq!(first.memory_used, 1 << 30);
         assert_eq!(first.memory_cached, 1 << 30);
 
@@ -410,7 +426,7 @@ Inactive(file):   200000 kB
         assert!(PROBE_SCRIPT.starts_with("# cm-usage\n"));
         for line in PROBE_SCRIPT.lines().skip(1) {
             assert!(
-                line.starts_with("head -n 1 /proc/stat") || line.starts_with("grep -E "),
+                line.starts_with("head -n 1 /proc/") || line.starts_with("grep -E "),
                 "{line}"
             );
         }

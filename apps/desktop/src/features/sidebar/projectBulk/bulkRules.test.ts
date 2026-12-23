@@ -12,8 +12,10 @@ import {
   needsAsking,
   type OpenFacts,
   type OpenPlan,
+  type OpenRow,
   openIn,
   othersOpen,
+  stillAmong,
 } from './bulkRules';
 import { conversation, RUNS, shell, tabOf } from './bulkTestKit';
 
@@ -136,6 +138,14 @@ describe('closing all of them', () => {
     const rows = openIn({ roots });
     expect(closingOrder(rows)).toEqual(['t3', 't2', 't1', 't4']);
     expect(closingOrder(rows.slice(1))).toEqual(['t3', 't2', 't4']);
+  });
+
+  it('is about the ones counted when it was asked, whatever became of them since', () => {
+    const row = (key: string, tab: string) => conversation(key, { tab: tabOf(tab) }) as OpenRow;
+    const counted = [row('s1', 't1'), row('tab:t2', 't2'), row('s3', 't3')];
+    // Something was said in the second, the third was taken up again; the first is closed.
+    const now = [row('s2', 't2'), row('s3', 't9'), row('s4', 't4'), row('tab:t5', 't5')];
+    expect(stillAmong(now, counted).map(({ key }) => key)).toEqual(['s2', 's3']);
   });
 
   it('but one is about every other tab, a shell’s too, and spares what is under that one', () => {

@@ -52,6 +52,7 @@ fn send_to(harness: &mut Harness, session: &str, key: &str) -> CommandOutcome {
     harness.input(Input::Command(ViewerCommand {
         viewer: viewer_of(ViewerKind::Desktop),
         kind: ViewerKind::Desktop,
+        is_persons: true,
         capabilities: [Capability::V1, Capability::DESKTOP].concat(),
         command,
         images: Vec::new(),

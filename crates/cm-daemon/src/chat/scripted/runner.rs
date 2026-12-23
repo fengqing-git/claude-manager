@@ -131,6 +131,7 @@ impl Scripted {
                 ..crate::chat::runners::LaunchChoice::default()
             },
             refused: None,
+            kept: None,
             tasks: Vec::new(),
             updated_at: Timestamp::now(),
         };
@@ -389,6 +390,7 @@ impl Scripted {
                 ..crate::chat::runners::LaunchChoice::default()
             },
             refused: engine.refused,
+            kept: crate::chat::handle::KeptMessages::of(&engine.conversation),
             tasks: engine.conversation.running_tasks(),
             updated_at: Timestamp::now(),
         };

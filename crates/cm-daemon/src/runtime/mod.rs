@@ -584,7 +584,7 @@ impl Account {
     pub(crate) async fn open_conversations(&self) -> Vec<cm_conversations::Registered> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(account) => account.open_conversations(),
+            Self::Fake(account) => account.say_open_conversations().await,
             Self::Real(account) => account.open_conversations().await,
         }
     }

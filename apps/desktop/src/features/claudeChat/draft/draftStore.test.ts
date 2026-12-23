@@ -4,6 +4,7 @@ import {
   addDraftFiles,
   addDraftImages,
   asDraft,
+  dropUnsure,
   EMPTY_DRAFT,
   forgetDraft,
   readDraft,
@@ -13,6 +14,7 @@ import {
   restoreWaiting,
   setDraftText,
   takeDraft,
+  unsureSendOf,
   useDraftStore,
 } from './draftStore';
 
@@ -37,6 +39,64 @@ beforeEach(() => {
   released.length = 0;
 });
 afterEach(() => useDraftStore.setState({ drafts: {} }));
+
+describe('a message that may have gone', () => {
+  const unsure = {
+    key: 'send-1',
+    sent: 'fix it',
+    at: 1,
+    text: 'fix it',
+    images: ['a'],
+    files: ['notes'],
+  };
+  const put = () =>
+    restoreDraft(TAB, { text: 'fix it', images: [image('a')], files: [file('notes')], unsure });
+
+  it('is known as long as nothing in it changed, in whichever tab the box goes on', () => {
+    put();
+    expect(unsureSendOf(readDraft(TAB))).toBe(unsure);
+    restoreDraft('tab-2', takeDraft(TAB));
+    expect(unsureSendOf(readDraft('tab-2'))).toBe(unsure);
+    addDraftImages('tab-2', [image('b')]);
+    expect(unsureSendOf(readDraft('tab-2'))).toBeNull();
+    removeDraftImage('tab-2', 'b');
+    setDraftText('tab-2', 'fix it now');
+    expect(unsureSendOf(readDraft('tab-2'))).toBeNull();
+    expect(readDraft('tab-2').unsure).toBe(unsure);
+  });
+
+  it('takes only what is its own out of the box, whose previews show on in the conversation', () => {
+    put();
+    restoreDraft(TAB, { text: '', images: [], files: [] });
+    setDraftText(TAB, 'fix it\nand test it');
+    addDraftImages(TAB, [image('b')]);
+    addDraftFiles(TAB, [file('more')]);
+    dropUnsure(TAB);
+    const { text, images, unsure: left } = readDraft(TAB);
+    expect([text, images.map(({ id }) => id), fileIds(), left]).toEqual([
+      'and test it',
+      ['b'],
+      ['more'],
+      undefined,
+    ]);
+    expect(released).toEqual([]);
+  });
+
+  it('leaves words the person changed since, and those that only begin like it', () => {
+    for (const text of ['fix that', 'fix items']) {
+      put();
+      setDraftText(TAB, text);
+      dropUnsure(TAB);
+      expect(readDraft(TAB)).toMatchObject({
+        text,
+        images: [{ id: 'a' }],
+        files: [{ id: 'notes' }],
+      });
+      expect(readDraft(TAB).unsure).toBeUndefined();
+      takeDraft(TAB);
+    }
+  });
+});
 
 describe('the draft store', () => {
   it('keeps each tab’s text, cut where the box cuts it', () => {

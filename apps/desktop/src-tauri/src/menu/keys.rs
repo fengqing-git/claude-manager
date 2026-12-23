@@ -33,6 +33,8 @@ pub(super) fn page_keys(action: WindowAction) -> Keys {
         WindowAction::NewAccount => page("CmdOrCtrl+N", "Ctrl+Shift+N"),
         WindowAction::ClaudeTab => page("CmdOrCtrl+T", "Ctrl+Shift+T"),
         WindowAction::ShellTab => page("Alt+CmdOrCtrl+T", "Ctrl+Shift+`"),
+        // Ctrl+Shift+T opens a new one there.
+        WindowAction::ReopenTab => page("Shift+CmdOrCtrl+T", "Ctrl+Shift+U"),
         WindowAction::ShareFolder => page("Shift+CmdOrCtrl+O", "Ctrl+Shift+O"),
         WindowAction::CloseTab => page("CmdOrCtrl+W", "Ctrl+Shift+W"),
         WindowAction::Find => page("CmdOrCtrl+F", "Ctrl+Shift+F"),

@@ -3,6 +3,7 @@
 // watches the conversation (`chat.watch`) and talks to it (`chat.command`), and its terminal pane
 // watches the host's `claude` (`chatHost.attach`). The 駕駛員 conversations wrap these handlers.
 import type {
+  ApiError,
   ChatCommand,
   ChatCommandResult,
   ChatListPage,
@@ -44,8 +45,8 @@ export interface TabChatDeps {
   switches: MockChatSwitches;
   engines: MockEngines;
   models: MockClaudeModels;
-  /** Starts the account unless it runs; false when it did not come up. */
-  startAccount(instance: string): Promise<boolean>;
+  /** Starts the account unless it runs: why it did not come up, null when it did. */
+  startAccount(instance: string): Promise<ApiError | null>;
   /** Hears of the account's sessions ending as it stops. */
   onSessionEnd(listener: SessionEndListener): void;
 }
@@ -56,6 +57,11 @@ const ENDED: ChatStatus = {
   turnTokens: 0,
   cannotSend: 'notRunning',
 };
+
+/** Nothing was said in it, and it took up no other. */
+function isUnspoken(tab: TabChat): boolean {
+  return tab.earlier === null && !tab.items.some(({ body }) => body.kind === 'user');
+}
 
 export class MockTabChats {
   readonly past: TabPast;
@@ -211,13 +217,12 @@ export class MockTabChats {
         },
         isUnspoken: (session) => {
           const ended = this.chats.get(session);
-          return ended?.earlier === null && !ended.items.some(({ body }) => body.kind === 'user');
+          return ended !== undefined && isUnspoken(ended);
         },
         claudeStarted: (tab) => this.sessions.started(tab),
       },
       params,
       (started) => this.ready(started),
-      (started) => this.ended(started, 'failed'),
     );
     this.chats.set(tab.chat.session, tab);
     this.listChanged(tab);
@@ -309,6 +314,7 @@ export class MockTabChats {
   private hostEnded(host: string, end: 'exited' | 'gone'): void {
     const tab = this.all().find((one) => one.host === host);
     if (!tab) return;
+    if (isUnspoken(tab) && !tab.standIn && tab.queue.length === 0) this.deps.hosts.endedBlank(host);
     if (end === 'exited') {
       this.ended(tab, tab.isReady ? 'exited' : 'failed');
       return;

@@ -51,6 +51,24 @@ fn growing_changes_nothing_that_was_published() {
     assert_eq!(changes(&baseline, &grown), Vec::<String>::new());
 }
 
+/// A plugin reads such a case as `unknown`, if its types have that (`unknown.rs`).
+#[test]
+fn a_new_case_needs_unknown_in_what_was_published() {
+    let mut baseline = serde_json::to_value(&*API).unwrap();
+    let mut grown = baseline.clone();
+    let melted = json!({"name": "melted", "wire": "melted"});
+    push(&mut grown, "crew-stop-cause", "enum", melted);
+    assert_eq!(changes(&baseline, &grown), Vec::<String>::new());
+    remove(
+        &mut baseline["types"]["crew-stop-cause"]["enum"],
+        "name",
+        "unknown",
+    );
+    let told = "type crew-stop-cause: case melted is new in what plugins are told, and the \
+                published type has no unknown for it";
+    assert!(changes(&baseline, &grown).contains(&told.to_owned()));
+}
+
 #[test]
 fn tells_what_was_taken_away_or_changed() {
     let baseline = serde_json::to_value(&*API).unwrap();
@@ -171,15 +189,38 @@ fn changes(baseline: &Value, current: &Value) -> Vec<String> {
     );
     compare_all("event", &["scope", "payload"], &was, &is, &mut changes);
 
-    let sent = sent(baseline);
+    let (sent, told) = (sent(baseline), told(baseline));
     for (name, was) in baseline["types"].as_object().into_iter().flatten() {
         let what = format!("type {name}");
         match current["types"].get(name) {
-            Some(is) => compare_type(&what, was, is, sent.contains(name), &mut changes),
+            Some(is) => {
+                compare_type(&what, was, is, sent.contains(name), &mut changes);
+                if told.contains(name) {
+                    compare_cases(&what, was, is, &mut changes);
+                }
+            }
             None => changes.push(format!("{what} is gone")),
         }
     }
     changes
+}
+
+/// A case that came after the plugin was built is `unknown` to it, or fails the whole answer.
+fn compare_cases(what: &str, was: &Value, is: &Value, changes: &mut Vec<String>) {
+    for kind in ["enum", "variant"] {
+        let before = named(&was[kind], "name");
+        if before.is_empty() || before.contains_key("unknown") {
+            continue;
+        }
+        for name in named(&is[kind], "name").into_keys() {
+            if !before.contains_key(&name) {
+                changes.push(format!(
+                    "{what}: case {name} is new in what plugins are told, and the published type \
+                     has no unknown for it"
+                ));
+            }
+        }
+    }
 }
 
 fn compare_type(what: &str, was: &Value, is: &Value, sent: bool, changes: &mut Vec<String>) {
@@ -277,17 +318,34 @@ fn named(list: &Value, key: &str) -> BTreeMap<String, Value> {
 
 /// The types plugins send, by name: those the params of the calls use.
 fn sent(api: &Value) -> BTreeSet<String> {
-    let mut next = Vec::new();
+    let mut used = Vec::new();
     for function in functions(api).values() {
-        references(&function["params"], &mut next);
+        references(&function["params"], &mut used);
     }
-    let mut sent = BTreeSet::new();
-    while let Some(name) = next.pop() {
-        if sent.insert(name.clone()) {
-            references(&api["types"][&name], &mut next);
+    reached(api, used)
+}
+
+/// The types plugins are told, by name: those the answers and the events use.
+fn told(api: &Value) -> BTreeSet<String> {
+    let mut used = Vec::new();
+    for function in functions(api).values() {
+        references(&function["result"], &mut used);
+    }
+    for event in api["events"].as_array().into_iter().flatten() {
+        references(&event["payload"], &mut used);
+    }
+    reached(api, used)
+}
+
+/// The types `used`, with those in them.
+fn reached(api: &Value, mut used: Vec<String>) -> BTreeSet<String> {
+    let mut reached = BTreeSet::new();
+    while let Some(name) = used.pop() {
+        if reached.insert(name.clone()) {
+            references(&api["types"][&name], &mut used);
         }
     }
-    sent
+    reached
 }
 
 fn references(value: &Value, found: &mut Vec<String>) {

@@ -15,6 +15,10 @@ use crate::runtime::Inner;
 pub struct KeptStopped(Arc<Inner>);
 
 impl KeptStopped {
+    /// Why nothing starts meanwhile. The daemon says the same, and it and phones know it by these
+    /// words: they never change.
+    pub const REASON: &'static str = "the account's Linux disk is being moved";
+
     pub(crate) async fn new(inner: &Arc<Inner>) -> Result<Self> {
         let busy = InstanceError::Busy("stop Linux before moving its disk");
         if !inner.state.borrow().is_startable() {
@@ -50,5 +54,5 @@ impl Drop for KeptStopped {
 
 /// What a start or a creation answers meanwhile.
 pub(crate) fn refusal() -> InstanceError {
-    InstanceError::Busy("the account's Linux disk is being moved")
+    InstanceError::Busy(KeptStopped::REASON)
 }

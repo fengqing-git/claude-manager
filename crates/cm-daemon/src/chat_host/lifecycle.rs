@@ -365,6 +365,14 @@ impl Host {
             .await;
     }
 
+    /// Resolves once its `claude` ended, of a host that was removed too.
+    pub(crate) async fn until_claude_ended(&self) {
+        let mut tap = self.tap.subscribe();
+        let _ = tap
+            .wait_for(|tap| tap.terminal.is_none_or(|terminal| terminal.state.is_over()))
+            .await;
+    }
+
     /// Its conversation went on in the account's Claude Desktop: a host that ended says so.
     pub(crate) fn went_to_desktop(&self) {
         let mut state = self.lock();

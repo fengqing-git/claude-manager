@@ -1,0 +1,59 @@
+/* In the place of the message box, in the look of the bar under a past session being read. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 46px;
+  padding: 8px 8px 8px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-border-input);
+  border-radius: var(--radius-list);
+  background: var(--cc-bg-input);
+  box-shadow: var(--cc-shadow-input);
+  outline: none;
+  animation: barIn var(--duration-panel) var(--ease);
+}
+
+@keyframes barIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.info {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: grid;
+}
+
+.title {
+  color: var(--cc-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+/* Why it stopped is worth a second line rather than an ellipsis. */
+.line {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
+}

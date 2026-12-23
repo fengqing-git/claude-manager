@@ -9,7 +9,13 @@ import { MAX_PROMPT_CHARS } from '../composerFiles';
 import { releaseImage } from '../kit/imageBlobs';
 import { ownSession } from '../ownSession';
 import { isRecord } from '../wireValues';
-import { type ComposerDraft, EMPTY_DRAFT, restoreDraft, takeDraft } from './draftStore';
+import {
+  type ComposerDraft,
+  EMPTY_DRAFT,
+  isSameDraft,
+  restoreDraft,
+  takeDraft,
+} from './draftStore';
 
 const MAX_KEPT = 50;
 /** All of them together, well inside what the window may store. */
@@ -21,13 +27,14 @@ interface KeptDrafts {
   texts: Record<string, string>;
 }
 
-/** The newest that fit. */
+/** The newest that fit; one too long for what is left takes no room from those before it. */
 function bounded(texts: Record<string, string>): Record<string, string> {
   let room = MAX_SAVED_CHARS;
   const newest = Object.entries(texts).slice(-MAX_KEPT).reverse();
   const fitting = newest.filter(([, text]) => {
+    if (text.length > room) return false;
     room -= text.length;
-    return room >= 0;
+    return true;
   });
   return Object.fromEntries(fitting.reverse());
 }
@@ -51,8 +58,8 @@ export const useKeptDrafts = create<KeptDrafts>()(
   }),
 );
 
-/** The pictures and files of the drafts kept, while the app runs. */
-const attached = new Map<string, Pick<ComposerDraft, 'images' | 'files'>>();
+/** What of the drafts kept lasts while the app runs: all but their words. */
+const attached = new Map<string, Omit<ComposerDraft, 'text'>>();
 
 function release(session: string): void {
   for (const image of attached.get(session)?.images ?? []) releaseImage(image.preview);
@@ -76,10 +83,10 @@ export function isDraftKept(tabId: string): boolean {
 export function keepDraft(tabId: string): void {
   const session = conversationOf(tabId);
   if (!session) return;
-  const { text, images, files } = takeDraft(tabId);
-  if (images.length > 0 || files.length > 0) {
+  const { text, ...rest } = takeDraft(tabId);
+  if (rest.images.length > 0 || rest.files.length > 0 || rest.unsure) {
     release(session);
-    attached.set(session, { images, files });
+    attached.set(session, rest);
     for (const oldest of [...attached.keys()].slice(0, -MAX_KEPT)) release(oldest);
   }
   if (text === '') return;
@@ -91,7 +98,7 @@ export function keepDraft(tabId: string): void {
 
 function takeKept(session: string): ComposerDraft {
   const text = useKeptDrafts.getState().texts[session] ?? '';
-  const { images, files } = attached.get(session) ?? EMPTY_DRAFT;
+  const rest = attached.get(session) ?? EMPTY_DRAFT;
   attached.delete(session);
   if (text !== '') {
     useKeptDrafts.setState((state) => {
@@ -99,7 +106,7 @@ function takeKept(session: string): ComposerDraft {
       return { texts };
     });
   }
-  return { text, images, files };
+  return { ...rest, text };
 }
 
 /** The conversation was deleted: what was written for it goes too. */
@@ -114,9 +121,7 @@ useTerminalStore.subscribe(({ tabs }, { tabs: before }) => {
   if (tabs === before) return;
   for (const [id, tab] of Object.entries(tabs)) {
     if (before[id] || !tab.chat || tab.held || tab.fork || !tab.resume) continue;
-    const { text, images, files } = takeKept(tab.resume);
-    if (text !== '' || images.length > 0 || files.length > 0) {
-      restoreDraft(id, { text, images, files });
-    }
+    const kept = takeKept(tab.resume);
+    if (!isSameDraft(kept, EMPTY_DRAFT)) restoreDraft(id, kept);
   }
 });

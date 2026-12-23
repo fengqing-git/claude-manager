@@ -30,7 +30,31 @@
   background: var(--color-accent);
 }
 
+/*
+ * The idle dot, smaller, with a thin ring around it and air between them: up, and something still
+ * runs. It stands still, only a turn at work moves; the shape alone tells it from the other dots.
+ */
+.mark[data-activity="tasks"] .dot {
+  --tasks-color: var(--color-ok-dot);
+  position: relative;
+  width: 4px;
+  height: 4px;
+  background: var(--tasks-color);
+}
+
+.mark[data-activity="tasks"] .dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 1.25px solid var(--tasks-color);
+  border-radius: 50%;
+}
+
 @media (prefers-contrast: more) {
+  .mark[data-activity="tasks"] .dot {
+    --tasks-color: var(--color-ok);
+  }
+
   .mark[data-activity="unseen"] .dot {
     box-shadow: 0 0 0 1px light-dark(rgba(0, 0, 0, 0.4), rgba(255, 255, 255, 0.5));
   }
@@ -39,6 +63,13 @@
     box-shadow:
       0 0 0 1px light-dark(rgba(0, 0, 0, 0.4), rgba(255, 255, 255, 0.5)),
       0 0 0 2px color-mix(in srgb, var(--color-warn-dot) 60%, transparent);
+  }
+}
+
+/* The dots are all there is to see: they keep their colors where the system takes over the rest. */
+@media (forced-colors: active) {
+  .dot {
+    forced-color-adjust: none;
   }
 }
 

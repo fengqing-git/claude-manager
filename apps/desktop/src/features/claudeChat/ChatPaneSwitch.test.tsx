@@ -1,10 +1,11 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatPaneSwitch, PaneSwitch } from './ChatPaneSwitch';
 import { showChatPane } from './chatActions';
-import { type ChatPane, INITIAL_CHAT } from './chatModel';
+import { type ChatItem, type ChatPane, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
 
 vi.mock('./chatRoute', async (original) => ({
@@ -80,6 +81,46 @@ describe('PaneSwitch', () => {
     visibility.isShown = false;
     expect(flip()).toBe(true);
     expect(chat).toBeChecked();
+  });
+});
+
+describe('the switch of a tab whose conversation is over', () => {
+  const said: ChatItem = { kind: 'user', id: 'user-1', text: 'fix the login', images: [] };
+
+  function over(items: readonly ChatItem[], pane: ChatPane = 'chat'): string {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', '/work', { chat: true });
+    store.updateTab(id, { phase: 'exited', exitCode: 0 });
+    useChatStore.setState({
+      chats: { [id]: { ...INITIAL_CHAT, phase: 'unavailable', pane, items } },
+    });
+    return id;
+  }
+  const shown = (id: string) =>
+    renderWithProviders(
+      <>
+        <h1>分頁</h1>
+        <ChatPaneSwitch tabId={id} />
+      </>,
+    );
+  afterEach(() => useTerminalStore.getState().closeAll());
+
+  it('leads to its last screen and back to what was said', async () => {
+    const first = over([said]);
+    const { user, unmount } = shown(first);
+    await user.click(await screen.findByRole('radio', { name: '終端機' }));
+    expect(vi.mocked(showChatPane)).toHaveBeenLastCalledWith(first, 'terminal');
+    unmount();
+    const second = over([said], 'terminal');
+    const again = shown(second);
+    await again.user.click(await screen.findByRole('radio', { name: '對話' }));
+    expect(vi.mocked(showChatPane)).toHaveBeenLastCalledWith(second, 'chat');
+  });
+
+  it('is not there when nothing was said in it', async () => {
+    shown(over([], 'terminal'));
+    await screen.findByRole('heading', { name: '分頁' });
+    expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 });
 

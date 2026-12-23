@@ -77,8 +77,7 @@ impl LinuxRepos {
             Some(gone) if gone.is_prunable => self.forget_gone(site, worktree, &gone).await,
             Some(_) => {
                 self.on_its_branch(site, worktree, branch).await?;
-                let left = site.git().uncommitted(worktree).await?;
-                if !left.lines.is_empty() {
+                if site.has_uncommitted(worktree).await? {
                     return Err("the goal's worktree has changes that are not committed".into());
                 }
                 if let Some(shown) = self.secrets_only_here(site, worktree).await? {

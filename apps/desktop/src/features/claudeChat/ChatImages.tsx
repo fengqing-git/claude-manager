@@ -7,6 +7,7 @@ import { useSavedImages } from './history/useSavedImages';
 import { ImageViewer } from './kit/ImageViewer';
 import { ICON_SM } from './kit/icons';
 import { stillWhenUnseen } from './kit/stillWhenUnseen';
+import { noteShape, shapeOf } from './transcript/imageShapes';
 
 const NO_IMAGES: readonly string[] = [];
 
@@ -38,7 +39,13 @@ export function ChatImages({
       aria-label={t('chat.image.open')}
       onClick={() => setOpenUrl(url)}
     >
-      <img src={url} alt="" draggable={false} />
+      <img
+        src={url}
+        alt=""
+        draggable={false}
+        {...shapeOf(tabId, url)}
+        onLoad={(event) => noteShape(tabId, url, event.currentTarget)}
+      />
     </button>
   );
   return (

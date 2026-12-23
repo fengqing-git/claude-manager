@@ -16,6 +16,8 @@ mod disturbed;
 mod faults;
 #[path = "disk_move/files.rs"]
 mod files;
+#[path = "disk_move/late.rs"]
+mod late;
 #[path = "disk_move/outcomes.rs"]
 mod outcomes;
 #[path = "disk_move/places.rs"]
@@ -26,6 +28,8 @@ mod power_cut;
 mod refused;
 #[path = "disk_move/support.rs"]
 mod support;
+#[path = "disk_move/told.rs"]
+mod told;
 #[path = "disk_move/unplugged.rs"]
 mod unplugged;
 #[path = "disk_move/used_since.rs"]

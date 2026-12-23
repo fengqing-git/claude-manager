@@ -27,10 +27,10 @@ export function useOnboardingFlow() {
     next: () => go(nextStep(step, steps)),
     back: () => go(previousStep(step, steps)),
     canGoBack: canGoBack(step),
-    /** 「稍後再說」: leave for now and pick up here at the next launch. */
+    /** 「稍後再說」: on to where the app opens, and pick up here at the next launch. */
     later: () => {
       deferOnboarding();
-      void navigate({ to: '/accounts' });
+      void navigate({ to: '/' });
     },
     /** Marks onboarding done, then goes wherever the last step leads. */
     finish: (then: () => void) => {

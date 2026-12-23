@@ -4,6 +4,7 @@
 import type { ChatImage, ChatItem, DesktopTask, ItemBody, ToolDetail } from '@/gen/proto';
 import { withoutAttachmentNote } from '../attachmentNote';
 import type { NoticeCode, ChatItem as ShownItem, ToolItem, ToolState } from '../chatModel';
+import { readLimit } from '../limit/limitModel';
 import type { TaskKind } from '../tasks/taskModel';
 import { taskKindOf } from '../tasks/taskModel';
 import type { ToolDetail as ShownDetail } from '../toolDetail';
@@ -38,7 +39,12 @@ const NOTICE_CODES: readonly NoticeCode[] = [
   'engine_switch_failed',
   'model_reread',
   'effort_reread',
+  'turn_interrupted',
+  'turn_not_started',
 ];
+
+/** A `turn_error`'s `kind`, when a used-up limit ended the turn. */
+const USAGE_LIMIT = 'usage_limit';
 
 const TOOL_STATES: Record<string, ToolState> = {
   running: 'running',
@@ -172,7 +178,15 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
     case 'notice': {
       const code = NOTICE_CODES.find((known) => known === body.code);
       if (!code) return fallbackOf(item);
-      return { kind: 'notice', id, code, detail: body.params.detail ?? body.params.lost ?? '' };
+      const { detail, lost, tasks } = body.params;
+      const limit = body.params.kind === USAGE_LIMIT ? readLimit(body.params) : null;
+      return {
+        kind: 'notice',
+        id,
+        code,
+        detail: detail ?? lost ?? tasks ?? '',
+        ...(limit ? { limit } : {}),
+      };
     }
     case 'turnEnd':
       return {

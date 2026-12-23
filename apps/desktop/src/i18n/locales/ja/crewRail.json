@@ -150,7 +150,9 @@
         "network": "ネットワークに接続できません",
         "signed_out": "サインアウトされました",
         "open_files": "開いているファイルが多すぎます",
-        "records_not_mounted": "会話フォルダがまだつながっていません"
+        "records_not_mounted": "会話フォルダがまだつながっていません",
+        "disk_moving": "必要なサンドボックスを移動中です",
+        "disk_missing": "サンドボックスのあるディスクを読み取れません"
       }
     },
     "question": {

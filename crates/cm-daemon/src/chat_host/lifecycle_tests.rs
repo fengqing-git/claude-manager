@@ -149,6 +149,53 @@ async fn a_window_coming_back_keeps_the_bridge() {
     drop(watching);
 }
 
+/// Gives `host` the record `record`, as a client writes it.
+fn give(host: &Host, record: serde_json::Value) {
+    let mut state = host.lock();
+    let mut saved = host.saved(&state);
+    saved.record = ChatRecord(record);
+    state.take_record(saved);
+    host.publish(&state);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_plugins_conversation_is_not_idle_until_a_tab_or_the_person_has_it() {
+    let plugins =
+        json!({"madeFor": "plugin", "plugin": {"id": "p1", "slug": "tidy", "name": "Tidy"}});
+    let fixture = fixture(1);
+    let host = &fixture.host;
+    give(host, plugins.clone());
+    let bridge = reserve(host, ChatHostRole::Bridge, 1);
+    host.set_runs_for_plugin(true);
+    host.viewer_left(ChatHostRole::Bridge, 1);
+    tokio::spawn(supervise(
+        Arc::clone(host),
+        Duration::from_secs(1),
+        fixture.dir.path().join("chats"),
+    ));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    settle().await;
+    assert!(!bridge.stop.is_cancelled(), "its plugin has it");
+
+    give(host, json!({"v": 1, "tab": {"id": "t1"}}));
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    give(host, plugins);
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    settle().await;
+    assert!(!bridge.stop.is_cancelled(), "a tab gave it back in time");
+
+    host.set_runs_for_plugin(false);
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    settle().await;
+    assert!(!bridge.stop.is_cancelled(), "counted from the takeover");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    settle().await;
+    assert!(
+        bridge.stop.is_cancelled(),
+        "the person's, idle for its second"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_idle_rule_ends_programs_only_unwatched_and_after_the_turn() {
     let fixture = fixture(1);
@@ -204,6 +251,40 @@ async fn the_idle_rule_ends_programs_only_unwatched_and_after_the_turn() {
             ..
         }
     ));
+}
+
+#[tokio::test]
+async fn why_it_ended_is_kept_for_after_a_restart() {
+    for (account, kept) in [
+        (None, Some(ChatHostEndedBy::Exited)),
+        (
+            Some(NoticeCode::InstanceStopping),
+            Some(ChatHostEndedBy::InstanceStopping),
+        ),
+        (Some(NoticeCode::DaemonStopping), None),
+    ] {
+        let fixture = fixture(30);
+        let host = &fixture.host;
+        let root = fixture.dir.path().join("chats");
+        let terminal = reserve(host, ChatHostRole::Terminal, 1);
+        host.session_ended(
+            ChatHostRole::Terminal,
+            terminal.generation,
+            Outcome::Exited(ExitStatus::Code(0)),
+            account,
+        );
+        supervise(Arc::clone(host), Duration::from_secs(60), root.clone()).await;
+        let saved = &crate::chat_host::store::load_all(&root)[0].saved;
+        assert!(saved.ended_at.is_some());
+        assert_eq!(saved.ended_by, kept, "{account:?}");
+    }
+    // Claude Desktop may have let it go by then.
+    let fixture = fixture(30);
+    let host = &fixture.host;
+    reserve(host, ChatHostRole::Terminal, 1);
+    host.lock().ended = Some(ChatHostEndedBy::ClaudeDesktop);
+    let saved = host.saved(&host.lock());
+    assert_eq!(saved.ended_by, Some(ChatHostEndedBy::Exited));
 }
 
 #[tokio::test(start_paused = true)]

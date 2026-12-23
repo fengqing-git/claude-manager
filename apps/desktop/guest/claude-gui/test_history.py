@@ -246,6 +246,20 @@ class HistoryTest(unittest.TestCase):
                 self.write(KEY, records)
                 self.assertEqual(list_sessions(self.folder), ([], False))
 
+    def test_a_reply_to_a_task_or_another_session_is_none_to_the_command_before(self):
+        said = assistant("y", "x", [text_block("Two things.")])
+        for kind in ("task-notification", "peer"):
+            sent = user("n", "a", "<task-notification>Done</task-notification>", origin={"kind": kind})
+            cases = [
+                ([command("a", None, "clear"), sent, said], []),
+                ([command("a", None, "clear"), sent, said, command("b", "y", "review"), said], ["/review"]),
+                ([command("a", None, "review"), said, sent, said], ["/review"]),
+            ]
+            for records, titles in cases:
+                with self.subTest(kind=kind, titles=titles):
+                    self.write(KEY, records)
+                    self.assertEqual([row["title"] for row in list_sessions(self.folder)[0]], titles)
+
     def summarize_counted(self):
         """The session's row, and how many bytes of its file were read for it."""
         read = []

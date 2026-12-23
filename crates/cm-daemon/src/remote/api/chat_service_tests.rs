@@ -26,6 +26,7 @@ fn where_a_conversation_stands_reads_as_the_checks_take_it() {
             cannot_resume: None,
             is_unseen: false,
             engine_block: None,
+            cannot_start: None,
         },
         mode: Some(PermissionModeId::Plan),
         model: None,

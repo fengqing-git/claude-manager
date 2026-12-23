@@ -6,10 +6,11 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use cm_model::Profile;
-use cm_proto::DiskMissingCause;
+use cm_proto::{DiskMissingCause, ErrorCode};
 use cm_store::DiskLocationRecord;
 use tempfile::TempDir;
 
+use super::super::tests::{account, empty};
 use super::*;
 
 /// Longer than anything here should take.
@@ -102,6 +103,24 @@ async fn everyone_waits_for_the_same_look_and_only_as_long_as_they_like() {
     let back = tokio::time::timeout(SOON, missing.wait_for(Missing::is_empty)).await;
     assert!(back.unwrap().is_ok());
     assert!(asleep.looks.pending().is_empty());
+}
+
+#[tokio::test]
+async fn who_cannot_wait_is_kept_from_a_disk_that_an_earlier_look_gave_up_on() {
+    let disk = record("/Volumes/Disk/Linux");
+    let mut locations = empty();
+    locations.add(disk.clone()).await.unwrap();
+    let asleep = disks(&locations.known, &disk, Sight::default());
+    locations.looks = Arc::clone(&asleep.looks);
+    let work = account(&locations, Some(disk.id)).await;
+
+    let soon = || locations.find_soon(&work, SHORT);
+    assert_eq!(soon().await, Ok(()), "it may only sleep");
+    locations.look(disk.id, SHORT).await.unwrap();
+    let refused = soon().await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::DiskMissing);
+    assert_eq!(refused.param("reason"), Some("unreadable"));
+    assert_eq!(refused.param("path"), Some(disk.path.as_str()));
 }
 
 #[tokio::test]

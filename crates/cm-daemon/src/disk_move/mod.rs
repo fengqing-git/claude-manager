@@ -33,7 +33,10 @@ use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 #[cfg(all(feature = "fake", unix))]
-pub use gate::{FlushFault, MoveGate, MovePoint, copy_in_full, fail_flushes_of, stop_moves_at};
+pub use gate::{
+    FlushFault, Impatience, MoveGate, MovePoint, copy_in_full, fail_flushes_of, give_up_soon,
+    stop_moves_at,
+};
 pub(crate) use leftovers::{is_original, recover};
 pub(crate) use marker::is_copy_of;
 
@@ -59,6 +62,8 @@ pub(crate) struct DiskMoves {
     turn: tokio::sync::Mutex<()>,
     /// To call off the moves that have begun.
     cancels: Mutex<HashMap<InstanceId, CancellationToken>>,
+    /// Accounts with file work that outlasted its move, each cancelled as that work ends.
+    outlasting: Mutex<HashMap<InstanceId, CancellationToken>>,
     tasks: TaskTracker,
     /// Moves an earlier daemon did not finish, and where they went.
     unfinished: Mutex<Vec<(InstanceId, String)>>,
@@ -67,6 +72,18 @@ pub(crate) struct DiskMoves {
 impl DiskMoves {
     fn cancels(&self) -> MutexGuard<'_, HashMap<InstanceId, CancellationToken>> {
         self.cancels.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn outlasting(&self) -> MutexGuard<'_, HashMap<InstanceId, CancellationToken>> {
+        self.outlasting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// File work that the account's last move gave up on and that still goes on: it may yet
+    /// change the folders of that move, so nobody else touches them before it ends.
+    fn late_work(&self, id: InstanceId) -> Option<CancellationToken> {
+        self.outlasting().get(&id).cloned()
     }
 
     fn unfinished(&self) -> MutexGuard<'_, Vec<(InstanceId, String)>> {
@@ -102,6 +119,24 @@ impl DiskMoves {
             tracing::warn!("a disk move did not come to a halt in time");
         }
     }
+}
+
+/// Lets file work go on that a move gave up on, as its disk does not answer: see
+/// [`DiskMoves::late_work`].
+fn outlast(daemon: &Arc<Daemon>, id: InstanceId, work: impl Future<Output = ()> + Send + 'static) {
+    let ended = CancellationToken::new();
+    daemon.disk_moves.outlasting().insert(id, ended.clone());
+    tracing::warn!(instance = %id, "a disk does not answer; what a move began there goes on without it");
+    let owned = Arc::clone(daemon);
+    daemon.disk_moves.spawn(async move {
+        tokio::select! {
+            () = work => {
+                owned.disk_moves.outlasting().remove(&id);
+                ended.cancel();
+            }
+            () = owned.shutdown.cancelled() => {}
+        }
+    });
 }
 
 /// `instance.moveDisk`: answers once the move waits its turn; the account's state and events
@@ -189,13 +224,13 @@ pub(crate) async fn remove_old(
         .map_err(api)?
 }
 
+/// What [`in_progress`] says, and Linux itself of a start meanwhile. A task that stopped for it is
+/// known by these words, here and on phones: they never change.
+pub(crate) const IN_PROGRESS: &str = KeptStopped::REASON;
+
 /// What needs the disk of `account` to stay where it is cannot go on now.
 pub(crate) fn in_progress(account: &str) -> ApiError {
-    ApiError::new(
-        ErrorCode::DiskMoveInProgress,
-        "the account's Linux disk is being moved",
-    )
-    .with_param("account", account)
+    ApiError::new(ErrorCode::DiskMoveInProgress, IN_PROGRESS).with_param("account", account)
 }
 
 fn stop_first() -> ApiError {

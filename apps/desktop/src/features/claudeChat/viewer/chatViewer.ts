@@ -315,6 +315,7 @@ export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): Viewer
 /** Older items, when there are and none are on their way: as the person scrolls up to them. */
 export function requestEarlier(viewer: ChatViewer): ViewerStep {
   if (viewer.earlier === null || viewer.loadingEarlier !== null) return step(viewer);
+  if (viewer.pastProblem === 'ended') return step(viewer);
   const cursor = viewer.earlier;
   return step({ ...viewer, loadingEarlier: cursor }, { kind: 'loadEarlier', cursor });
 }

@@ -99,13 +99,18 @@ def text(value):
     return value.encode("utf-8", "replace").decode("utf-8")
 
 
+def is_from_elsewhere(record):
+    """Whether another conversation or a background task sent this for Claude to answer."""
+    origin = record.get("origin")
+    return isinstance(origin, dict) and origin.get("kind") in HIDDEN_ORIGINS
+
+
 def sent(record):
     """(text, images) of a user record that Claude Code does not mark as its own and that brings
     no tool result, or None."""
     if record.get("type") != "user" or any(record.get(flag) for flag in HIDDEN_FLAGS):
         return None
-    origin = record.get("origin")
-    if isinstance(origin, dict) and origin.get("kind") in HIDDEN_ORIGINS:
+    if is_from_elsewhere(record):
         return None
     message = record.get("message")
     content = message.get("content") if isinstance(message, dict) else None
@@ -207,6 +212,9 @@ def read_head(file, entrypoints):
                 given = given_command(record)
                 if given is not None:
                     command = given[:MAX_PROMPT]
+                elif is_from_elsewhere(record):
+                    # What Claude says next answers this, and no command before it.
+                    command = None
                 elif command is not None:
                     is_answered = is_reply(record)
                 # Whatever it is, it counts as a message: leaving the conversation out would

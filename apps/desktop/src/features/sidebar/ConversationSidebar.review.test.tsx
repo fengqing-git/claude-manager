@@ -74,23 +74,21 @@ describe('one conversation, one running tab', () => {
 });
 
 describe('taking a conversation up, by any way', () => {
-  it('asks to start a stopped account from the menu too, then forks after the answer', async () => {
+  it('duplicates one of a stopped account from the menu without asking', async () => {
     const { user, unmount } = render(research);
     const tree = await list();
     const row = await within(tree).findByRole('row', { name: /^第三章的圖表重畫/ });
     row.focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');
     await user.click(await screen.findByRole('menuitem', { name: '複製成新對話' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '要啟動「Research」嗎？' });
-    expect(tabs(4)).toEqual([]);
-    await user.click(within(dialog).getByRole('button', { name: '啟動並接續' }));
     await waitFor(() => expect(tabs(4)).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     const [opened] = tabs(4);
     expect(useTerminalStore.getState().tabs[opened ?? '']).toMatchObject({ fork: true });
     unmount();
   });
 
-  it('takes an ended tab up again from the menu only after the account is told to start', async () => {
+  it('takes an ended tab of a stopped account up again from the menu without asking', async () => {
     const chart = '0192f7a0-0006-7000-8004-000000000002';
     const store = useTerminalStore.getState();
     const ended = store.openTab(4, 'claude', PAPERS, { chat: true, resume: chart });
@@ -101,21 +99,17 @@ describe('taking a conversation up, by any way', () => {
     row.focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');
     await user.click(await screen.findByRole('menuitem', { name: '接續對話' }));
-    const dialog = await screen.findByRole('alertdialog', { name: '要啟動「Research」嗎？' });
-    expect(tabs(4)).toEqual([ended]);
-    await user.click(within(dialog).getByRole('button', { name: '啟動並接續' }));
     await waitFor(() => expect(tabs(4)).not.toContain(ended));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     const [again] = tabs(4);
     expect(useTerminalStore.getState().tabs[again ?? '']).toMatchObject({ resume: chart });
     unmount();
   });
 
-  it('asks where else it is open after the account was told to start', async () => {
+  it('still asks where else it is open before a stopped account starts for it', async () => {
     const { user, unmount } = render(research);
     const tree = await list();
     await user.click(await within(tree).findByText('在這台 Mac 開著的對話'));
-    const start = await screen.findByRole('alertdialog', { name: '要啟動「Research」嗎？' });
-    await user.click(within(start).getByRole('button', { name: '啟動並接續' }));
     expect(
       await screen.findByRole('alertdialog', { name: '這段對話正在這台 Mac 上使用中' }),
     ).toBeInTheDocument();

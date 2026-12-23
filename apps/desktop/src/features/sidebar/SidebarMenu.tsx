@@ -228,7 +228,7 @@ function RowItems({
     rename: () => onRename(node.key),
     pin: withSession((id) => changes.pin(id, true)),
     unpin: withSession((id) => changes.pin(id, false)),
-    // All three go the way a click does: the start question and the open-elsewhere check.
+    // All three go the way a click does: whether the account can start, and where else it is open.
     continue: () => opener.open(node),
     resume: () => {
       if (node.kind === 'conversation') opener.resume(node);

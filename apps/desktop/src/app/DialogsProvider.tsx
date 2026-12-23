@@ -86,7 +86,7 @@ function DialogHost({
     case 'deleteAccount':
       return <DeleteAccountDialog {...props} instanceId={request.instanceId} />;
     case 'moveDisk':
-      return <MoveDiskSheet {...props} instanceId={request.instanceId} />;
+      return <MoveDiskSheet {...props} instanceId={request.instanceId} trouble={request.trouble} />;
     case 'shareFolder':
       return (
         <ShareFolderSheet
@@ -94,6 +94,7 @@ function DialogHost({
           path={request.path}
           instanceIds={request.instanceIds}
           overlap={request.overlap}
+          onEnd={request.onEnd}
         />
       );
     case 'proxyEditor':

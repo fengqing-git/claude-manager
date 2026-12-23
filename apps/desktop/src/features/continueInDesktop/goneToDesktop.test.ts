@@ -96,8 +96,9 @@ describe('where a tab’s conversation is open, before it is taken up', () => {
 
   it('is what the background service says', async () => {
     const elsewhere = { instance: 'personal', busy: true };
+    const chat = { instance: 'personal', session: SESSION };
     const failed = { phase: 'failed', error: foundThere } as const;
-    await expect(ask(failed, [elsewhere])).resolves.toEqual([elsewhere]);
+    await expect(ask(failed, [elsewhere])).resolves.toEqual([{ ...elsewhere, chat }]);
     await expect(ask(failed, [])).resolves.toEqual([]);
     await expect(ask({ phase: 'exited' }, [], true)).resolves.toEqual([]);
   });

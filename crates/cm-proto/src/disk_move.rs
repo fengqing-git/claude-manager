@@ -103,6 +103,34 @@ pub enum DiskMoveOutcome {
     Cancelled,
 }
 
+/// What stopped a move that failed with `disk_move_failed`: the error's `reason`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum DiskMoveFailure {
+    /// The copy is not the same as the original.
+    Mismatch,
+    /// The disk it was to go to went away.
+    TargetLost,
+    /// That disk is full.
+    TargetFull,
+    /// Reading or writing failed (`detail`: what the system said).
+    Copy,
+}
+
+impl DiskMoveFailure {
+    /// What `error` names, when it is a move's own.
+    pub fn of(error: &ApiError) -> Option<Self> {
+        match error.param("reason")? {
+            "mismatch" => Some(Self::Mismatch),
+            "target_lost" => Some(Self::TargetLost),
+            "target_full" => Some(Self::TargetFull),
+            "copy" => Some(Self::Copy),
+            _ => None,
+        }
+    }
+}
+
 /// The files a move left where the disk was. The daemon deletes them by itself once the account
 /// has started from where its disk is now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -117,6 +145,12 @@ pub struct OldDisk {
     /// The account has not started from where its disk is now, so going back to them loses
     /// nothing. `false` once it has: they only wait to be deleted then.
     pub can_go_back: bool,
+    /// Another computer that has the account too used the disk there after the move, so they
+    /// are that one's files now, which nobody deletes from here; going back means going on with
+    /// them. Only present while true.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_used_elsewhere: bool,
 }
 
 #[cfg(test)]

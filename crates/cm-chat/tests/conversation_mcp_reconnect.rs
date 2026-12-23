@@ -111,6 +111,69 @@ fn a_reconnect_the_cli_never_ran_failed_and_one_it_never_answered_is_unconfirmed
     );
 }
 
+/// The plugin lets the turn end first, however long it takes.
+#[test]
+fn what_the_cli_says_after_a_long_turn_takes_the_place_of_unconfirmed() {
+    for (words, result) in [
+        ("Reconnected to thing", DesktopOutcomeResult::Done),
+        ("Couldn't reconnect to thing", DesktopOutcomeResult::Failed),
+    ] {
+        let mut harness = Harness::started();
+        reconnect(&mut harness, "m1", "thing").ok();
+        let request_id = harness.sent("reconnect_mcp")[0]["requestId"].clone();
+        harness.advance(600_000);
+        assert_eq!(
+            last_outcome(&harness),
+            outcome("m1", DesktopOutcomeResult::Unconfirmed)
+        );
+        harness.line(answer(&request_id, "thing", words));
+        assert_eq!(last_outcome(&harness), outcome("m1", result), "{words}");
+        let outcomes = &harness.conversation.chat_desktop().outcomes;
+        assert_eq!(outcomes.len(), 1, "one for one command: {outcomes:?}");
+    }
+}
+
+/// Each as Claude Code 2.1.356 said it.
+#[test]
+fn a_reconnect_is_done_only_when_the_cli_says_every_server_is_connected() {
+    const DONE: DesktopOutcomeResult = DesktopOutcomeResult::Done;
+    const FAILED: DesktopOutcomeResult = DesktopOutcomeResult::Failed;
+    for (server, words, result) in [
+        ("thing", "Reconnected to thing", DONE),
+        // Older versions.
+        ("thing", "Successfully reconnected to thing", DONE),
+        ("of 2", "Reconnected to of 2", DONE),
+        ("all", "Reconnected 1 of 1 MCP server", DONE),
+        ("all", "Reconnected 2 of 2 MCP servers", DONE),
+        ("all", "No MCP servers need reconnecting", DONE),
+        ("thing", "Couldn't reconnect to thing", FAILED),
+        ("thing", "thing needs sign-in. Use /mcp to sign in.", FAILED),
+        (
+            "mine",
+            "\"mine\" is disabled — enable it in /mcp first",
+            FAILED,
+        ),
+        ("newer", "MCP server \"newer\" not found", FAILED),
+        (
+            "all",
+            "Reconnected 0 of 3 MCP servers (3 still not connected · run /mcp to check)",
+            FAILED,
+        ),
+        (
+            "all",
+            "Reconnected 1 of 2 MCP servers (1 still not connected · run /mcp to check)",
+            FAILED,
+        ),
+        ("stranger", "", FAILED),
+    ] {
+        let mut harness = Harness::started();
+        reconnect(&mut harness, "m1", server).ok();
+        let request_id = harness.sent("reconnect_mcp")[0]["requestId"].clone();
+        harness.line(answer(&request_id, server, words));
+        assert_eq!(last_outcome(&harness), outcome("m1", result), "{words}");
+    }
+}
+
 #[test]
 fn nothing_is_reconnected_before_the_cli_said_hello() {
     let mut early = Harness::new();

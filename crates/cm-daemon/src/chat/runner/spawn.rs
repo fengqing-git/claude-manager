@@ -134,6 +134,7 @@ pub(crate) fn spawn(
         ended: None,
         running: config.launch.clone(),
         refused: None,
+        kept: None,
         tasks: conversation.running_tasks(),
         updated_at: Timestamp::now(),
     };
@@ -190,8 +191,6 @@ pub(crate) fn spawn(
         images: SendImages::default(),
         questions: Questions::default(),
         app_requests: HashMap::new(),
-        texts: VecDeque::new(),
-        queue: Vec::new(),
         is_switching: false,
         mode: config.launch.mode,
         picked_model: config.launch.model.clone(),

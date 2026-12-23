@@ -6,10 +6,13 @@ import type { ChatItem, ChatMode } from '../chatModel';
 import { useOpenOnFind } from '../find/findReveal';
 import { ICON_SM } from '../kit/icons';
 import { PLAN_FOLLOW_MODES } from '../plan/planFollowUp';
+import { openTasksPanel } from '../tasks/tasksActions';
 import { useCloseMenu, useMenuOffer } from '../useCloseMenu';
 import { NOT_KEPT } from '../viewer/attachmentsNotKept';
 import { notSentKey } from '../viewer/notSent';
 import { ResumedMark } from './ResumedMark';
+import { TurnErrorRow } from './TurnErrorRow';
+import { turnErrorKind } from './turnErrors';
 
 const MODE_NAMES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
 
@@ -54,6 +57,25 @@ export function ExpiredRow({ onShowTerminal }: { onShowTerminal?: () => void }) 
   );
 }
 
+type NoticeItem = Extract<ChatItem, { kind: 'notice' }>;
+
+/** The turn stopped; what it had started in the background did not. */
+function StoppedRow({ tabId, item }: { tabId: string | undefined; item: NoticeItem }) {
+  const { t } = useTranslation();
+  const count = Number(item.detail);
+  if (!(count > 0)) return <SystemRow itemId={item.id}>{t('chat.turnStopped')}</SystemRow>;
+  return (
+    <SystemRow itemId={item.id}>
+      <span>{t('chat.turnStoppedTasks', { count })}</span>
+      {tabId && (
+        <button type="button" className={styles.link} onClick={() => openTasksPanel(tabId)}>
+          {t('chat.tasks.lineOpen')}
+        </button>
+      )}
+    </SystemRow>
+  );
+}
+
 export function NoticeRow({
   tabId,
   item,
@@ -61,13 +83,13 @@ export function NoticeRow({
 }: {
   /** The conversation it is in: a menu that holds its terminal can be closed from the row. */
   tabId?: string;
-  item: Extract<ChatItem, { kind: 'notice' }>;
+  item: NoticeItem;
   onShowTerminal: () => void;
 }) {
   const { t } = useTranslation();
   const menu = useMenuOffer(tabId, item);
   const plain = (text: string) => <SystemRow itemId={item.id}>{text}</SystemRow>;
-  if (item.code === 'turn_stopped') return plain(t('chat.turnStopped'));
+  if (item.code === 'turn_stopped') return <StoppedRow tabId={tabId} item={item} />;
   if (item.code === 'turn_stopped_for_person') return plain(t('chat.turnStoppedForYou'));
   if (item.code === 'history_partial') return plain(t('chat.history.resumePartial'));
   if (item.code === 'history_failed') return plain(t('chat.history.resumeFailed'));
@@ -82,6 +104,10 @@ export function NoticeRow({
         {t('chat.file.notKept')}
       </SystemRow>
     );
+  }
+  if (item.code === 'full_access_ended') {
+    const mode = MODE_NAMES.find((entry) => entry === item.detail) ?? 'default';
+    return plain(t('chat.mode.fullAccessEnded', { mode: t(`chat.mode.${mode}`) }));
   }
   if (item.code === 'mode_switch_failed') {
     const mode = MODE_NAMES.find((entry) => entry === item.detail);
@@ -98,12 +124,25 @@ export function NoticeRow({
       </SystemRow>
     );
   }
+  if (item.code === 'turn_interrupted') {
+    return (
+      <SystemRow itemId={item.id} isError>
+        {t('chat.turnInterrupted')}
+      </SystemRow>
+    );
+  }
   if (item.code === 'plan_mode_failed') {
     const mode = PLAN_FOLLOW_MODES.find((entry) => entry === item.detail);
     return (
       <SystemRow itemId={item.id} isError>
         {t('chat.planApproval.modeFailed', { mode: mode ? t(`chat.mode.${mode}`) : item.detail })}
       </SystemRow>
+    );
+  }
+  const failure = item.code === 'turn_error' ? turnErrorKind(item) : null;
+  if (failure) {
+    return (
+      <TurnErrorRow tabId={tabId} item={item} kind={failure} onShowTerminal={onShowTerminal} />
     );
   }
   const title =
@@ -119,6 +158,7 @@ export function NoticeRow({
               ? t('chat.file.tooLong')
               : t('chat.submitFailed');
   const notSent = item.code === 'submit_failed' ? notSentKey(item.detail) : null;
+  const isNotStarted = item.code === 'turn_not_started';
   // Why the terminal's box turned the message away, and what to do there; the words stay in
   // the composer for sending again.
   const text =
@@ -126,15 +166,20 @@ export function NoticeRow({
       ? t(blockedWords(item.detail, menu))
       : item.code === 'answer_expired'
         ? t('chat.answerExpired')
-        : notSent
-          ? t(notSent)
-          : item.detail
-            ? `${title}：${item.detail}`
-            : title;
+        : isNotStarted
+          ? t('chat.turnNotStarted')
+          : notSent
+            ? t(notSent)
+            : item.detail
+              ? `${title}：${item.detail}`
+              : title;
   return (
     <div className={styles.error} role="alert" data-item-id={item.id}>
       <CircleAlert {...ICON_SM} />
-      <span className={styles.errorText}>{text}</span>
+      <span className={styles.errorText}>
+        {text}
+        {isNotStarted && item.detail && <q className={styles.errorQuote}>{item.detail}</q>}
+      </span>
       {menu && tabId && <CloseMenuButton tabId={tabId} />}
       <button type="button" className={styles.errorAction} onClick={onShowTerminal}>
         {t('chat.showTerminal')}

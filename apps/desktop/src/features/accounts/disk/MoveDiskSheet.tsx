@@ -9,6 +9,7 @@ import styles from './MoveDiskSheet.module.css';
 import { MoveForm } from './MoveForm';
 import { MoveProgress } from './MoveProgress';
 import { MoveStartFailed } from './MoveStartFailed';
+import type { MoveTrouble } from './moveEnds';
 import { useOpenMoveSheet } from './openMoveSheets';
 import { useMoveBack } from './useMoveBack';
 import { useMoveChoice } from './useMoveChoice';
@@ -17,6 +18,8 @@ import { usePlaceText } from './usePlaceText';
 
 export interface MoveDiskSheetProps extends ModalProps {
   instanceId: InstanceId;
+  /** What went wrong with the last move, when the sheet opens to say so. */
+  trouble?: MoveTrouble;
 }
 
 /**
@@ -32,15 +35,19 @@ export function MoveDiskSheet({ instanceId, ...props }: MoveDiskSheetProps) {
   return shown ? <MoveSheet {...props} view={shown} /> : null;
 }
 
-function MoveSheet({ view, ...props }: ModalProps & { view: InstanceView }) {
+function MoveSheet({
+  view,
+  trouble,
+  ...props
+}: Omit<MoveDiskSheetProps, 'instanceId'> & { view: InstanceView }) {
   const { t } = useTranslation();
   const places = usePlaceText();
   const choice = useMoveChoice(view);
   const { id: instance, name } = view.instance;
   const { state, sessions, oldDisk } = view.status;
   const close = () => props.onOpenChange(false);
-  const { run, error, startError, begin } = useMoveSheet(view, close);
-  const back = useMoveBack(view, close);
+  const { run, error, startError, begin, stopFollowing } = useMoveSheet(view, close, trouble);
+  const back = useMoveBack(view, { onDone: close, onFailed: stopFollowing });
   useOpenMoveSheet(instance, props.isOpen);
 
   // Until it has started where it is now, the account can only go back.

@@ -255,9 +255,29 @@ impl Harness {
         self.input(Input::Command(ViewerCommand {
             viewer,
             kind,
+            is_persons: true,
             capabilities,
             command,
             images,
+            checked: None,
+        }));
+        self.replies.pop().expect("a reply")
+    }
+
+    /// A plugin's `send`, which the daemon passes on as a phone's.
+    pub fn send_from_a_plugin(&mut self, key: &str, text: &str) -> CommandOutcome {
+        let chat = self.conversation.chat().clone();
+        let action = json!({ "kind": "send", "text": text });
+        let command: ChatCommand =
+            parse_request(&json!({ "chat": chat, "key": key, "action": action }).to_string())
+                .expect("a sound command");
+        self.input(Input::Command(ViewerCommand {
+            viewer: viewer_of(ViewerKind::Phone),
+            kind: ViewerKind::Phone,
+            is_persons: false,
+            capabilities: vec![Capability::Queue],
+            command,
+            images: Vec::new(),
             checked: None,
         }));
         self.replies.pop().expect("a reply")
@@ -273,6 +293,7 @@ impl Harness {
         self.input(Input::NextStep(ViewerCommand {
             viewer: viewer_of(ViewerKind::Desktop),
             kind: ViewerKind::Desktop,
+            is_persons: false,
             capabilities: vec![Capability::Queue],
             command,
             images: Vec::new(),
@@ -295,6 +316,7 @@ impl Harness {
         self.input(Input::Command(ViewerCommand {
             viewer: viewer_of(ViewerKind::Phone),
             kind: ViewerKind::Phone,
+            is_persons: true,
             capabilities: Capability::V1.to_vec(),
             command,
             images: Vec::new(),
@@ -337,6 +359,7 @@ impl Harness {
         self.input(Input::Command(ViewerCommand {
             viewer: viewer_of(kind),
             kind,
+            is_persons: true,
             capabilities: Capability::V1.to_vec(),
             command,
             images: Vec::new(),

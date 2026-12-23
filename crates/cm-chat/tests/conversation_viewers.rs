@@ -234,11 +234,45 @@ fn takes_back_words_that_open_with_a_path_and_a_command_after_a_restart() {
     let mut resumed = Harness::new();
     let effects = resumed
         .conversation
-        .restore(support::at(resumed.now), waiting, false);
+        .restore(support::at(resumed.now), waiting, None, false);
     resumed.events.extend(effects.events);
     let queue = resumed.viewer().queue;
     let texts: Vec<&str> = queue.iter().map(|entry| entry.text.as_str()).collect();
     assert_eq!(texts, ["/w/notes.md have a look", "/compact"]);
+}
+
+#[test]
+fn a_message_sent_again_after_a_restart_waits_once() {
+    let mut harness = Harness::started();
+    harness.line(turn_start("t1"));
+    harness.send("k1", "one").ok();
+    harness.send("k2", "two").ok();
+    let waiting = harness.conversation.waiting();
+    let mut resumed = Harness::new();
+    let effects = resumed
+        .conversation
+        .restore(support::at(resumed.now), waiting, None, false);
+    resumed.events.extend(effects.events);
+    assert_eq!(
+        resumed.send("k2", "two").ok(),
+        Some(ChatCommandResult::Queued { position: 2 }),
+        "whoever sent it did not hear that it was taken"
+    );
+    assert_eq!(resumed.viewer().queue.len(), 2);
+}
+
+#[test]
+fn keeps_the_message_going_in_for_a_restart_until_its_enter() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    harness.send("k2", "two").ok();
+    let waiting = |harness: &Harness| {
+        let waiting = harness.conversation.waiting().into_iter();
+        waiting.map(|message| message.key).collect::<Vec<_>>()
+    };
+    assert_eq!(waiting(&harness), ["k1", "k2"]);
+    support::typing::filled(&mut harness, None);
+    assert_eq!(waiting(&harness), ["k2"], "Claude Code has it");
 }
 
 #[test]
@@ -266,7 +300,7 @@ fn keeps_what_waits_for_a_restart_and_takes_it_back_to_send_once_free() {
     });
     let effects = resumed
         .conversation
-        .restore(support::at(resumed.now), given, true);
+        .restore(support::at(resumed.now), given, None, true);
     resumed.events.extend(effects.events);
     assert_eq!(resumed.viewer().queue.len(), 2, "a bad key never waits");
     assert!(resumed.conversation.has_unseen_end());

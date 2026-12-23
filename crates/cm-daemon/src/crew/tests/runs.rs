@@ -12,6 +12,8 @@ use serde_json::json;
 
 use super::fixture;
 use crate::crew::engine::{End, Input, NOT_READY_DETAIL, Output, Start};
+use crate::team::integration::tests::local::IDLE;
+use crate::team::linux::LinuxCapacity;
 
 fn later(minutes: i64) -> Timestamp {
     Timestamp::now() + SignedDuration::from_mins(minutes)
@@ -413,6 +415,165 @@ async fn a_member_not_ready_again_and_again_gets_a_new_conversation() {
     assert_eq!(view.stop.unwrap().reason, CrewStopReason::CannotStart);
 }
 
+const BUSY: LinuxCapacity = LinuxCapacity { load: 60, ..IDLE };
+
+fn not_ready() -> End {
+    End::CannotStart {
+        detail: NOT_READY_DETAIL.into(),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_member_not_ready_in_a_busy_linux_is_tried_later_in_the_same_conversation() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    // One too busy to say anything is busy too.
+    for (now, wait) in [
+        (Some(BUSY), 60),
+        (Some(BUSY), 120),
+        (None, 300),
+        (None, 300),
+    ] {
+        *fixture.linux.capacity.lock().unwrap() = now;
+        run.end(not_ready());
+        let view = fixture
+            .until_that(&task, |view| {
+                view.activity
+                    .as_ref()
+                    .is_some_and(|doing| doing.kind == CrewActivityKind::Retrying)
+            })
+            .await;
+        assert_eq!(view.state, CrewTaskState::Working);
+        let said = view.activity.unwrap().text.unwrap();
+        assert!(
+            said.starts_with(NOT_READY_DETAIL)
+                && said.contains("The account's Linux is too busy to start this now"),
+            "phones and the app know it by these words: {said}"
+        );
+        let before = tokio::time::Instant::now();
+        run = fixture.engines.next().await;
+        let waited = before.elapsed().as_secs();
+        assert!((wait - 1..=wait + 1).contains(&waited), "after {waited} s");
+        assert!(
+            matches!(&run.spec.start, Start::Resume { session, .. } if session == "s-1"),
+            "nothing is wrong with its conversation"
+        );
+    }
+    // Once Linux has less to do, it has all its tries still.
+    *fixture.linux.capacity.lock().unwrap() = Some(IDLE);
+    for is_new in [false, true] {
+        run.end(not_ready());
+        run = fixture.engines.next().await;
+        assert_eq!(matches!(run.spec.start, Start::Fresh { .. }), is_new);
+    }
+    run.end(not_ready());
+    let view = fixture.until(&task, CrewTaskState::Stopped).await;
+    assert_eq!(view.stop.unwrap().reason, CrewStopReason::CannotStart);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_is_stopped_in_the_end_when_its_linux_stays_busy() {
+    let fixture = fixture().await;
+    *fixture.linux.capacity.lock().unwrap() = Some(BUSY);
+    let (task, mut run) = fixture.playing("Front").await;
+    let before = tokio::time::Instant::now();
+    for _ in 0..14 {
+        run.end(not_ready());
+        run = fixture.engines.next().await;
+    }
+    run.end(not_ready());
+    let view = fixture.until(&task, CrewTaskState::Stopped).await;
+    assert_eq!(view.stop.unwrap().reason, CrewStopReason::CannotStart);
+    let minutes = before.elapsed().as_secs() / 60;
+    assert!((50..60).contains(&minutes), "after {minutes} min");
+
+    // Sent on by someone, it waits for its Linux again.
+    fixture
+        .lead("send", json!({"task": task, "text": "Go on."}))
+        .await
+        .unwrap();
+    let run = fixture.engines.next().await;
+    run.end(not_ready());
+    let _run = fixture.engines.next().await;
+    assert_eq!(fixture.view(&task).await.state, CrewTaskState::Working);
+}
+
+/// What took too long is excused by the Linux it was in alone: its worker's for its program,
+/// the one git runs in for its place.
+#[tokio::test(start_paused = true)]
+async fn another_busy_linux_excuses_no_start() {
+    for said in [NOT_READY_DETAIL, "git worktree took longer than 10 minutes"] {
+        let fixture = fixture().await;
+        *fixture.places.account.lock().unwrap() = Some(fixture.account);
+        *fixture.linux.capacity.lock().unwrap() = Some(BUSY);
+        let is_git = said.starts_with("git");
+        let slow = if is_git {
+            fixture.account
+        } else {
+            fixture.other
+        };
+        fixture.linux.idle.lock().unwrap().push(slow);
+        let task = if is_git {
+            *fixture.places.fails.lock().unwrap() = Some(said.into());
+            fixture.start("Front").await
+        } else {
+            let (task, mut run) = fixture.playing("Front").await;
+            for _ in 0..2 {
+                run.end(not_ready());
+                run = fixture.engines.next().await;
+            }
+            run.end(not_ready());
+            task
+        };
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        let state = fixture.view(&task).await.state;
+        assert_eq!(state, CrewTaskState::Stopped, "{said}");
+    }
+}
+
+/// A Linux too busy to answer takes a while to be known as one: by then the task may be another
+/// member's.
+#[tokio::test(start_paused = true)]
+async fn a_task_moved_while_its_linux_is_asked_goes_on_with_its_new_member() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Front").await;
+    *fixture.linux.capacity.lock().unwrap() = None;
+    run.end(not_ready());
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    fixture
+        .lead("move", json!({"task": task, "member": "Codex"}))
+        .await
+        .unwrap();
+    let _run = fixture.engines.next().await;
+    for _ in 0..30 {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let view = fixture.view(&task).await;
+        assert_eq!(view.state, CrewTaskState::Working);
+        let doing = view.activity.map(|doing| doing.kind);
+        assert_ne!(doing, Some(CrewActivityKind::Retrying));
+    }
+}
+
+/// Its worktree is made in the Linux of an account, whoever works in it.
+#[tokio::test(start_paused = true)]
+async fn an_agents_place_that_took_too_long_to_make_in_a_busy_linux_is_made_later() {
+    for (said, now, is_tried_later) in [
+        ("git worktree took longer than 10 minutes", BUSY, true),
+        ("sh -c took longer than a minute", BUSY, true),
+        ("git worktree took longer than 10 minutes", IDLE, false),
+        ("no git here", BUSY, false),
+    ] {
+        let fixture = fixture().await;
+        *fixture.places.account.lock().unwrap() = Some(fixture.account);
+        *fixture.places.fails.lock().unwrap() = Some(said.into());
+        *fixture.linux.capacity.lock().unwrap() = Some(now);
+        let task = fixture.start("Codex").await;
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        let state = fixture.view(&task).await.state;
+        assert_eq!(state != CrewTaskState::Stopped, is_tried_later, "{said}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn what_cannot_start_is_tried_three_times() {
     let fixture = fixture().await;
@@ -450,6 +611,31 @@ async fn a_task_out_of_open_files_says_what_helps() {
             crate::crew::engine::OPEN_FILES_DETAIL
         ))
     );
+}
+
+/// The words stay as they are, by which phones know both.
+#[tokio::test(start_paused = true)]
+async fn a_task_whose_linux_disk_moves_or_is_missing_says_which() {
+    for (said, cause) in [
+        (
+            "the account's Linux disk is being moved",
+            cm_proto::CrewStopCause::DiskMoving,
+        ),
+        (
+            "the folder with the account's Linux disk can't be reached: /Volumes/login backup/Claude Manager Linux",
+            cm_proto::CrewStopCause::DiskMissing,
+        ),
+    ] {
+        let fixture = fixture().await;
+        *fixture.places.fails.lock().unwrap() = Some(said.into());
+        let task = fixture.start("Front").await;
+        tokio::time::sleep(Duration::from_secs(71)).await;
+        let view = fixture.until(&task, CrewTaskState::Stopped).await;
+        let stop = view.stop.unwrap();
+        assert_eq!(stop.reason, CrewStopReason::CannotStart);
+        assert_eq!(stop.cause, Some(cause));
+        assert_eq!(stop.detail.as_deref(), Some(said));
+    }
 }
 
 #[tokio::test(start_paused = true)]

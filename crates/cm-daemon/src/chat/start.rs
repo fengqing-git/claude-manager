@@ -83,10 +83,17 @@ impl ChatService {
             Some(chat) if !takes_over => self.ahead(chat, self.open_in_desktop(chat)).await,
             _ => None,
         };
+        // A disk takes its time to answer: the starts of other accounts do not wait for it.
+        let ready = self
+            .surroundings
+            .archive
+            .check_ready(model_id(instance))
+            .await;
         let mut starts = self.starts.lock().await;
         if let Some(started) = remembered(&mut starts, &start).get(&key, Instant::now()) {
             return Ok(started);
         }
+        ready?;
         if let Some(plugin) = &plugin
             && self.running_for(&plugin.id) >= plugin_chats::MAX_PER_PLUGIN
         {
@@ -192,6 +199,7 @@ impl ChatService {
             kept.forget_queue().await;
         }
         let live = Arc::new(Live::new(runner, host, is_fork));
+        live.host.set_runs_for_plugin(plugin.is_some());
         self.add(Arc::clone(&live));
         super::monitor::spawn(self, &live);
         tracing::info!(host = %live.host.id, instance = %instance, is_fork, "started a conversation");
@@ -241,6 +249,7 @@ impl ChatService {
         let request = cm_chat::conversation::ViewerCommand {
             viewer: viewer.reference(),
             kind: viewer.kind(),
+            is_persons: viewer.is_person(),
             capabilities: viewer.capabilities.clone(),
             command,
             images: images.iter().map(|image| image.image.clone()).collect(),

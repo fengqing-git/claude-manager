@@ -25,6 +25,8 @@ pub(super) enum Owner {
     GoalEnd(String),
     /// An account's own sign-in.
     Account(InstanceId),
+    /// How the last move of an account's Linux disk ended.
+    DiskMove(InstanceId),
     /// Whether a member of a project can work, by its key.
     Worker(String),
     /// What is told once.

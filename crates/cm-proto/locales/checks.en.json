@@ -21,7 +21,7 @@
   "filevault.off": "FileVault is off for the disk that holds your accounts. Turn it on in System Settings › Privacy & Security to encrypt account data.",
   "filevault.unknown": "Couldn't tell whether FileVault encrypts the disk that holds your accounts.",
   "disk_location_encryption.ok": "The disk that holds {path} is encrypted.",
-  "disk_location_encryption.off": "The disk that holds {path} isn't encrypted: whoever has it can read the account data on it.",
+  "disk_location_encryption.off": "The disk that holds {path} isn't encrypted: whoever has it can read and change the account data on it.",
   "disk_location_encryption.unknown": "Couldn't tell whether the disk that holds {path} is encrypted.",
   "virtualization.ok": "This Mac can run the sandboxes accounts use.",
   "virtualization.unavailable": "This Mac can't run sandboxes, so accounts can't start.",

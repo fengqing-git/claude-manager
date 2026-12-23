@@ -347,7 +347,7 @@ VM 自己結束時（monitor 收到事件）：
 
 搬移由 daemon 進行，這裡說的是帳號在這段期間的樣子。步驟、中斷後怎麼收拾與什麼可以刪見 `docs/data-model.md`〈`disk_locations` 與 `disk_moves`〉，怎麼複製與比對見 `docs/vm.md`〈搬到另一個位置〉，請求與事件見 `docs/protocol.md`〈搬移帳號的磁碟〉。
 
-- **正在搬移**：帳號停著才能開始，否則回 `busy`。從排隊到結束，daemon 給用戶端看的狀態一直是 `moving`；這段期間啟動、刪除、匯出、改磁碟大小與再搬一次都回 `disk_move_in_progress`，改名、更換代理照常可以。
+- **正在搬移**：帳號停著才能開始，否則回 `busy`。從排隊到結束，daemon 給用戶端看的狀態一直是 `moving`；這段期間啟動、開新對話、接續對話、刪除、匯出、改磁碟大小與再搬一次都回 `disk_move_in_progress`，改名、更換代理照常可以。對話不管從 App、手機或插件開都當場拒絕，什麼都沒開始，寫好的第一句話還在對方手上。
 - **試啟動**：切換以後，daemon 從新的位置啟動一次，到能用就停下。狀態仍然是 `moving`（階段 `confirming`），不會變成 `starting` 或 `running`。
 - **誰都開不了 Linux**：輪到這個帳號、還沒看它的檔案以前就拿 `keep_stopped()`，切換完、位置也換好以後才放開，接著試啟動；搬回原位置從頭拿到尾。daemon 的狀態只擋得住使用者的啟動，擋不住停止以前就在開的 Claude Desktop 或終端機。拿不到（Linux 其實還在跑）就不搬，回 `busy`。
 - **舊的什麼時候刪**：Linux 從新的位置啟動成功過以後。這由帳號自己的啟動流程寫進資料庫（`confirming` → `removing_old`），寫不進去就算這次啟動失敗；所以只要用過新位置的 Linux，就不會再被帶回舊的那份。試啟動沒有成功時舊的留著，帳號下次啟動成功後自動刪除。搬移以後被另一台電腦用過的不刪，見 `docs/data-model.md`。
@@ -383,7 +383,7 @@ VM 自己結束時（monitor 收到事件）：
   - Windows：runtime service 回報的 QEMU；`query-blockstats` 經服務的 QMP 允許清單（`QmpCommand::QueryBlockstats`，唯讀、沒有參數）。
   - 每個程序的處理器時間與記憶體由 daemon 用 `cm_platform::process_usage` 讀，每次都先確認還是同一個程序（pid、啟動時間、程式）：macOS 是 `proc_pid_rusage`（`ri_user_time + ri_system_time`，Apple Silicon 上以 `mach_timebase_info` 換算成時間；`ri_phys_footprint`，活動監視器的「記憶體」），Windows 是 `GetProcessTimes` 與 `PrivateWorkingSetSize`（工作管理員的「記憶體」；Windows 不給時改用工作集），只需要服務在 QEMU 上授予的 `PROCESS_QUERY_LIMITED_INFORMATION`。
   - QEMU 第一次拒絕給磁碟計數時，只在 debug 記一次，這次開機之後不再問。QEMU 自己的錯誤回覆不會讓 QMP 通道失效，停止流程照常。
-- `linux_usage(period)`：一個 `sh -s` 讀 `/proc/stat` 的第一行與 `/proc/meminfo` 的 `MemTotal`、`MemAvailable`、`Active(file)`、`Inactive(file)`。輸出當成不可信資料：最多 4 KiB、前 16 行、只收純數字，算不起來就當沒有回答。每個帳號每 `period` 最多問一次（不論有沒有回答），同時的呼叫等同一次的結果；5 秒沒回答就沿用上一次，`read_at` 是 Linux 回答那一次的時間；換一次開機就重新開始。
+- `linux_usage(period)`：一個 `sh -s` 讀 `/proc/stat` 的第一行、`/proc/loadavg`（一分鐘負載，沒讀到算 0）與 `/proc/meminfo` 的 `MemTotal`、`MemAvailable`、`Active(file)`、`Inactive(file)`。輸出當成不可信資料：最多 4 KiB、前 16 行、只收純數字，算不起來就當沒有回答。每個帳號每 `period` 最多問一次（不論有沒有回答），同時的呼叫等同一次的結果；5 秒沒回答就沿用上一次，`read_at` 是 Linux 回答那一次的時間；換一次開機就重新開始。
 
 ## Linux 釋放的記憶體
 

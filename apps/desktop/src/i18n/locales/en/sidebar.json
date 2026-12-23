@@ -5,6 +5,7 @@
     "row": {
       "running": "Running",
       "notRunning": "Not running",
+      "ended": "Ended, tab still open",
       "startedBy": "From {place}",
       "close": "Close tab",
       "worktree": "worktree {name}",
@@ -79,11 +80,8 @@
       "pinned": "Pinned",
       "projects": "Projects"
     },
-    "start": {
-      "title": "Start {name}?",
-      "body": "{name}’s sandbox isn’t running. It starts first to continue “{title}”, which can take a moment.",
-      "confirm": "Start and continue",
-      "blockedTitle": "Can’t start {name}"
+    "cantStart": {
+      "title": "Can’t start {name}"
     },
     "filter": {
       "label": "Filter conversations",
@@ -118,7 +116,7 @@
       "why": {
         "allOpen": "All of them are open",
         "cannotOpen": "None of them can be opened",
-        "noneOpen": "None of them is open",
+        "noneOpen": "None of them has a tab open",
         "opening": "Once those in “{name}” are open"
       },
       "progress": {
@@ -151,6 +149,7 @@
         },
         "raise": "Its account’s settings can raise it.",
         "accountDown": "{name}’s sandbox stopped",
+        "accountFailed": "{name}’s sandbox couldn’t start",
         "tally": "{opened, plural, =0 {None of the {left} opened.} other {# opened, {left} not opened.}}",
         "rest": "The other {count, plural, one {one is} other {# are}} open."
       },
@@ -162,6 +161,7 @@
         "kind": {
           "working": "Replying",
           "waiting": "Waiting for your answer",
+          "unknown": "May still be replying",
           "tasks": "{count, plural, one {# background task} other {# background tasks}} running",
           "queued": "{count, plural, one {# message} other {# messages}} waiting",
           "draft": "Unsent draft",

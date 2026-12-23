@@ -72,7 +72,7 @@ pub(super) async fn open_external(app: &AppHandle, url: &str) -> Result<(), ApiE
     }
 }
 
-/// Refuses to copy a text into this computer's clipboard unless it can be the person's doing:
+/// Refuses to copy anything into this computer's clipboard unless it can be the person's doing:
 /// `window` is in front, and they used the computer just now. The page itself asks for more, a
 /// press or key of theirs that led to it.
 pub(super) fn check_copy(window: &Window) -> Result<(), ApiError> {

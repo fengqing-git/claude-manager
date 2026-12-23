@@ -25,6 +25,11 @@ export interface ProjectName {
   hint: string | null;
 }
 
+/** Its name and what tells it apart, in one line. */
+export function wholeName({ name, hint }: ProjectName): string {
+  return hint ? `${name} · ${hint}` : name;
+}
+
 /**
  * Each folder's name; folders that share one also get the shortest run of parent folders that
  * makes each different, as an editor's tabs do (`app — Work`, `app — Personal`).

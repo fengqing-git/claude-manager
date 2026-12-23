@@ -38,6 +38,7 @@ impl ScriptedConversation {
             "isSubSession": config.is_sub_session,
             "size": config.size.map(|size| [size.cols, size.rows]),
             "env": config.owned.as_ref().map(|owned| owned.env.clone()),
+            "readySeconds": config.owned.as_ref().map(|owned| owned.ready_within.as_secs()),
             "leadInstructions": config.owned.as_ref().map(|owned| owned.instructions.clone()),
         })
     }

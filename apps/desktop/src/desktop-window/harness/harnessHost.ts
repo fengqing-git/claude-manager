@@ -124,8 +124,9 @@ export class HarnessHost implements DesktopHost {
 
   private setInset(topInset: number): void {
     this.topInset = topInset;
-    const hasButtons = this.platform === 'macos' && !this.options.isFullscreen && topInset > 0;
-    this.send({ type: 'inset', topInset, hasButtons });
+    const isFullscreen = this.options.isFullscreen === true;
+    const hasButtons = this.platform === 'macos' && !isFullscreen && topInset > 0;
+    this.send({ type: 'inset', topInset, hasButtons, isFullscreen });
     this.resize();
   }
 

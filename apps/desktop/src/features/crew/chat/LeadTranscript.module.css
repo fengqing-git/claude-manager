@@ -7,6 +7,8 @@
   --cc-column: 720px;
   --cc-bg-chat: transparent;
   --crew-ring-gap: var(--crew-pane);
+  /* The line that waits for background tasks: with its own 6px, under 駕駛員's words. */
+  --tasks-wait-inset: 38px;
   display: flex;
   flex: 1;
   flex-direction: column;

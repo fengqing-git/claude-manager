@@ -68,7 +68,10 @@ export function textRanges(
       acceptNode(node) {
         if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
         const child = node as Element;
-        if (SKIPPED.has(child.tagName)) return NodeFilter.FILTER_REJECT;
+        // What a line repeats of the text under it is no match of its own.
+        if (SKIPPED.has(child.tagName) || child.hasAttribute('data-find-skip')) {
+          return NodeFilter.FILTER_REJECT;
+        }
         const isOther = child.hasAttribute('data-item-id') && !idsOf(child).includes(itemId);
         return isOther ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
       },

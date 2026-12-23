@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::*;
 use crate::shell::command::{Priority, is_alive};
 
@@ -94,6 +96,62 @@ async fn takes_input_and_stops_on_request() {
         jobs.write("d1", Some("x"), false).await,
         Err(JobError::NoInput(_))
     ));
+}
+
+/// Runs `script` until it is ready, sends it `signal` if any, and says how it ended to another
+/// connection too, when it is detached.
+async fn end_of(script: &str, signal: Option<JobSignal>, is_detached: bool) -> JobState {
+    let folder = tempfile::tempdir().unwrap();
+    let store = || Some(DetachedStore::new(folder.path().to_owned()));
+    let jobs = Jobs::new(Processes::default(), store());
+    let job = jobs
+        .start(StartRequest {
+            is_detached,
+            ..start(script)
+        })
+        .await
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let ready = jobs.read(&job.id, None, 1024, wait).await.unwrap();
+    assert_eq!(ready.chunk.text, "ready\n");
+    if let Some(signal) = signal {
+        jobs.signal(&job.id, signal).unwrap();
+    }
+    let state = loop {
+        let read = jobs.read(&job.id, None, 1024, wait).await.unwrap();
+        if read.state != JobState::Running {
+            break read.state;
+        }
+    };
+    if is_detached {
+        let later = Jobs::new(Processes::default(), store());
+        let read = later.read(&job.id, None, 1024, wait).await.unwrap();
+        assert_eq!(read.state, state, "a later connection hears the same");
+    }
+    state
+}
+
+#[tokio::test]
+async fn a_job_told_to_stop_is_stopped_whatever_code_it_leaves_with() {
+    let caught =
+        |code: u8| format!("trap 'exit {code}' TERM INT; echo ready; while :; do sleep 0.05; done");
+    let failing = "echo ready; sleep 0.3; exit 1";
+    for is_detached in [false, true] {
+        for signal in [JobSignal::Terminate, JobSignal::Interrupt] {
+            let state = end_of(&caught(1), Some(signal), is_detached).await;
+            assert_eq!(state, JobState::Stopped(1), "{signal:?} {is_detached}");
+        }
+        assert_eq!(
+            end_of(&caught(0), Some(JobSignal::Terminate), is_detached).await,
+            JobState::Exited(Exit::Code(0)),
+            "it was done, or left in good order"
+        );
+        assert_eq!(
+            end_of(failing, None, is_detached).await,
+            JobState::Exited(Exit::Code(1)),
+            "nobody told it to stop"
+        );
+    }
 }
 
 #[tokio::test]

@@ -8,8 +8,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::time::Duration;
 
+use super::looks::Asked;
 use super::place::task_place;
-use super::{GoalGit, LinuxRepos, Site, TaskGit};
+use super::{GoalGit, LinuxRepos, Site, TaskGit, Urgency};
 use crate::team::git::{NO_HOOKS, Unran, failed, plain};
 
 const LIMIT: Duration = Duration::from_secs(60);
@@ -28,10 +29,12 @@ impl LinuxRepos {
     ) -> Result<Option<String>, String> {
         let site = self.site_up(&goal).await?;
         let (worktree, _) = task_place(&site.repository, &task);
-        if !self.is_listed(&site, &worktree).await? {
+        let listed = self.listed(&site, &worktree).await?;
+        let Some(listed) = listed.filter(|listed| !listed.is_prunable) else {
             return Ok(None);
-        }
-        let Some(head) = site.repo(&worktree).commit_of("HEAD").await? else {
+        };
+        let asked = site.asking(&worktree).await;
+        let Some(head) = site.head_of(&worktree, &listed).await? else {
             return Ok(None);
         };
         // One look at the files for both lists.
@@ -44,7 +47,7 @@ impl LinuxRepos {
             "--exclude-standard",
             "-z",
         ];
-        let (gone, changed) = tagged(&listed(&site, &worktree, &list).await?);
+        let (gone, changed) = tagged(&said(&site, &worktree, &asked, &list).await?);
         let (hashed, named) = cut(&changed);
         let mut hasher = DefaultHasher::new();
         head.hash(&mut hasher);
@@ -55,9 +58,9 @@ impl LinuxRepos {
             args.extend(hashed.iter().map(String::as_str));
             // The contents themselves, so that an edit with the same counts changes the mark;
             // where they cannot be read (a submodule), their names alone.
-            let objects = listed(&site, &worktree, &args).await.unwrap_or_default();
+            let objects = said(&site, &worktree, &asked, &args).await;
             hashed.hash(&mut hasher);
-            objects.hash(&mut hasher);
+            objects.unwrap_or_default().hash(&mut hasher);
         }
         Ok(Some(format!("{head}:{:016x}", hasher.finish())))
     }
@@ -96,21 +99,27 @@ fn cut(changed: &[String]) -> (&[String], &[String]) {
     changed.split_at(at)
 }
 
-/// What a read-only git command lists in `cwd`.
-async fn listed(site: &Site<'_>, cwd: &Path, command: &[&str]) -> Result<String, String> {
+/// What a read-only git command says of the files of `worktree`.
+async fn said(
+    site: &Site<'_>,
+    worktree: &Path,
+    asked: &Asked,
+    command: &[&str],
+) -> Result<String, String> {
     let args: Vec<&str> = ["-c", NO_HOOKS, "--no-optional-locks"]
         .into_iter()
         .chain(command.iter().copied())
         .collect();
+    let git = site.git();
+    let git = git.run_capped(worktree, &args, plain(), LIMIT, MAX_LIST_BYTES);
     let ran = site
-        .git()
-        .run_capped(cwd, &args, plain(), LIMIT, MAX_LIST_BYTES)
+        .look(worktree, &args, Some(asked), Urgency::Background, git)
         .await
         .map_err(Unran::into_text)?;
     if ran.code != Some(0) {
         return Err(failed("git", &ran));
     }
-    Ok(ran.stdout)
+    Ok(ran.stdout.clone())
 }
 
 #[cfg(test)]

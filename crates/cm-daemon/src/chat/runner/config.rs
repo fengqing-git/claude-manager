@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use cm_chat::conversation::SessionWorktree;
 use cm_proto::TtySize;
+use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
 use serde::{Deserialize, Serialize};
 
@@ -126,6 +127,8 @@ pub(crate) struct Rebuild {
     /// A fork its plugin has not named, or that said nothing yet, goes on under the name its
     /// viewers know until its plugin names it.
     pub(crate) stand_in: Option<String>,
+    /// A turn ran as it broke, of which nothing goes on.
+    pub(crate) was_answering: bool,
     /// It broke too often: nothing is opened, and the conversation ends at once.
     pub(crate) is_given_up: bool,
 }
@@ -145,6 +148,8 @@ pub(crate) struct RunnerConfig {
     pub(crate) is_sub_session: bool,
     /// Messages to send once `claude` can take them, oldest first: a restart's queue.
     pub(crate) queue: Vec<SavedMessage>,
+    /// The used-up limit they are kept for: then they go once the person sends them.
+    pub(crate) limit: Option<DesktopUsageLimit>,
     pub(crate) is_unseen: bool,
     /// The sessions the host ran before this one, oldest first.
     pub(crate) chain: Vec<String>,
@@ -227,6 +232,7 @@ impl RunnerConfig {
             parent: None,
             is_sub_session: false,
             queue: Vec::new(),
+            limit: None,
             is_unseen: false,
             chain: Vec::new(),
             recovery: RecoveryPolicy::default(),

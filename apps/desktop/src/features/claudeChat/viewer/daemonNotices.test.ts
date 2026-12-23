@@ -3,14 +3,15 @@ import type { ChatItem } from '@/gen/proto';
 import { applyViewerInput, type ViewerInput } from './chatViewer';
 import { projectDaemonChat } from './daemonProjection';
 import { addLocalNotice, createDaemonChat, type DaemonChatState } from './daemonState';
-import { DaemonLog, iso, START_MS } from './fixtures/daemonLog';
-import { WORDS } from './fixtures/desktopFrame';
+import { withViewer } from './daemonStore';
+import { chatRef, DaemonLog, iso, NEXT_SESSION, START_MS } from './fixtures/daemonLog';
+import { DESKTOP, WORDS } from './fixtures/desktopFrame';
 import { assistantBody, userBody } from './fixtures/messages';
 
 const PAGE = 'record-newest';
 
 function feed(state: DaemonChatState, input: ViewerInput): DaemonChatState {
-  return { ...state, viewer: applyViewerInput(state.viewer, input).viewer };
+  return withViewer(state, applyViewerInput(state.viewer, input).viewer);
 }
 
 /** An item of the record, as `chat.items` pages it: orders of the session file's own. */
@@ -74,5 +75,42 @@ describe('notices of a tab on the daemon’s engine', () => {
     const items = resumedTab((state) => addLocalNotice(state, 'submit_failed', ''));
     expect(items.at(-1)).toMatchObject({ kind: 'notice', code: 'submit_failed' });
     expect(items.at(-1)).not.toHaveProperty('at');
+  });
+
+  describe('go with the conversation `/clear` ended', () => {
+    const codes = (state: DaemonChatState) =>
+      projectDaemonChat(state, WORDS).items.map((item) =>
+        item.kind === 'notice' ? item.code : item.id,
+      );
+    function talk() {
+      const log = new DaemonLog();
+      let state = addLocalNotice(createDaemonChat(log.chat), 'host_ended', 'idle');
+      log.add('user-5', userBody('第一句'));
+      state = feed(state, { kind: 'opened', opened: log.opened() });
+      state = addLocalNotice(state, 'submit_failed', '');
+      expect(codes(state)).toEqual(['host_ended', 'user-5', 'submit_failed']);
+      return { log, state };
+    }
+    const next = chatRef(NEXT_SESSION);
+
+    it('from the moment it ran, and not one said since', () => {
+      const begun = talk();
+      const desktop = { ...DESKTOP, isClearing: true };
+      let state = feed(begun.state, { kind: 'desktop', desktop });
+      expect(codes(state)).toEqual([]);
+      state = addLocalNotice(state, 'file_failed', '');
+      begun.log.cleared(next);
+      state = feed(state, { kind: 'events', batch: begun.log.batch() });
+      state = feed(state, { kind: 'followed', chat: next });
+      const opened = new DaemonLog(next, 'epoch2').opened();
+      expect(codes(feed(state, { kind: 'opened', opened }))).toEqual(['file_failed']);
+    });
+
+    it('where the next one is named at once', () => {
+      const { log, state } = talk();
+      log.cleared(next);
+      const cleared = feed(state, { kind: 'events', batch: log.batch() });
+      expect(cleared.notices).toEqual([]);
+    });
   });
 });

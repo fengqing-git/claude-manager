@@ -1,6 +1,7 @@
 // A chat tab whose conversation went on in the account's Claude Desktop.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChatPaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { restartTab } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
@@ -18,13 +19,13 @@ import { applyChatHostEvent, holdChatHost, resetChatHosts } from './chatHosts';
 import { duplicateConversation } from './conversationActions';
 import { liveHost } from './heldTestKit';
 import { TabContent } from './TabContent';
-import { closeTab } from './tabActions';
+import { closeTabByPerson as closeTab } from './tabActions';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 vi.mock('./TerminalView', () => ({ TerminalView: () => <div data-testid="terminal" /> }));
 vi.mock('./tabActions', async (original) => ({
   ...(await original<typeof import('./tabActions')>()),
-  closeTab: vi.fn(),
+  closeTabByPerson: vi.fn(),
 }));
 vi.mock('./conversationActions', async (original) => ({
   ...(await original<typeof import('./conversationActions')>()),
@@ -134,6 +135,30 @@ describe('a tab whose conversation is in Claude Desktop', () => {
     unmount();
   });
 
+  it('says what is sent as it goes on here, and what takes one press more', async () => {
+    const { id, unmount } = await wentToDesktop({ isOpen: false });
+    await screen.findByRole('button', { name: '在這裡繼續' });
+    const message = (entry: string, state: 'waiting' | 'failed') => ({
+      id: entry,
+      text: entry,
+      images: [],
+      state,
+    });
+    act(() => showChat(id, { waiting: [message('one', 'waiting'), message('two', 'waiting')] }));
+    expect(screen.getByText('排隊的 2 則訊息還在這裡，在這裡繼續時會送出。')).toBeInTheDocument();
+    act(() =>
+      patchChat(id, {
+        waiting: [message('one', 'failed'), message('two', 'waiting')],
+        usageLimit: { window: 'five_hour', resetsAt: null },
+      }),
+    );
+    expect(
+      screen.getByText('先留著的 2 則訊息還在這裡，在這裡繼續後按「立即送出」才會送出。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/繼續時會送出/)).toBeNull();
+    unmount();
+  });
+
   it('asks before it goes on here while it is open there', async () => {
     const { id, user, calls, unmount } = await wentToDesktop({ isOpen: true });
     await screen.findByRole('heading', { name: '這段對話正在桌面版繼續' });
@@ -150,7 +175,7 @@ describe('a tab whose conversation is in Claude Desktop', () => {
 
     await user.click(here);
     dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
-    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await user.click(within(dialog).getByRole('button', { name: '在這裡也繼續' }));
     await waitFor(() =>
       expect(restartTab).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ id, resume: SESSION }),
@@ -268,6 +293,39 @@ describe('a tab whose conversation is on its way to Claude Desktop', () => {
     unmount();
   });
 
+  it('has nothing of the conversation to switch to, though it was loaded', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const id = endedTab();
+    showChat(id, {
+      sessionId: SESSION,
+      items: [{ kind: 'user', id: 'user-1', text: 'fix the login', images: [] }],
+    });
+    const subject = {
+      instance: ids.work,
+      slot: work.instance.slot,
+      session: SESSION,
+      title: 'app',
+    };
+    showMove(subject, { kind: 'handing' });
+    const { unmount } = renderWithProviders(
+      <>
+        <ChatPaneSwitch tabId={id} />
+        <Shown id={id} />
+      </>,
+      { connection },
+    );
+    act(() => patchChat(id, { phase: 'unavailable', reason: 'bridge_ended' }));
+    expect(await screen.findByText('正在交給桌面版…')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    // Not taken after all, it is there to read again.
+    act(() =>
+      showMove(subject, { kind: 'failed', problem: { kind: 'answer', answer: 'notSignedIn' } }),
+    );
+    expect(screen.getByText('fix the login')).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+    unmount();
+  });
+
   it('shows its last screen again when Claude Desktop did not take it', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const id = endedTab();
@@ -311,7 +369,7 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
     expect(vi.mocked(restartTab).mock.lastCall?.[3]).toBe(false);
     act(() => useTerminalStore.getState().updateTab(id, { phase: 'failed', error: openInDesktop }));
     const dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
-    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await user.click(within(dialog).getByRole('button', { name: '在這裡也繼續' }));
     await waitFor(() => expect(restartTab).toHaveBeenCalledTimes(2));
     expect(vi.mocked(restartTab).mock.lastCall?.[3]).toBe(true);
     unmount();
@@ -389,7 +447,7 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
     await user.click((await screen.findAllByRole('button', { name: '重試' }))[0] as HTMLElement);
     const dialog = await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ });
     expect(restartTab).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await user.click(within(dialog).getByRole('button', { name: '在這裡也繼續' }));
     await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
     unmount();
   });
@@ -430,7 +488,7 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
     const unsure = { name: '還不能確定這段對話有沒有開在別處' };
     const dialog = await screen.findByRole('alertdialog', unsure, { timeout: 3000 });
     expect(restartTab).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole('button', { name: '仍要接手' }));
+    await user.click(within(dialog).getByRole('button', { name: '在這裡也繼續' }));
     await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
     unmount();
   });
@@ -458,7 +516,7 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
     expect(engine()).toBeUndefined();
     expect(restartTab).not.toHaveBeenCalled();
 
-    await goOn('仍要接手');
+    await goOn('在這裡也繼續');
     await waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
     expect(vi.mocked(restartTab).mock.lastCall?.[0]).toMatchObject({ id, engine: 'desktop' });
     unmount();

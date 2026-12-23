@@ -33,7 +33,7 @@
 ## 選擇
 
 - 帳號的設定 `Instance.engine`：`auto`（預設）、`cli`、`desktop`。`auto`：Claude Code 有登入就用 `cli`（失效的也算：不會自己換到另一個帳號），沒有就用 `desktop`。
-- 每段對話可以自己選（`StartChat.engine`）；換的時候（`setEngine`）等這一輪結束，以同一段對話重新啟動 Claude Code，起不來就換回去（`engine_switch_failed`）。記在 `conversation.json` 與 `conversation_engines`（帳號＋工作階段 id），所以繼續、分岔、子對話、手機接手、背景服務重啟都帶著走。
+- 每段對話可以自己選（`StartChat.engine`）；換的時候（`setEngine`）等這一輪結束（出錯、額度用完而結束的也算），以同一段對話重新啟動 Claude Code，起不來就換回去（`engine_switch_failed`）。記在 `conversation.json` 與 `conversation_engines`（帳號＋工作階段 id），所以繼續、分岔、子對話、手機接手、背景服務重啟都帶著走。
 - **不自己換帳號**：沒有自己選的對話，繼續、分岔、子對話與背景重開都用上次執行的那一個引擎（`conversation.json` 的 `lastEngine` 與 `conversation_last_engines`，`ClaudeEngines::goes_on_with`）。那一個不能用時照樣拒絕開始，面板給「改用桌面版（x@…）繼續／改用 CLI（x@…）繼續」，由使用者選；帳號的預設改了、CLI 登出都不會把進行中的對話移到另一個帳號。兩邊是同一個 email 時沒有分別，用得了的那一邊。`setEngine` 不帶引擎是明確要跟著帳號，照當時的帳號。沒有紀錄的舊對話當成 CLI（帳號明確設成一個引擎時照設定）。
 - 協作的成員卡與駕駛員卡：`CrewMember.engine`；沒選的，新的任務與目標跟著帳號，已經有對話的任務與目標用上次的那一個，不能用就等使用者。駕駛員套用陣容時不改使用者選的。進行中的任務用開始時的那一個。
 - 終端機的 `cm claude`／`claudeN` 與終端機分頁：照舊用 Claude Code 自己的登入，除非帳號的設定是 `desktop`（還沒授權就回錯誤，不會用別的登入）；`auto` 不影響終端機。

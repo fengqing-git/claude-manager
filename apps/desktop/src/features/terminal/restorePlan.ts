@@ -1,8 +1,9 @@
 import { modeToStartAgain } from '@/features/claudeChat/prefs/folderPrefs';
+import { readDaemonRecord } from '@/features/claudeChat/viewer/daemonRecord';
 import type { ChatHost } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { isHostUnused, isRoleRunning } from './chatHosts';
-import { readHostRecord } from './hostRecord';
+import { type HostRecord, readHostRecord } from './hostRecord';
 import type { TabRecord } from './tabRecord';
 import type { HeldEnd, TerminalTab } from './terminalStore';
 
@@ -17,8 +18,13 @@ export interface RestoredSlot {
 
 export interface RestorePlan {
   slots: RestoredSlot[];
-  /** Every tab put back, with its host. */
+  /** Every tab put back to stay, with its host. */
   restored: { tabId: string; host: ChatHost }[];
+  /**
+   * Tabs with nothing to go back to: put back only to be closed at once, so that the screen goes
+   * on to the tab beside them, or stays in their folder, as when the person closes them.
+   */
+  blank: { tabId: string; host: ChatHost }[];
   /** Live hosts to watch again, the tabs that were on screen first. */
   attach: { tabId: string; host: ChatHost; isActive: boolean }[];
   /** Hosts of tabs the window has already: it follows them again. */
@@ -62,6 +68,20 @@ export function isClaudeUnstarted(host: ChatHost, appVersion: string): boolean {
 interface Found {
   record: TabRecord;
   host: ChatHost;
+  isBlank: boolean;
+}
+
+/**
+ * An ended new conversation nothing was ever said in, with nothing left in its box. Anything less
+ * than sure is put back, and so is what closing asks about or gives back: a worktree, and a
+ * conversation a phone or a plugin began.
+ */
+function isBlank(host: ChatHost, record: HostRecord): boolean {
+  if (host.isBlank !== true || record.origin || record.tab.parent || record.tab.worktree) {
+    return false;
+  }
+  const { record: chat, waiting } = readDaemonRecord(record.chat);
+  return chat.draft === '' && !chat.hasAttachments && waiting.length === 0;
 }
 
 function tabOf(
@@ -147,13 +167,14 @@ function treeOrder(found: readonly Found[], parents: ReadonlyMap<string, string>
 /**
  * Which tabs the background service's hosts put back, and how: each under its own id, in its
  * account, order, place in the tree and selection; live ones to be watched again, the rest
- * ended with the reason. Hosts this app did not write, or of accounts that are gone, stay as
- * they are.
+ * ended with the reason, but for those with nothing to go back to. Hosts this app did not write,
+ * or of accounts that are gone, stay as they are.
  */
 export function planRestore(hosts: readonly ChatHost[], context: RestoreContext): RestorePlan {
   const plan: RestorePlan = {
     slots: [],
     restored: [],
+    blank: [],
     attach: [],
     kept: [],
     closing: [],
@@ -187,7 +208,8 @@ export function planRestore(hosts: readonly ChatHost[], context: RestoreContext)
     }
     const slot = context.slotOf(host.instance);
     if (slot === null) continue;
-    bySlot.set(slot, [...(bySlot.get(slot) ?? []), { record: record.tab, host }]);
+    const found = { record: record.tab, host, isBlank: isBlank(host, record) };
+    bySlot.set(slot, [...(bySlot.get(slot) ?? []), found]);
   }
   for (const [slot, found] of [...bySlot].sort(([one], [other]) => one - other)) {
     const others = new Set(
@@ -202,7 +224,7 @@ export function planRestore(hosts: readonly ChatHost[], context: RestoreContext)
       const startsClaude = isClaudeUnstarted(entry.host, context.appVersion);
       const end = startsClaude ? null : heldEndOf(entry.host, context.appVersion);
       const tab = tabOf(entry, slot, parents.get(entry.record.id) ?? null, end, startsClaude);
-      plan.restored.push({ tabId: tab.id, host: entry.host });
+      (entry.isBlank ? plan.blank : plan.restored).push({ tabId: tab.id, host: entry.host });
       if (end === null && !startsClaude) {
         plan.attach.push({ tabId: tab.id, host: entry.host, isActive: tab.id === active });
       }

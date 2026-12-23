@@ -1,6 +1,11 @@
 // Narrowing the sidebar: a search keeps the rows that match and the rows they hang under, and a
 // project shows its first rows until the person asks for more.
-import type { ProjectGroup, SidebarNode, SidebarTree } from './sidebarTree';
+import {
+  type ProjectGroup,
+  projectRowKey,
+  type SidebarNode,
+  type SidebarTree,
+} from './sidebarTree';
 
 /** The text a search looks in: lower case, one form of each character. */
 export function searchable(text: string): string {
@@ -45,16 +50,19 @@ export function filterTree(
 
 /**
  * The first row a search found, in the order they show: one kept only for a row under it is not
- * it, and a project found by its name has all its rows found.
+ * it, a project found by its name has all its rows found, and what a row that is not `isOpen`
+ * folds away is not shown.
  */
 export function firstFound(
   shown: SidebarTree,
   matches: (node: SidebarNode) => boolean,
   projectMatches: (project: ProjectGroup) => boolean,
+  isOpen: (rowKey: string) => boolean = () => true,
 ): string | null {
   const within = (nodes: readonly SidebarNode[]): string | null => {
     for (const node of nodes) {
-      const key = matches(node) ? node.key : within(node.children);
+      if (matches(node)) return node.key;
+      const key = isOpen(node.key) ? within(node.children) : null;
       if (key !== null) return key;
     }
     return null;
@@ -62,6 +70,7 @@ export function firstFound(
   const pinned = within(shown.pinned);
   if (pinned !== null) return pinned;
   for (const project of shown.projects) {
+    if (!isOpen(projectRowKey(project.key))) continue;
     const key = projectMatches(project) ? (project.roots[0]?.key ?? null) : within(project.roots);
     if (key !== null) return key;
   }

@@ -90,6 +90,7 @@ fn snapshot(session: &str, epoch: &str, next: u64) -> ChatOpened {
             cannot_resume: None,
             is_unseen: false, // chat:
             engine_block: None,
+            cannot_start: None,
         },
         controls: ChatControls::default(),
         queue: Vec::new(),

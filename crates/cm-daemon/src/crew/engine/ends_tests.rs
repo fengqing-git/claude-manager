@@ -273,6 +273,28 @@ fn a_program_that_ended_says_why_when_it_did() {
     );
 }
 
+#[test]
+fn a_start_that_may_only_have_taken_too_long_is_known_by_its_words() {
+    for said in [
+        NOT_READY_DETAIL,
+        "Claude Code did not start",
+        "Claude Code began no turn within 120 seconds of what it was given",
+        "git worktree took longer than 10 minutes",
+        "opening a session did not finish within 30s",
+        "Linux was not ready within 90 s",
+        "reading the account's files and shared folders took too long",
+    ] {
+        assert!(is_slow_start(said), "{said}");
+    }
+    for said in [
+        "the folder is not shared with Lucky",
+        "fatal: not a git repository",
+        NOT_MOUNTED,
+    ] {
+        assert!(!is_slow_start(said), "{said}");
+    }
+}
+
 /// As Codex 0.163.0's app server words them.
 #[test]
 fn codex_errors_go_by_their_code_first() {
@@ -465,4 +487,49 @@ fn a_stop_names_its_cause_when_the_app_has_one_sentence_for_it() {
         panic!("not exited");
     };
     assert_eq!(cause_of(Reason::Exited, &detail), Some(Cause::DiskFull));
+}
+
+/// Phones go by these very words, so they are written out here. The folder may be called like
+/// another cause.
+#[test]
+fn a_disk_that_moves_or_is_missing_is_known_before_any_other_cause() {
+    use CrewStopCause as Cause;
+    use CrewStopReason as Reason;
+    let busy = cm_instance::InstanceError::Busy(cm_instance::KeptStopped::REASON);
+    let missing = |root: &str| {
+        let gone = std::io::Error::from(std::io::ErrorKind::NotFound);
+        Away::told_by(&gone)
+            .error("claude1", std::path::Path::new(root))
+            .message
+    };
+    for (said, words, cause) in [
+        (
+            disk_move::in_progress("claude1").message,
+            "the account's Linux disk is being moved",
+            Cause::DiskMoving,
+        ),
+        (
+            crate::runtime::real::mapping::instance_error(busy, "claude1").message,
+            "the account is busy: the account's Linux disk is being moved",
+            Cause::DiskMoving,
+        ),
+        (
+            missing("/Volumes/T7/Claude Manager Linux"),
+            "the folder with the account's Linux disk can't be reached: /Volumes/T7/Claude Manager Linux",
+            Cause::DiskMissing,
+        ),
+        (
+            missing("/Volumes/login backup/Claude Manager Linux"),
+            "the folder with the account's Linux disk can't be reached: /Volumes/login backup/Claude Manager Linux",
+            Cause::DiskMissing,
+        ),
+    ] {
+        assert_eq!(said, words);
+        let detail = said.clone();
+        assert_eq!(of_start(&said), End::CannotStart { detail });
+        for reason in [Reason::CannotStart, Reason::Exited, Reason::Error] {
+            assert_eq!(cause_of(reason, &said), Some(cause), "{said}");
+        }
+        assert_eq!(cause_of(Reason::ByYou, &said), None, "{said}");
+    }
 }

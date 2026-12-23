@@ -208,6 +208,17 @@ export function createMockHost({
       if (!path.endsWith('.png')) return new Blob([`A stand-in for ${path}\n`]);
       return new Blob([Uint8Array.from(atob(DROPPED_PICTURE), (byte) => byte.charCodeAt(0))]);
     },
+    async readSharedImage(_instance, path) {
+      if (!path.startsWith(`${HOME}/Developer/`)) {
+        throw apiError(
+          'folder_not_shared',
+          'the picture is not in a folder shared with the account',
+        );
+      }
+      return new Blob([Uint8Array.from(atob(DROPPED_PICTURE), (byte) => byte.charCodeAt(0))]);
+    },
+    // Nothing of this browser's own clipboard is touched.
+    async copyImage() {},
     async saveImage(suggestedName, data) {
       const blob = new Blob([data.slice()]);
       const link = document.createElement('a');
@@ -254,6 +265,7 @@ export function createMockHost({
     async showWindow() {},
     async setBadgeCount() {},
     async requestAttention() {},
+    async setCanReopen() {},
     async takeNoticePlace() {
       const taken = noticePlace;
       noticePlace = null;

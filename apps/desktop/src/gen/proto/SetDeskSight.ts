@@ -10,7 +10,11 @@ export type SetDeskSight = {
 /**
  * The window's label, such as `main`.
  */
-window: string, chats?: Array<ChatRef>, 
+window: string, 
+/**
+ * It is in front, whatever it shows: what it tells of by itself gets no card.
+ */
+isFront?: boolean, chats?: Array<ChatRef>, 
 /**
  * The project whose page it shows.
  */

@@ -71,8 +71,7 @@ export function readChatsInProgress(): ChatInProgress[] {
   return chatsInProgress(tabs, order, activitiesOf(useChatStore.getState().chats));
 }
 
-/** Messages wait to go once the tab's turn ends. */
+/** Messages wait to go once the tab's turn ends: none does behind one that waits for the person. */
 export function hasQueuedMessages(tabId: string): boolean {
-  const chat = useChatStore.getState().chats[tabId];
-  return chat?.waiting.some((entry) => entry.state === 'waiting') === true;
+  return useChatStore.getState().chats[tabId]?.waiting[0]?.state === 'waiting';
 }

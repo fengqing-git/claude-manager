@@ -42,13 +42,14 @@ const WITH_A_WAY_BACK: [Step; 8] = [
     Step::Unplug,
 ];
 
-const POINTS: [MovePoint; 12] = [
+const POINTS: [MovePoint; 13] = [
     MovePoint::Waiting,
     MovePoint::Holding,
     MovePoint::Checking,
     MovePoint::Copying,
     MovePoint::Copied,
     MovePoint::Verified,
+    MovePoint::Naming,
     MovePoint::Renamed,
     MovePoint::Marked,
     MovePoint::Switched,

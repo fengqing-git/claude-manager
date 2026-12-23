@@ -62,6 +62,7 @@ let TAB = '';
 let chat: PlayedChat;
 const image = () => new File(['x'], 'x.png', { type: 'image/png' });
 const PHOTO = '相片預覽';
+const LATER: QueuedPrompt = { id: 'q1', text: 'later', images: [], state: 'waiting' };
 
 /** A tab on a stand-in for the daemon, idle, with nothing typed. */
 async function freshChat() {
@@ -142,6 +143,15 @@ describe('Composer', () => {
     await waitFor(() => expect(field()).toHaveValue(''));
     // Whatever kept the last worktree from being made is said and done with.
     await waitFor(() => expect(mocks.dismissLaunchError).toHaveBeenCalledWith(TAB));
+  });
+
+  it('says, while the box holds a ! command, that it is not run from here', async () => {
+    renderWithProviders(<Composer tabId={TAB} />);
+    await screen.findByRole('textbox');
+    fireEvent.change(field(), { target: { value: '!git status' } });
+    expect(screen.getByText(/這裡不會執行 ! 指令/)).toBeInTheDocument();
+    fireEvent.change(field(), { target: { value: 'git status' } });
+    expect(screen.queryByText(/這裡不會執行 ! 指令/)).toBeNull();
   });
 
   it('sends on ⌘↩ just as on Enter while Claude is idle', async () => {
@@ -235,23 +245,45 @@ describe('Composer', () => {
     expect(box).toHaveAttribute('data-flash');
   });
 
-  it('offers slash commands and completes the highlighted one', async () => {
+  it('offers slash commands: Tab completes the highlighted one, Enter sends it', async () => {
     act(() =>
       chat.desktop({
         commands: [
           { name: 'compact', description: 'Compact' },
-          { name: 'context', description: 'Context' },
+          { name: 'review', description: 'Review' },
         ],
       }),
     );
     renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
-    fireEvent.change(field(), { target: { value: '/con' } });
-    expect(screen.getByText('/context')).toBeInTheDocument();
-    expect(screen.queryByText('/compact')).toBeNull();
-    fireEvent.keyDown(field(), { key: 'Enter' });
-    expect(field()).toHaveValue('/context ');
+    fireEvent.change(field(), { target: { value: '/com' } });
+    expect(screen.getByText('/compact')).toBeInTheDocument();
+    expect(screen.queryByText('/review')).toBeNull();
+    fireEvent.keyDown(field(), { key: 'Tab' });
+    expect(field()).toHaveValue('/compact ');
+    fireEvent.change(field(), { target: { value: '/com' } });
+    // One that only confirms what an input method composes is no Enter yet.
+    fireEvent.keyDown(field(), { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(field(), { key: 'Enter', keyCode: 229 });
+    expect(field()).toHaveValue('/com');
     expect(sends()).toEqual([]);
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() => expect(sends()).toMatchObject([{ text: '/compact' }]));
+    expect(field()).toHaveValue('');
+  });
+
+  it('waits for the words of a command that needs them, and sends it with them', async () => {
+    act(() => chat.desktop({ commands: [{ name: 'btw', description: 'By the way' }] }));
+    renderWithProviders(<Composer tabId={TAB} />);
+    await screen.findByRole('textbox');
+    fireEvent.change(field(), { target: { value: '/bt' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(field()).toHaveValue('/btw ');
+    expect((field() as HTMLTextAreaElement).selectionStart).toBe('/btw '.length);
+    expect(sends()).toEqual([]);
+    fireEvent.change(field(), { target: { value: '/btw what is this' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() => expect(sends()).toMatchObject([{ text: '/btw what is this' }]));
   });
 
   it('reads the full-width ／ of a Chinese input method as /, once it is done composing', async () => {
@@ -298,7 +330,7 @@ describe('Composer', () => {
   it('keeps what is typed behind a command taken from the ＋ menu', async () => {
     await slashFromPlus();
     fireEvent.keyDown(field(), { key: 'ArrowDown' });
-    fireEvent.keyDown(field(), { key: 'Enter' });
+    fireEvent.keyDown(field(), { key: 'Tab' });
     expect(field()).toHaveValue('/context look at this');
     expect((field() as HTMLTextAreaElement).selectionStart).toBe('/context '.length);
     expect(screen.getByRole('img', { name: PHOTO })).toBeInTheDocument();
@@ -307,6 +339,15 @@ describe('Composer', () => {
     await waitFor(() =>
       expect(sends()).toMatchObject([{ text: '/context look at this', images: ['img-1'] }]),
     );
+  });
+
+  it('sends a command chosen on Enter with the words and the photo behind it', async () => {
+    await slashFromPlus();
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() =>
+      expect(sends()).toMatchObject([{ text: '/compact look at this', images: ['img-1'] }]),
+    );
+    expect(field()).toHaveValue('');
   });
 
   it('gives what is typed back as it was when no command is taken', async () => {
@@ -488,18 +529,33 @@ describe('Composer while Claude is busy', () => {
     expect(waiting().map((entry) => entry.text)).toEqual(['right after']);
   });
 
-  it('says what Stop does to the waiting messages', async () => {
-    const { user } = await busyComposer();
-    await queue('later');
-    await screen.findByRole('region', { name: '等待中的訊息' });
-    // Stop comes back once the moment after the send has passed.
+  /** What Stop says of itself. */
+  async function stopTooltip(user: { tab: () => Promise<void> }): Promise<HTMLElement> {
+    // Stop comes back once the moment after a send has passed.
     const stop = await screen.findByRole('button', { name: '停止' }, { timeout: 2000 });
     // Keyboard focus shows a tooltip at once.
     await user.tab();
     act(() => stop.focus());
     const tooltip = await screen.findByRole('tooltip');
     expect(tooltip).toHaveTextContent('停止');
-    expect(tooltip).toHaveTextContent('等待中的訊息會接著送出');
+    return tooltip;
+  }
+
+  it('says what Stop does to the waiting messages', async () => {
+    const { user } = await busyComposer();
+    await queue('later');
+    await screen.findByRole('region', { name: '等待中的訊息' });
+    expect(await stopTooltip(user)).toHaveTextContent('等待中的訊息會接著送出');
+  });
+
+  it.each([
+    ['its turn has not begun: they come back to the box', { isRunning: false, awaitingTurn: true }],
+    ['a used-up limit keeps them', { waiting: [{ ...LATER, state: 'failed' as const }] }],
+  ])('does not say that they go on when %s', async (_when, patch) => {
+    const { user } = await busyComposer();
+    act(() => patchChat(TAB, { waiting: [LATER], ...patch }));
+    await screen.findByRole('region', { name: '等待中的訊息' });
+    expect(await stopTooltip(user)).not.toHaveTextContent('接著送出');
   });
 
   it('queues on Enter, empties the box, and says so', async () => {

@@ -199,7 +199,7 @@ daemon 回覆其中一種：
 | `instance.moveDisk` | `{instance, to}` | `null` | 把停著的帳號的 Linux 磁碟搬到另一個位置，檢查過、排進去就回應，見下方「搬移帳號的磁碟」。`to`：`{"kind":"default"}`（資料資料夾）、`{"kind":"location","id":…}`（已有的位置）或 `{"kind":"folder","path":…}`（使用者選的資料夾）。帳號在執行或有工作階段時回 `busy` |
 | `instance.moveDisk.cancel` | `{instance}` | `null` | 還沒改變任何東西時（`switching` 之前）取消搬移，之後以 `cancelled` 結束；更晚，或沒有在搬移時什麼都不做 |
 | `instance.moveDisk.back` | `{instance}` | `null` | 回到上次搬移以前的位置，並刪掉新的那份；不會失去任何東西時才可以（`oldDisk.canGoBack`） |
-| `instance.moveDisk.removeOld` | `{instance}` | `null` | 現在就刪掉上次搬移留在原位置的檔案（`oldDisk`），之後不能再搬回 |
+| `instance.moveDisk.removeOld` | `{instance}` | `null` | 現在就刪掉上次搬移留在原位置的檔案（`oldDisk`），之後不能再搬回。搬走以後別的電腦用過那個磁碟時不刪，回 `internal`（`reason: used_elsewhere`），`oldDisk.isUsedElsewhere` 跟著變 |
 | `instructions.get` | `{instance}` | `ClaudeInstructions` | 帳號 Linux 裡的 `~/.claude/CLAUDE.md`：`{path, content, revision, maxBytes}`；沒有檔案時 `content` 為空字串、`revision` 為 `null`。Linux 沒在執行時回 `instance_not_running`，不會啟動它 |
 | `instructions.set` | `{instance, content, revision}` | `ClaudeInstructions` | 以客體使用者身分寫回，見下方「CLAUDE.md」 |
 | `browser.open` | `{instance: UUID, url?}` | `BrowserStatus` | 開在帳號 Linux 裡的 Google Chrome，一律回 `stopped`：Chrome 還沒開時網址先排隊，送 `desktop.wanted`；`url` 只收不含帳密的 http(s)，其他回 `invalid_request`。詳見 `docs/browser.md` |
@@ -328,7 +328,7 @@ daemon 回覆其中一種：
 | `deskNotice.list` | 無 | `DeskNotices` | App 自己的通知小窗現在該顯示的整份清單；連上後先叫（`snapshot` 不含它），之後跟著 `deskNotice.changed`。四個 `deskNotice.*` 都只給這台電腦的 App，見 `docs/daemon-chat/remote.md`〈桌面的通知小窗〉 |
 | `deskNotice.dismiss` | `{ids, isSeen?}` | `null` | 卡片離開小窗；還要處理的事在 App 裡照舊。`isSeen`：讀過了，做完的對話同 `chat.seen`。最多 200 個，不認得的 id 略過 |
 | `deskNotice.setQuiet` | `{until?}` | `Preferences` | 免打擾：`hour`（一小時）、`morning`（下一個早上 8 點），不帶就是現在結束 |
-| `deskNotice.setSight` | `{window, chats?, project?, goal?}` | `null` | 這個視窗在前面時正顯示什麼，看得到的不彈卡片；只帶 `window` 表示它不在前面了。連線結束就忘掉 |
+| `deskNotice.setSight` | `{window, isFront?, chats?, project?, goal?}` | `null` | 這個視窗在前面（`isFront`）時正顯示什麼，看得到的不彈卡片；只帶 `window` 表示它不在前面了。連線結束就忘掉 |
 | `remote.status` | 無 | `RemoteStatus` | 手機遙控的開關、到中繼伺服器的連線、配對過的手機與進行中的配對；App 連上後先叫（`snapshot` 不含它），之後跟著 `remote.changed`。見下方「手機遙控」 |
 | `remote.setEnabled` | `{enabled}` | `RemoteStatus` | 改 `phoneRemote` 偏好。關閉時先告訴在線的手機再斷線，配對保留；不需要登入。只收 `gui` |
 | `remote.reconnect` | 無 | `null` | 連線在 `replaced`、`retrying`、`keychainFailed` 時立刻再試，其他狀態什麼都不做 |
@@ -741,6 +741,7 @@ daemon 回覆其中一種：
 | `file_system` | 磁碟格式不行（macOS 只收 APFS，Windows 收 NTFS 與 ReFS）；`file_system` 是它的格式，例如 `exFAT` |
 | `read_only`、`not_writable` | 唯讀的磁碟；資料夾裡不能建立東西 |
 | `removable`、`unsupported_drive` | Windows：隨身碟這類卸除式磁碟；光碟、記憶體磁碟與虛擬磁碟 |
+| `drives_hidden` | Windows：查不到任何磁碟機代號指向哪裡，通常是別的程式用降低的權限打開了 Claude Manager；重新打開後，背景服務也要重新啟動 |
 | `unsafe_parent`、`unsafe_drive` | Windows：其他使用者能改動資料夾或它的上層；能改動整個磁碟 |
 | `efs_encrypted` | Windows：資料夾開了檔案加密（EFS），Linux 打不開裡面的檔案 |
 | `own_folder`、`taken` | Claude Manager 自己的資料夾；那裡的專用資料夾不屬於這位使用者 |
@@ -810,7 +811,7 @@ daemon 回覆其中一種：
 | `download_failed`／`checksum_mismatch` | 自動安裝基底映像失敗 |
 | `not_enough_disk` | 建立或擴大磁碟時空間不足 |
 | `disk_missing` | 帳號的磁碟所在的位置讀不到（見「帳號磁碟的位置」）；不會開機，也不會另外建立磁碟 |
-| `disk_move_in_progress` | 帳號的磁碟正在搬移，或排著隊（見「搬移帳號的磁碟」） |
+| `disk_move_in_progress` | 帳號的磁碟正在搬移，或排著隊；再搬一次時，也可能是上一次搬過去以後還沒啟動過，或上一次失敗、取消後那個磁碟還沒有回應（見「搬移帳號的磁碟」） |
 | `invalid_timezone`／`invalid_locale` | Linux 不認得帳號的時區或語系（參數 `timezone`／`locale`） |
 | `proxy_location_unknown` | 代理伺服器（`proxy`）能用，卻查不出它的出口在哪裡，帳號的時區因此還沒確認；再試一次，或自己選時區 |
 | `folder_changed`／`folder_unresponsive`／`folder_missing`／`folder_access_denied`／`folder_forbidden`／`folder_replaces_linux` | Linux 拒絕一個共用資料夾（參數 `path`）：已搬走或被換掉、磁碟 5 秒沒回應、不存在、打不開、規則不允許、會蓋住 Linux 自己的資料夾（另有 `linux_path`） |
@@ -958,7 +959,7 @@ daemon 回覆其中一種：
   | `failed` | 還在原位置，`error` 是原因，例如 `disk_move_failed` |
   | `cancelled` | 還在原位置：使用者取消了 |
 
-- `InstanceStatus.oldDisk`（有才出現；TypeScript 是 `oldDisk?: OldDisk`）：上次搬移留在原位置的檔案，`{path, bytes, canGoBack}`。`path` 是那個位置，`bytes` 是刪掉能空出多少（上次量到的）。`canGoBack` 為 `true`：帳號還沒從現在的位置啟動過，搬回去不會失去任何東西；啟動過就是 `false`，只等著刪除，由 daemon 自己刪。
+- `InstanceStatus.oldDisk`（有才出現；TypeScript 是 `oldDisk?: OldDisk`）：上次搬移留在原位置的檔案，`{path, bytes, canGoBack, isUsedElsewhere?}`。`path` 是那個位置，`bytes` 是刪掉能空出多少（上次量到的）。`canGoBack` 為 `true`：帳號還沒從現在的位置啟動過，搬回去不會失去任何東西；啟動過就是 `false`，只等著刪除，由 daemon 自己刪。`isUsedElsewhere`（省略就是沒有）：搬走以後別的電腦用過這個磁碟，裡面是它的檔案了，daemon 不會刪；搬移結束、daemon 啟動、帳號啟動、有人要刪、磁碟接回來時各核對一次。
 - 目的地空間不夠一律是 `disk_location_unusable`（`reason: not_enough_space`、`path`、`needed`、`available`，後兩個是位元組數）；複製到一半才滿的是 `disk_move_failed`（`reason: target_full`）。
 - 切換以前 daemon 就結束了的搬移，下次啟動時作罷：帳號還在原位置，並送一次 `notice`（`disk_move_unfinished`，帶 `instance`，`params.path` 是原本要去的位置）。
 
@@ -1316,6 +1317,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 ```
 
 - `engine`：這個分頁的對話由誰執行：`daemon`（`chat.start` 帶了這個 `host` 之後，見下方「daemon 執行的對話」）或 `app`（0.1.56 起只表示還沒有執行者接手的 host，或舊版以 App 自己的引擎開的 host）；`chat` 是 daemon 在裡面執行的那段對話（`/clear` 之後是接班的那段，分岔命名前是它的代用名），`app` 時是 `null`。兩欄都存在 host 的 `record.json`（`app` 時不寫），daemon 重新啟動後照樣讀回，已結束的 host 也照原路放回；舊的資料沒有這兩欄，讀成 `app` 與 `null`。
+- `isBlank`（可省略，只有 `true` 時才有，舊版 daemon 沒有；2026-12-23）：只在 `chatHost.list` 說，`chatHost.changed` 與其他方法的回應沒有。已經結束的 host 裡，daemon 執行的是一段新對話，沒有任何視窗或手機在裡面送過話，沒有訊息還在等著送出，使用者也沒有替它取標題或置頂：除了 `record` 裡的東西（例如草稿），沒有可以回去的。App 重開時不放回這樣的分頁（`docs/ux/screens.md`）。
 - `recovery`（可省略，舊版 daemon 沒有，只在 `daemon` 的 host 出現）：daemon 執行的對話底下的執行者或程式意外結束時，daemon 自己重建它（`docs/daemon-chat/stage2.md`〈執行者當掉後的重建〉）。`{state, cause, attempt, at}`：`state` 是 `rebuilding`（重建中，新的 `claude` 說 `hello` 後這欄就拿掉）或 `stopped`（短時間內連續壞太多次，對話停在已結束，host 在程式結束後跟著結束，等［繼續］）；`cause` 是最後一次壞掉的原因：`runnerFailed`（daemon 執行對話的工作本身出錯）、`bridgeEnded`、`claudeEnded`、`startFailed`（重建時程式開不起來）；`attempt` 是連續第幾次重建；不認得的值讀成 `unknown`。不存進 `record.json`，daemon 重新啟動後沒有這欄。
 - `phoneTerminals`（可省略，沒有時省略，舊版 daemon 沒有；2026-12-09，第三期）：正開著這個 host 終端機的手機，依打開的順序，`[{phone, name, typedAt?}]`；`typedAt` 是它最後在這裡按鍵或送出文字的時間。手機不登記成觀看者，所以 `terminal.hasViewer` 照舊只說電腦這邊。App 在終端機窗格上方與選單列顯示（`docs/ux/screens.md`）。
 - `terminalFit`（可省略；2026-12-11）：`{phone, cols, rows}`，`phoneTerminals` 裡的一支手機讓終端機用它的大小時才有，`cols`、`rows` 是終端機現在的大小（每次改都重送 `chatHost.changed`）；窗格或沒有人拿著時省略。窗格照這個大小置中顯示，見 `docs/daemon-chat/remote.md`〈終端機跟著手機〉。
@@ -1326,13 +1328,13 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
   - `size`：終端機目前的尺寸，沒有視窗時保持最後的尺寸；`bridge` 是 `null`。`hasViewer`：有視窗接著。
   - `waitsFor`（可省略，沒有在等時省略，舊版 daemon 沒有）：還在 `starting` 時，接續對話的 `claude` 在等什麼才開：`conversations_moving`（帳號的對話還在搬到這台電腦）、`conversations_not_mounted`（這台電腦的對話資料夾還沒掛在帳號的 Linux 裡）。
   - 等不到時 `failed`，錯誤是 `conversations_not_mounted`：這台電腦上有這段對話，而那個 Linux 自己的一份可能是舊的，所以什麼都沒開；再開一次就再等一次（`docs/conversation-sync.md`）。
-- host 狀態：還有角色在啟動或執行時（以及剛建立、角色都還沒開時）是 `{"kind":"live"}`，否則 `{"kind":"ended","endedBy":…}`；`endedBy`：`exited`（程式自己結束或被關掉）、`instance_stopping`（帳號停止）、`idle`（依閒置規則結束）、`daemon_restarted`（daemon 重新啟動，程式沒有延續）、`claude_desktop`（對話改在帳號的 Claude Desktop 繼續，`conversations.continueInDesktop`）。
+- host 狀態：還有角色在啟動或執行時（以及剛建立、角色都還沒開時）是 `{"kind":"live"}`，否則 `{"kind":"ended","endedBy":…}`；`endedBy`：`exited`（程式自己結束或被關掉）、`instance_stopping`（帳號停止）、`idle`（依閒置規則結束）、`daemon_restarted`（daemon 重新啟動時還在執行，程式沒有延續；在那之前就結束的，重新啟動後仍是原本的原因）、`claude_desktop`（對話改在帳號的 Claude Desktop 繼續，`conversations.continueInDesktop`）。
 - `record`：App 自己的資料，必須是 JSON 物件，最多 256 KiB（`MAX_CHAT_RECORD_BYTES`）、巢狀最多 32 層（`MAX_CHAT_RECORD_DEPTH`）；daemon 不解讀，每次變動就寫進磁碟，跨 daemon 重啟保留。App 以鍵 `v` 標版本。`Debug` 不印內容，也不進 log、回報與備份。
 - `revision`：每次 `record` 改變就換一個值。`chatHost.update` 帶上 App 最後看到的 `revision`，不符時回 `conflict`（參數 `revision` 是現在的值；多個觀看者時用）。已結束的 host 仍可 `update`、存取圖片與 `end`，只有接上（`chatHost.attach`、帶 `host` 的 `terminal.attach`）會被拒絕。
 - 圖片：每張最多 8 MiB（解碼後，`MAX_CHAT_IMAGE_BYTES`），每個 host 最多 32 張、合計 64 MiB，所有 host 合計 256 MiB；只收 PNG、JPEG、GIF、WebP（看檔頭）。不是圖片或超過上限時回 `invalid_request`。
 - 使用者的 host 同時最多 32 個 `live`（`MAX_CHAT_HOSTS`）；已結束的不算，分頁還開著也一樣，它的 `record` 與圖片照樣留著，分頁照樣能打開、［繼續］。滿了回 `chat_limit_reached`（`limit`）；有 host 結束（程式結束、閒置結束，或 App 關掉分頁時的 `chatHost.end`）就空出位子。協作成員與插件的 host 另算。不認得或帳號已刪的 host 回 `not_found`。
 - 終端機尺寸：保管中的 `terminal` 最多 400 欄 × 200 列，`tty` 與 `resize` 超過時改成上限（`resize` 事件告知實際尺寸），讓一個 host 的 vt100 底稿最多約 17 MiB（每格 32 bytes × 400 欄 ×（200 列＋1000 列捲動區＋200 列替代畫面））。
-- 閒置：`claude` 正在工作（`turn_start` 到 `turn_end`）、有等待回答的權限詢問、提問或計畫（到橋接送出它的 `answered`、`permission_cancel` 或 `permission_settled` 為止）、Claude Code 在終端機等著，或一輪結束時留下的背景工作還在跑時，host 一律不算閒置；橋接的某一行讀不懂時也算在工作，直到下一個 `turn_end`。其餘情況沒有觀看者超過 `idleStopMinutes` 時，daemon 結束兩個程式（`endedBy: idle`），帳號之後照常閒置停止。有觀看者時從不因此結束。
+- 閒置：`claude` 正在工作（`turn_start` 到 `turn_end`）、有等待回答的權限詢問、提問或計畫（到橋接送出它的 `answered`、`permission_cancel` 或 `permission_settled` 為止）、Claude Code 在終端機等著，或一輪結束時留下的背景工作還在跑時，host 一律不算閒置；橋接的某一行讀不懂時也算在工作，直到下一個 `turn_end`。插件開著、還歸插件的對話也不算閒置，它跟著插件的程式結束（`docs/plugins.md`〈插件開的對話〉）。其餘情況沒有觀看者超過 `idleStopMinutes` 時，daemon 結束兩個程式（`endedBy: idle`），帳號之後照常閒置停止。有觀看者時從不因此結束。
   - 時間：閒置從「一輪結束」與「最後一位觀看者離開」中較晚的那一刻起算。帳號自己的閒置倒數（真正的 Linux 在 `cm-instance`，模擬執行環境在帳號的 actor）要等最後一個工作階段結束才開始，所以沒人看的對話一輪結束後，約 `idleStopMinutes` 時程式結束，約 2 × `idleStopMinutes` 時帳號才停止。要縮成一段，得讓帳號的倒數知道保管中的對話從何時起閒置，改的是帳號的計時器，不在 `chat_host` 裡，第 1 階段不改。Mac 睡眠的時間兩段都不算。
 - `terminal` 結束、整個 host 又沒有觀看者時，daemon 30 秒後關掉 `bridge`；這段期間有觀看者接上就交給 App 決定。
 - `ended` 的 host 14 天沒被接上、也沒有 `update` 就刪除（`chatHost.removed`）。
@@ -1450,7 +1452,7 @@ type FloatingWindow = {
 - **兩種方式並存**（0.1.56 以前）：兩種分頁都以 `chatHost.create`／`update`／`end`／`list` 存與還原分頁，以 `chatHost.attach {role: terminal}` 顯示終端機窗格。只有舊方式用帶 `host` 的 `terminal.attach` 開兩個角色與 `chatHost.attach {role: bridge}`；新方式的 host 由 daemon 開 bridge，拒絕這兩種接上。0.1.56 起 App 只用前者；daemon 仍收後兩種（保管層的測試靠它們），但 App 不再呼叫。以前開的分頁（`ChatHost.engine` 是 `app`）放回時已結束，［繼續］以 `chat.start {resume}` 在 daemon 的引擎上接續同一段，v1 `record` 的草稿與等著送出的訊息放回輸入框。
 - **檢視者**：桌面每條 `chat.watch` 是一位檢視者，以視窗與位置（`tab` 或列表的 `preview`）命名（App 的視窗只給位置，`viewer.window` 由殼填那個視窗的 label，見 `docs/desktop.md`「對話的檢視者」）；daemon 給它的 id（`ChatWatching.viewer`）同一個視窗位置每次相同。桌面所有請求共用一條連線，所以 `chat.command` 帶 `viewer`（需要 `terminal` 能力，手機送不進來），卡片的 `answered` 因此帶 `viewer {id, name?}`：和自己的 id 相同就是自己答的，否則是另一個視窗，或帶 `name` 的手機（例如「由 Zoe 的 iPhone 允許」）。手機的 id 在它的 `chat.hello` 回答（`viewer`）裡。
 - **指令**：`key` 是 1–64 個 `[A-Za-z0-9_-]`，每個使用者動作一個；同一段對話記住最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次（`chat.start` 以帳號為範圍）。卡片以第一個回答為準，之後的得到 `alreadyAnswered` 與目前的卡片，不算錯誤。`answer {card, answer: {kind: terminal}}` 是明確交給終端機：卡片變 `inTerminal`，CLI 在自己的對話框問。卡片等太久、外掛的 hook 時限前自己轉到終端機時變 `inTerminal {isExpired: true}`，之後的回答是錯誤 `busy`（`reason: expired`），不是 `alreadyAnswered`：沒有人收下它（`docs/daemon-chat/remote.md`〈等太久轉到終端機〉）。`unqueue {entry, isBackToBox: true}` 回 `withdrawn {text, images}`：整則訊息與圖片（圖片 id 重新有效，可以直接再送）。有 `retry` 能力（桌面）時，`retry` 把佇列第一則沒送出的訊息再送一次（回合進行中等它結束；有圖的訊息打字前先清掉輸入框裡上次留下的圖片），第一則沒有失敗時什麼都不做，終端的對話框或選單占著鍵盤時是 `busy`（`reason: inTerminal`）。有 `skipQuestions` 能力（桌面）時，問題卡可以整張略過：`answer {card, answer: {kind: question, answers: [], isSkipped: true}}`，bridge 收到 `deny`。記住的結果合計最多 2 MiB（`KEPT_KEY_BYTES`）：超過時最舊的 `withdrawn` 先放掉訊息，重送那個 key 改回 `done`；`alreadyAnswered` 只記卡片 id，重送時給卡片現在的樣子。key 本身只因時間或數量放掉，所以同一個動作絕不做兩次。
-- **開始**：`chat.start` 的 `host`、`resume {session, isFork, takeOver?}`、`size {cols, rows}`、`parent` 只收有 `terminal` 能力的用戶端；帶 `host` 時第一則訊息可以空（分頁先開、等使用者打字），`size` 超過 400×200 時改成上限。回答的 `host` 是對話所在的 host。帶 `parent` 的是子對話，算進帳號的工作數上限。
+- **開始**：`chat.start` 的 `host`、`resume {session, isFork, takeOver?}`、`size {cols, rows}`、`parent` 只收有 `terminal` 能力的用戶端；帶 `host` 時第一則訊息可以空（分頁先開、等使用者打字），`size` 超過 400×200 時改成上限。回答的 `host` 是對話所在的 host。帳號停著、而它的沙箱正在搬移或磁碟讀不到時，不論從 App、外掛或手機都當場拒絕（`disk_move_in_progress`、`disk_missing`），什麼都不建立，第一則訊息還在送的人手上；3 秒內沒有答話的磁碟多半是睡著了，照常開始，由開機等它；先前已經查過、認定讀不到的，仍然當場拒絕。帶 `parent` 的是子對話，算進帳號的工作數上限。
   - **分岔**（`isFork: true`）在外掛說 `hello`（沒帶 session 時是第一輪的 `turn_start`）之前沒有自己的 id：`chat.start` 立刻回一個 daemon 產生的代用名（隨機 UUID，絕不是原對話的 id），之後的指令與 `chat.watch` 都用它。代用名不進 `chat.list`。命名後看著代用名的串流送 `followed {chat}` 與新 id 的快照，`chat.list` 出現新 id；之後送給代用名的指令回 `invalid_request`（`reason: otherChat`），所以 App 不可把代用名當成之後要續接的 id。
   - **［繼續］**：`resume` 一段 session 時，daemon 找同帳號已結束的 host（或 `claude` 剛結束、bridge 還沒停的那一個）裡最新一份記著它的 `conversation.json`（daemon 重新啟動或程式結束後留下的），接著用它的 id 鏈、啟動選擇、佇列（圖片一起搬到新的 host）與「完成未看」；這次 `chat.start` 帶的模式、模型、強度、尺寸與 `parent` 優先。佇列只交給一個新分頁：舊 host 的 `conversation.json` 之後不再有佇列。
   - **找不到紀錄**：`claude` 結束前說 `No conversation found with session ID: <要接的那一段>` 時，host 的 `terminal.state` 由 `exited` 改成 `failed`，錯誤是 `not_found`（`what` 是 `conversation`、`reference` 是那個 session）。編號不同、或任何別的結束原因照舊是 `exited`；協作的對話不標，由 `docs/crew.md`〈駕駛員對話〉的「紀錄不在了」處理。
@@ -1459,8 +1461,9 @@ type FloatingWindow = {
 - **以別的帳號問同一段對話**：沒有 `terminal` 的檢視者（手機）以 `ChatRef{另一個帳號, session}` 開啟、讀取、送指令或 `chat.seen` 時，daemon 找這台電腦上正在跑同一個 session 的那段：`chat.open` 給它的快照（快照的 `chat` 是正確的帳號），指令照常執行（附圖照請求的帳號找）；App 自己的引擎在跑時（0.1.56 以前）快照帶 `cannotSend: inUse`、`chat` 是那個分頁的帳號，指令回 `busy`（`inUse`）。桌面的 `chat.watch` 不改向。所以舊手機帶著舊的帳號也不會拿到「可以送」的歷史快照。之後的事件照送，手機的每一批 `chat.events` 的 `chat` 是它 `chat.open` 時給的那個（2026-11-22 起；之前送到一半就停）。
 - **不能送的原因**（`ChatStatus.cannotSend`）：`inTerminal`、`queueFull`、`inUse`，以及 2026-11-22 新增的 `notRunning`：沒有任何地方在跑、只有紀錄，要先接續才能送。沒開著的對話的快照一律帶 `inUse` 或 `notRunning`；給手機的狀態（快照與 `statusChanged`）在 `isLive: false` 又沒有原因時補上 `notRunning`。舊版檢視者讀成 `unknown`，一樣不能送。
 - **接不下去的原因**（`ChatStatus.cannotResume`，2026-11-22，可省略）：只在給手機的 `notRunning` 狀態上：`noRecord`（這台電腦讀不到紀錄，也沒有保管它）、`folderGone`（原本的資料夾不見或不再共用給它的帳號），以及 0.1.56 以前的 `engineOff`、`enginePaused`（值留在型別裡給舊手機，電腦不再送）；省略表示手機可以用 `chat.resume` 接下去。桌面從來收不到這欄（桌面的［繼續］自己判斷），舊版檢視者略過它。手機開著這段時原因一變（資料夾或帳號變了，另外每 30 秒看一次；0.1.56 以前還有引擎開關與伺服器暫停），daemon 補送一則只差在 `cannotResume` 的 `statusChanged`：它不佔新的編號（`seq` 是手機已有的最後一個，剛拿到快照時是 0；`next`、`epoch` 不變），狀態是整份，照常套用即可；這種對話帶 `after` 重開時一律給快照（2026-11-22，`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。
+- **沒開成的原因**（`ChatStatus.cannotStart`，2026-12-23，可省略，只給手機）：對話說它開始了，沙箱卻開不起來而結束時：`diskMoving`、`diskMissing`、`conversationsNotMounted`（見 `docs/daemon-chat/remote.md`〈手機讀到的代碼一覽〉）；桌面從 host 的角色讀到完整的錯誤。
 - **手機開的對話**：手機（沒有 `terminal` 的檢視者）的 `chat.start` 不帶 `host`：daemon 在共用給那個帳號的資料夾裡自己開一個 host（`record` 是 `{"madeFor": "phone"}`，不是 App 會還原成分頁的那種），只開新對話、不收 `resume`。手機接續已結束的對話走自己的遠端方法 `chat.resume`（沒有 IPC），一樣開這種 host、以 `--resume` 接續，所以下面說的列表、接成分頁、交還與移除都一樣（`docs/daemon-chat/remote.md`〈手機接續已結束的對話〉）。App 的列表照常列出它，可以預覽或接成分頁（接手時寫自己的 `record`，加 `"origin": "phone"`）；分頁關閉時它的 `claude` 還在跑，App 把 `record` 改回 `{"madeFor": "phone"}` 交還給 daemon，對話照常繼續。還是 daemon 自己的 host 時，對話結束且 10 分鐘沒人看、daemon 放掉它之後，host 一起移除；daemon 重新啟動留下的則照 host 的保留期限，留給［繼續］。
-- **一段對話一個 `claude`**（`docs/daemon-chat/stage2.md`〈一段對話一個程序〉）：`chat.start {resume}` 在執行者或 App 引擎的 `claude` 正跑同一段時（不論在哪個帳號：共用資料夾的同一個 session 只算一段）回 `conversation_in_use`（`place: daemon`／`app`）；App 引擎的 `terminal.attach`（有沒有 `host` 都一樣）以 `--resume <id>`（不是分岔）或 `--session-id <id>` 接上執行者正在跑的對話時回 `conversation_in_use`（`place: daemon`），什麼都不啟動。檢視者遇到 `place: daemon` 時改以 `chat.watch` 接上那個 host 的對話。對話正在交給 Claude Desktop 時（`conversations.continueInDesktop` 還沒回答，或答了 `opened` 而它自己的 Claude Code 還沒登記），兩者都回 `conversation_in_use`（`place: desktop`）；分岔不受影響。Claude Desktop 已經開著它，或一時問不出來時，`chat.start {resume}` 回 `conversation_in_use`（`place: openInDesktop`，`instance` 是那個帳號，問不出來時另帶 `unsure: true`），什麼都不啟動；使用者選了仍要接手，用戶端才帶 `resume.takeOver: true` 再送一次（daemon 的能力有 `takeOver` 時才送得出去）。
+- **一段對話一個 `claude`**（`docs/daemon-chat/stage2.md`〈一段對話一個程序〉）：`chat.start {resume}` 在執行者或 App 引擎的 `claude` 正跑同一段時（不論在哪個帳號：共用資料夾的同一個 session 只算一段）回 `conversation_in_use`（`place: daemon`／`app`）；App 引擎的 `terminal.attach`（有沒有 `host` 都一樣）以 `--resume <id>`（不是分岔）或 `--session-id <id>` 接上執行者正在跑的對話時回 `conversation_in_use`（`place: daemon`），什麼都不啟動。檢視者遇到 `place: daemon` 時改以 `chat.watch` 接上那個 host 的對話。對話正在交給 Claude Desktop 時（`conversations.continueInDesktop` 還沒回答，或答了 `opened` 而它自己的 Claude Code 還沒登記），兩者都回 `conversation_in_use`（`place: desktop`）；分岔不受影響。Claude Desktop 已經開著它，或一時問不出來時，`chat.start {resume}` 回 `conversation_in_use`（`place: openInDesktop`，`instance` 是那個帳號，問不出來時另帶 `unsure: true`），什麼都不啟動；使用者選了在這裡也繼續，用戶端才帶 `resume.takeOver: true` 再送一次（daemon 的能力有 `takeOver` 時才送得出去）。
 - **舊方式的對話**（0.1.56 以前；daemon 的判斷仍在，但 App 不再開這種分頁）：App 自己的引擎（第 1 階段）開著的分頁，daemon 只讀得到紀錄：`chat.open` 給紀錄的快照（`isLive: false`），那個分頁的 bridge 說的 session 正是這段時另帶 `cannotSend: inUse`；`chat.command` 回 `busy`（`reason: inUse`）。它們只出現在 `chat.list` 的 `recent`。不論以哪個帳號問都算（session 是這台電腦的一段對話）。daemon 在外掛的 `hello` 之後才知道分頁跑哪段 session（之後每一輪的 `turn_start` 若帶 session 也更新；`/clear`、分岔、接續都會換）；`hello` 之前（`claude` 啟動中，或外掛始終沒連上 bridge），對話快照另問那個帳號的 Linux 有哪些 Claude Code 開著（最多等 1.5 秒），問不到就當作 `inUse`。Claude Manager 自己在背景審查的對話也是 `inUse`。
 - **分段上傳圖片**（`imageParts` 能力，給手機）：每段 `data` 解碼後最多 192 KiB（`MAX_IMAGE_PART_BYTES`），每段都帶 `offset`（之前已送的位元組數）與 `total`（整張圖的位元組數，最多 8 MiB），第一段之後的帶第一段回答的 `id` 當 `upload`。回答有 `next` 時還沒收完（`image` 只有大小，`mediaType` 是 `unknown`），從 `next` 送下一段；最後一段到了才檢查格式，這時的 `id` 才能用在 `send`。
 - **桌面專用**：`ChatDesktop` 整份推送（變了才送、每秒最多 4 次、最多 1 MiB），背景任務每個最多留最新 50 個步驟、結果前 64 KiB（`resultTotal` 是全長）、步驟輸出前 4 KiB，停止中的任務帶 `isStopping`，步驟結束後帶 `endedAt`；daemon 記的所有任務合計最多 8 MiB（`KEPT_TASK_BYTES`，超過時的取捨見 `docs/daemon-chat/protocol.md`〈大小限制〉）。另有 `cli`（CLI 版本，倒回與分岔用）、`outcomes`（`chat.desktopCommand` 中要等 CLI 回答的那些最後怎樣了，最新 16 筆，失敗時帶 CLI 的理由）、`cards`（等待中的權限卡收到的原始輸入與 `canRemember`，合計最多 256 KiB，超過的那張只能照卡片的 `detail` 畫）與 `isClearing`（`/clear` 之後、接班的對話還沒取得 session id）。背景指令完整的輸出用 `chat.ask` 的 `read_task_output`。`appRequest`（Claude 問 App 本身的：子對話清單、傳訊息給子對話、要開子對話）2026-12-05 起由 daemon 的子對話規則自己回答，不再送給桌面；要開子對話是對話裡一般的卡（`CardAsk::SubSession`，以 `chat.command` 的 `answer` 回答，見 `docs/daemon-chat/remote.md`〈子對話（P3）〉）。`answerAppRequest` 仍收，但 App 不再送。
@@ -1758,7 +1761,7 @@ App 的 SSH 終端：在登記的伺服器開一個 PTY 登入 shell。參數 `{
   | `instructions_unsupported` | `path`、`reason`（`link`、`special`、`text`、`folder`、`owner`） |
   | `instructions_too_large` | `path`、`limit`（例如 `256 KB`） |
   | `virtualization_unavailable` | 只有 Windows：`reason`（`feature_off`、`restart_pending`、`not_running`、`unknown`、`runtime_verification_failed`、`runtime_failed`，見 `docs/windows/BUILD.md`） |
-  | `vm_start_failed` | `account`、`detail`；Windows 上公司政策擋下 Linux 的輔助帳號時另有 `reason`（`windows_helper_account`、`windows_helper_logon`、`windows_helper_conflict`，見 `docs/security.md`〈2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號〉）。帳號的磁碟在別的位置時還可能是 `windows_disk_location_refused`（那個位置不再安全，或不是原來的資料夾）或 `windows_runtime_service_outdated`（執行環境服務是舊的，要重新安裝）。帳號檔案或安裝資料夾的路徑裡，有這台電腦「非 Unicode 程式的語言」沒有的字時是 `windows_disk_path_characters`、`windows_install_path_characters`。都見同一份文件的〈2026-12-22 Windows：Linux 磁碟放在別的磁碟上〉 |
+  | `vm_start_failed` | `account`、`detail`；Windows 上公司政策擋下 Linux 的輔助帳號時另有 `reason`（`windows_helper_account`、`windows_helper_logon`、`windows_helper_conflict`，見 `docs/security.md`〈2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號〉）。帳號的磁碟在別的位置時還可能是 `windows_disk_location_refused`（那個位置不再安全，或不是原來的資料夾）、`windows_drives_hidden`（和 `disk_location_unusable` 的 `drives_hidden` 同一個原因）或 `windows_runtime_service_outdated`（執行環境服務是舊的，要重新安裝）。帳號檔案或安裝資料夾的路徑裡，有這台電腦「非 Unicode 程式的語言」沒有的字時是 `windows_disk_path_characters`、`windows_install_path_characters`。都見同一份文件的〈2026-12-22 Windows：Linux 磁碟放在別的磁碟上〉 |
   | `disk_move_failed` | `account`、`path`（要去的位置）；帳號還在原位置。`reason`：`mismatch`（複本和原來的不同）、`target_lost`（要去的磁碟不見了）、`target_full`（要去的磁碟滿了）、`copy`（其他讀寫失敗，另有 `detail`） |
   | `disk_move_in_progress` | `account` |
   | `phone_limit_reached` | `limit`（每台電腦最多幾支手機） |

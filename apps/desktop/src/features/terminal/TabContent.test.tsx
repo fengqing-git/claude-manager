@@ -1,9 +1,11 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import type { Terminal } from '@xterm/xterm';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type ChatPhase, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
+import { type ChatItem, type ChatPhase, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { restartTab } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { markSeen } from '@/features/claudeChat/tabActivity';
 import { useChatCurtain } from '@/features/claudeChat/useChatCurtain';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
@@ -16,14 +18,16 @@ import { holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { useStartWaits } from './startWait';
 import { TabContent } from './TabContent';
-import { closeTab } from './tabActions';
+import { closeTabByPerson as closeTab } from './tabActions';
 import { followDrawing, WAKING } from './terminalCover';
 import { type Entry, entries } from './terminalEntries';
 import { reconnectTerminal } from './terminalRegistry';
 import { type TabPhase, type TerminalTab, useTerminalStore } from './terminalStore';
 
 vi.mock('./TerminalView', () => ({ TerminalView: () => <div data-testid="terminal" /> }));
-vi.mock('@/features/claudeChat/ChatView', () => ({ ChatView: () => <div data-testid="chat" /> }));
+vi.mock('@/features/claudeChat/ChatView', () => ({
+  ChatView: ({ stopped }: { stopped?: ReactNode }) => <div data-testid="chat">{stopped}</div>,
+}));
 vi.mock('./terminalRegistry', () => ({
   fitTerminal: vi.fn(),
   focusTerminal: vi.fn(),
@@ -34,7 +38,7 @@ vi.mock('./terminalRegistry', () => ({
 }));
 vi.mock('./tabActions', async (original) => ({
   ...(await original<typeof import('./tabActions')>()),
-  closeTab: vi.fn(),
+  closeTabByPerson: vi.fn(),
 }));
 vi.mock('@/features/claudeChat/chatStart', async (original) => ({
   ...(await original<typeof import('@/features/claudeChat/chatStart')>()),
@@ -328,6 +332,78 @@ describe('a tab whose session ended', () => {
     await user.click(await screen.findByRole('button', { name: '關閉' }));
     expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
     expect(requestCloseTab).not.toHaveBeenCalled();
+  });
+});
+
+describe('a chat tab that ended with its conversation loaded', () => {
+  const SESSION = '33333333-2222-4333-8444-555555555555';
+  const said: ChatItem = { kind: 'user', id: 'user-1', text: 'fix the login', images: [] };
+  const started: ChatItem = {
+    kind: 'notice',
+    id: 'n1',
+    code: 'host_ended',
+    detail: 'daemon_restarted',
+  };
+  const STATUS = '帳號已停止，工作階段已結束';
+  const AFTER_CONTINUE = '繼續後能看更早的';
+
+  function running(items: readonly ChatItem[], options: { resume?: string } = {}) {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true, ...options });
+    store.updateTab(id, { phase: 'ready' });
+    showChat(id, { items });
+    return { id, ...renderWithProviders(<LiveTab id={id} />) };
+  }
+  const change = (id: string, patch: Partial<TerminalTab>) =>
+    act(() => useTerminalStore.getState().updateTab(id, patch));
+
+  it('goes on showing it, and says there why it stopped', async () => {
+    const { id, user } = running([said]);
+    const chat = await screen.findByTestId('chat');
+    expect(chat).toBeEmptyDOMElement();
+    change(id, { endedByStop: true });
+    act(() => patchChat(id, { phase: 'unavailable', reason: 'bridge_ended' }));
+    expect(screen.getByTestId('chat')).toBe(chat);
+    expect(screen.getByText(STATUS)).toBeInTheDocument();
+    // Its session has not gone yet: nothing can be started in its place.
+    expect(screen.getByRole('button', { name: '繼續' })).toBeDisabled();
+    change(id, { phase: 'exited', exitCode: 0 });
+    expect(screen.getByTestId('chat')).toBe(chat);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '重新開啟' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '繼續' }));
+    await waitFor(() => expect(restartTab).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows its last screen where the person asks for it, under its usual bar', async () => {
+    const { id } = running([said]);
+    await screen.findByTestId('chat');
+    change(id, { phase: 'exited', exitCode: 1 });
+    act(() => patchChat(id, { phase: 'unavailable', pane: 'terminal' }));
+    expect(screen.queryByTestId('chat')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('工作階段已結束，離開碼 1');
+    expect(screen.getByRole('status')).not.toHaveTextContent('更早');
+    expect(screen.getByRole('button', { name: '重新開啟' })).toBeInTheDocument();
+  });
+
+  it.each<[string, readonly ChatItem[]]>([
+    ['nothing of it was loaded', []],
+    ['all there is of it is where it runs', [started]],
+  ])('is left to its last screen when %s, and says when it can be read', async (_name, items) => {
+    const { id } = running(items, { resume: SESSION });
+    await screen.findByTestId('chat');
+    change(id, { phase: 'exited', exitCode: 0 });
+    expect(screen.queryByTestId('chat')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('工作階段已結束');
+    expect(await screen.findByText(AFTER_CONTINUE)).toBeInTheDocument();
+  });
+
+  it('says nothing of earlier messages where there never were any', async () => {
+    const { id } = running([]);
+    await screen.findByTestId('chat');
+    change(id, { phase: 'exited', exitCode: 0 });
+    expect(screen.getByRole('status')).toHaveTextContent('工作階段已結束');
+    expect(screen.queryByText(AFTER_CONTINUE)).toBeNull();
   });
 });
 

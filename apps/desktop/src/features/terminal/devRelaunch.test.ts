@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readDraft, setDraftText } from '@/features/claudeChat/draft/draftStore';
 import { currentUpdateWait, waitForTurns } from '@/features/updates/updateWaitStore';
 import { chatHostOf } from './chatHosts';
 import { pass, playHeldChats, SLOT, tabOf, terminal, until } from './heldChatPlay';
@@ -50,10 +51,31 @@ describe('reopening the app around the mock', () => {
     'after %s, shows the tab ended and starts nothing',
     async (kind, reason) => {
       const tabId = await app.openChat();
+      await app.say(tabId, 'hello');
       await app.relaunch(kind);
       await pass(500);
       expect(tabOf(tabId)).toMatchObject({ phase: 'exited', held: { kind: 'ended', reason } });
       expect(app.hosts().every((host) => !host.terminal?.hasViewer)).toBe(true);
+    },
+    TIMEOUT,
+  );
+
+  it.each(['serviceRestarted', 'accountStopped', 'idle'] as const)(
+    'after %s, leaves no new conversation nothing was said in, unless its box holds words',
+    async (kind) => {
+      const spoken = await app.openChat();
+      await app.say(spoken, 'hello');
+      const drafted = await app.openChat();
+      setDraftText(drafted, 'not sent yet');
+      const untouched = await app.openChat();
+      const [, , last] = app.hosts();
+      expect(chatHostOf(untouched)?.id).toBe(last?.id);
+      await app.relaunch(kind);
+      await pass(500);
+      expect(terminal().order[SLOT]).toEqual([spoken, drafted]);
+      expect(readDraft(drafted).text).toBe('not sent yet');
+      expect(app.hosts().map((host) => host.id)).not.toContain(last?.id);
+      expect(app.hosts()).toHaveLength(2);
     },
     TIMEOUT,
   );
@@ -74,6 +96,7 @@ describe('reopening the app around the mock', () => {
     'continues an ended tab in a new host, which the daemon runs',
     async () => {
       const tabId = await app.openChat();
+      await app.say(tabId, 'hello');
       const [old] = app.hosts();
       await app.relaunch('serviceRestarted');
       await app.carryOn(tabId);

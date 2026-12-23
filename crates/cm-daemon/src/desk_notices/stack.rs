@@ -159,7 +159,7 @@ impl Stack {
         }
     }
 
-    fn put(&mut self, owner: &Owner, card: Card, now: Instant) {
+    fn put(&mut self, owner: &Owner, mut card: Card, now: Instant) {
         match self.entries.get_mut(&card.notice.id) {
             Some(entry) if entry.owners.first() == Some(owner) => {
                 // Said again, it is no newer.
@@ -173,6 +173,10 @@ impl Stack {
                 }
             }
             None => {
+                if self.is_signed_out {
+                    // Nor does the app's own window tell anyone.
+                    card.about.told_to = None;
+                }
                 self.entries.insert(
                     card.notice.id.clone(),
                     Entry {

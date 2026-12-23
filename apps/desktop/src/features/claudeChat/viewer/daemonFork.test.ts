@@ -15,7 +15,7 @@ import { reconnectMcp } from './daemonControls';
 import { linkOf } from './daemonLink';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, HELLO, settle } from './daemonTestKit';
-import { chatRef, DaemonLog, INSTANCE } from './fixtures/daemonLog';
+import { chatRef, DaemonLog, INSTANCE, iso, START_MS } from './fixtures/daemonLog';
 import { DESKTOP } from './fixtures/desktopFrame';
 import { userBody } from './fixtures/messages';
 
@@ -199,6 +199,43 @@ describe('the desktop’s own commands', () => {
       outcomes: [{ key: keyOf(1), action: 'reconnectMcp', result: 'failed' }],
     });
     await refused;
+  });
+
+  it('hear how a reconnect went that a turn longer than the daemon’s wait held back', async () => {
+    const log = new DaemonLog(STAND_IN);
+    fake.watch.push('opened', log.opened());
+    const status = (state: 'replying' | 'idle') => {
+      log.setStatus(
+        state === 'replying' ? { state, turnStartedAt: iso(START_MS) } : { state },
+        state === 'replying' ? [] : ['turnStartedAt'],
+      );
+      fake.watch.push('events', log.batch());
+    };
+    const says = (index: number, result: 'unconfirmed' | 'done' | 'failed') =>
+      fake.watch.push('desktop', {
+        ...DESKTOP,
+        chat: STAND_IN,
+        outcomes: [{ key: keyOf(index), action: 'reconnectMcp', result }],
+      });
+    for (const [index, result] of (['failed', 'done'] as const).entries()) {
+      status('replying');
+      expect(chat()?.isRunning).toBe(true);
+      const isOver = vi.fn();
+      const asked = reconnectMcp(tabId, 'docs').then(
+        () => 'done',
+        () => 'failed',
+      );
+      void asked.then(isOver);
+      await settle(12);
+      says(index, 'unconfirmed');
+      await settle(12);
+      // The CLI reconnects only now.
+      status('idle');
+      await settle(12);
+      expect(isOver, result).not.toHaveBeenCalled();
+      says(index, result);
+      expect(await asked).toBe(result);
+    }
   });
 
   it('ask for skipping question cards, which the daemon then lets the tab do', async () => {

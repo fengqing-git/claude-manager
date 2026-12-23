@@ -28,6 +28,58 @@ describe('showToast', () => {
   });
 });
 
+describe('a toast that waits for somebody', () => {
+  const MINUTE = 60_000;
+  const isThere = () => screen.queryByRole('alertdialog', { name: '搬好了' }) !== null;
+  const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  async function show(message: Partial<ToastMessage> = {}) {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { unmount } = renderWithProviders(<div data-testid="page" />);
+    dispose = () => {
+      unmount();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    };
+    await screen.findByTestId('page');
+    vi.useFakeTimers();
+    act(() => {
+      showToast({ title: '搬好了', waitsForSomebody: true, ...message }, { timeout: 15_000 });
+    });
+  }
+
+  it('is there however late the person comes, and then for its time', async () => {
+    await show();
+    pass(60 * MINUTE);
+    expect(isThere()).toBe(true);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    pass(14_000);
+    expect(isThere()).toBe(true);
+    pass(2_000);
+    expect(isThere()).toBe(false);
+  });
+
+  it('counts coming back to the window as being there', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    await show();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    fireEvent(window, new Event('blur'));
+    fireEvent.keyDown(document.body, { key: 'a' });
+    pass(MINUTE);
+    expect(isThere()).toBe(true);
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    fireEvent(window, new Event('focus'));
+    pass(16_000);
+    expect(isThere()).toBe(false);
+  });
+
+  it('is only one that says so', async () => {
+    await show({ waitsForSomebody: undefined });
+    pass(16_000);
+    expect(isThere()).toBe(false);
+  });
+});
+
 describe('where toasts stand', () => {
   /** A message box across the foot of the window, 128 high; jsdom lays nothing out. */
   function MessageBox() {

@@ -140,6 +140,16 @@ export function othersOpen(
 }
 
 /**
+ * Of the rows as they are now, those a question counted: one that came up while it waited is none
+ * of them. A new conversation is known by its tab once it has a session, one taken up again in
+ * another tab by its session.
+ */
+export function stillAmong(rows: readonly OpenRow[], counted: readonly OpenRow[]): OpenRow[] {
+  const known = new Set(counted.flatMap((row) => [row.key, row.tab.id]));
+  return rows.filter((row) => known.has(row.key) || known.has(row.tab.id));
+}
+
+/**
  * The tabs in the order they close, and in which those with work in a worktree ask: the list's,
  * but each after those under it, so none is moved up a level only to be closed.
  */

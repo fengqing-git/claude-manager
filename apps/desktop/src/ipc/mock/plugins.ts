@@ -354,11 +354,15 @@ export class MockPlugins {
     return this.running.has(slug);
   }
 
-  /** Lets `plugin.cancel` stop work under way for `slug`; the returned call forgets it. */
+  /**
+   * Lets `plugin.cancel` stop work under way for `slug`; the returned call forgets it and says it
+   * is over.
+   */
   track(slug: string, stop: () => void): () => void {
     this.running.set(slug, stop);
     return () => {
       if (this.running.get(slug) === stop) this.running.delete(slug);
+      this.changed();
     };
   }
 
@@ -414,7 +418,10 @@ export class MockPlugins {
   private snapshot(): InstalledPlugins {
     const language = this.language();
     return {
-      plugins: this.plugins.map((item) => shownIn(item, language)),
+      plugins: this.plugins.map((item) => ({
+        ...shownIn(item, language),
+        ...(this.isBusy(item.slug) ? { updating: true } : {}),
+      })),
       removed: this.removed.map((item) => ({
         ...item,
         name: nameIn(item.slug, item.name, language),
@@ -451,6 +458,7 @@ export class MockPlugins {
     const untrack = this.track(item.slug, () => {
       cancelled = true;
     });
+    this.changed();
     try {
       const total = 2_400_000;
       for (const [index, phase] of PHASES.entries()) {
@@ -481,6 +489,13 @@ export class MockPlugins {
       return null;
     } finally {
       untrack();
+    }
+  }
+
+  /** Installs what a check found one after the other, as the background service does by itself. */
+  private async updateAll(): Promise<void> {
+    for (const { id, update, failedUpdate } of [...this.plugins]) {
+      if (update && !failedUpdate) await this.update(id).catch(() => undefined);
     }
   }
 
@@ -571,6 +586,7 @@ export class MockPlugins {
           this.checkedAt = this.runtime.timestamp();
           this.changed();
         }
+        if (this.runtime.options.live && this.autoUpdate) void this.updateAll();
         return this.snapshot();
       },
       'plugin.setAccounts': (params) => {

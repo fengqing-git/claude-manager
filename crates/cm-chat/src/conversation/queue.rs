@@ -13,8 +13,8 @@ pub(super) struct Entry {
     pub(super) key: String,
     pub(super) text: String,
     pub(super) images: Vec<ChatImage>,
-    /// Its images could not be attached, or the box would not take it: it stays first, and
-    /// nothing after it goes until it is sent again.
+    /// Its images could not be attached, the box would not take it, or a used-up limit keeps it:
+    /// it stays first, and nothing after it goes until it is sent again.
     pub(super) is_failed: bool,
     /// It goes into the CLI's box while the turn still runs.
     pub(super) is_next_step: bool,
@@ -108,6 +108,16 @@ impl Queue {
             .iter()
             .take_while(|waiting| waiting.rank() <= entry.rank())
             .count();
+        self.insert(at, entry)
+    }
+
+    /// Puts a message ahead of what waits for the person; its place, from 1.
+    pub(super) fn push_ahead_of_kept(&mut self, entry: Entry) -> u8 {
+        let at = self.kept_at().unwrap_or(self.entries.len());
+        self.insert(at, entry)
+    }
+
+    fn insert(&mut self, at: usize, entry: Entry) -> u8 {
         self.entries.insert(at, entry);
         u8::try_from(at + 1).unwrap_or(u8::MAX)
     }
@@ -128,13 +138,46 @@ impl Queue {
         self.entries.first().is_some_and(|entry| entry.is_next_step)
     }
 
-    /// By its id, or the key it was sent with.
-    pub(super) fn remove(&mut self, id: &str) -> Option<Entry> {
+    /// By its id, or the key it was sent with; with where it stood.
+    pub(super) fn remove(&mut self, id: &str) -> Option<(usize, Entry)> {
         let index = self
             .entries
             .iter()
             .position(|entry| entry.id == id || entry.key == id)?;
-        Some(self.entries.remove(index))
+        Some((index, self.entries.remove(index)))
+    }
+
+    /// What waits for a turn's end waits for the person instead, who sends it again.
+    pub(super) fn hold(&mut self) {
+        self.hold_from(0);
+    }
+
+    /// The same, but for what stands before `index`.
+    pub(super) fn hold_from(&mut self, index: usize) {
+        let mut rest = self.entries.iter_mut().skip(index);
+        if let Some(first) = rest.find(|entry| !entry.is_next_step) {
+            first.is_failed = true;
+        }
+    }
+
+    /// Where what waits for the person begins; a command may stand before it.
+    fn kept_at(&self) -> Option<usize> {
+        self.entries
+            .iter()
+            .position(|entry| entry.is_failed && !entry.is_next_step)
+    }
+
+    /// Something waits for the person.
+    pub(super) fn is_holding(&self) -> bool {
+        self.kept_at().is_some()
+    }
+
+    /// The person sends what waits for them, and what would not go.
+    pub(super) fn release(&mut self) {
+        self.retry_head();
+        for entry in &mut self.entries {
+            entry.is_failed &= entry.is_next_step;
+        }
     }
 
     /// The daemon's messages wait for the person's next word.
@@ -166,13 +209,13 @@ impl Queue {
             .map(|entry| entry.id.as_str())
     }
 
-    /// Sending again tries a failed head again.
     pub(super) fn head_has_images(&self) -> bool {
         self.entries
             .first()
             .is_some_and(|entry| !entry.images.is_empty())
     }
 
+    /// A failed head goes again.
     pub(super) fn retry_head(&mut self) {
         if let Some(head) = self.entries.first_mut() {
             head.is_failed = false;
@@ -181,7 +224,7 @@ impl Queue {
 
     /// Takes out what goes next: the head and the text-only entries right after it, their texts
     /// joined by a blank line; or an entry with images, or a command, alone. Those of different
-    /// kinds never go together.
+    /// kinds never go together, nor does what waits for the person go with what stands before it.
     pub(super) fn take_batch(&mut self) -> Option<Batch> {
         let head = self.entries.first()?;
         if !head.images.is_empty() || head.is_command() {
@@ -198,6 +241,7 @@ impl Queue {
             let joined = format!("{text}\n\n{}", entry.text);
             if !entry.images.is_empty()
                 || entry.is_command()
+                || entry.is_failed
                 || entry.rank() != head.rank()
                 || joined.chars().count() > MAX_SEND_CHARS
             {
@@ -303,6 +347,18 @@ mod tests {
             .map(|batch| batch.text)
             .collect();
         assert_eq!(texts, ["one", "/clear", "three\n\n/w/a.md look"]);
+    }
+
+    #[test]
+    fn what_waits_for_the_person_goes_with_nothing_before_it() {
+        let mut kept = entry("b", "two", 0);
+        kept.is_failed = true;
+        let mut waiting = queue(vec![entry("a", "one", 0), kept]);
+        assert_eq!(
+            waiting.take_batch().map(|batch| batch.text),
+            Some("one".into())
+        );
+        assert!(waiting.is_head_failed());
     }
 
     #[test]

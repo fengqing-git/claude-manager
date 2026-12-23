@@ -88,7 +88,7 @@ cargo install wasm-tools --version 1.264.0 --locked --root <資料夾>
 App 幾乎每次更新都會多出欄位與列舉的值，插件卻是對著當時的 WIT 編譯的。插件主機因此照插件自己帶的型別換算，依名稱對應：
 
 - 插件的 record 沒有的欄位不給它。
-- 會出現在回傳值或事件裡的 `enum` 與 `variant` 都有 `unknown` 這一項。插件的型別沒有的值一律換成它，不會讓整個呼叫失敗。
+- 會出現在回傳值或事件裡的 `enum` 與 `variant` 都有 `unknown` 這一項。插件的型別沒有的值一律換成它，不會讓整個呼叫失敗。所以已公開的這種型別可以加值；沒有 `unknown` 的不能加，`cargo test -p cm-api-gen` 會拿 `baseline.json` 比對。
 - `api.json` 裡沒有 `wire` 的 `unknown` 只給插件看，JSON 裡不會出現；插件拿它當參數送出時回 `invalid`。有 `wire` 的是 daemon 自己的值，照常換算。
 - 一個 `enum` 只當參數用時沒有這一項，由插件決定要送什麼。
 

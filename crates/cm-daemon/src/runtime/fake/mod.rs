@@ -80,6 +80,8 @@ pub(crate) struct FakeRuntime {
     stop_times: Mutex<HashMap<InstanceId, Duration>>,
     /// Accounts whose last stop was forced before it finished.
     forced: Mutex<HashSet<InstanceId>>,
+    /// Why accounts do not start, where a test says.
+    refused_starts: Mutex<HashMap<InstanceId, ApiError>>,
     /// Accounts whose Linux does not always take its time zone, where a test says.
     refusals: Mutex<HashMap<InstanceId, timezone::Refusals>>,
     /// The programs each account runs, which its stop ends.
@@ -135,6 +137,7 @@ impl FakeRuntime {
             open_desktops: Mutex::new(HashMap::new()),
             stop_times: Mutex::new(HashMap::new()),
             forced: Mutex::new(HashSet::new()),
+            refused_starts: Mutex::default(),
             refusals: Mutex::default(),
             programs: programs::Programs::default(),
             conversations: Mutex::default(),
@@ -187,6 +190,9 @@ impl FakeAccount {
         cancel: &CancellationToken,
     ) -> Result<FakeMachine, ApiError> {
         let runtime = &self.runtime;
+        if let Some(refused) = lock(&runtime.refused_starts).get(&self.id) {
+            return Err(refused.clone());
+        }
         let is_first_boot = !lock(&runtime.booted).contains(&self.id);
         boot::run(instance, is_first_boot, runtime.step, progress, cancel).await?;
         if cancel.is_cancelled() {
@@ -251,6 +257,11 @@ impl FakeAccount {
     pub(crate) fn fail(&self) {
         let error = ApiError::new(ErrorCode::VmCrashed, "the simulated Linux broke");
         (self.report)(super::RuntimeUpdate::Failed(error));
+    }
+
+    /// Every start of this account fails with `error` from now on.
+    pub(crate) fn refuse_starts(&self, error: ApiError) {
+        lock(&self.runtime.refused_starts).insert(self.id, error);
     }
 
     /// Makes installing Google Chrome fail for this account, or work again.

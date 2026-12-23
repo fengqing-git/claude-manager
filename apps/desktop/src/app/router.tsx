@@ -1,6 +1,6 @@
 import {
   createHashHistory,
-  createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
   lazyRouteComponent,
@@ -18,8 +18,15 @@ import {
 } from '@/features/store/storeSearch';
 import { AppErrorPage, AppErrorWindow } from './AppErrorPage';
 import { AppLayout } from './AppLayout';
+import { lastPlace } from './lastPlace';
 import { MainWindowLayout } from './MainWindowLayout';
+import { ReturnPage } from './ReturnPage';
 import { RootLayout } from './RootLayout';
+
+interface RouterContext {
+  /** The window shows another computer. */
+  isLinked: boolean;
+}
 
 // The overview is the usual first page; the others load in their own chunks, which keeps
 // xterm.js and the first-run flow out of the startup bundle.
@@ -58,7 +65,10 @@ export function preloadPages(): void {
 
 // A page that fails to draw gives way to an error page in its place; what holds every page, to one
 // that takes the whole window.
-const rootRoute = createRootRoute({ component: RootLayout, errorComponent: AppErrorWindow });
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: RootLayout,
+  errorComponent: AppErrorWindow,
+});
 
 const mainRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -79,12 +89,14 @@ const shellRoute = createRoute({
   component: AppLayout,
 });
 
+/** Where the app opens: at the account the person was at when it closed, else at all of them. */
 const indexRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: '/',
-  beforeLoad: () => {
-    throw redirect({ to: '/accounts' });
+  beforeLoad: ({ context }) => {
+    if (context.isLinked || !lastPlace()) throw redirect({ to: '/accounts' });
   },
+  component: ReturnPage,
 });
 
 const overviewRoute = createRoute({
@@ -218,9 +230,10 @@ const routeTree = rootRoute.addChildren([
   ]),
 ]);
 
-export function createAppRouter() {
+export function createAppRouter(context: RouterContext = { isLinked: false }) {
   return createRouter({
     routeTree,
+    context,
     history: createHashHistory(),
     defaultPreload: false,
     notFoundMode: 'root',

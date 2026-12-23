@@ -125,6 +125,7 @@ impl Installer {
                     at: failed.at,
                     reason: failed.failure,
                 }),
+            updating: self.is_working(&record.slug),
             dev: record.dev.as_ref().map(|dev| InstalledDevSource {
                 slug: dev.slug.clone(),
                 folder: dev.folder.to_string_lossy().into_owned(),

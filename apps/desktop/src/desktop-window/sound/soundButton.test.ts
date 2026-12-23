@@ -28,7 +28,6 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 describe('SoundButton', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.stubGlobal('screen', { width: 1_920, height: 1_080 });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -156,13 +155,21 @@ describe('SoundButton', () => {
   });
 
   it('never covers what Linux shows in full screen on Windows', () => {
-    const { element, say } = setup('windows');
+    const { element, button, say } = setup('windows');
     say({ audible: true });
     expect(element.hidden).toBe(false);
-    vi.stubGlobal('screen', { width: window.innerWidth, height: window.innerHeight });
-    window.dispatchEvent(new Event('resize'));
+    button.setFullscreen(true);
     expect(element.hidden).toBe(true);
-    vi.stubGlobal('screen', { width: 1_920, height: 1_080 });
+    say({ muted: true });
+    expect(element.hidden).toBe(true);
+    button.setFullscreen(false);
+    expect(element.hidden).toBe(false);
+  });
+
+  it('is there in a window that covers the whole screen without being in full screen', () => {
+    vi.stubGlobal('screen', { width: window.innerWidth, height: window.innerHeight });
+    const { element, say } = setup('windows');
+    say({ audible: true });
     window.dispatchEvent(new Event('resize'));
     expect(element.hidden).toBe(false);
   });

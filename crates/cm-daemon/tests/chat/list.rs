@@ -233,6 +233,29 @@ async fn older_items_come_from_memory_then_from_the_record() {
 }
 
 #[tokio::test]
+async fn what_came_before_memory_is_found_however_much_was_recorded_since() {
+    let chats = Chats::start().await;
+    chats.recorded(10_100).await;
+    let started = chats
+        .start_chat_with(json!({"resume": {"session": RESUMED, "isFork": false}}))
+        .await;
+    let script = &started.script;
+    script.lines([user("m20"), user_ref(&uuid(20), "m20")]);
+    script.lines(turn("t20", "re 20"));
+    let mut watch = chats.watch(&started.chat, "main", ViewerPlace::Tab).await;
+    let cursor = snapshot(&next(&mut watch).await).earlier.clone();
+    let cursor = cursor.expect("what came before");
+    let page = chats
+        .older_by(&started.chat, &cursor, Some(5))
+        .await
+        .unwrap();
+    let texts: Vec<&str> = page.items.iter().map(text).collect();
+    assert_eq!(texts, ["m15", "m16", "m17", "m18", "m19"]);
+    assert!(page.earlier.is_some());
+    chats.stop().await;
+}
+
+#[tokio::test]
 async fn a_conversation_taken_up_again_holds_nothing_and_its_past_is_a_page_away() {
     let chats = Chats::start().await;
     chats.recorded(5).await;

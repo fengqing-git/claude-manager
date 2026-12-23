@@ -147,14 +147,15 @@
 | 出現在 | 值 | 意思 |
 |---|---|---|
 | 錯誤 `notAllowed{capability}` | `view`、`send`、`answer`、`fullAccess`、`startStop` | 少了哪個開關（〈能力把關〉）；`startStop` 是新的，只出現在 `account.start`、`account.stop` |
-| 錯誤 `busy{reason}` | `requests`、`queueFull`、`inTerminal`、`inUse`、`uploads`、`subscriptions`、`expired`（2026-11-23 新） | `inUse`：這段由 App 舊引擎的分頁（0.1.56 以前）或別處開著，不論手機以哪個帳號問；`chat.resume` 遇到另一個 `claude` 在跑它也是這個。`expired`：回答的卡片等太久、已轉到電腦的終端機（〈等太久轉到終端機〉），回答沒有送出；舊手機讀成 `unknown`。帳號的沙箱正在搬到別的磁碟時，`account.start` 等方法回 `unknown`：搬完再試，手機沒有專屬的名稱，說明在 `startBlocked` |
+| 錯誤 `busy{reason}` | `requests`、`queueFull`、`inTerminal`、`inUse`、`uploads`、`subscriptions`、`expired`（2026-11-23 新） | `inUse`：這段由 App 舊引擎的分頁（0.1.56 以前）或別處開著，不論手機以哪個帳號問；`chat.resume` 遇到另一個 `claude` 在跑它也是這個。`expired`：回答的卡片等太久、已轉到電腦的終端機（〈等太久轉到終端機〉），回答沒有送出；舊手機讀成 `unknown`。帳號的沙箱正在搬到別的磁碟時，`account.start`、`chat.start`、`chat.resume` 等方法回 `unknown`：什麼都沒開始，搬完再試；手機沒有專屬的名稱，說明在 `startBlocked` |
 | 錯誤 `crew{reason, field?, line?}`（2026-12-03 新） | `not_now`、`answered`、`working`、`paused`、`nothing_to_land`、`name`、`last_lead`、`secret`、`worker_gone`、`decided`、`crew_unreadable` 等 | 協作不做這件事的原因，同 App 的 `crew.*` 錯誤的 `reason`；沒有句子。舊手機讀不懂時保留類別，`reason` 不認得讀成 `unknown` |
 | 錯誤 `engineBlocked{block}`（2026-12-03 新） | `block`：`account`、`engine`（`cli`、`desktop`）、`state`、`reason?`（`key`、`link`、`taken`）、遮蔽過的 `identity?` | `chat.start`、`chat.resume`、`chat.command` 與協作的動作要用的那個登入等人在電腦上處理；手機不能授權。舊手機保留類別 |
 | `ChatStatus.engineBlock`（2026-12-03，只給手機，可省略） | 同上 | 這段對話停在等人在電腦上授權或登入 |
+| `ChatStatus.cannotStart`（2026-12-23，只給手機，可省略） | `diskMoving`、`diskMissing`、`conversationsNotMounted` | 這段對話沒開成、已經結束的原因：帳號的沙箱正在搬到別的磁碟；沙箱所在的磁碟沒有接上或讀不到；這台電腦的對話資料夾還沒掛進沙箱，沙箱裡的那份可能是舊的。不帶路徑，不認得的值讀成 `unknown`；舊手機略過這個欄位，照舊只看到對話結束了。和 `engineBlock` 一樣，daemon 放掉這段對話（結束後 10 分鐘沒人看）之後就不再說 |
 | 錯誤 `unsupported{what}` | `crew`（`chat.resume` 一段協作的對話）；`engineOff`、`enginePaused`（0.1.56 起電腦不再送，值留給舊手機）；`unsupported`、`slashCommand`、`desktopOnly`、`notOffered`；`accounts`（電腦沒有帳號總覽，只在不照方法表呼叫時） | 0.1.56 以前 `chat.start` 被新版對話引擎擋下時，`what` 與帳號的 `chatStartBlocked` 同一個字 |
 | 錯誤 `notFound{what}` | `account`、`conversation`、`item`、`card`、`image`、`folder`、`upload`、`text`；`project`、`member`、`worker`、`goal`、`task`、`lineup`（協作，2026-12-03） | `account.avatar`、`account.detail`、`account.stop` 的帳號不存在回 `account`；`chat.resume` 讀不到紀錄回 `conversation`，原本的資料夾不見或不再可用回 `folder`（不帶路徑） |
 | 錯誤 `invalid{field}` | 例如 `seen`、`version`（`account.avatar`）、`kinds`（同一種通知列兩次） | 請求本身不合 |
-| 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊；帳號的沙箱所在的磁碟沒有接上時也回 `accountStopped`，要有人到電腦前處理，說明在 `startBlocked` |
+| 錯誤 `accountStopped`、`accountStarting`、`tooLarge`、`rateLimited`、`unknownMethod`、`uploadOffset`、`uploadHash`、`internal` | — | 照舊；帳號的沙箱所在的磁碟沒有接上時也回 `accountStopped`（`chat.start`、`chat.resume` 也是，什麼都沒開始），要有人到電腦前處理，說明在 `startBlocked` |
 | `ChatStatus.cannotSend` | `inTerminal`、`queueFull`、`inUse`、`notRunning`（新） | `notRunning`：哪裡都沒在跑、只有紀錄；舊手機讀成 `unknown`，一樣不能送 |
 | `ChatNeed` 的 `terminal`（2026-11-23） | 可省略的 `isExpired: true` | 卡片等太久沒人回答、已轉到電腦的終端機；`reason` 照舊是 `question`／`plan`／`permission`。舊手機不認得這個欄位，讀成一般的「要到電腦的終端機回答」 |
 | `ChatNeed` 的 `terminal`（2026-12-11） | 可省略的 `prompt {title, options?[{number, text, isSelected?}]}` | `reason: menu` 時 CLI 自己的選單顯示什麼（`docs/daemon-chat/protocol.md`）。舊手機忽略這個欄位，照舊讀成要到電腦的終端機處理 |
@@ -216,7 +217,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 | `deskNotice.list`、事件 `deskNotice.changed` | 現在該顯示的清單（`DeskNotices`）。每次都是完整的一份，不送差異，所以重新連線、漏了事件都不必補。`epoch` 是 daemon 的這一次執行，換了就丟掉以前的；同一個 `epoch` 裡 `revision` 大的比較新，不管哪一份先到 |
 | `deskNotice.dismiss {ids, isSeen?}` | 卡片離開小窗。還要處理的事只是從小窗收起來，App 裡和 Dock 上的數字照舊。`isSeen` 表示讀過了：做完的對話同時算看過（同 `chat.seen`） |
 | `deskNotice.setQuiet {until?}` | 免打擾：`hour` 是一小時，`morning` 是到這台電腦時鐘的下一個早上 8 點；不帶 `until` 就是現在結束 |
-| `deskNotice.setSight {window, chats?, project?, goal?}` | App 的視窗在前面時正顯示什麼，變了就送；到了後面只送 `window`。連線一斷就忘掉 |
+| `deskNotice.setSight {window, isFront?, chats?, project?, goal?}` | App 的視窗在前面（`isFront`）時正顯示什麼，變了就送；到了後面只送 `window`。連線一斷就忘掉 |
 | `prefs.update {notices}` | 總開關、五類各一個開關、「在通知裡顯示內容」、提示音。`quietUntil` 只有 `deskNotice.setQuiet` 能改 |
 
 **沒有回答用的方法。** 卡片的 `answer` 說答案送去哪裡，小窗用 App 的頁面本來就用的方法送（`chat.command`、`crew.answer`、`crew.approve` 等），所以把關、紀錄、「誰先回答算誰的」都和在頁面上回答一樣。
@@ -226,9 +227,9 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 | 類別（`group`） | 什麼事 | 何時出現 | 何時收回 |
 |---|---|---|---|
 | `needsYou` | 對話等著核准、回答、看計畫、開子對話，或停在終端機裡；協作的收件匣（駕駛員的提問、成員轉給使用者的問題與指令、陣容、合併前的同意……）、駕駛員與成員停在終端機裡；收件匣沒有、但輪到使用者的任務，只能打開：交給合併佇列以後沒有指令能查狀態（「已交給合併佇列，結果要你來標記」），或佇列合了這裡接不進來（「佇列已合併，這台電腦還接不上」，附原因），或成員的帳號不能用專案的資料夾 | 滿 5 秒仍然需要 | 在 App、手機、小窗任何一處處理了，或不再需要 |
-| `finished` | 對話的一輪做完、駕駛員回覆了、目標做完，而且沒有人看過 | 2 秒後還沒有人看過，目標那時也真的沒有事在做 | 被看過，或又開始做事；小窗顯示 8 秒後收走 |
-| `failed` | 一輪出錯、帳號要重新登入、協作成員不能工作 | 一輪出錯是 2 秒後還沒有人看過，其他是滿 5 秒仍然如此 | 被看過，或已經好了 |
-| `computer` | 帳號的額度用完與恢復、協作的額度快用完、這台電腦開著的檔案太多 | 立刻，只說一次 | 小窗顯示 8 秒後收走；沒有小窗在顯示時 10 分鐘後作廢 |
+| `finished` | 對話的一輪做完、駕駛員回覆了、目標做完、帳號的沙箱搬好了，而且沒有人看過 | 2 秒後還沒有人看過，目標那時也真的沒有事在做 | 被看過，或又開始做事；小窗顯示 8 秒後收走 |
+| `failed` | 一輪出錯、帳號要重新登入、協作成員不能工作、帳號的沙箱沒有搬成（沒有搬過去，或在新位置啟動不了） | 一輪出錯與沙箱沒有搬成是 2 秒後還沒有人看過，其他是滿 5 秒仍然如此 | 被看過，或已經好了 |
+| `computer` | 帳號的額度用完與恢復（那個帳號有話因此留著時，恢復的那張寫有幾則還沒送出 `waiting`，按了打開那段對話）、協作的額度快用完、這台電腦開著的檔案太多 | 立刻，只說一次 | 小窗顯示 8 秒後收走；沒有小窗在顯示時 10 分鐘後作廢 |
 | `plugin` | 插件的 `notify.send` | 立刻，只說一次 | 同上；登出或換成另一個會員登入時全部收掉 |
 
 - **判斷和手機共用。** 對話需要什麼、做完或出錯，用 `push/policy.rs` 的 `Policy` 與 `needs`；5 秒是同一個 `NEEDS_YOU_AFTER`；寫檔案的工具是同一份 `writes_files`；額度的字是同一份 `quota_words`。小窗有自己的一份狀態，手機的推播照舊由 `actor/` 送，兩邊互不影響。
@@ -236,6 +237,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 - **成員不能工作是一張卡片**（`follow/workers.rs`，編號 `worker:<成員>`）：不管有幾個任務、幾個專案在等它，都是成員自己的那一張，按了開「陣容」。daemon 執行中才變成不能工作的會自己出現；啟動時本來就不能工作的，要有任務在等它（或收件匣有它的項目）才出現。
 - **自動重試不算好了**：不能工作的成員隔一陣子會再試一次，試的時候 `crew.workers` 已經不說它不能用。多數問題檢查看不出來（登出、版本不允許、起不來、組織設定），所以只是在重試的最多再算 2 分鐘不能用（`Crew::workers_down`）：同一個問題又出現時不是新的一張，「稍後」也還算數。它的任務有一輪做完、或 2 分鐘沒有再出問題，卡片就收走；檢查看得出來的（找不到程式、沒有授權）一通過就收走。成員從所有專案移除、帳號或 agent 刪掉時也收走。
 - **看得到就不彈。** 視窗在前面而且正顯示那段對話、那個目標時沒有卡片；離開之後還需要的，再等 5 秒才出現。做完、額度這類只說一次的，看得到就算看過了。協作裡沒有選目標的頁面（「陣容」「新目標」）只看得到不屬於任何目標的事，各個目標的照樣出卡片。
+- **App 自己會說的，視窗在前面就不彈**：搬移帳號的沙箱要幾分鐘，結果由 App 的視窗用通知說，不管正在看哪一頁（`About::told_to`）。所以視窗在前面（`isFront`）就算看到了；回到前面時，還在的卡片以 `seen` 收走。結束以後才連上的 App 沒有聽到那個結果，在前面也照樣有卡片；沒有人登入時的也一樣，那時視窗停在登入畫面，什麼都沒說。又開始搬、在新位置啟動了、帳號刪除時收走；使用者自己取消的不說。
 - **剛問完就處理掉的不出現**：5 秒內在任何地方回答、取消，都沒有卡片。
 - **討論板的一串又問了一題，就是另一張卡片**：編號帶著那一則問題，之前那張收回（`over`）。打到一半的字、正在倒數的答案、「稍後」都只屬於原來那一題。
 - **離開的原因**：`left` 列出最近一分鐘離開的卡片與原因（`answered` 有人回答了；開子對話的帶 `refusal` 時是沒有開成，寫著原因、`seen` 在別處看過、`over` 不再需要、`putAway` 收起來、關掉那一類，或是免打擾、登出），讓正在卡片上打字的人知道發生了什麼。協作的項目分不清是回答還是作廢時算 `over`。
@@ -270,8 +272,8 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 |---|---|
 | `mod.rs`、`handlers.rs` | `NoticeWindow`：一把鎖裡的狀態，變了就在鎖裡送事件，清單的順序因此不會亂；`deskNotice.*` |
 | `stack.rs`、`card.rs`、`sight.rs`、`kept.rs`、`quiet.rs` | 純狀態：哪些卡片還在、誰說的、現在該顯示哪些；視窗正顯示什麼；收起來的；免打擾到幾點 |
-| `chats.rs`、`crew.rs`、`ends.rs`、`news.rs`、`allow.rs`、`text.rs`、`words.rs` | 一段對話、一件協作的事、一個消息怎麼變成卡片；［允許］；裁字；收成一行的字 |
-| `follow/` | 跟著聊天服務、協作、帳號、額度與事件，把上面的卡片放進去；落後時整份重讀 |
+| `chats.rs`、`crew.rs`、`ends.rs`、`news.rs`、`moves.rs`、`allow.rs`、`text.rs`、`words.rs` | 一段對話、一件協作的事、一個消息、一次沙箱搬移怎麼變成卡片；［允許］；裁字；收成一行的字 |
+| `follow/` | 跟著聊天服務、協作、帳號、沙箱搬移、額度與事件，把上面的卡片放進去；落後時整份重讀 |
 
 測試：各檔旁的 `*_tests.rs`、`follow/*_tests.rs`（暫停的時鐘：出現、5 秒內處理掉、收回、免打擾、關掉某一類、重新連線、同時很多件），整個 daemon 的在 `tests/chat_runner/notices_served.rs`。
 
@@ -452,7 +454,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 - **帳號**：照清單的歸屬規則（`owners.rs`：跑它的 → 最近跑過它的 host → 來源紀錄 → Linux 開著的 → 最早建立的），不論手機以哪個帳號問；但手機問的那個帳號自己也要看得到它（這台電腦的紀錄裡有它，或那個帳號的 host 保管了它），否則回 `notFound{conversation}`。所以手機不能藉接續碰到它看不到的帳號。
 - **資料夾**：保管的 host 的資料夾，否則紀錄說的資料夾（以那個帳號的共用規則換成這台電腦的路徑）。它必須仍是那個帳號可以開對話的（`chat.start` 對資料夾的同一個標準：在共用給這個帳號的資料夾裡、狀態正常，`require_shared`），否則回 `notFound{folder}`，不帶路徑。工作樹：照［繼續］的規則以 `--resume` 回到它的工作樹；紀錄說的工作樹資料夾已經不在時，退回它所屬的儲存庫。
 - **模式與模型**：上次所知的模式與模型（執行者最後的狀態，或 `conversation.json` 新的 `last`，沒有時是它開始時的選擇）。用共用協定的 `resume_mode`（手機核心也有同一份）決定：這支手機用得了那個模式（`check_start_mode`）就用它，`bypass` 另外要手機送 `confirmDangerous: true`；用不了、或上次的模式不知道，一律明確以 `default`（手動核准）開。回答的 `mode` 是實際用的，`previousMode` 是上次的（兩者不同時才有）。所以 `auto`、`bypass` 的對話不會因為沒有完整訪問權限的手機接續而照舊不經詢問執行指令。
-- **能力與頻率**：方法本身要「看＋送訊息」（dispatcher），執行前以當下的開關再查一次；模式由上面那條決定，不會因為手機開關不夠而被拒，只會退回 `default`。和 `chat.start` 共用每分鐘 10 次。帳號沒在跑時順帶啟動（和送訊息一樣）。0.1.56 以前，新版對話引擎沒開或被伺服器暫停時回 `unsupported{engineOff|enginePaused}`（和 `chatStartBlocked` 同一個字）；0.1.56 起沒有這種拒絕。
+- **能力與頻率**：方法本身要「看＋送訊息」（dispatcher），執行前以當下的開關再查一次；模式由上面那條決定，不會因為手機開關不夠而被拒，只會退回 `default`。和 `chat.start` 共用每分鐘 10 次。帳號沒在跑時順帶啟動（和送訊息一樣）；它的沙箱正在搬到別的磁碟、或磁碟讀不到時當場拒絕，結束了的那段照舊留著。0.1.56 以前，新版對話引擎沒開或被伺服器暫停時回 `unsupported{engineOff|enginePaused}`（和 `chatStartBlocked` 同一個字）；0.1.56 起沒有這種拒絕。
 - **一段對話一個 `claude`**：整個接續在 `chat.start` 持有的那把鎖下做（`claims.rs`）。daemon 的執行者已經在跑它（不論哪個帳號）：不另起，回答就是那段 live 的對話（`isJoined: true`），訊息照一般 `chat.command` 的 `send` 送進去（照當下的模式檢查）。兩支手機同時按：只有第一個起 `claude`，第二個成為上面那種加入。App 舊引擎的分頁開著它（或 Linux 裡別的 Claude Code、Claude Manager 自己的審查）：`busy{inUse}`。帳號的 Claude Desktop 開著它，或正要接過去時也是（2026-12-22，`docs/claude-desktop.md`〈在桌面版繼續〉）：Claude Desktop 在執行、而且看得到這段對話的帳號，各問一次它的 Linux（同時問；1.5 秒沒答的算使用中，看不到這段的帳號不問，慢了也不影響），從紀錄讀出的快照因此先說 `cannotSend: inUse`。
 - **同一個請求重送**（同一支手機、同一段對話、同一個 `key`，一小時內，2026-11-22 起）：回第一次的完整回答（`mode`、`previousMode`、`isJoined`、`sent`／`unsent` 都一樣），什麼都不再做、也不再記稽核；所以第一次的回答在路上丟了，手機重送仍知道模式被換成手動核准。記在 daemon 的記憶體（`remote/api/kept.rs`，跨手機的連線，daemon 重新啟動就忘），最多 1,024 個；第一次還在做時重送的等它做完拿同一份。工作在自己的任務裡做，手機斷線不會中途取消，回答照樣留給重送。回錯誤（什麼都沒做）的不記，重送再做一次。2026-11-22 前重送回的是「本來就在跑」加送訊息的結果，沒有第一次的 `mode`、`previousMode`（〈不合的地方〉11）。
 - **訊息**：只有在對話收下訊息後才算送出：`sent` 是 `queued{position}`（等 `claude` 準備好）或 `done`。對話接起來了但沒收下時（例如佇列滿），回答照樣成功、`chat` 照給，但沒有 `sent`、改帶 `unsent`（錯誤代碼），手機保留草稿。
@@ -567,7 +569,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 | `list.watch {account, background?}`、`list.unwatch` | 一條連線一個 `list` 串流；再叫一次是同一個訂閱、改看這份。先 watch 再 get |
 | `list.path {account, project｜session}` | 專案的資料夾，或對話工作的資料夾（有 worktree 就是 worktree 的），家目錄寫成 `~`；給「複製資料夾路徑」，其他地方都不放路徑 |
 
-- **專案** `ListProject{id, name, hint?, isThisComputer, isLinuxOnly, conversations, updatedAt, rev}`：`id` 是 `j`＋路徑鍵雜湊的 24 個十六進位字，看不出路徑；`hint` 是同名時分辨用的上層資料夾（`Work`、`Work/client`），「這臺電腦」不帶；`conversations` 是電腦顯示的頂層段數。順序就是電腦的順序（手動排過照手動，否則依最近活動，新出現的在前）。每一列的 `project` 都在 `projects` 裡：只有置頂的對話（或掛在別的專案的對話底下的子對話）所在的專案，電腦側邊欄不列在「專案」區、只在置頂列旁寫它的名字（`pinnedWhere`），所以排在電腦列出的專案之後、`conversations` 是 0、不在 `order` 裡、不能上移下移（`list.moveProject` 對它什麼都不做），名字照資料夾名、和所有專案同名時一樣補 `hint`（電腦在這裡寫完整路徑，手機不給路徑）。它最後一段被取消置頂而回到頂層時送 `project`（`conversations` 變成 1）與新的 `order`；沒有任何列在它裡面時才送 `projectRemoved`。
+- **專案** `ListProject{id, name, hint?, isThisComputer, isLinuxOnly, conversations, updatedAt, rev}`：`id` 是 `j`＋路徑鍵雜湊的 24 個十六進位字，看不出路徑；`hint` 是同名時分辨用的上層資料夾（`Work`、`Work/client`），「這臺電腦」不帶；`isThisComputer` 只給帳號自己的資料夾本身，它裡面的資料夾用自己的名字；`conversations` 是電腦顯示的頂層段數。順序就是電腦的順序（手動排過照手動，否則依最近活動，新出現的在前）。每一列的 `project` 都在 `projects` 裡：只有置頂的對話（或掛在別的專案的對話底下的子對話）所在的專案，電腦側邊欄不列在「專案」區、只在置頂列旁寫它的名字（`pinnedWhere`），所以排在電腦列出的專案之後、`conversations` 是 0、不在 `order` 裡、不能上移下移（`list.moveProject` 對它什麼都不做），名字照資料夾名、和所有專案同名時一樣補 `hint`（電腦在這裡寫完整路徑，手機不給路徑）。它最後一段被取消置頂而回到頂層時送 `project`（`conversations` 變成 1）與新的 `order`；沒有任何列在它裡面時才送 `projectRemoved`。
 - **對話** `ListChat`：`chat`、`project`（id）、`parent?`（掛在哪段底下，電腦已拿掉會繞圈與指向自己的）、`title`（自訂 → `/rename` → 子對話開始時給的 → Claude Code 取的 → 第一則訊息 → 「貼上的內容」→ worktree 名／「這臺電腦」／資料夾名，後兩種字依手機 `push.setPrefs` 的語言）、`titleFrom`、`isCustom`、`automatic?`（自訂時改回自動會是什麼）、`pin?`（置頂順位，只在頂層；置頂的子對話留在上層底下）、`createdAt?`、`updatedAt`、`state`／`need?`／`isUnseen`（聊天服務在跑時照它；沒在跑但 Claude Code 在 Linux 或這台電腦開著是 `idle`（和 `list.delete` 擋下 `chatOpen` 的判斷同一個來源）；否則 `finished`）、`isBackground`、`isLinuxOnly`、`worktree?`、`origin?`（`computer`、`phone`（電腦正為手機跑它時）、`account{account}`）（`phone` 和電腦側邊欄同一套判斷：手機開的 host（`madeFor: phone`，或 App 接手後的 `origin: phone`）正在跑這段，也就是 daemon 的、還活著、`claude` 開始中／在跑／還沒開或正在重建；`cm-proto` 的 `ChatHost::runs_conversation` 對應 App 的 `runsConversation`，兩邊以 `crates/cm-proto/src/host_runs.json` 對齊。host 結束後（保留期內、daemon 重開後）就照 `conversations.index` 的來源，和側邊欄一樣：手機開始的是這個帳號的、不標，手機接手這台電腦開始的標 `computer`。2026-12-04 前結束的 host 也算，最長 14 天）、`said?`（第一則訊息前 120 字，給搜尋；標題就是它時省略）、`tasks`（最多 6 列，已排成顯示順序：父在前、同層依開始時間；`under` 是掛在哪個任務下）、`moreTasks`、`rev`。任務只給類型、名稱、子代理類型、目前的工具名、模型、開始時間，不給工具的輸入輸出。
 - **排序**（手機照做）：頂層依 `updatedAt` 新到舊；子對話依 `createdAt`，沒有的排最後；任務接在子對話之後。
 - **修訂號**：每列、每個專案的 `rev` 是它最後一次變的修訂號，`list.get` 的 `revision` 是頁的、事件的 `revision` 是那批之後的。手機留 `rev` 較大的；`rowRemoved` 用那批的 `revision` 擋掉之後送來的較舊副本。修訂號以時間（微秒）起算、只增不減，daemon 重啟後也比之前大（時鐘沒倒退時）。
@@ -664,7 +666,7 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 - **`chat.toolDetail`**：記憶體的項目，沒有就讀紀錄（`History::item`）。第一頁有 `input`、`detail`（圖不帶位元組，改給 `images`），`output` 每頁 ≤ 64 KiB；項目只存頭尾時經聊天服務的 itemText 讀全文，讀不到時第一頁退回項目自己存的那段。放不下一個回答時先拿掉 `detail`（`isDetailCut`），再縮 `output`。駕駛員的工具與成員請求核准指令的那一行（`mcp__task__ask`）回 `notFound{item}`。
 - **工具的圖**：`chat.image` 的 `tool:<n>:<item>` 只給有 `fullItems` 的手機，讀同一個項目 `detail` 裡的位元組；其他手機照舊 `notFound{image}`，也不碰聊天服務。
 - **`chat.taskOutput`**：面板任務的結果（電腦端最多 64 KiB，`total` 是全長）；還在跑的背景指令先向外掛重讀最新的尾巴（`read_task_output`，最多等 5 秒）。每頁 ≤ 64 KiB。
-- **`chat.panel`**：從電腦的 `ChatDesktop` 逐欄做出（`remote/api/panel/made.rs`，每個欄位都點名，新欄位不決定就編不過）。不給 `sessionCwd`、`cli`、`org`、`baseRef`、`attention` 與子代理的每一步（只給最後一步的工具名 `latestTool`）。任務最多 50 個；沒有 `fullItems` 時任務不帶 `summary`、`result`，`cards` 是空的。≤ 256 KiB，放不下依序拿掉已結束的舊任務、卡片輸入，並設 `isCut`。沒在跑的對話回空的面板。斜線指令的 `route` 要讀 P2 搬出的共用 JSON，P2 合併前一律 `unknown`（`panel/route.rs` 的 TODO）。
+- **`chat.panel`**：從電腦的 `ChatDesktop` 逐欄做出（`remote/api/panel/made.rs`，每個欄位都點名，新欄位不決定就編不過）。不給 `sessionCwd`、`cli`、`org`、`baseRef`、`attention`、`compactingSince`（手機照狀態看到在忙，能停）、`usageLimit`（手機照佇列看到第一則沒送出，能再送一次或收回）與子代理的每一步（只給最後一步的工具名 `latestTool`）。任務最多 50 個；沒有 `fullItems` 時任務不帶 `summary`、`result`，`cards` 是空的。≤ 256 KiB，放不下依序拿掉已結束的舊任務、卡片輸入，並設 `isCut`。沒在跑的對話回空的面板。斜線指令的 `route` 要讀 P2 搬出的共用 JSON，P2 合併前一律 `unknown`（`panel/route.rs` 的 TODO）。
 - **`chat.watchPanel`**：一個工作階段一個，再叫只換看的對話。手機讀過那段的 `chat.panel` 之後才開始告知；每次讀整份都重設比對的基準，`revision` 加一。電腦每秒最多看一次，和手機手上的比，變了的部分整份送，一則 ≤ 32 KiB，放不下的留到下一秒；單一部分就放不下，或手機落後（佇列超過 512 KiB），送 `reload`。對話停了面板變空，重新跑起來自動接上（看 `ChatChange::Listed`）。
 - **`chat.panelRefresh`**：轉成電腦自己的 `DesktopRefresh`。五種都只向 CLI 讀（`$.session.usage`、`$.command.list`、設定、MCP 狀態），不會在對話裡跑任何東西，所以只要「看」。
 
@@ -672,9 +674,9 @@ App 自己的通知視窗（右下角一小疊卡片，怎麼畫見 `docs/deskto
 
 電腦給 `slashCommands`、`skipQuestions`、`retry`、`unqueueDrop`、`effort`、`worktreeStart`（`served.rs`），`chat.setting`、`chat.stopTask`、`chat.files`、`chat.branch`、`chat.end`、`worktree.list`、`worktree.status`、`worktree.remove` 已做好。dispatcher 照開關與給了的能力讀一次；執行前再以當下的開關（`gate::still_allowed`）與這個工作階段給了的能力（`gate::check_given`）查一次；每個動作都記進 `remote.activity`。
 
-- **斜線指令**：哪些指令開終端機畫面，電腦 App 與背景服務讀同一份表 `crates/cm-daemon/src/remote/api/slash_routes.json`（`slashRoutes.ts` 經 `@slashRoutes` 讀，背景服務是 `remote/api/slash.rs`）。手機以 `/` 開頭的訊息（`chat.command` 的 `send`，`chat.start`、`list.start`、`chat.resume` 的第一句）指令名不分大小寫、前面的空白不算，是 31 個終端機畫面之一就回 `unsupported{terminalMenu}`，其他照送（要四個全開）。`chat.panel` 的每個指令帶 `route`：`context`、`model`、`effort`、`cost`、`usage` 由手機開自己的面板，`terminal`，其餘 `conversation`。
+- **斜線指令**：哪些指令開終端機畫面，電腦 App 與背景服務讀同一份表 `crates/cm-daemon/src/remote/api/slash_routes.json`（`slashRoutes.ts` 經 `@slashRoutes` 讀，背景服務是 `remote/api/slash.rs`）。手機以 `/` 開頭的訊息（`chat.command` 的 `send`，`chat.start`、`list.start`、`chat.resume` 的第一句）指令名不分大小寫、前面的空白不算，是 42 個終端機畫面（`terminalScreens`）之一就回 `unsupported{terminalMenu}`；`terminalScreensAlone` 的 7 個（`/export`、`/goal`、`/fast`…）只有單獨打才開畫面，後面有字就照送；其他照送（要四個全開）。`/cd` 到還沒去過的資料夾也會開畫面，不在表裡（去過的不開），電腦 App 與手機都照送。電腦 App 自己還認得 `/undo`、`/plugins` 這類別名（`slashRoutes.ts` 的 `OTHER_NAMES`）：Claude Code 的指令清單不列它們，清單裡出現同名的就是使用者自己寫的指令，照一般訊息送；手機送來的別名不擋。`chat.panel` 的每個指令帶 `route`：`context`、`model`、`effort`、`cost`、`usage` 由手機開自己的面板，`terminal`，其餘 `conversation`。
 - **強度、再送一次、刪除等待中、整張略過**：`setEffort` 只收 `controls.efforts` 列出的值，否則 `unsupported{effort}`；`retry` 要對話在跑；不帶 `isBackToBox` 的 `unqueue` 要那則還在佇列，否則 `notFound{item}`；提問卡 `isSkipped` 照常對照那張卡。這幾項、斜線指令與子對話的回答，`check_given` 再對照給了的能力，沒給回 `unsupported{能力名}`（`unqueueDrop` 只有電腦查）。
-- **`chat.setting`**：轉成電腦 App 自己的命令（`SetFast`、`SetOutputStyle`、`SetUltracode`、`SetEngine`、`ReconnectMcp`），只為這一次加上 `desktopControls`。先對照電腦現在的面板：CLI 沒說過快速模式回 `unsupported{fast}`；風格鎖住或不在清單回 `unsupported{outputStyle}`；伺服器不是 `all` 也不在清單回 `unsupported{server}`；對話沒在跑回它為什麼沒在跑。登入要電腦前的人授權時回 `engineBlocked`，什麼都不改。CLI 的結果在面板的 `outcomes`（同一個 key）；MCP 重新連線的 `done` 是 Claude Code 執行了 `/mcp reconnect`，伺服器連上沒有看 `mcpServers`。
+- **`chat.setting`**：轉成電腦 App 自己的命令（`SetFast`、`SetOutputStyle`、`SetUltracode`、`SetEngine`、`ReconnectMcp`），只為這一次加上 `desktopControls`。先對照電腦現在的面板：CLI 沒說過快速模式回 `unsupported{fast}`；風格鎖住或不在清單回 `unsupported{outputStyle}`；伺服器不是 `all` 也不在清單回 `unsupported{server}`；對話沒在跑回它為什麼沒在跑。登入要電腦前的人授權時回 `engineBlocked`，什麼都不改。CLI 的結果在面板的 `outcomes`（同一個 key）；MCP 重新連線的 `done` 是 Claude Code 說要連的伺服器都連上了，有任何一個沒連上（或它不認得）是 `failed`；各自怎樣看 `mcpServers`，剛連完時它可能還是上一次的。回合進行中要等它結束才會去連：60 秒沒有回答先是 `unconfirmed`，之後 Claude Code 說了，同一個 key 換成它說的結果。
 - **`chat.stopTask`**：只停面板上還在跑的任務（否則 `notFound{task}`），用電腦的 `StopTask`（只為這一次加 `tasks`）；結果在 `outcomes`。
 - **`chat.files`**：問對話自己的 bridge（`list_files`，根目錄是對話現在的資料夾，問 24 個，同電腦 App），只留 `@` 放得下的相對路徑（沒有引號、`#`、控制或格式字元），最多 12 個。
 - **`chat.branch`**（`chat/phone_branch.rs`）：倒回與分岔要對話在背景服務裡跑，以它的 bridge 複製 Claude Code 的紀錄（`copy_session`，只讀），新對話在電腦替手機開的 host 以 `--resume` 接著跑；那則之前什麼都沒有時，在同一個資料夾與 worktree 開新的。複製成新對話用 Claude Code 的 `--fork-session`，原對話跑不跑都行。新對話的模式照 `chat.resume` 選（`resume_mode`）。從自己的訊息：複製到它之前，紀錄裡的原文當草稿回來，圖重新存成這個帳號的上傳；從回覆：複製到下一則訊息之前，沒有下一則就整段。倒回時原對話結束（同電腦關掉分頁），只限電腦替手機跑的；開在電腦分頁或 App 的引擎回 `chatOpen{thisComputer}`，Linux 的 Claude Code 開著回 `chatOpen{linux}`，什麼都不動（已定 6.1）。正在回覆或等卡片時、那則還沒寫進紀錄時回 `busy`；協作的對話回 `unsupported{crew}`；同一個 key 再送拿到第一次的回答。草稿放不下一個回答時先拿掉圖的預覽（從最後一張），再縮文字並設 `isCut`。

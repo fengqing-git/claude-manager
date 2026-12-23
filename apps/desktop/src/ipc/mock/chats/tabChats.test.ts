@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toApiError } from '../../errors';
 import { MOCK_NEWER_MODELS } from '../claudeModels';
-import { ids } from '../fixtures';
+import { HOME, ids } from '../fixtures';
 import { createMockConnection, type MockConnection } from '../index';
 import { command, openTab, PaneWatch, send, TabWatch } from './tabTestKit';
 
@@ -361,6 +361,40 @@ describe('a chat tab’s questions to its bridge in the mock', () => {
     expect(watch.ended).toBe('failed');
     expect(pane.text()).toContain('Error creating worktree');
     expect(pane.kinds()).toContain('exit');
+  });
+
+  it('ends with its host when its account does not start', async () => {
+    connection.scenarios.disks('missing');
+    const folder = `${HOME}/Research/papers`;
+    const tab = await openTab(connection, { instance: ids.research, folder });
+    await pass(10);
+    const watch = new TabWatch(connection, tab.chat);
+    await pass(10);
+    expect(watch.status?.state).toBe('failed');
+    expect(await hostOf(tab.host)).toMatchObject({
+      state: { kind: 'ended' },
+      terminal: null,
+      bridge: { state: { kind: 'failed', error: { code: 'disk_missing' } } },
+    });
+  });
+
+  it('is blank once it ended, when it was new and nothing was said in it nor waits', async () => {
+    const untouched = await readyTab();
+    const spoken = await readyTab();
+    command(connection, spoken.chat, send('hello'));
+    const named = await readyTab();
+    const { instance, session } = named.chat;
+    await connection.client.call('conversations.rename', { instance, session, title: 'Notes' });
+    const waiting = await openTab(connection, { text: 'first words' });
+    const blank = async () => {
+      const hosts = await connection.client.call('chatHost.list', {});
+      return hosts.filter((host) => host.isBlank).map((host) => host.id);
+    };
+    expect(await blank()).toEqual([]);
+    connection.chatHosts.hosts.daemonRestarted();
+    const hosts = await connection.client.call('chatHost.list', {});
+    expect(hosts.map((host) => host.id)).toContain(waiting.host);
+    expect(await blank()).toEqual([untouched.host]);
   });
 
   it('ends with its account, and is gone with a daemon that restarted', async () => {

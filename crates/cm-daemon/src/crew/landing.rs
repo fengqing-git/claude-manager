@@ -99,12 +99,14 @@ impl Crew {
 
     /// Counts what the task changed, in the background.
     pub(super) fn count_changes(self: &Arc<Self>, id: &str) {
-        let Some(task) = self.state().tasks.get(id).cloned() else {
+        let counting = self.edit(id, |task| {
+            task.branch.as_ref()?;
+            task.live.counts += 1;
+            Some(task.clone())
+        });
+        let Some(task) = counting.flatten() else {
             return;
         };
-        if task.branch.is_none() {
-            return;
-        }
         let crew = Arc::clone(self);
         self.spawn(async move {
             let Ok(goal) = crew.goal_git(&task.goal) else {
@@ -113,7 +115,13 @@ impl Crew {
             let Ok(changes) = crew.repos.changes(goal, TaskGit::of(&task)).await else {
                 return;
             };
+            let count = task.live.counts;
             let is_new = crew.edit(&task.id, |found| {
+                // A later count may be over first.
+                if count <= found.live.counted {
+                    return false;
+                }
+                found.live.counted = count;
                 found.changes.replace(changes) != Some(changes)
             });
             if is_new == Some(true) {

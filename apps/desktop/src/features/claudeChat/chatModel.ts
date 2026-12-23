@@ -3,6 +3,7 @@
 import type { ClaudeEngine, TerminalPrompt } from '@/ipc/types';
 import type { AccountDialog } from './accountSwitch/accountDialog';
 import type { PendingImage } from './composerFiles';
+import type { UsageLimit } from './limit/limitModel';
 import type { McpServerState } from './mcp/mcpProtocol';
 import type { ModelChoice } from './modelCatalog';
 import type { CompanyAnnouncements } from './org/companyAnnouncements';
@@ -53,9 +54,14 @@ export type NoticeCode =
   | 'history_failed'
   | 'history_partial'
   | 'turn_error'
+  /** `detail` is how many tasks go on in the background, where any do. */
   | 'turn_stopped'
   /** The turn was cut short only to answer the person at once; it goes on after that. */
   | 'turn_stopped_for_person'
+  /** The turn ended with what the conversation ran on, which was started again since. */
+  | 'turn_interrupted'
+  /** A message typed into the terminal started no turn; `detail` is how it begins. */
+  | 'turn_not_started'
   | 'events_lost'
   | 'submit_failed'
   /** The terminal's box would not take a message: `detail` is `draft` (unsent words are there) or `dialog` (a question or menu is open). */
@@ -79,6 +85,8 @@ export type NoticeCode =
   | 'replay_truncated'
   /** The conversation stopped while the app was away; `detail` says why (`ChatHostEndedBy`). */
   | 'host_ended'
+  /** Started again by itself, the conversation had full access no more: it went on in `detail`. */
+  | 'full_access_ended'
   /** An answer reached a card that had waited too long and moved to the terminal: it was not sent. */
   | 'answer_expired'
   /** A new `claude` would not start in the mode asked for (`detail`): it went on in the one it had. */
@@ -149,6 +157,8 @@ export type ChatItem =
       detail: string;
       /** When it happened, for the notices that tell it (epoch milliseconds). */
       at?: number;
+      /** With `turn_error`: the usage limit that ended the turn. */
+      limit?: UsageLimit;
     }
   | WorktreeItem
   /** Closes a main turn of the running session: its numbers, each null when not known. */
@@ -349,6 +359,13 @@ export interface ChatState {
   awaitingTurn: boolean;
   /** That prompt came from the waiting list: the row the CLI reports for it says so. */
   isQueuedHandover: boolean;
+  /**
+   * Since when the CLI compacts the conversation: during a turn, or for a `/compact`, which is
+   * none. Null when it does not.
+   */
+  compactingSince: number | null;
+  /** The used-up limit messages wait for, until the person sends them; null when none waits so. */
+  usageLimit: UsageLimit | null;
   /** The mode the tab was in before it went into plan mode; null if it started there. */
   modeBeforePlan: ChatMode | null;
   /** Files were handed to the terminal's `/rewind`; the conversation can follow back to here. */
@@ -427,6 +444,8 @@ export const INITIAL_CHAT: ChatState = {
   waiting: [],
   awaitingTurn: false,
   isQueuedHandover: false,
+  compactingSince: null,
+  usageLimit: null,
   modeBeforePlan: null,
   pendingRewind: null,
   sessionCwd: null,
@@ -435,9 +454,18 @@ export const INITIAL_CHAT: ChatState = {
   suggestion: null,
 };
 
-/** A turn runs, or a prompt was handed to the CLI and its turn has not started. */
+/** A turn runs, a prompt was handed to the CLI and its turn has not started, or it compacts. */
 export function isBusy(chat: ChatState | undefined): boolean {
-  return chat !== undefined && (chat.isRunning || chat.awaitingTurn);
+  return (
+    chat !== undefined && (chat.isRunning || chat.awaitingTurn || chat.compactingSince !== null)
+  );
+}
+
+/** Nothing of the person's was said in it, nothing runs, and no message waits to go in. */
+export function isUnsaid(chat: ChatState): boolean {
+  return (
+    !isBusy(chat) && chat.waiting.length === 0 && !chat.items.some((item) => item.kind === 'user')
+  );
 }
 
 /** What a message names a conversation: its typed words, never the wrappers around them. */

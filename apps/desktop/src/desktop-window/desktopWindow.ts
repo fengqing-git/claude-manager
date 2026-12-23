@@ -222,6 +222,7 @@ export class DesktopWindow {
         this.inset = control.topInset;
         this.hasButtons = control.hasButtons;
         this.pointer.setTopInset(control.topInset);
+        this.sound.setFullscreen(control.isFullscreen);
         this.showTitleBar();
         this.text.place();
         this.painter.request();

@@ -173,6 +173,12 @@ export class MockChatHosts {
     if (role) this.roleChanged(host, role);
   }
 
+  /** The conversation that ended in the host was a new one, with nothing said nor waiting. */
+  endedBlank(id: string): void {
+    const host = this.hosts.get(id);
+    if (host) host.isBlank = true;
+  }
+
   /** Hears when the daemon's conversation in a host is over. */
   onDaemonEnd(listener: (host: string, end: DaemonHostEnd) => void): () => void {
     this.endListeners.add(listener);
@@ -219,12 +225,17 @@ export class MockChatHosts {
     }
   }
 
-  /** The background service restarted: every program and conversation is gone, the records stay. */
+  /**
+   * The background service restarted: every program and conversation is gone, the records stay,
+   * and with them why one had ended before.
+   */
   daemonRestarted(): void {
     for (const host of this.hosts.values()) {
+      const state = hostState(host);
+      const before = state.kind === 'ended' ? state.endedBy : 'daemon_restarted';
       for (const role of Object.values(host.roles)) role?.kill();
       host.roles = {};
-      host.endedBy = 'daemon_restarted';
+      host.endedBy = before === 'claude_desktop' ? 'exited' : before;
       host.isRelaunching = false;
       this.daemonOver(host, 'gone');
     }
@@ -238,6 +249,16 @@ export class MockChatHosts {
     const host = this.hosts.get(id);
     if (!host || hostState(host).kind === 'ended') return;
     for (const role of Object.values(host.roles)) role?.stop({ signal: 'HUP' });
+    this.daemonOver(host, 'exited');
+  }
+
+  /** The account did not start for its conversation: it ends before any `claude` ran there. */
+  endUnstarted(id: string, error: ApiError): void {
+    const host = this.hosts.get(id);
+    if (!host) return;
+    host.bridgeFailure = error;
+    host.endedBy = 'exited';
+    this.changed(host);
     this.daemonOver(host, 'exited');
   }
 

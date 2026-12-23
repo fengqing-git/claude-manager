@@ -9,6 +9,7 @@ use cm_chat_proto::{
 use serde_json::Value;
 
 use super::items::Entry;
+use super::limit::params_of;
 use super::tasks::{TaskKind, TaskState};
 use super::{Conversation, Phase, new_item};
 use crate::translate::turn_ended;
@@ -178,12 +179,18 @@ impl Conversation {
         self.turn.is_queued_handover = false;
         self.turn.started_at = None;
         self.settle_open_items(ending.open_calls, &ending.open_cards);
+        let limit = (ending.reason == TurnEndReason::Error)
+            .then(|| self.limit_in(event))
+            .flatten();
         if let Some(mut body) = ending.notice {
-            if let ItemBody::Notice { code, .. } = &mut body
-                && is_stopped
-                && self.reach.is_interrupting()
-            {
-                notice::TURN_STOPPED_FOR_PERSON.clone_into(code);
+            if let ItemBody::Notice { code, params } = &mut body {
+                let tasks = self.tasks.running_count();
+                if is_stopped && self.reach.is_interrupting() {
+                    notice::TURN_STOPPED_FOR_PERSON.clone_into(code);
+                } else if is_stopped && tasks > 0 {
+                    params.insert(notice::TASKS.to_owned(), tasks.to_string());
+                }
+                params.extend(limit.iter().flat_map(params_of));
             }
             let id = self.next_item_id("notice");
             self.add_item(Entry::new(new_item(id, body)));
@@ -208,6 +215,7 @@ impl Conversation {
         self.add_item(Entry::new(new_item(id, end)));
         self.turn.has_unseen_end = true;
         self.turn.has_failed = ending.reason == TurnEndReason::Error;
+        self.follow_limit(ending.reason, limit);
         self.check_plan_follow();
         self.ultracode_turn_ended();
         is_stopped

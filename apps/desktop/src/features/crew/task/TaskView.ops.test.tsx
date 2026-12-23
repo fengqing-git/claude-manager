@@ -489,6 +489,21 @@ describe('what a stopped or waiting task needs', () => {
     expect(within(stop).queryByRole('button', { name: '繼續' })).toBeNull();
   });
 
+  it.each([
+    ['disk_moving', /^這個任務要用的沙箱正在搬到別的位置/],
+    ['disk_missing', /^讀不到這個任務要用的沙箱所在的磁碟/],
+  ] as const)('goes on after a stop for %s instead of reassigning', async (cause, words) => {
+    const { crew } = open('t00005', {
+      prepare: (crew) => {
+        crew.task('t00005').stop = { reason: 'cannot_start', cause };
+      },
+    });
+    const view = await findTask(crew.task('t00005').title);
+    const stop = await region(view, words);
+    expect(within(stop).getByRole('button', { name: '繼續' })).toBeInTheDocument();
+    expect(within(stop).queryByRole('button', { name: '換人' })).toBeNull();
+  });
+
   it('says what it waits for outside, and stops waiting by one press', async () => {
     const { user, call } = open('th0005');
     const card = await region(await findTask('等設計稿匯出後切圖'), '在等');

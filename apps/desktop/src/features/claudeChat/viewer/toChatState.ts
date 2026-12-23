@@ -174,6 +174,9 @@ export function toChatState(
   const turnStartedAt = status.isLive ? millis(status.turnStartedAt) : null;
   const isRunning = turnStartedAt !== null;
   const { fields } = desktop;
+  // The status comes first: once it says that nothing goes on, the compaction is over too.
+  const isReplying = status.isLive && status.state === 'replying';
+  const compactingSince = isReplying ? fields.compactingSince : null;
   const { need } = status;
   const mode = modeOf(controls.mode);
   const menu = status.isLive && need?.kind === 'terminal' && need.reason === 'menu' ? need : null;
@@ -218,8 +221,9 @@ export function toChatState(
     waiting: remember(waitingMade, viewer.queue, [view.sentImages], () =>
       waitingOf(viewer.queue, view),
     ),
-    awaitingTurn: status.isLive && status.state === 'replying' && !isRunning,
+    awaitingTurn: isReplying && !isRunning && compactingSince === null,
     isQueuedHandover: false,
+    compactingSince,
     modeBeforePlan: modeOf(viewer.modeBeforePlan),
     pendingRewind: view.pendingRewind,
     hasUnseenEnd: viewer.hasUnseenEnd,

@@ -27,12 +27,12 @@ use std::sync::Arc;
 
 use cm_chat::conversation::{CommandOutcome, Conversation, Input};
 use cm_chat::wire::Ready;
-use cm_proto::chat::{ChatRef, ChatStatus, PermissionModeId, QueuedMessage, Timestamp};
+use cm_proto::chat::{ChatRef, ChatStatus, PermissionModeId, Timestamp};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio::time::Instant;
 
 pub(crate) use self::breakage::RunnerExit;
-use self::config::{LaunchStart, RunnerConfig, SavedMessage};
+use self::config::{LaunchStart, RunnerConfig};
 pub(crate) use self::inbox::Message;
 pub(crate) use self::opener::{DaemonOpener, RoleLink, RoleOpener, RoleSpec};
 use self::questions::Questions;
@@ -105,9 +105,6 @@ pub(crate) struct Runner {
     pub(crate) questions: Questions,
     pub(crate) worktree: WorktreeFollow,
     pub(crate) app_requests: HashMap<String, cm_proto::chat::desktop::ChatAppRequest>,
-    /// What waiting messages say in full, by key: the queue the log shows is cut short.
-    pub(crate) texts: VecDeque<SavedMessage>,
-    pub(crate) queue: Vec<QueuedMessage>,
     pub(crate) shown_status: ChatStatus,
     pub(crate) is_switching: bool,
     /// The mode and the model a viewer named that `claude` runs with now, as the log last said.
@@ -167,6 +164,7 @@ impl Runner {
         let given_up = given_up.map(|rebuild| rebuild.cause);
         tracing::info!(host = %self.host.id, is_rebuilt = self.config.rebuild.is_some(), "running a conversation");
         self.apply(first).await;
+        self.note_interrupted().await;
         self.restore_queue().await;
         match given_up {
             Some(cause) => self.park(cause).await,

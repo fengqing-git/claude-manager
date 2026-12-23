@@ -161,6 +161,7 @@ fn lists_newest_first_and_reads_only_what_changed() {
 #[test]
 fn a_command_claude_answered_names_a_conversation_nobody_wrote_in() {
     const FOURTH: &str = "9c405f6e-7d81-4293-b4a5-c6d7e8f90a1b";
+    const FIFTH: &str = "ad516f7f-8e92-43a4-85b6-d7e8f90a1b2c";
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path();
     let command = |name: &str, typed: &str| {
@@ -177,6 +178,8 @@ fn a_command_claude_answered_names_a_conversation_nobody_wrote_in() {
         json!({"type": "assistant", "message": {"content": [{"type": "text", "text": "Done."}]}});
     let mut error = reply.clone();
     error["isApiErrorMessage"] = true.into();
+    let mut told = user("/w", "<task-notification>Done</task-notification>");
+    told["origin"] = json!({"kind": "task-notification"});
     // What came with the command fills the head.
     let picture = json!({"type": "attachment", "data": "x".repeat(1024 * 1024)});
     for (session, mtime_seconds, records) in [
@@ -199,8 +202,14 @@ fn a_command_claude_answered_names_a_conversation_nobody_wrote_in() {
         (
             FOURTH,
             1_000,
-            vec![command("review", ""), reply, user("/w", "Fix the first")],
+            vec![
+                command("review", ""),
+                reply.clone(),
+                user("/w", "Fix the first"),
+            ],
         ),
+        // Claude answered what a background task said, not the command.
+        (FIFTH, 500, vec![command("clear", ""), told, reply]),
     ] {
         let path = home.join(format!(".claude/projects/-w/{session}.jsonl"));
         write(&path, &records, mtime_seconds);
@@ -223,7 +232,8 @@ fn a_command_claude_answered_names_a_conversation_nobody_wrote_in() {
             Some("/review the login"),
             Some("/tidy"),
             None,
-            Some("Fix the first")
+            Some("Fix the first"),
+            None
         ]
     );
 }

@@ -10,9 +10,10 @@ import { toastQueue } from '@/ui/Toast';
 import { peekHandover } from '../branch/handover';
 import { INITIAL_CHAT } from '../chatModel';
 import { useChatStore } from '../chatStore';
-import { addItems, showChat } from '../chatTestKit';
+import { addItems, patchChat, showChat } from '../chatTestKit';
 import { type FooterPanel, PromptFooter } from '../PromptFooter';
 import { useWorktreeStore } from '../worktree/worktreeStore';
+import { moveToFolder } from './folderMove';
 
 vi.mock('@/features/terminal/tabActions', async (original) => {
   const { useTerminalStore: store } = await import('@/features/terminal/terminalStore');
@@ -227,6 +228,16 @@ describe('the folder chip once something was said', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('~/Developer/app');
     await user.click(label);
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('cannot move while the first message waits to go in: it would end with the tab', async () => {
+    const message = { id: 'q1', text: 'fix the login', images: [], state: 'waiting' as const };
+    await row();
+    await chip();
+    act(() => patchChat(TAB, { waiting: [message] }));
+    expect(screen.getByRole('img', { name: '資料夾：~/Developer/app' })).toBeInTheDocument();
+    expect(moveToFolder(TAB, WEBSITE, null)).toBe(false);
+    expect(useTerminalStore.getState().tabs[TAB]).toBeDefined();
   });
 
   it('cannot move a resumed conversation', async () => {

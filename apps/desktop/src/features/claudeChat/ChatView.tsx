@@ -1,5 +1,5 @@
 import './chatTheme.css';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -34,6 +34,8 @@ import { useRepairNotice } from './org/useRepairNotice';
 import { RequestCard, type RequestItem } from './PermissionCard';
 import { RecoveryNote } from './recovery/RecoveryNote';
 import { RewindFollowUp } from './rewind/RewindFollowUp';
+import { ReadTab } from './stopped/EndedPast';
+import { focusStoppedBar } from './stopped/StoppedBar';
 import { TasksPanel } from './tasks/TasksPanel';
 import { useTasksPanelStore } from './tasks/tasksPanelStore';
 import { useChatEscape } from './useChatEscape';
@@ -59,19 +61,31 @@ function takesTyping(element: Element | null): boolean {
 
 /**
  * The chat over one tab's running session; the terminal stays live underneath it. Where the
- * session runs comes from the tab itself (folder/FolderChip), not from `folder`, its title.
+ * session runs comes from the tab itself (folder/FolderChip), not from `folder`, its title. Once
+ * the session is over the conversation stays to be read, with `stopped` in place of the box and
+ * of everything else that would be sent somewhere.
  */
-export function ChatView({ tabId }: { tabId: string; folder: string }) {
+export function ChatView({
+  tabId,
+  stopped = null,
+}: {
+  tabId: string;
+  folder: string;
+  stopped?: ReactNode;
+}) {
   const { t } = useTranslation();
   const openWebLink = useOpenWebLink();
   // Whose links these are: on a Mac they open in the account's own Chrome.
   const account = useAccountInSlot(useTerminalStore((state) => state.tabs[tabId]?.slot));
-  const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
+  const isOver = stopped !== null;
+  const isRunning = useChatStore((state) => !isOver && state.chats[tabId]?.isRunning === true);
   const composer = useRef<ComposerHandle>(null);
   const root = useRef<HTMLElement>(null);
 
   const past = useAwaitedPast(tabId);
-  const preview = useHistoryStore((state) => state.tabs[tabId]?.preview ?? null);
+  const preview = useHistoryStore((state) =>
+    isOver ? null : (state.tabs[tabId]?.preview ?? null),
+  );
   const isPreviewing = preview !== null;
   // On the daemon's engine a conversation with a past holds it in the record, a page away.
   const hasEarlier = useChatStore(
@@ -86,7 +100,7 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   );
   const pending = useChatStore(
     useShallow((state) =>
-      (state.chats[tabId]?.items ?? NO_ITEMS).filter(
+      (isOver ? NO_ITEMS : (state.chats[tabId]?.items ?? NO_ITEMS)).filter(
         (item): item is RequestItem => item.kind === 'request' && item.state === 'pending',
       ),
     ),
@@ -99,10 +113,10 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   });
   const showTerminal = useCallback(() => showChatPane(tabId, 'terminal'), [tabId]);
   useRepairNotice(tabId);
-  useChatEscape(tabId, root);
+  useChatEscape(tabId, root, isOver);
 
   // A tab opened to go back to a message starts with it in the box, images and all.
-  const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
+  const isActive = useChatStore((state) => !isOver && state.chats[tabId]?.phase === 'active');
   const handoverSerial = useHandoverSerial((state) => state.serial[tabId] ?? 0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new handover is what to look for.
   useEffect(() => {
@@ -151,7 +165,11 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   }, [isPreviewing]);
 
   /** Where the keyboard goes when something above or beside the conversation closes. */
-  const returnFocus = () => (preview ? focusPreviewBar(tabId) : composer.current?.focus());
+  const returnFocus = () => {
+    if (isOver) focusStoppedBar(tabId);
+    else if (preview) focusPreviewBar(tabId);
+    else composer.current?.focus();
+  };
 
   const body = preview ? (
     <SessionPreviewView key={preview.requestId} tabId={tabId} preview={preview} />
@@ -162,13 +180,15 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
   ) : isEmpty && !hasEarlier ? (
     <EmptyChat tabId={tabId} />
   ) : (
-    <BranchContext.Provider value={branching}>
-      <ChatTranscript
-        tabId={tabId}
-        isRunning={isRunning}
-        isAwaiting={pending.some((item) => !item.isAnswering) || isAwaitedInTerminal}
-        onShowTerminal={showTerminal}
-      />
+    <BranchContext.Provider value={isOver ? null : branching}>
+      <ReadTab.Provider value={tabId}>
+        <ChatTranscript
+          tabId={tabId}
+          isRunning={isRunning}
+          isAwaiting={pending.some((item) => !item.isAnswering) || isAwaitedInTerminal}
+          onShowTerminal={showTerminal}
+        />
+      </ReadTab.Provider>
     </BranchContext.Provider>
   );
 
@@ -176,7 +196,7 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
     <LinkAccountProvider value={account}>
       <section ref={root} className={styles.chat} aria-label={t('chat.region')}>
         <div className={styles.main} data-covered={isCovered || undefined}>
-          <AccountSwitchNotice tabId={tabId} />
+          {!isOver && <AccountSwitchNotice tabId={tabId} />}
           {body}
           <div className={styles.bottom}>
             <div ref={keepsToastsAbove} className={styles.stack}>
@@ -190,17 +210,21 @@ export function ChatView({ tabId }: { tabId: string; folder: string }) {
                   onLink={(url) => openWebLink(url, account)}
                 />
               ))}
-              <RewindFollowUp
-                tabId={tabId}
-                readDraft={branching.readDraft}
-                onClosed={returnFocus}
-              />
-              <RecoveryNote tabId={tabId} />
-              {preview && <PreviewBar tabId={tabId} preview={preview} />}
-              {/* Hidden, not removed: what the person was writing waits here for them. */}
-              <div hidden={isPreviewing}>
-                <Composer ref={composer} tabId={tabId} />
-              </div>
+              {stopped ?? (
+                <>
+                  <RewindFollowUp
+                    tabId={tabId}
+                    readDraft={branching.readDraft}
+                    onClosed={returnFocus}
+                  />
+                  <RecoveryNote tabId={tabId} />
+                  {preview && <PreviewBar tabId={tabId} preview={preview} />}
+                  {/* Hidden, not removed: what the person was writing waits here for them. */}
+                  <div hidden={isPreviewing}>
+                    <Composer ref={composer} tabId={tabId} />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>

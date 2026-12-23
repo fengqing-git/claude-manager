@@ -19,18 +19,20 @@ export interface MenuPoint {
 }
 
 /** What a row's leading mark says, most pressing first. */
-export type RowStatus = 'starting' | 'failed' | TabActivity | 'live' | null;
+export type RowStatus = 'starting' | 'failed' | TabActivity | 'live' | 'ended' | null;
 
-/** The one mark before a conversation's title; nothing for one that is not running. */
-export function StatusMark({ status }: { status: RowStatus }) {
+/** A conversation's one mark; nothing for one no tab holds. `title` says it to the pointer. */
+export function StatusMark({ status, title }: { status: RowStatus; title?: string }) {
   return (
-    <span className={styles.status} aria-hidden="true">
+    <span className={styles.status} title={title} aria-hidden="true">
       {status === 'starting' ? (
         <Spinner size="small" />
       ) : status === 'failed' ? (
         <span className={styles.failed} />
       ) : status === 'live' ? (
         <span className={styles.live} />
+      ) : status === 'ended' ? (
+        <span className={styles.ended} />
       ) : status ? (
         <TabActivityMark activity={status} />
       ) : null}

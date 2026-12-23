@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { forgetMoveEnd, moveEnded, sayMoveEnd } from '@/features/accounts/disk/moveEnds';
 import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { LinkedWindowInfo, NoticePlace } from '@/ipc/client';
@@ -8,7 +9,8 @@ import { workConversation } from '@/ipc/mock/conversationIndex';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { pluginIdOf } from '@/ipc/mock/pluginIds';
 import { queryKeys } from '@/ipc/queryKeys';
-import { ids } from '@/test/fixtures';
+import type { DiskMoveOutcome } from '@/ipc/types';
+import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { NoticePlaces } from './NoticePlaces';
@@ -142,14 +144,12 @@ describe('a conversation opened from a card', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('asks before it starts the account’s Linux, as its row in the list does', async () => {
-    const { leadsTo, press, user } = open();
+  it('is taken up without asking in a stopped account, as from its row in the list', async () => {
+    const { leadsTo, press } = open();
     press(chat(RESEARCH_LISTED, ids.research));
     await leadsTo('/accounts/4');
-    const dialog = await screen.findByRole('alertdialog', { name: '要啟動「Research」嗎？' });
-    expect(sessions(4)).toEqual([]);
-    await user.click(within(dialog).getByRole('button', { name: '啟動並接續' }));
     await waitFor(() => expect(sessions(4)).toEqual([RESEARCH_LISTED]));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('leaves the account’s page as it is when it is gone', async () => {
@@ -187,6 +187,55 @@ describe('an account opened from a card', () => {
     const { leadsTo, press } = open();
     press({ kind: 'account', instance: GONE });
     await leadsTo('/accounts');
+  });
+});
+
+describe('an account opened once its sandbox moved', () => {
+  const place = (trouble?: DiskMoveOutcome): NoticePlace => ({
+    kind: 'diskMove',
+    instance: ids.research,
+    ...(trouble ? { trouble } : {}),
+  });
+  const full: DiskMoveOutcome = {
+    kind: 'failed',
+    error: {
+      code: 'disk_move_failed',
+      message: 'disk full',
+      params: { account: 'Research', path: '/Volumes/T7/CM', reason: 'target_full' },
+    },
+  };
+
+  afterEach(() => forgetMoveEnd(ids.research));
+
+  it('shows its page alone when that went well', async () => {
+    const { leadsTo, press } = open();
+    press(place());
+    await leadsTo('/accounts/4');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the sheet that says why it did not move, in an app opened since', async () => {
+    const { leadsTo, press } = open();
+    press(place(full));
+    await leadsTo('/accounts/4');
+    const sheet = within(await screen.findByRole('dialog', { name: '搬移「Research」的沙箱' }));
+    expect(sheet.getByText(/搬移時「T7」寫滿了/)).toBeVisible();
+  });
+
+  it('shows it in place of the toast that said it', async () => {
+    moveEnded(ids.research, full, sampleInstance('research').status);
+    const { press } = open();
+    act(() => sayMoveEnd(ids.research, { title: '沒有搬過去' }, { timeout: 0 }));
+    press(place(full));
+    await screen.findByRole('dialog', { name: '搬移「Research」的沙箱' });
+    expect(toastQueue.visibleToasts).toHaveLength(0);
+  });
+
+  it('shows there what the account did not start for', async () => {
+    const { press } = open();
+    press(place({ kind: 'startFailed', error: { code: 'vm_start_failed', message: 'no' } }));
+    const sheet = within(await screen.findByRole('dialog', { name: '搬移「Research」的沙箱' }));
+    expect(sheet.getByText('「Research」在新位置沒能啟動')).toBeVisible();
   });
 });
 

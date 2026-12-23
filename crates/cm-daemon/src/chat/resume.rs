@@ -150,6 +150,7 @@ impl Kept {
             return;
         }
         saved.queue.clear();
+        saved.limit = None;
         let _saving = host.saving.lock().await;
         if host.lock().is_removed {
             return;

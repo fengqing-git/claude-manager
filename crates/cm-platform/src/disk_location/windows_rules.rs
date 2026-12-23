@@ -2,10 +2,13 @@
 //! call so that it is tested everywhere. The account service holds every location to the same
 //! rules each time it starts Linux (`cm-runtime-service`): what passes here has to pass there.
 
+use std::io;
 use std::path::PathBuf;
 
 use super::DiskFolderRefusal;
 use crate::private_access::ADMINISTRATORS;
+
+const ERROR_ACCESS_DENIED: i32 = 5;
 
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
@@ -38,7 +41,7 @@ const ACCESS_DENIED: u8 = 1;
 const INHERIT_ONLY: u8 = 0x8;
 
 /// What Windows says of a drive letter. What only a fixed disk is asked is empty for others.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Drive {
     /// What the letter stands for, such as `\Device\HarddiskVolume3`.
     pub device: String,
@@ -48,6 +51,8 @@ pub(super) struct Drive {
     /// `GetVolumeInformationW`'s flags.
     pub flags: u32,
     pub available_bytes: u64,
+    /// Windows says of no letter what it stands for; everything else here is empty then.
+    pub is_hidden: bool,
 }
 
 /// How the names of volumes on this computer's disks start; a number follows.
@@ -84,10 +89,21 @@ impl Entry {
     }
 }
 
+/// Whether `error`, met when asking what a letter stands for, is about every letter and not only
+/// that one: asking the same of the system drive is refused, too.
+pub(super) fn are_letters_hidden(
+    error: &io::Error,
+    ask_system_drive: impl FnOnce() -> io::Result<String>,
+) -> bool {
+    let is_refused = |error: &io::Error| error.raw_os_error() == Some(ERROR_ACCESS_DENIED);
+    is_refused(error) && ask_system_drive().is_err_and(|error| is_refused(&error))
+}
+
 /// Whether the drive at `root` can hold accounts' disks.
 pub(super) fn judge(root: &str, drive: &Drive) -> Result<(), DiskFolderRefusal> {
     let path = PathBuf::from(root);
     match drive.kind {
+        _ if drive.is_hidden => return Err(DiskFolderRefusal::DrivesHidden { path }),
         _ if drive.device.is_empty() => return Err(DiskFolderRefusal::DiskMissing { path }),
         DRIVE_FIXED if drive.is_volume() => {}
         DRIVE_FIXED if drive.is_alias() => return Err(DiskFolderRefusal::DriveAlias { path }),

@@ -229,6 +229,38 @@ fn a_command_claude_did_not_answer_makes_no_conversation() {
 }
 
 #[test]
+fn a_reply_to_a_task_or_another_conversation_is_none_to_the_command_before() {
+    let from = |kind: &str| {
+        let mut record = user("<task-notification>Done</task-notification>");
+        record["origin"] = json!({"kind": kind});
+        record
+    };
+    for kind in ["task-notification", "peer"] {
+        let mut records = vec![command("clear", ""), from(kind), reply("The build passed.")];
+        assert!(
+            !read(&lines(&records)).transcript.is_conversation(),
+            "{kind}"
+        );
+        records.extend([command("review", ""), reply("Two things.")]);
+        assert_eq!(title(&read(&lines(&records))), Some("/review"), "{kind}");
+        records.push(user("Fix the first"));
+        assert_eq!(
+            title(&read(&lines(&records))),
+            Some("Fix the first"),
+            "{kind}"
+        );
+    }
+    // One answered before they came keeps its name.
+    let records = [
+        command("review", ""),
+        reply("Two things."),
+        from("peer"),
+        reply("Hello."),
+    ];
+    assert_eq!(title(&read(&lines(&records))), Some("/review"));
+}
+
+#[test]
 fn a_message_written_after_a_command_names_it() {
     for records in [
         vec![command("model", ""), user("Fix the login")],

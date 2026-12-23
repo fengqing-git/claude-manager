@@ -2,8 +2,8 @@
 //! beside it (`ChatDesktop`): every desktop field is named, without `..`, so that one the chat
 //! contract adds later does not build until someone decides it here. Never given: the session's
 //! folder, the CLI's version, the plugin's place and the organization's settings, a card the CLI
-//! waits on in its terminal, a subagent's calls. Without `fullItems` a task has no summary or
-//! result and no card's input is given.
+//! waits on in its terminal, a subagent's calls, a compaction (its status says busy). Without
+//! `fullItems` a task has no summary or result and no card's input is given.
 
 use cm_chat_proto::ChatRef;
 use cm_chat_proto::Usd;
@@ -56,6 +56,8 @@ pub(crate) fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight
         is_clearing,
         engine,
         account_dialog: _,
+        compacting_since: _,
+        usage_limit: _,
     } = desktop;
     let is_full = sight == Sight::Full;
     let from = tasks.len().saturating_sub(MAX_PANEL_TASKS);

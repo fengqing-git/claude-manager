@@ -104,7 +104,7 @@ describe('駕駛員 on the board', () => {
       ] as ChatItem[],
       true,
     );
-    expect(rows.map((row) => row.kind)).toEqual(['crewSteps', 'crewCard']);
+    expect(rows.map((row) => row.kind)).toEqual(['tools', 'crewCard']);
   });
 
   it('says what it did in plain words', () => {

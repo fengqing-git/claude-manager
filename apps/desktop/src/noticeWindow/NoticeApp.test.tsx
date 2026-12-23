@@ -131,6 +131,17 @@ describe('what only tells', () => {
     expect(shell.callsOf('deskNotice.dismiss')).toEqual([{ ids: ['q'], isSeen: true }]);
   });
 
+  it('leads to the conversation whose messages a limit kept', async () => {
+    const opens = { kind: 'chat', chat } as const;
+    const body = { kind: 'quotaRestored', window: 'five_hour', waiting: 2 } as const;
+    const { shell } = await open([
+      noticeOf('q', body, { group: 'computer', answer: undefined, staysSecs: 8, opens }),
+    ]);
+    expect(onCards().getByText('有 2 則訊息先留著，還沒送出')).toBeInTheDocument();
+    await press('在 App 裡打開「Fix login」');
+    expect(shell.opened).toEqual([opens]);
+  });
+
   it('can be written back to', async () => {
     const { shell } = await open([finished('f')]);
     type('回覆', 'and the list page');

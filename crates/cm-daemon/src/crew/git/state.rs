@@ -7,20 +7,27 @@ use cm_proto::{CrewBranches, CrewChanges, CrewWorkspace, TeamChangedFile, TeamMe
 use cm_store::TaskShare;
 use futures::future::BoxFuture;
 
+use super::looks::Asked;
 use super::place::task_place;
 use super::start::{self, Start};
 use super::{
     Cleaned, Committed, GoalGit, Keeping, Landed, LinuxRepos, Merged, Placed, Repos, Site,
-    Standing, Still, Swept, TaskGit,
+    Standing, Still, Swept, TaskGit, Urgency,
 };
 use crate::crew::folder::{self, Need};
 use crate::team::git::{Git, failed};
 use crate::team::linux::FolderShare;
 use crate::team::naming;
+use crate::team::worktrees::WORKTREE_LIMIT;
 
 impl LinuxRepos {
     /// What the task's branch (and worktree) has that its start lacks.
-    async fn changed(&self, goal: GoalGit, task: TaskGit) -> Result<Vec<TeamChangedFile>, String> {
+    async fn changed(
+        &self,
+        goal: GoalGit,
+        task: TaskGit,
+        urgency: Urgency,
+    ) -> Result<Vec<TeamChangedFile>, String> {
         let Some(base) = task
             .base
             .clone()
@@ -30,17 +37,18 @@ impl LinuxRepos {
         };
         let site = self.site_up(&goal).await?;
         let (worktree, branch) = task_place(&site.repository, &task);
-        let is_listed = self.is_listed(&site, &worktree).await?;
-        let (cwd, head) = if is_listed {
-            (
-                worktree.clone(),
-                site.repo(&worktree).commit_of("HEAD").await?,
-            )
-        } else {
-            (
+        let listed = self.listed(&site, &worktree).await?;
+        let (cwd, head, asked) = match listed.filter(|listed| !listed.is_prunable) {
+            Some(listed) => {
+                let asked = site.asking(&worktree).await;
+                let head = site.head_of(&worktree, &listed).await?;
+                (worktree, head, Some(asked))
+            }
+            None => (
                 site.repository.clone(),
                 site.here().branch_commit(&branch).await?,
-            )
+                None,
+            ),
         };
         let starts = match head.as_deref() {
             Some(head) => {
@@ -58,12 +66,12 @@ impl LinuxRepos {
         let mut lists = Vec::new();
         for start in starts {
             // In its worktree, what is not committed yet counts too.
-            let range = if is_listed {
+            let range = if asked.is_some() {
                 start
             } else {
                 format!("{start}..{tip}")
             };
-            lists.push(numstat(&site, &cwd, &range).await?);
+            lists.push(numstat(&site, &cwd, &range, asked.as_ref(), urgency).await?);
         }
         Ok(start::in_each(lists))
     }
@@ -123,15 +131,18 @@ impl LinuxRepos {
     }
 }
 
-async fn numstat(site: &Site<'_>, cwd: &Path, range: &str) -> Result<Vec<TeamChangedFile>, String> {
-    let ran = site
-        .here()
-        .run(
-            cwd,
-            &["--no-optional-locks", "diff", "--numstat", range, "--"],
-            crate::team::worktrees::WORKTREE_LIMIT,
-        )
-        .await?;
+/// `asked`: about the files of the worktree `cwd`, not between commits.
+async fn numstat(
+    site: &Site<'_>,
+    cwd: &Path,
+    range: &str,
+    asked: Option<&Asked>,
+    urgency: Urgency,
+) -> Result<Vec<TeamChangedFile>, String> {
+    let command = ["--no-optional-locks", "diff", "--numstat", range, "--"];
+    let repo = site.here();
+    let git = repo.run(cwd, &command, WORKTREE_LIMIT);
+    let ran = site.look(cwd, &command, asked, urgency, git).await?;
     if ran.code != Some(0) {
         return Err(failed("git diff", &ran));
     }
@@ -198,15 +209,19 @@ impl Repos for LinuxRepos {
     }
 
     fn changes(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<CrewChanges, String>> {
-        Box::pin(async move { Ok(summed(&self.changed(goal, task).await?)) })
+        Box::pin(async move {
+            let files = self.changed(goal, task, Urgency::Background).await?;
+            Ok(summed(&files))
+        })
     }
 
     fn files(
         &self,
         goal: GoalGit,
         task: TaskGit,
+        urgency: Urgency,
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>> {
-        Box::pin(self.changed(goal, task))
+        Box::pin(self.changed(goal, task, urgency))
     }
 
     fn behind(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>> {

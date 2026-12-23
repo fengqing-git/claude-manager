@@ -32,7 +32,7 @@ export function SendControls({
   hasDraft: boolean;
   /** A send just went out: Stop waits a moment, out of reach of a second click. */
   isHolding?: boolean;
-  /** Messages in the waiting list, which Stop leaves where they are. */
+  /** Messages that go on once Stop ended the turn. */
   waiting: number;
   isFull: boolean;
   canSend: boolean;

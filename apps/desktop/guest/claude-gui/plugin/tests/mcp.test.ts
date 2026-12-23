@@ -5,6 +5,9 @@ import { bridge } from './bridge.ts';
 /** How long a server may take to say how it stands, and the wait between readings while not. */
 const STATUS_WAIT_MS = 1500;
 const PENDING_POLL_MS = 3000;
+/** How often the plugin looks for a run's words, and how long after it their row comes here. */
+const PRINT_POLL_MS = 50;
+const LATE_ROW_MS = 200;
 
 const FAILED = 'The MCP server "notes" did not connect: ECONNREFUSED: Unable to connect.';
 
@@ -48,6 +51,8 @@ function servers(on: On, $: Engine) {
     ],
     runs: [] as string[],
     asked: [] as string[],
+    /** Stands in for what the CLI files as it runs one. */
+    answer: null as ((run: string) => Promise<void>) | null,
   };
   let rows = 0;
   on('mcp.connect', (_, e) => {
@@ -66,7 +71,12 @@ function servers(on: On, $: Engine) {
     value: state.tools.map((name) => ({ name, description: '', mcp: name.startsWith('mcp__') })),
   }));
   on('command.run', async (_, e) => {
-    state.runs.push(`/${e.command} ${e.args}`);
+    const run = `/${e.command} ${e.args}`;
+    state.runs.push(run);
+    if (state.answer) {
+      await state.answer(run);
+      return { text: '' };
+    }
     rows += 1;
     await $.session.append({
       message: {
@@ -184,6 +194,43 @@ test('a reconnect runs the CLI’s own /mcp reconnect and answers with its words
   ]);
   // The view hears its own run from the answer; the run is no command of the conversation's.
   expect(await view.sent('command_output')).toEqual([]);
+  await view.close();
+});
+
+test('a command the person queued before the reconnect keeps its words to itself', async ($, on) => {
+  const state = servers(on, $);
+  const view = bridge(on);
+  let rows = 0;
+  const file = (text: string, isOwn: boolean) => {
+    rows += 1;
+    return $.session.append({
+      message: { type: 'user', content: [{ type: 'text', text }] },
+      door: 'command',
+      origin: isOwn ? { kind: 'plugin', name: 'cm' } : { kind: 'composer' },
+      uuid: `queued-${rows}`,
+    });
+  };
+  const named = (name: string) =>
+    `<command-name>/${name}</command-name>\n<command-message>${name}</command-message>`;
+  const says = (words: string) => `<local-command-stdout>${words}</local-command-stdout>`;
+  state.answer = async (run) => {
+    // Both waited for the turn to end; the person's goes first.
+    await file(named('context'), false);
+    await file(says('Context usage: 2.3k/400k tokens'), false);
+    void view.clock.sleep(LATE_ROW_MS).then(async () => {
+      await file(named('mcp'), true);
+      await file(says(`Reconnected to ${run.replace('/mcp reconnect ', '')}`), true);
+    });
+  };
+
+  await view.open($);
+  await view.command({ type: 'read_mcp', configured: CONFIGURED });
+  await view.command({ type: 'reconnect_mcp', requestId: 'r-5', server: 'docs' });
+  await view.clock.advance(LATE_ROW_MS + PRINT_POLL_MS);
+
+  expect(await view.sent('mcp_reconnect')).toEqual([
+    { kind: 'mcp_reconnect', requestId: 'r-5', server: 'docs', text: 'Reconnected to docs' },
+  ]);
   await view.close();
 });
 

@@ -38,6 +38,9 @@ export interface WordContext {
 /** Between the parts of a line put together from several. */
 const PART = ' · ';
 
+/** What the daemon says of a start that waits for its sandbox (`crew/engine/ends.rs`). */
+const SANDBOX_BUSY = "The account's Linux is too busy to start this now";
+
 /** One line of plain text: a question or a report may run over several. */
 export function oneLine(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
@@ -57,7 +60,9 @@ function working(task: CrewTask, context: WordContext, t: TFunction): string {
     case 'tool':
       return text ? t('crew.line.working.tool', { text }) : t('crew.line.working.toolBare');
     case 'retrying':
-      return t('crew.line.working.retrying');
+      return text.includes(SANDBOX_BUSY)
+        ? t('crew.line.working.sandboxBusy')
+        : t('crew.line.working.retrying');
     case undefined:
       return t('crew.line.working.plain');
   }

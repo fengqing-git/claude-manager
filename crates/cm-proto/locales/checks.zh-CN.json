@@ -21,7 +21,7 @@
   "filevault.off": "存放账号的磁盘未开启 FileVault。请前往“系统设置”›“隐私与安全性”开启，以加密账号数据。",
   "filevault.unknown": "无法确认存放账号的磁盘是否已使用 FileVault 加密。",
   "disk_location_encryption.ok": "{path} 所在的磁盘已加密。",
-  "disk_location_encryption.off": "{path} 所在的磁盘没有加密，拿到它的人能读取上面的账号数据。",
+  "disk_location_encryption.off": "{path} 所在的磁盘没有加密，拿到它的人能读取、也能修改上面的账号数据。",
   "disk_location_encryption.unknown": "无法确认 {path} 所在的磁盘是否已加密。",
   "virtualization.ok": "这台 Mac 可以运行账号使用的沙箱。",
   "virtualization.unavailable": "这台 Mac 无法运行沙箱，账号无法启动。",

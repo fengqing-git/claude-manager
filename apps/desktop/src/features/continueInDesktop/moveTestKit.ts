@@ -25,6 +25,9 @@ export const subject: MoveSubject = {
 };
 export const SUBJECT_KEY = moveKey(subject.instance, subject.session);
 
+/** `Work` with nothing beside what it is at. */
+export const NOTHING_MORE = { tasks: 0, queued: 0, isKept: false };
+
 /** What the daemon refuses with before anything ends. */
 export const refusal = {
   accountStopped: apiError('instance_not_running', 'The sandbox is not running', {

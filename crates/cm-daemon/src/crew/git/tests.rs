@@ -7,6 +7,7 @@ mod base;
 mod behind;
 mod clear;
 mod fork;
+mod looks;
 mod mark;
 mod scans;
 mod starts;
@@ -35,6 +36,7 @@ struct Fixture {
     _dir: tempfile::TempDir,
     repo: PathBuf,
     repos: LinuxRepos,
+    store: StoreHandle,
     linux: Arc<LocalLinux>,
     goal: GoalGit,
 }
@@ -102,8 +104,7 @@ fn fixture() -> Fixture {
     share(&mut store, &repo, &[lead]);
     let store = StoreHandle::new(store);
     let linux = LocalLinux::new();
-    let made = setup(&root, &store, &EventBus::new(), &linux);
-    let repos = LinuxRepos::new(store, made.linux, made.team);
+    let repos = repos(&root, &store, &linux);
     Fixture {
         goal: GoalGit {
             id: "oaaaaa".into(),
@@ -118,8 +119,14 @@ fn fixture() -> Fixture {
         _dir: dir,
         repo,
         repos,
+        store,
         linux,
     }
+}
+
+fn repos(root: &Path, store: &StoreHandle, linux: &Arc<LocalLinux>) -> LinuxRepos {
+    let made = setup(root, store, &EventBus::new(), linux);
+    LinuxRepos::new(store.clone(), made.linux, made.team)
 }
 
 fn task(id: &str, placed: Option<&Placed>) -> TaskGit {

@@ -175,6 +175,33 @@ fn settles_a_subagent_the_turn_was_waiting_for_when_the_turn_ends_without_it() {
 }
 
 #[test]
+fn says_how_many_tasks_a_stopped_turn_leaves_running_in_the_background() {
+    let notice = |harness: &Harness| {
+        let params = harness
+            .items()
+            .into_iter()
+            .find_map(|item| match item.body {
+                ItemBody::Notice { code, params } if code == "turn_stopped" => Some(params),
+                _ => None,
+            });
+        params.expect("a notice")
+    };
+    let mut alone = Harness::started();
+    let agent = tool_start("a", "Agent", json!({}));
+    alone.lines(vec![
+        turn_start("t"),
+        agent.clone(),
+        turn_end("t", "aborted"),
+    ]);
+    assert!(notice(&alone).is_empty(), "it went with the turn");
+    let mut harness = Harness::started();
+    harness.line(turn_start("t"));
+    harness.lines(background());
+    harness.lines(vec![agent, turn_end("t", "aborted")]);
+    assert_eq!(notice(&harness)["tasks"], "1");
+}
+
+#[test]
 fn moves_a_command_to_the_tasks_when_the_cli_sends_it_to_the_background_midway() {
     let mut harness = Harness::started();
     harness.lines(vec![

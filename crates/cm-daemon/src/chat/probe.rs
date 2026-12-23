@@ -310,6 +310,7 @@ impl ChatProbe {
         let viewer = ViewerCommand {
             viewer: viewer(),
             kind: ViewerKind::Desktop,
+            is_persons: true,
             capabilities: [Capability::V1, Capability::DESKTOP].concat(),
             command,
             images: images.iter().map(|(image, _)| image.clone()).collect(),

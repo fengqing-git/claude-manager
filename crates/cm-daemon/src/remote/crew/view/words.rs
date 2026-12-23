@@ -109,10 +109,6 @@ same! {
     output_stream: TeamOutputStream => CrewOutputStream { Stdout Stderr }
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
     question_kind: CrewQuestionKind => CrewQuestionKind { Permission Plan Terminal Command }
-    stop_cause: CrewStopCause => CrewStopCause {
-        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut OpenFiles;
-        RecordsNotMounted as Unknown
-    }
     standing: CrewStanding => CrewReportStanding {
         Done Unverified WaitingExternal NeedsDecision Failed
     }
@@ -188,6 +184,23 @@ back! {
     day_from: CrewDay => CrewDay { Today Yesterday }
     post_kind_from: CrewPostKind => CrewPostKind { Question Answer Warning Claim Decision System }
     settle_from: CrewSettleTo => CrewSettleTo { Decided Closed Open Lead }
+}
+
+/// `None` for what a phone has no word for and knows by the stop's own words, which it is sent
+/// as ever.
+pub(crate) fn stop_cause(cause: local::CrewStopCause) -> Option<phone::CrewStopCause> {
+    Some(match cause {
+        local::CrewStopCause::OpenElsewhere => phone::CrewStopCause::OpenElsewhere,
+        local::CrewStopCause::OrgSettings => phone::CrewStopCause::OrgSettings,
+        local::CrewStopCause::ChatsFull => phone::CrewStopCause::ChatsFull,
+        local::CrewStopCause::ContextFull => phone::CrewStopCause::ContextFull,
+        local::CrewStopCause::DiskFull => phone::CrewStopCause::DiskFull,
+        local::CrewStopCause::Network => phone::CrewStopCause::Network,
+        local::CrewStopCause::SignedOut => phone::CrewStopCause::SignedOut,
+        local::CrewStopCause::OpenFiles => phone::CrewStopCause::OpenFiles,
+        local::CrewStopCause::RecordsNotMounted => phone::CrewStopCause::Unknown,
+        local::CrewStopCause::DiskMoving | local::CrewStopCause::DiskMissing => return None,
+    })
 }
 
 /// What the person does about a hand-in; 「不用等」 is the computer's `dont_wait`.

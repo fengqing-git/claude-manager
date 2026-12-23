@@ -130,6 +130,44 @@ describe('putting tabs back from their hosts', () => {
     expect(plan.restored).toHaveLength(7);
   });
 
+  it('keeps no new conversation nothing was said in, unless something of it would be lost', () => {
+    const blank = (
+      tab: Record<string, unknown> = {},
+      parts: Record<string, unknown> = {},
+      change: Partial<ChatHost> = {},
+    ): ChatHost => ({
+      ...liveHost({ id: 'new', newSession: SESSION, ...tab }, ended('daemon_restarted')),
+      record: { v: 1, tab: { id: 'new', order: 0, newSession: SESSION, ...tab }, ...parts },
+      isBlank: true,
+      ...change,
+    });
+    const chat = { v: 2, pane: 'chat', draft: '', cards: [], rewind: null, outbox: [] };
+    const waiting = [{ id: 'w1', text: 'later', images: [], state: 'waiting' }];
+    const worktree = { name: 'fix', base: 'fresh', setsBase: false, isExisting: false };
+    const hosts: Record<string, ChatHost> = {
+      untouched: blank(),
+      'with an empty box': blank({}, { chat }),
+      'said in, or of an older service': blank({}, {}, { isBlank: undefined }),
+      'with a draft': blank({}, { chat: { ...chat, draft: 'half a thought' } }),
+      'with pictures': blank({}, { chat: { ...chat, hasAttachments: true } }),
+      'with words an older app kept': blank({}, { chat: { ...chat, v: 1, waiting } }),
+      'begun on a phone': blank({}, { origin: 'phone' }),
+      'a sub-session': blank({ parent: 'gone' }),
+      'in a worktree': blank({ worktree }),
+    };
+    const isKept = Object.entries(hosts).map(([name, host]) => {
+      const plan = planRestore([host], context());
+      expect(plan.slots[0]?.tabs).toHaveLength(1);
+      expect(plan.blank.length + plan.restored.length).toBe(1);
+      return [name, plan.restored.length === 1];
+    });
+    expect(Object.fromEntries(isKept)).toEqual({
+      ...Object.fromEntries(Object.keys(hosts).map((name) => [name, true])),
+      untouched: false,
+      'with an empty box': false,
+    });
+  });
+
   it('leaves alone what it cannot read, ends what was closed, and follows tabs it has', () => {
     const has = { kept: { id: 'kept', slot: 1 } as TerminalTab };
     const plan = planRestore(

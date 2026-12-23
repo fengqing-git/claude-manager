@@ -15,6 +15,7 @@ import type { DesktopSlashCommand } from "./DesktopSlashCommand";
 import type { DesktopTask } from "./DesktopTask";
 import type { DesktopUltracode } from "./DesktopUltracode";
 import type { DesktopUsage } from "./DesktopUsage";
+import type { DesktopUsageLimit } from "./DesktopUsageLimit";
 import type { DesktopWorktreeBase } from "./DesktopWorktreeBase";
 
 /**
@@ -81,6 +82,15 @@ cards?: Array<DesktopCardInput>,
  * that conversation's: the plan and context are gone, running tasks stay.
  */
 isClearing?: boolean, 
+/**
+ * Since when the CLI compacts the conversation, by itself during a turn or for a `/compact`,
+ * which is no turn: `replying` with no `turnStartedAt`.
+ */
+compactingSince?: string, 
+/**
+ * The used-up limit messages wait for; absent while none do.
+ */
+usageLimit?: DesktopUsageLimit, 
 /**
  * Whose sign-in it works with; absent until its `claude` starts.
  */

@@ -1,9 +1,11 @@
 // A chat tab's conversation, which the daemon runs, as the rest of the chat reaches it
 // (`stage2.md`, 前端): how it starts and is taken up again, its watch, and each of the person's
 // actions.
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatPane } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { noteRecordChange } from '../hosting/recordSignals';
+import { isChatOver } from '../stopped/endedChat';
 import { linkOf } from './daemonLink';
 
 export { daemonPort, detachDaemonPort, detachedPortSettled } from './daemonAsk';
@@ -35,11 +37,11 @@ export {
   sendDraft,
   sendMessage,
   sendNow,
-  stopTurn,
   takeBack,
   takeBackAll,
 } from './daemonQueue';
 export { startDaemonTab, watchDaemonHost } from './daemonStart';
+export { stopTurn } from './daemonStop';
 export { isDaemonTab } from './daemonTabs';
 export { showEarlier, watchChat } from './daemonWatch';
 
@@ -50,8 +52,16 @@ export function markSeen(tabId: string): void {
   if (link) void link.calls.seen({ chat: link.chat }).catch(() => {});
 }
 
+/** A `claude` that goes on without its conversation has nothing but its terminal to show. */
+function hasOnlyTerminal(tabId: string): boolean {
+  const chat = useChatStore.getState().chats[tabId];
+  const tab = useTerminalStore.getState().tabs[tabId];
+  return chat?.phase === 'unavailable' && !(tab && isChatOver(tab, chat));
+}
+
 /** Chat or terminal: cards stay in the chat either way, until answered in the terminal. */
 export function showPane(tabId: string, pane: ChatPane): void {
+  if (pane === 'chat' && hasOnlyTerminal(tabId)) return;
   useChatStore.getState().showPane(tabId, pane);
   noteRecordChange(tabId);
 }

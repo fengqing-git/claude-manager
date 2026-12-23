@@ -5,6 +5,7 @@ import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { restoreDraft, restoreWaiting, takeDraft } from '../draft/draftStore';
 import { engineOption } from '../engine/engineControl';
+import { closeWalk } from '../promptHistory/promptWalk';
 import { daemonChatOf } from '../viewer/daemonStore';
 import { carryLaunchChoice, launchForSession } from '../worktree/worktreeLaunch';
 import { waitingWords } from './waitingWords';
@@ -31,6 +32,7 @@ export function startAnew(tabId: string): string | null {
     ...launchForSession(tabId),
   });
   carryLaunchChoice(tabId, id);
+  closeWalk(tabId);
   restoreDraft(id, takeDraft(tabId));
   if (waiting) {
     restoreWaiting(id, waiting);

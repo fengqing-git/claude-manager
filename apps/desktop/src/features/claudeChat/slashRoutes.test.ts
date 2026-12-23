@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { panelFor, slashRoute } from './slashRoutes';
 
-/** The screens the terminal opens, as this app listed them before the daemon shared the table. */
+/** The screens the terminal opens, by what Claude Code does for each. */
 const TERMINAL_SCREENS = [
   'add-dir',
   'agents',
+  'auto-mode-setup',
+  'btw',
   'bug',
   'chrome',
   'config',
+  'copy',
   'doctor',
   'feedback',
   'help',
@@ -22,18 +25,45 @@ const TERMINAL_SCREENS = [
   'memory',
   'mobile',
   'output-style',
+  'passes',
   'permissions',
   'plugin',
+  'powerup',
+  'pro-trial-expired',
+  'rate-limit-options',
   'release-notes',
   'remote-env',
   'resume',
   'rewind',
+  'scroll-speed',
   'settings',
+  'setup-bedrock',
+  'setup-vertex',
   'skills',
   'status',
   'tasks',
   'theme',
   'vim',
+  'workflows',
+];
+
+/** Those that open one only when nothing follows the name. */
+const ALONE = ['autocompact', 'autofix-pr', 'export', 'fast', 'goal', 'sandbox', 'teleport'];
+
+/** Those a person's own command may be called, which Claude Code runs before the screen. */
+const OTHER_NAMES = [
+  'allowed-tools',
+  'android',
+  'bashes',
+  'checkpoint',
+  'continue',
+  'ios',
+  'marketplace',
+  'plugins',
+  'share',
+  'stats',
+  'tp',
+  'undo',
 ];
 
 describe('slashRoute', () => {
@@ -53,6 +83,28 @@ describe('slashRoute', () => {
   it.each(TERMINAL_SCREENS)('shows the terminal for /%s', (name) => {
     expect(slashRoute(`/${name}`)).toBe('terminal');
     expect(slashRoute(`/${name} with words`)).toBe('terminal');
+  });
+
+  it.each(ALONE)('shows the terminal for /%s alone, and not with words after it', (name) => {
+    expect(slashRoute(`/${name}`)).toBe('terminal');
+    expect(slashRoute(`/${name}  `)).toBe('terminal');
+    expect(slashRoute(`/${name} with words`)).toBe('pass');
+  });
+
+  it.each(OTHER_NAMES)(
+    'shows the terminal for /%s alone, unless the person has a command by it',
+    (name) => {
+      expect(slashRoute(`/${name}`, [{ name: 'review' }])).toBe('terminal');
+      expect(slashRoute(`/${name}`, [{ name: 'review' }, { name }])).toBe('pass');
+      expect(slashRoute(`/${name} with words`)).toBe('pass');
+    },
+  );
+
+  it('reads a name in any case, as Claude Code does', () => {
+    expect(slashRoute('/Config')).toBe('terminal');
+    expect(slashRoute('/EXPORT')).toBe('terminal');
+    expect(slashRoute('/Undo')).toBe('terminal');
+    expect(slashRoute('/Model')).toBe('model');
   });
 
   it('sends a name the table does not hold, even one an object has of its own', () => {

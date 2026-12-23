@@ -7,7 +7,9 @@
 use std::path::{Path, PathBuf};
 
 use cm_proto::ApiError;
+use image::ImageError;
 use serde::{Deserialize, Serialize};
+use tauri::image::Image;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Url};
 use tauri_plugin_autostart::ManagerExt as _;
@@ -17,14 +19,15 @@ use tauri_plugin_opener::OpenerExt as _;
 use tokio::sync::oneshot;
 
 use crate::error::ShellError;
-use crate::{accessibility, editor, window};
+use crate::{accessibility, clipboard_png, editor, window};
 
 const BACKUP_EXTENSION: &str = "cmbackup";
 const ACCOUNT_ARCHIVE_EXTENSION: &str = "cmaccount";
 pub(crate) const MAX_PATH_BYTES: usize = 4096;
 const MAX_URL_BYTES: usize = 8192;
 const MAX_CLIPBOARD_BYTES: usize = 1024 * 1024;
-const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
+/// The largest picture the page saves, copies or shows.
+pub(crate) const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_IMAGE_NAME_BYTES: usize = 100;
 const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
 /// The pictures the store takes as a developer's avatar.
@@ -280,6 +283,36 @@ pub(crate) fn clipboard_write(app: AppHandle, text: String) -> Result<(), ApiErr
         .map_err(|error| ShellError::Clipboard(error).into())
 }
 
+/// Puts the picture the person looks at on the clipboard, which the page asks for only when they
+/// press for it. The bytes come as the raw request body, always a PNG: the page makes one of any
+/// other kind it shows.
+#[tauri::command]
+pub(crate) async fn image_copy(app: AppHandle, request: Request<'_>) -> Result<(), ApiError> {
+    let InvokeBody::Raw(png) = request.body() else {
+        return Err(ApiError::invalid_request("the image is not raw bytes"));
+    };
+    let png = png.clone();
+    let image = tokio::task::spawn_blocking(move || clipboard_image(&png))
+        .await
+        .map_err(ShellError::from)??;
+    app.clipboard()
+        .write_image(&image)
+        .map_err(|error| ShellError::Clipboard(error).into())
+}
+
+fn clipboard_image(png: &[u8]) -> Result<Image<'static>, ApiError> {
+    let too_large = || {
+        ApiError::invalid_request("the image is too large to copy").with_param("reason", "tooLarge")
+    };
+    if png.len() > MAX_IMAGE_BYTES {
+        return Err(too_large());
+    }
+    clipboard_png::decode(png).map_err(|error| match error {
+        ImageError::Limits(_) => too_large(),
+        _ => ApiError::invalid_request("the image is not a usable PNG"),
+    })
+}
+
 #[tauri::command]
 pub(crate) async fn autostart_get(app: AppHandle) -> Result<bool, ApiError> {
     let outcome = tokio::task::spawn_blocking(move || app.autolaunch().is_enabled())
@@ -407,6 +440,24 @@ mod tests {
             assert_eq!(image_extension(bad), None, "{bad}");
         }
         assert_eq!(image_extension(&format!("{}.png", "a".repeat(100))), None);
+    }
+
+    #[test]
+    fn copies_a_png_and_says_when_one_is_too_large() {
+        let png = crate::clipboard_png::tests::png;
+        let image = clipboard_image(&png(3, 2)).unwrap();
+        assert_eq!((image.width(), image.height()), (3, 2));
+        let reason = |bytes: &[u8]| {
+            let error = clipboard_image(bytes).unwrap_err();
+            assert_eq!(error.code, cm_proto::ErrorCode::InvalidRequest);
+            error.param("reason").map(str::to_owned)
+        };
+        for unusable in [&b""[..], b"GIF89a", b"\x89PNG\r\n\x1a\nrest"] {
+            assert_eq!(reason(unusable), None);
+        }
+        let large = Some("tooLarge".to_owned());
+        assert_eq!(reason(&png(20_000, 1)), large);
+        assert_eq!(reason(&vec![0; MAX_IMAGE_BYTES + 1]), large);
     }
 
     #[test]

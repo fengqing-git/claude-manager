@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_conversations::Registered;
 use cm_model::InstanceId;
@@ -15,6 +16,12 @@ use crate::chat::Records;
 /// From now on exactly `open` have registered as open in `instance`'s Linux.
 pub fn open_in_linux(data: &Path, instance: InstanceId, open: Vec<Registered>) -> Option<()> {
     simulated(data, instance)?.set_open_conversations(open);
+    Some(())
+}
+
+/// From now on `instance`'s Linux takes `time` to say what is open there.
+pub fn slow_to_say_in_linux(data: &Path, instance: InstanceId, time: Duration) -> Option<()> {
+    simulated(data, instance)?.set_slow_to_say(time);
     Some(())
 }
 

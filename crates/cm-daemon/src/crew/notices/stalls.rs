@@ -105,6 +105,20 @@ pub(super) struct Stall {
 }
 
 impl Stall {
+    /// Takes in what came of the turn numbered `turn`; whether 駕駛員 is to hear of it now.
+    fn take(&mut self, turn: u64, turned: Turned, seen: Seen) -> bool {
+        if turn <= self.taken {
+            return false;
+        }
+        self.taken = turn;
+        let seen = match seen {
+            // Git may have looked only after a later turn: that one's mark says what changed.
+            Seen::Mark(_) if self.given != turn => Seen::Unread,
+            seen => seen,
+        };
+        self.count(turned, seen)
+    }
+
     /// Counts a working turn; whether 駕駛員 is to hear of it now.
     pub(super) fn count(&mut self, turned: Turned, seen: Seen) -> bool {
         let (is_moved, is_first) = match seen {
@@ -158,10 +172,21 @@ impl Crew {
             let Seen::Mark(mark) = crew.seen(&task).await else {
                 return;
             };
+            // Read once its conversation works, it may be of what that did already.
+            if crew.has_worked(&task.id) {
+                return;
+            }
             if let Some(stall) = crew.stalls.tasks().get_mut(&task.id) {
                 stall.started_at(mark);
             }
         });
+    }
+
+    /// Whether the task's run got to work, or is over.
+    fn has_worked(&self, id: &str) -> bool {
+        let state = self.state();
+        let run = state.tasks.get(id).and_then(|task| task.live.run.as_ref());
+        run.is_none_or(|run| run.is_accepted)
     }
 
     /// A turn ended; `None` when the task does not go on working, which counts nothing.
@@ -194,11 +219,7 @@ impl Crew {
                 let Some(stall) = tasks.get_mut(&task.id) else {
                     return;
                 };
-                if turn <= stall.taken {
-                    return;
-                }
-                stall.taken = turn;
-                stall.count(turned, seen)
+                stall.take(turn, turned, seen)
             };
             if tells {
                 crew.tell_stalled(&task.id).await;
@@ -337,6 +358,23 @@ mod tests {
         stall.count(Turned::Went, mark("b"));
         assert!(!stall.count(Turned::Reported, mark("b")), "a report");
         assert_eq!(stall.idle, 0);
+    }
+
+    #[test]
+    fn turns_read_after_a_later_one_ended_are_not_told_apart_by_what_changed() {
+        let mut stall = Stall::default();
+        stall.started_at("a".into());
+        // Each changed a file, and git looked once after the last of them.
+        stall.given = 4;
+        for turn in 1..=4 {
+            assert!(!stall.take(turn, Turned::Went, mark("b")), "turn {turn}");
+        }
+        assert_eq!(stall.idle, 0);
+        stall.given = 5;
+        assert!(!stall.take(5, Turned::Went, mark("b")));
+        assert_eq!(stall.idle, 1, "this one changed nothing");
+        assert!(!stall.take(4, Turned::Went, mark("a")), "an earlier one");
+        assert_eq!(stall.idle, 1);
     }
 
     #[test]

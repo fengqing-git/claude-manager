@@ -130,7 +130,7 @@
   gap: 6px;
 }
 
-/* What the staff wrote, set apart from the app's own words. */
+/* What the review said, set apart from the app's own words. */
 .note {
   display: grid;
   gap: 4px;

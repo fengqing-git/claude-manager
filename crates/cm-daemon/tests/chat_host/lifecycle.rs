@@ -152,6 +152,50 @@ async fn after_a_restart_records_come_back_ended_and_run_chats_is_cleared() {
 }
 
 #[tokio::test]
+async fn after_a_restart_a_chat_still_says_why_it_had_ended() {
+    let held = Held::start().await;
+    let script = |script: &str| held.program(&["sh", "-c", script], None);
+    let mut hosts = Vec::new();
+    for script in [script("exit 0"), script("exec sleep 60")] {
+        let host = held.create().await;
+        let started = held
+            .start_role(&host.id, ChatHostRole::Bridge, script)
+            .await;
+        drop(started);
+        hosts.push(host.id);
+    }
+    held.until(&hosts[0], |host| ended_by(host).is_some()).await;
+    let data = held.daemon.paths.data_dir().join("chats").join(&hosts[0]);
+    crate::common::eventually(|| async {
+        let record = std::fs::read_to_string(data.join("record.json")).unwrap_or_default();
+        record.contains("endedAt")
+    })
+    .await;
+    let Held {
+        daemon,
+        client,
+        project,
+        ..
+    } = held;
+    drop(client);
+    let daemon = TestDaemon::start_in(daemon.stop().await, fast_timing()).await;
+    let client = daemon.client().await;
+    let back = client
+        .call::<method::ChatHostList>(cm_proto::ChatHostQuery::default())
+        .await
+        .unwrap();
+    let why = |id: &str| back.iter().find(|host| host.id == id).and_then(ended_by);
+    assert_eq!(why(&hosts[0]), Some(ChatHostEndedBy::Exited));
+    assert_eq!(
+        why(&hosts[1]),
+        Some(ChatHostEndedBy::DaemonRestarted),
+        "it ran until then"
+    );
+    drop(project);
+    daemon.stop().await;
+}
+
+#[tokio::test]
 async fn idle_conversations_end_once_their_turn_ended_and_nobody_watches() {
     let timing = Timing {
         idle_unit: Duration::from_millis(300),

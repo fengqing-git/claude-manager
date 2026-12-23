@@ -75,12 +75,10 @@ describe('the line a start card leaves', () => {
       isBackground: true,
       resume: SESSION,
     });
-    terminal().setCollapsed(parent, true);
     const { user } = draw(parent, answered({ session: SESSION }, true));
     expect(await screen.findByText(/已開始子對話/)).toHaveTextContent('Docs');
     await user.click(screen.getByRole('button', { name: '開啟子對話 Docs' }));
     expect(terminal().active[1]).toBe(child);
-    expect(terminal().collapsed).toEqual({});
     act(() => terminal().closeTab(child));
     expect(await screen.findByText('已關閉')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '開啟子對話 Docs' })).toBeNull();

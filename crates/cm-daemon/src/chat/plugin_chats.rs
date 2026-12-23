@@ -13,6 +13,7 @@ use cm_proto::chat::{
 };
 use cm_proto::{ApiError, ChatRecord, ErrorCode, PluginActor};
 
+use super::handle::RunnerStatus;
 use super::plugin_tier::PluginLaunch;
 use super::service::{ChatService, Live};
 use crate::chat_host::Host;
@@ -211,13 +212,22 @@ pub(super) fn check_owner(plugin: &PluginActor, live: &Live) -> Result<(), ApiEr
 
 /// Whether `live` is a conversation a plugin opened that the person has not taken over.
 pub(super) fn is_plugins_still(live: &Live) -> bool {
-    live.runner
-        .status()
-        .borrow()
+    is_not_taken_over(&live.runner.status().borrow())
+}
+
+fn is_not_taken_over(status: &RunnerStatus) -> bool {
+    status
         .running
         .plugin
         .as_ref()
         .is_some_and(|launch| !launch.is_taken_over)
+}
+
+/// Whether a conversation a plugin started still runs for it: it is not over, and the person has
+/// not taken it over. The end of the plugin's program is then its own
+/// ([`ChatService::stop_plugin`]), so it needs no idle rule to end.
+pub(super) fn runs_for_plugin(status: &RunnerStatus) -> bool {
+    status.ended.is_none() && is_not_taken_over(status)
 }
 
 /// `page` as a plugin reads it: the person's and Claude's words, which tools ran and how a turn

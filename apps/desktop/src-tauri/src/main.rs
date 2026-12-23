@@ -6,6 +6,7 @@
 
 mod accessibility;
 mod browser_chrome;
+mod clipboard_png;
 mod commands;
 mod desktop;
 mod diagnostics;

@@ -274,8 +274,13 @@ fn a_conversations_new_fields_are_left_aside() {
         },
         "cannotSend": "notRunning",
         "engineBlock": { "account": INSTANCE, "engine": "cli", "state": "ended" },
+        "cannotStart": "diskMoving",
     }));
     assert!(status.engine_block.is_some());
+    assert_eq!(
+        status.cannot_start,
+        Some(cm_chat_proto::CannotStart::DiskMoving)
+    );
     assert!(matches!(
         &status.need,
         Some(cm_chat_proto::ChatNeed::Terminal {

@@ -29,6 +29,21 @@ describe('the record of an answered plan', () => {
     expect(screen.getByText('first step')).toBeInTheDocument();
   });
 
+  it('shows what the person wants changed, with the plan folded or none kept', async () => {
+    const view = (input: unknown) => (
+      <PlanRecord head="計畫 · 繼續規劃" note="把第 2 步拆小" input={input} onLink={vi.fn()} />
+    );
+    const { unmount } = renderWithProviders(view({ plan: '1. first step' }));
+    expect(await screen.findByText('把第 2 步拆小')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '計畫 · 繼續規劃' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    unmount();
+    renderWithProviders(view({}));
+    expect(await screen.findByText('把第 2 步拆小')).toBeInTheDocument();
+  });
+
   it('is a plain line when there is no plan to keep', async () => {
     renderWithProviders(
       <PlanRecord head="計畫 · 繼續規劃" input={{ plan: '  ' }} onLink={vi.fn()} />,

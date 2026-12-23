@@ -1,14 +1,16 @@
 import { useNavigate } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import type { NoticePlace } from '@/ipc/client';
 import { useHost } from '@/ipc/DaemonProvider';
 import { AccountPlace } from './AccountPlace';
 import { ChatPlace } from './ChatPlace';
+import { DiskMovePlace } from './DiskMovePlace';
+import { onGoToChat } from './goToChat';
 import { PluginPlace } from './PluginPlace';
 import { useOnce } from './useOnce';
 
-type PlainPlace = Exclude<NoticePlace, { kind: 'chat' | 'account' | 'plugin' }>;
+type PlainPlace = Exclude<NoticePlace, { kind: 'chat' | 'account' | 'diskMove' | 'plugin' }>;
 
 /** A place its address says all of. */
 function PagePlace({ place }: { place: PlainPlace }) {
@@ -37,15 +39,28 @@ function PagePlace({ place }: { place: PlainPlace }) {
   return null;
 }
 
-function AskedPlace() {
+/**
+ * Goes where the person asked to: from the notice window, or, to a conversation another account
+ * has open, from this one. Mounted once, in the main window behind its gate: what the notice
+ * window asked for before signing in waits in the shell until then. That window tells of this
+ * computer alone, so a linked window, which shows another, takes nothing from it.
+ */
+export function NoticePlaces() {
   const host = useHost();
+  const isLinked = useLinkedWindow() !== null;
   const [asked, setAsked] = useState<{ id: number; place: NoticePlace } | null>(null);
+  const ask = useCallback(
+    (place: NoticePlace) => setAsked((last) => ({ id: (last?.id ?? 0) + 1, place })),
+    [],
+  );
+  useEffect(() => onGoToChat((chat) => ask({ kind: 'chat', chat })), [ask]);
   useEffect(() => {
+    if (isLinked) return;
     const take = () => {
       host.takeNoticePlace().then(
         // Taken, the shell has it no more: it counts even when this effect is over by then.
         (place) => {
-          if (place) setAsked((last) => ({ id: (last?.id ?? 0) + 1, place }));
+          if (place) ask(place);
         },
         () => {},
       );
@@ -53,7 +68,7 @@ function AskedPlace() {
     const stop = host.onNoticeOpen(take);
     take();
     return stop;
-  }, [host]);
+  }, [host, isLinked, ask]);
   if (!asked) return null;
   const { id, place } = asked;
   switch (place.kind) {
@@ -61,18 +76,11 @@ function AskedPlace() {
       return <ChatPlace key={id} chat={place.chat} />;
     case 'account':
       return <AccountPlace key={id} instance={place.instance} />;
+    case 'diskMove':
+      return <DiskMovePlace key={id} instance={place.instance} trouble={place.trouble} />;
     case 'plugin':
       return <PluginPlace key={id} plugin={place.plugin} page={place.page} />;
     default:
       return <PagePlace key={id} place={place} />;
   }
-}
-
-/**
- * Goes where the person asked to from the notice window. Mounted once, in the main window behind
- * its gate: what was asked before signing in waits in the shell until then. Not in a linked
- * window, which shows another computer.
- */
-export function NoticePlaces() {
-  return useLinkedWindow() === null ? <AskedPlace /> : null;
 }

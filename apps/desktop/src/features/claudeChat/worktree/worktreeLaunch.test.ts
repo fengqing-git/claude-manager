@@ -91,6 +91,19 @@ describe('whether a tab can still start in a worktree', () => {
     expect(result.current).toBe(false);
   });
 
+  it('cannot while the first message waits to go in: it would end with the tab', async () => {
+    const { tabId } = await openSwitched();
+    const { result } = can(tabId);
+    expect(result.current).toBe(true);
+    act(() =>
+      patchChat(tabId, {
+        waiting: [{ id: 'q1', text: 'fix the login', images: [], state: 'waiting' }],
+      }),
+    );
+    expect(result.current).toBe(false);
+    expect(await worktreeToStart(tabId)).toBeNull();
+  });
+
   it('cannot in a tab that resumed a session, started in a worktree, or is in one', async () => {
     const resumed = await openReadyChat({ resume: SESSION_ID });
     expect(can(resumed.tabId).result.current).toBe(false);

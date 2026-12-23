@@ -14,10 +14,25 @@ import {
 } from '../composerFiles';
 import { releaseImage } from '../kit/imageBlobs';
 
+/** A message in the box again that may have gone all the same: the connection dropped under it. */
+export interface UnsureSend {
+  /** Sent again under this key, the daemon does it once. */
+  key: string;
+  /** Its words as they went, the files it names included. */
+  sent: string;
+  /** When it went (epoch milliseconds). */
+  at: number;
+  /** What of the box is its own: the words the box starts with, and its pictures and files by id. */
+  text: string;
+  images: readonly string[];
+  files: readonly string[];
+}
+
 export interface ComposerDraft {
   text: string;
   images: readonly PendingImage[];
   files: readonly PendingFile[];
+  unsure?: UnsureSend;
 }
 
 export const EMPTY_DRAFT: ComposerDraft = { text: '', images: [], files: [] };
@@ -111,11 +126,13 @@ export function restoreDraft(tabId: string, draft: ComposerDraft, separator = '\
   const current = readDraft(tabId);
   const text = [draft.text, current.text].filter((part) => part !== '').join(separator);
   const images = [...draft.images, ...current.images];
+  const unsure = draft.unsure ?? current.unsure;
   release(images.slice(MAX_IMAGES));
   write(tabId, {
     text: text.slice(0, MAX_PROMPT_CHARS),
     images: images.slice(0, MAX_IMAGES),
     files: [...draft.files, ...current.files],
+    ...(unsure ? { unsure } : {}),
   });
   return Math.max(0, images.length - MAX_IMAGES);
 }
@@ -133,6 +150,38 @@ export function restoreWaiting(tabId: string, waiting: readonly QueuedPrompt[]):
   const images = waiting.flatMap((entry) => entry.images);
   // What waits holds no files: a file is a path in its words by then.
   restoreDraft(tabId, { text, images, files: [] }, '\n\n');
+}
+
+const isEachOf = (held: readonly { id: string }[], ids: readonly string[]) =>
+  held.length === ids.length && held.every(({ id }, at) => id === ids[at]);
+
+/** The message `draft` is once more, which may have gone already; none once anything in it changed. */
+export function unsureSendOf({ text, images, files, unsure }: ComposerDraft): UnsureSend | null {
+  const isAsItWent =
+    text === unsure?.text && isEachOf(images, unsure.images) && isEachOf(files, unsure.files);
+  return isAsItWent ? unsure : null;
+}
+
+/** `text` without the message it starts with; null when the person changed that. */
+function withoutMessage(text: string, message: string): string | null {
+  if (message === '') return text;
+  if (text === message) return '';
+  return text.startsWith(`${message}\n`) ? text.slice(message.length + 1) : null;
+}
+
+/** The message that may have gone did: it leaves the box, and what was added since stays. */
+export function dropUnsure(tabId: string): void {
+  const { unsure, ...draft } = readDraft(tabId);
+  if (!unsure) return;
+  const text = withoutMessage(draft.text, unsure.text);
+  if (text === null) {
+    write(tabId, draft);
+    return;
+  }
+  // Its pictures show in the conversation now: their previews are not let go.
+  const images = draft.images.filter(({ id }) => !unsure.images.includes(id));
+  const files = draft.files.filter(({ id }) => !unsure.files.includes(id));
+  write(tabId, { text, images, files });
 }
 
 /** Whether nothing was typed, attached or taken out between the two. */

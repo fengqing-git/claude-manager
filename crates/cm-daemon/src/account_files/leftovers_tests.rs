@@ -113,7 +113,9 @@ fn what_a_move_left_has_to_be_of_the_same_move() {
         marker(move_id);
         assert!(left.is_as_left(), "{prefix}");
         left.written("disk.img", 1);
-        assert!(!left.is_as_left(), "{prefix} written since");
+        // Only the move itself writes to a copy without its final name, however late.
+        let is_unfinished = !prefix.is_empty();
+        assert_eq!(left.is_as_left(), is_unfinished, "{prefix} written since");
     }
 }
 

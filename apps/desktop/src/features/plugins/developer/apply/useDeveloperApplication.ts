@@ -11,7 +11,7 @@ const FINAL = new Set(['auth_required', 'store_closed', 'store_suspended', 'rate
 /** How often an application waiting for the store is read again while the page shows it. */
 export const WAITING_EVERY = 60_000;
 
-/** The store's staff have yet to answer, or said yes before developer mode heard it. */
+/** The store has yet to answer, or said yes before developer mode heard it. */
 export function isWaiting(state: DeveloperApplicationState | undefined): boolean {
   if (!state) return false;
   const answer = state.application?.state;

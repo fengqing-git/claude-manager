@@ -13,7 +13,7 @@
   text-overflow: ellipsis;
 }
 
-/* Quieter than the item in either state: a highlighted item sets its own ink. */
+/* Quieter than the item, except on a highlighted one: over its fill that would be too faint. */
 .place {
   flex: 0 1000 auto;
   min-width: 3em;
@@ -23,6 +23,10 @@
   text-align: end;
   text-overflow: ellipsis;
   color: color-mix(in srgb, currentColor 68%, transparent);
+}
+
+[data-focused] .place {
+  color: inherit;
 }
 
 @media (prefers-contrast: more) {

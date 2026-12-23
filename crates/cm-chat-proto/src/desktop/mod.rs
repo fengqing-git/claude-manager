@@ -16,6 +16,7 @@ mod card;
 mod outcome;
 mod tasks;
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::engine::ClaudeEngine;
@@ -107,6 +108,15 @@ pub struct ChatDesktop {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_clearing: bool,
+    /// Since when the CLI compacts the conversation, by itself during a turn or for a `/compact`,
+    /// which is no turn: `replying` with no `turnStartedAt`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub compacting_since: Option<Timestamp>,
+    /// The used-up limit messages wait for; absent while none do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub usage_limit: Option<DesktopUsageLimit>,
     /// Whose sign-in it works with; absent until its `claude` starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -116,6 +126,22 @@ pub struct ChatDesktop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub account_dialog: Option<DesktopAccountDialog>,
+}
+
+/// A used-up limit that ended a turn. The messages behind that turn are kept until the person
+/// sends them (`retry`) or takes them back: the queue's first is `isFailed`, though nobody tried it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopUsageLimit {
+    /// Claude Code's name for its window, such as `five_hour`, where it told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub window: Option<String>,
+    /// When it is over, where Claude Code told, or when a turn went through since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub resets_at: Option<Timestamp>,
 }
 
 /// Whose sign-in a conversation works with (`docs/engines.md`).

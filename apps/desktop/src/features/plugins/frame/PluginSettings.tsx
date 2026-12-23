@@ -3,6 +3,8 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PluginIcon } from '@/features/plugins/installed/PluginIcon';
 import { EmptyState } from '@/ui/EmptyState';
+import { StoreClosedState } from '../StoreClosedState';
+import { useIsStoreClosed } from '../useIsStoreClosed';
 import { MainWindowPluginFrames } from './environment';
 import { OtherText } from './OtherText';
 import { PluginFrame } from './PluginFrame';
@@ -32,11 +34,16 @@ function PluginSection({ page }: { page: PlacedPage }) {
   );
 }
 
-/** Settings › Plugins: each plugin's own settings page, as tall as it asks. */
+/**
+ * Settings › Plugins: each plugin's own settings page, as tall as it asks. Without one, whether
+ * that is because the store isn't open to the member.
+ */
 export function PluginSettings() {
   const { t } = useTranslation();
   const pages = useSettingsPluginPages();
+  const isStoreClosed = useIsStoreClosed();
   if (pages.length === 0) {
+    if (isStoreClosed) return <StoreClosedState place="plugins" />;
     return (
       <EmptyState
         icon={<Puzzle />}

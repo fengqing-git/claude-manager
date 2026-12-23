@@ -105,6 +105,7 @@ impl Conversation {
         outcome
     }
 
+    /// One for each command: what the CLI says at last takes the place of `Unconfirmed`.
     pub(super) fn note_outcome(
         &mut self,
         key: String,
@@ -112,6 +113,7 @@ impl Conversation {
         result: SwitchResult,
     ) {
         let outcomes = &mut self.desktop_mut().outcomes;
+        outcomes.retain(|outcome| outcome.key != key);
         outcomes.push(DesktopOutcome {
             key,
             switch,

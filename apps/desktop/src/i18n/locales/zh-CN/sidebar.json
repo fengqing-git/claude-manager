@@ -5,6 +5,7 @@
     "row": {
       "running": "运行中",
       "notRunning": "未运行",
+      "ended": "已结束，标签页还开着",
       "startedBy": "来自 {place}",
       "close": "关闭标签页",
       "worktree": "worktree {name}",
@@ -79,11 +80,8 @@
       "pinned": "置顶",
       "projects": "项目"
     },
-    "start": {
-      "title": "要启动“{name}”吗？",
-      "body": "“{name}”的沙箱没有在运行。继续“{title}”之前需要先启动它，可能要等一会儿。",
-      "confirm": "启动并继续",
-      "blockedTitle": "无法启动“{name}”"
+    "cantStart": {
+      "title": "无法启动“{name}”"
     },
     "filter": {
       "label": "筛选对话",
@@ -118,7 +116,7 @@
       "why": {
         "allOpen": "都已经开着",
         "cannotOpen": "没有可以开启的对话",
-        "noneOpen": "没有开着的对话",
+        "noneOpen": "没有开着标签页的对话",
         "opening": "先等“{name}”的对话开完"
       },
       "progress": {
@@ -151,6 +149,7 @@
         },
         "raise": "可在账号设置调高内存。",
         "accountDown": "“{name}”的沙箱停了",
+        "accountFailed": "“{name}”的沙箱没能启动",
         "tally": "{opened, plural, =0 {一个都没有开启，还有 {left} 个。} other {已开启 # 个，还有 {left} 个没有开启。}}",
         "rest": "其余 {count, plural, other {# 个}}已经开启。"
       },
@@ -162,6 +161,7 @@
         "kind": {
           "working": "正在回复",
           "waiting": "在等你回答",
+          "unknown": "可能还在回复",
           "tasks": "{count, plural, other {# 个后台任务}}在跑",
           "queued": "{count, plural, other {# 条消息}}在排队",
           "draft": "有没发出的草稿",

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ImageViewer } from '../kit/ImageViewer';
 import { ICON_XS } from '../kit/icons';
 import { imageUrl, releaseImage } from '../kit/imageBlobs';
+import { LargePicture } from '../pictures/LargePicture';
 import type { ToolDetail } from '../toolDetail';
 import styles from './ToolImage.module.css';
 
@@ -46,12 +47,16 @@ export function ToolImage({ detail, name }: { detail: ImageDetail; name: string 
 
   if (detail.data === null) {
     // Bytes the conversation let go of to save memory are not "too large": the text says enough.
-    if (detail.bytes !== null && detail.bytes <= MAX_THUMBNAIL_BYTES) return null;
+    const isTooLarge = detail.bytes === null || detail.bytes > MAX_THUMBNAIL_BYTES;
     return (
-      <p className={styles.tooLarge}>
-        <ImageOff {...ICON_XS} className={styles.icon} />
-        <span>{t('chat.toolView.imageTooLarge')}</span>
-      </p>
+      <LargePicture bytes={detail.bytes}>
+        {isTooLarge && (
+          <p className={styles.tooLarge}>
+            <ImageOff {...ICON_XS} className={styles.icon} />
+            <span>{t('chat.toolView.imageTooLarge')}</span>
+          </p>
+        )}
+      </LargePicture>
     );
   }
   if (!url) return null;

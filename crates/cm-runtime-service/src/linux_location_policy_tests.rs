@@ -548,3 +548,30 @@ fn every_refusal_reaches_the_daemon_by_a_public_code_without_private_details() {
     assert_eq!(code(io::Error::from_raw_os_error(3)), Some("linux_storage"));
     assert_eq!(judged(Ok(7)).unwrap(), 7);
 }
+
+#[test]
+fn a_sign_in_that_may_read_no_drive_letter_has_a_public_code_of_its_own() {
+    let mut rejection = StartupRejection::default();
+    rejection.accept_linux();
+    let answer = |given: Result<&str, i32>| {
+        given
+            .map(str::to_owned)
+            .map_err(io::Error::from_raw_os_error)
+    };
+    let code = |letter, system_drive| {
+        let error = letter_target(answer(letter), || answer(system_drive))
+            .at("open drive of disk location")
+            .at("prepare Linux storage")
+            .at("spawn Linux guest")
+            .unwrap_err();
+        rejection.code(&error)
+    };
+    let volume = r"\Device\HarddiskVolume3";
+    assert_eq!(code(Err(5), Err(5)), Some("linux_storage_drives"));
+    // One letter alone is refused, the system drive fails otherwise, a letter stands for nothing.
+    for (letter, system_drive) in [(5, Ok(volume)), (5, Err(2)), (2, Err(5))] {
+        assert_eq!(code(Err(letter), system_drive), Some("linux_storage"));
+    }
+    let found = letter_target(answer(Ok(volume)), || answer(Err(5)));
+    assert_eq!(found.unwrap(), volume);
+}

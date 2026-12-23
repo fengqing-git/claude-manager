@@ -9,6 +9,8 @@ export interface ReadingPlace {
   offset: number;
   /** How many rows were drawn. */
   rowLimit: number;
+  /** The last row the person had seen at the end, before they read further up. */
+  seen: string | null;
 }
 
 /** With the session it was in: `/clear` goes on in the same tab, and its items count anew. */
@@ -32,12 +34,15 @@ export function keptPlace(tabId: string, rows: readonly Row[]): ReadingPlace | n
   if (!place || place.session !== useChatStore.getState().chats[tabId]?.sessionId) return null;
   const index = rowIndexOf(rows).get(place.item);
   if (index === undefined) return null;
-  const { item, offset, rowLimit } = place;
-  return { item, offset, rowLimit: Math.max(rowLimit, rows.length - index) };
+  const { item, offset, rowLimit, seen } = place;
+  return { item, offset, rowLimit: Math.max(rowLimit, rows.length - index), seen };
 }
 
 /** The first item of `log` at least partly on screen in `view`. */
-export function firstShown(view: Element, log: Element): Omit<ReadingPlace, 'rowLimit'> | null {
+export function firstShown(
+  view: Element,
+  log: Element,
+): Omit<ReadingPlace, 'rowLimit' | 'seen'> | null {
   const { top } = view.getBoundingClientRect();
   for (const element of log.querySelectorAll('[data-item-id]')) {
     const box = element.getBoundingClientRect();

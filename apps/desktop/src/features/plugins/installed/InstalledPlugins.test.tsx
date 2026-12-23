@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
-import type { InstalledPlugins as InstalledList } from '@/ipc/types';
+import type { DaemonEvent, InstalledPlugins as InstalledList, InstalledPlugin } from '@/ipc/types';
 import { clips } from '@/test/cssRules';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { InstalledPlugins } from './InstalledPlugins';
@@ -39,6 +40,40 @@ function connectionWithList(edit: (list: InstalledList) => InstalledList) {
     return method === 'plugin.list' ? edit(answer as InstalledList) : answer;
   }) as typeof connection.client.call;
   return connection;
+}
+
+/** A mock daemon the test speaks for: `answers` come first, and `tell` sends an event. */
+function connectionTelling(answers: Record<string, () => unknown> = {}) {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const { client } = connection;
+  const listeners = new Set<(event: DaemonEvent) => void>();
+  const subscribe = client.subscribe.bind(client);
+  client.subscribe = (listener) => {
+    listeners.add(listener);
+    const stop = subscribe(listener);
+    return () => {
+      listeners.delete(listener);
+      stop();
+    };
+  };
+  const call = client.call.bind(client);
+  client.call = (async (method: string, params: unknown) => {
+    const answer = answers[method];
+    return answer ? answer() : call(method as never, params as never);
+  }) as typeof client.call;
+  const tell = (event: DaemonEvent) =>
+    act(() => {
+      for (const listener of [...listeners]) listener(event);
+    });
+  /** `plugin.changed` with the plugin `slug` as `change` makes it. */
+  const tellOf = async (slug: string, change: Partial<InstalledPlugin>) => {
+    const list = (await call('plugin.list', null)) as InstalledList;
+    const plugins = list.plugins.map((item) =>
+      item.slug === slug ? { ...item, ...change } : item,
+    );
+    tell({ event: 'plugin.changed', data: { ...list, plugins } });
+  };
+  return { connection, tell, tellOf };
 }
 
 describe('InstalledPlugins', () => {
@@ -112,6 +147,60 @@ describe('InstalledPlugins', () => {
     await waitFor(() => expect(within(preview).queryByText(/沒能更新到/)).toBeNull());
     expect(within(preview).getByText('1.3.2')).toBeVisible();
     expect(within(preview).queryByText('有新版本')).toBeNull();
+    unmount();
+  });
+
+  it.each([
+    ['was updated by itself', { version: '2.3.0', update: null }],
+    ['was replaced by another build of its version', { build: 9_999, update: null }],
+    ['is offered a newer version', { update: { version: '2.4.0', build: 9_999 } }],
+  ])('says no more that an update failed once the plugin %s', async (_, since) => {
+    startWith('all');
+    const { connection, tellOf } = connectionTelling({
+      'plugin.update': () => {
+        throw new DaemonError(apiError('unavailable', 'the store does not answer'));
+      },
+    });
+    const { user, unmount } = renderWithProviders(<InstalledPlugins />, { connection });
+    const exporter = await pluginRow('對話匯出');
+    await user.click(within(exporter).getByRole('button', { name: '立即更新' }));
+    expect(await within(exporter).findByText(/沒能更新到 2\.3\.0，仍在使用 2\.2\.4/)).toBeVisible();
+
+    await tellOf('chat-export', { maintenance: true });
+    expect(await within(exporter).findByText('維護中')).toBeVisible();
+    expect(within(exporter).getByText(/沒能更新到 2\.3\.0/)).toBeVisible();
+    await tellOf('chat-export', since);
+    await waitFor(() => expect(within(exporter).queryByText(/沒能更新到/)).toBeNull());
+    unmount();
+  });
+
+  it('shows how far an update Claude Manager started by itself is, and stops it', async () => {
+    startWith('all');
+    const cancel = vi.fn(() => null);
+    const { connection, tell, tellOf } = connectionTelling({ 'plugin.cancel': cancel });
+    const { user, unmount } = renderWithProviders(<InstalledPlugins />, { connection });
+    const exporter = await pluginRow('對話匯出');
+    const name = '正在更新到 2.3.0';
+    expect(within(exporter).getByRole('button', { name: '立即更新' })).toBeVisible();
+
+    await tellOf('chat-export', { updating: true });
+    const bar = await within(exporter).findByRole('progressbar', { name });
+    expect(bar).toHaveAttribute('aria-valuetext', '準備中');
+    expect(within(exporter).queryByRole('button', { name: '立即更新' })).toBeNull();
+    expect(within(exporter).queryByText('有新版本')).toBeNull();
+    const half = { phase: 'downloading', receivedBytes: 1, totalBytes: 2 } as const;
+    tell({ event: 'plugin.progress', data: { slug: 'chat-export', ...half } });
+    expect(bar).toHaveAttribute('aria-valuenow', '50');
+
+    await user.click(within(exporter).getByRole('button', { name: '取消' }));
+    expect(cancel).toHaveBeenCalledOnce();
+    await tellOf('chat-export', {});
+    expect(await within(exporter).findByRole('button', { name: '立即更新' })).toBeVisible();
+    expect(within(exporter).queryByRole('progressbar')).toBeNull();
+
+    await tellOf('chat-export', { updating: true });
+    const again = await within(exporter).findByRole('progressbar', { name });
+    expect(again).not.toHaveAttribute('aria-valuenow');
     unmount();
   });
 

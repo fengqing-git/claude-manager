@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DesktopWindow, startDesktopWindow } from './desktopWindow';
 import { encodeFrame } from './harness/frameEncoder';
 import type { DesktopHost } from './host';
-import type { InputMessage } from './protocol';
+import type { InputMessage, Platform } from './protocol';
 import type { Layer, Renderer } from './renderer';
 import type { MountedSession } from './session/sessionSlot';
 
@@ -158,8 +158,9 @@ describe('startDesktopWindow', () => {
 describe('Linux’s sound', () => {
   const said = { type: 'sound', audible: false, muted: false, language: 'en', platform: 'macos' };
 
-  function soundingWindow(attachSound = async () => {}) {
-    const { host, canvas, field, titleBar } = setup(28);
+  function soundingWindow(attachSound = async () => {}, platform: Platform = 'macos') {
+    const topInset = platform === 'macos' ? 28 : 0;
+    const { host, canvas, field, titleBar } = setup(topInset);
     vi.mocked(host.sound.attach).mockImplementation(attachSound);
     const mute = document.createElement('button');
     mute.hidden = true;
@@ -173,7 +174,7 @@ describe('Linux’s sound', () => {
       draw: () => {},
     };
     const desktop = new DesktopWindow(
-      { platform: 'macos', app: 'chrome', window: 1, topInset: 28 },
+      { platform, app: 'chrome', window: 1, topInset },
       { host, canvas, field, titleBar, mute },
       renderer,
     );
@@ -199,6 +200,16 @@ describe('Linux’s sound', () => {
     desktop.handle({ type: 'inset', topInset: 0 });
     expect(mute.hidden).toBe(true);
     desktop.handle({ type: 'inset', topInset: 28, hasButtons: true });
+    expect(mute.hidden).toBe(false);
+  });
+
+  it('has no button over full screen on Windows, which the shell tells', () => {
+    const { desktop, mute } = soundingWindow(undefined, 'windows');
+    desktop.handle({ ...said, audible: true, platform: 'windows' });
+    expect(mute.hidden).toBe(false);
+    desktop.handle({ type: 'inset', topInset: 0, hasButtons: false, isFullscreen: true });
+    expect(mute.hidden).toBe(true);
+    desktop.handle({ type: 'inset', topInset: 0, hasButtons: false, isFullscreen: false });
     expect(mute.hidden).toBe(false);
   });
 

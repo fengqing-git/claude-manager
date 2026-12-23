@@ -58,6 +58,7 @@
     "newClaudeTabOnThisComputer": "在这台电脑上新建 Claude 对话",
     "onThisComputer": "在这台电脑上",
     "newShellTab": "新建 Shell",
+    "reopenClosed": "重新打开上次关闭的对话",
     "chooseFolder": "选择文件夹…",
     "recentFolders": "最近使用的文件夹",
     "claudeTab": "Claude，{folder}",
@@ -92,14 +93,16 @@
     "activity": {
       "working": "进行中",
       "waiting": "等待你的回复",
-      "unseen": "已完成，尚未查看"
+      "unseen": "已完成，尚未查看",
+      "tasks": "在等后台任务"
     },
     "tree": {
       "folded": {
         "count": "{count, plural, other {# 个子对话}}",
         "waiting": "有子对话在等你回复",
         "working": "有子对话进行中",
-        "unseen": "有子对话已完成，尚未查看"
+        "unseen": "有子对话已完成，尚未查看",
+        "tasks": "有子对话在等后台任务"
       }
     },
     "pinned": "已置顶",
@@ -176,7 +179,8 @@
       "otherVersion": "已中断：App 换了版本",
       "claudeDesktop": "已转到桌面版继续",
       "relaunching": "切换中，Claude Code 正在重新启动…",
-      "queued": "还有 {count, plural, other {# 条}}排队的消息，继续后会发送"
+      "queued": "还有 {count, plural, other {# 条}}排队的消息，继续后会发送",
+      "kept": "还有 {count, plural, other {# 条}}消息先留着，继续后按“立即发送”才会发送"
     },
     "copiedFromLinux": "已拷贝到剪贴板",
     "windows": {
@@ -242,7 +246,9 @@
     "paneChat": "对话",
     "paneTerminal": "终端",
     "showTerminal": "在终端中查看",
+    "shellNote": "这里不会执行 {mark} 命令，会当成一句话发给 Claude。要执行，请到终端输入。",
     "jumpToLatest": "跳到最新",
+    "jumpNews": "{count} 条新的",
     "toolRunning": "运行中",
     "toolFailed": "失败",
     "allow": "允许",
@@ -250,8 +256,13 @@
     "permissionMoved": "此问题已转到终端处理。",
     "permissionExpired": "等待太久没有回答，已转到电脑的终端。请在这段对话的终端回答。",
     "answerExpired": "这个问题已转到电脑的终端，你的回答没有发送。请在这段对话的终端回答。",
+    "answeredElsewhere": "已在别处回答：{answer}",
+    "answerNotUsed": "这张卡片已经处理过了，你的回答没有用上",
     "turnStopped": "已停止本轮。",
+    "turnStoppedTasks": "已停止本轮。还有 {count} 个后台任务在运行。",
     "turnStoppedForYou": "先回你，再接着做",
+    "turnInterrupted": "上一轮意外中断，没有做完。要接着做，发一条消息告诉 Claude。",
+    "turnNotStarted": "有一条消息发出后，Claude 没有及时开始回答。请到终端查看：如果文字还在输入框里，按回车就能发送。",
     "turnError": "本轮因出错而结束",
     "submitFailed": "消息未发送",
     "submitBlocked": {
@@ -263,7 +274,7 @@
     "host": {
       "truncated": "较早的过程没有保留。",
       "ended": {
-        "exited": "对话在 App 未打开时结束了。",
+        "exited": "对话已经结束。",
         "instanceStopping": "对话已中断：账号已停止。",
         "idle": "对话已暂停：闲置太久。",
         "daemonRestarted": "对话已中断：App 更新或后台服务已重启。",
@@ -280,9 +291,16 @@
       "resumedName": "{label}。{reason}",
       "resumedNameAt": "{label}（{time}）。{reason}"
     },
+    "stopped": {
+      "title": "已停止",
+      "afterStart": "启动账号后能看更早的",
+      "afterContinue": "继续后能看更早的"
+    },
     "thinking": "思考过程",
     "thinkingLive": "思考中…",
     "statusThinking": "思考中",
+    "statusCompacting": "正在压缩对话",
+    "statusTasks": "在等 {count} 个后台任务",
     "statusAwaiting": "等待你的回复",
     "statusTokens": "{count} tokens",
     "showMore": "展开",
@@ -360,14 +378,26 @@
       "zoomOut": "缩小",
       "fit": "适合窗口",
       "actualSize": "实际大小",
+      "copy": "复制",
       "download": "下载",
       "close": "关闭",
       "previous": "上一张",
       "next": "下一张",
       "count": "{current} / {total}",
+      "copied": "图片已复制",
+      "copyFailed": "图片复制失败，请重试。",
+      "copyTooLarge": "图片太大，无法复制。可以下载后使用。",
       "saved": "图片已保存",
       "saveFailed": "图片保存失败，请重试。",
       "unavailable": "无法读取此图片，点击重试"
+    },
+    "picture": {
+      "open": "打开图片",
+      "changed": "Claude 读过之后，这个文件又改过。这是它现在的样子。",
+      "notSharedTitle": "图片不在共享文件夹中",
+      "notShared": "它只存在于 {name} 的沙箱中，这里无法打开。让 Claude 把它保存到共享文件夹并重新读取一次，即可在这里打开。",
+      "tooLarge": "图片超过 64 MB，无法在这里打开。",
+      "notPicture": "这个文件已不是可以显示的图片，无法在这里打开。"
     },
     "file": {
       "add": "添加文件或图片",
@@ -423,6 +453,7 @@
       "stillSwitching": "还在切换模式，请稍候再试。",
       "asking": "Claude 正在等你回答，回答之后再切换模式。",
       "switchFailed": "无法以“{mode}”启动 Claude Code，对话已回到原来的模式继续。",
+      "fullAccessEnded": "权限模式已变回“{mode}”：Claude Code 意外重启后，完全访问权限需要重新开启。",
       "bypassBodyTasks": "Claude 可以不经确认就修改文件、运行任何命令，包括此账号可写入的共享文件夹。开启时，此标签页中的 Claude Code 会重启并继续当前对话。只影响此标签页，切换回其他模式时会再次重启。{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。",
       "leaveTitle": "要离开完全访问权限吗？",
       "leaveBody": "Claude 会重启，{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。对话会以“{mode}”继续。",
@@ -509,19 +540,41 @@
       "create": "创建了 {count, plural, one {# 个文件} other {# 个文件}}",
       "edit": "编辑了 {count, plural, one {# 个文件} other {# 个文件}}",
       "read": "读取了 {count, plural, one {# 个文件} other {# 个文件}}",
-      "command": "运行了 {count, plural, one {# 条命令} other {# 条命令}}",
       "search": "搜索了 {count, plural, one {# 次} other {# 次}}",
       "web": "联网查询了 {count, plural, one {# 次} other {# 次}}",
-      "agent": "运行了 {count, plural, one {# 个子代理} other {# 个子代理}}",
-      "other": "使用了 {count, plural, one {# 个工具} other {# 个工具}}",
       "createNamed": "创建了 {name}",
       "editNamed": "编辑了 {name}",
       "readNamed": "读取了 {name}",
       "createNamedFailed": "未创建 {name}",
       "editNamedFailed": "未编辑 {name}",
       "readNamedFailed": "未读取 {name}",
-      "more": "，以及其他 {count, plural, one {# 项操作} other {# 项操作}}",
-      "failed": "（{count} 个失败）"
+      "more": "，以及其他 {count, plural, one {# 项操作} other {# 项操作}}"
+    },
+    "runs": {
+      "times": "{count} 次",
+      "looked": "看了 {count} 次进度",
+      "failed": "{count} 次失败",
+      "allFailed": "{count} 次都失败",
+      "openFailed": "打开失败的那一次",
+      "earlier": "前面还有 {count} 次",
+      "onHost": "在电脑上{what}",
+      "ranOnHost": "在电脑上运行了 {what}",
+      "runningOnHost": "正在电脑上运行 {what}",
+      "startedOnHost": "在电脑上开始运行 {what}",
+      "started": "开始运行 {what}",
+      "waiting": "等 {what} 跑完",
+      "waited": "等 {what} 跑完",
+      "looking": "正在看进度",
+      "jobs": "{count, plural, other {# 条后台命令}}",
+      "someJob": "后台命令",
+      "jobList": "看了后台命令",
+      "queue": "看了编译排队",
+      "git": "看了 {count} 次 git 记录",
+      "pages": "打开了 {count} 个网页",
+      "looks": "查看了 {count} 次",
+      "sent": "发了 {count} 条消息",
+      "tasks": "看了 {count} 个任务",
+      "inFile": "{name}：{line}"
     },
     "done": {
       "run": "运行了 {target}",
@@ -604,9 +657,11 @@
         "titleComputer": "这段对话正在这台 Mac 上使用中",
         "busyTitle": "Claude 正在 {place} 回复这段对话",
         "busyComputer": "Claude 正在这台 Mac 上回复这段对话",
-        "body": "同时在两个地方续写，内容会交错在一起。分叉会带着目前为止的内容另开一段新的对话，原来的不受影响。",
+        "body": "分叉会带着目前为止的内容另开一段新的对话，原来的不受影响。",
+        "go": "前往 {name}",
         "fork": "分叉成新的对话",
-        "takeOver": "仍要接手",
+        "takeOver": "在这里也继续",
+        "takeOverNote": "在这里也继续的话，那边不会停下：两边同时写，内容会交错在一起。想只在这里写，先到那边把它停掉。",
         "computer": "这台 Mac",
         "desktop": "{name} 的桌面版",
         "windows": {
@@ -874,6 +929,11 @@
       "lineOld": "原行号",
       "lineNew": "新行号"
     },
+    "slash": {
+      "label": "斜杠命令",
+      "run": "执行",
+      "complete": "补全"
+    },
     "mention": {
       "add": "提及文件",
       "label": "文件",
@@ -896,7 +956,12 @@
     "find": {
       "label": "在对话中查找",
       "tooMany": "超过 {count} 个",
-      "earlierNotLoaded": "更早的内容还没有载入，这里没有找"
+      "earlierNotSearched": "更早的内容还没有找",
+      "lookBack": "往前找",
+      "lookingBack": "正在往前找…",
+      "stop": "停止",
+      "earlierAway": "更早的内容没能载入，那里没有找",
+      "earlierCut": "更早的内容没有找，可以到终端看"
     },
     "message": {
       "edit": "编辑后重新发送",
@@ -961,7 +1026,7 @@
       "reconnectAll": "全部重新连接",
       "manage": "管理 MCP 服务器",
       "reconnectFailed": "“{server}”没有重新连接上",
-      "reconnectAllFailed": "MCP 服务器没有重新连接上",
+      "reconnectAllFailed": "有 MCP 服务器没有重新连接上",
       "reconnectFailedLead": "请再试一次，或在终端中运行 /mcp 查看原因。"
     },
     "engine": {
@@ -1045,12 +1110,39 @@
     },
     "notSent": {
       "stop": "没有停下，请再按一次。",
-      "answer": "你的回答没有送出，请再按一次。",
+      "answer": "你的回答没有发送，请再按一次。",
       "disconnected": "消息未发送：与后台服务的连接已断开。文字还在，请稍等片刻，再重新发送。",
+      "unsure": "不确定这条消息有没有送到：与后台服务的连接刚才断开了。文字先放回输入框；连接恢复后会自动核对，已经送到的会从输入框移除。",
+      "arrived": "刚才那条消息已经送到，不用再发送。",
       "notReady": "消息未发送：对话还没有准备好。文字还在，请稍等片刻，再重新发送。",
       "switching": "消息未发送：对话正在切换设置。文字还在，请等切换完成，再重新发送。",
       "ended": "消息未发送：这段对话已经结束。文字还在，请重新打开对话，再重新发送。",
       "accountStopped": "消息未发送：这个账号没有在运行。文字还在，请先启动账号，再重新发送。"
+    },
+    "limit": {
+      "used": {
+        "fiveHour": "5 小时额度用完了",
+        "weekly": "每周额度用完了",
+        "weeklyOpus": "Opus 的每周额度用完了",
+        "weeklySonnet": "Sonnet 的每周额度用完了",
+        "other": "额度用完了"
+      },
+      "until": "{used}，{time} 恢复",
+      "kept": "{count, plural, other {# 条}}消息先留着，不会自动发送",
+      "reset": "现在可以发送了",
+      "unsent": "{count, plural, other {# 条}}消息还没有发送",
+      "sendNowHint": "不等额度恢复，现在就发送"
+    },
+    "turnFailed": {
+      "overloaded": "Claude 的服务器现在太忙，这一轮没有做完。",
+      "server": "Claude 的服务器出了问题，这一轮没有做完。",
+      "busy": "Claude 的服务器暂时限制了请求（不是你的额度用完），这一轮没有做完。",
+      "network": "与 Claude 的连接出了问题，这一轮没有做完。",
+      "signIn": "Claude 的登录失效了，要重新登录才能接着做。",
+      "credit": "账号的余额不足，充值后才能接着做。",
+      "tooLong": "这段对话太长，已经接不下去了。请新开一段对话再继续。",
+      "goOnHint": "按“继续”接着做，不会把你的话再发一遍。",
+      "goOnWords": "继续"
     }
   },
   "meters": {

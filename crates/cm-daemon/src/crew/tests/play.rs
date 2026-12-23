@@ -16,7 +16,7 @@ use tokio::sync::{Semaphore, mpsc, oneshot};
 use crate::crew::engine::{End, Engine, Input, Output, RunSpec};
 use crate::crew::git::{
     Cleaned, Committed, GoalGit, GoalPlaced, Keeping, Landed, Merged, Placed, Repos, Standing,
-    Still, Swept, TaskGit,
+    Still, Swept, TaskGit, Urgency,
 };
 use crate::crew::lead_port::LeadSteps;
 use crate::team::live::images::Image;
@@ -185,6 +185,8 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) changed: Mutex<Vec<TeamChangedFile>>,
     /// The files some tasks are said to have changed, instead of `changed`.
     pub(in crate::crew) changed_by: Mutex<HashMap<String, Vec<TeamChangedFile>>>,
+    /// Git never comes to say which files a task changed.
+    pub(in crate::crew) is_looking: Mutex<bool>,
     /// The files every goal's branch is said to have changed that its tasks have not taken in.
     pub(in crate::crew) behind: Mutex<Vec<String>>,
     /// Where tasks' worktrees are said to stand, by task; the same mark for any other.
@@ -328,12 +330,19 @@ impl Repos for Places {
         &self,
         _goal: GoalGit,
         task: TaskGit,
+        _urgency: Urgency,
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>> {
         let changed = match self.changed_by.lock().unwrap().get(&task.id) {
             Some(changed) => changed.clone(),
             None => self.changed.lock().unwrap().clone(),
         };
-        Box::pin(async move { Ok(changed) })
+        let is_looking = *self.is_looking.lock().unwrap();
+        Box::pin(async move {
+            if is_looking {
+                std::future::pending::<()>().await;
+            }
+            Ok(changed)
+        })
     }
 
     fn behind(&self, _goal: GoalGit, _task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>> {

@@ -4,14 +4,16 @@
 //! Everything the daemon sends any other viewer goes through `redact_for` first, with that
 //! viewer's capabilities; with `terminal` nothing changes.
 //!
-//! Taken out for the others: a message's `ref`, which a phone never gets; and for a phone without
-//! `fullItems`, what Claude thought (the item stays, without its text, so its time still shows);
-//! a tool call's input, output and typed detail (its name, target, state and the file change
-//! stay, for the one-line summary, and what a call of 駕駛員's tools came to is said in fields of
-//! its own, [`CrewCall`]); a slash command's output; a background task's summary; a sub-session
-//! card's prompt and folder. A permission card's `detail` stays: it is what a phone is asked to
-//! approve. Without [`Capability::SubSessions`] a viewer gets neither what a sub-session card came
-//! to nor which messages are sub-sessions' reports.
+//! Taken out for the others: a message's `ref`, a field a phone never gets, though the place
+//! older items are asked for at (`earlier`, `hb.u-<uuid>`) and the id of a message read from the
+//! record (`u-<uuid>`) carry the same uuid; and for a phone without `fullItems`, what Claude
+//! thought (the item stays, without its text, so its time still shows); a tool call's input,
+//! output and typed detail (its name, target, state and the file change stay, for the one-line
+//! summary, and what a call of 駕駛員's tools came to is said in fields of its own, [`CrewCall`]);
+//! a slash command's output; a background task's summary; a sub-session card's prompt and folder.
+//! A permission card's `detail` stays: it is what a phone is asked to approve. Without
+//! [`Capability::SubSessions`] a viewer gets neither what a sub-session card came to nor which
+//! messages are sub-sessions' reports.
 //! Streamed pieces of thinking are blanked by [`StreamRedaction`], which knows which items they
 //! belong to; a phone given `fullItems` keeps those of thinking it was shown streaming. A call of
 //! 駕駛員's tools says what it came to in [`CrewCall`] for every viewer without `terminal`, since a

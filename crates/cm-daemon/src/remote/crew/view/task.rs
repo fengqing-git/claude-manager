@@ -156,7 +156,7 @@ impl View {
                     .detail
                     .as_deref()
                     .map(|detail| places.plain(detail, CREW_LINE_BYTES)),
-                cause: stop.cause.map(words::stop_cause),
+                cause: stop.cause.and_then(words::stop_cause),
             }),
             outcome: outcome.map(words::outcome),
             summary: summary

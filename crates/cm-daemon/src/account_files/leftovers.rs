@@ -342,7 +342,11 @@ fn is_as_left(folder: &Path, leftover: &DiskLeftoverRecord) -> io::Result<bool> 
         }
         None => leftover.folder == leftover.instance.to_string(),
     };
-    Ok(is_expected && !is_changed_since(folder, leftover.deleted_at)?)
+    // Nobody starts from a copy without its final name: what is newer there came from the move
+    // itself, on a disk that answered late.
+    let [unfinished, _] = copy_folders(leftover.instance);
+    let is_unfinished = leftover.move_id.is_some() && leftover.folder == unfinished;
+    Ok(is_expected && (is_unfinished || !is_changed_since(folder, leftover.deleted_at)?))
 }
 
 /// Whether a file in `folder` was written after `at`. Finder writes one of its own into folders

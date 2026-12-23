@@ -4,6 +4,7 @@ import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { addItems, patchChat, showChat } from '../chatTestKit';
 import { readDraft, setDraftText, useDraftStore } from '../draft/draftStore';
+import { whileUnderWay } from '../viewer/wordsUnderWay';
 import { closePreview, continueSession, previewSession, tabHolding } from './historyActions';
 import type { SessionSummary } from './historyProtocol';
 import { forgetHistory, NO_HISTORY, useHistoryStore } from './historyStore';
@@ -120,10 +121,34 @@ describe('continueSession', () => {
     expect(terminal().tabs[talking]).toBeDefined();
 
     const drafting = openChat();
-    patchChat(drafting, { hasDraft: true });
+    setDraftText(drafting, 'half a thought');
     continueSession(drafting, { ...SESSION, id: 'bbbbbbbb-2222-4333-8444-555555555555' });
     expect(terminal().tabs[drafting]).toBeDefined();
     expect(Object.keys(terminal().tabs)).toHaveLength(4);
+  });
+
+  it('leaves a tab whose first message has yet to reach Claude in place, message and all', async () => {
+    const waiting = openChat();
+    const message = { id: 'q1', text: 'fix the login', images: [], state: 'waiting' as const };
+    patchChat(waiting, { waiting: [message] });
+    continueSession(waiting, SESSION);
+    expect(terminal().tabs[waiting]).toBeDefined();
+
+    const going = openChat();
+    patchChat(going, { awaitingTurn: true });
+    continueSession(going, { ...SESSION, id: 'bbbbbbbb-2222-4333-8444-555555555555' });
+    expect(terminal().tabs[going]).toBeDefined();
+
+    // Out of the box, and the daemon has not said yet that it has it.
+    const leaving = openChat();
+    let answer = () => {};
+    const sending = whileUnderWay(leaving, new Promise<void>((resolve) => (answer = resolve)));
+    continueSession(leaving, { ...SESSION, id: 'cccccccc-2222-4333-8444-555555555555' });
+    expect(terminal().tabs[leaving]).toBeDefined();
+    answer();
+    await sending;
+    continueSession(leaving, { ...SESSION, id: 'dddddddd-2222-4333-8444-555555555555' });
+    expect(terminal().tabs[leaving]).toBeUndefined();
   });
 
   it('goes to the tab that has it rather than opening a second', () => {

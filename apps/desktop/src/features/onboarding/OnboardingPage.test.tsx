@@ -39,7 +39,7 @@ describe('OnboardingPage', () => {
       await screen.findByRole('heading', { level: 1, name: '安裝終端機指令' }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: '稍後再說' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     unmount();
   });
 
@@ -60,7 +60,7 @@ describe('OnboardingPage', () => {
       await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 帳號' }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: '稍後再說' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(isOnboardingDeferred()).toBe(true);
     unmount();
   });

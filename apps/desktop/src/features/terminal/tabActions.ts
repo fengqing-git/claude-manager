@@ -3,6 +3,7 @@ import { CHAT_BY_DEFAULT } from '@/features/claudeChat/featureFlag';
 import { closeWalk } from '@/features/claudeChat/promptHistory/promptWalk';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import type { SessionKind } from '@/ipc/types';
+import { forgetAllClosed, noteClosed } from './closedConversations';
 import { endChatHost } from './hostEnd';
 import { tabToGoBackTo } from './tabRecency';
 import { requestTerminalFocus } from './terminalFocus';
@@ -41,17 +42,28 @@ function disposeTerminal(id: string): void {
 /**
  * Closes a tab and ends its session; a chat tab's host ends with it, and what was left unsent
  * waits for its conversation to be opened again. From the one on screen, the screen goes back to
- * the tab looked at before it.
+ * the tab looked at before it. For the app itself, as when another tab takes its place: one the
+ * person closes goes through `closeTabByPerson` or `closeTabs`, and ⇧⌘T opens it again.
  */
 export function closeTab(id: string): void {
+  close([id], []);
+}
+
+/** Closes a tab as the person asked to. */
+export function closeTabByPerson(id: string): void {
   closeTabs([id]);
 }
 
 /**
- * Closes tabs together: the screen moves once, to a tab that stays. `leaving` names others about
- * to close too, which it does not go to while there is another.
+ * Closes tabs together, as the person asked to: the screen moves once, to a tab that stays.
+ * `leaving` names others about to close too, which it does not go to while there is another.
  */
 export function closeTabs(ids: readonly string[], leaving: readonly string[] = []): void {
+  noteClosed(ids);
+  close(ids, leaving);
+}
+
+function close(ids: readonly string[], leaving: readonly string[]): void {
   const { tabs, active, activateTab } = useTerminalStore.getState();
   const shown = ids.flatMap((id) => tabs[id] ?? []).find((tab) => active[tab.slot] === tab.id);
   const next = shown ? tabToGoBackTo(shown, new Set(ids), new Set(leaving)) : null;
@@ -79,4 +91,5 @@ export function closeAccountTabs(slot: number): void {
     endChatHost(id);
   }
   useTerminalStore.getState().closeAll(slot);
+  forgetAllClosed(slot);
 }

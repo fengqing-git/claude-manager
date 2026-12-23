@@ -4,6 +4,10 @@
     "sidebar": {
       "updates": "應用商店，{count, plural, other {# 個插件可以更新}}"
     },
+    "closed": {
+      "developer": "目前分批開放，你不用做什麼。開放後，就能在這裡申請成為開發者。",
+      "plugins": "目前分批開放，你不用做什麼。開放後，就能從側邊欄的「應用商店」安裝插件。"
+    },
     "tabs": {
       "explore": "探索",
       "installed": "已安裝",

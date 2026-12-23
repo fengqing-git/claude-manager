@@ -5,6 +5,7 @@ import { type ChatItem, type ChatState, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
 import { patchChat, showChat } from './chatTestKit';
 import { tabActivityOf, useTabActivity } from './tabActivity';
+import type { BackgroundTask, TaskState } from './tasks/taskModel';
 
 const ACTIVE: ChatState = { ...INITIAL_CHAT, phase: 'active', pane: 'chat' };
 const RUNNING: ChatState = { ...ACTIVE, isRunning: true };
@@ -19,6 +20,9 @@ const CARD: ChatItem = {
   summary: '',
   suggestions: [],
 };
+
+const tasks = (...states: TaskState[]) =>
+  states.map((state, index) => ({ id: String(index), state }) as BackgroundTask);
 
 describe('tabActivityOf', () => {
   it('says nothing for a tab whose chat is not up', () => {
@@ -43,6 +47,19 @@ describe('tabActivityOf', () => {
 
   it('no longer waits once the card is answered', () => {
     expect(tabActivityOf({ ...RUNNING, items: [{ ...CARD, state: 'moved' }] })).toBe('working');
+  });
+
+  it('tells a conversation whose background tasks still run from an idle one', () => {
+    expect(tabActivityOf({ ...ACTIVE, tasks: tasks('done', 'running') })).toBe('tasks');
+    expect(tabActivityOf({ ...ACTIVE, tasks: tasks('done', 'failed', 'stopped') })).toBeNull();
+    expect(tabActivityOf({ ...ACTIVE, phase: 'unavailable', tasks: tasks('running') })).toBeNull();
+  });
+
+  it('puts all else before background tasks, which may run for days', () => {
+    const busy = { ...RUNNING, tasks: tasks('running') };
+    expect(tabActivityOf({ ...busy, items: [CARD] })).toBe('waiting');
+    expect(tabActivityOf(busy)).toBe('working');
+    expect(tabActivityOf({ ...busy, isRunning: false, hasUnseenEnd: true })).toBe('unseen');
   });
 });
 
@@ -71,6 +88,16 @@ describe('useTabActivity', () => {
     for (const tabId of [background, selected]) patchChat(tabId, { hasUnseenEnd: true });
     const marks = renderHook(() => [useTabActivity(background), useTabActivity(selected)]);
     expect(marks.result.current).toEqual(['unseen', null]);
+  });
+
+  it('shows background tasks on the selected tab too, whose end is no news', () => {
+    const tabId = openTab();
+    useTerminalStore.getState().activateTab(1, tabId);
+    const mark = renderHook(() => useTabActivity(tabId));
+    act(() => patchChat(tabId, { hasUnseenEnd: true, tasks: tasks('running') }));
+    expect(mark.result.current).toBe('tasks');
+    act(() => patchChat(tabId, { tasks: tasks('done') }));
+    expect(mark.result.current).toBeNull();
   });
 
   it('shows work and waiting on the selected tab too', () => {

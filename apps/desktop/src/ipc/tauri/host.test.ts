@@ -46,6 +46,26 @@ describe('the Tauri host bridge', () => {
     ]);
   });
 
+  it('reads a picture by its account and its path there, and hands one over as bytes', async () => {
+    const calls: { command: string; payload: unknown }[] = [];
+    mockIPC((command, payload) => {
+      calls.push({ command, payload });
+      return command === 'shared_image_read' ? Uint8Array.from([1, 2, 3]).buffer : null;
+    });
+    const host = createTauriHost();
+    const picture = await host.readSharedImage('account-1', '/home/me/shot.png');
+    expect(new Uint8Array(await picture.arrayBuffer())).toEqual(Uint8Array.from([1, 2, 3]));
+    const png = Uint8Array.from([0x89, 0x50]);
+    await host.copyImage(png);
+    expect(calls).toEqual([
+      {
+        command: 'shared_image_read',
+        payload: { instance: 'account-1', path: '/home/me/shot.png' },
+      },
+      { command: 'image_copy', payload: png },
+    ]);
+  });
+
   it('asks where the app runs from and about a background service, and moves it into the Applications folder', async () => {
     const location = {
       path: '/Users/me/Downloads/Claude Manager.app',
@@ -123,6 +143,16 @@ describe('the Tauri host bridge', () => {
     await host.requestAttention();
     expect(calls.map(({ command }) => command)).toEqual(['notice_open_take', 'attention_request']);
     for (const { payload } of calls) expect(payload ?? {}).toEqual({});
+  });
+
+  it('tells the menu bar whether there is a closed conversation to open again', async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, payload) => {
+      calls.push([command, payload]);
+      return null;
+    });
+    await createTauriHost().setCanReopen(true);
+    expect(calls).toEqual([['menu_can_reopen', { canReopen: true }]]);
   });
 
   it('hears that the notice window leads somewhere', async () => {

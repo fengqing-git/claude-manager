@@ -398,6 +398,7 @@ fn describe(state: &JobState) -> String {
         JobState::Exited(Exit::Code(code)) => format!("exited with code {code}"),
         JobState::Exited(Exit::Signal(signal)) => format!("killed by signal {signal}"),
         JobState::Exited(Exit::TimedOut) => "stopped".to_owned(),
+        JobState::Stopped(code) => format!("stopped (exit code {code})"),
         JobState::Ended => "ended".to_owned(),
     }
 }

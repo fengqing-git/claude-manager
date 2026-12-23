@@ -234,6 +234,8 @@ impl Conversation {
             outcomes: desktop.outcomes.iter().map(outcome_of).collect(),
             cards: Vec::new(),
             is_clearing: false,
+            compacting_since: self.reach.compacting_since(),
+            usage_limit: self.limit.clone(),
             engine: None,
             account_dialog: None,
         };

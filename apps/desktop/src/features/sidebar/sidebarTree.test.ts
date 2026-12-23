@@ -6,6 +6,7 @@ import {
   buildSidebarTree,
   descendants,
   hasRow,
+  projectRowKey,
   type SidebarNode,
   type SidebarTree,
   type TreeInputs,
@@ -326,6 +327,20 @@ describe('narrowing the tree', () => {
       ),
     ).toBe(id(4));
     expect(first(() => false)).toBeNull();
+  });
+
+  it('passes over what is folded away, and what is out of sight under a row', () => {
+    const first = (...closed: string[]) =>
+      firstFound(
+        tree,
+        (node) => node.key !== id(1),
+        () => false,
+        (key) => !closed.includes(key),
+      );
+    expect(first()).toBe(id(2));
+    expect(first(id(1))).toBe(id(3));
+    expect(first(projectRowKey(APP))).toBe(id(4));
+    expect(first(projectRowKey(APP), projectRowKey(SITE))).toBeNull();
   });
 
   it('shows the first page, and later rows that have to stay in sight', () => {

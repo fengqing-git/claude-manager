@@ -16,8 +16,9 @@ import { useDeskSight } from './useDeskSight';
 const FIRST = workConversation(5);
 const SECOND = workConversation(6);
 const AWAY = { window: 'main' };
+const FRONT = { ...AWAY, isFront: true };
 const showing = (session: string) => ({
-  window: 'main',
+  ...FRONT,
   chats: [{ instance: ids.work, session }],
 });
 
@@ -71,17 +72,17 @@ describe('what the main window says is in sight', () => {
     act(() => useTerminalStore.getState().activateTab(1, first));
     await says(showing(FIRST));
     act(() => router.history.push('/accounts'));
-    await says(AWAY);
+    await says(FRONT);
   });
 
   it('is the project of 協作’s page, and the goal it shows', async () => {
     const { router, says } = open('/team?project=p1&tab=chat&goal=g1');
     act(() => setCrewShown('p1'));
-    await says({ window: 'main', project: 'p1', goal: 'g1' });
+    await says({ ...FRONT, project: 'p1', goal: 'g1' });
     act(() => router.history.push('/team?project=p1&tab=lineup'));
-    await says({ window: 'main', project: 'p1' });
+    await says({ ...FRONT, project: 'p1' });
     act(() => setCrewShown(null));
-    await says(AWAY);
+    await says(FRONT);
   });
 
   it('is nothing while another app is in front', async () => {

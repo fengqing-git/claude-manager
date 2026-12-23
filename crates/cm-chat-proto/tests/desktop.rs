@@ -136,6 +136,8 @@ fn desktop() -> ChatDesktop {
         outcomes: Vec::new(),
         cards: Vec::new(),
         is_clearing: false,
+        compacting_since: None,
+        usage_limit: None,
     }
 }
 

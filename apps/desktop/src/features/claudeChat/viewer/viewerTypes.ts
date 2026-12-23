@@ -19,9 +19,10 @@ export type ViewerEnd =
 
 /**
  * What keeps a conversation's past away: its record is in the account's sandbox, which does not
- * answer yet; it could not be read; or it was read, and nothing was in it.
+ * answer yet; it could not be read; it was read, and nothing was in it; or the conversation is
+ * over, and its past can only be asked for once it goes on.
  */
-export type PastProblem = 'waiting' | 'unread' | 'nothing';
+export type PastProblem = 'waiting' | 'unread' | 'nothing' | 'ended';
 
 export interface ChatViewer {
   readonly chat: ChatRef;

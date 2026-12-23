@@ -28,6 +28,15 @@ describe('pastesWords', () => {
     }
   });
 
+  it('reads nothing into a mark nobody sees, alone or beside an address', () => {
+    for (const unseen of ['\ufffc', '\u200b', '\ufeff', '\ufffc\n', ' \u2060 ']) {
+      expect(pastesWords(clipboard([picture()], unseen)), JSON.stringify(unseen)).toBe(false);
+    }
+    expect(pastesWords(clipboard([picture()], '\ufffchttps://example.com/a.png'))).toBe(false);
+    expect(pastesWords(clipboard([picture()], '/tmp/a.png\ufffc'))).toBe(false);
+    expect(pastesWords(clipboard([picture()], '第一段\ufffc文字'))).toBe(true);
+  });
+
   it('takes files copied from a folder, whose names may come as words', () => {
     expect(pastesWords(clipboard([picture('holiday.png')], 'holiday.png'))).toBe(false);
     const pdf = new File(['pdf'], 'report.pdf', { type: 'application/pdf' });

@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -31,6 +32,7 @@ struct Job {
     started: u64,
     log: Arc<Mutex<OutputLog>>,
     state: Arc<Mutex<JobState>>,
+    is_told_to_stop: Arc<AtomicBool>,
     changed: Arc<Notify>,
     stdin: Arc<tokio::sync::Mutex<Option<ChildStdin>>>,
 }
@@ -120,6 +122,7 @@ impl Jobs {
             started: now(),
             log,
             state: Arc::new(Mutex::new(JobState::Running)),
+            is_told_to_stop: Arc::default(),
             changed: Arc::default(),
             stdin: Arc::new(tokio::sync::Mutex::new(child.stdin.take())),
         });
@@ -138,6 +141,7 @@ impl Jobs {
         })
         .collect();
         let state = Arc::clone(&job.state);
+        let is_told_to_stop = Arc::clone(&job.is_told_to_stop);
         let changed = Arc::clone(&job.changed);
         tokio::spawn(async move {
             let exit = match child.wait().await {
@@ -149,7 +153,8 @@ impl Jobs {
             };
             // The build is over (ended, stopped or killed): the next one may start.
             drop(slot);
-            *state.lock().unwrap_or_else(PoisonError::into_inner) = JobState::Exited(exit.clone());
+            *state.lock().unwrap_or_else(PoisonError::into_inner) =
+                ended(exit.clone(), is_told_to_stop.load(Ordering::Relaxed));
             changed.notify_waiters();
             let drained = async {
                 for reader in readers {
@@ -239,21 +244,29 @@ impl Jobs {
 
     pub(crate) fn signal(&self, id: &str, signal: JobSignal) -> Result<(), JobError> {
         let not_found = || JobError::NotFound(id.to_owned());
-        let (pid, may_run) = match parse_id(id).ok_or_else(not_found)? {
+        // Once it is all over, its pid may be someone else's.
+        let over = || JobError::NotRunning(id.to_owned());
+        // Noted before the signal goes: the job may end at once.
+        let pid = match parse_id(id).ok_or_else(not_found)? {
             JobId::Session(number) => {
-                let pid = self.lock().jobs.get(&number).map(|job| job.pid);
-                let pid = pid.ok_or_else(not_found)?;
-                (pid, self.processes.holds(pid))
+                let job = self.lock().jobs.get(&number).cloned();
+                let job = job.ok_or_else(not_found)?;
+                if !self.processes.holds(job.pid) {
+                    return Err(over());
+                }
+                job.is_told_to_stop.store(true, Ordering::Relaxed);
+                job.pid
             }
             JobId::Detached(pid) => {
                 let entry = self.detached.as_ref().and_then(|store| store.find(pid));
-                (pid, entry.ok_or_else(not_found)?.is_running())
+                let entry = entry.ok_or_else(not_found)?;
+                if !entry.is_running() {
+                    return Err(over());
+                }
+                entry.note_told_to_stop();
+                pid
             }
         };
-        // Once it is all over, its pid may be someone else's.
-        if !may_run {
-            return Err(JobError::NotRunning(id.to_owned()));
-        }
         self.processes.signal(pid, signal);
         Ok(())
     }
@@ -346,9 +359,17 @@ fn detached_state(entry: &Detached) -> JobState {
     if entry.is_running() {
         JobState::Running
     } else if let Some(code) = entry.exit_code() {
-        JobState::Exited(Exit::Code(code))
+        ended(Exit::Code(code), entry.is_told_to_stop())
     } else {
         JobState::Ended
+    }
+}
+
+/// How a job stands that ended with `exit`.
+fn ended(exit: Exit, is_told_to_stop: bool) -> JobState {
+    match exit {
+        Exit::Code(code) if is_told_to_stop && code != 0 => JobState::Stopped(code),
+        exit => JobState::Exited(exit),
     }
 }
 

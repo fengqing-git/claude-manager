@@ -18,6 +18,7 @@
       },
       "tasksToo": "还在跑的 {count, plural, other {# 个后台任务}}也会停掉。",
       "queued": "排队的 {count, plural, other {# 条消息}}会留在这里，等你回到这里继续时再发送。",
+      "kept": "先留着的 {count, plural, other {# 条消息}}还在这里，等你回到这里按“立即发送”再发送。",
       "wait": "等它做完再过去",
       "stop": "现在停下，马上过去"
     },
@@ -115,6 +116,7 @@
       "closedTitle": "这段对话去了桌面版",
       "closedBody": "桌面版已经关掉了。在这里继续，就能看到那边说过的话。",
       "queued": "排队的 {count, plural, other {# 条消息}}还在这里，在这里继续时会发送。",
+      "kept": "先留着的 {count, plural, other {# 条消息}}还在这里，在这里继续后按“立即发送”才会发送。",
       "back": "回到桌面版",
       "open": "在桌面版里打开",
       "here": "在这里继续"

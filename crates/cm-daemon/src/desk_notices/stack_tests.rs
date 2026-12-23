@@ -150,6 +150,7 @@ fn asked(clock: &mut Clock) -> Stack {
 fn sight(session: Option<&str>) -> SetDeskSight {
     SetDeskSight {
         window: "main".to_owned(),
+        is_front: false,
         chats: session.map(chat).into_iter().collect(),
         project: None,
         goal: None,
@@ -286,6 +287,32 @@ fn nothing_shows_while_nobody_is_signed_in_and_what_still_waits_comes_after() {
     let list = stack.update(clock.at()).unwrap();
     assert_eq!(ids(&list), ["a", "b"]);
     assert!(list.left.is_empty(), "they are back: they did not leave");
+}
+
+/// The app's own window, on the same connection before and after, tells of nothing meanwhile.
+#[test]
+fn what_went_wrong_while_nobody_was_signed_in_shows_afterwards() {
+    for is_signed_out in [false, true] {
+        let mut clock = Clock::new();
+        let mut stack = stack();
+        stack.set_signed_out(is_signed_out);
+        let mut card = asks("a", "s", 0);
+        card.lasts = Lasts::UntilSeen;
+        card.about = About {
+            told_to: Some(ONE),
+            ..About::default()
+        };
+        stack.set(&owner("s"), vec![card], over, clock.at().now);
+        stack.set_signed_out(false);
+        let front = SetDeskSight {
+            is_front: true,
+            ..sight(None)
+        };
+        stack.see(ONE, front);
+        let list = stack.update(clock.pass(10));
+        let shown = list.map_or(0, |list| list.notices.len());
+        assert_eq!(shown, usize::from(is_signed_out));
+    }
 }
 
 /// A card with words half written in it may be on the screen though the list is empty.

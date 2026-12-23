@@ -2,7 +2,10 @@
 // (docs/crew.md, 規則 8).
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useChatStore } from '@/features/claudeChat/chatStore';
+import { patchChat } from '@/features/claudeChat/chatTestKit';
 import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
+import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { apiError, DaemonError } from '@/ipc/errors';
 import type { MockCrew } from '@/ipc/mock/crew';
 import { goalIds } from '@/ipc/mock/crew';
@@ -414,4 +417,20 @@ describe('a message to a member whose turn runs', () => {
     await waitFor(() => expect(view).not.toHaveTextContent('已送達，下一步就讀'));
     expect(view).not.toHaveTextContent('移到背景');
   });
+});
+
+it('says how many background tasks 駕駛員 waits for between its turns', async () => {
+  const { lead } = await open();
+  const key = leadChatKey(goalIds.signIn);
+  await within(lead).findByRole('log');
+  await waitFor(() => expect(useChatStore.getState().chats[key]?.isRunning).toBe(false));
+  expect(within(lead).queryByText(/在等 .* 個背景任務/)).toBeNull();
+  const task = (id: string) => ({ id, kind: 'shell', state: 'running' }) as BackgroundTask;
+  act(() => patchChat(key, { tasks: [task('a'), task('b')] }));
+  const line = within(lead).getByText('在等 2 個背景任務');
+  expect(line).toBeVisible();
+  // This conversation leaves too little space at its end for the line to stand in.
+  expect(line.closest('[role="status"]')).toHaveAttribute('data-takes-room');
+  act(() => patchChat(key, { tasks: [] }));
+  expect(within(lead).queryByText(/在等 .* 個背景任務/)).toBeNull();
 });

@@ -676,7 +676,7 @@ pub(super) fn refused_with(code: &str, params: BTreeMap<String, String>) -> Fail
         "not_found" => "The developer has no such plugin, submission or version.".to_owned(),
         "comment_not_found" => "That comment is gone, deleted or hidden.".to_owned(),
         "application_pending" => {
-            "An application to be a developer is waiting for the store's staff already.".to_owned()
+            "An application to be a developer is under review already.".to_owned()
         }
         "already_developer" => "The member is a developer already.".to_owned(),
         "slug_taken" => "Another developer's plugin has this slug: choose another one in \

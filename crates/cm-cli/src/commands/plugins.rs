@@ -267,6 +267,7 @@ mod tests {
             installed_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
             failed_update: None,
+            updating: false,
             dev: None,
         }
     }

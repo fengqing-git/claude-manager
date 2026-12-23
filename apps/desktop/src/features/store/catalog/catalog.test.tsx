@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
 import type { MethodName } from '@/ipc/methods';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
-import type { StoreCatalog, StoreCatalogQuery, StoreListing } from '@/ipc/types';
+import type { InstalledPlugins, StoreCatalog, StoreCatalogQuery, StoreListing } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { useProgressStore } from '../data/installProgress';
@@ -601,6 +601,26 @@ describe('the 已安裝 tab', () => {
       expect(within(cardIn(list, '對話匯出')).getByText('已安裝')).toBeInTheDocument(),
     );
   });
+
+  it('shows an update Claude Manager started by itself on the card too', async () => {
+    const connection = connectionAt();
+    answerCalls(connection, (method, params, original) =>
+      method === 'plugin.list'
+        ? original(method, params).then((answer) => {
+            const list = answer as InstalledPlugins;
+            const plugins = list.plugins.map((plugin) =>
+              plugin.slug === 'chat-export' ? { ...plugin, updating: true } : plugin,
+            );
+            return { ...list, plugins };
+          })
+        : null,
+    );
+    renderStore(connection);
+    const card = cardIn(await findList(), '對話匯出');
+    expect(
+      await within(card).findByRole('button', { name: '停止更新「對話匯出」' }),
+    ).toBeInTheDocument();
+  });
 });
 
 /** Says once whether the store and what is installed here are both known. */
@@ -667,7 +687,7 @@ describe('the way to the store', () => {
       </>,
       { connection, route: '/store', path: '/store' },
     );
-    expect(await screen.findByText('插件商店還沒有對你開放')).toBeInTheDocument();
+    expect(await screen.findByText('應用商店還沒有對你開放')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: '應用商店，2 個插件可以更新' });
     expect(link).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('heading', { level: 1, name: '應用商店' })).toBeInTheDocument();

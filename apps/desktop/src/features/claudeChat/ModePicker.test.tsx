@@ -52,6 +52,18 @@ describe('leaving full access while background tasks run', () => {
     expect(switchMode).not.toHaveBeenCalled();
   });
 
+  it('lets the question go with its tab: back on screen, it is not asked again', async () => {
+    const { unmount } = picker();
+    await screen.findByRole('button', { name: '完整訪問權限' });
+    await act(async () => void (await cycleMode(TAB)));
+    await leaving();
+    unmount();
+    picker();
+    await screen.findByRole('button', { name: '完整訪問權限' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(switchMode).not.toHaveBeenCalled();
+  });
+
   it('asks nothing with none running, or while the switch would be refused', async () => {
     picker();
     await act(async () => {

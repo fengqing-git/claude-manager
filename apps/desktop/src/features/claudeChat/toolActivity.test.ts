@@ -2,12 +2,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { ToolItem } from './chatModel';
 import {
-  groupDiffStats,
   inputDiff,
   isAllRefused,
+  isFailed,
   paramRows,
   permissionDetail,
-  summarizeTools,
   toolTitle,
 } from './toolActivity';
 
@@ -33,15 +32,6 @@ describe('tool activity lines', () => {
     expect(toolTitle(tool('mcp__x__y', {}), false, t)).toBe('使用了 x · y');
   });
 
-  it('sums a group up by kind, and says what failed', () => {
-    const tools = [
-      tool('Bash', { command: 'a' }),
-      tool('Bash', { command: 'b' }, 'error'),
-      tool('Read', { file_path: '/x/one.ts' }),
-    ];
-    expect(summarizeTools(tools, t)).toBe('執行了 2 個指令、讀取了 one.ts（1 個失敗）');
-  });
-
   it('does not say a file was created, edited or read when the call failed or the person refused it', () => {
     expect(toolTitle(tool('Write', { file_path: '/w/hello.txt' }, 'error'), false, t)).toBe(
       '沒有建立 hello.txt',
@@ -59,47 +49,15 @@ describe('tool activity lines', () => {
     );
   });
 
-  it('names a failed file in a group by what did not happen', () => {
-    const tools = [
-      tool('Read', { file_path: '/x/one.ts' }, 'error'),
-      tool('Grep', { pattern: 'a' }),
-    ];
-    expect(summarizeTools(tools, t)).toBe('沒有讀取 one.ts、搜尋了 1 次（1 個失敗）');
-  });
-
   it('says the same in English', async () => {
     await i18n.changeLanguage('en');
     try {
       expect(toolTitle(tool('Write', { file_path: '/w/hello.txt' }, 'error'), false, t)).toBe(
         'Didn’t create hello.txt',
       );
-      const tools = [
-        tool('Grep', { pattern: 'a' }),
-        tool('Edit', { file_path: '/w/a.rs' }, 'error'),
-      ];
-      expect(summarizeTools(tools, t)).toBe('Searched 1 time, didn’t edit a.rs (1 failed)');
     } finally {
       await i18n.changeLanguage('zh-TW');
     }
-  });
-
-  it('does not count a stopped call as a failure', () => {
-    const tools = [tool('Bash', { command: 'a' }, 'stopped'), tool('Bash', { command: 'b' })];
-    expect(summarizeTools(tools, t)).toBe('執行了 2 個指令');
-  });
-
-  it('folds what does not fit into the rest', () => {
-    const tools = [
-      tool('Bash', { command: 'a' }),
-      tool('Grep', { pattern: 'b' }),
-      tool('WebFetch', { url: 'https://a.b' }),
-      tool('Glob', { pattern: 'c' }),
-      tool('Skill', { skill: 'd' }),
-      tool('Other', {}),
-    ];
-    expect(summarizeTools(tools, t)).toBe(
-      '執行了 1 個指令、搜尋了 2 次、查詢了 1 次網路，以及其他 2 個動作',
-    );
   });
 });
 
@@ -121,9 +79,6 @@ describe('entering and leaving a worktree', () => {
     expect(toolTitle(tool('EnterWorktree', { name: 'fix-login' }, 'error'), false, t)).toBe(
       '使用了 EnterWorktree',
     );
-    expect(
-      summarizeTools([tool('EnterWorktree', {}, 'error'), tool('Bash', { command: 'a' })], t),
-    ).toBe('使用了 1 個工具、執行了 1 個指令（1 個失敗）');
   });
 });
 
@@ -134,38 +89,12 @@ describe('a call the worktree’s isolation refused', () => {
     blocked: 'worktree',
   });
 
-  beforeAll(async () => {
-    await i18n.changeLanguage('zh-TW');
-  });
-
-  it('is not counted among what a group did, nor among its failed calls', () => {
-    const tools = [
-      tool('Bash', { command: 'a' }),
-      refused('Bash', { command: 'git -C /main status' }),
-      tool('Bash', { command: 'c' }, 'error'),
-    ];
-    expect(summarizeTools(tools, t)).toBe('執行了 2 個指令（1 個失敗）');
-    // What is left is a single call, told in its own words.
-    expect(summarizeTools(tools.slice(0, 2), t)).toBe('執行了 a');
-  });
-
-  it('gives the reason as the line when nothing in the group got through', () => {
+  it('is no failure, and stands alone only when nothing beside it got through', () => {
     const edit = refused('Edit', { file_path: '/main/a.rs', old_string: 'x', new_string: 'y' });
-    const words = '這段對話在 worktree 裡，不能改主要資料夾的檔案';
-    expect(summarizeTools([edit], t)).toBe(words);
-    expect(summarizeTools([edit, refused('Write', { file_path: '/main/b.rs' })], t)).toBe(words);
-    expect(isAllRefused([edit])).toBe(true);
+    expect(isFailed(edit)).toBe(false);
+    expect(isAllRefused([edit, refused('Write', { file_path: '/main/b.rs' })])).toBe(true);
     expect(isAllRefused([edit, tool('Read', { file_path: '/w/a.rs' })])).toBe(false);
     expect(isAllRefused([])).toBe(false);
-  });
-
-  it('changed no file, whatever it was asked to change', () => {
-    const edit = refused('Edit', { file_path: '/main/a.rs', old_string: 'x', new_string: 'y\nz' });
-    expect(groupDiffStats([edit])).toBeNull();
-    expect(groupDiffStats([edit, tool('Write', { content: 'a\n' })])).toEqual({
-      added: 1,
-      removed: 0,
-    });
   });
 });
 
@@ -179,16 +108,6 @@ describe('edits', () => {
       removed: 0,
     });
     expect(inputDiff('Bash', { command: 'x' })).toBeNull();
-  });
-
-  it('adds up a group, and has nothing to say without edits', () => {
-    expect(
-      groupDiffStats([
-        tool('Write', { content: 'a\n' }),
-        tool('Edit', { old_string: 'b', new_string: 'c\nd' }),
-      ]),
-    ).toEqual({ added: 3, removed: 1 });
-    expect(groupDiffStats([tool('Bash', { command: 'x' })])).toBeNull();
   });
 });
 

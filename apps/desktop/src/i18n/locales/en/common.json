@@ -343,7 +343,7 @@
       "presence": "System verification answers",
       "presenceAnswers": {
         "verified": "Verified",
-        "cancelled": "Canceled",
+        "cancelled": "Cancelled",
         "failed": "Not verified",
         "timedOut": "Timed out",
         "unavailable": "Nothing to verify with"
@@ -388,6 +388,7 @@
         "copy-error": "The next move fails to read or write",
         "old-left": "Research can still go back",
         "old-waits": "Research’s old files aren’t deleted yet",
+        "old-theirs": "Another computer used Research’s old disk",
         "leftover": "Deleted accounts left sandboxes on a missing disk, then they go",
         "unfinished": "The last move was interrupted",
         "unencrypted": "The next disk picked isn’t encrypted",

@@ -18,6 +18,7 @@
       },
       "tasksToo": "還在跑的 {count, plural, other {# 個背景任務}}也會停掉。",
       "queued": "排隊的 {count, plural, other {# 則訊息}}會留在這裡，等你回到這裡繼續時再送出。",
+      "kept": "先留著的 {count, plural, other {# 則訊息}}還在這裡，等你回到這裡按「立即送出」再送出。",
       "wait": "等它做完再過去",
       "stop": "現在停下，馬上過去"
     },
@@ -115,6 +116,7 @@
       "closedTitle": "這段對話去了桌面版",
       "closedBody": "桌面版已經關掉了。在這裡繼續，就能看到那邊說過的話。",
       "queued": "排隊的 {count, plural, other {# 則訊息}}還在這裡，在這裡繼續時會送出。",
+      "kept": "先留著的 {count, plural, other {# 則訊息}}還在這裡，在這裡繼續後按「立即送出」才會送出。",
       "back": "回到桌面版",
       "open": "在桌面版開啟",
       "here": "在這裡繼續"

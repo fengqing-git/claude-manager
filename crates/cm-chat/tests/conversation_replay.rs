@@ -327,9 +327,10 @@ fn play(steps: &[Step]) -> Run {
                     text: text.clone(),
                     images: Vec::new(),
                 }];
-                let effects = harness
-                    .conversation
-                    .restore(support::at(harness.now), waiting, true);
+                let effects =
+                    harness
+                        .conversation
+                        .restore(support::at(harness.now), waiting, None, true);
                 harness.events.extend(effects.events);
             }
             Step::DropTexts => {

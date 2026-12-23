@@ -1,11 +1,12 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { DiskMoveOutcome, Notice } from '@/ipc/types';
+import type { DiskMoveOutcome, InstanceState, InstanceStatus, Notice } from '@/ipc/types';
 import { daemonFeed } from '@/test/daemonFeed';
 import { idleAccount, sampleDiskLocations, stubDisks } from '@/test/disks';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
+import { forgetMoveEnd } from './moveEnds';
 import { useDiskMoveToasts } from './useDiskMoveToasts';
 
 const GB = 1_000_000_000;
@@ -13,6 +14,14 @@ const T7 = '/Volumes/T7/Claude Manager Linux';
 const work = idleAccount('work');
 const instance = work.instance.id;
 const home = sampleDiskLocations([work]);
+const full: DiskMoveOutcome = {
+  kind: 'failed',
+  error: {
+    code: 'disk_move_failed',
+    message: 'disk full',
+    params: { account: 'claude1', path: T7, reason: 'target_full' },
+  },
+};
 
 function Listener() {
   useDiskMoveToasts();
@@ -42,7 +51,10 @@ async function toast(title: string) {
   return within(found);
 }
 
-afterEach(() => toastQueue.clear());
+afterEach(() => {
+  toastQueue.clear();
+  forgetMoveEnd(instance);
+});
 
 describe('how a move ended', () => {
   it('says where the account is and what room came free', async () => {
@@ -86,20 +98,14 @@ describe('how a move ended', () => {
     unmount();
   });
 
-  it('opens the sheet again after a move that failed', async () => {
+  it('opens the sheet again after a move that failed, which goes on saying why', async () => {
     const { ended, user, unmount } = await listen();
-    ended({
-      kind: 'failed',
-      error: {
-        code: 'disk_move_failed',
-        message: 'disk full',
-        params: { account: 'claude1', path: T7, reason: 'target_full' },
-      },
-    });
+    ended(full);
     const said = await toast('「Work」沒有搬過去');
     expect(said.getByText(/搬移時「T7」寫滿了/)).toBeVisible();
     await user.click(said.getByRole('button', { name: '再搬一次' }));
-    expect(await screen.findByRole('dialog', { name: '搬移「Work」的沙箱' })).toBeVisible();
+    const sheet = within(await screen.findByRole('dialog', { name: '搬移「Work」的沙箱' }));
+    expect(sheet.getByText(/搬移時「T7」寫滿了/)).toBeVisible();
     unmount();
   });
 
@@ -117,6 +123,85 @@ describe('how a move ended', () => {
     const { ended, unmount } = await listen();
     ended({ kind: 'cancelled' });
     await toast('已取消搬移，「Work」還在原位置');
+    unmount();
+  });
+});
+
+describe('how long that stays', () => {
+  const MOVED = '「Work」已搬到 /Volumes/T7/Claude Manager Linux';
+  const moving: InstanceState = { kind: 'moving', to: T7, stage: 'copying', stages: ['copying'] };
+  const shown = () => toastQueue.visibleToasts.map(({ content }) => content.title);
+  const minutes = (count: number) => act(() => vi.advanceTimersByTime(count * 60_000));
+
+  async function later() {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const kit = await listen();
+    vi.useFakeTimers();
+    return kit;
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('is until somebody came back to read it, when it went well', async () => {
+    const { ended, unmount } = await later();
+    ended({ kind: 'moved', freed: 12 * GB });
+    minutes(30);
+    expect(shown()).toEqual([MOVED]);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    minutes(1);
+    expect(shown()).toEqual([]);
+    unmount();
+  });
+
+  it('is until it is put away, when it did not', async () => {
+    const { ended, unmount } = await later();
+    ended(full);
+    fireEvent.keyDown(document.body, { key: 'a' });
+    minutes(30);
+    expect(shown()).toEqual(['「Work」沒有搬過去']);
+    unmount();
+  });
+
+  it('is until the account moves again, however the state and the end come apart', async () => {
+    const { feed, ended, unmount } = await listen();
+    feed.status(work, { state: moving });
+    ended(full);
+    feed.status(work, { state: moving });
+    expect(shown()).toEqual(['「Work」沒有搬過去']);
+    feed.status(work, { state: { kind: 'stopped' } });
+    feed.status(work, { state: { kind: 'running' } });
+    expect(shown()).toEqual(['「Work」沒有搬過去']);
+    feed.status(work, { state: moving });
+    expect(shown()).toEqual([]);
+    ended({ kind: 'moved', freed: 12 * GB });
+    expect(shown()).toEqual([MOVED]);
+    unmount();
+  });
+
+  const oldDisk = { path: home.default.path, bytes: GB, canGoBack: true };
+  it.each<[string, Partial<InstanceStatus>]>([
+    ['starts there after all', { state: { kind: 'running' }, oldDisk }],
+    ['went back', { state: { kind: 'stopped' } }],
+  ])('is until an account that could not start %s', async (_, patch) => {
+    const { feed, ended, unmount } = await listen();
+    feed.status(work, { oldDisk });
+    ended({ kind: 'startFailed', error: { code: 'vm_start_failed', message: 'no' } });
+    feed.status(work, { state: { kind: 'stopped' }, oldDisk });
+    expect(shown()).toEqual(['「Work」在新位置沒能啟動']);
+    feed.status(work, patch);
+    expect(shown()).toEqual([]);
+    unmount();
+  });
+
+  it('is no longer than the account itself', async () => {
+    const { feed, ended, unmount } = await listen();
+    ended(full);
+    expect(shown()).toHaveLength(1);
+    feed.send({ event: 'instance.removed', data: { id: instance } });
+    expect(shown()).toEqual([]);
     unmount();
   });
 });

@@ -45,6 +45,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
 | 被授權帳號的 Linux → 登記的 SSH 伺服器（SSH 伺服器統一管理；使用者決定新增，每台伺服器預設沒有帳號） | 帳號的 Linux 與它的 Claude（工具參數、路徑、指令、轉發目標）；伺服器回傳的輸出與檔案 | 呼叫者由 hub 決定；每次呼叫重新檢查授權與主機金鑰；機密只在鑰匙圈與 daemon 記憶體；下載到共用資料夾由 daemon 自己解 tar、拒絕連結與穿越；見下方〈2026-11-16 SSH 伺服器統一管理〉 |
 | 駕駛員 → 成員（協作；使用者把帳號與 agent 放進專案才有） | 駕駛員帳號的 Linux 與它的 Claude（送來的任務、選項）；成員帳號的 Linux 與它的 Claude、這台電腦上的 agent（回報的進度與報告） | 呼叫者由 hub 的連線與每次執行的 token 決定；只到專案裡的成員；資料夾只有使用者放進專案的；選項都驗證過，不會變成命令列旗標；git 只在帳號的 Linux 裡執行；回傳的內容有上限，放在隨機邊界裡標明是資料；見下方〈2026-12-02 協作（crew）〉 |
 | 聊天訊息裡的檔案路徑 → 這台電腦的編輯器（`open_in_editor`） | Linux 寫的路徑，以及共用資料夾裡 Linux 寫的內容（符號連結、`.command`、`.app`、`.code-workspace`） | 只有主視窗能呼叫；殼自己問 `folder.list`，只看這個帳號看得到、狀態正常的資料夾，不信介面給的資料夾資訊；`host_path` 拒絕 `.`、`..`、空段與控制字元；字面上與 `canonicalize` 後都要逐段落在資料夾裡，否則 `folder_not_shared`，不存在時也不透露資料夾以外的狀況；只開一般檔案與資料夾，而且只用 VS Code（`vscode://file/…`，`.code-workspace` 除外）、系統文字編輯器（`open -t`／System32 的 Notepad）或 Finder／檔案總管，絕不交給檔案類型的預設程式；Windows 先查登錄再開，不會跳出找不到 App 的對話框；外部程式以參數陣列啟動、不經 shell；記錄與錯誤訊息不含路徑（`docs/desktop.md`「開啟對話裡的檔案」） |
+| 對話裡 Claude 讀過的圖片 → App 自己的圖片檢視器（`shared_image_read`） | Linux 寫的路徑，以及共用資料夾裡 Linux 寫的內容（指向外面的連結、假裝成圖片的檔案、很大的檔案） | 只有主視窗能呼叫，外接視窗不行；只收帳號與它的 Linux 裡的路徑，由殼換成這台電腦上的位置；和 `open_in_editor` 同一套檢查：字面上與 `canonicalize` 後都要在這個帳號看得到的共用資料夾裡，否則 `folder_not_shared`；開檔不跟隨連結，開了以後才看類型與大小；只認開頭的位元組是 PNG、JPEG、GIF、WebP 的（不看副檔名、不收 SVG），最多 64 MiB；使用者按了才讀，讀到的只給介面畫出來，不回到 Linux、不寫到磁碟，記錄不含路徑 |
 | 桌面版的 Linux → 這台電腦打開檔案（`ToHost::OpenPath`；擁有者 2026-11-25 決定） | Linux 給的路徑與時機（Claude Desktop 或 Linux 裡任何程式都能呼叫 `xdg-open`，或在工作階段的 D-Bus 上呼叫顯示程式的 `org.freedesktop.FileManager1`） | 只開這個帳號共用資料夾裡、存在的檔案或資料夾，連結解開後仍要在裡面；會執行的東西只在 Finder／檔案總管顯示；只在使用者剛操作、視窗在前景時，並限速；見下方〈2026-11-25 桌面版〉 |
 | 桌面版的 Linux → Dock／工作列圖示；Mac 的桌面版小程式 ↔ Claude Manager（擁有者 2026-11-25 決定） | Linux 送的 PNG（`ToHost::AppIcon`）；同一位使用者的其他程式（可連小程式的 socket、可用參數啟動小程式或 `claude-manager.exe --desktop`） | 圖示每個工作階段只收一次、最多 1 MiB、解碼有上限，解碼通過才寫進快取，從不交給其他程式；socket 0600、只接受同一位使用者、對方以 `peer_cred` 認定、帳號以 hello 核對、每行 64 KiB；小程式只能被要求「帶到前面」或「結束這個帳號的桌面版」（和在它的視窗按 ⌘Q 相同），`--desktop` 只等於按「桌面版」；見下方〈2026-11-25 桌面版的 Dock 與工作列〉 |
 | 桌面版與 Chrome 的 Linux → 這台電腦的喇叭（`ToHost::Sound`）；帳號 Linux 裡的程式 → 顯示程式的聲音服務（`pulse.sock`） | Linux 送的聲音（網頁決定放什麼、何時放）；同一個 Linux 使用者的任何程式（連得到 socket、送得了任何位元組） | 送來的只是 PCM 數字，不經過任何影音解碼器：一則最多 100 ms、必須是整數個取樣，超出頁面回報 0.5 秒的直接丟掉，只交給一個視窗；使用者按得到靜音，而且記得住；聲音只往這台電腦走，沒有麥克風與攝影機；外接視窗不送。socket 在 0700 的私有資料夾裡、0600、只收同一個使用者；連線數、每則命令、每塊聲音、排隊與未讀的回覆都有上限，命令裡每個值自稱的長度先核對過才解析，不收共用記憶體；看不懂或超過上限只斷那一個連線，整個執行緒出錯也只是沒有聲音，不影響畫面與按鍵。聲音不存檔、不進 log；見 `docs/claude-desktop.md`〈聲音〉 |
@@ -70,6 +71,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
   - 判斷都在 daemon；只有宣告 `clipboard` 的用戶端收得到文字。偏好 `copyFromLinux`（預設開啟）可關閉。
   - log 只記長度與原因，不記內容；`ClipboardWrite` 的 `Debug` 也只印長度。
   - cm-cli 在 macOS 以絕對路徑 `/usr/bin/pbcopy`（經 stdin、乾淨的環境）寫入，Windows 用 Win32 剪貼簿 API；App 經殼的 `clipboard_write`（同樣 1 MiB 上限）。
+  - 圖片只在使用者於圖片檢視器按［複製］或 ⌘C（Windows 是 Ctrl+C）時，經殼的 `image_copy` 寫入：PNG 最多 64 MiB，解碼前先看大小（每邊 16,384 px、總共 4,000 萬像素），解得開才寫。這條路只寫、不讀剪貼簿；外接視窗另外核對是使用者剛按的。
 
 ## 已接受的殘留風險
 
@@ -88,7 +90,7 @@ Windows 匯出時，未加密的磁碟副本一律暫存於本機 App 資料區�
 - **Chrome 的 3D 畫面少一層保護**：為了讓網頁有 WebGL，帳號的 Chrome 帶 `--enable-unsafe-swiftshader`，負責畫畫面的那個程序（GPU process）因此沒有 seccomp 過濾；沒有「有 3D 又有這層保護」的開法，在同一台 Linux 上不帶任何參數開 Chrome 也沒有這層。Google 把這個開關叫 unsafe：惡意網頁若利用 SwiftShader 的漏洞，就能以帳號的 Linux 使用者身分執行程式，碰得到的是這個帳號的 Linux（包括已登入的 Claude 與 Chrome）和共用給它的資料夾，和 Linux 裡其他不可信的程式一樣，過不了 VM 的邊界。關住網頁的那一層（renderer 的沙箱）不變。只有 Chrome 帶，Claude Desktop 不帶。
 - **分享螢幕時看得到通知小窗**：小窗分不出螢幕有沒有鏡像到投影機、或正在會議裡分享，卡片照樣出現，看得到螢幕的人也讀得到問題、指令與回覆。緩解：先開「勿擾」，或在「設定 › 通知」關掉「在通知裡顯示內容」；螢幕鎖著、睡著、換到別的使用者，以及 Windows 上正在放全螢幕投影片時不出現。
 - **本機 SSH 連線**（開啟的帳號才有；細節見〈2026-11-09 本機 SSH 連線〉）：能執行 `ssh` 並讀到使用者檔案的本機程式，等於那台 Linux 的 root，讀得到裡面的 Claude 登入狀態；外部 `ssh` 的互動工作階段不經 App 的剪貼簿規則與登入連結攔截；呼叫端自己加上的命令列選項（例如 `-A`）蓋得過設定段。
-- **用編輯器開啟對話裡的檔案**（`open_in_editor`）：檢查與開啟之間，Linux 仍可能把路徑的某一段換成連結，讓編輯器開到共用資料夾以外的檔案（只顯示給使用者看，不執行，內容也不回到 Linux）。VS Code 開資料夾時，Linux 寫進 `.vscode/` 的設定與工作由 VS Code 的「工作區信任」把關，使用者信任過的資料夾照常生效；VS Code 1.145 開啟外部連結前會先詢問（`security.promptForLocalFileProtocolHandling`）。沒有 VS Code 時，macOS 的 TextEdit 會把 HTML、RTF 等以格式化文字顯示，是否會載入遠端資源尚未查證。
+- **用編輯器開啟對話裡的檔案**（`open_in_editor`）：檢查與開啟之間，Linux 仍可能把路徑的某一段換成連結，讓編輯器開到共用資料夾以外的檔案（只顯示給使用者看，不執行，內容也不回到 Linux）。VS Code 開資料夾時，Linux 寫進 `.vscode/` 的設定與工作由 VS Code 的「工作區信任」把關，使用者信任過的資料夾照常生效；VS Code 1.145 開啟外部連結前會先詢問（`security.promptForLocalFileProtocolHandling`）。沒有 VS Code 時，macOS 的 TextEdit 會把 HTML、RTF 等以格式化文字顯示，是否會載入遠端資源尚未查證。`shared_image_read` 自己開檔：Mac 由系統在開檔的當下檢查整條路徑，任何一段是連結都打不開，沒有這個空檔；Windows 先看過每一段再開，剛好在中間換上的連結（最後一段也一樣）仍會被跟著走，讀到的只在內容開頭是圖片時顯示給使用者看。
 - **Linux 寫入剪貼簿的時機**：使用者剛操作終端機後的 10 秒內，VM 裡的任何程式（不只 Claude Code）都能寫剪貼簿，可能換掉使用者接著要貼上的內容。頻率上限與 App 的「已拷貝到剪貼簿」提示降低影響；cm-cli 不顯示提示，以免干擾終端畫面。關閉偏好、或用戶端沒宣告 `clipboard` 時，寫入序列照舊交給終端機，由終端機自己的設定決定（例如 iTerm2、Ghostty 的剪貼簿權限）。
 
 ## 2026-10-14 審查結果與處理狀態
@@ -568,7 +570,7 @@ daemon 只在啟動請求裡說位置在哪裡（`storage`）。服務不採信 
 - 帳號在預設位置時，請求裡沒有 `storage`，服務走的是原來那一條，請求的每個位元組與給的權限都不變。
 - 不論磁碟在哪裡，交給 QEMU 的每條檔案路徑（帳號的檔案、安裝資料夾裡的韌體）都要確認 QEMU 打開的正是服務握著的那個檔案（`src/windows/linux/qemu_path.rs`）。預設位置與安裝資料夾的路徑裡有字碼頁沒有的字時，如果有連結用 QEMU 讀到的名稱指到同一個檔案，照常開機；路上的連結與資料夾只能由本人或系統管理員更改，也會握到 Linux 結束。
 - daemon 的檔案檢查（`crates/cm-platform/src/account_policy.rs`）原本只認資料夾裡的 `instances\<帳號 id>\vm\`，才允許帳號自己的 SID 有寫入權限。別的位置要先由 `set_disk_locations` 登記，而且只認 `<位置>\<帳號 id>\`；搬移中的 `.moving-<帳號 id>` 與沒登記的位置照舊拒絕。
-- 規則擋下時公開階段碼是 `linux_storage_location`，App 收到 `vm_start_failed`，`reason` 為 `windows_disk_location_refused`；因為字碼頁沒有的字而擋下時是 `linux_storage_characters`、`windows_disk_path_characters`，安裝資料夾的路徑則是 `linux_install_characters`、`windows_install_path_characters`；事件記錄只寫固定的句子，不含路徑、帳號或 SID。磁碟拔掉、檔案不見是 Windows 回報的錯誤，仍是 `linux_storage`。
+- 規則擋下時公開階段碼是 `linux_storage_location`，App 收到 `vm_start_failed`，`reason` 為 `windows_disk_location_refused`；因為字碼頁沒有的字而擋下時是 `linux_storage_characters`、`windows_disk_path_characters`，安裝資料夾的路徑則是 `linux_install_characters`、`windows_install_path_characters`；事件記錄只寫固定的句子，不含路徑、帳號或 SID。磁碟拔掉、檔案不見是 Windows 回報的錯誤，仍是 `linux_storage`。只有一個例外：問磁碟代號代表什麼時被拒絕存取，問系統磁碟的代號也一樣。那不是這個磁碟的問題，多半是別的程式用降低的權限打開了 Claude Manager，背景服務也沿用那個權限；這時是 `linux_storage_drives`、`windows_drives_hidden`。
 - 還沒有這個欄位的舊服務收到位置會直接掛斷。這時 `reason` 是 `windows_runtime_service_outdated`，要重新安裝，不能當成磁碟壞了。新的服務不認得發出請求的程式時也會掛斷，處理方式一樣；原本的錯誤寫在 daemon 記錄裡。
 
 ## 2026-11-19 Windows：公司帳號使用者的 Linux 輔助帳號

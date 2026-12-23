@@ -1,7 +1,7 @@
 //! What a phone reads of the daemon's own errors: their category and the names in them, never
 //! their sentences, which may hold a path or another detail of the computer.
 
-use cm_chat_proto::{EngineBlock, EngineId, EngineObstacle, EngineStanding};
+use cm_chat_proto::{CannotStart, EngineBlock, EngineId, EngineObstacle, EngineStanding};
 use cm_proto::ErrorCode;
 use cm_remote::api::{ApiError, BusyReason, Missing, mask_email};
 
@@ -11,9 +11,15 @@ pub(crate) fn to_phone_of(
     error: &cm_proto::ApiError,
     account: cm_chat_proto::InstanceId,
 ) -> ApiError {
-    match engine_block(error, account) {
-        Some(block) => ApiError::EngineBlocked { block },
-        None => to_phone(error),
+    if let Some(block) = engine_block(error, account) {
+        return ApiError::EngineBlocked { block };
+    }
+    match to_phone(error) {
+        // Some errors name the account in words of the computer's.
+        ApiError::AccountStopped { account: named } if named.as_uuid().is_nil() => {
+            ApiError::AccountStopped { account }
+        }
+        told => told,
     }
 }
 
@@ -45,6 +51,16 @@ pub(crate) fn engine_block(
         },
         identity: error.param("email").map(mask_email),
     })
+}
+
+/// What its account's Linux lacked for a conversation to start, when that is what `error` says.
+pub(super) fn cannot_start(error: &cm_proto::ApiError) -> Option<CannotStart> {
+    match error.code {
+        ErrorCode::DiskMoveInProgress => Some(CannotStart::DiskMoving),
+        ErrorCode::DiskMissing => Some(CannotStart::DiskMissing),
+        ErrorCode::ConversationsNotMounted => Some(CannotStart::ConversationsNotMounted),
+        _ => None,
+    }
 }
 
 /// [`to_phone`] for what was read of a conversation: a record in an account's Linux that does not
@@ -247,12 +263,30 @@ mod tests {
             }
         );
         let told = to_phone_of(&away, account);
-        assert!(matches!(told, ApiError::AccountStopped { .. }), "{told:?}");
+        assert_eq!(told, ApiError::AccountStopped { account });
         let words = told.to_remote().message;
         assert!(
             !words.contains("T7") && !words.contains("claude1"),
             "{words}"
         );
+    }
+
+    #[test]
+    fn what_a_conversations_linux_lacked_is_told_by_name_alone() {
+        for (code, told) in [
+            (ErrorCode::DiskMoveInProgress, CannotStart::DiskMoving),
+            (ErrorCode::DiskMissing, CannotStart::DiskMissing),
+            (
+                ErrorCode::ConversationsNotMounted,
+                CannotStart::ConversationsNotMounted,
+            ),
+        ] {
+            let error = cm_proto::ApiError::new(code, "/Volumes/T7 is away");
+            assert_eq!(cannot_start(&error), Some(told));
+        }
+        for code in [ErrorCode::EngineSignedOut, ErrorCode::VmCrashed] {
+            assert_eq!(cannot_start(&cm_proto::ApiError::new(code, "x")), None);
+        }
     }
 
     /// Taking a conversation up again: another `claude` running it, or a folder that went, say
