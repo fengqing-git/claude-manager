@@ -11,8 +11,10 @@ use cm_proto::{
 use jiff::Timestamp;
 
 use super::card::{Card, account};
+use super::chats::source_of;
 use super::sight::About;
 use super::text;
+use crate::chat::limit_over::LimitOver;
 use crate::remote::accounts::{AlertEvent, QuotaAlert};
 
 fn news(
@@ -48,11 +50,28 @@ pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) 
                 .first()
                 .map(|(chat, _)| DeskNoticePlace::Chat { chat: chat.clone() });
             let waiting = (waiting > 0).then_some(waiting);
-            let body = DeskNoticeBody::QuotaRestored { window, waiting };
+            let body = DeskNoticeBody::QuotaRestored {
+                window,
+                waiting,
+                is_desktop: false,
+            };
             (body, first.unwrap_or(account))
         }
     };
     news("quota", at, of_account(alert.account), body, opens)
+}
+
+/// A limit of an account's second sign-in is over, for the conversation called `title`, which
+/// kept messages for it.
+pub(super) fn limit_over(over: &LimitOver, title: &str, at: Timestamp) -> Card {
+    let chat = &over.entry.chat;
+    let body = DeskNoticeBody::QuotaRestored {
+        window: over.window.clone(),
+        waiting: Some(over.waiting),
+        is_desktop: true,
+    };
+    let opens = DeskNoticePlace::Chat { chat: chat.clone() };
+    news("quota", at, source_of(chat, title), body, opens)
 }
 
 /// The event `notice` as news, when it is any.

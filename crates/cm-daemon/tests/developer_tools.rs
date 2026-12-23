@@ -51,12 +51,8 @@ async fn member(server: &FakeAccountServer) -> (TestDaemon, Client, LeadConnecti
 /// The store's answer as `store.status` gives it, once the daemon has asked.
 async fn store_is_open(client: &Client, open: bool) {
     eventually(|| async {
-        client
-            .call::<method::StoreStatusGet>(())
-            .await
-            .unwrap()
-            .open
-            == open
+        let status = client.call::<method::StoreStatusGet>(()).await.unwrap();
+        status.is_answered && status.open == open
     })
     .await;
 }

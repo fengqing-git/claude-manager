@@ -376,7 +376,7 @@ impl DiskLocations {
     }
 
     /// Why the location can't be reached, as last seen.
-    pub(super) fn missing_place(&self, id: DiskLocationId) -> Option<DiskMissing> {
+    pub(crate) fn missing_place(&self, id: DiskLocationId) -> Option<DiskMissing> {
         self.looks.missing.borrow().get(&id)?.place.clone()
     }
 

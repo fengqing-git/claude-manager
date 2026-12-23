@@ -90,6 +90,24 @@ const calls: {
     answer: { replies: [{ type: 'repo_info', isRepo: true }] },
     result: { replies: [{ type: 'repo_info', isRepo: true }] },
   },
+  sendState: {
+    method: 'chat.sendState',
+    params: { chat, key: 'k-1' },
+    answer: { state: 'waiting', epoch: 'e-1' },
+    result: { state: 'waiting', epoch: 'e-1' },
+  },
+  subSessionModels: {
+    method: 'chat.subSessionModels',
+    params: { chat },
+    answer: { open: 9, others: 7 },
+    result: { open: 9, others: 7 },
+  },
+  switchSubSessions: {
+    method: 'chat.switchSubSessions',
+    params: { chat },
+    answer: { sessions: [{ session: 's-1', title: 'Docs', outcome: 'waiting' }] },
+    result: { sessions: [{ session: 's-1', title: 'Docs', outcome: 'waiting' }] },
+  },
 };
 
 afterEach(() => clearMocks());

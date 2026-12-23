@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use super::model::{Report, TurnOutcome};
 use super::refusal::Refused;
+use super::switch_words::said;
 use super::{SubSessions, delivery, family};
 use crate::chat::service::Live;
 
@@ -95,6 +96,13 @@ pub(super) async fn answer_bridge(
     }
 }
 
+/// How a switch of the sub-session's model or effort failed that its parent was told waits.
+async fn failed_switch(live: &Live) -> Option<String> {
+    let failed = live.runner.take_failed_switch().await.ok()??;
+    let runs = live.runner.runs_with().await.unwrap_or_default();
+    Some(said(&failed, None, &runs.controls.models))
+}
+
 /// A sub-session's turn ended: its parent hears of it, once it can take a message.
 pub(super) async fn report_turn(
     rules: &SubSessions,
@@ -116,6 +124,7 @@ pub(super) async fn report_turn(
         title: family::title_of(live, &now),
         outcome,
         reply,
+        switch: failed_switch(live).await,
     };
     delivery::post_to_parent(rules, live, &now, report);
 }

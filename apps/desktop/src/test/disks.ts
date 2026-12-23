@@ -58,6 +58,8 @@ export interface DiskStub {
   refused?: Record<InstanceId, ApiError>;
   /** Why `instance.moveDisk.removeOld` leaves the files where they are; without one it works. */
   kept?: ApiError;
+  /** Why `instance.moveDisk.keepOld` fails and they are still told of; without one it works. */
+  told?: ApiError;
   /** How `instance.moveDisk.back` goes; without it, it works at once. */
   back?: () => Promise<void>;
 }
@@ -79,7 +81,8 @@ export function movingAccount(view: InstanceView, stage: DiskMoveStage): Instanc
  * A quiet mock whose `diskLocation.*` and `instance.moveDisk` answer from `stub`, with every one
  * of those requests kept in `asked`.
  */
-export function stubDisks({ locations, accounts, check, refused = {}, kept, back }: DiskStub) {
+export function stubDisks(stub: DiskStub) {
+  const { locations, accounts, check, refused = {}, kept, told, back } = stub;
   const connection = createMockConnection({ live: false, latency: 0 });
   const { client } = connection;
   const asked: { method: string; params: unknown }[] = [];
@@ -124,6 +127,9 @@ export function stubDisks({ locations, accounts, check, refused = {}, kept, back
       }
       case 'instance.moveDisk.removeOld':
         if (kept) throw new DaemonError(kept);
+        return null;
+      case 'instance.moveDisk.keepOld':
+        if (told) throw new DaemonError(told);
         return null;
       case 'instance.moveDisk.back':
         await back?.();

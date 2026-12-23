@@ -4,7 +4,7 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import type { ChatHost, UpdateChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
-import { endChatHost, handOnChatHost } from './hostEnd';
+import { closingOf, endChatHost, handOnChatHost } from './hostEnd';
 import { hostRecordOf, patchHostRecord, resetHostRecords } from './hostRecord';
 import { releaseLeftHosts } from './leftHosts';
 import { useTerminalStore } from './terminalStore';
@@ -22,6 +22,32 @@ const removals = vi.hoisted(() => new Map<string, Promise<void>>());
 vi.mock('@/features/claudeChat/viewer/daemonAsk', () => ({
   detachedPortSettled: (tabId: string) => removals.get(tabId) ?? null,
 }));
+
+/** The tab closes with a worktree to see to: the host's end waits for what this returns. */
+function removeWith(tabId: string): () => void {
+  let done = () => {};
+  removals.set(
+    tabId,
+    new Promise<void>((resolve) => {
+      done = resolve;
+    }),
+  );
+  return () => done();
+}
+
+/** A service that has one host, `kept`, with its record as the window wrote it last. */
+function keeping(first: ChatHost) {
+  const service = { kept: first };
+  const { client } = fakeClient((method, params) => {
+    if (method === 'chatHost.list') return [service.kept];
+    if (method !== 'chatHost.update') return null;
+    const { record, revision } = params as UpdateChatHost;
+    if (revision !== service.kept.revision) throw { code: 'conflict', message: 'changed' };
+    service.kept = { ...service.kept, record, revision: revision + 1 };
+    return service.kept;
+  });
+  return { client, service };
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -81,27 +107,36 @@ describe('closing a tab whose conversation goes on in another', () => {
   it('leaves it to the other for good once that one goes on in it, no longer as a closed tab’s', async () => {
     const { terminal } = liveHost({ id: 'tab-1' });
     const exited = { ...terminal, state: { kind: 'exited' } } as ChatHost['terminal'];
-    let kept = liveHost({ id: 'tab-1' }, { engine: 'daemon', terminal: exited });
-    const { client } = fakeClient((method, params) => {
-      if (method === 'chatHost.list') return [kept];
-      if (method !== 'chatHost.update') return null;
-      const { record, revision } = params as UpdateChatHost;
-      if (revision !== kept.revision) throw { code: 'conflict', message: 'changed' };
-      kept = { ...kept, record, revision: revision + 1 };
-      return kept;
-    });
-    holdChatHost('tab-1', kept, client);
+    const { client, service } = keeping(
+      liveHost({ id: 'tab-1' }, { engine: 'daemon', terminal: exited }),
+    );
+    holdChatHost('tab-1', service.kept, client);
     handOnChatHost('tab-1', next);
     endChatHost('tab-1');
     await vi.advanceTimersByTimeAsync(0);
-    expect(kept.record.tab).toMatchObject({ id: 'tab-1', isClosing: true });
+    expect(service.kept.record.tab).toMatchObject({ id: 'tab-1', isClosing: true });
     // The background service rebuilt the conversation there by itself, and the other joined it.
-    holdChatHost(next, kept, client);
+    holdChatHost(next, service.kept, client);
     releaseLeftHosts(next);
     await vi.advanceTimersByTimeAsync(0);
     expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
-    expect(kept.record.tab).toMatchObject({ id: next });
-    expect(kept.record.tab).not.toHaveProperty('isClosing');
+    expect(service.kept.record.tab).toMatchObject({ id: next });
+    expect(service.kept.record.tab).not.toHaveProperty('isClosing');
+  });
+
+  it('leaves it to one that has it once the worktree was seen to, just the same', async () => {
+    const { client, service } = keeping(liveHost({ id: 'tab-1' }));
+    const removed = removeWith('tab-1');
+    holdChatHost('tab-1', service.kept, client);
+    endChatHost('tab-1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(service.kept.record.tab).toMatchObject({ id: 'tab-1', isClosing: true });
+    holdChatHost(next, service.kept, client);
+    removed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
+    expect(service.kept.record.tab).toMatchObject({ id: next });
+    expect(service.kept.record.tab).not.toHaveProperty('isClosing');
   });
 
   it('ends one whose programs still run with the tab', async () => {
@@ -129,13 +164,7 @@ describe('closing a held chat tab', () => {
 
   it('waits for a worktree removed through it, saying meanwhile the tab was closed', async () => {
     const { client } = fakeClient();
-    let done: () => void = () => {};
-    removals.set(
-      'tab-2',
-      new Promise<void>((resolve) => {
-        done = resolve;
-      }),
-    );
+    const removed = removeWith('tab-2');
     holdChatHost('tab-2', liveHost({ id: 'tab-2' }), client);
     endChatHost('tab-2');
     expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.update', {
@@ -143,9 +172,33 @@ describe('closing a held chat tab', () => {
       record: { v: 1, tab: { id: 'tab-2', order: 0, title: 'app', isClosing: true } },
       revision: 1,
     });
-    done();
+    removed();
     await vi.advanceTimersByTimeAsync(0);
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-2' });
+  });
+
+  it('says of its conversation that it is still closing, until its host ended', async () => {
+    const session = '33333333-2222-4333-8444-555555555557';
+    const { client } = fakeClient();
+    const removed = removeWith('tab-2');
+    const host = liveHost({ id: 'tab-2' }, { chat: { instance: 'work', session } });
+    holdChatHost('tab-2', host, client);
+    expect(closingOf(session)).toBeNull();
+    endChatHost('tab-2');
+    const closing = closingOf(session.toUpperCase());
+    expect(closing).not.toBeNull();
+    expect(closingOf('33333333-2222-4333-8444-555555555558')).toBeNull();
+    let hasClosed = false;
+    void closing?.then(() => {
+      hasClosed = true;
+    });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(hasClosed).toBe(false);
+    removed();
+    await closing;
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-2' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closingOf(session)).toBeNull();
   });
 
   it('does nothing for a tab without a host', () => {
@@ -203,6 +256,37 @@ describe('closing a tab on a conversation the phone started', () => {
     expect(toasts.shown).toHaveLength(1);
   });
 
+  it('leaves it to a tab that took it up again before the service answered', async () => {
+    let again = () => {};
+    const { client } = fakeClient((method) => {
+      if (method === 'chatHost.list') return [phoneTab({ revision: 5 })];
+      if (method !== 'chatHost.update') return null;
+      again();
+      throw { code: 'conflict', message: 'changed', params: { revision: '5' } };
+    });
+    // Its own record went into the host first.
+    again = () => holdChatHost('tab-q', phoneTab({ revision: 5 }), client);
+    holdChatHost('tab-p', phoneTab(), client);
+    endChatHost('tab-p');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenCalledTimes(1);
+    expect(toasts.shown).toEqual([]);
+  });
+
+  it('says nothing of the phone once a tab has it again', async () => {
+    let again = () => {};
+    const { client } = fakeClient((method) => {
+      if (method === 'chatHost.update') again();
+      return null;
+    });
+    again = () => holdChatHost('tab-q', phoneTab(), client);
+    holdChatHost('tab-p', phoneTab(), client);
+    endChatHost('tab-p');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenCalledTimes(1);
+    expect(toasts.shown).toEqual([]);
+  });
+
   it('ends one whose `claude` is no longer running, as any other', async () => {
     const { client } = fakeClient();
     const exited = { ...phoneTab().terminal, state: { kind: 'exited' } } as ChatHost['terminal'];
@@ -250,20 +334,59 @@ describe('closing a tab on a conversation a plugin opened', () => {
       },
     );
 
+  /** A service whose installed plugins stand so. */
+  const listing =
+    (...plugins: { id: string; state: string }[]) =>
+    (method: string) =>
+      method === 'plugin.list' ? { plugins } : null;
+
   it('gives it back to the plugin, still running, and lets the person end it from the notice', async () => {
-    const { client } = fakeClient();
+    const { client } = fakeClient(listing({ id: TIDY.id, state: 'running' }));
     holdChatHost('tab-g', pluginTab(), client);
     endChatHost('tab-g');
     await vi.advanceTimersByTimeAsync(0);
-    expect(client.call).toHaveBeenCalledExactlyOnceWith('chatHost.update', {
+    expect(client.call).toHaveBeenCalledWith('chatHost.update', {
       host: 'host-tab-g',
       record: { madeFor: 'plugin', plugin: TIDY },
       revision: 1,
     });
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
     expect(toasts.shown).toHaveLength(1);
     expect(toasts.shown[0]?.title).toBe('對話仍由插件「Tidy」進行');
     toasts.shown[0]?.action?.onAction();
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-g' });
+  });
+
+  it.each([
+    ['was turned off', [{ id: TIDY.id, state: 'stopped' }]],
+    ['is starting again after it failed', [{ id: TIDY.id, state: 'starting' }]],
+    ['is no longer installed', [{ id: 'p2', state: 'running' }]],
+  ])('ends one whose plugin %s, and never says it goes on', async (_what, plugins) => {
+    const { client } = fakeClient(listing(...plugins));
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-g' });
+    expect(toasts.shown).toEqual([]);
+  });
+
+  it('leaves one to a tab that has it again, whether or not its plugin runs', async () => {
+    let answer = () => {};
+    const { client } = fakeClient((method) =>
+      method === 'plugin.list'
+        ? new Promise((resolve) => {
+            answer = () => resolve({ plugins: [] });
+          })
+        : null,
+    );
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    holdChatHost('tab-h', pluginTab(), client);
+    answer();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
+    expect(toasts.shown).toEqual([]);
   });
 
   it('keeps one the person sent something in: it is theirs, and ends with the tab', async () => {
@@ -319,6 +442,21 @@ describe('closing a tab on a conversation a plugin opened', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: 'host-tab-g' });
     expect(toasts.shown).toEqual([]);
+  });
+
+  it('leaves one the person took over to the tab they opened it in again meanwhile', async () => {
+    let again = () => {};
+    const { client } = fakeClient((method) => {
+      if (method !== 'chatHost.update') return null;
+      again();
+      throw { code: 'invalid_request', message: 'theirs', params: { reason: 'taken_over' } };
+    });
+    again = () => holdChatHost('tab-h', pluginTab(), client);
+    holdChatHost('tab-g', pluginTab(), client);
+    endChatHost('tab-g');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).not.toHaveBeenCalledWith('chatHost.end', expect.anything());
+    expect(chatHostOf('tab-h')?.id).toBe('host-tab-g');
   });
 
   it('ends one whose `claude` is no longer running, as any other', () => {

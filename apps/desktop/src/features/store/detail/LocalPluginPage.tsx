@@ -3,11 +3,13 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePluginOpener } from '@/features/plugins/frame/openPlugin';
 import { EndsSessionDialog } from '@/features/plugins/installed';
+import { useIsStoreClosed } from '@/features/plugins/useIsStoreClosed';
 import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { apiError, toApiError } from '@/ipc/errors';
 import { Button } from '@/ui/Button';
 import { PageLayout } from '@/ui/PageLayout';
+import { Spinner } from '@/ui/Spinner';
 import { AbilityList } from '../parts/AbilityList';
 import type { usePluginActions } from '../parts/usePluginActions';
 import type { InstalledPlugin } from '../types';
@@ -20,7 +22,7 @@ import { useScrolledPast } from './usePageScroll';
 
 export interface LocalPluginPageProps {
   installed: InstalledPlugin;
-  /** Why the store's page isn't here; none while the store is closed to this member. */
+  /** Why the store's page isn't here; none while the store isn't open, or not known to be yet. */
   error: unknown;
   onRetry: () => void;
   backHref: string;
@@ -58,8 +60,10 @@ export function LocalPluginPage({
   const nameRef = useRef<HTMLHeadingElement>(null);
   const isScrolled = useScrolledPast(nameRef, true);
   const hero = heroOf(installed);
-  const problem = error ? toApiError(error) : apiError('store_closed', 'the store is closed');
-  const note = describeError(problem, currentLanguage()).title;
+  const isClosed = useIsStoreClosed();
+  const closed = isClosed ? apiError('store_closed', 'the store is closed') : null;
+  const problem = error ? toApiError(error) : closed;
+  const note = problem ? describeError(problem, currentLanguage()).title : t('common.loading');
   const state = actions.stateOf(hero);
   const progress = actions.progressOf(hero);
   const open = usePluginOpener(installed);
@@ -102,9 +106,9 @@ export function LocalPluginPage({
           {...handlers}
         />
         <p className={styles.note}>
-          <Info aria-hidden="true" />
+          {problem ? <Info aria-hidden="true" /> : <Spinner size="small" />}
           <span>{note}</span>
-          {problem.code === 'server_unreachable' && (
+          {problem?.code === 'server_unreachable' && (
             <Button size="small" onPress={onRetry}>
               {t('common.retry')}
             </Button>

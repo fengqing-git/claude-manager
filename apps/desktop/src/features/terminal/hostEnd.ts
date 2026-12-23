@@ -1,7 +1,7 @@
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { isTakenOver } from '@/features/claudeChat/pluginChat';
 import { detachedPortSettled } from '@/features/claudeChat/viewer/daemonAsk';
-import type { ChatHost, ChatRecord } from '@/ipc/types';
+import type { ChatHost, ChatRecord, PluginActor } from '@/ipc/types';
 import {
   chatHostOf,
   endHost as end,
@@ -37,28 +37,58 @@ function unmarkClosing(tabId: string): void {
   if (tab) void patchHostRecord(tabId, 'tab', tab, { immediate: true });
 }
 
+/** Ends a closed tab's host, unless its conversation went on there in a tab, which keeps it. */
+async function endUnlessHeld(client: HostClient, host: string): Promise<void> {
+  const holder = tabOfHost(host);
+  if (holder === null) await end(client, host);
+  else unmarkClosing(holder);
+}
+
+/** By session: conversations whose tab closed, while their worktree is removed or let go. */
+const closing = new Map<string, Promise<void>>();
+
+/**
+ * Settles once a closed tab is through with the conversation `session`; null when none is still at
+ * it. Until then its `claude` is on its way out and its worktree may be going: a tab that joined it
+ * would end with it, and one that started it again would stand in a folder being removed.
+ */
+export function closingOf(session: string): Promise<void> | null {
+  return closing.get(session.toLowerCase()) ?? null;
+}
+
+/**
+ * Whose the tab's conversation is again once the tab closes, still running: the phone's that
+ * started it, or the plugin's that opened it. Null for one that ends with its tab.
+ */
+export function goesBackTo(tabId: string): 'phone' | PluginActor | null {
+  const host = chatHostOf(tabId);
+  if (host?.engine !== 'daemon' || !isRoleRunning(host.terminal)) return null;
+  const record = hostRecordOf(tabId);
+  if (record?.origin === 'phone') return 'phone';
+  // Once the person sent something in it, the conversation is theirs: it ends with the tab.
+  const isPersons = isTakenOver(useChatStore.getState().chats[tabId]?.items ?? []);
+  return isPersons ? null : (record?.plugin ?? null);
+}
+
 /**
  * Ends a closed chat tab's host: its programs, its record and its pictures. A conversation the
  * phone started or a plugin opened, which the tab took up, goes back to them instead, still
  * running, unless the person ends it there and then.
  */
 export function endChatHost(tabId: string): void {
-  const record = hostRecordOf(tabId);
+  const taker = goesBackTo(tabId);
   const chat = useChatStore.getState().chats[tabId];
   const title = chat?.cliTitle?.title ?? chat?.title ?? null;
   const held = releaseChatHost(tabId);
   forgetHostRecord(tabId);
   if (!held) return;
   const { host, client } = held;
-  const isRunning = host.engine === 'daemon' && isRoleRunning(host.terminal);
-  if (isRunning && record?.origin === 'phone') {
+  if (taker === 'phone') {
     giveBackToPhone(client, host, title, () => end(client, host.id));
     return;
   }
-  // Once the person sent something in it, the conversation is theirs: it ends with the tab.
-  const isPersons = isTakenOver(chat?.items ?? []);
-  if (isRunning && record?.plugin && !isPersons) {
-    giveBackToPlugin(client, host, record.plugin, title, () => end(client, host.id));
+  if (taker) {
+    giveBackToPlugin(client, host, taker, title, () => end(client, host.id));
     return;
   }
   // A worktree is being removed through the conversation: its host goes once that is done.
@@ -68,7 +98,13 @@ export function endChatHost(tabId: string): void {
     return;
   }
   markClosing(client, host);
-  void removal.then(() => end(client, host.id));
+  const ended = removal.then(() => endUnlessHeld(client, host.id));
+  const session = host.chat?.session.toLowerCase();
+  if (session === undefined) return;
+  closing.set(session, ended);
+  void ended.then(() => {
+    if (closing.get(session) === ended) closing.delete(session);
+  });
 }
 
 /**
@@ -84,9 +120,5 @@ export function handOnChatHost(tabId: string, next: string): void {
   if (!held) return;
   const { host, client } = held;
   markClosing(client, host);
-  void leaveHost(next, host).then(() => {
-    const holder = tabOfHost(host.id);
-    if (holder === null) void end(client, host.id);
-    else unmarkClosing(holder);
-  });
+  void leaveHost(next, host).then(() => endUnlessHeld(client, host.id));
 }

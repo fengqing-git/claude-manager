@@ -52,6 +52,26 @@ impl Left {
             .unwrap();
     }
 
+    /// What the move `move_id` left, under the account's own name, and says so in `state` in a
+    /// marker written so many seconds after the account was deleted.
+    fn of_move(move_id: Uuid, state: &str, seconds: i64) -> Self {
+        let mut left = Self::new();
+        left.record.move_id = Some(move_id);
+        left.marked(move_id, state, seconds);
+        left
+    }
+
+    fn marked(&self, move_id: Uuid, state: &str, seconds: i64) {
+        let marker = serde_json::json!({
+            "format": 1,
+            "account": self.record.instance,
+            "move": move_id,
+            "state": state,
+        });
+        fs::write(self.folder.join(".cm-move.json"), marker.to_string()).unwrap();
+        self.written(".cm-move.json", seconds);
+    }
+
     fn is_as_left(&self) -> bool {
         is_as_left(&self.folder, &self.record).unwrap()
     }
@@ -98,25 +118,58 @@ fn what_a_move_left_has_to_be_of_the_same_move() {
         left.record.move_id = Some(move_id);
         assert!(!left.is_as_left(), "{prefix} without a marker");
 
-        let marker = |move_id: Uuid| {
-            let marker = serde_json::json!({
-                "format": 1,
-                "account": left.record.instance,
-                "move": move_id,
-                "state": "copying",
-            });
-            fs::write(left.folder.join(".cm-move.json"), marker.to_string()).unwrap();
-            left.written(".cm-move.json", -60);
-        };
-        marker(Uuid::new_v4());
+        left.marked(Uuid::new_v4(), "copying", -60);
         assert!(!left.is_as_left(), "{prefix} of another move");
-        marker(move_id);
+        left.marked(move_id, "copying", -60);
         assert!(left.is_as_left(), "{prefix}");
         left.written("disk.img", 1);
         // Only the move itself writes to a copy without its final name, however late.
         let is_unfinished = !prefix.is_empty();
         assert_eq!(left.is_as_left(), is_unfinished, "{prefix} written since");
     }
+}
+
+/// The disk answered again only after the account was deleted.
+#[test]
+fn a_copy_may_say_late_which_move_made_it() {
+    let move_id = Uuid::new_v4();
+    for state in ["copying", "current"] {
+        let left = Left::of_move(move_id, state, 60);
+        assert!(left.is_as_left(), "{state}");
+        left.written(".cm-move.json.new", 120);
+        assert!(left.is_as_left(), "{state}, about to say something else");
+    }
+}
+
+#[test]
+fn a_marker_that_came_late_hides_nothing() {
+    let move_id = Uuid::new_v4();
+    for name in ["disk.img", "console.log", "helper.log", ".cm-move.json.old"] {
+        let left = Left::of_move(move_id, "current", 60);
+        left.written(name, 1);
+        assert!(!left.is_as_left(), "{name} was written since");
+    }
+
+    let left = Left::of_move(move_id, "current", 60);
+    left.marked(Uuid::new_v4(), "current", 60);
+    assert!(!left.is_as_left(), "of another move");
+    fs::write(left.folder.join(".cm-move.json"), "{").unwrap();
+    assert!(!left.is_as_left(), "of nobody knows which");
+
+    // Whether an original was used is only known from when its marker was written.
+    assert!(Left::of_move(move_id, "left", 0).is_as_left());
+    assert!(!Left::of_move(move_id, "left", 60).is_as_left(), "original");
+}
+
+#[test]
+fn a_marker_in_the_account_s_own_disk_counts_as_a_change() {
+    let mut left = Left::of_move(Uuid::new_v4(), "current", 60);
+    left.record.move_id = None;
+    assert!(!left.is_as_left());
+    left.written(".cm-move.json", 0);
+    assert!(left.is_as_left());
+    left.written(".cm-move.json.new", 60);
+    assert!(!left.is_as_left());
 }
 
 #[test]

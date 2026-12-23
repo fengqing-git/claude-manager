@@ -364,14 +364,16 @@ export class MockDisks {
         for (const move of this.moves) this.report(move);
       });
     });
-    // Once an account has started from where its sandbox is now, the old copy goes by itself.
+    // Once an account has started from where its sandbox is now, the old copy goes by itself,
+    // unless another computer has used it.
     runtime.subscribe((event) => {
       if (event.event !== 'instance.status') return;
       const { instance, status } = event.data;
       if (status.state.kind !== 'running' || !status.oldDisk) return;
       runtime.schedule(runtime.options.live ? 1_500 : 0, () => {
         const entry = this.entry(instance);
-        if (entry?.status.oldDisk) runtime.setStatus(entry, { oldDisk: undefined });
+        if (!entry?.status.oldDisk || entry.status.oldDisk.isUsedElsewhere) return;
+        runtime.setStatus(entry, { oldDisk: undefined });
       });
     });
   }
@@ -382,6 +384,7 @@ export class MockDisks {
       'instance.moveDisk.cancel': (params: InstanceTarget) => this.cancel(params),
       'instance.moveDisk.back': (params: InstanceTarget) => this.back(params),
       'instance.moveDisk.removeOld': (params: InstanceTarget) => this.removeOld(params),
+      'instance.moveDisk.keepOld': (params: InstanceTarget) => this.keepOld(params),
       'diskLocation.list': () => this.list(),
       'diskLocation.check': ({ path }: CheckDiskFolder) => this.check(path),
       'diskLocation.recheck': () => this.recheck(),
@@ -888,6 +891,19 @@ export class MockDisks {
     }
     this.runtime.setStatus(entry, { oldDisk: undefined });
     this.changed();
+    return null;
+  }
+
+  private keepOld({ instance }: InstanceTarget): null {
+    const entry = this.runtime.findInstance(instance);
+    this.refuseWhileMoving(entry);
+    const { oldDisk } = entry.status;
+    if (!oldDisk?.isUsedElsewhere || oldDisk.canGoBack) {
+      throw new DaemonError(
+        apiError('invalid_request', 'they are not another computer’s for good'),
+      );
+    }
+    this.runtime.setStatus(entry, { oldDisk: undefined });
     return null;
   }
 

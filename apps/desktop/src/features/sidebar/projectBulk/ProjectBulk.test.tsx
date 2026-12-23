@@ -8,8 +8,10 @@ import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { apiError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
-import type { InstanceView } from '@/ipc/types';
+import { queryKeys } from '@/ipc/queryKeys';
+import type { InstanceState, InstanceView } from '@/ipc/types';
 import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -194,6 +196,37 @@ describe('opening all of a folder’s conversations', () => {
     await user.click(screen.getByRole('button', { name: '查看' }));
     expect(terminal().active[1]).toBe(broken);
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts/1'));
+    unmount();
+  });
+
+  it.each([
+    ['called off', { kind: 'stopping' }, '「Work」的沙箱停了'],
+    [
+      'to no avail',
+      { kind: 'failed', error: apiError('internal', 'no') },
+      '「Work」的沙箱沒能啟動',
+    ],
+  ] as const)('says what became of a start that was %s', async (_, state, title) => {
+    const { user, menuOf, queryClient, unmount } = render();
+    const accountIs = (now: InstanceState) =>
+      queryClient.setQueryData<InstanceView[]>(queryKeys.instances, (views) =>
+        views?.map((view) =>
+          view.instance.id === work.instance.id
+            ? { ...view, status: { ...view.status, state: now } }
+            : view,
+        ),
+      );
+    const menu = await menuOf(/^legacy-api，/);
+    act(() => void accountIs({ kind: 'stopped' }));
+    await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
+    await waitFor(() => expect(order()).toHaveLength(2));
+    act(() => {
+      accountIs({ kind: 'starting', phase: 'startingLinux' });
+      accountIs(state);
+      for (const id of order()) terminal().updateTab(id, { phase: 'exited' });
+    });
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByText('一段都沒有開啟，還有 2 段。')).toBeInTheDocument();
     unmount();
   });
 

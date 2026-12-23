@@ -45,6 +45,7 @@ describe('a message that may have gone', () => {
     key: 'send-1',
     sent: 'fix it',
     at: 1,
+    epoch: 'epoch1',
     text: 'fix it',
     images: ['a'],
     files: ['notes'],
@@ -65,7 +66,7 @@ describe('a message that may have gone', () => {
     expect(readDraft('tab-2').unsure).toBe(unsure);
   });
 
-  it('takes only what is its own out of the box, whose previews show on in the conversation', () => {
+  it('takes only what is its own out of the box, and lets go of its previews', () => {
     put();
     restoreDraft(TAB, { text: '', images: [], files: [] });
     setDraftText(TAB, 'fix it\nand test it');
@@ -79,7 +80,7 @@ describe('a message that may have gone', () => {
       ['more'],
       undefined,
     ]);
-    expect(released).toEqual([]);
+    expect(released).toEqual(['blob:a']);
   });
 
   it('leaves words the person changed since, and those that only begin like it', () => {

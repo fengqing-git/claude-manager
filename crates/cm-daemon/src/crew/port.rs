@@ -1,6 +1,7 @@
 //! The crew's side of `lead_port`.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_model::{InstanceId, Language};
 use cm_proto::{
@@ -224,6 +225,19 @@ impl CrewForLead for Crew {
         is_person: bool,
     ) -> BoxFuture<'a, Option<CrewShortage>> {
         Box::pin(self.lead_short_of(goal, account, is_person))
+    }
+
+    fn ready_within(&self, account: InstanceId) -> BoxFuture<'_, Duration> {
+        Box::pin(Crew::ready_within(self, account))
+    }
+
+    fn starts_again_in(
+        &self,
+        account: InstanceId,
+        had: Duration,
+        tries: u32,
+    ) -> BoxFuture<'_, Option<Duration>> {
+        Box::pin(self.lead_busy_wait(account, had, tries))
     }
 
     fn update<'a>(

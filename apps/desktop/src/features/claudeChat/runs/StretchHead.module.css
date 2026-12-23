@@ -75,6 +75,27 @@
   white-space: nowrap;
 }
 
+/*
+ * The end of the words, which says what was left undone: it is cut only once the words before it
+ * are down to their first few, with the picture, the arrow and the gaps beside them.
+ */
+.tail {
+  flex: none;
+  max-width: calc(100% - 4em - 38px);
+  margin-left: -6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.title:has(+ .tail) {
+  min-width: 4em;
+}
+
+.tail > [data-bad] {
+  color: var(--cc-danger);
+}
+
 .chevron {
   flex: none;
   margin-left: -2px;

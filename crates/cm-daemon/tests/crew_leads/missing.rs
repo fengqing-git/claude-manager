@@ -16,7 +16,7 @@ use cm_proto::{
 };
 use serde_json::{Value, json};
 
-use crate::common::WAIT;
+use crate::common::{WAIT, eventually};
 use crate::record::{changed_for, moved_on, path};
 use crate::support::{
     Crew, GOAL, LIMIT, OTHER, Setup, WORK_CARD, attached, entered, event, failed_end, filled,
@@ -47,7 +47,7 @@ fn has_there(crew: &Crew, account: InstanceId, session: &str, bytes: u64) {
     answer_in_linux(data, account, &[session, "size"], &said).unwrap();
 }
 
-async fn stop(crew: &Crew, account: InstanceId) {
+pub async fn stop(crew: &Crew, account: InstanceId) {
     let target = StopInstance {
         instance: account.to_string(),
         force: false,
@@ -67,7 +67,7 @@ async fn stop_amid_looks(crew: &Crew, account: InstanceId) {
     }
 }
 
-async fn state_of(crew: &Crew, account: InstanceId) -> InstanceState {
+pub async fn state_of(crew: &Crew, account: InstanceId) -> InstanceState {
     let target = InstanceTarget {
         instance: account.to_string(),
     };
@@ -145,7 +145,7 @@ async fn finds_none(work: &ScriptedConversation, session: &str) {
     until_closed(work).await;
 }
 
-async fn waits(crew: &Crew, why: CrewGoalWaitWhy) -> CrewGoalWaiting {
+pub async fn waits(crew: &Crew, why: CrewGoalWaitWhy) -> CrewGoalWaiting {
     let goal = crew
         .until(GOAL, "waiting for its record", |goal| {
             goal.waiting
@@ -154,10 +154,8 @@ async fn waits(crew: &Crew, why: CrewGoalWaitWhy) -> CrewGoalWaiting {
         })
         .await;
     assert!(goal.chat.is_none() && goal.host.is_none(), "{goal:?}");
-    assert!(
-        !crew.leads.leading(crew.work).contains(&GOAL.to_owned()),
-        "it holds no seat"
-    );
+    // It holds no seat, but for the moments it looks again.
+    eventually(|| async { !crew.leads.leading(crew.work).contains(&GOAL.to_owned()) }).await;
     let waiting = goal.waiting.unwrap();
     assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
     waiting

@@ -124,16 +124,18 @@ describe('the conversation sidebar', () => {
     unmount();
   });
 
-  it('marks a folded folder while one the phone started waits in it', async () => {
+  it('marks a folded folder while one the phone started waits in it, and says so', async () => {
     const { user, unmount } = render(work, 'terminal');
     const tree = await list();
     await within(tree).findByRole('row', { name: /^修正登入後 token .*在電腦的終端機等你/ });
     const folder = within(tree).getByRole('row', { name: /^app，Developer，/ });
     const mark = () => folder.querySelector('[data-activity]')?.getAttribute('data-activity');
     expect(mark()).toBeUndefined();
+    expect(label(folder)).toMatch(/段對話$/);
     await user.click(within(folder).getByText('app'));
     expect(folder).toHaveAttribute('aria-expanded', 'false');
     expect(mark()).toBe('waiting');
+    expect(label(folder)).toMatch(/段對話，有對話等你回答$/);
     unmount();
   });
 

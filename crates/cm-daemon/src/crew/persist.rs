@@ -269,9 +269,14 @@ impl Crew {
     pub(super) async fn keep(&self, id: &str) {
         self.edit(id, super::handin::forget_taken_in);
         self.publish_task(id);
-        {
+        let is_closed = {
             let _saving = self.saving.lock().await;
-            let Some(record) = self.state().tasks.get(id).map(Task::record) else {
+            let found = self
+                .state()
+                .tasks
+                .get(id)
+                .map(|task| (task.record(), task.state == CrewTaskState::Closed));
+            let Some((record, is_closed)) = found else {
                 return;
             };
             let saved = self
@@ -283,8 +288,10 @@ impl Crew {
             }
             self.keep_held_report(id).await;
             self.forget_old_hand_in_ask(id).await;
-        }
-        if let Some(goal) = self.let_go(id) {
+            is_closed
+        };
+        // One closed while this wrote it as it was before stays, for its closing to write.
+        if is_closed && let Some(goal) = self.let_go(id) {
             self.recount_results(&goal).await;
             self.forget_allowed(id).await;
         }

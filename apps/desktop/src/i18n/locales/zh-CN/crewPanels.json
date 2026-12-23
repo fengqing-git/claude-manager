@@ -276,7 +276,8 @@
       "state": {
         "ended": "已结束",
         "lost": "失联",
-        "running": "运行中"
+        "running": "运行中",
+        "stopped": "已停止"
       },
       "stop": "停止",
       "stopAsk": "要停止这个作业吗？",

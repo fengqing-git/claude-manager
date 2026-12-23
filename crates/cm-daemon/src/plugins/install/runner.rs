@@ -61,6 +61,10 @@ impl Runner for Processes {
         self.0.grants().changes()
     }
 
+    fn has_busy_conversation(&self, id: &str) -> bool {
+        self.0.has_busy_conversation(id)
+    }
+
     fn log(&self, id: &str, lines: usize) -> Vec<PluginLogLine> {
         self.0.log(id, lines).into_iter().map(log_line).collect()
     }

@@ -3,8 +3,8 @@
 // back yet. `daemonProjection.ts` makes the `ChatState` the views read from it.
 import type { ChatRef } from '@/gen/proto';
 import type { NoticeCode, PermissionState } from '../chatModel';
+import type { Went } from '../draft/draftStore';
 import { applyViewerInput, type ChatViewer, createViewer } from './chatViewer';
-import type { NotSent } from './notSent';
 import type { ViewerEntry } from './viewerItems';
 import { type ChatViewState, INITIAL_VIEW } from './viewState';
 
@@ -28,6 +28,8 @@ export interface LocalNotice {
    * conversation stays there as the conversation goes on. Without one it follows everything.
    */
   place?: number;
+  /** What a button sent and may have gone, while nobody knows; the box keeps its own. */
+  went?: Went;
 }
 
 /** An item's whole text, for the `total` its item gave when it was asked for. */
@@ -92,41 +94,26 @@ function placeAfterHeld(entries: readonly ViewerEntry[]): number {
   return entries.reduce((last, entry) => Math.max(last, entry.place), -1) + 0.5;
 }
 
+export function withNotice(
+  state: DaemonChatState,
+  notice: Omit<LocalNotice, 'id'>,
+): DaemonChatState {
+  const added = { ...notice, id: `local-notice-${nextNotice++}` };
+  return { ...state, notices: [...state.notices, added].slice(-MAX_NOTICES) };
+}
+
 export function addLocalNotice(
   state: DaemonChatState,
   code: NoticeCode,
   detail: string,
   at?: number,
 ): DaemonChatState {
-  const notice: LocalNotice = {
-    id: `local-notice-${nextNotice++}`,
+  return withNotice(state, {
     code,
     detail,
     ...(at === undefined ? {} : { at }),
     ...(PLACED.includes(code) ? { place: placeAfterHeld(state.viewer.entries) } : {}),
-  };
-  return { ...state, notices: [...state.notices, notice].slice(-MAX_NOTICES) };
-}
-
-const UNSURE: NotSent = 'unsure';
-
-function isUnsure({ code, detail }: LocalNotice): boolean {
-  return code === 'submit_failed' && detail === UNSURE;
-}
-
-/** Whether the conversation says of a message that it may have gone. */
-export function saysUnsure(state: DaemonChatState | null): boolean {
-  return state?.notices.some(isUnsure) === true;
-}
-
-/** What became of a message that may have gone is known: its notice says why it did not, or goes. */
-export function settleUnsureNotices(state: DaemonChatState, why: NotSent | null): DaemonChatState {
-  if (!saysUnsure(state)) return state;
-  const notices = state.notices.flatMap((notice) => {
-    if (!isUnsure(notice)) return [notice];
-    return why === null ? [] : [{ ...notice, detail: why }];
   });
-  return { ...state, notices };
 }
 
 export function markAnswering(

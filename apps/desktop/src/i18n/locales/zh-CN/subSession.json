@@ -47,6 +47,58 @@
       "copyNotes": "复制文件夹路径",
       "showMore": "显示更多",
       "showLess": "收起"
+    },
+    "switch": {
+      "title": {
+        "live": "正在把{count, plural, =0 {子对话} other { # 段子对话}}换成{to}",
+        "asked": "要求把{count, plural, =0 {子对话} other { # 段子对话}}换成{to}",
+        "done": "把 {count} 段子对话换成{to}",
+        "some": "把 {count} 段子对话中的 {done} 段换成{to}",
+        "later": "{count} 段子对话等这一轮做完再换成{to}",
+        "same": "{count} 段子对话本来就是{to}",
+        "none": "{count, plural, =0 {子对话} other {# 段子对话}}没换成{to}",
+        "bare": "换子对话的模型"
+      },
+      "tail": {
+        "join": "，",
+        "waiting": "{count} 段等这一轮做完",
+        "already": "{count} 段本来就是",
+        "modelOnly": "{count} 段的思考强度没换",
+        "noEffort": "思考强度没换",
+        "failed": "{count} 段没换成"
+      },
+      "effort": "{effort} 思考强度",
+      "row": {
+        "switched": "换好了",
+        "already": "本来就是",
+        "waiting": "这一轮做完再换",
+        "modelOnly": "模型换好了，思考强度没换",
+        "effortLeft": "模型本来就是，思考强度没换",
+        "failed": "没换成",
+        "closed": "没开着"
+      },
+      "untitled": "未命名的子对话",
+      "pending": "结果出来后会列在这里",
+      "stopped": "这一轮停下时还没等到全部回答，已经问到的会照样换",
+      "unknown": "没等到结果，有几段可能已经换了",
+      "refused": {
+        "notAsked": "你发消息说要换时才会换。想换的话，跟 Claude 说一声就行",
+        "notMain": "只有主对话能换它的子对话",
+        "noneOpen": "这段对话没有开着的子对话",
+        "noReach": "连不上子对话",
+        "noModel": "模型菜单里没有“{name}”",
+        "noEffort": "没有“{name}”这一档思考强度",
+        "nothing": "没有说清楚要换哪些子对话、换成什么"
+      },
+      "reason": {
+        "noFast": "那边开着快速模式，这个模型没有",
+        "modelNotOffered": "它的模型菜单里没有这个模型",
+        "effortNotOffered": "这个模型没有这一档思考强度",
+        "refused": "Claude Code 没有接受",
+        "refusedSaid": "Claude Code 说：{said}",
+        "unanswered": "Claude Code 没有及时响应，稍后可能仍会生效",
+        "overridden": "那段对话里后来另选了别的"
+      }
     }
   }
 }

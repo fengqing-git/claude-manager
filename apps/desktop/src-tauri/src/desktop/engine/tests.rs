@@ -9,6 +9,7 @@ mod chooser;
 mod host;
 mod newest_copy;
 mod pages;
+mod reopening;
 mod safety;
 mod scale;
 mod sound;

@@ -17,7 +17,7 @@ pub(super) const NEEDED: [&str; 2] = ["disk.img", "seed.img"];
 /// again when needed; anything else moves along.
 const NOT_COPIED: [&str; 4] = ["vm.lock", "vm.lock.pid", "vm.lock.pid.new", ".DS_Store"];
 /// How long measuring a folder may take.
-const MEASURE_LIMIT: Duration = Duration::from_secs(20);
+pub(super) const MEASURE_LIMIT: Duration = Duration::from_secs(20);
 
 /// A file of the account's disk as it was when looked at.
 #[derive(Debug, Clone)]

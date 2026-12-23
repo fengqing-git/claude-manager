@@ -61,6 +61,7 @@ impl Engine {
         );
         // They just finished signing in, or asked for it here: the session may come forward.
         self.intent.opened(now);
+        self.handed_over(&url, false, now);
         self.guest(ToGuest::OpenUri { url });
         self.effects.push(Effect::Raise);
         true

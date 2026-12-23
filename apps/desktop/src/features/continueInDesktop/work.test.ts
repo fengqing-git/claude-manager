@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { patchChat } from '@/features/claudeChat/chatTestKit';
 import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { chatKey, useRunningTasksStore } from '@/features/sidebar/useDaemonRunningTasks';
 import type { DesktopRunningTask } from '@/ipc/types';
@@ -31,15 +32,19 @@ describe('what a conversation still does here', () => {
       tasks: [task('a', 'running'), task('b', 'running'), task('c', 'done')],
       waiting: [queued('next')],
     });
-    const work = { kind: 'working', tasks: 2, queued: 1, isKept: false };
+    const work = { kind: 'working', tasks: 2, queued: 1, button: null };
     expect(workHere(subject)).toEqual(work);
   });
 
-  it('tells messages that go on by themselves from those a used-up limit keeps', () => {
+  it('tells messages that go on by themselves from those that wait for the person', () => {
     const usageLimit = { window: 'five_hour', resetsAt: 1_000 };
     const tasks = [task('a', 'running')];
-    holdingTab({ tasks, usageLimit, waiting: [queued('next', 'failed'), queued('then')] });
-    expect(workHere(subject)).toEqual({ kind: 'tasks', tasks: 1, queued: 2, isKept: true });
+    const waiting = [queued('next', 'failed'), queued('then')];
+    const work = { kind: 'tasks', tasks: 1, queued: 2 };
+    const tab = holdingTab({ tasks, usageLimit, waiting });
+    expect(workHere(subject)).toEqual({ ...work, button: 'sendNow' });
+    patchChat(tab, { usageLimit: null });
+    expect(workHere(subject)).toEqual({ ...work, button: 'retry' });
   });
 
   it('is waiting for the person before anything else', () => {

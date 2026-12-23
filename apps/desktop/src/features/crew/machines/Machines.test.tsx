@@ -107,6 +107,8 @@ describe('機器與作業', () => {
       }),
     );
     await waitFor(() => expect(within(jobs).queryByRole('button', { name: /^停止「/ })).toBeNull());
+    expect(jobs).toHaveTextContent('已停止');
+    expect(jobs).not.toHaveTextContent('失敗');
     view.unmount();
   });
 });

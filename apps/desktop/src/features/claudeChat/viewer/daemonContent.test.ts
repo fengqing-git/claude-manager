@@ -10,7 +10,15 @@ import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { MAX_PROMPT_CHARS } from '../composerFiles';
 import { sendDraft } from '../composerSend';
-import { addDraftFiles, addDraftImages, readDraft, setDraftText } from '../draft/draftStore';
+import {
+  addDraftFiles,
+  addDraftImages,
+  readDraft,
+  removeDraftImage,
+  setDraftText,
+} from '../draft/draftStore';
+import { keepDraft } from '../draft/keptDrafts';
+import { releaseImage } from '../kit/imageBlobs';
 import { takeBack, takeBackAll } from '../queue/waitingQueue';
 import { FILE_PART_BYTES } from './daemonContent';
 import { startDaemonTab } from './daemonStart';
@@ -115,6 +123,20 @@ describe('what items hold only part of', () => {
 
 describe('pictures', () => {
   const png = new Blob(['png-bytes'], { type: 'image/png' });
+  const inBox = (id: string) => ({ id, ext: 'png', preview: `blob:${id}`, file: png });
+  const inQueue = (id: string) => ({
+    id,
+    mediaType: 'image/png' as const,
+    bytes: 6,
+    thumbnail: 'AAAA',
+  });
+  const waiting = (id: string, images: readonly string[]) => ({
+    id,
+    key: `send-${id}`,
+    text: id,
+    images: images.map(inQueue),
+    isFailed: false,
+  });
 
   it('sends this window’s picture up first, and shows it from this window', async () => {
     fake
@@ -124,8 +146,9 @@ describe('pictures', () => {
       }))
       .answer('chat.command', () => ({ outcome: 'done' }));
     fake.watch.push('opened', log.opened());
-    addDraftImages(tabId, [{ id: 'local', ext: 'png', preview: 'blob:local', file: png }]);
+    addDraftImages(tabId, [inBox('local')]);
     expect(await sendDraft(tabId)).toBe('sent');
+    expect(releaseImage).toHaveBeenCalledWith('blob:local');
     expect(fake.sent('chat.addImage')).toEqual([{ instance: INSTANCE, data: btoa('png-bytes') }]);
     expect(fake.sent('chat.command')[0]).toMatchObject({
       action: { kind: 'send', text: '', images: ['img-1'] },
@@ -135,7 +158,24 @@ describe('pictures', () => {
       images: [{ id: 'img-1', mediaType: 'image/png', bytes: 9 }],
     } as ItemBody);
     fake.watch.push('events', log.batch());
-    expect(chat()?.items[0]).toMatchObject({ kind: 'user', images: ['blob:local'] });
+    expect(chat()?.items[0]).toMatchObject({ kind: 'user', images: ['blob:image/png:9'] });
+  });
+
+  it('leaves the box’s thumbnail of one that did not go as the tab closes, its own let go', async () => {
+    fake
+      .answer('chat.addImage', () => ({ id: 'img-1', image: inQueue('img-1') }))
+      .answer('chat.command', () => {
+        throw new DaemonError({ code: 'not_found', message: 'gone' });
+      });
+    log.add('user-1', userBody('before'));
+    fake.watch.push('opened', log.opened());
+    addDraftImages(tabId, [inBox('local')]);
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(readDraft(tabId).images).toMatchObject([{ preview: 'blob:local' }]);
+    keepDraft(tabId);
+    forgetChat(tabId);
+    expect(releaseImage).toHaveBeenCalledWith('blob:image/png:9');
+    expect(releaseImage).not.toHaveBeenCalledWith('blob:local');
   });
 
   it('fetches the original of a picture from elsewhere that came with no thumbnail', async () => {
@@ -246,6 +286,97 @@ describe('pictures', () => {
       expect.objectContaining({ title: i18n.t('chat.queue.imagesLost', { count: 1 }) }),
     );
     expect(readDraft(tabId)).toMatchObject({ text: 'look', images: [{ ext: 'png' }] });
+  });
+
+  describe('of messages still on their way back', () => {
+    const queued = [waiting('q1', ['a', 'b', 'c']), waiting('q2', ['d', 'e', 'f'])];
+    const words = [waiting('w1', []), waiting('w2', [])];
+    let answer = () => {};
+
+    beforeEach(() => {
+      const heard = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      fake
+        .answer('chat.image', () => ({ mediaType: 'image/png', data: btoa('queued') }))
+        .answer('chat.command', async (params) => {
+          const { entry } = (params as { action: { entry: string } }).action;
+          await heard;
+          const { text, images } = [...queued, ...words].find(({ id }) => id === entry) ?? {
+            text: '',
+          };
+          return { outcome: 'withdrawn', text, images };
+        });
+      log.queue = queued;
+      fake.watch.push('opened', log.opened());
+    });
+
+    it('takes no second message the box will have no room for', async () => {
+      expect(takeBack(tabId, 'q1')).toBe(true);
+      expect(takeBack(tabId, 'q2')).toBe(false);
+      expect(takeBackAll(tabId)).toBe(0);
+      expect(fake.sent('chat.command')).toHaveLength(1);
+      answer();
+      await vi.waitFor(() => expect(readDraft(tabId).images).toHaveLength(3));
+      expect(readDraft(tabId).text).toBe('q1');
+      expect(showToast).not.toHaveBeenCalled();
+
+      // Sent or removed, they make room again.
+      readDraft(tabId).images.forEach(({ id }) => {
+        removeDraftImage(tabId, id);
+      });
+      expect(takeBack(tabId, 'q2')).toBe(true);
+      await vi.waitFor(() => expect(readDraft(tabId).images).toHaveLength(3));
+    });
+
+    it('takes back words alone, though the box has no room left by then', async () => {
+      log.queue = [...queued.slice(0, 1), ...words, ...queued.slice(1)];
+      fake.watch.push('opened', log.opened());
+      expect(takeBack(tabId, 'q1')).toBe(true);
+      addDraftImages(tabId, ['x', 'y', 'z'].map(inBox));
+      expect(takeBack(tabId, 'w1')).toBe(true);
+      // Up to the next one with pictures.
+      expect(takeBackAll(tabId)).toBe(1);
+      expect(takeBack(tabId, 'q2')).toBe(false);
+      answer();
+      await vi.waitFor(() =>
+        expect(readDraft(tabId).text.split('\n').sort()).toEqual(['q1', 'w1', 'w2']),
+      );
+    });
+
+    it('says how many found no room beside those added meanwhile', async () => {
+      expect(takeBack(tabId, 'q1')).toBe(true);
+      addDraftImages(tabId, ['x', 'y', 'z'].map(inBox));
+      answer();
+      await vi.waitFor(() => expect(readDraft(tabId).images).toHaveLength(5));
+      expect(readDraft(tabId).text).toBe('q1');
+      expect(showToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: i18n.t('chat.queue.imagesLost', { count: 1 }) }),
+      );
+    });
+  });
+
+  it('says how many of a message that did not go found no room beside those added meanwhile', async () => {
+    let refuse = () => {};
+    const heard = new Promise<void>((resolve) => {
+      refuse = resolve;
+    });
+    fake
+      .answer('chat.addImage', () => ({ id: 'img-1', image: inQueue('img-1') }))
+      .answer('chat.command', async () => {
+        await heard;
+        throw new DaemonError({ code: 'not_found', message: 'gone' });
+      });
+    fake.watch.push('opened', log.opened());
+    addDraftImages(tabId, ['a', 'b', 'c'].map(inBox));
+    const sending = sendDraft(tabId);
+    addDraftImages(tabId, ['x', 'y', 'z'].map(inBox));
+    refuse();
+    expect(await sending).toBe('kept');
+    expect(readDraft(tabId).images.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'x', 'y']);
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: i18n.t('chat.queue.imagesLost', { count: 1 }) }),
+    );
   });
 });
 

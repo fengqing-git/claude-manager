@@ -28,6 +28,7 @@ mod plugins;
 mod reads;
 mod rests;
 mod runs;
+mod scratch;
 mod sweep;
 mod talk;
 mod trees;

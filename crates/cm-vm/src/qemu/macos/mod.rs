@@ -129,6 +129,8 @@ impl Hypervisor for QemuHypervisor {
             seed_format: SeedFormat::NoCloudFat,
             max_mtu: 1500,
             memory_return: crate::MemoryReturn::Always,
+            // 16 KiB, one page of the Mac: macOS takes back nothing smaller.
+            reporting_order: 2,
         }
     }
 

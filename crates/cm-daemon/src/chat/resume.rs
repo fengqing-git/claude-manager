@@ -3,8 +3,9 @@
 //! (`conversation.json`): its id chain, how it started, its queue and whether its end was seen.
 //! Only an ended host is looked at (only the daemon's runner keeps such a file), or the one whose
 //! conversation just ended and gives way, its bridge still ending: the newest that kept the
-//! session. Its queue moves to the new host once, images and all; the old host keeps no queue
-//! after. A rebuild (`chat/supervisor.rs`) starts the same way from what its own host kept.
+//! session. Its queue, and a switch of the model that waits, move to the new host once, images
+//! and all; the old host keeps neither after. A rebuild (`chat/supervisor.rs`) starts the same
+//! way from what its own host kept.
 
 use std::sync::Arc;
 
@@ -143,14 +144,15 @@ impl Kept {
         moved
     }
 
-    /// The old host keeps no queue once another took it.
+    /// The old host keeps no queue and no switch once another took them.
     pub(super) async fn forget_queue(self) {
         let Self { host, mut saved } = self;
-        if saved.queue.is_empty() {
+        if saved.queue.is_empty() && saved.switch.is_none() {
             return;
         }
         saved.queue.clear();
         saved.limit = None;
+        saved.switch = None;
         let _saving = host.saving.lock().await;
         if host.lock().is_removed {
             return;

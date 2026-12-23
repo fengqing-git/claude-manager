@@ -1,8 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { ToolItem } from '../chatModel';
+import { unsaidCommand } from './commandWords';
 import { type Stretch, splitStretches } from './stretches';
 import {
+  callTitle,
   innerTitle,
   singleDetail,
   stretchCount,
@@ -131,9 +133,39 @@ describe('a background command', () => {
     expect(title(push)).toBe('在電腦上開始執行 git push');
   });
 
+  it('is one that ran once what came of it is back, with its last words', () => {
+    const back = (output: string, command = 'cargo build --release') =>
+      host('run', { command }, output, { isBack: true });
+    const failed = back('exit code 101 · 190.00 s\nstderr:\nerror[E0308]: mismatched types');
+    expect(title(failed)).toBe('在電腦上執行了 cargo build');
+    expect(detail(failed)).toMatchObject({ text: 'error[E0308]: mismatched types', isBad: true });
+    const done = back('exit code 0 · 190.00 s\nstdout:\nFinished in 3m');
+    expect(detail(done)).toMatchObject({ text: 'Finished in 3m', isBad: false });
+    // Of two side by side, the words of the one that failed are not told as the other's.
+    const both = line(failed, back('exit code 0 · 1.00 s', 'pnpm build'));
+    expect(stretchTitle(both, t)).toBe('在電腦上執行了 2 個背景指令');
+    expect(stretchDetail(both, t)).toMatchObject({ isBad: true });
+    expect([0, 1].map((at) => innerTitle(both, at, t))).toEqual([
+      '執行了 cargo build --release',
+      '執行了 pnpm build',
+    ]);
+  });
+
+  it('is told without the computer when it went on in the account’s own Linux', () => {
+    const output =
+      'Command running in background with ID: b1. Output is being written to: /tmp/b1.';
+    const server = tool('Bash', { command: 'pnpm dev', description: 'Serve it' }, { output });
+    expect(title(server)).toBe('開始執行 pnpm dev');
+    expect(detail(server)).toMatchObject({ text: 'Serve it', isBad: false });
+    expect(title({ ...server, output: 'Ready', isBack: true })).toBe('執行了 pnpm dev');
+    const push = bash('git push', { output });
+    const [kind] = line(push).kinds;
+    expect(kind && callTitle(push, kind, t)).toBe('開始執行 git push');
+  });
+
   it('is what is waited for when an earlier row started it, by name where that is known', () => {
     const looks = [look('j1', 'running'), look('j1', 'exited with code 0')];
-    expect(title(...looks)).toBe('等 背景指令 跑完');
+    expect(title(...looks)).toBe('等背景指令跑完');
     const [named] = splitStretches(looks, new Map([['j1', 'pnpm build']])) as Stretch[];
     expect(named && stretchTitle(named, t)).toBe('等 pnpm build 跑完');
     expect(title(host('build_queue', {}))).toBe('看了編譯排隊');
@@ -177,6 +209,17 @@ describe('beside the words', () => {
     expect(singleDetail(line(bash('rm -rf dist')), '執行了 rm -rf dist', t).text).toBe('');
     const drop = tool('mcp__files__delete_file', { path: '/w/a.ts' });
     expect(singleDetail(line(drop), '使用了 files · delete_file', t).text).toBe('a.ts');
+    // Of a script that it wrote and ran, the sentence that deletes: the words tell only what ran.
+    const script = bash("cat > a.sh <<'E'\nls\nrm -rf dist\nE\nbash a.sh");
+    expect(singleDetail(line(script), 'Tidy up', t).text).toBe('rm -rf dist');
+    const said = bash("rm -rf 'a b' && ls; rm c");
+    expect(singleDetail(line(said), "執行了 rm -rf 'a b' && ls; rm c", t).text).toBe('');
+    // What a script says it is for is no word on what it runs, not even where it names that.
+    const pushes = bash("bash <<'E'\n# Look around before git push\ngit push origin main\nE");
+    const [kind] = line(pushes).kinds;
+    const title = kind ? callTitle(pushes, kind, t) : '';
+    expect(title).toBe('執行了 bash（Look around before git push）');
+    expect(singleDetail(line(pushes), title, t).text).toBe('git push origin main');
   });
 
   it('stands a forced push whole, where a plain one is told by the words', () => {
@@ -189,6 +232,59 @@ describe('beside the words', () => {
       expect(push(given)).toBe(`git push ${given}`);
     }
     expect(push('--force-with-lease=main origin')).toBe('git push --force-with-lease=main origin');
+  });
+});
+
+describe('a command nobody described', () => {
+  const COMMAND = 'export PATH="/opt/bin:$PATH"; cd /w/app && pnpm vitest run a.test.ts';
+  const single = (call: ToolItem) => {
+    const [kind] = line(call).kinds;
+    return kind && callTitle(call, kind, t);
+  };
+
+  it('is said from where its work begins, wherever it ran', () => {
+    expect(single(bash(COMMAND))).toBe('執行了 pnpm vitest run a.test.ts');
+    const output = 'exit code 0 · 1 s';
+    expect(single(host('run', { command: COMMAND }, output))).toBe(
+      '在電腦上執行了 pnpm vitest run a.test.ts',
+    );
+    expect(single(host('run', { command: 'cd /w/app && rm -rf dist' }, output))).toBe(
+      '在電腦上執行了 rm -rf dist',
+    );
+    const looks = line(bash('cd /w && date'), bash('cd /w && uname -a'));
+    expect(stretchDetail(looks, t).text).toBe('date · uname -a');
+  });
+
+  it('is said by what its script says it is for', () => {
+    const script = (words: string, ran = 1) => `python3 - <<'E'\n${words}\nprint(${ran})\nE`;
+    const command = script('# Count the lines');
+    expect(single(bash(command))).toBe('執行了 python3（Count the lines）');
+    const [run, output] = [
+      (given: string) => host('run', { command: given }, output),
+      'exit code 0',
+    ];
+    expect(single(run(command))).toBe('在電腦上執行了 python3（Count the lines）');
+    expect(single(run(script('import os')))).toBe("在電腦上執行了 python3 - <<'E'");
+    expect(title(host('job_start', { command }, 'started job j1 (pid 1)'))).toBe(
+      '在電腦上開始執行 python3（Count the lines）',
+    );
+    // Several of them share what ran, and each is known by what it is for.
+    const both = line(run(command), run(script('# List the names')), run(script('import os')));
+    expect(stretchTitle(both, t)).toBe('在電腦上執行了 python3');
+    expect([0, 1, 2].map((at) => innerTitle(both, at, t))).toEqual([
+      'Count the lines',
+      'List the names',
+      'python3',
+    ]);
+  });
+
+  it('is told whole beside the line where the words leave a part of it out', () => {
+    expect(unsaidCommand(bash(COMMAND))).toBe(COMMAND);
+    expect(unsaidCommand(bash('pnpm build\n'))).toBeNull();
+    expect(unsaidCommand(bash('pnpm lint\npnpm build'))).toBe('pnpm lint\npnpm build');
+    // Told in Claude's own words, and no command at all.
+    expect(unsaidCommand(tool('Bash', { command: COMMAND, description: 'Test' }))).toBeNull();
+    expect(unsaidCommand(read('/w/a.ts'))).toBeNull();
   });
 });
 

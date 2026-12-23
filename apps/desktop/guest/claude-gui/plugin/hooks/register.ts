@@ -44,10 +44,10 @@ import {
   answerSessionCall,
   isDefaultAsk,
   isSessionTool,
-  LIST_TOOL,
+  isShownCall,
   offerSessionTools,
-  SEND_TOOL,
-  START_TOOL,
+  type Reply,
+  SESSION_TOOLS,
 } from './sessions.ts';
 import { registerSuggest } from './suggest.ts';
 import {
@@ -108,6 +108,19 @@ function isFoldedPrompt(e: SessionAppendInput): boolean {
     e.message.name === 'queued_command' &&
     e.origin.kind !== 'task-notification'
   );
+}
+
+/** Shows a call the plugin answers itself as one of the conversation's, with its answer. */
+async function shown(
+  { id, tool, input, agent }: { id: string; tool: unknown; input: unknown; agent: unknown },
+  answered: () => Promise<Reply>,
+): Promise<Reply> {
+  push({ kind: 'tool_start', id, tool, input: bounded(input), agent });
+  const reply = await answered();
+  const isError = 'deny' in reply;
+  const text = cutText(isError ? reply.deny : reply.result, MAX_RESULT_CHARS);
+  push({ kind: 'tool_end', id, isError, text, agent, task: null });
+  return reply;
 }
 
 async function lastAssistantText($: EngineInterface): Promise<string> {
@@ -319,7 +332,7 @@ export const register: Register = (on) => {
   // Whoever switched: the view's `/model`, one typed in the terminal, fast mode, a fallback.
   on('classic.PostModelSwitch', ($, e, next) => {
     recordModelSwitch($, e);
-    if (hasLink()) reportModel(e.to_model);
+    if (hasLink()) reportModel(e.to_model, e.source);
     return next(e);
   });
 
@@ -364,7 +377,7 @@ export const register: Register = (on) => {
   // The view asks the person itself: a start waits on its card unless their own message asked
   // for it. That stands in for Claude Code's default ask alone; a deny, and an ask that a rule, a
   // hook, a plugin beneath or the organization made, stand.
-  for (const tool of [START_TOOL, SEND_TOOL, LIST_TOOL]) {
+  for (const tool of SESSION_TOOLS) {
     on('tool.check', { tool }, async (_$, e, next) => {
       const limit = limitOf(e.tool);
       if (limit) return limit;
@@ -399,8 +412,11 @@ export const register: Register = (on) => {
       showPlan(Array.isArray(input.items) ? input.items : []);
       return { result: 'The task list is updated.' };
     }
+    const newId = async () => e.tool_use_id ?? `${e.tool}-${await $.clock.now()}`;
     if (isSessionTool(tool) && hasLink()) {
-      return answerSessionCall($, tool, input, agent, next.signal);
+      const answered = () => answerSessionCall($, tool, input, agent, next.signal);
+      if (!isShownCall(tool)) return answered();
+      return shown({ id: await newId(), tool, input, agent }, answered);
     }
     const beneath = () => followCall($, e, () => next(e));
     if (!hasLink()) return beneath();
@@ -410,7 +426,7 @@ export const register: Register = (on) => {
       showPlan(input.todos);
       return beneath();
     }
-    const id = e.tool_use_id ?? `${e.tool}-${await $.clock.now()}`;
+    const id = await newId();
     push({ kind: 'tool_start', id, tool, input: bounded(input), agent });
     const unwatch = watchCall($, { id: use, tool, input }, next.signal);
     const result = await beneath().finally(unwatch);

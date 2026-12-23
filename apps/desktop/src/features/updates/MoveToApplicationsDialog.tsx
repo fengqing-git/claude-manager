@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FolderInput } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { settleLastPlace } from '@/app/lastPlace';
 import { useOpenMoves } from '@/features/accounts/disk/useOpenMoves';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -30,6 +31,8 @@ export function MoveToApplicationsDialog({ isOpen, onOpenChange }: ModalProps) {
     setError(null);
     setMoving(true);
     try {
+      // Opened from there, the app goes back to where the person is now.
+      settleLastPlace();
       // In the app the shell quits before this resolves.
       await host.moveToApplications();
       void queryClient.invalidateQueries({ queryKey: queryKeys.appLocation });

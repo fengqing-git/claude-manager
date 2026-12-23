@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { AccountSettingsSheet } from '@/features/accounts/AccountSettingsSheet';
 import { DeleteAccountDialog } from '@/features/accounts/DeleteAccountDialog';
 import { OpenElsewhereDialog } from '@/features/accounts/desktop/OpenElsewhereDialog';
@@ -27,20 +27,35 @@ export function DialogsProvider({ children }: { children: ReactNode }) {
   const [isOpen, setOpen] = useState(false);
   // Each opening starts afresh: a sheet opened again never shows what was typed last time.
   const [opening, setOpening] = useState(0);
-  const value = useMemo<DialogsContextValue>(
-    () => ({
+  /** What the open one was asked for; null once it is put away. */
+  const current = useRef<DialogRequest | null>(null);
+  const value = useMemo<DialogsContextValue>(() => {
+    /** One closed from outside, or for another in its place, cannot say itself that it ended. */
+    const endCurrent = () => {
+      const ended = current.current;
+      current.current = null;
+      if (ended?.kind === 'shareFolder') ended.onEnd?.(null);
+    };
+    return {
       open(next) {
+        endCurrent();
+        current.current = next;
         setRequest(next);
         setOpen(true);
         setOpening((count) => count + 1);
       },
       close() {
+        endCurrent();
         setOpen(false);
       },
-    }),
-    [],
-  );
-  const onOpenChange = (open: boolean) => setOpen(open);
+    };
+  }, []);
+  const onOpenChange = (open: boolean) => {
+    // One that is gone and only now done with its work closes none that came after it.
+    if (current.current !== request) return;
+    if (!open) current.current = null;
+    setOpen(open);
+  };
   return (
     <DialogsContext.Provider value={value}>
       {children}

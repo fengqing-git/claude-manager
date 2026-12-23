@@ -28,7 +28,7 @@ fn place(email: &str) -> PlaceSignIn {
 }
 
 /// Claude Code's own sign-in, and Claude Desktop's account, authorized or not.
-fn both(is_authorized: bool) -> SignIns {
+pub fn both(is_authorized: bool) -> SignIns {
     SignIns {
         cli: place("cli@example.com"),
         second: is_authorized.then(|| place("desk@example.com")),
@@ -42,7 +42,7 @@ impl Served {
         self.run.hosts().await[0].instance
     }
 
-    async fn signed_in(&self, found: SignIns) {
+    pub async fn signed_in(&self, found: SignIns) {
         let host = self.run.host().await;
         sign_ins(self.run.daemon.paths.data_dir(), host.instance, found).unwrap();
     }

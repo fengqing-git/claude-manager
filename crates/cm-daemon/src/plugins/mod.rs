@@ -308,6 +308,13 @@ impl Plugins {
         &self.official.windows
     }
 
+    /// Whether a conversation the plugin `id` opened is at work.
+    pub(crate) fn has_busy_conversation(&self, id: &str) -> bool {
+        self.host
+            .get()
+            .is_some_and(|host| host.has_busy_conversation(id))
+    }
+
     #[cfg(test)]
     fn with(host: Arc<dyn Host>, launcher: Arc<dyn Launch>) -> Self {
         let plugins = Self {

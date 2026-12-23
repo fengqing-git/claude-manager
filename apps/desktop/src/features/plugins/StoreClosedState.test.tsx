@@ -26,10 +26,33 @@ describe('while the store isn’t open to the member', () => {
     expect(screen.queryByText('無法讀取申請狀態')).toBeNull();
 
     // It opens with the page on screen: the application takes its place.
-    act(() => queryClient.setQueryData(storeKeys.status, { open: true, installable: true }));
+    const open = { open: true, isAnswered: true, installable: true };
+    act(() => queryClient.setQueryData(storeKeys.status, open));
     expect(await screen.findByRole('region', { name: '申請成為開發者' })).toBeVisible();
     expect(screen.queryByRole('heading', CLOSED)).toBeNull();
     unmount();
+  });
+
+  it('says nothing of it before the store answered, as right after signing in', async () => {
+    // It has said that the member is no developer, and of itself nothing.
+    at('?store=unanswered');
+    const { queryClient, unmount } = renderWithProviders(<DeveloperSettings />);
+    expect(await screen.findByRole('region', { name: '申請成為開發者' })).toBeVisible();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(queryClient.getQueryData(storeKeys.status)).toEqual({ open: false, installable: true });
+    expect(screen.queryByRole('heading', CLOSED)).toBeNull();
+
+    const closed = { open: false, isAnswered: true, installable: true };
+    act(() => queryClient.setQueryData(storeKeys.status, closed));
+    expect(await screen.findByRole('heading', CLOSED)).toBeVisible();
+    unmount();
+
+    at('?store=unanswered&plugins=empty');
+    const plugins = renderWithProviders(<PluginSettings />);
+    expect(await screen.findByText('沒有插件設定')).toBeVisible();
+    await waitFor(() => expect(plugins.queryClient.isFetching()).toBe(0));
+    expect(screen.queryByRole('heading', CLOSED)).toBeNull();
+    plugins.unmount();
   });
 
   it('設定 › 插件 says so in place of “no plugin settings”', async () => {

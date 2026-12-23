@@ -125,12 +125,20 @@ describe('the line a start card leaves', () => {
 });
 
 describe('a report the daemon passes on', () => {
-  it('reads as a report, not as the person’s words', async () => {
+  it('reads as a report, not as the person’s words, with a way to the sub-session it names', async () => {
+    const child = terminal().openTab(1, 'claude', '/Users/me/app', {
+      chat: true,
+      parent,
+      isBackground: true,
+      resume: SESSION,
+    });
     const text = `${REPORT_HEAD}\n\n"Docs" (id ${SESSION}) finished a turn. Its last reply:\n> Done.`;
     const row = rowOf({ kind: 'user', text, images: [], fromQueue: false, isReport: true });
     expect(row).toMatchObject({ kind: 'user', isReport: true });
-    draw(parent, row);
+    const { user } = draw(parent, row);
     expect(await screen.findByText('子對話回報')).toBeInTheDocument();
     expect(screen.getByText(/Its last reply/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^開啟/ }));
+    expect(terminal().active[1]).toBe(child);
   });
 });

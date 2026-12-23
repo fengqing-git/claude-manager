@@ -3,7 +3,7 @@
 // between two calls stays with them, and only Claude's own words (which end a run) part them.
 import type { ChatItem, ToolItem } from '../chatModel';
 import { isFailed } from '../toolActivity';
-import { hostJobState, isLeftRunning } from '../tools/hostCommand';
+import { hostJobState, isLeftRunning, wasMoved } from '../tools/hostCommand';
 import { type CallEnd, type CallKind, callEnd, callKind } from './callKinds';
 
 export type ThinkingEntry = Extract<ChatItem, { kind: 'thinking' }>;
@@ -43,6 +43,7 @@ function keyOf(kind: CallKind): string | null {
       return null;
     case 'look':
     case 'edit':
+    case 'follow':
       return `${kind.family} ${kind.onHost}`;
     case 'command':
       return `command ${kind.onHost} ${kind.name}`;
@@ -61,7 +62,7 @@ function joins(open: Open, kind: CallKind, key: string | null): boolean {
   if (key === null || key !== open.key) return false;
   if (kind.family !== 'follow') return true;
   const before = open.tools.at(-1);
-  if (kind.starts === null) return before === undefined || !isLeftRunning(before);
+  if (kind.starts === null) return before === undefined || !wasMoved(before);
   const last = open.kinds.at(-1);
   return last?.family === 'follow' && last.starts !== null;
 }
@@ -116,7 +117,7 @@ export function isJobGoing(stretch: Stretch): boolean {
   const isGoing = new Map<string, boolean>();
   stretch.kinds.forEach((kind, at) => {
     const tool = stretch.tools[at];
-    if (tool && isLeftRunning(tool)) isGoing.set(tool.id, true);
+    if (tool && wasMoved(tool)) isGoing.set(tool.id, isLeftRunning(tool));
     if (kind.family !== 'follow' || kind.job === null) return;
     const state = tool ? hostJobState(tool) : null;
     if (state) isGoing.set(kind.job, state === 'running');
@@ -170,7 +171,8 @@ export function timeSpent(tools: readonly ToolItem[], now: number): number | nul
 export function timeFollowed(stretch: Stretch, now: number, isGoing: boolean): number | null {
   const start = stretch.tools[0]?.startedAt;
   if (start === undefined) return null;
-  const last = stretch.tools.findLast((tool) => tool.endedAt !== undefined)?.endedAt;
-  const end = isGoing ? now : last;
-  return end === undefined ? null : Math.max(0, end - start);
+  // Of several started side by side the first may be the last one over.
+  const ends = stretch.tools.flatMap((tool) => tool.endedAt ?? []);
+  if (!isGoing && ends.length === 0) return null;
+  return Math.max(0, (isGoing ? now : Math.max(...ends)) - start);
 }

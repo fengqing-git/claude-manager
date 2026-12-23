@@ -71,7 +71,11 @@ chat?: ChatRef, } | { "kind": "memberDown", problem?: CrewProblem, text?: string
 /**
  * Messages kept for it in the account's conversations, which the person sends.
  */
-waiting?: number, } | { "kind": "quotaNearlyFull", 
+waiting?: number, 
+/**
+ * It is a limit of the account's second sign-in, Claude Desktop's.
+ */
+isDesktop?: boolean, } | { "kind": "quotaNearlyFull", 
 /**
  * Whose sign-in: an account's or an agent's name.
  */

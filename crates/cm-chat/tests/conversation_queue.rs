@@ -267,20 +267,41 @@ fn says_which_message_started_no_turn_in_20_s() {
     }
 }
 
+/// The end of a background task starts a turn of its own.
 #[test]
-fn says_nothing_of_a_message_the_cli_told_of() {
-    let told = [
-        user("one"),
-        turn_start("t1"),
-        event(json!({ "kind": "notice", "code": "submit_failed", "detail": "held" })),
-    ];
-    for line in told {
+fn says_so_too_when_another_turn_started_meanwhile() {
+    for is_over in [false, true] {
         let mut harness = Harness::started();
         harness.send("k1", "one").ok();
         filled(&mut harness, None);
-        harness.line(line.clone());
+        harness.line(turn_start("task"));
+        if is_over {
+            harness.line(turn_end("task", "answer"));
+        }
+        harness.advance(19_000);
+        assert!(not_started(&harness).is_empty());
+        harness.advance(1500);
+        assert_eq!(not_started(&harness), ["one"], "over: {is_over}");
         harness.advance(60_000);
-        assert!(not_started(&harness).is_empty(), "{line}");
+        assert_eq!(not_started(&harness).len(), 1);
+    }
+}
+
+#[test]
+fn says_nothing_of_a_message_the_cli_told_of() {
+    let failed = event(json!({ "kind": "notice", "code": "submit_failed", "detail": "held" }));
+    let told = [
+        vec![user("one")],
+        vec![user("one"), turn_start("t1")],
+        vec![failed],
+    ];
+    for lines in told {
+        let mut harness = Harness::started();
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.lines(lines.clone());
+        harness.advance(60_000);
+        assert!(not_started(&harness).is_empty(), "{lines:?}");
     }
     // A crew's goes again by itself.
     let mut crew = Harness::with(Config {

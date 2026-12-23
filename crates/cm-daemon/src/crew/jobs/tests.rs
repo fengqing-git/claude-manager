@@ -124,6 +124,7 @@ async fn an_ended_job_of_the_lead_is_told_once_and_listed() {
     assert_eq!(jobs[0].goal.as_deref(), Some(fixture.goal.as_str()));
     assert_eq!(jobs[0].state, CrewJobState::Exited);
     assert_eq!(jobs[0].exit_code, Some(0));
+    assert!(!jobs[0].is_stopped);
     assert_eq!(jobs[0].tail.as_deref(), Some("all good"));
     assert!(!fixture.crew.has_running_jobs(&fixture.goal));
     let missing = fixture.crew.jobs("pmissing").await.unwrap_err();
@@ -186,6 +187,7 @@ async fn a_running_job_keeps_the_lead_and_the_person_stops_it() {
     });
     let stopped = fixture.crew.stop_job(&fixture.project, &key).await.unwrap();
     assert_eq!(stopped.state, CrewJobState::Exited);
+    assert!(stopped.is_stopped, "it did not fail by itself");
     reaped.join().unwrap();
     assert!(!fixture.crew.has_running_jobs(&fixture.goal));
     let news = fixture.read_news().await;
@@ -443,6 +445,8 @@ async fn a_member_stops_its_own_job_only() {
         stopped["how"].as_str().unwrap().contains("stopped"),
         "{stopped}"
     );
+    let read = fixture.lead("read", json!({"task": task})).await.unwrap();
+    assert_eq!(read["jobs"][0]["was_stopped"], true, "{read}");
     fixture.crew.follow_jobs().await;
     assert!(run.is_quiet(), "it stopped it itself");
 

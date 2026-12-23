@@ -1,0 +1,13 @@
+.menu {
+  /* A model may go by nothing but its id. */
+  overflow-wrap: anywhere;
+  /* Small print of a few lines: none starts with a small kana, or is left with one word. */
+  line-break: strict;
+  text-wrap: pretty;
+}
+
+/* Longer than the chat's other menus: it may take all the room the window has for it. */
+.room,
+.menu[role="menu"] {
+  max-height: inherit;
+}

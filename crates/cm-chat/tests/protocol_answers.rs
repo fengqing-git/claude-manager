@@ -258,6 +258,14 @@ fn reads_the_sessions_model_as_model_left_it_or_as_it_moved_elsewhere() {
         event_of(&json!({ "kind": "model", "requestId": null, "model": "claude-haiku-5-5" })),
         &json!({ "kind": "model", "requestId": null, "model": "claude-haiku-5-5", "text": "" }),
     );
+    // One the CLI made itself, not the person.
+    for (said, is_auto) in [(json!(true), Some(true)), (json!("yes"), None)] {
+        let moved = event_of(
+            &json!({ "kind": "model", "requestId": null, "model": "claude-haiku-5-5", "isAuto": said }),
+        );
+        let read = moved.and_then(|event| event.get("isAuto").and_then(Value::as_bool));
+        assert_eq!(read, is_auto, "{said}");
+    }
     assert_equal(
         event_of(
             &json!({ "kind": "model", "requestId": "m-3", "model": null, "text": "z".repeat(600) }),

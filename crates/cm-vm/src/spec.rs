@@ -53,6 +53,9 @@ pub struct HypervisorCaps {
     pub seed_format: SeedFormat,
     pub max_mtu: u16,
     pub memory_return: MemoryReturn,
+    /// The smallest free block worth handing back, as Linux's `page_reporting_order`: 4 KiB
+    /// doubled this many times.
+    pub reporting_order: u32,
 }
 
 /// When Linux hands the memory it frees back to the host (virtio-balloon free page reporting).

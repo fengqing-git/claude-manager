@@ -1,8 +1,8 @@
 //! How the computer reads each of a phone's requests about 協作: strictly, and only as far as a
 //! phone may go. What only the computer knows it checks itself.
 
-use cm_chat_proto::ImageType;
 use cm_chat_proto::limits::{MAX_IMAGES, is_valid_key};
+use cm_chat_proto::{ImageType, is_slash_command};
 
 use super::{
     AddCrewMember, AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CloseCrewTask,
@@ -212,7 +212,7 @@ reads! {
         goal(&send.goal)?;
         message(&send.text, &send.images, MAX_CREW_GOAL_TEXT_BYTES)?;
         // The desktop's alone, as in any conversation.
-        if send.text.trim_start().starts_with('/') {
+        if is_slash_command(&send.text) {
             return Err(ApiError::unsupported("slashCommand").into());
         }
         Ok(())

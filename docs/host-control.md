@@ -124,7 +124,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
   - Mac：以新的 session 啟動（`setsid`），不在 `cm-hostctl` 的程序群組裡；`.app` 經 LaunchServices 開啟。
   - Windows：daemon 以 `cm_platform::spawn_child_allowing_breakaway` 啟動 `cm-hostctl`，它的 Job 帶 `JOB_OBJECT_LIMIT_BREAKAWAY_OK`；脫離的程序以 `CREATE_BREAKAWAY_FROM_JOB` 啟動。一般指令不另建 Job（否則 PowerShell 一結束，它用 `Start-Process` 開的 App 就跟著被關），所以都留在 `cm-hostctl` 的 Job 裡，連線結束時一起結束。
 - 脫離的程序由 `cm-hostctl` 記在帳號的狀態資料夾，之後的連線也能用 `job_list` 列出、`job_signal` 結束。脫離的指令由一層外殼啟動，指令結束時把結束碼寫到 log 旁的 `.exit` 檔，連線結束後也寫得到。
-- `job_signal` 要求停下的工作記著「是要求停的」（脫離的另在 log 旁留一個 `.stop` 檔，之後的連線也知道）：它以 0 以外的結束碼結束時說 `stopped (exit code N)`，不當成失敗；自己以 0 結束的照舊是 `exited with code 0`，被訊號結束的是 `killed by signal N`，脫離的被強制結束、來不及寫下結束碼的是 `ended`。Windows 沒有訊號，被停掉的只剩結束碼，靠這個記號才分得出來。
+- `job_signal` 要求停下的工作記著「是要求停的」（脫離的另在 log 旁留一個 `.stop` 檔，之後的連線也知道）：它在 30 秒內以 0 以外的結束碼結束時說 `stopped (exit code N)`，不當成失敗；沒有理會、過了更久才自己失敗的是 `exited with code N`，自己以 0 結束的照舊是 `exited with code 0`，被訊號結束的是 `killed by signal N`，脫離的被強制結束、來不及寫下結束碼的是 `ended`。Windows 沒有訊號，被停掉的只剩結束碼，靠這個記號才分得出來。
 
 怎麼停（2026-12-05）：
 
@@ -138,7 +138,7 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 - daemon 為每條 `host` 連線建一個私人資料夾 `instances/<帳號>/hostctl/jobs/<連線 uuid v7>/`，用 `--jobs` 交給 `cm-hostctl`。
 - 每個指令一個 `<名稱>.json`（`j1`、`d1234`、`r2`）：種類、工作編號、pid 與啟動時間、指令（最多 4000 字；`run` 不記）、cwd、開始時間、脫離工作的 log 路徑、跑到群組外的子孫、輸出最後 8 KiB、結束（時間、結束碼或訊號、是否因連線結束）、指令結束後群組是否已確認清空（`groupGone`）。格式由 `crates/cm-hostctl/src/ledger/fixture.json` 固定，兩邊的測試都讀它。`run` 的紀錄只在指令結束後還有東西在跑時保留。daemon 每條連線最多讀 512 筆，依開始時間取最新的（脫離工作以 pid 命名，名稱看不出先後）。
 - 指令與輸出可能含密碼：檔案權限 0600、資料夾 0700，不寫進任何 log、不放共用資料夾；結束的紀錄保留 7 天。
-- 協作（`docs/crew.md`〈本機工作〉）靠它知道駕駛員與成員起的工作還在不在、怎麼結束的，並能停掉。
+- 協作（`docs/crew.md`〈本機工作〉）靠它知道駕駛員與成員起的工作還在不在、怎麼結束的，並能停掉。daemon 停掉一個工作之前，先在它的紀錄旁留一個 `.stopped` 檔，指令還在跑的脫離工作另在 log 旁留 `.stop`；`cm-hostctl` 說工作怎麼結束時也看這兩個，所以在協作頁停掉的，對話裡的說法和 `job_signal` 停掉的一樣，不當成失敗。指令自己先結束、停掉的只是它留下的程序時，照它自己的結束說；停不掉（例如別的使用者的程序）、過了 30 秒才自己帶著結束碼結束的，也照它自己的結束說，協作頁一樣。
 
 ## 平台實作
 

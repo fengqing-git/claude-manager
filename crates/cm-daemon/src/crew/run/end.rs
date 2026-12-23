@@ -17,7 +17,7 @@ use crate::crew::git::{Still, TaskGit};
 use crate::crew::workers::SignIn;
 
 /// Waits before a transient error is tried again in the same conversation.
-const BACKOFF: [Duration; 3] = [
+pub(in crate::crew) const BACKOFF: [Duration; 3] = [
     Duration::from_secs(10),
     Duration::from_secs(60),
     Duration::from_secs(300),
@@ -49,12 +49,7 @@ fn name(end: &End) -> &'static str {
 impl Crew {
     /// A turn got somewhere: earlier failures no longer count.
     pub(super) fn worked(&self, id: &str) {
-        self.edit(id, |task| {
-            task.live.transients = 0;
-            task.live.failed_starts = 0;
-            task.live.not_ready = 0;
-            task.live.busy_starts = 0;
-        });
+        self.edit(id, |task| task.live.forget_failures());
         if let Some(sign_in) = self.task_sign_in(id) {
             self.worker_worked(&sign_in);
         }
@@ -270,7 +265,6 @@ impl Crew {
                 if failed < STARTS {
                     self.retry(id, BACKOFF[failed as usize - 1], &detail).await;
                 } else {
-                    self.edit(id, |task| task.live.busy_starts = 0);
                     self.stopped(id, CrewStopReason::CannotStart, Some(shown(&detail)))
                         .await;
                 }

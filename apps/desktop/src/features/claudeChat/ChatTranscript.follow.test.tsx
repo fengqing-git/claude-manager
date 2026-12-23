@@ -1,15 +1,17 @@
 // Following the end stops on the person's own scroll alone: never because the view got shorter
 // (a strip under the header, the box growing, a resize) or what it holds grew.
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatTranscript } from './ChatTranscript';
 import { type ChatItem, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
 import { addItems } from './chatTestKit';
+import { openChatFind, searchChat, useFindStore } from './find/findStore';
 import { noteRecordChange } from './hosting/recordSignals';
 import { longChatItems } from './transcript/fixtures/longChat';
 import { keepPlace } from './transcript/readingPlace';
+import { createDaemonChat } from './viewer/daemonState';
 
 const TAB = 'tab';
 const READ: ChatItem = {
@@ -67,23 +69,29 @@ afterEach(() => {
   observers.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  useChatStore.setState({ chats: {} });
+  useChatStore.setState({ chats: {}, viewers: {} });
+  useFindStore.setState({ finds: {} });
 });
 
-async function show(): Promise<Element> {
+async function show(isRunning = false): Promise<Element> {
   renderWithProviders(
-    <ChatTranscript tabId={TAB} isRunning={false} isAwaiting={false} onShowTerminal={() => {}} />,
+    <ChatTranscript
+      tabId={TAB}
+      isRunning={isRunning}
+      isAwaiting={false}
+      onShowTerminal={() => {}}
+    />,
   );
   const scroller = (await screen.findByRole('log')).closest('.scroller');
   if (!scroller) throw new Error('no scroller');
   return scroller;
 }
 
-async function open(): Promise<Element> {
+async function open(isRunning = false): Promise<Element> {
   useChatStore.setState({
     chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', items: longChatItems(40) } },
   });
-  const scroller = await show();
+  const scroller = await show(isRunning);
   expect(view.top).toBe(most());
   return scroller;
 }
@@ -111,6 +119,13 @@ function layOut(scroller: Element, change: Partial<typeof view>): void {
   act(() => {
     for (const run of observers) run();
   });
+}
+
+/** More comes in below. */
+function add(scroller: Element, ...items: ChatItem[]): void {
+  act(() => addItems(TAB, ...items));
+  view.content += 200;
+  layOut(scroller, {});
 }
 
 const jump = () => screen.queryByRole('button', { name: /^跳到最新/ });
@@ -288,7 +303,13 @@ describe('following the end', () => {
     const item = scroller.querySelectorAll('[data-item-id]')[7]?.getAttribute('data-item-id');
     leave();
     // Left in the middle of a long output, open then and folded now.
-    keepPlace(TAB, { item: item?.split(' ')[0] ?? '', offset: -400, rowLimit: 40, seen: null });
+    keepPlace(TAB, {
+      item: item?.split(' ')[0] ?? '',
+      offset: -400,
+      rowLimit: 40,
+      seen: null,
+      answered: new Set(),
+    });
     await show();
     expect(view.top).toBe(700);
   });
@@ -299,16 +320,11 @@ describe('following the end', () => {
     view.top = 730;
     fireEvent.scroll(scroller);
     expect(jump()).toHaveAccessibleName('跳到最新');
-    const add = (...items: ChatItem[]) => {
-      act(() => addItems(TAB, ...items));
-      view.content += 200;
-      layOut(scroller, {});
-    };
-    add(READ, { ...READ, id: 'read-2' });
+    add(scroller, READ, { ...READ, id: 'read-2' });
     expect(jump()).toHaveAccessibleName('跳到最新');
-    add({ kind: 'assistant', id: 'more', text: 'More.' }, { ...READ, id: 'read-3' });
+    add(scroller, { kind: 'assistant', id: 'more', text: 'More.' }, { ...READ, id: 'read-3' });
     expect(jump()).toHaveAccessibleName('跳到最新 1 則新的');
-    add(REFUSED_PLAN, { kind: 'assistant', id: 'last', text: 'Done.' });
+    add(scroller, REFUSED_PLAN, { kind: 'assistant', id: 'last', text: 'Done.' });
     expect(jump()).toHaveAccessibleName('跳到最新 3 則新的');
 
     // Another tab for a while: what was new still is.
@@ -320,6 +336,41 @@ describe('following the end', () => {
     view.top = 100;
     fireEvent.scroll(screen.getByRole('log').closest('.scroller') as Element);
     expect(jump()).toHaveAccessibleName('跳到最新');
+  });
+
+  it('counts nothing once the very end was seen, with a find open too', async () => {
+    const scroller = await open(true);
+    act(() => openChatFind(TAB));
+    act(() => searchChat(TAB, 'expires'));
+    await waitFor(() => expect(useFindStore.getState().finds[TAB]?.revealed).toBeTruthy());
+    view.top = 100;
+    fireEvent.scroll(scroller);
+    add(scroller, { kind: 'assistant', id: 'more', text: 'More.' });
+    expect(jump()).toHaveAccessibleName('跳到最新 1 則新的');
+    view.top = most();
+    fireEvent.scroll(scroller);
+    // What comes next is not followed while it is open: the way back stays, and says only that.
+    expect(jump()).toHaveAccessibleName('跳到最新');
+    add(scroller, { kind: 'assistant', id: 'last', text: 'Done.' });
+    expect(jump()).toHaveAccessibleName('跳到最新 1 則新的');
+  });
+
+  it('counts no card the person answered in this window, also after another tab', async () => {
+    stackItems();
+    const scroller = await open();
+    view.top = 730;
+    fireEvent.scroll(scroller);
+    const chat = createDaemonChat({ instance: 'account', session: 'session' });
+    const answering = { plan: { state: 'denied', summary: '' } } as const;
+    act(() => useChatStore.setState({ viewers: { [TAB]: { ...chat, answering } } }));
+    act(() => useChatStore.setState({ viewers: { [TAB]: chat } }));
+    add(scroller, REFUSED_PLAN);
+    expect(jump()).toHaveAccessibleName('跳到最新');
+    leave();
+    const again = await show();
+    expect(jump()).toHaveAccessibleName('跳到最新');
+    add(again, { ...REFUSED_PLAN, id: 'answered-on-the-phone' });
+    expect(jump()).toHaveAccessibleName('跳到最新 1 則新的');
   });
 
   it('starts again at the end', async () => {

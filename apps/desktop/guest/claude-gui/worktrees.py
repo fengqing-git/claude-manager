@@ -65,12 +65,15 @@ IGNORE_LINE = b"/.claude/worktrees/\n"
 COMMIT_ID = re.compile(r"[0-9a-f]{4,40}")
 REMOTE_BRANCH = re.compile(r"(?:remotes/)?origin/(.+)")
 MAX_STAT_BYTES = 4096
+MAX_LOCK_BYTES = 4096
 START_TICKS = re.compile(rb"[0-9]{1,20}")
-# How `claude --worktree` ends the reason of the lock it puts on its worktree.
+# How `claude` ends the reason of the lock it puts on its worktree, or on a subagent's.
 LOCK_OWNER = re.compile(r"\(pid ([1-9][0-9]{0,9}) start ([0-9]{1,20})\)\Z")
 
 worktree_slots = {lane: threading.BoundedSemaphore(MAX_WORKTREE_RUNS) for lane in LANES}
 worktree_queue = {lane: threading.BoundedSemaphore(MAX_WORKTREE_RUNS + MAX_WORKTREE_QUEUE) for lane in LANES}
+# The threads that remove or release a worktree, those that are done among them.
+worktree_changes = []
 
 
 def repo_info(folder):
@@ -515,6 +518,35 @@ def release_worktree(folder, path, has_wait, is_plugin_alive, plugin_process, pr
     return {"type": "worktree_released", "ok": entry is None or not is_held_by(entry.get("locked"), plugin)}
 
 
+def leaves_lock(common, plugin):
+    """Whether a lock on any of the repository's worktrees names the tab's own `claude`. Read from
+    git's own files: git reads far more of each worktree to list them."""
+    with contextlib.suppress(OSError), os.scandir(os.path.join(common, "worktrees")) as entries:
+        for entry in itertools.islice(entries, MAX_NAMES_SCANNED):
+            with contextlib.suppress(OSError), open(os.path.join(entry.path, "locked"), "rb") as file:
+                if is_held_by(file.read(MAX_LOCK_BYTES).decode("utf-8", "replace").strip(), plugin):
+                    return True
+    return False
+
+
+def release_left_worktrees(is_plugin_alive, plugin_process, proc="/proc"):
+    """As the channel closes: takes off every lock the tab's own `claude` leaves on the CLI's
+    worktrees, its subagents' among them, once it is gone. A conversation ended without its tab (from
+    a phone, a notification, or for standing idle) has nobody else to ask for it. A removal or a
+    release under way ends first."""
+    with contextlib.suppress(Exception):
+        for change in worktree_changes:
+            change.join()
+        folder, plugin = os.getcwd(), plugin_process()
+        repository = find_repository(folder) if None not in plugin else None
+        if repository is None or not leaves_lock(repository.common, plugin):
+            return
+        outlasts_wait(is_plugin_alive)
+        for entry in listed_worktrees(repository.root)[1:]:
+            if is_held_by(entry.get("locked"), plugin):
+                release_worktree(folder, entry.get("worktree"), False, is_plugin_alive, plugin_process, proc)
+
+
 def add_exclusion(repository):
     """Appends the CLI's worktree folder to the repository's own exclude file."""
     named = ask_git(repository.root, ["rev-parse", "--git-path", "info/exclude"])
@@ -640,4 +672,7 @@ def start_worktree(emit, command, is_plugin_alive, plugin_process):
         return
     # A removal or a release is seen through even when the channel closes, so git is not left halfway.
     arguments = (emit, command, is_plugin_alive, plugin_process, lane)
-    threading.Thread(target=answer_worktree, args=arguments, daemon=lane != "change").start()
+    thread = threading.Thread(target=answer_worktree, args=arguments, daemon=lane != "change")
+    if lane == "change":
+        worktree_changes.append(thread)
+    thread.start()

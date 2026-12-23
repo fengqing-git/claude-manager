@@ -1,7 +1,8 @@
 //! Cleaning up in the background what closing left (`docs/crew.md`〈git〉): closed tasks'
 //! worktrees and archived goals', one at a time and spread out, only while an account's Linux
 //! runs already. What cannot go is said in the task and tried again, later each time. What is
-//! from before the rewrite goes only once the person agreed, for its project.
+//! from before the rewrite goes only once the person agreed, for its project. Closed tasks'
+//! temporary files go in the same rounds (`scratch`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -164,6 +165,7 @@ impl Crew {
             }
         }
         self.forget_vanished().await;
+        self.clear_scratch(Timestamp::now()).await;
     }
 
     pub(super) fn may_not_sweep(&self) -> bool {

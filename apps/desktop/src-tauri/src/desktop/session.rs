@@ -1,7 +1,9 @@
-//! One desktop session (an account's Claude Desktop or Google Chrome) as a task: it reads Linux's messages, keeps the native windows
-//! and their pages, and carries out what the engine decides. Closing every window leaves it
-//! running, as quitting a Mac app's last window does; it ends with Claude Desktop, on `quit`
-//! (from a window or from Claude Manager), or when the app quits.
+//! One desktop session (an account's Claude Desktop or Google Chrome) as a task: it reads
+//! Linux's messages, keeps the native windows and their pages, and carries out what the engine
+//! decides. It ends with the app, which Linux ends once its last window is closed; on `quit`
+//! (from a window or from Claude Manager), and once the person closed every window here though
+//! Linux kept them; or when this program quits. What the person asks the app for as it ends,
+//! the next session does (`ending`).
 
 mod bar;
 mod copies;
@@ -28,7 +30,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 pub(super) use self::picker::{ListingReply, PickerContext};
-use super::engine::Engine;
+use super::engine::{Engine, Link, Wanted};
 use super::frame_stats::PageTiming;
 use super::host_clipboard::{Change, Pasted};
 use super::input::{PageInput, WindowCommand};
@@ -136,10 +138,14 @@ pub(super) struct Started {
     pub(super) reader: Reader,
     pub(super) writer: Writer,
     pub(super) commands: mpsc::Receiver<Command>,
+    /// What it opens for.
+    pub(super) wanted: Wanted,
 }
 
 enum End {
     Exited,
+    /// The app is over in Linux, which still ends what it left.
+    Leaving,
     Failed(ApiError),
     /// The person quit Claude Desktop.
     Quit,
@@ -197,12 +203,14 @@ pub(super) async fn run(started: Started) {
         mut reader,
         writer,
         mut commands,
+        wanted,
     } = started;
     let (events, mut native_events) = mpsc::unbounded_channel();
     let (finished, mut uploads) = mpsc::unbounded_channel();
     let mut engine = Engine::for_app(key.app);
-    // Opened by the person (`desktop_open`) just now.
-    engine.opened(Instant::now());
+    if wanted.is_persons() {
+        engine.opened(Instant::now());
+    }
     let (written, mut copied) = mpsc::unbounded_channel();
     let copies = copies::Copies::start(app.clone(), link.clone(), written);
     let mut operators = operator::Operators::of(&app);
@@ -232,6 +240,9 @@ pub(super) async fn run(started: Started) {
         bar,
         sound: Sound::new(mute::is_muted(key)),
     };
+    for link in wanted.links {
+        session.take_link(link);
+    }
     let end = session
         .pump(
             &mut reader,
@@ -242,7 +253,7 @@ pub(super) async fn run(started: Started) {
             &mut operators,
         )
         .await;
-    session.finish(end, &mut reader).await;
+    session.finish(end, &mut reader, &mut commands).await;
 }
 
 impl Session {
@@ -302,9 +313,13 @@ impl Session {
                     None
                 }
             };
-            let stalled = self.flush();
-            if let Some(end) = end.or(stalled) {
+            let flushed = self.flush();
+            if let Some(end) = end.or(flushed) {
                 return end;
+            }
+            if self.engine.is_given_up() {
+                tracing::info!(instance = %self.instance, app = %self.kind, "quitting a desktop app whose windows were all closed here");
+                return End::Quit;
             }
         }
     }
@@ -324,13 +339,14 @@ impl Session {
                 self.engine
                     .hello(screen, native::system_theme() == Theme::Dark);
             }
-            Arrival::OpenUri(url) => {
-                let is_in_front = self.app_is_in_front();
-                self.engine.link(url, is_in_front, Instant::now());
-            }
-            Arrival::GuestUri(url) => {
-                self.engine.guest_link(url, Instant::now());
-            }
+            Arrival::OpenUri(url) => self.take_link(Link {
+                url,
+                from_guest: false,
+            }),
+            Arrival::GuestUri(url) => self.take_link(Link {
+                url,
+                from_guest: true,
+            }),
             Arrival::Bytes(bytes) => {
                 if let Err(violation) = self.engine.receive_bytes(&bytes, Instant::now()) {
                     violation.log(&self.instance.to_string());
@@ -463,6 +479,16 @@ impl Session {
             }
         }
         None
+    }
+
+    fn take_link(&mut self, Link { url, from_guest }: Link) {
+        let now = Instant::now();
+        if from_guest {
+            self.engine.guest_link(url, now);
+        } else {
+            let is_in_front = self.app_is_in_front();
+            self.engine.link(url, is_in_front, now);
+        }
     }
 
     fn key(&self) -> AppKey {

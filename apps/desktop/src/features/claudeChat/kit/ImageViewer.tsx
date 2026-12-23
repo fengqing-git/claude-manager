@@ -1,4 +1,14 @@
-import { ChevronLeft, ChevronRight, Copy, Download, Maximize, Minus, Plus, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  ImageOff,
+  Maximize,
+  Minus,
+  Plus,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Dialog, Modal, ModalOverlay } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -77,6 +87,7 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
   const stage = useRef<HTMLDivElement>(null);
   const [stageSize, setStageSize] = useState<Size>({ width: 0, height: 0 });
   const [natural, setNatural] = useState<Size | null>(null);
+  const [isBroken, setIsBroken] = useState(false);
   // Null while the image fits the window, so it keeps fitting as the window changes.
   const [view, setView] = useState<ImageView | null>(null);
   const [isEased, setIsEased] = useState(false);
@@ -111,6 +122,7 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
   // biome-ignore lint/correctness/useExhaustiveDependencies: another image starts over.
   useEffect(() => {
     setNatural(null);
+    setIsBroken(false);
     setView(null);
     setIsEased(false);
   }, [url]);
@@ -238,7 +250,7 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
     const hasCommand = event.metaKey || event.ctrlKey;
     let isHandled = true;
     if (hasCommand && event.key.toLowerCase() === 's') void save();
-    else if (isCopyShortcut(event)) void copy();
+    else if (isCopyShortcut(event) && !isBroken) void copy();
     else if (hasCommand) isHandled = false;
     else if (event.key === '+' || event.key === '=') goTo(stepZoom(shown.zoom, 1));
     else if (event.key === '-') goTo(stepZoom(shown.zoom, -1));
@@ -365,8 +377,15 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
                     height: event.currentTarget.naturalHeight,
                   })
                 }
+                onError={() => setIsBroken(true)}
               />
             </div>
+            {isBroken && (
+              <div className={styles.broken} role="alert">
+                <ImageOff size={28} strokeWidth={1.25} aria-hidden="true" />
+                <p>{t('chat.image.broken')}</p>
+              </div>
+            )}
             <div className={styles.toolbar}>
               {images.length > 1 && (
                 <>
@@ -376,48 +395,52 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
                   <span className={styles.divider} />
                 </>
               )}
-              <ToolButton
-                label={t('chat.image.zoomOut')}
-                keys="-"
-                isDisabled={!natural || shown.zoom <= fit + 0.001}
-                onPress={() => goTo(stepZoom(shown.zoom, -1))}
-              >
-                <Minus {...ICON} />
-              </ToolButton>
-              <ChatTooltip content={t('chat.image.actualSize')} keys="1" placement="bottom">
-                <Button
-                  className={styles.percent}
-                  aria-label={t('chat.image.actualSize')}
-                  onPress={() => goTo(1)}
-                >
-                  {percent}%
-                </Button>
-              </ChatTooltip>
-              <ToolButton
-                label={t('chat.image.zoomIn')}
-                keys="+"
-                isDisabled={!natural}
-                onPress={() => goTo(stepZoom(shown.zoom, 1))}
-              >
-                <Plus {...ICON} />
-              </ToolButton>
-              <ToolButton
-                label={t('chat.image.fit')}
-                keys="0"
-                isDisabled={!canPan}
-                onPress={() => goTo(fit)}
-              >
-                <Maximize {...ICON} />
-              </ToolButton>
-              <span className={styles.divider} />
-              <ToolButton
-                label={t('chat.image.copy')}
-                keys={shortcutLabel('⌘C')}
-                isDisabled={isCopying}
-                onPress={() => void copy()}
-              >
-                <Copy {...ICON} />
-              </ToolButton>
+              {!isBroken && (
+                <>
+                  <ToolButton
+                    label={t('chat.image.zoomOut')}
+                    keys="-"
+                    isDisabled={!natural || shown.zoom <= fit + 0.001}
+                    onPress={() => goTo(stepZoom(shown.zoom, -1))}
+                  >
+                    <Minus {...ICON} />
+                  </ToolButton>
+                  <ChatTooltip content={t('chat.image.actualSize')} keys="1" placement="bottom">
+                    <Button
+                      className={styles.percent}
+                      aria-label={t('chat.image.actualSize')}
+                      onPress={() => goTo(1)}
+                    >
+                      {percent}%
+                    </Button>
+                  </ChatTooltip>
+                  <ToolButton
+                    label={t('chat.image.zoomIn')}
+                    keys="+"
+                    isDisabled={!natural}
+                    onPress={() => goTo(stepZoom(shown.zoom, 1))}
+                  >
+                    <Plus {...ICON} />
+                  </ToolButton>
+                  <ToolButton
+                    label={t('chat.image.fit')}
+                    keys="0"
+                    isDisabled={!canPan}
+                    onPress={() => goTo(fit)}
+                  >
+                    <Maximize {...ICON} />
+                  </ToolButton>
+                  <span className={styles.divider} />
+                  <ToolButton
+                    label={t('chat.image.copy')}
+                    keys={shortcutLabel('⌘C')}
+                    isDisabled={isCopying}
+                    onPress={() => void copy()}
+                  >
+                    <Copy {...ICON} />
+                  </ToolButton>
+                </>
+              )}
               <ToolButton
                 label={t('chat.image.download')}
                 keys={shortcutLabel('⌘S')}

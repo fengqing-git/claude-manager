@@ -79,6 +79,7 @@ impl Conversation {
             phase: self.phase,
             attention: self.attention.take(),
             is_dialog_waiting: std::mem::take(&mut self.is_dialog_waiting),
+            wanted: std::mem::take(&mut self.wanted),
             menu: None,
             menu_resend: self.menu_resend.take(),
             plan_follow: self.plan_follow.take(),
@@ -125,6 +126,7 @@ impl Conversation {
                 unnamed.abandon_reach();
                 self.queue = unnamed.queue;
                 self.limit = unnamed.limit;
+                self.wanted = unnamed.wanted;
             }
             self.on_fact(fact);
             self.refresh();

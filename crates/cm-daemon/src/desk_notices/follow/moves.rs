@@ -19,6 +19,8 @@ pub(super) struct Follower {
     moving: HashSet<InstanceId>,
     /// Those that did not start once their disk was at its new place.
     not_started: HashSet<InstanceId>,
+    /// Those with a card about their last move.
+    told: HashSet<InstanceId>,
 }
 
 impl Follower {
@@ -28,11 +30,18 @@ impl Follower {
             default_place,
             moving: HashSet::new(),
             not_started: HashSet::new(),
+            told: HashSet::new(),
         }
     }
 
     /// Every account as it is now: as the daemon starts, and after events were missed.
     pub(super) fn all(&mut self, views: &[InstanceView]) {
+        let here: HashSet<InstanceId> = views.iter().map(|view| view.instance.id).collect();
+        self.moving.retain(|id| here.contains(id));
+        let gone: Vec<InstanceId> = self.told.difference(&here).copied().collect();
+        for id in gone {
+            self.over(id);
+        }
         for view in views {
             self.state(view.instance.id, &view.status.state);
         }
@@ -59,6 +68,11 @@ impl Follower {
             self.not_started.remove(&id);
         }
         let card = moves::ended(ended, &self.default_place, Timestamp::now());
+        if card.is_some() {
+            self.told.insert(id);
+        } else {
+            self.told.remove(&id);
+        }
         let cards = card.into_iter().collect();
         self.window
             .set(&Owner::DiskMove(id), cards, |_| DeskNoticeEnd::Over);
@@ -80,6 +94,7 @@ impl Follower {
     }
 
     fn over(&mut self, id: InstanceId) {
+        self.told.remove(&id);
         self.not_started.remove(&id);
         self.window.clear(&Owner::DiskMove(id), DeskNoticeEnd::Over);
     }

@@ -24,6 +24,8 @@ export interface DaemonLink {
    */
   standIn: ChatRef | null;
   watch: ChatWatch | null;
+  /** The watch said where the conversation stands, and goes on: what shows here is up to date. */
+  isOpen: boolean;
   /** The daemon's id for this window's tab as a viewer, once the watch said it. */
   viewer: string | null;
   /** The tab let go of the conversation: nothing more is asked or watched. */
@@ -46,7 +48,7 @@ export function linkOf(tabId: string): DaemonLink | null {
 export function putLink(
   link: Omit<
     DaemonLink,
-    'watch' | 'viewer' | 'isOver' | 'retries' | 'stopWaiting' | 'stopPast' | 'standIn'
+    'watch' | 'isOpen' | 'viewer' | 'isOver' | 'retries' | 'stopWaiting' | 'stopPast' | 'standIn'
   > & {
     standIn?: ChatRef | null;
   },
@@ -56,6 +58,7 @@ export function putLink(
     ...link,
     standIn: link.standIn ?? null,
     watch: null,
+    isOpen: false,
     viewer: null,
     isOver: false,
     retries: 0,

@@ -2,13 +2,21 @@
 // command from the next, the files output goes to, a heredoc's text, and the commands inside
 // `$(…)`. PowerShell reads the same way as far as this needs it.
 
-/** One command, from one operator to the next. */
-export interface Piece {
+/** What one command is given, wherever it stands. */
+export interface Given {
   words: string[];
   /** Files its output goes to. */
   writes: string[];
   /** The text a heredoc gives it to read. */
   input: string | null;
+}
+
+/** One command, from one operator to the next. */
+export interface Piece extends Given {
+  /** Where it begins in the line; inside parentheses, where the first of them opens. */
+  from: number;
+  /** What parts it from the next one: `&&`, `||`, `;`, the end of its line. */
+  end: string;
 }
 
 export interface TakenApart {
@@ -26,8 +34,9 @@ interface Heredoc {
 }
 
 /** What a command inside a word leaves of it. */
-const SUBSTITUTED = '$(…)';
+export const SUBSTITUTED = '$(…)';
 const BREAKS = /[\s;|&()<>]/;
+const OPERATOR = /^(?:&&|\|\||[;|&])/;
 const REDIRECT = /^(?:&>>?|<<<|<<-?|>>|>\||[<>]&|[<>])/;
 /** Another output, or none at all: no file. */
 const NO_FILE = /^(?:\/dev\/(?:null|stdout|stderr|tty|fd\/\d+)|nul|\$null)$/i;
@@ -50,7 +59,7 @@ const TAKES_END =
 /** They stand before `((…))`, which counts and runs nothing. */
 const BEFORE_COUNT = /^(?:if|elif|while|until|for|then|do|else|!|\))$/;
 
-const blank = (): Piece => ({ words: [], writes: [], input: null });
+const blank = (): Piece => ({ from: -1, end: '', words: [], writes: [], input: null });
 const isEmpty = ({ words, writes }: Piece) => words.length === 0 && writes.length === 0;
 
 class Reader {
@@ -86,8 +95,13 @@ class Reader {
     let piece = blank();
     let takesEnd = false;
     let depth = 0;
+    let opened = 0;
     let isClosed = !isNested;
-    const end = () => {
+    const begin = () => {
+      if (piece.from < 0) piece.from = depth > 0 ? opened : this.at;
+    };
+    const end = (sign: string) => {
+      piece.end = sign;
       if (!isEmpty(piece)) pieces.push(piece);
       piece = blank();
       takesEnd = false;
@@ -95,12 +109,13 @@ class Reader {
     while (this.at < this.text.length) {
       const char = this.text.charAt(this.at);
       if (this.isTop(piece, takesEnd)) {
+        begin();
         piece.words.push(char);
         this.at += 1;
       } else if (this.isContinued()) continue;
       else if (char === '\n') {
         this.at += 1;
-        end();
+        end(char);
         this.takeHeredocs();
       } else if (/\s/.test(char)) {
         this.at += 1;
@@ -110,26 +125,31 @@ class Reader {
         this.at += 1;
       } else if (char === ')') {
         this.at += 1;
-        end();
+        end(char);
         if (isNested && depth === 0) {
           isClosed = true;
           break;
         }
-        depth -= 1;
         // What stands behind it, as in `(a; b) > a.log`, is about what stood inside.
+        begin();
         piece.words.push(')');
+        depth -= 1;
       } else if (char === '(') {
         const isCount = this.isNext('((') && piece.words.every((word) => BEFORE_COUNT.test(word));
         if (isCount && this.counted() !== null) continue;
+        if (depth <= 0) opened = this.at;
         this.at += 1;
         depth += 1;
-        end();
+        end(char);
       } else if (char === '<' || char === '>' || this.isNext('&>')) {
+        begin();
         this.redirect(piece);
       } else if (/[;|&]/.test(char)) {
-        this.at += 1;
-        end();
+        const sign = OPERATOR.exec(this.text.slice(this.at, this.at + 2))?.[0] ?? char;
+        this.at += sign.length;
+        end(sign);
       } else {
+        begin();
         const word = this.word(takesEnd);
         if (word === null) continue;
         piece.words.push(word);
@@ -138,7 +158,7 @@ class Reader {
     }
     const isWaiting = !isNested && this.heredocs.length > 0;
     if (!isClosed || depth > 0 || isTest(piece) || isWaiting) this.isWhole = false;
-    end();
+    end('');
     return pieces;
   }
 

@@ -1,6 +1,7 @@
 //! The conversations Claude Code has open inside an account's Linux, those it keeps on its own
-//! disk, its conversation view, and ending or removing one conversation there; also the output
-//! of a program the daemon runs there for itself, and what Claude Code answers it.
+//! disk, its conversation view, ending or removing one conversation there, and clearing the
+//! temporary files of closed ones; also the output of a program the daemon runs there for
+//! itself, and what Claude Code answers it.
 
 use std::time::Duration;
 
@@ -120,6 +121,17 @@ impl RealAccount {
             Err(InstanceError::NotRunning) => Ok(Vec::new()),
             Err(error) => Err(mapping::instance_error(error, &self.command)),
         }
+    }
+
+    pub(crate) async fn clear_scratch(
+        &self,
+        sessions: &[String],
+        quiet: Duration,
+    ) -> Result<cm_instance::ClearedScratch, String> {
+        self.runtime
+            .clear_scratch(sessions, quiet)
+            .await
+            .map_err(|error| error.to_string())
     }
 
     pub(crate) async fn list_conversations(

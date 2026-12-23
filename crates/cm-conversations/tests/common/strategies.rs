@@ -73,10 +73,49 @@ pub fn record() -> impl Strategy<Value = Value> {
     })
 }
 
+/// A call's result that says which task it goes on as, and the ends of tasks: in a message of
+/// their own or put in among others, naming the task, the call, both or neither.
+fn of_a_task() -> impl Strategy<Value = Value> {
+    let task = || prop::sample::select(vec!["k1", "k2"]);
+    let call = || prop::sample::select(vec!["t1", "t2"]);
+    let named = prop_oneof![
+        3 => task().prop_map(|task| format!("<task-id>{task}</task-id>")),
+        1 => call().prop_map(|call| format!("<tool-use-id>{call}</tool-use-id>")),
+        1 => (task(), call()).prop_map(|(task, call)| {
+            format!("<task-id>{task}</task-id><tool-use-id>{call}</tool-use-id>")
+        }),
+        1 => Just(String::new()),
+    ];
+    let end = (named, any::<bool>()).prop_map(|(named, is_put_in)| {
+        let words = format!("{named}<status>completed</status><result>r</result>");
+        let origin = json!({"kind": "task-notification"});
+        if is_put_in {
+            json!({"type": "attachment", "attachment": {"prompt": words, "origin": origin}})
+        } else {
+            json!({"type": "user", "origin": origin, "message": {"content": words}})
+        }
+    });
+    let moved = (task(), call()).prop_map(|(task, call)| {
+        let words = format!("MCP tool \"host/run\" was moved to the background as task {task}.");
+        json!({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": call, "content": words}]}})
+    });
+    prop_oneof![2 => end, 1 => moved]
+}
+
 /// A run of records that mostly chain one to the one before, as a conversation does, with
 /// rewinds to earlier ones, records without a parent, and uuids used twice.
 pub fn transcript() -> impl Strategy<Value = Vec<Value>> {
-    prop::collection::vec((record(), 0_u8..10, any::<prop::sample::Index>()), 0..40).prop_map(
+    chained(record())
+}
+
+/// [`transcript`] with calls that go on in the background, which `history.py` knows less of.
+pub fn transcript_with_tasks() -> impl Strategy<Value = Vec<Value>> {
+    chained(prop_oneof![record(), of_a_task()])
+}
+
+fn chained(record: impl Strategy<Value = Value>) -> impl Strategy<Value = Vec<Value>> {
+    prop::collection::vec((record, 0_u8..10, any::<prop::sample::Index>()), 0..40).prop_map(
         |rows| {
             rows.into_iter()
                 .enumerate()

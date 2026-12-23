@@ -266,14 +266,21 @@ fn what(notice: &DeskNotice, language: Language) -> String {
             Timestamp::now(),
             &TimeZone::system(),
         ),
-        DeskNoticeBody::QuotaRestored { window, waiting } => {
-            let restored = quota_words::line(
+        DeskNoticeBody::QuotaRestored {
+            window,
+            waiting,
+            is_desktop,
+        } => {
+            let mut restored = quota_words::line(
                 window,
                 None,
                 of_push(language),
                 Timestamp::now(),
                 &TimeZone::system(),
             );
+            if *is_desktop {
+                restored = of_desktop(&restored, language);
+            }
             match (waiting, language) {
                 (None, _) => restored,
                 (Some(count), Language::ZhTw) => format!("{restored}，有 {count} 則訊息還沒送出"),
@@ -281,10 +288,8 @@ fn what(notice: &DeskNotice, language: Language) -> String {
                 (Some(count), Language::Ja) => {
                     format!("{restored}。{count} 件のメッセージはまだ送信していません")
                 }
-                (Some(1), Language::En) => format!("{restored}. 1 message hasn’t been sent yet"),
-                (Some(count), Language::En) => {
-                    format!("{restored}. {count} messages haven’t been sent yet")
-                }
+                (Some(1), Language::En) => format!("{restored}. 1 message unsent"),
+                (Some(count), Language::En) => format!("{restored}. {count} messages unsent"),
             }
         }
         DeskNoticeBody::QuotaNearlyFull {
@@ -306,6 +311,22 @@ fn what(notice: &DeskNotice, language: Language) -> String {
         .to_owned(),
         DeskNoticeBody::Plugin { title, .. } => title.clone(),
         DeskNoticeBody::Hidden => say(of_group(notice.group)).to_owned(),
+    }
+}
+
+/// What is said of a limit, as one of the account's second sign-in.
+fn of_desktop(limit: &str, language: Language) -> String {
+    let whose = pick(
+        language,
+        ["桌面版的", "桌面版的", "デスクトップ版の", "Desktop’s"],
+    );
+    let mut rest = limit.chars();
+    match (rest.next(), language) {
+        (Some(first), Language::En) => {
+            format!("{whose} {}{}", first.to_ascii_lowercase(), rest.as_str())
+        }
+        (Some(first), _) if first.is_ascii() => format!("{whose} {limit}"),
+        _ => format!("{whose}{limit}"),
     }
 }
 

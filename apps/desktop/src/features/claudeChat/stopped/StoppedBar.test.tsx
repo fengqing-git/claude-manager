@@ -111,14 +111,17 @@ describe('the bar in place of the message box', () => {
     theirs.unmount();
   });
 
-  it('does not say that what a used-up limit keeps is sent as it goes on', async () => {
+  it.each([
+    ['a used-up limit keeps', { window: 'five_hour', resetsAt: null }, '立即送出'],
+    ['was not sent', null, '再送一次'],
+  ])('says that what %s takes one press more', async (_name, usageLimit, button) => {
     showChat(TAB, {
       waiting: [{ ...waiting('one'), state: 'failed' }, waiting('two')],
-      usageLimit: { window: 'five_hour', resetsAt: null },
+      usageLimit,
     });
     const { words, unmount } = await bar(ended({ endedByStop: true }));
     expect(words).not.toHaveTextContent('繼續後會送出');
-    expect(words).toHaveTextContent('還有 2 則訊息先留著，繼續後按「立即送出」才會送出');
+    expect(words).toHaveTextContent(`還有 2 則訊息先留著，繼續後按「${button}」才會送出`);
     unmount();
   });
 

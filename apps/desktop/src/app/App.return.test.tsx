@@ -14,10 +14,17 @@ import { APP as CWD } from '@/ipc/mock/chats/tabTestKit';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { sampleInstance } from '@/test/fixtures';
 import { App } from './App';
-import { holdLastPlace } from './lastPlace';
+import { hasLastPlaceFailed, holdLastPlace, SETTLE_MS } from './lastPlace';
 import { requestQuit } from './QuitDialog';
 
-vi.mock('@/features/workspace/WorkspacePage', () => ({ WorkspacePage: () => <p>account</p> }));
+/** What was kept each time the account's page was drawn. */
+const drawn = vi.hoisted(() => [] as (string | null)[]);
+vi.mock('@/features/workspace/WorkspacePage', () => ({
+  WorkspacePage: () => {
+    drawn.push(localStorage.getItem('cm:last-place'));
+    return <p>account</p>;
+  },
+}));
 vi.mock('@/features/crew/CrewPage', () => ({ CrewPage: () => <p>crew</p> }));
 
 const TIMEOUT = 30_000;
@@ -28,8 +35,8 @@ const SESSIONS = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-80
 let connection: MockConnection;
 let close = () => {};
 
-/** The app's window opens, as empty as after a start of the app. */
-function open(linked: LinkedWindowInfo | null = null) {
+/** The app's window opens at `hash`, as empty as after a start of the app. */
+function open(linked: LinkedWindowInfo | null = null, hash = '#/') {
   close();
   useTerminalStore.getState().closeAll();
   holdLastPlace(false);
@@ -37,7 +44,7 @@ function open(linked: LinkedWindowInfo | null = null) {
   resetHostRecords();
   resetChatHosts();
   restartOnboarding();
-  window.location.hash = '#/';
+  window.location.hash = hash;
   const { unmount } = render(<App connection={connection} linked={linked} />);
   close = () => {
     unmount();
@@ -49,7 +56,34 @@ const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 50));
 const goes = (to: string) => waitFor(() => expect(window.location.hash).toBe(`#${to}`), LONG);
 const shown = () => useTerminalStore.getState().active[slot];
 
+/** The background service tells of its accounts only once it is let. */
+function holdAccounts(): () => void {
+  const { client } = connection;
+  const call = client.call.bind(client);
+  const subscribe = client.subscribe.bind(client);
+  let tell = () => {};
+  const isTold = new Promise<void>((resolve) => {
+    tell = resolve;
+  });
+  vi.spyOn(client, 'call').mockImplementation(async (name, params) => {
+    if (name === 'instance.list') await isTold;
+    return call(name, params as never);
+  });
+  vi.spyOn(client, 'subscribe').mockImplementation((listener) =>
+    subscribe((event) => void isTold.then(() => listener(event))),
+  );
+  return tell;
+}
+
+/** The place on screen has stood long enough to be gone back to. */
+async function stands() {
+  await waitFor(() => expect(hasLastPlaceFailed()).toBe(true), LONG);
+  await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+  expect(hasLastPlaceFailed()).toBe(false);
+}
+
 beforeEach(async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
   connection = createMockConnection({ live: false, latency: 0 });
   for (const [order, resume] of SESSIONS.entries()) {
     const record = { v: 1, tab: { id: `tab-${order}`, order, title: 'app', resume } };
@@ -63,6 +97,7 @@ afterEach(() => {
   localStorage.clear();
   window.location.hash = '';
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('the app opened again', () => {
@@ -74,8 +109,8 @@ describe('the app opened again', () => {
       await waitFor(() => expect(shown()).toBeDefined());
       window.location.hash = `#/accounts/${slot}`;
       expect(await screen.findByText('account')).toBeInTheDocument();
-      useTerminalStore.getState().activateTab(slot, 'tab-1');
-      await waitFor(() => expect(localStorage.getItem('cm:last-place')).toContain('tab-1'));
+      act(() => useTerminalStore.getState().activateTab(slot, 'tab-1'));
+      await stands();
 
       open();
       await goes(`/accounts/${slot}`);
@@ -85,6 +120,61 @@ describe('the app opened again', () => {
       await waitFor(() => expect(localStorage.getItem('cm:last-place')).toBeNull());
       open();
       await goes('/accounts');
+    },
+    TIMEOUT,
+  );
+
+  it.each([
+    ['and the tab it had on screen', 'tab-1'],
+    ['alone', null],
+  ])(
+    'has taken the place away as the page of the account, %s, is drawn first, and never put it back',
+    async (_, tab) => {
+      const away = JSON.stringify({ isOpening: true });
+      localStorage.setItem('cm:last-place', JSON.stringify({ account, tab }));
+      const kept = vi.spyOn(Storage.prototype, 'setItem');
+      const tell = holdAccounts();
+      drawn.length = 0;
+      open();
+      await screen.findByRole('heading', { name: '帳號', level: 1 }, LONG);
+      expect(window.location.hash).toBe('#/');
+      tell();
+      expect(await screen.findByText('account', {}, LONG)).toBeInTheDocument();
+      expect(drawn[0]).toBe(away);
+      const places = kept.mock.calls.filter(([key]) => key === 'cm:last-place');
+      expect(new Set(places.map(([, value]) => value))).toEqual(new Set([away]));
+    },
+    TIMEOUT,
+  );
+
+  it.each([
+    ['the app starts again', '#/'],
+    ['its page is loaded again by itself', `#/accounts/${slot}`],
+  ])(
+    'is at every account when the page died where it had just gone back to, and %s',
+    async (_, hash) => {
+      localStorage.setItem('cm:last-place', JSON.stringify({ account, tab: 'tab-1' }));
+      open();
+      await goes(`/accounts/${slot}`);
+      open(null, hash);
+      await goes('/accounts');
+      await waitFor(() => expect(shown()).toBeDefined());
+      expect(window.location.hash).toBe('#/accounts');
+      expect(localStorage.getItem('cm:last-place')).toBeNull();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'stays where it is when its page is loaded again at a place that had stood',
+    async () => {
+      localStorage.setItem('cm:last-place', JSON.stringify({ account, tab: 'tab-1' }));
+      open();
+      await goes(`/accounts/${slot}`);
+      await stands();
+      open(null, `#/accounts/${slot}`);
+      await waitFor(() => expect(shown()).toBeDefined());
+      expect(window.location.hash).toBe(`#/accounts/${slot}`);
     },
     TIMEOUT,
   );
@@ -103,6 +193,7 @@ describe('the app opened again', () => {
       await waitFor(() => expect(quit).toHaveBeenCalled());
       await act(settled);
       expect(useTerminalStore.getState().tabs).toEqual({});
+      expect(localStorage.getItem('cm:last-place')).toContain('tab-1');
       open();
       await goes(`/accounts/${slot}`);
       expect(shown()).toBe('tab-1');

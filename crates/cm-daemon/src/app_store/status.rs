@@ -1,6 +1,7 @@
 //! Whether the store is open to whoever is signed in (`docs/app-store.md`〈商店開不開〉): the last
 //! answer the server gave for them, kept across restarts. Nobody signed in, or no answer ever, is
-//! closed. While it is closed nothing of the store is asked for but this and the blocklist.
+//! closed, and told apart from an answer that says so. While it is closed nothing of the store is
+//! asked for but this and the blocklist.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -54,19 +55,26 @@ impl AppStore {
     /// What the app shows: open only to someone signed in whom the server last said it's open
     /// to.
     pub(crate) fn status(&self) -> StoreStatus {
+        let answer = self.answer();
         StoreStatus {
-            open: self.is_open(),
+            open: answer.unwrap_or(false),
+            is_answered: answer.is_some(),
             installable: self.installable(),
         }
     }
 
     pub(super) fn is_open(&self) -> bool {
-        let person = self.auth.signed_in_user();
+        self.answer().unwrap_or(false)
+    }
+
+    /// The server's last answer for whoever is signed in; `None` before it ever gave one, and
+    /// with nobody signed in.
+    fn answer(&self) -> Option<bool> {
+        let person = self.auth.signed_in_user()?;
         let state = self.status_state();
         match person {
-            None => false,
-            Some(Some(person)) => state.saved.open.get(&person).copied().unwrap_or(false),
-            Some(None) => state.unnamed.unwrap_or(false),
+            Some(person) => state.saved.open.get(&person).copied(),
+            None => state.unnamed,
         }
     }
 
@@ -151,6 +159,17 @@ impl AppStore {
         self.open.subscribe()
     }
 
+    /// Waits until the store is open to whoever is signed in, which it may never be.
+    pub(crate) async fn opened(&self) {
+        let mut changes = self.open.subscribe();
+        // Looked up each time: the channel may still tell of the person before.
+        while !self.is_open() {
+            if changes.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
     /// Tells the app when what it shows changed.
     pub(super) fn publish_status(&self) {
         let status = self.status();
@@ -167,3 +186,7 @@ impl AppStore {
         }
     }
 }
+
+#[cfg(all(test, feature = "fake"))]
+#[path = "status_tests.rs"]
+mod tests;

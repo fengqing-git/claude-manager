@@ -200,6 +200,7 @@ class SessionTest(unittest.TestCase):
             "install_marketplace": lambda files, target, root: "current",
             "cli_version": lambda: "2.1.330",
             "start_notes_sweep": lambda: None,
+            "release_left_worktrees": lambda *_: None,
             "UNWATCHED_S": 1,
         }
         failures = []

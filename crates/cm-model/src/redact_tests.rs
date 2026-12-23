@@ -101,7 +101,7 @@ fn tokens_and_secret_fields_are_masked() {
 
 #[test]
 fn only_the_signed_in_email_stays() {
-    let (output, counts) = clean("seat zoe@example.com and other.person+x@corp.co.uk\n");
+    let (output, counts) = clean("seat zoe@example.com and other.person+x@corp.co.example\n");
     assert_eq!(output, "seat zoe@example.com and <email>\n");
     assert_eq!(counts.0[&Mask::Email], 1);
 }

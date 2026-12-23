@@ -201,7 +201,9 @@ impl Move {
 
     /// The account keeps the disk it has; what the move made goes.
     async fn undo(&self, why: &str) {
-        leftovers::undo(&self.daemon, self.instance.id, self.move_id, why).await;
+        let (daemon, id) = (&self.daemon, self.instance.id);
+        leftovers::undo(daemon, id, self.move_id, why).await;
+        leftovers::note_end(daemon, id, self.move_id, why).await;
     }
 
     /// `kept` keeps Linux stopped until the caller is done.
@@ -697,6 +699,7 @@ fn name_copy(
     files::flush_folder(to.parent())?;
     gates.pass_blocking(MovePoint::Renamed)?;
     go_on()?;
+    gates.pass_blocking(MovePoint::Marking)?;
     // On Windows writing it is also what makes the new name last.
     marker::write(&home, marker)?;
     // Another disk may have taken the place's name meanwhile.

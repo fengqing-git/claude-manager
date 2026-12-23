@@ -84,6 +84,18 @@ describe('calls of a kind in one line', () => {
     expect(line).not.toHaveAttribute('title');
   });
 
+  it('tells a pointer a whole command of which the line says only the work', async () => {
+    const command = 'export PATH="/opt/bin:$PATH"; cd /w/app && pnpm build';
+    const { user } = renderWithProviders(run([bash('x', command, 0)]));
+    const line = await screen.findByRole('button', { name: /^執行了 pnpm build/ });
+    await user.hover(line);
+    expect(line).toHaveAttribute('title', command);
+    // Under it stands the whole, and find looks for its words there.
+    await user.click(line);
+    expect(screen.getByText(command)).toBeInTheDocument();
+    expect(within(line).getByText('執行了 pnpm build')).toHaveAttribute('data-find-skip');
+  });
+
   it('leads from the count of failures to the call that failed', async () => {
     const { user } = renderWithProviders(run(TRIES));
     const count = await screen.findByRole('button', { name: '1 次失敗' });
@@ -189,6 +201,22 @@ describe('calls of a kind in one line', () => {
     await user.click(screen.getByRole('button', { name: '前面還有 10 次' }));
     expect(screen.getByText('0.test.ts')).toBeInTheDocument();
   });
+
+  it('keeps the call that is being read where it is as a very long line grows', async () => {
+    const many = Array.from({ length: 45 }, (_, at) =>
+      bash(`m${at}`, `pnpm vitest run ${at}.test.ts`, at, { output: `Tests  ${at} passed` }),
+    );
+    const { user } = renderWithProviders(<Going first={many.slice(0, 40)} then={many} />);
+    await user.click(await screen.findByRole('button', { name: LINE }));
+    const read = screen.getByRole('button', { name: /^11\s*10\.test\.ts/ });
+    await user.click(read);
+    await user.click(screen.getByRole('button', { name: 'go on' }));
+    expect(screen.getByRole('button', { name: LINE })).toHaveAccessibleName(/45 次/);
+    expect(read).toBeInTheDocument();
+    expect(screen.getByText('Tests 10 passed')).toBeInTheDocument();
+    expect(screen.getByText('44.test.ts')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '前面還有 10 次' })).toBeInTheDocument();
+  });
 });
 
 describe('a background command under way', () => {
@@ -229,6 +257,35 @@ describe('a background command under way', () => {
       expect(await screen.findByRole('button', { name: done })).toBeVisible();
     },
   );
+
+  it('is over, neither done nor failed, where nobody says how it left', async () => {
+    const instead =
+      'Error: result (48,038 characters across 1,511 lines) exceeds maximum allowed tokens. Output has been saved to /home/me/a.txt.\n- If you cannot read the file (file not found), STOP retrying.';
+    const over = tool('m', 'mcp__host__run', { command: 'pnpm build' }, { output: instead });
+    const moved = 'MCP tool "host/run" was moved to the background as task k1.';
+    const name = /^在電腦上執行了 pnpm build\s*已結束$/;
+    for (const item of [
+      over,
+      { ...over, isBack: true } as const,
+      { ...over, output: moved, isBack: true } as const,
+    ]) {
+      const { unmount } = renderWithProviders(run([item]));
+      expect(await screen.findByRole('button', { name })).toBeVisible();
+      expect(screen.queryByText(/STOP retrying|moved to the background/)).toBeNull();
+      unmount();
+    }
+    // The same of one that has a line of its own, and of each in an open line.
+    const push = { ...over, id: 'p', input: { command: 'git push' } };
+    const { unmount } = renderWithProviders(run([push]));
+    expect(
+      await screen.findByRole('button', { name: /^在電腦上執行了 git push\s*已結束$/ }),
+    ).toBeVisible();
+    unmount();
+    const { user } = renderWithProviders(run([over, { ...over, id: 'n' }]));
+    await user.click(await screen.findByRole('button', { name: /^在電腦上執行了 pnpm build/ }));
+    expect(screen.getAllByText('已結束')).toHaveLength(3);
+    expect(screen.queryByText('成功')).toBeNull();
+  });
 
   it('is told of as failed once, by how it ended and its last words', async () => {
     const ended = look('e', 'exited with code 2', 'error: no such file');

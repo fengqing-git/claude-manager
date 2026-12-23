@@ -200,6 +200,7 @@ daemon 回覆其中一種：
 | `instance.moveDisk.cancel` | `{instance}` | `null` | 還沒改變任何東西時（`switching` 之前）取消搬移，之後以 `cancelled` 結束；更晚，或沒有在搬移時什麼都不做 |
 | `instance.moveDisk.back` | `{instance}` | `null` | 回到上次搬移以前的位置，並刪掉新的那份；不會失去任何東西時才可以（`oldDisk.canGoBack`） |
 | `instance.moveDisk.removeOld` | `{instance}` | `null` | 現在就刪掉上次搬移留在原位置的檔案（`oldDisk`），之後不能再搬回。搬走以後別的電腦用過那個磁碟時不刪，回 `internal`（`reason: used_elsewhere`），`oldDisk.isUsedElsewhere` 跟著變 |
+| `instance.moveDisk.keepOld` | `{instance}` | `null` | 使用者知道了原位置的檔案是別的電腦的（`oldDisk.isUsedElsewhere`）：不再顯示，`oldDisk` 拿掉，這筆搬移也結束。一個檔案都不刪，之後也不會自己刪。還搬得回去（`canGoBack`），或沒有別的電腦用過時回 `invalid_request` |
 | `instructions.get` | `{instance}` | `ClaudeInstructions` | 帳號 Linux 裡的 `~/.claude/CLAUDE.md`：`{path, content, revision, maxBytes}`；沒有檔案時 `content` 為空字串、`revision` 為 `null`。Linux 沒在執行時回 `instance_not_running`，不會啟動它 |
 | `instructions.set` | `{instance, content, revision}` | `ClaudeInstructions` | 以客體使用者身分寫回，見下方「CLAUDE.md」 |
 | `browser.open` | `{instance: UUID, url?}` | `BrowserStatus` | 開在帳號 Linux 裡的 Google Chrome，一律回 `stopped`：Chrome 還沒開時網址先排隊，送 `desktop.wanted`；`url` 只收不含帳密的 http(s)，其他回 `invalid_request`。詳見 `docs/browser.md` |
@@ -363,6 +364,9 @@ daemon 回覆其中一種：
 | `chat.desktop` | `{chat}` | `ChatDesktop` | 只有桌面顯示的狀態：組織、用量、context、MCP、計畫、斜線指令、建議、快速模式與輸出風格、Ultracode、背景任務。只收 `gui` 用戶端 |
 | `chat.desktopCommand` | `ChatDesktopCommand` `{chat, key, action}` | `null` | `setUltracode`、`setFast`、`setOutputStyle`、`stopTask`、`reconnectMcp`、`refresh {what}`、`answerAppRequest`。只收 `gui` 用戶端 |
 | `chat.ask` | `AskChat` `{chat, question}` | `ChatAskAnswer` `{replies}` | 問對話的 bridge 一個問題（bridge 指令去掉 `requestId`），回答是 bridge 原樣的那幾行。只收 `gui` 用戶端 |
+| `chat.sendState` | `ChatSendQuery` `{chat, key}` | `ChatSendState` `{state, epoch}` | 送出途中斷了線、沒聽到回答的那則訊息後來怎樣，以它送出時的 `key` 問：`waiting`（在佇列上，等人按了才送的也算）、`taken`（收下了）、`withdrawn`（在佇列上被收回，哪裡都沒去）、`unknown`（沒聽過）。記錄只記得自己收過的 `key`，也只記一小時：`epoch` 和送出時不同，或過了一小時，`unknown` 就不代表沒收到。只收 `gui` 用戶端 |
+| `chat.subSessionModels` | `{chat}` | `SubSessionModels` `{open, others}` | 這段對話開著幾段子對話、其中幾段的模型或強度和它自己不同（已經在等著換過來的不算）。只收 `gui` 用戶端 |
+| `chat.switchSubSessions` | `{chat}` | `SubSessionSwitches` `{sessions}` | 讓開著的子對話換成這段對話自己的模型與強度，正忙的等這一輪結束；每段一列 `{session, title, outcome, reason?, said?}`，`outcome` 是 `switched`、`already`、`waiting`、`modelOnly`、`failed`、`closed`。規則見 `docs/daemon-chat/remote.md`〈子對話（P3）〉。閒著的都有了結果才回，最久 100 秒。只收 `gui` 用戶端 |
 | `chat.runningTasks` | `RunningTasksQuery` `{instance}` | `ChatRunningTasks[]` | 這個帳號每段 daemon 執行中、有任務在跑的對話，各自在跑的任務（同 `chat.tasks`）；之後的變化看 `chat.tasks`。只收 `gui` 用戶端 |
 | `chat.promptHistory` | `PromptHistoryQuery` `{instance, folder, session?, after?}` | `PromptHistoryPage` `{prompts, next?}` | Claude Code 自己的輸入歷史裡在 `folder` 送出的那些，新的在前，一頁最多 25 則，給訊息框的 ↑↓（見下方〈訊息框的 ↑↓〉）。只收 `gui` 用戶端 |
 | `terminal.attach` | `AttachParams`，可加 `host` | `{sessionId}` | 串流方法，見下方 |
@@ -959,9 +963,9 @@ daemon 回覆其中一種：
   | `failed` | 還在原位置，`error` 是原因，例如 `disk_move_failed` |
   | `cancelled` | 還在原位置：使用者取消了 |
 
-- `InstanceStatus.oldDisk`（有才出現；TypeScript 是 `oldDisk?: OldDisk`）：上次搬移留在原位置的檔案，`{path, bytes, canGoBack, isUsedElsewhere?}`。`path` 是那個位置，`bytes` 是刪掉能空出多少（上次量到的）。`canGoBack` 為 `true`：帳號還沒從現在的位置啟動過，搬回去不會失去任何東西；啟動過就是 `false`，只等著刪除，由 daemon 自己刪。`isUsedElsewhere`（省略就是沒有）：搬走以後別的電腦用過這個磁碟，裡面是它的檔案了，daemon 不會刪；搬移結束、daemon 啟動、帳號啟動、有人要刪、磁碟接回來時各核對一次。
+- `InstanceStatus.oldDisk`（有才出現；TypeScript 是 `oldDisk?: OldDisk`）：上次搬移留在原位置的檔案，`{path, bytes, canGoBack, isUsedElsewhere?}`。`path` 是那個位置，`bytes` 是刪掉能空出多少（上次量到的；那個磁碟不在或沒有回應時，是搬移時量到的大小）。`canGoBack` 為 `true`：帳號還沒從現在的位置啟動過，搬回去不會失去任何東西；啟動過就是 `false`，只等著刪除，由 daemon 自己刪。`isUsedElsewhere`（省略就是沒有）：搬走以後別的電腦用過這個磁碟，裡面是它的檔案了，daemon 不會刪，使用者知道了以後可以不再顯示（`instance.moveDisk.keepOld`）；搬移結束、daemon 啟動、帳號啟動、有人要刪、磁碟接回來時各核對一次；還搬得回去時，有人察看各個位置（`diskLocation.list`）也核對一次，所以磁碟離開過而 daemon 沒發現也看得出來。讀不到那個磁碟時照上次核對的說。
 - 目的地空間不夠一律是 `disk_location_unusable`（`reason: not_enough_space`、`path`、`needed`、`available`，後兩個是位元組數）；複製到一半才滿的是 `disk_move_failed`（`reason: target_full`）。
-- 切換以前 daemon 就結束了的搬移，下次啟動時作罷：帳號還在原位置，並送一次 `notice`（`disk_move_unfinished`，帶 `instance`，`params.path` 是原本要去的位置）。
+- 切換以前 daemon 就結束了的搬移，下次啟動時作罷：帳號還在原位置，並送一次 `notice`（`disk_move_unfinished`，帶 `instance`，`params.path` 是原本要去的位置）。已經以 `failed` 或 `cancelled` 結束的，以及送過這個通知的，再啟動時都不送，即使那個磁碟不在、複本還沒刪掉。
 
 ### 帳號頭像
 

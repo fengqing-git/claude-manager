@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from './quotes';
+import { closeUp, nestQuotes, spacedName, tightenPunctuation, wrapperIn } from './quotes';
 
 describe('quotes', () => {
   it('turn a title’s corner quotes into the inner ones only inside 「」', () => {
@@ -37,5 +37,17 @@ describe('quotes', () => {
     expect(said('前端')).toBe('等前端有空');
     expect(said('Codex')).toBe('等 Codex 有空');
     expect(tightenPunctuation(`${spacedName('Codex')}，好`)).toBe('Codex，好');
+  });
+
+  it('close a sentence up around words of ours, and leave what is inside them alone', () => {
+    const said = (words: string) => closeUp(`等 ${words} 跑完`, words);
+    expect(said('背景指令')).toBe('等背景指令跑完');
+    expect(said('2 個背景指令')).toBe('等 2 個背景指令跑完');
+    expect(said('python3（数 a 与 「b」）')).toBe('等 python3（数 a 与 「b」）跑完');
+    expect(said('pnpm build')).toBe('等 pnpm build 跑完');
+    expect(closeUp('Waited for 2 commands today', '2 commands')).toBe(
+      'Waited for 2 commands today',
+    );
+    expect(closeUp('没有它', '背景')).toBe('没有它');
   });
 });

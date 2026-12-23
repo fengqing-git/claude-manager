@@ -532,8 +532,8 @@ pub enum CrewGoalWaitWhy {
     /// `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
     RecordNotFound,
     /// `claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last
-    /// part of the conversation. Opening the goal starts it; the goal goes on once that part is on
-    /// this computer.
+    /// part of the conversation, or had too much to do before it stopped. Opening the goal starts
+    /// it; the goal goes on by itself once it runs and that part is on this computer.
     RecordsAccountStopped,
 }
 
@@ -572,7 +572,11 @@ pub struct CrewGoalDelay {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub worker: Option<TeamMemberName>,
     /// With `handover`: why.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cause: Option<crate::TeamHandoverCause>,
 }

@@ -17,8 +17,9 @@ use tokio::sync::mpsc;
 use super::folder_looks::FolderLooks;
 use super::folder_looks::tests::FakeDisk;
 use super::machine::{self, Timeouts};
+use super::{MacAssets, QemuHypervisor};
 use crate::error::VmError;
-use crate::hypervisor::{LaunchedVm, VmEvent};
+use crate::hypervisor::{Hypervisor, LaunchedVm, VmEvent};
 use crate::spec::{
     ConversationView, GuestOwner, MacAddress, NicSpec, ShareKey, ShareSet, SharedDir, VmSpec,
 };
@@ -467,6 +468,26 @@ async fn new_rules_for_a_conversation_view_need_no_look() {
     };
     assert_eq!(sent[0]["conversations"]["rules"], json!(rules));
     assert!(disk.looked_at().is_empty());
+}
+
+#[test]
+fn linux_hands_back_every_free_block_that_fills_a_page_of_the_mac() {
+    let caps = QemuHypervisor::new(MacAssets {
+        helper: "/app/cm-vmhelper".into(),
+        qemu: "/app/cm-sandbox".into(),
+        firmware: "/app/code.fd".into(),
+        variables_template: "/app/vars.fd".into(),
+        guest_bridge: "/app/cm-guest-bridge".into(),
+    })
+    .caps();
+    let mut getconf = std::process::Command::new("getconf");
+    let page = cm_platform::std_child_output(getconf.arg("PAGESIZE")).unwrap();
+    let page: u32 = String::from_utf8(page.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert_eq!(4096 << caps.reporting_order, page);
 }
 
 #[tokio::test]

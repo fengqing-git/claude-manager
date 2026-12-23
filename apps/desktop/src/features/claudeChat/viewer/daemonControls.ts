@@ -238,10 +238,14 @@ export async function reconnectMcp(tabId: string, server: string): Promise<null>
   if (key === null) throw new Error('the reconnect did not go');
   const { status } = await settledBy(tabId, key, () => false, RECONNECT_MS);
   if (status === 'done') return null;
-  // A turn may outlast the daemon's wait: the CLI reconnects once it is over, and says so then.
-  const isHeldBack = status === 'unconfirmed' && isRunning(tabId);
-  if (isHeldBack && (await saidAfterTurns(tabId, key)) !== 'failed') return null;
-  throw new Error(`the reconnect is ${isHeldBack ? 'failed' : status}`);
+  if (status === 'unconfirmed') {
+    // A turn may outlast the daemon's wait, or end so late in it that the CLI, which reconnects
+    // only then, is still at it: what it says of it comes after.
+    const isHeldBack = isRunning(tabId);
+    const said = await saidAfterTurns(tabId, key);
+    if (said === 'done' || (said === null && isHeldBack)) return null;
+  }
+  throw new Error(`the reconnect is ${status}`);
 }
 
 const isRunning = (tabId: string) => useChatStore.getState().chats[tabId]?.isRunning === true;

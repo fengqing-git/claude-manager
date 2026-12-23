@@ -3,14 +3,20 @@
 //! what git finds in it. The same number as when git last looked through it means nothing in it
 //! changed since, so git does not look again (`looks.rs`, `spare_look.rs`). A program can set a
 //! file's times back; git goes by the same times.
+//!
+//! Going through a worktree that is too big for that would only take its time again before git
+//! looks: such a one is left to git for a while without trying.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::Metadata;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use super::Site;
 use super::plain::{self, is_plain};
 use super::scan::admin_on_disk;
 
@@ -19,6 +25,8 @@ const MAX_ENTRIES: usize = 200_000;
 const MAX_DEPTH: usize = 128;
 /// How long going through the names may take; past it, git looks.
 const LIMIT: Duration = Duration::from_secs(3);
+/// How long a worktree this cannot be done for is left to git without trying.
+const LEFT_FOR: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Held {
@@ -29,15 +37,82 @@ pub(super) struct Held {
     pub(super) settings: u64,
 }
 
-/// What `worktree` of `repository` holds; none when it cannot all be read, is too big, a link
-/// took its place, or it has a repository of its own in it, whose commits and index are not seen
-/// here.
-pub(super) async fn held(repository: &Path, worktree: &Path) -> Option<Held> {
-    let (repository, worktree) = (repository.to_owned(), worktree.to_owned());
-    tokio::task::spawn_blocking(move || held_now(&repository, &worktree))
-        .await
-        .ok()
-        .flatten()
+/// Why what a worktree holds is not known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Unseen {
+    /// Not all of it could be read this time, or a link took its place.
+    Unread,
+    /// It took too long, which it may not the next time: this computer then remembers more of it.
+    Slow,
+    /// It is too big, or has a repository of its own in it, whose commits and index are not seen
+    /// here.
+    ForGit,
+}
+
+impl From<std::io::Error> for Unseen {
+    fn from(_: std::io::Error) -> Self {
+        Self::Unread
+    }
+}
+
+/// The last time going through a worktree came to nothing.
+struct Tried {
+    ended: Instant,
+    is_left: bool,
+}
+
+/// The worktrees gone through in vain lately, by folder.
+#[derive(Default)]
+pub(super) struct InVain {
+    tried: Mutex<HashMap<PathBuf, Tried>>,
+}
+
+impl InVain {
+    /// Whether `worktree` is left to git at `now`.
+    fn is_left(&self, worktree: &Path, now: Instant) -> bool {
+        self.locked()
+            .get(worktree)
+            .is_some_and(|tried| tried.is_left && now.duration_since(tried.ended) < LEFT_FOR)
+    }
+
+    /// What came of going through `worktree` from `began` until `ended`.
+    fn note(&self, worktree: &Path, began: Instant, ended: Instant, unseen: Option<Unseen>) {
+        let mut tried = self.locked();
+        tried.retain(|_, last| ended.duration_since(last.ended) < LEFT_FOR);
+        let is_left = match unseen {
+            None | Some(Unseen::Unread) => {
+                tried.remove(worktree);
+                return;
+            }
+            // Twice in a row, several at once being one.
+            Some(Unseen::Slow) => tried
+                .get(worktree)
+                .is_some_and(|last| last.is_left || last.ended <= began),
+            Some(Unseen::ForGit) => true,
+        };
+        tried.insert(worktree.to_owned(), Tried { ended, is_left });
+    }
+
+    fn locked(&self) -> MutexGuard<'_, HashMap<PathBuf, Tried>> {
+        self.tried.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Site<'_> {
+    /// What `worktree` holds; none when that is not known, and git has to look.
+    pub(super) async fn held(&self, worktree: &Path) -> Option<Held> {
+        let began = Instant::now();
+        let in_vain = &self.repos.in_vain;
+        if in_vain.is_left(worktree, began) {
+            return None;
+        }
+        let (repository, folder) = (self.repository.clone(), worktree.to_owned());
+        let found = tokio::task::spawn_blocking(move || held_now(&repository, &folder))
+            .await
+            .unwrap_or(Err(Unseen::Unread));
+        in_vain.note(worktree, began, Instant::now(), found.err());
+        found.ok()
+    }
 }
 
 /// Whether the settings of `worktree` stayed in the files they were `held` in: what others said
@@ -76,9 +151,9 @@ fn settings_in(repository: &Path, admin: &Path) -> u64 {
     hasher.finish()
 }
 
-fn held_now(repository: &Path, worktree: &Path) -> Option<Held> {
+fn held_now(repository: &Path, worktree: &Path) -> Result<Held, Unseen> {
     if !is_plain(worktree) {
-        return None;
+        return Err(Unseen::Unread);
     }
     let mut look = Look {
         hasher: DefaultHasher::new(),
@@ -86,17 +161,17 @@ fn held_now(repository: &Path, worktree: &Path) -> Option<Held> {
         left: MAX_ENTRIES,
         until: Instant::now() + LIMIT,
     };
-    let admin = admin_on_disk(repository, worktree)?;
+    let admin = admin_on_disk(repository, worktree).ok_or(Unseen::Unread)?;
     for file in ["HEAD", "index"] {
-        look.stamp(&std::fs::symlink_metadata(admin.join(file)).ok()?);
+        look.stamp(&std::fs::symlink_metadata(admin.join(file))?);
     }
     let settings = settings_in(repository, &admin);
     for file in settings_files(repository, &admin) {
-        look.settings(&file)?;
+        look.settings(&file).ok_or(Unseen::Unread)?;
     }
-    look.stamp(&std::fs::symlink_metadata(worktree).ok()?);
+    look.stamp(&std::fs::symlink_metadata(worktree)?);
     look.walk(worktree, 0)?;
-    Some(Held {
+    Ok(Held {
         mark: look.hasher.finish(),
         changed: look.changed,
         settings,
@@ -112,31 +187,32 @@ struct Look {
 
 impl Look {
     /// Every name in `folder` and in the folders in it, never through a link.
-    fn walk(&mut self, folder: &Path, depth: usize) -> Option<()> {
-        if depth > MAX_DEPTH || Instant::now() > self.until {
-            return None;
+    fn walk(&mut self, folder: &Path, depth: usize) -> Result<(), Unseen> {
+        if depth > MAX_DEPTH {
+            return Err(Unseen::ForGit);
         }
-        let mut names = std::fs::read_dir(folder)
-            .ok()?
+        if Instant::now() > self.until {
+            return Err(Unseen::Slow);
+        }
+        let mut names = std::fs::read_dir(folder)?
             .map(|entry| entry.map(|entry| entry.file_name()))
-            .collect::<Result<Vec<OsString>, _>>()
-            .ok()?;
+            .collect::<Result<Vec<OsString>, _>>()?;
         names.sort();
         names.len().hash(&mut self.hasher);
         for name in names {
-            self.left = self.left.checked_sub(1)?;
+            self.left = self.left.checked_sub(1).ok_or(Unseen::ForGit)?;
             if depth > 0 && name == ".git" {
-                return None;
+                return Err(Unseen::ForGit);
             }
             let path = folder.join(&name);
-            let about = std::fs::symlink_metadata(&path).ok()?;
+            let about = std::fs::symlink_metadata(&path)?;
             name.hash(&mut self.hasher);
             self.stamp(&about);
             if is_plain_folder(&about) {
                 self.walk(&path, depth + 1)?;
             }
         }
-        Some(())
+        Ok(())
     }
 
     /// A file of settings by what it says: git writes `config` anew, the same, with each branch
@@ -242,7 +318,7 @@ mod tests {
         let start = held_now(&repository, &worktree).unwrap();
         assert_eq!(
             held_now(&repository, &worktree),
-            Some(start),
+            Ok(start),
             "nothing changed"
         );
 
@@ -308,7 +384,8 @@ mod tests {
         );
 
         std::os::unix::fs::symlink(&config, repository.join(".git/info/exclude")).unwrap();
-        assert_eq!(held_now(&repository, &worktree), None, "a link is git's");
+        let now = held_now(&repository, &worktree);
+        assert_eq!(now, Err(Unseen::Unread), "a link is git's");
     }
 
     #[test]
@@ -319,30 +396,58 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, worktree.join("link")).unwrap();
         let start = held_now(&repository, &worktree).unwrap();
         std::fs::write(elsewhere.join("theirs.txt"), "x").unwrap();
-        assert_eq!(held_now(&repository, &worktree), Some(start));
+        assert_eq!(held_now(&repository, &worktree), Ok(start));
 
         let moved = repository.join("moved");
         std::fs::rename(&worktree, &moved).unwrap();
         std::os::unix::fs::symlink(&moved, &worktree).unwrap();
-        assert_eq!(held_now(&repository, &worktree), None, "nor in its place");
+        let now = held_now(&repository, &worktree);
+        assert_eq!(now, Err(Unseen::Unread), "nor in its place");
         std::fs::remove_file(&worktree).unwrap();
         std::fs::rename(&moved, &worktree).unwrap();
-        assert!(held_now(&repository, &worktree).is_some());
+        assert!(held_now(&repository, &worktree).is_ok());
 
         std::fs::remove_file(worktree.join(".git")).unwrap();
-        assert_eq!(
-            held_now(&repository, &worktree),
-            None,
-            "no worktree of git's"
-        );
+        let now = held_now(&repository, &worktree);
+        assert_eq!(now, Err(Unseen::Unread), "no worktree of git's");
     }
 
     #[test]
     fn a_repository_in_it_is_left_to_git() {
         let (_dir, repository, worktree) = worktree();
         std::fs::create_dir_all(worktree.join("vendor/lib")).unwrap();
-        assert!(held_now(&repository, &worktree).is_some());
+        assert!(held_now(&repository, &worktree).is_ok());
         std::fs::write(worktree.join("vendor/lib/.git"), "gitdir: x\n").unwrap();
-        assert_eq!(held_now(&repository, &worktree), None);
+        assert_eq!(held_now(&repository, &worktree), Err(Unseen::ForGit));
+    }
+
+    #[test]
+    fn what_is_too_big_is_left_to_git_for_a_while_and_what_took_too_long_once_it_did_twice() {
+        let in_vain = InVain::default();
+        let (big, slow) = (Path::new("/r/big"), Path::new("/r/slow"));
+        let start = Instant::now();
+        let at = |seconds: u64| start + Duration::from_secs(seconds);
+        let note = |worktree: &Path, from: u64, unseen| {
+            in_vain.note(worktree, at(from), at(from + 3), unseen);
+        };
+        note(big, 0, Some(Unseen::ForGit));
+        assert!(in_vain.is_left(big, at(4)) && !in_vain.is_left(slow, at(4)));
+        assert!(!in_vain.is_left(big, at(3) + LEFT_FOR), "tried again then");
+
+        note(slow, 0, Some(Unseen::Slow));
+        note(slow, 1, Some(Unseen::Slow));
+        assert!(!in_vain.is_left(slow, at(5)), "both at once: once");
+        note(slow, 5, Some(Unseen::Slow));
+        note(slow, 6, Some(Unseen::Slow));
+        assert!(in_vain.is_left(slow, at(10)));
+
+        for since in [None, Some(Unseen::Unread)] {
+            let other = Path::new("/r/other");
+            note(other, 20, Some(Unseen::Slow));
+            note(other, 30, since);
+            note(other, 40, Some(Unseen::Slow));
+            assert!(!in_vain.is_left(other, at(45)), "not in a row");
+            note(other, 50, None);
+        }
     }
 }

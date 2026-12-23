@@ -1,26 +1,31 @@
 // ⇧⌘T, the ＋ menu's item and the menu bar's: the conversation the person closed last is taken up
 // again as pressing its row in the list does, and the next time the one closed before it.
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { SHORTCUTS, useShortcuts } from '@/app/shortcuts';
 import { projectKey } from '@/features/sidebar/projectPaths';
 import { type ConversationNode, isTaskRow, type SidebarTree } from '@/features/sidebar/sidebarTree';
+import type { SidebarData } from '@/features/sidebar/useSidebarData';
 import type { SidebarOpen } from '@/features/sidebar/useSidebarOpen';
 import { useHost } from '@/ipc/DaemonProvider';
-import { type ClosedConversation, useClosedConversations } from './closedConversations';
+import type { ConversationIndex } from '@/ipc/types';
+import {
+  type ClosedConversation,
+  noteListed,
+  useClosedConversations,
+  wasListed,
+} from './closedConversations';
 import { isInListField } from './listFocus';
 
 const NONE: readonly ClosedConversation[] = [];
 
-const NOTHING: ReadonlySet<string> = new Set();
-
-/** The one to open: not one a tab has, nor one of `opening`, whose tab is still to come. */
+/** The one to open: not one a tab has, nor one that `isPassedOver`. */
 function lastClosed(
   closed: readonly ClosedConversation[],
   tree: SidebarTree,
-  opening = NOTHING,
+  isPassedOver: (session: string) => boolean,
 ): ClosedConversation | undefined {
   return closed.findLast(({ session }) => {
-    if (opening.has(session)) return false;
+    if (isPassedOver(session)) return false;
     const node = tree.byKey.get(session);
     return node === undefined || isTaskRow(node) || node.tab === null;
   });
@@ -41,22 +46,41 @@ function rowOf({ session, cwd }: ClosedConversation): ConversationNode {
   };
 }
 
+/**
+ * Whether a conversation was deleted, on the phone or in another window too: the list has had it,
+ * and lacks it now. One not read yet, or cut short, says nothing of what it lacks.
+ */
+function useIsDeleted(slot: number, index: ConversationIndex | null) {
+  const sessions = useMemo(
+    () => new Set(index?.conversations.map(({ session }) => session)),
+    [index],
+  );
+  useEffect(() => noteListed(slot, sessions), [slot, sessions]);
+  const isWhole = index !== null && index.source !== 'unknown' && !index.isPartial;
+  return (session: string) => isWhole && !sessions.has(session) && wasListed(slot, session);
+}
+
 /** Takes the last closed conversation up again; null while there is none. */
 export function useReopenClosed(
   slot: number,
-  tree: SidebarTree,
+  { tree, index }: Pick<SidebarData, 'tree' | 'index'>,
   opener: Pick<SidebarOpen, 'open'>,
 ): (() => void) | null {
   const host = useHost();
+  const isDeleted = useIsDeleted(slot, index);
   const canReopen = useClosedConversations(
-    (state) => lastClosed(state[slot] ?? NONE, tree) !== undefined,
+    (state) => lastClosed(state[slot] ?? NONE, tree, isDeleted) !== undefined,
   );
   // Looked up before their tabs open: pressed again meanwhile, it goes on to the one before.
   const opening = useRef(new Set<string>());
 
   const reopen = () => {
     const closed = useClosedConversations.getState()[slot] ?? NONE;
-    const last = lastClosed(closed, tree, opening.current);
+    const last = lastClosed(
+      closed,
+      tree,
+      (session) => opening.current.has(session) || isDeleted(session),
+    );
     if (!last) return;
     const { session } = last;
     // Out of the list's search or a title being changed, the keyboard goes along.

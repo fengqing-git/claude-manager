@@ -26,11 +26,7 @@ export function useFoldedActivity(
     const slot = live[0] === undefined ? undefined : state.tabs[live[0]]?.slot;
     return slot === undefined ? null : (state.active[slot] ?? null);
   });
-  return useChatStore((state) => {
-    const tabs = live.map((id) => {
-      const activity = tabActivityOf(state.chats[id]);
-      return activity === 'unseen' && id === onScreen ? null : activity;
-    });
-    return mostUrgent([...tabs, ...runs]);
-  });
+  return useChatStore((state) =>
+    mostUrgent([...live.map((id) => tabActivityOf(state.chats[id], id === onScreen)), ...runs]),
+  );
 }

@@ -163,12 +163,17 @@ impl Reader<'_> {
                     (id, tool::call_body(self, &call, name, input)?)
                 }
                 Draft::TaskEnded(word) => {
-                    let id = if is_plain_name(&word.call, MAX_NAME_CHARS) {
-                        format!("r-{}", word.call)
+                    let call = self
+                        .index
+                        .starter_of(&word)
+                        .ok_or(HistoryError::Changed)?
+                        .to_owned();
+                    let id = if is_plain_name(&call, MAX_NAME_CHARS) {
+                        format!("r-{call}")
                     } else {
                         id('r', None, entry.offset, None)
                     };
-                    let body = tool::task_body(self, word)?;
+                    let body = tool::task_body(self, call, word)?;
                     (id, Joined { body, full: None })
                 }
             };
@@ -217,7 +222,7 @@ impl Reader<'_> {
             return Ok(None);
         };
         let record = self.record(at)?;
-        Ok(notification(&record).filter(|word| word.call == call))
+        Ok(notification(&record).filter(|word| self.index.starter_of(word) == Some(call)))
     }
 
     /// The subagent the call's result names.
@@ -265,13 +270,18 @@ impl Reader<'_> {
 }
 
 /// The record's drafts as entry `at` counts them: within the limit, and a background task's
-/// word only where it is that task's last.
+/// word only where it is that task's last and says how it ended.
 pub(crate) fn drafts_of<'r>(index: &Index, record: &'r Value, at: u32) -> Vec<Draft<'r>> {
     let mut found = drafts(record);
     found.truncate(MAX_RECORD_ITEMS);
-    found.retain(|draft| match draft {
-        Draft::TaskEnded(word) => index.last_word_of(&word.call) == Some(at),
-        _ => true,
+    found.retain(|draft| {
+        draft.has_row()
+            && match draft {
+                Draft::TaskEnded(word) => index
+                    .starter_of(word)
+                    .is_some_and(|call| index.last_word_of(call) == Some(at)),
+                _ => true,
+            }
     });
     found
 }

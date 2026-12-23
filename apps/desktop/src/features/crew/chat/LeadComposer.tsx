@@ -44,7 +44,7 @@ import { showToast } from '@/ui/Toast';
 import { screenImages } from '../task/steerImages';
 import { showPane } from './chatPane';
 import { NEW_GOAL_BOX, useLeadFocusTarget } from './focusLead';
-import { leadSlashOf } from './leadSlash';
+import { isCommand, leadSlashOf } from './leadSlash';
 import { StopWithTasks } from './StopWithTasks';
 import { useCrewMentions } from './useCrewMentions';
 import { useLeadDrop } from './useLeadDrop';
@@ -109,7 +109,7 @@ export function LeadComposer({
   const hasDraft = text.length > 0 || images.length > 0;
   const hasContent = text.trim() !== '' || images.length > 0;
   // What only the conversation itself takes: commands typed into its terminal.
-  const needsChat = target.kind === 'chat' && text.trim().startsWith('/');
+  const needsChat = target.kind === 'chat' && isCommand(text);
   const canSend = isOpen && !isPending && hasContent && (!needsChat || isLive);
   const sendGoal = useSendGoal(target.kind === 'chat' ? target.goal : null, key);
   const isTall = useFieldLayout(field, text);

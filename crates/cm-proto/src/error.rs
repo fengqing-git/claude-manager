@@ -302,7 +302,7 @@ error_codes! {
     /// which only the person answers: it ended. Opening the folder once in an ordinary
     /// conversation and trusting it there lets a plugin's start it.
     FolderNotTrusted = "folder_not_trusted",
-    /// An application to be a developer at the store is already waiting for its staff.
+    /// An application to be a developer at the store is already waiting for its review.
     ApplicationPending = "application_pending",
     /// The signed-in person is a developer at the store already.
     AlreadyDeveloper = "already_developer",

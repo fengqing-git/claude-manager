@@ -3,7 +3,7 @@ import { useChatStore } from '../chatStore';
 import { noteRecordChange } from '../hosting/recordSignals';
 import { createDaemonChat } from '../viewer/daemonState';
 import { putDaemonChat } from '../viewer/daemonStore';
-import { onOwnSend } from './ownSend';
+import { onOwnAnswer, onOwnSend } from './ownSend';
 
 const TAB = 'tab';
 
@@ -36,5 +36,23 @@ describe('a message sent from this window', () => {
     noteRecordChange(TAB, true);
     expect(onSent).toHaveBeenCalledTimes(1);
     stop();
+  });
+});
+
+describe('a card answered in this window', () => {
+  it('is told by its item, for its own tab', () => {
+    for (const tab of [TAB, 'other']) {
+      putDaemonChat(tab, createDaemonChat({ instance: 'account', session: tab }));
+    }
+    const onAnswer = vi.fn();
+    const stop = onOwnAnswer(TAB, onAnswer);
+    useChatStore.getState().setRequest(TAB, 'plan', 'allowed');
+    useChatStore.getState().setRequest('other', 'theirs', 'allowed');
+    useChatStore.getState().setRequest(TAB, 'question', 'denied');
+    useChatStore.getState().dismissSuggestion(TAB);
+    expect(onAnswer.mock.calls).toEqual([['plan'], ['question']]);
+    stop();
+    useChatStore.getState().setRequest(TAB, 'later', 'allowed');
+    expect(onAnswer).toHaveBeenCalledTimes(2);
   });
 });

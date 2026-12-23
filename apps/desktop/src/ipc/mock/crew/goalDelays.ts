@@ -30,7 +30,8 @@ export class GoalDelays {
    * `?leadShort=computer`, `linux`, `connections`: 「登入頁改版」 and one waiting task wait for that;
    * `files`: the task alone, which is an agent's.
    * `?leadNews`: 「登入頁改版」's news waits for the person's word.
-   * `?leadRecord`: 「登入頁改版」's record is large; `?leadStuck`: its lead could not get ready.
+   * `?leadRecord`: 「登入頁改版」's record is large; `?leadStuck`: its lead could not get ready;
+   * `?leadStuck=busy`: in a sandbox with too much to do, and is tried again by itself.
    * `?leadDelay=linux`, `claude`, `handover`, `compacting`: 「登入頁改版」 as it waits for that.
    */
   fromUrl(goals: readonly CrewGoal[], tasks: readonly CrewTask[]): void {
@@ -56,6 +57,9 @@ export class GoalDelays {
     if (signIn && params.has('leadNews')) signIn.newsWaits = true;
     if (signIn && params.has('leadRecord')) signIn.record = { bytes: 620e6, limit: 1e9 };
     if (signIn && params.has('leadStuck')) this.stuck(signIn);
+    if (signIn?.waiting && params.get('leadStuck') === 'busy') {
+      signIn.waiting.until = new Date(this.runtime.now() + 2 * 60_000).toISOString();
+    }
     const reason = DELAYS.find((each) => each === params.get('leadDelay'));
     if (signIn && reason) this.begin(signIn, reason);
   }

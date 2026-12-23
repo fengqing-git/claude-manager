@@ -276,7 +276,8 @@
       "state": {
         "ended": "Done",
         "lost": "Lost track",
-        "running": "Running"
+        "running": "Running",
+        "stopped": "Stopped"
       },
       "stop": "Stop",
       "stopAsk": "Stop this job?",

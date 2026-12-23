@@ -149,7 +149,7 @@ export function useProjectBulk(
       const views = queries.getQueryData<InstanceView[]>(queryKeys.instances);
       if (!views) return 'unknown';
       const kind = views.find((one) => one.instance.id === instance)?.status.state.kind;
-      return kind === 'running' || kind === 'starting' ? kind : 'down';
+      return kind === 'running' || kind === 'starting' || kind === 'failed' ? kind : 'down';
     },
   };
 

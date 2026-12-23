@@ -1,17 +1,18 @@
 //! `<data>/chats/<host>/conversation.json` (stage2.md, daemon 重新啟動): what a conversation the
 //! daemon runs needs to go on after a restart, replaced whole whenever its queue or its state
 //! changes. The id chain, how `claude` was started, the queue (its images in the host's
-//! `images/`), whether a turn's end is unseen, the title and how it ended. It holds the
-//! person's words: owner-only like the host's record, never logged, and gone with the host's
-//! folder on `chatHost.end`.
+//! `images/`), a switch of the model or the effort that waits, whether a turn's end is unseen,
+//! the title and how it ended. It holds the person's words: owner-only like the host's record,
+//! never logged, and gone with the host's folder on `chatHost.end`.
 
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
 
+use cm_chat::conversation::SwitchReport;
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatEndReason, Timestamp};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -21,8 +22,9 @@ use crate::chat_host::files::replace_file;
 
 pub(crate) const FILE: &str = "conversation.json";
 const FORMAT: u32 = 1;
-/// Twenty messages of the longest, escaped, and room for the rest.
-const MAX_BYTES: u64 = 32 * 1024 * 1024;
+/// Twenty messages of the longest, escaped, and room for the rest, three times over: a full
+/// queue, what is going in and what was entered before it.
+const MAX_BYTES: u64 = 3 * 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +56,14 @@ pub(crate) struct SavedConversation {
     /// The used-up limit the queue is kept for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) limit: Option<DesktopUsageLimit>,
+    /// Another model or effort its opener asked for: what has yet to go, or how it failed while
+    /// the opener has yet to hear of that.
+    #[serde(
+        default,
+        deserialize_with = "known_switch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) switch: Option<SwitchReport>,
     #[serde(default)]
     pub(crate) is_unseen: bool,
     #[serde(default)]
@@ -65,6 +75,12 @@ pub(crate) struct SavedConversation {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_blank: bool,
     pub(crate) updated_at: Timestamp,
+}
+
+/// One another version of the app kept in words unknown here is let go: the rest still counts.
+fn known_switch<'de, D: Deserializer<'de>>(from: D) -> Result<Option<SwitchReport>, D::Error> {
+    let kept = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(kept).unwrap_or_default())
 }
 
 impl SavedConversation {
@@ -89,6 +105,7 @@ impl SavedConversation {
             is_sub_session: config.is_sub_session,
             queue: config.queue.clone(),
             limit: config.limit.clone(),
+            switch: config.switch.clone(),
             is_unseen: config.is_unseen,
             title: config.title.clone(),
             ended_by: None,
@@ -153,6 +170,7 @@ impl SavedConversation {
         config.is_sub_session = self.is_sub_session;
         config.queue = self.queue.clone();
         config.limit = self.limit.clone();
+        config.switch = self.switch.clone();
         config.is_unseen = self.is_unseen;
         config.chain = chain.to_vec();
         Some(config)

@@ -4,7 +4,7 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 223 個。
+- 方法：開放 133 個，不開放 227 個。
 - 事件：開放 32 種，不開放 38 種。
 
 ## 開放的方法
@@ -288,6 +288,7 @@
 | `instance.moveDisk.cancel` | Calls the account's move off while nothing has changed yet (`DiskMoveStage`); it then ends with `cancelled`. |
 | `instance.moveDisk.back` | Goes back to where the disk was before its last move while that loses nothing (`InstanceStatus.oldDisk`, `canGoBack`), and deletes the copy. |
 | `instance.moveDisk.removeOld` | Deletes the files the last move left where the disk was (`InstanceStatus.oldDisk`) now; the account can't go back then. |
+| `instance.moveDisk.keepOld` | Leaves the files of the last move that another computer used since (`InstanceStatus.oldDisk`, `isUsedElsewhere`) where they are for good and shows them no more, once the account can't go back to them. |
 | `instructions.set` | Saves `~/.claude/CLAUDE.md` if it still holds the given revision; never starts Linux. |
 | `claude.models` | The models and efforts the account's Claude Code offers, as last read; an old list is read again behind the answer (`claude.modelsChanged`). |
 | `engine.authorize` | Signs Claude Code in to an engine's account in the account's browser (`docs/engines.md`); `engine.authorization` tells how it goes. |
@@ -392,6 +393,9 @@
 | `chat.desktop` | What only the desktop shows of a conversation (`gui` clients only). |
 | `chat.desktopCommand` | One thing only the desktop asks of a conversation, once per `key` (`gui` clients only). |
 | `chat.ask` | One question for the conversation's bridge, answered in its own lines (`gui` only). |
+| `chat.sendState` | What became of a message whose answer the window never heard, by its `key` (`gui` only). |
+| `chat.subSessionModels` | Whether a conversation's open sub-sessions go on with its own model and effort (`gui` only). |
+| `chat.switchSubSessions` | Switches them to it, those that are busy once their turn is over (`gui` only). |
 | `chat.runningTasks` | The tasks each live conversation of one account runs now, those with any (`gui` only); `chat.tasks` tells the changes. |
 | `chat.promptHistory` | Claude Code's prompt history for one folder of an account, newest first, a page at a time, as the message box's ↑ walks it (`gui` only). |
 | `remote.noticeDismiss` | Drops a notice the person has seen; the phone stays as it is. |

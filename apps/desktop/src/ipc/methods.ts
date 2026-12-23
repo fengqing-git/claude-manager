@@ -56,6 +56,8 @@ import type {
   ChatListPage,
   ChatListQuery,
   ChatRunningTasks,
+  ChatSendQuery,
+  ChatSendState,
   ChatStarted,
   Check,
   CheckDiskFolder,
@@ -355,6 +357,8 @@ import type {
   StoreStatus,
   SubmitEngineCode,
   SubmitFeedback,
+  SubSessionModels,
+  SubSessionSwitches,
   SystemStatus,
   TeamImageAdded,
   TeamRoleImage,
@@ -582,6 +586,11 @@ export interface Methods {
   'instance.moveDisk.back': { params: InstanceTarget; result: null };
   /** Deletes what the last move left behind (`status.oldDisk`) now. */
   'instance.moveDisk.removeOld': { params: InstanceTarget; result: null };
+  /**
+   * Leaves what another computer uses by now (`status.oldDisk.isUsedElsewhere`) where it is for
+   * good and shows it no more, once the account can't go back to it.
+   */
+  'instance.moveDisk.keepOld': { params: InstanceTarget; result: null };
   /** `~/.claude/CLAUDE.md` in the account's Linux; `instance_not_running` unless it runs. */
   'instructions.get': { params: InstanceTarget; result: ClaudeInstructions };
   /** Saves it while it still holds `revision`; `instructions_changed` otherwise. */
@@ -1016,6 +1025,12 @@ export interface Methods {
   'chat.desktopCommand': { params: ChatDesktopCommand; result: null };
   /** One question for the conversation's bridge, answered in the bridge's own lines. */
   'chat.ask': { params: AskChat; result: ChatAskAnswer };
+  /** What became of a message whose answer never came, by the `key` it went under. */
+  'chat.sendState': { params: ChatSendQuery; result: ChatSendState };
+  /** How many open sub-sessions go on with another model or effort than the conversation. */
+  'chat.subSessionModels': { params: ChatDesktopQuery; result: SubSessionModels };
+  /** Takes them to its own; answered once each is over or waits, which may take over a minute. */
+  'chat.switchSubSessions': { params: ChatDesktopQuery; result: SubSessionSwitches };
   /** The tasks each live conversation of an account runs now; `chat.tasks` tells the changes. */
   'chat.runningTasks': { params: RunningTasksQuery; result: ChatRunningTasks[] };
   /** Claude Code's own prompt history for one folder, newest first, a page at a time. */
@@ -1139,6 +1154,7 @@ export const PROTOCOL_METHODS = [
   'instance.moveDisk.cancel',
   'instance.moveDisk.back',
   'instance.moveDisk.removeOld',
+  'instance.moveDisk.keepOld',
   'instructions.get',
   'instructions.set',
   'ssh.list',
@@ -1355,6 +1371,9 @@ export const PROTOCOL_METHODS = [
   'chat.desktop',
   'chat.desktopCommand',
   'chat.ask',
+  'chat.sendState',
+  'chat.subSessionModels',
+  'chat.switchSubSessions',
   'chat.runningTasks',
   'chat.promptHistory',
   'remote.noticeDismiss',

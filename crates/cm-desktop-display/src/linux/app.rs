@@ -100,7 +100,7 @@ impl App {
             || self
                 .program
                 .as_deref()
-                .is_some_and(|program| !reaper::main_processes(program, self.kind).is_empty())
+                .is_some_and(|program| !reaper::main_processes(program).is_empty())
     }
 
     /// Runs the app again: Electron hands over to a running instance, which shows its

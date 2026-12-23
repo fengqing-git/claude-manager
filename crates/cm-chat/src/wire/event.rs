@@ -223,6 +223,9 @@ pub enum BridgeEvent {
         /// The switch let the prompt cache go: the next request reads the whole conversation.
         #[serde(skip_serializing_if = "is_false")]
         is_cache_warm: bool,
+        /// The CLI switched by itself, as to a fallback: nobody chose it.
+        #[serde(skip_serializing_if = "is_false")]
+        is_auto: bool,
     },
     /// The effort the CLI set, by its own word; `auto` leaves it to the model.
     Effort {

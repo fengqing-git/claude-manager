@@ -8,6 +8,13 @@ const WORDS = {
   disconnected: 'chat.notSent.disconnected',
   /** The connection dropped under the message, which may have gone all the same. */
   unsure: 'chat.notSent.unsure',
+  /** A command the daemon could not tell of either, once the connection was back. */
+  unsureStill: 'chat.notSent.unsureStill',
+  /** It waited in the queue, and was taken back in another window or on a phone. */
+  withdrawn: 'chat.notSent.withdrawn',
+  /** What a button sent may have gone, or did not after all: nothing of it is in the box. */
+  unsurePress: 'chat.notSent.unsurePress',
+  pressAgain: 'chat.notSent.pressAgain',
   notReady: 'chat.notSent.notReady',
   switching: 'chat.notSent.switching',
   ended: 'chat.notSent.ended',

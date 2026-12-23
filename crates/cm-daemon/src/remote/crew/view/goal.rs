@@ -217,12 +217,15 @@ pub(crate) fn need_of(goal: &cm_proto::CrewGoal) -> Option<phone::CrewGoalNeed> 
         .filter(|_| goal.state == CrewGoalState::Waiting);
     if let Some(waiting) = waiting {
         use CrewGoalWaitReason as Reason;
-        let is_soon_over =
-            waiting.why == Some(CrewGoalWaitWhy::RecordsNotMounted) && !has_waited_long(goal);
+        let is_soon_over = match waiting.why {
+            Some(CrewGoalWaitWhy::RecordsNotMounted) => !has_waited_long(goal),
+            Some(CrewGoalWaitWhy::TimedOut) => waiting.until.is_some(),
+            _ => false,
+        };
         let need = match waiting.reason {
             Reason::NeedsAuthorization => Some(Need::Authorize),
             _ if waiting.wider.is_some() => Some(Need::Folder),
-            // It goes on by itself once they are in its Linux.
+            // It goes on by itself once they are in its Linux, or that has less to do.
             _ if is_soon_over => None,
             Reason::NoLead
             | Reason::SignedOut

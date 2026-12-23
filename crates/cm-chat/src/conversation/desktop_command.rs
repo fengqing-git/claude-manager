@@ -88,7 +88,10 @@ impl Conversation {
         }
         let key = command.key;
         let outcome = match command.action {
-            DesktopAction::SetUltracode { is_on } => self.set_ultracode(&key, is_on),
+            DesktopAction::SetUltracode { is_on } => {
+                let outcome = self.set_ultracode(&key, is_on);
+                self.chosen_by(outcome)
+            }
             DesktopAction::SetFast { is_on } => self.set_fast(&key, is_on),
             DesktopAction::SetOutputStyle { name } => self.set_output_style(&key, &name),
             DesktopAction::StopTask { task } => self.stop_task(&key, &task),

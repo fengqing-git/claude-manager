@@ -74,7 +74,7 @@ describe('what was left unsent as a conversation closed', () => {
   it('knows of a message that may have gone, for when it is sent again', () => {
     const closed = open({ resume: SESSION });
     const own = { text: 'One more thing', images: [], files: [] };
-    const unsure = { key: 'send-1', sent: 'One more thing', at: 1, ...own };
+    const unsure = { key: 'send-1', sent: 'One more thing', at: 1, epoch: 'epoch1', ...own };
     restoreDraft(closed, { ...own, unsure });
     closeTab(closed);
     expect(readDraft(open({ resume: SESSION })).unsure).toBe(unsure);

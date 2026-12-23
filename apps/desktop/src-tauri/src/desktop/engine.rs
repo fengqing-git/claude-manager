@@ -9,6 +9,7 @@ mod host;
 mod linux;
 mod newest_copy;
 mod pages;
+mod reopening;
 mod sign_in;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,8 @@ pub(super) use self::effects::{
     Chooser, Effect, Listing, Native, NativeState, PageMessage, Screen, Size,
 };
 use self::newest_copy::NewestCopy;
+use self::reopening::Reopening;
+pub(super) use self::reopening::{Link, Wanted};
 use self::throttle::{Released, Throttle};
 pub(super) use self::transfer::DropTarget;
 use super::bucket::Bucket;
@@ -140,6 +143,11 @@ pub(super) struct Engine {
     /// The person asked for the app while it had no window: the next one is theirs. Nothing
     /// Linux asks for sets it.
     is_awaited: bool,
+    /// The person closed the last window that was left, a second time. Not when that one went by
+    /// itself: it may have asked them whether to quit, and they said no.
+    is_given_up: bool,
+    /// What the app is still wanted for when it ends.
+    reopening: Reopening,
     frames: Frames,
     stats: FrameStats,
     keys_down: BTreeSet<u32>,
@@ -205,6 +213,8 @@ impl Engine {
             page_links: pages::links(),
             waiting_pages: Vec::new(),
             is_awaited: false,
+            is_given_up: false,
+            reopening: Reopening::default(),
             frames: Frames::default(),
             stats: FrameStats::default(),
             keys_down: BTreeSet::new(),

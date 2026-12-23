@@ -600,6 +600,24 @@ impl Account {
         }
     }
 
+    /// Clears the temporary files Claude Code left in Linux for `sessions`, conversations nobody
+    /// goes on with, where nothing touched them for `quiet` or uses them. An error unless Linux
+    /// is ready; a simulated account has none.
+    pub(crate) async fn clear_scratch(
+        &self,
+        sessions: &[String],
+        quiet: std::time::Duration,
+    ) -> Result<cm_instance::ClearedScratch, String> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => {
+                let _ = (sessions, quiet);
+                Ok(cm_instance::ClearedScratch::default())
+            }
+            Self::Real(account) => account.clear_scratch(sessions, quiet).await,
+        }
+    }
+
     /// The Claude Code transcripts on Linux's own disk, newest first, reading only those not in
     /// `known` as they were. A simulated account keeps none.
     pub(crate) async fn list_conversations(

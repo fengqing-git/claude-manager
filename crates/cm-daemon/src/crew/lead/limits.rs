@@ -10,10 +10,11 @@ use cm_proto::{TeamHandoverCause, TeamQuotaWindow};
 use jiff::{SignedDuration, Timestamp};
 
 use super::lock;
+use crate::crew::engine;
 
-/// How long an account that reached a 5-hour limit is passed over when nothing says when it
-/// resets; it is tried again then, and passed over again if it is still limited.
-const FIVE_HOUR_AWAY: SignedDuration = SignedDuration::from_hours(1);
+/// How long an account that reached a limit, but no weekly one, is passed over when nothing says
+/// when it resets; it is tried again then, and passed over again if it is still limited.
+const LIMIT_AWAY: SignedDuration = SignedDuration::from_hours(1);
 const WEEKLY_AWAY: SignedDuration = SignedDuration::from_hours(6);
 /// An account whose sign-in ended, or whose conversation could not start.
 const SIGNED_OUT_AWAY: SignedDuration = SignedDuration::from_mins(10);
@@ -40,44 +41,42 @@ impl Trouble {
     fn away(self) -> SignedDuration {
         match self {
             Self::Limit(TeamHandoverCause::WeeklyLimit) => WEEKLY_AWAY,
-            Self::Limit(_) => FIVE_HOUR_AWAY,
+            Self::Limit(_) => LIMIT_AWAY,
             Self::SignedOut => SIGNED_OUT_AWAY,
         }
     }
 }
 
+const WEEKLY: &[&str] = &["weekly", "7-day", "7 day", "seven-day"];
+
+/// A limit of neither window: usage credits (extra usage before) used up or at the cap set for a
+/// month, an API balance, a quota.
+const OF_NO_WINDOW: &[&str] = &[
+    "out of usage credits",
+    "out of extra usage",
+    "monthly",
+    "credit balance",
+    "quota",
+];
+
 /// What Claude Code's words for a failed turn (`turn_error`'s detail) say, if anything a change
-/// of leads cares about. A rate limit of the API itself (429) passes within minutes and is not
-/// one: only the subscription's limits are.
+/// of leads cares about: a limit is known as a member's is (`engine::ends`), so one of the
+/// service itself, which passes within minutes, is none.
 pub(super) fn trouble(detail: &str) -> Option<Trouble> {
     let lowered = detail.to_lowercase();
     if crate::team::says_signed_out(&lowered) {
         return Some(Trouble::SignedOut);
     }
-    let is_limited = [
-        "usage limit",
-        "limit reached",
-        "hit your limit",
-        "you've hit your",
-        "you\u{2019}ve hit your",
-        "out of extra usage",
-    ]
-    .iter()
-    .any(|phrase| lowered.contains(phrase));
-    if !is_limited {
+    if !engine::is_limit(detail) {
         return None;
     }
-    let is_weekly = match crate::team::limit_window(&lowered) {
-        Some(TeamQuotaWindow::Weekly) => true,
-        Some(TeamQuotaWindow::FiveHour) => false,
-        None => ["weekly", "7-day", "7 day", "seven-day"]
-            .iter()
-            .any(|word| lowered.contains(word)),
-    };
-    Some(Trouble::Limit(if is_weekly {
-        TeamHandoverCause::WeeklyLimit
-    } else {
-        TeamHandoverCause::FiveHourLimit
+    let has = |words: &[&str]| words.iter().any(|word| lowered.contains(word));
+    Some(Trouble::Limit(match crate::team::limit_window(&lowered) {
+        Some(TeamQuotaWindow::Weekly) => TeamHandoverCause::WeeklyLimit,
+        Some(TeamQuotaWindow::FiveHour) => TeamHandoverCause::FiveHourLimit,
+        None if has(WEEKLY) => TeamHandoverCause::WeeklyLimit,
+        None if has(OF_NO_WINDOW) => TeamHandoverCause::UsageLimit,
+        None => TeamHandoverCause::FiveHourLimit,
     }))
 }
 
@@ -174,7 +173,9 @@ impl Book {
         let is_limit = book.get(&key).is_some_and(|away| {
             matches!(
                 away.cause,
-                TeamHandoverCause::FiveHourLimit | TeamHandoverCause::WeeklyLimit
+                TeamHandoverCause::FiveHourLimit
+                    | TeamHandoverCause::WeeklyLimit
+                    | TeamHandoverCause::UsageLimit
             )
         });
         if is_limit {
@@ -216,8 +217,48 @@ mod tests {
             trouble("Invalid API key · Please run /login"),
             Some(Trouble::SignedOut)
         );
-        assert_eq!(trouble("API Error: 429 Rate limit exceeded"), None);
-        assert_eq!(trouble("API Error: 500 overloaded"), None);
+        // None of these is a window's, unless they name one.
+        for used_up in [
+            "Credit balance is too low",
+            "You're out of extra usage · resets 3pm (Asia/Taipei)",
+            "You're out of usage credits. Run /usage-credits to keep using Opus",
+            "Your organization is out of usage credits. Contact your admin to add more.",
+            "The organization you're using is out of usage credits for Claude Code",
+            "You've hit your monthly spend limit · /usage-credits to raise it",
+            "You've hit your org's monthly usage limit",
+            "Quota exceeded for this model",
+        ] {
+            assert_eq!(
+                trouble(used_up),
+                Some(Trouble::Limit(TeamHandoverCause::UsageLimit)),
+                "{used_up}"
+            );
+        }
+        for (names_one, window) in [
+            (
+                "You've hit your session limit · out of usage credits",
+                TeamHandoverCause::FiveHourLimit,
+            ),
+            (
+                "You've hit your weekly limit · out of usage credits",
+                TeamHandoverCause::WeeklyLimit,
+            ),
+        ] {
+            assert_eq!(
+                trouble(names_one),
+                Some(Trouble::Limit(window)),
+                "{names_one}"
+            );
+        }
+        for passes in [
+            "API Error: 429 Rate limit exceeded",
+            "API Error: 500 overloaded",
+            // It names the plan's limit to say that it is not that.
+            "API Error: Server is temporarily limiting requests (not your usage limit) · Number \
+             of request tokens has exceeded your per-minute rate limit",
+        ] {
+            assert_eq!(trouble(passes), None, "{passes}");
+        }
     }
 
     #[test]
@@ -243,7 +284,7 @@ mod tests {
             now,
         );
         let away = book.away(member, now).unwrap();
-        assert_eq!(away.until, now.saturating_add(FIVE_HOUR_AWAY).unwrap());
+        assert_eq!(away.until, now.saturating_add(LIMIT_AWAY).unwrap());
         assert!(book.away(member, away.until).is_none(), "over by then");
         let later = now.saturating_add(SignedDuration::from_hours(3)).unwrap();
         book.ran_into(member, Trouble::SignedOut, Some(later), now);
@@ -258,5 +299,24 @@ mod tests {
         let away = book.away(member, now).unwrap();
         assert_eq!(away.cause, TeamHandoverCause::Unavailable);
         assert_eq!(away.detail.as_deref(), Some("Linux did not start"));
+    }
+
+    #[test]
+    fn every_limit_is_over_once_the_rest_is_ended() {
+        let book = Book::default();
+        let (member, now) = ((InstanceId::generate(), false), Timestamp::UNIX_EPOCH);
+        for cause in [
+            TeamHandoverCause::FiveHourLimit,
+            TeamHandoverCause::WeeklyLimit,
+            TeamHandoverCause::UsageLimit,
+        ] {
+            book.ran_into(member, Trouble::Limit(cause), None, now);
+            assert_eq!(book.away(member, now).unwrap().cause, cause);
+            book.forget_limit(member);
+            assert_eq!(book.away(member, now), None, "{cause:?}");
+        }
+        book.ran_into(member, Trouble::SignedOut, None, now);
+        book.forget_limit(member);
+        assert!(book.away(member, now).is_some(), "signed out all the same");
     }
 }

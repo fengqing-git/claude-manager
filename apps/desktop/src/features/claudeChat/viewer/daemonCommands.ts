@@ -22,7 +22,7 @@ import { RETRY, SKIP_QUESTIONS } from './chatContract';
 import { actionKey, isDisconnected, linkOf, onCurrentChat, whenBack } from './daemonLink';
 import { addLocalNotice } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
-import type { NotSent } from './notSent';
+import { type NotSent, whyNotSent } from './notSent';
 import { questionAnswersOf } from './questionAnswers';
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
@@ -87,6 +87,14 @@ export async function commandUntilHeard(
     outcome = await tryCommand(tabId, kind, action, key);
   }
   return outcome;
+}
+
+/** Says in the conversation why the daemon would not take a message. */
+export function noteRefusal(tabId: string, error: ApiError): void {
+  const { notify } = useChatStore.getState();
+  const isInTerminal = error.code === 'busy' && error.params?.reason === 'inTerminal';
+  if (isInTerminal) notify(tabId, 'submit_blocked', 'dialog');
+  else notify(tabId, 'submit_failed', whyNotSent(error));
 }
 
 /** Sends one action; null when it was refused or could not go. */

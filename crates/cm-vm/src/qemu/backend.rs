@@ -28,6 +28,8 @@ impl Hypervisor for QemuHypervisor {
             // `Always` where the bundled QEMU refills given-back memory 2 MiB at a time (Windows
             // QEMU patch 0002, about 0.2 s per GiB instead of 15-19 s); not on Windows 10.
             memory_return: super::memory_return::this_pc(),
+            // 128 KiB: patch 0002 refills only whole blocks of that size quickly.
+            reporting_order: 5,
         }
     }
     async fn prepare(&self, spec: &VmSpec) -> Result<(), VmError> {

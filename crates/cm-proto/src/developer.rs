@@ -14,7 +14,7 @@ use crate::plugin::PublisherTier;
 
 /// Longest name shown with a developer's plugins, in characters.
 pub const MAX_DEVELOPER_NAME_CHARS: usize = 40;
-/// Longest way for the store's staff to reach the person, in characters.
+/// Longest way to reach the person, in characters.
 pub const MAX_DEVELOPER_CONTACT_CHARS: usize = 200;
 /// Longest link to what the person made before, in characters.
 pub const MAX_DEVELOPER_PORTFOLIO_CHARS: usize = 500;
@@ -54,7 +54,7 @@ pub struct DeveloperApplication {
     pub contact: String,
     pub portfolio: Option<String>,
     pub reason: String,
-    /// What the store's staff wrote to the person when they turned it down.
+    /// What was written to the person when it was turned down.
     pub note: Option<String>,
     pub created_at: Timestamp,
     pub decided_at: Option<Timestamp>,
@@ -88,7 +88,7 @@ pub struct StoreDeveloper {
 pub struct ApplyAsDeveloper {
     /// One line, shown with their plugins ([`MAX_DEVELOPER_NAME_CHARS`]).
     pub display_name: String,
-    /// One line, only for the store's staff ([`MAX_DEVELOPER_CONTACT_CHARS`]).
+    /// One line, seen only in the review ([`MAX_DEVELOPER_CONTACT_CHARS`]).
     pub contact: String,
     /// One line ([`MAX_DEVELOPER_PORTFOLIO_CHARS`]).
     #[serde(default)]

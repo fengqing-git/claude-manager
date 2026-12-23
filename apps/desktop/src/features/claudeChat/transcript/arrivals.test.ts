@@ -19,7 +19,19 @@ const ran = (id: string): ChatItem => ({
   state: 'done',
   output: '',
 });
-const count = (seen: string | null, ...items: ChatItem[]) => arrivalsAfter(groupRows(items), seen);
+const card = (id: string): ChatItem => ({
+  kind: 'request',
+  id,
+  request: 'plan',
+  tool: 'ExitPlanMode',
+  input: { plan: 'Step one' },
+  canRemember: false,
+  state: 'denied',
+  summary: '',
+  suggestions: [],
+});
+const count = (seen: string | null, ...items: ChatItem[]) =>
+  arrivalsAfter(groupRows(items), seen, new Set(['own']));
 
 describe('what came in below', () => {
   it('counts what Claude said, not its tools, its thoughts or the person’s own words', () => {
@@ -28,6 +40,10 @@ describe('what came in below', () => {
       2,
     );
     expect(count('f', said('a'), said('f'))).toBe(0);
+  });
+
+  it('counts a card, unless the person answered it themselves', () => {
+    expect(count('a', said('a'), card('b'), card('own'), said('c'))).toBe(2);
   });
 
   it('counts on from a thought seen on its own that has joined the calls after it', () => {

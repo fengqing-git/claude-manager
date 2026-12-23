@@ -50,7 +50,7 @@ describe('the tab with a conversation', () => {
     const found = findTab(client, 1, CHAT);
     await vi.waitFor(() => expect(client.call).toHaveBeenCalled());
     store().openTab(1, 'shell', '/work');
-    store().restoreTabs(1, [returned], { active: null, collapsed: [] });
+    store().restoreTabs(1, [returned], null);
     expect(await found).toBe('held');
   });
 

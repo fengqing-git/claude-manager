@@ -132,9 +132,7 @@ pub(crate) fn open_relaunched(app: &AppHandle, args: &[String]) -> bool {
             // Chrome alone: a page that waited for it is not wanted any more.
             pages.forget(key.instance);
         }
-        // Right after the app was closed its session may still be ending; the click on the
-        // pinned icon waits for it rather than being lost.
-        if let Err(error) = sessions.open_once_over(&app, &link, key).await {
+        if let Err(error) = sessions.open(&app, &link, key).await {
             tracing::info!(app = %key.app, code = %error.code, "a pinned desktop app did not open");
             // Google Chrome has no line under its account: the main window says why it did not
             // open. Open in another app, either app is the person's to move here there.

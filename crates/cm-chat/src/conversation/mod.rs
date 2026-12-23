@@ -37,6 +37,7 @@ mod reach;
 mod relaunch;
 mod restore;
 mod screen;
+mod send_state;
 mod status;
 mod switch;
 mod task_stop;
@@ -47,7 +48,9 @@ mod tools;
 mod turn;
 mod typing;
 mod ultracode;
+mod unrecorded;
 mod view;
+mod wanted;
 
 use cm_chat_proto::Timestamp;
 use cm_chat_proto::desktop::DesktopUsageLimit;
@@ -68,9 +71,11 @@ pub use interest::{Interest, ScreenFact};
 pub use log::{Log, Page};
 pub use print::TextPrint;
 pub use restore::WaitingMessage;
+pub use send_state::SendState;
 pub use tasks::{Step, Task, TaskKind, TaskState};
 pub use text::BlockKind;
 pub use view::{ItemText, LetGo, text_page};
+pub use wanted::{SwitchPart, SwitchReport, SwitchStanding, WantedSwitch};
 
 use controls::Controls;
 use delivery::Delivery;
@@ -85,6 +90,7 @@ use tasks::Tasks;
 use text::OpenBlock;
 use timers::Timers;
 use turn::Turn;
+use wanted::Wanted;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -155,6 +161,8 @@ pub struct Conversation {
     reach: Reach,
     delivery: Delivery,
     controls: Controls,
+    /// The switch the conversation this one was opened from asked for last.
+    wanted: Wanted,
     turn: Turn,
     phase: Phase,
     attention: Option<Attention>,
@@ -219,6 +227,7 @@ impl Conversation {
             reach: Reach::default(),
             delivery: Delivery::default(),
             controls: Controls::new(config.mode, config.models),
+            wanted: Wanted::default(),
             turn: Turn::default(),
             phase: Phase::Starting,
             attention: None,
@@ -257,6 +266,7 @@ impl Conversation {
             self.begin_successor();
             return self.forward(input);
         }
+        let was_held = self.is_switch_first();
         let reply = match input {
             Input::Bridge { line, message } => {
                 self.on_bridge(line, message);
@@ -266,6 +276,7 @@ impl Conversation {
             Input::NextStep(command) => Some(self.on_command(command, true)),
             Input::Desktop(command) => Some(self.on_desktop_command(command)),
             Input::Restart => Some(self.restart()),
+            Input::SwitchWhenIdle(wanted) => Some(self.want_switch(wanted)),
             Input::Models(models) => {
                 // An ended log says nothing more.
                 if !self.is_ended() {
@@ -286,8 +297,10 @@ impl Conversation {
                 None
             }
         };
-        // Whatever held the next step may be over, also where no line of the bridge says so.
-        if self.takes_next_step() {
+        self.go_on_switching();
+        // Whatever held the next step may be over, also where no line of the bridge says so; what
+        // waited for a switch goes once that is over.
+        if self.takes_next_step() || (was_held && !self.is_switch_first()) {
             self.pump();
         }
         self.climb();

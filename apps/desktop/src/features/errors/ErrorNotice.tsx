@@ -6,7 +6,14 @@ import type { ApiError } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { Button } from '@/ui/Button';
 import { InlineError } from '@/ui/InlineError';
-import { type ErrorContext, errorInstance, useErrorActions } from './useErrorActions';
+import {
+  type ErrorAction,
+  type ErrorContext,
+  errorInstance,
+  useErrorActions,
+} from './useErrorActions';
+
+type NoticeButton = Omit<ErrorAction, 'id'> & { id: string };
 
 export interface ErrorNoticeProps extends ErrorContext {
   error: ApiError;
@@ -18,7 +25,7 @@ export interface ErrorNoticeProps extends ErrorContext {
   /** One more line for 「詳細資訊」, in place of the Windows runtime's own detail. */
   detail?: string;
   /** Ways out that only the context knows, shown before the catalog's fixes. */
-  extraActions?: readonly { id: string; label: string; onPress: () => void }[];
+  extraActions?: readonly NoticeButton[];
   className?: string;
 }
 
@@ -47,7 +54,7 @@ export function ErrorNotice({
   const actions = useErrorActions(error, context);
   const runtimeDetail =
     isWindows() && error.code === 'virtualization_unavailable' ? error.params?.detail : undefined;
-  const buttons = [...(extraActions ?? []), ...actions].reverse();
+  const buttons: NoticeButton[] = [...(extraActions ?? []), ...actions].reverse();
   return (
     <InlineError
       title={title ?? text.title}
@@ -66,6 +73,7 @@ export function ErrorNotice({
                 key={action.id}
                 size="small"
                 variant={index === buttons.length - 1 ? 'primary' : 'secondary'}
+                isPending={action.isRetry && context.isRetrying}
                 onPress={action.onPress}
               >
                 {action.label}

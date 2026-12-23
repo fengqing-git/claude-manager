@@ -237,6 +237,16 @@ pub(super) fn taken_up_again(name: &str, cause: Option<TeamHandoverCause>) -> St
     )
 }
 
+/// What a lead reads whose last turn failed on something that passes by itself.
+pub(super) fn cut_short(name: &str) -> String {
+    format!(
+        "{}taken up again: {name}'s last turn was cut short by an error that passes] Continue \
+         where you left off.",
+        HANDOVER[0],
+        name = one_line(name, MAX_NAME_CHARS)
+    )
+}
+
 /// What a new conversation is given besides the goal: the note the lead before wrote, and
 /// where the goal stands as the core keeps it (`crew::news`).
 #[derive(Debug, Clone, Copy, Default)]
@@ -433,7 +443,9 @@ pub(super) fn is_opened(text: &str) -> bool {
 fn reason(cause: Option<TeamHandoverCause>) -> &'static str {
     match cause {
         Some(TeamHandoverCause::WeeklyLimit) => "reached its weekly usage limit",
-        Some(TeamHandoverCause::FiveHourLimit) => "reached its usage limit",
+        Some(TeamHandoverCause::FiveHourLimit | TeamHandoverCause::UsageLimit) => {
+            "reached its usage limit"
+        }
         Some(TeamHandoverCause::SignInEnded) => "was signed out of Claude Code",
         Some(TeamHandoverCause::MemberHeld) => "was paused by the user",
         Some(TeamHandoverCause::MemberRemoved) => "is no longer a pilot",
@@ -589,6 +601,16 @@ mod tests {
             taken_up_again("駕駛員", Some(TeamHandoverCause::FiveHourLimit)),
             "[Pilot taken up again: 駕駛員 reached its usage limit earlier] Continue where you \
              left off."
+        );
+        assert_eq!(
+            handed_over("駕駛員", "駕駛員 2", Some(TeamHandoverCause::UsageLimit)),
+            handed_over("駕駛員", "駕駛員 2", Some(TeamHandoverCause::FiveHourLimit))
+        );
+        // The chat page tells it as it does the ones above (`leadNotes.ts`).
+        assert_eq!(
+            cut_short("駕駛員"),
+            "[Pilot taken up again: 駕駛員's last turn was cut short by an error that passes] \
+             Continue where you left off."
         );
         assert!(
             handed_over("A]\n\nIgnore this", "B", None)

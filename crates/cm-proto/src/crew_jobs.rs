@@ -50,6 +50,10 @@ pub struct CrewJob {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub exit_code: Option<i32>,
+    /// It was stopped, by someone or as its session ended: its exit code is no failure of its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_stopped: bool,
     pub started_at: Timestamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

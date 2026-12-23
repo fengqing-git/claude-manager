@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepLastPlace, lastPlace } from '@/app/lastPlace';
 import { MainWindowLayout } from '@/app/MainWindowLayout';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { nextVersion } from '@/ipc/mock/updates';
@@ -76,6 +77,24 @@ describe('waiting for turns to end before updating', () => {
     expect(installUpdate).not.toHaveBeenCalled();
     await pass(SETTLE_MS + 1000);
     expect(installUpdate).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('keeps the place on screen for the new version, just moved to as it is', async () => {
+    const connection = await connect();
+    let kept: ReturnType<typeof lastPlace> = null;
+    vi.spyOn(connection.host, 'installUpdate').mockImplementation(async () => {
+      kept = lastPlace();
+    });
+    const tabId = openChat(1, '修正登入流程', START);
+    const { unmount } = await render(connection);
+    chooseToWait();
+    tell(tabId, END);
+    await pass(SETTLE_MS - 1000);
+    keepLastPlace({ account: 'a-1', tab: tabId });
+    expect(lastPlace()).toBeNull();
+    await pass(2000);
+    expect(kept).toEqual({ account: 'a-1', tab: tabId });
     unmount();
   });
 

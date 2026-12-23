@@ -25,6 +25,10 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 pub const WAIT: Duration = Duration::from_secs(10);
+/// For a test's own daemon to be up, which a busy computer takes its time over. [`WAIT`] is for
+/// what it does then: as long, that would let pass what only the daemon's timers of 15 and 20
+/// seconds brought about.
+const START_WAIT: Duration = Duration::from_secs(30);
 
 pub mod backup;
 pub mod disks;
@@ -156,7 +160,7 @@ impl TestDaemon {
             shutdown,
             task: Some(task),
         };
-        eventually(|| async {
+        within(START_WAIT, || async {
             tokio::net::UnixStream::connect(daemon.paths.socket())
                 .await
                 .is_ok()
@@ -204,7 +208,7 @@ impl TestDaemon {
 /// execs; until then the lock stays held after this test's previous daemon released it. A
 /// daemon restarted on the same folder therefore waits a little for the lock to come free.
 pub async fn take_lock(paths: &Paths) -> cm_platform::SingleInstanceLock {
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + START_WAIT;
     loop {
         match acquire_lock(paths) {
             Ok(Some(lock)) => return lock,
@@ -286,12 +290,20 @@ pub fn install_fake_program(path: &Path) {
 }
 
 /// Polls `condition` until it holds, failing the test after a while.
-pub async fn eventually<F, Fut>(mut condition: F)
+pub async fn eventually<F, Fut>(condition: F)
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = bool>,
 {
-    let deadline = tokio::time::Instant::now() + WAIT;
+    within(WAIT, condition).await;
+}
+
+async fn within<F, Fut>(limit: Duration, mut condition: F)
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = bool>,
+{
+    let deadline = tokio::time::Instant::now() + limit;
     while !condition().await {
         assert!(
             tokio::time::Instant::now() < deadline,

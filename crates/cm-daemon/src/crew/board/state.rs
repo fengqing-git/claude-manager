@@ -45,6 +45,8 @@ impl Task {
             Event::Stop(stop) => {
                 self.stop = Some(stop);
                 self.settled_at = Some(now);
+                // Whoever has it go on wants it tried as if for the first time.
+                self.live.forget_failures();
             }
             Event::Wait | Event::Speak => {
                 self.outcome = None;
@@ -85,6 +87,7 @@ impl Task {
             self.remember_asked(&question);
         }
         self.stop = None;
+        self.live.stop_as_kept = None;
         self.closed = None;
     }
 }

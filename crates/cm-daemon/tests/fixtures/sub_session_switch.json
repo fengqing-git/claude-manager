@@ -1,0 +1,94 @@
+[
+  {
+    "line": "- 1f4e2c1a: \"Docs\" — model Opus 5.6: switched; effort xhigh: switched",
+    "id": "1f4e2c1a",
+    "title": "Docs",
+    "model": { "name": "Opus 5.6", "came": "switched" },
+    "effort": { "name": "xhigh", "came": "switched" }
+  },
+  {
+    "line": "- 2f4e2c1a: \"The \"old\" list — part 2\" — model Opus 5.6: already so; effort xhigh: switched",
+    "id": "2f4e2c1a",
+    "title": "The \"old\" list — part 2",
+    "model": { "name": "Opus 5.6", "came": "already" },
+    "effort": { "name": "xhigh", "came": "switched" }
+  },
+  {
+    "line": "- 3f4e2c1a: \"CI\" — working; model Opus 5.6: waits; effort xhigh: waits",
+    "id": "3f4e2c1a",
+    "title": "CI",
+    "status": "working",
+    "model": { "name": "Opus 5.6", "came": "waiting" },
+    "effort": { "name": "xhigh", "came": "waiting" }
+  },
+  {
+    "line": "- 4f4e2c1a: \"Logs\" — effort max: waits",
+    "id": "4f4e2c1a",
+    "title": "Logs",
+    "effort": { "name": "max", "came": "waiting" }
+  },
+  {
+    "line": "- 5f4e2c1a: \"Fast\" — model Sonnet 5.6: not switched, fast mode is on there and this model has none; effort low: not switched, as the model was not",
+    "id": "5f4e2c1a",
+    "title": "Fast",
+    "model": { "name": "Sonnet 5.6", "came": "failed", "reason": "noFast" },
+    "effort": { "name": "low", "came": "failed" }
+  },
+  {
+    "line": "- 6f4e2c1a: \"Small\" — model Haiku 5.5: switched; effort xhigh: not switched, this model does not take it",
+    "id": "6f4e2c1a",
+    "title": "Small",
+    "model": { "name": "Haiku 5.5", "came": "switched" },
+    "effort": { "name": "xhigh", "came": "failed", "reason": "effortNotOffered" }
+  },
+  {
+    "line": "- 7f4e2c1a: \"Other sign-in\" — model Fable 5.2: not switched, its model menu does not have it",
+    "id": "7f4e2c1a",
+    "title": "Other sign-in",
+    "model": { "name": "Fable 5.2", "came": "failed", "reason": "modelNotOffered" }
+  },
+  {
+    "line": "- 8f4e2c1a: \"Refused\" — model Opus 5.6: not switched, Claude Code said \"API error: 404; model: not found\"; effort xhigh: not switched, as the model was not",
+    "id": "8f4e2c1a",
+    "title": "Refused",
+    "model": {
+      "name": "Opus 5.6",
+      "came": "failed",
+      "reason": "refused",
+      "said": "API error: 404; model: not found"
+    },
+    "effort": { "name": "xhigh", "came": "failed" }
+  },
+  {
+    "line": "- 9f4e2c1a: \"Mute\" — effort xhigh: not switched, Claude Code turned it down",
+    "id": "9f4e2c1a",
+    "title": "Mute",
+    "effort": { "name": "xhigh", "came": "failed", "reason": "refused" }
+  },
+  {
+    "line": "- af4e2c1a: \"Slow\" — model Opus 5.6: not known, Claude Code did not answer in time; effort xhigh: not switched, as the model was not",
+    "id": "af4e2c1a",
+    "title": "Slow",
+    "model": { "name": "Opus 5.6", "came": "failed", "reason": "unanswered" },
+    "effort": { "name": "xhigh", "came": "failed" }
+  },
+  {
+    "line": "- bf4e2c1a: \"Mine\" — model Opus 5.6: not switched, something else was chosen there meanwhile; effort xhigh: not switched, something else was chosen there meanwhile",
+    "id": "bf4e2c1a",
+    "title": "Mine",
+    "model": { "name": "Opus 5.6", "came": "failed", "reason": "overridden" },
+    "effort": { "name": "xhigh", "came": "failed", "reason": "overridden" }
+  },
+  {
+    "line": "- cf4e2c1a: \"Gone\" — not open",
+    "id": "cf4e2c1a",
+    "title": "Gone",
+    "isClosed": true
+  },
+  {
+    "line": "- df4e2c1a: \"\" — not open",
+    "id": "df4e2c1a",
+    "title": "",
+    "isClosed": true
+  }
+]

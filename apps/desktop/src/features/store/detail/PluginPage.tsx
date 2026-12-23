@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePluginOpener } from '@/features/plugins/frame/openPlugin';
 import { EndsSessionDialog } from '@/features/plugins/installed';
+import { useIsStoreClosed } from '@/features/plugins/useIsStoreClosed';
 import { apiError } from '@/ipc/errors';
 import { PageLayout } from '@/ui/PageLayout';
 import { PluginCommunity, PluginRatings } from '../community';
@@ -52,6 +53,7 @@ function PluginPageContent({ slug }: { slug: string }) {
   const router = useRouter();
   const navigate = useNavigate();
   const status = useStoreStatus();
+  const isClosed = useIsStoreClosed();
   const query = usePluginPage(slug, status.open);
   const listed = useListedPlugin(slug);
   const actions = usePluginActions();
@@ -94,13 +96,14 @@ function PluginPageContent({ slug }: { slug: string }) {
     heading.focus({ preventScroll: true });
   };
 
-  const isClosed = status.isKnown && !status.open;
-  // Signed out or out of reach, an installed plugin still shows what this computer knows.
-  if (local && !page && (isClosed || query.isError)) {
+  const isNotOpen = status.isKnown && !status.open;
+  // Closed, not known to be open yet or out of reach, an installed plugin still shows what this
+  // computer knows.
+  if (local && !page && (isNotOpen || query.isError)) {
     return (
       <LocalPluginPage
         installed={local}
-        error={isClosed ? null : query.error}
+        error={isNotOpen ? null : query.error}
         onRetry={() => void query.refetch()}
         backHref={backHref}
         actions={actions}

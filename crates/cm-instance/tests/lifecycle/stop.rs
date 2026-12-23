@@ -3,6 +3,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use cm_instance::testing::FAKE_REPORTING_ORDER;
 use cm_instance::{
     ExitStatus, FailureKind, InstanceState, SessionCommand, SessionEvent, StopCause, StopMode,
 };
@@ -237,6 +238,7 @@ async fn reporting_runs_only_while_quiet_where_reuse_is_slow() {
                 .expect("the script ran")
         };
         assert!(position(on) < position(IDLE_TRIM), "on before the trim");
+        assert!(sets_the_platforms_order(&os.scripts[position(on)]));
     }
     assert_eq!(count(off), 1);
 
@@ -312,7 +314,7 @@ async fn cold_page_cache_goes_back_while_the_account_is_in_use() {
             .iter()
             .filter(|script| script.contains(COLD_CACHE))
             .all(|script| script.contains("Inactive\\(file\\)")
-                && script.contains("page_reporting_order")),
+                && sets_the_platforms_order(script)),
         "only the inactive list, and finer reports"
     );
     session.input().write(&b"\x03"[..]).await.unwrap();
@@ -324,6 +326,12 @@ async fn cold_page_cache_goes_back_while_the_account_is_in_use() {
     fixture.runtime.ensure_ready().await.unwrap();
     fixture.wait_for(is_done).await;
     wait_until(|| count(COLD_CACHE) == 4).await;
+}
+
+fn sets_the_platforms_order(script: &str) -> bool {
+    script.contains(&format!(
+        "echo {FAKE_REPORTING_ORDER} 2>/dev/null > \"$order\""
+    ))
 }
 
 /// A terminal program that answers every key with output (`copy` in the fake guest).

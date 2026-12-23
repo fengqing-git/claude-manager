@@ -33,6 +33,26 @@ export function tightenPunctuation(text: string): string {
   return text.replace(SPACE_BEFORE, '$1').replace(SPACE_AFTER, '$1').replace(/ {2,}/g, ' ').trim();
 }
 
+const WIDE = new RegExp(
+  `[${FULL_WIDTH}ー\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}]`,
+  'u',
+);
+
+/**
+ * A sentence with `words` of ours in it, without the space it keeps for Latin letters where both
+ * sides are Chinese or Japanese: 「等 2 個背景指令跑完」. What stands inside `words` is left alone.
+ */
+export function closeUp(sentence: string, words: string): string {
+  const at = sentence.indexOf(words);
+  if (words === '' || at < 0) return sentence;
+  const end = at + words.length;
+  const isWide = (char: string | undefined) => char !== undefined && WIDE.test(char);
+  const hasSpaceBefore = sentence[at - 1] === ' ' && isWide(sentence[at - 2]) && isWide(words[0]);
+  const hasSpaceAfter = sentence[end] === ' ' && isWide(words.at(-1)) && isWide(sentence[end + 1]);
+  const before = sentence.slice(0, hasSpaceBefore ? at - 1 : at);
+  return `${before}${words}${sentence.slice(hasSpaceAfter ? end + 1 : end)}`;
+}
+
 const LATIN_START = /^[\p{Script=Latin}\d]/u;
 const LATIN_END = /[\p{Script=Latin}\d]$/u;
 

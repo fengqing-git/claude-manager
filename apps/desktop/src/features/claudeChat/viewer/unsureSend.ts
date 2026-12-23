@@ -1,77 +1,150 @@
 // A message the connection to the daemon dropped under: whether the daemon has it is known only once
-// it is back. The words are in the box again meanwhile (`ComposerDraft.unsure`). Sent again as they
-// are, they go under the key they went with, which the daemon does once; found in the conversation
-// or in its queue, they leave the box by themselves.
-import type { ItemBody } from '@/gen/proto';
+// it is back, which is then asked (`sendState.ts`). From the box, the words are in it again
+// meanwhile (`ComposerDraft.unsure`), and leave it by themselves once the daemon has them. What a
+// button sent stands in its notice alone. Sent again as it was, a message goes under the key it
+// went with, which the daemon does once.
 import { i18n } from '@/i18n';
 import { showToast } from '@/ui/Toast';
-import { useChatStore } from '../chatStore';
 import {
   type ComposerDraft,
   dropUnsure,
+  EMPTY_DRAFT,
+  isSameDraft,
+  markUnsure,
   readDraft,
-  restoreDraft,
   type UnsureSend,
+  unsureSendOf,
+  type Went,
 } from '../draft/draftStore';
-import { settleUnsureNotices } from './daemonState';
+import { isCommand } from '../slash/commandWord';
+import { putBack } from './backInBox';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
-import { millis } from './decode';
+import type { NotSent } from './notSent';
+import { type Fate, type Found, fateOf, foundIn, isFound } from './sendState';
+import { notePress, noteUnsure, pressesOf, settleBoxNotice, settlePress } from './unsureNotices';
 
-/** How a message went: under which key, in which words, when. */
-export type Went = Pick<UnsureSend, 'key' | 'sent' | 'at'>;
-
-/** Fewer characters than this are a message only as a whole, or as one of several sent as one. */
-const SHORT_CHARS = 24;
-
-/** The words alone: the CLI and the daemon space them anew, and put a picture's mark among them. */
-function wordsOf(text: string): string {
-  return text
-    .replace(/\[Image #\d+\]/g, ' ')
-    .split(/\s+/)
-    .filter((word) => word !== '')
-    .join(' ');
-}
-
-function isIn({ text, textTotal }: Extract<ItemBody, { kind: 'user' }>, sent: string): boolean {
-  const words = wordsOf(sent);
-  if (textTotal !== undefined) return text !== '' && words.startsWith(wordsOf(text));
-  if (words.length >= SHORT_CHARS) return wordsOf(text).includes(words);
-  return [text, ...text.split('\n\n')].some((part) => wordsOf(part) === words);
-}
-
-/** Whether the daemon has the message: it waits in the queue, or was said since it went. */
-export function isSaid(tabId: string, { key, sent, at }: Went): boolean {
-  const viewer = daemonChatOf(tabId)?.viewer;
-  if (!viewer) return false;
-  if (viewer.queue.some((entry) => entry.key === key)) return true;
-  return viewer.entries.some(({ item }) => {
-    const { body } = item;
-    return body.kind === 'user' && (millis(item.at) ?? 0) >= at && isIn(body, sent);
-  });
-}
+const settleBox = (tabId: string, why: NotSent | null) =>
+  changeDaemonChat(tabId, (state) => settleBoxNotice(state, why));
 
 /** Puts the message back in the box, which knows from now on that it may have gone. */
-export function keepUnsure(tabId: string, draft: ComposerDraft, { key, sent, at }: Went): void {
+export function keepUnsure(tabId: string, draft: ComposerDraft, went: Went): void {
   const idsOf = (held: readonly { id: string }[]) => held.map(({ id }) => id);
+  const { key, sent, at, epoch } = went;
   const { text, images, files } = draft;
   const own = { text, images: idsOf(images), files: idsOf(files) };
-  restoreDraft(tabId, { ...draft, unsure: { key, sent, at, ...own } });
+  putBack(tabId, { ...draft, unsure: { key, sent, at, epoch, ...own } });
+  changeDaemonChat(tabId, noteUnsure);
+}
+
+const SAID = {
+  queued: { alone: 'chat.notSent.queued', withRest: 'chat.notSent.queuedRest' },
+  sent: { alone: 'chat.notSent.arrived', withRest: 'chat.notSent.arrivedRest' },
+} as const;
+
+/** The daemon has the box's message: that leaves the box, and what was added since stays. */
+function leaveBox(tabId: string, found: Found): void {
+  dropUnsure(tabId);
+  settleBox(tabId, null);
+  const { alone, withRest } = SAID[found];
+  const isEmpty = isSameDraft(readDraft(tabId), EMPTY_DRAFT);
+  showToast({ title: i18n.t(isEmpty ? alone : withRest), leavesBoxFree: true });
+}
+
+/** Where the daemon cannot tell, words that show nowhere did not go; a command may never show. */
+const isUnclear = (fate: Fate, { sent }: Went) => fate === 'unknown' && isCommand(sent);
+
+async function askOfBox(tabId: string, unsure: UnsureSend): Promise<void> {
+  const fate = await fateOf(tabId, unsure);
+  // Found, sent again or let go meanwhile.
+  if (fate === 'pending' || readDraft(tabId).unsure !== unsure) return;
+  if (isFound(fate)) {
+    leaveBox(tabId, fate);
+    return;
+  }
+  if (fate === 'withdrawn') markUnsure(tabId, null);
+  if (fate === 'missing') markUnsure(tabId, { ...unsure, isMissing: true });
+  const why = fate === 'withdrawn' ? fate : 'disconnected';
+  settleBox(tabId, isUnclear(fate, unsure) ? 'unsureStill' : why);
+}
+
+async function askOfPress(tabId: string, went: Went): Promise<void> {
+  const fate = await fateOf(tabId, went);
+  if (fate === 'pending') return;
+  const why = isUnclear(fate, went) ? 'unsureStill' : 'pressAgain';
+  const didNotGo = fate === 'missing' || fate === 'unknown';
+  changeDaemonChat(tabId, (state) => settlePress(state, went, didNotGo ? why : null));
 }
 
 /**
- * Looks for the message in the box that may have gone, after each word of the daemon's. `isBack`:
- * the conversation was just opened again, so one that is not there did not go.
+ * Looks for the messages that may have gone, after each word of the daemon's. `isBack`: the
+ * conversation was just opened again, so what does not show is asked after.
  */
 export function settleUnsure(tabId: string, isBack: boolean): void {
-  const { unsure } = readDraft(tabId);
-  if (unsure && isSaid(tabId, unsure)) {
-    dropUnsure(tabId);
-    changeDaemonChat(tabId, (state) => settleUnsureNotices(state, null));
-    showToast({ title: i18n.t('chat.notSent.arrived'), leavesBoxFree: true });
-    return;
+  for (const went of pressesOf(daemonChatOf(tabId))) {
+    if (foundIn(tabId, went)) changeDaemonChat(tabId, (state) => settlePress(state, went, null));
+    else if (isBack) void askOfPress(tabId, went);
   }
-  // On its way into the terminal it shows nowhere yet, and a command may never.
-  const isGoingIn = useChatStore.getState().chats[tabId]?.awaitingTurn === true;
-  if (!isBack || isGoingIn || unsure?.sent.startsWith('/')) return;
-  changeDaemonChat(tabId, (state) => settleUnsureNotices(state, unsure ? 'disconnected' : null));
+  const { unsure } = readDraft(tabId);
+  const found = unsure ? foundIn(tabId, unsure) : null;
+  if (found) leaveBox(tabId, found);
+  else if (isBack && unsure) void askOfBox(tabId, unsure);
+  else if (isBack) settleBox(tabId, null);
+}
+
+/** How a message goes that may have gone before. */
+export interface Again {
+  /** Its own from before, when it is the same message still. */
+  key?: string;
+  /** How it went before, while nobody knows whether that arrived. */
+  before?: Went;
+}
+
+/** Sent once more under its key, it may have gone either time. */
+export function eitherOf(before: Went | undefined, went: Went): Went {
+  if (!before) return went;
+  return { ...went, at: before.at, epoch: before.epoch === went.epoch ? went.epoch : null };
+}
+
+/**
+ * The box is sent, taken out as `draft`. A message in it that may have gone before is asked after
+ * first: one the daemon has does not go twice, and with something added to it, nothing goes until
+ * the person knows. What there is to hand over still, or what became of it.
+ */
+export async function askBeforeSending(
+  tabId: string,
+  draft: ComposerDraft,
+): Promise<(Again & { draft: ComposerDraft }) | 'sent' | 'queued' | 'kept'> {
+  const { unsure, ...fresh } = draft;
+  if (!unsure) return { draft };
+  const same = unsureSendOf(draft);
+  const fate = unsure.isMissing ? 'missing' : await fateOf(tabId, unsure);
+  if (fate === 'pending' || (isFound(fate) && !same)) {
+    putBack(tabId, draft);
+    if (fate === 'pending') changeDaemonChat(tabId, noteUnsure);
+    else leaveBox(tabId, fate);
+    return 'kept';
+  }
+  settleBox(tabId, null);
+  if (isFound(fate)) return fate;
+  // Under the key of one that was withdrawn the daemon would say it went.
+  if (fate === 'withdrawn') return { draft: fresh };
+  const marked = fate === 'missing' ? { ...draft, unsure: { ...unsure, isMissing: true } } : draft;
+  if (!same) return { draft: marked };
+  return { draft: marked, key: same.key, ...(fate === 'unknown' ? { before: same } : {}) };
+}
+
+/** The same of a button that sends `sent`: true once the daemon has it, false while it is unsure. */
+export async function askBeforePress(tabId: string, sent: string): Promise<Again | boolean> {
+  const before = pressesOf(daemonChatOf(tabId)).find((press) => press.sent === sent);
+  if (!before) return {};
+  // It is this press's from here on: the conversation opened again meanwhile says nothing of it.
+  changeDaemonChat(tabId, (state) => settlePress(state, before, null));
+  const fate = await fateOf(tabId, before);
+  if (fate === 'pending') {
+    changeDaemonChat(tabId, (state) => notePress(state, before));
+    return false;
+  }
+  if (isFound(fate)) return true;
+  if (fate === 'withdrawn') return {};
+  return { key: before.key, ...(fate === 'unknown' ? { before } : {}) };
 }

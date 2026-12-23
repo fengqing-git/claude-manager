@@ -218,7 +218,7 @@ async fn deliver(service: &Arc<ChatService>, live: &Live) {
             .map(|outbox| outbox.parcels.clone())
             .unwrap_or_default();
         outbox::next_delivery(&parcels).map(|(text, count)| {
-            state.consent.expect_relayed(&host, Instant::now());
+            state.consent.expect_relayed(&host, &text, Instant::now());
             (text, parcels[..count].to_vec())
         })
     };

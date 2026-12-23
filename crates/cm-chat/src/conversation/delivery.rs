@@ -2,10 +2,12 @@
 //! saved in Linux and their paths pasted until the CLI shows them attached, words filled in by
 //! the plugin or else pasted, then Enter. From the Enter the CLI has 20 s to start a turn.
 //!
+//! Until Claude Code's record holds it, it comes back should `claude` end ([`super::unrecorded`]).
+//!
 //! Pictures of a message that does not go in are cleared from the box, and once more before the
 //! next one, so that none goes along with it.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use cm_chat_proto::limits::queue_preview;
 use cm_chat_proto::{ChatImage, ItemBody, Timestamp, notice};
@@ -14,7 +16,8 @@ use super::menu::Holder;
 use super::queue::{self, Batch};
 use super::timers::Purpose;
 use super::turn::millis_between;
-use super::typing::{as_prompt, has_mention, is_command, pasted, sanitize};
+use super::typing::{as_prompt, has_mention, is_command, is_exit, pasted, sanitize};
+use super::unrecorded::Unrecorded;
 use super::{Conversation, PersonMessages, Request};
 use crate::wire::{BridgeCommand, FillMode, FillRefusal};
 
@@ -46,6 +49,11 @@ impl Outgoing {
     /// With pictures ahead of it the CLI reads it as words.
     fn is_command(&self) -> bool {
         self.images.is_empty() && is_command(&self.text)
+    }
+
+    /// It ends the CLI, and starts no turn.
+    fn is_exit(&self) -> bool {
+        self.images.is_empty() && is_exit(&self.text)
     }
 }
 
@@ -110,8 +118,7 @@ pub(super) struct Delivery {
     /// The queue's entry that goes again by itself, once the CLI has seen the Enter before it.
     going_again: Option<String>,
     entered_at: Option<Timestamp>,
-    /// The words entered last, which nothing else holds until the CLI tells of them.
-    untold: Option<String>,
+    pub(super) unrecorded: Unrecorded,
     /// Stopped between its Enter and its turn, which the CLI cannot stop before it starts.
     is_stop_wanted: bool,
     /// The fill of a message stopped before the plugin's answer, and its words.
@@ -121,6 +128,11 @@ pub(super) struct Delivery {
 impl Delivery {
     pub(super) fn is_going(&self) -> bool {
         self.current.is_some()
+    }
+
+    /// The queue's entry that goes again by itself in a moment.
+    pub(super) fn going_again(&self) -> Option<&str> {
+        self.going_again.as_deref()
     }
 
     /// The queue's entries of the message going in, until its Enter.
@@ -186,19 +198,25 @@ impl Delivery {
             .as_ref()
             .map_or(0, |(current, _)| outgoing(current))
             + super::queue::images_bytes(&self.sent_images)
-            + self.untold.as_ref().map_or(0, String::len)
+            + self.unrecorded.bytes()
             + self.entered_command.as_ref().map_or(0, String::len)
     }
 }
 
 impl Conversation {
-    /// The images of the message going in: they left the queue and may not be in Linux yet.
-    pub fn images_going(&self) -> impl Iterator<Item = &str> {
-        self.delivery
-            .current
-            .iter()
-            .flat_map(|(outgoing, _)| &outgoing.images)
+    /// The images of every message that waits, goes in or may come back: they are still needed.
+    pub fn images_held(&self) -> HashSet<&str> {
+        if let Some(successor) = &self.successor {
+            return successor.images_held();
+        }
+        let entered = self.delivery.unrecorded.entries();
+        entered
+            .chain(self.reach.entries())
+            .chain(self.delivery.going())
+            .chain(self.queue.entries())
+            .flat_map(|entry| &entry.images)
             .map(|image| image.id.as_str())
+            .collect()
     }
 
     pub(super) fn start_delivery(&mut self, outgoing: Outgoing) {
@@ -518,8 +536,10 @@ impl Conversation {
         if !is_during_turn && !is_command {
             self.note_handover();
             // A crew's go again by themselves ([`super::reach`]).
-            self.delivery.untold =
-                (self.person == PersonMessages::AfterTurn).then(|| outgoing.text.clone());
+            if self.person == PersonMessages::AfterTurn && !outgoing.is_exit() {
+                let entries = outgoing.entries.clone();
+                self.delivery.unrecorded.entered(entries, &outgoing.text);
+            }
         }
         self.entered();
         self.delivery.entered_command = is_command.then(|| outgoing.text.clone());
@@ -655,11 +675,14 @@ impl Conversation {
         self.pump();
     }
 
-    /// The conversation ended: what was going in goes back to the queue, as it was.
+    /// The conversation ended: what was going in goes back to the queue, as it was. Ahead of it
+    /// what was entered and is on no record, for the person to send.
     pub(super) fn abandon_delivery(&mut self) {
         if let Some((outgoing, _)) = self.delivery.current.take() {
             self.queue.put_back(outgoing.entries, false);
         }
+        let entered = self.delivery.unrecorded.take_entries();
+        self.queue.put_back(entered, true);
     }
 
     pub(super) fn note_handover(&mut self) {
@@ -667,36 +690,34 @@ impl Conversation {
         self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
     }
 
-    /// The CLI told of a message of the person's: its row holds the words.
-    pub(super) fn told_of_message(&mut self) {
-        self.delivery.untold = None;
-    }
-
     /// Nothing came of the Enter. Its words may still stand in the terminal's box, or be gone:
     /// the person looks, since sent again by itself it could go twice.
     pub(super) fn handover_timed_out(&mut self) {
-        if self.turn.is_awaiting && self.reach.compacting_since().is_some() {
+        let is_followed = self.turn.is_awaiting || !self.delivery.unrecorded.is_empty();
+        if is_followed && self.reach.compacting_since().is_some() {
             // Nothing is read before that is over.
             self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
             return;
         }
         self.delivery.is_stop_wanted = false;
+        for words in self.delivery.unrecorded.give_up(self.turn.is_running) {
+            self.add_notice(notice::TURN_NOT_STARTED, queue_preview(&words));
+        }
+        if !self.delivery.unrecorded.is_empty() {
+            self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
+        }
         if self.turn.is_awaiting {
-            if let Some(words) = self.delivery.untold.take() {
-                self.add_notice(notice::TURN_NOT_STARTED, queue_preview(&words));
-            }
             self.turn.is_awaiting = false;
             self.turn.is_queued_handover = false;
             self.pump();
         }
     }
 
-    /// A hand-over is over once its turn starts or cannot.
+    /// A hand-over is over once its turn starts or cannot, and the record holds its words.
     pub(super) fn follow_handover(&mut self) {
         self.stop_as_it_starts();
-        if !self.turn.is_awaiting {
+        if !self.turn.is_awaiting && self.delivery.unrecorded.is_empty() {
             self.timers.cancel(Purpose::Handover);
-            self.told_of_message();
         }
         self.follow_command();
     }
@@ -707,7 +728,7 @@ impl Conversation {
             return;
         }
         let is_during_turn = self.is_for_next_step();
-        if (self.is_busy() && !is_during_turn) || self.is_head_waiting() {
+        if (self.is_busy() && !is_during_turn) || self.is_head_waiting() || self.is_switch_first() {
             return;
         }
         let Some(batch) = self.queue.take_batch() else {

@@ -1,6 +1,6 @@
 //! The images of messages on their way in: kept in the host's `images/` from the `send` that
-//! names them until their message reached the CLI or left the queue, so that a queue survives a
-//! restart (stage2.md, daemon 重新啟動), and sent to Linux when the engine asks (`SaveImage`).
+//! names them for as long as the engine holds their message, so that it survives a restart
+//! (stage2.md, daemon 重新啟動), and sent to Linux when the engine asks (`SaveImage`).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat::wire::BridgeCommand;
 use cm_proto::ApiError;
-use cm_proto::chat::{ChatImage, QueuedMessage};
+use cm_proto::chat::ChatImage;
 
 use crate::chat::handle::DeliveredImage;
 use crate::chat::runner::config::SavedImage;
@@ -19,12 +19,6 @@ use crate::chat_host::{Host, ImageKind, StoredImage, files};
 pub(crate) struct SendImages {
     /// By the id the image store gave each.
     kept: HashMap<String, StoredImage>,
-    /// Asked to be sent to Linux; kept until their message reached the CLI.
-    in_flight: HashSet<String>,
-    /// Of the message going in, which left the queue before its images were asked for.
-    going: HashSet<String>,
-    /// In the queue as it last stood.
-    queued: HashSet<String>,
 }
 
 fn extension(kind: ImageKind) -> &'static str {
@@ -107,44 +101,19 @@ impl SendImages {
             .collect()
     }
 
-    pub(crate) fn going<'a>(&mut self, ids: impl Iterator<Item = &'a str>) {
-        self.going = ids.map(str::to_owned).collect();
-    }
-
-    pub(crate) fn sending(&mut self, id: &str) {
-        self.in_flight.insert(id.to_owned());
-    }
-
-    pub(crate) fn failed(&mut self, id: &str) {
-        self.in_flight.remove(id);
-    }
-
-    /// The CLI reported the message: its images are in Linux now.
-    pub(crate) fn sent(&mut self, host: &Arc<Host>, images: &[ChatImage]) {
-        let ids: Vec<String> = images.iter().map(|image| image.id.clone()).collect();
-        self.discard(host, &ids);
-    }
-
-    /// Images that left the queue without going anywhere are let go.
-    pub(crate) fn queue_changed(&mut self, host: &Arc<Host>, queue: &[QueuedMessage]) {
-        let now: HashSet<String> = queue
-            .iter()
-            .flat_map(|message| message.images.iter().map(|image| image.id.clone()))
-            .collect();
+    /// Lets go of those no message the engine holds has any more.
+    pub(crate) fn keep_only(&mut self, host: &Arc<Host>, held: &HashSet<&str>) {
         let gone: Vec<String> = self
-            .queued
-            .difference(&now)
-            .filter(|id| !self.in_flight.contains(*id) && !self.going.contains(*id))
+            .kept
+            .keys()
+            .filter(|id| !held.contains(id.as_str()))
             .cloned()
             .collect();
-        self.queued = now;
         self.discard(host, &gone);
     }
 
     pub(crate) fn discard(&mut self, host: &Arc<Host>, ids: &[String]) {
         for id in ids {
-            self.in_flight.remove(id);
-            self.queued.remove(id);
             let Some(stored) = self.kept.remove(id) else {
                 continue;
             };

@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ChatItem, type ChatState, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { sendMessage } from '../composerSend';
+import { ReadOnlyContext } from '../stopped/readOnly';
 
-/** A turn's numbers and how a background task ended: neither is said in the conversation. */
+/** A turn's numbers, how a background task ended, what did not go: none is said in the conversation. */
 function isAside(item: ChatItem): boolean {
+  if (item.kind === 'notice') return item.code === 'submit_failed';
   return item.kind === 'turn_summary' || item.kind === 'task_result';
 }
 
@@ -22,7 +24,10 @@ function waitsAt(chat: ChatState | undefined, id: string): boolean {
  */
 export function useGoOn(tabId: string | undefined, id: string) {
   const { t } = useTranslation();
-  const isFree = useChatStore((state) => waitsAt(tabId ? state.chats[tabId] : undefined, id));
+  const isReadOnly = useContext(ReadOnlyContext);
+  const isFree = useChatStore(
+    (state) => !isReadOnly && waitsAt(tabId ? state.chats[tabId] : undefined, id),
+  );
   const [sending, setSending] = useState<'no' | 'asked' | 'taken'>('no');
   const goOn = async () => {
     if (!tabId || sending !== 'no') return;

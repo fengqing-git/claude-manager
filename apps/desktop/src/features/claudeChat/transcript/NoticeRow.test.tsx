@@ -72,12 +72,21 @@ describe('a message the terminal did not take', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
   });
 
-  it('still shows the engine’s own reason for other refusals', async () => {
-    renderWithProviders(
-      <NoticeRow item={notice('submit_failed', 'held by a hook')} onShowTerminal={() => {}} />,
-    );
-    expect(await screen.findByRole('alert')).toHaveTextContent('held by a hook');
-  });
+  it.each([
+    ['zh-TW', '訊息沒有送出：held by a hook'],
+    ['zh-CN', '消息未发送：held by a hook'],
+    ['ja', 'メッセージを送信できませんでした：held by a hook'],
+    ['en', 'The message was not sent: held by a hook'],
+  ] as const)(
+    'still shows the engine’s own reason for other refusals, in %s',
+    async (language, words) => {
+      renderWithProviders(
+        <NoticeRow item={notice('submit_failed', 'held by a hook')} onShowTerminal={() => {}} />,
+        { language },
+      );
+      expect(await screen.findByText(words)).toBeInTheDocument();
+    },
+  );
 });
 
 it('says which message started no turn, all of it there to copy, and opens the terminal', async () => {

@@ -113,15 +113,14 @@ pub async fn periodic(
     let mut roots = Vec::new();
     let mut shared = Vec::new();
     if let Some(dirs) = number("E2E_SHARE_DIRS").filter(|dirs| *dirs > 0) {
-        let tree = made_up_tree(&env.path("shares"), dirs)?;
-        shared.push(Project {
-            path: tree.clone(),
-            read_only: false,
-            identity: FolderIdentity::of(&tree)?,
-        });
-        runtime.set_projects(shared.clone()).await?;
-        let _ = write!(setup, "shared {} ({dirs} folders); ", tree.display());
-        roots.push(tree.to_string_lossy().into_owned());
+        let project = share_made_up_tree(env, runtime, dirs).await?;
+        let _ = write!(
+            setup,
+            "shared {} ({dirs} folders); ",
+            project.path.display()
+        );
+        roots.push(project.path.to_string_lossy().into_owned());
+        shared.push(project);
     }
     if let Some(kib) = number("E2E_CLAUDE_JSON_KIB").filter(|kib| *kib > 0) {
         let script = format!("python3 -I -c {} {kib}", cm_guest::quote(GROW_CLAUDE_JSON));
@@ -375,6 +374,22 @@ async fn service(runtime: &InstanceRuntime, argv: &[&str], stdin: &str) -> anyho
     Ok(output)
 }
 
+/// Shares [`made_up_tree`] with Linux, and nothing else.
+pub async fn share_made_up_tree(
+    env: &Env,
+    runtime: &InstanceRuntime,
+    dirs: u64,
+) -> anyhow::Result<Project> {
+    let path = made_up_tree(&env.path("shares"), dirs)?;
+    let project = Project {
+        identity: FolderIdentity::of(&path)?,
+        path,
+        read_only: false,
+    };
+    runtime.set_projects(vec![project.clone()]).await?;
+    Ok(project)
+}
+
 /// A project-like tree of about `dirs` folders, three levels deep, a small file in each.
 fn made_up_tree(shares: &Path, dirs: u64) -> anyhow::Result<PathBuf> {
     let root = shares.join(format!("tree-{dirs}"));
@@ -411,6 +426,6 @@ fn made_up_tree(shares: &Path, dirs: u64) -> anyhow::Result<PathBuf> {
     Ok(root.canonicalize()?)
 }
 
-fn number(name: &str) -> Option<u64> {
+pub fn number(name: &str) -> Option<u64> {
     std::env::var(name).ok()?.parse().ok()
 }

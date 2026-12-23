@@ -314,13 +314,37 @@ describe('when not all of them open', () => {
     expect(result.end).toEqual({ opened: 0, failed: [], left: 4, stop: { kind: 'accountDown' } });
   });
 
+  it('says that an account that broke down stopped, not that it never came up', async () => {
+    vi.useFakeTimers();
+    let state: ReturnType<OpenTools['accountState']> = 'running';
+    const ends = (session: string) =>
+      terminal().updateTab(tabFor(session) as string, { phase: 'exited' });
+    const ranBefore = start(items(4), tools({ accountState: () => state }));
+    await settle();
+    state = 'failed';
+    ends('s0');
+    ends('s1');
+    await settle();
+    expect(ranBefore.end).toMatchObject({ opened: 0, left: 4, stop: { kind: 'accountDown' } });
+
+    terminal().closeAll();
+    state = 'starting';
+    const cameUpForThem = start(items(2), tools({ accountState: () => state }));
+    await settle();
+    await comesUp('s0');
+    state = 'failed';
+    ends('s1');
+    await settle();
+    expect(cameUpForThem.end).toMatchObject({ opened: 1, left: 1, stop: { kind: 'accountDown' } });
+  });
+
   it('tries no other when the account would not start, though it hears so only after the tab', async () => {
     vi.useFakeTimers();
     let state: ReturnType<OpenTools['accountState']> = 'down';
     let looks = 0;
     const shortOf = async () => {
       looks += 1;
-      if (looks === 3) state = 'down';
+      if (looks === 3) state = 'failed';
       return null;
     };
     const result = start(items(4), tools({ accountState: () => state, shortOf }));
@@ -333,5 +357,21 @@ describe('when not all of them open', () => {
     terminal().updateTab(tabFor('s1') as string, { phase: 'exited' });
     await settle();
     expect(result.end).toMatchObject({ opened: 0, left: 3, stop: { kind: 'accountFailed' } });
+  });
+
+  it('never calls a start that was called off one that failed', async () => {
+    vi.useFakeTimers();
+    let state: ReturnType<OpenTools['accountState']> = 'failed';
+    const result = start(items(4), tools({ accountState: () => state }));
+    await settle();
+    // What an earlier start came to keeps none of them from having theirs.
+    expect(opened()).toEqual(['s0', 's1']);
+    state = 'starting';
+    await settle();
+    state = 'down';
+    terminal().updateTab(tabFor('s0') as string, { phase: 'exited' });
+    terminal().updateTab(tabFor('s1') as string, { phase: 'exited' });
+    await settle();
+    expect(result.end).toEqual({ opened: 0, failed: [], left: 4, stop: { kind: 'accountDown' } });
   });
 });

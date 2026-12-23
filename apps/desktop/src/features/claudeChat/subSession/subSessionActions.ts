@@ -29,6 +29,14 @@ export function conversationTitle(tabId: string): string {
   return title ?? useTerminalStore.getState().tabs[tabId]?.title ?? '';
 }
 
+/** `conversationTitle` as the stores now say: a tab put back is named once its page is read. */
+export function useConversationTitle(tabId: string): string {
+  const read = () => conversationTitle(tabId);
+  useTerminalStore(read);
+  useChatStore(read);
+  return useSubSessionStore(read);
+}
+
 /** The person pressed Start on the card. */
 export function startAsked(tabId: string, itemId: string): void {
   answerSubSession(tabId, itemId, true);

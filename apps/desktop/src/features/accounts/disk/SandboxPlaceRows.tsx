@@ -1,12 +1,15 @@
 import { HardDriveUpload, TriangleAlert, Undo2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { toApiError } from '@/ipc/errors';
+import { useDaemonMutation } from '@/ipc/mutations';
 import { useDiskLocations } from '@/ipc/queries';
 import type { InstanceView, OldDisk } from '@/ipc/types';
 import { unbroken } from '@/lib/format';
 import { useFormat } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
+import { announce } from '@/ui/LiveRegion';
 import { SettingsRow } from '@/ui/SettingsGroup';
 import { MoveDiskSheet } from './MoveDiskSheet';
 import { accountIn, placeOf } from './places';
@@ -31,6 +34,11 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
   const text = usePlaceText();
   const { data: places } = useDiskLocations();
   const back = useMoveBack(view);
+  // That the row goes is seen, but not heard.
+  const keep = useDaemonMutation('instance.moveDisk.keepOld', {
+    onSuccess: () => announce(t('disks.old.kept')),
+  });
+  const oldId = useId();
   const [isRemoving, setRemoving] = useState(false);
   const [isSheetOpen, setSheetOpen] = useState(false);
   const { id: instance } = view.instance;
@@ -39,20 +47,24 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
   const isMoving = state.kind === 'moving';
   // Until it has started where it is now, its old files wait for it, and it can't move on.
   const isUndecided = oldDisk?.canGoBack === true;
+  // Another computer's files for good: all there is to do is to know.
+  const isTheirs = oldDisk?.isUsedElsewhere === true && !isUndecided;
   const place = placeOf(places, instance);
   const path = diskMissing?.path ?? place?.path;
   const bytes = accountIn(place, instance)?.bytes;
+  const where = useRef<HTMLSpanElement>(null);
   const move = useRef<HTMLButtonElement>(null);
   const goBack = useRef<HTMLButtonElement>(null);
   /** What the old files' row still offers: their deletion, and at least the row itself. */
   const offered = !oldDisk || isMoving ? 0 : oldDisk.isUsedElsewhere ? 1 : 2;
   const wasOffered = useRef(offered);
   // The button that was pressed goes, alone or with its row: the keyboard goes on from the one
-  // before it.
+  // before it, or from where the sandbox is while none can be pressed there.
   useEffect(() => {
     if (isRemoving) return;
     if (offered < wasOffered.current && document.activeElement === document.body) {
-      const before = goBack.current ?? move.current;
+      const buttons = [goBack.current, move.current];
+      const before = buttons.find((button) => button?.disabled === false) ?? where.current;
       before?.focus({ preventScroll: true });
     }
     wasOffered.current = offered;
@@ -63,7 +75,7 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
       <SettingsRow
         label={t('disks.account.label')}
         description={
-          <span className={styles.lines}>
+          <span ref={where} tabIndex={-1} className={styles.lines}>
             <span className={styles.place}>
               {isMoving
                 ? text.moving(state.to)
@@ -109,13 +121,19 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
       {oldDisk && !isMoving && (
         <SettingsRow
           label={t('disks.old.left', { size: format.bytes(oldDisk.bytes) })}
+          labelId={`${oldId}-left`}
           description={
             <span className={styles.lines}>
-              <span>{t(`disks.old.${prospectOf(oldDisk)}`)}</span>
+              <span id={`${oldId}-prospect`}>{t(`disks.old.${prospectOf(oldDisk)}`)}</span>
               {oldDisk.isUsedElsewhere && oldDisk.canGoBack && (
                 <span>{t('disks.old.theirsBack')}</span>
               )}
               {back.error && <ErrorNotice error={back.error} instanceId={instance} />}
+              {isTheirs && keep.error && (
+                <div role="alert">
+                  <ErrorNotice error={toApiError(keep.error)} instanceId={instance} />
+                </div>
+              )}
             </span>
           }
         >
@@ -140,6 +158,16 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
                 onPress={() => setRemoving(true)}
               >
                 {t('disks.old.delete')}
+              </Button>
+            )}
+            {isTheirs && (
+              <Button
+                size="small"
+                aria-describedby={`${oldId}-left ${oldId}-prospect`}
+                isPending={keep.isPending}
+                onPress={() => keep.mutate({ instance })}
+              >
+                {t('disks.old.gotIt')}
               </Button>
             )}
           </span>

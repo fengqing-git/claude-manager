@@ -1,17 +1,19 @@
-// A picture too large to come along opens from the file Claude read, through the rows as they are.
+// A picture whose bytes are not in the conversation opens from the file Claude read, through the
+// rows as they are.
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkAccountProvider } from '@/features/accounts/browser/webLinks';
+import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import type { InstanceId } from '@/gen/proto';
 import { apiError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
+import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
+import { groupRows, TranscriptFrame } from '../ChatTranscript';
 import type { ToolItem } from '../chatModel';
 import { imageBlob } from '../kit/imageBlobs';
-import { RowView } from '../transcript/RowView';
-import { groupRows } from '../transcript/rows';
 
 const ACCOUNT = sampleInstance('work').instance;
 const PATH = '/Users/me/Developer/app/shot.png';
@@ -31,25 +33,27 @@ const read = (path: string, bytes: number | null): ToolItem => ({
 /** The row of `calls`, unfolded; the file has `size` bytes by now. */
 async function show(
   calls: ToolItem[],
-  { account = ACCOUNT.id, size }: { account?: InstanceId | null; size?: number } = {},
+  {
+    account = ACCOUNT.id,
+    size,
+    isLinked = false,
+  }: { account?: InstanceId | null; size?: number; isLinked?: boolean } = {},
 ) {
   const connection = createMockConnection({ live: false, latency: 0 });
   const file = new Blob([PNG, new Uint8Array((size ?? PNG.length) - PNG.length)]);
   const readPicture = vi.spyOn(connection.host, 'readSharedImage').mockResolvedValue(file);
-  const [row] = groupRows(calls);
-  if (!row) throw new Error('no row');
   const { user, unmount } = renderWithProviders(
-    <LinkAccountProvider value={account}>
-      <RowView
-        row={row}
-        tabId="tab"
-        isStreaming={false}
-        openLink={() => {}}
-        openPath={() => {}}
-        copy={() => {}}
-        onShowTerminal={() => {}}
-      />
-    </LinkAccountProvider>,
+    <LinkedWindowProvider value={isLinked ? mockLinkedWindow() : null}>
+      <LinkAccountProvider value={account}>
+        <TranscriptFrame
+          tabId="tab"
+          rows={groupRows(calls)}
+          isRunning={false}
+          isLive
+          onShowTerminal={() => {}}
+        />
+      </LinkAccountProvider>
+    </LinkedWindowProvider>,
     { connection },
   );
   await user.click(await screen.findByRole('button', { name: /讀取了/ }));
@@ -114,6 +118,16 @@ describe('a picture too large to come along', () => {
       '這個檔案已經不是能顯示的圖片，不能在這裡打開。',
       null,
     ],
+    [
+      apiError('invalid_request', 'held', { reason: 'unreadable' }),
+      '讀不到這張圖片。可能有別的程式正在使用它，或是沒有讀取這個檔案的權限。',
+      null,
+    ],
+    [
+      apiError('folder_access_denied', 'kept', { path: '/Users/me/Developer/app' }),
+      /Developer\/app/,
+      null,
+    ],
   ])('says why it cannot be opened, and lets it be tried again', async (error, title, more) => {
     const { user, readPicture } = await show([read(PATH, 900_000)]);
     readPicture.mockRejectedValueOnce(error);
@@ -125,7 +139,7 @@ describe('a picture too large to come along', () => {
     expect(await screen.findByRole('dialog', { name: '圖片檢視' })).toBeInTheDocument();
   });
 
-  it('is read once however often it is pressed meanwhile, and dropped when its row is gone', async () => {
+  it('is read once however often it is pressed meanwhile, and dropped when its conversation is gone', async () => {
     const { user, unmount, readPicture } = await show([read(PATH, 900_000)]);
     let bring: (file: Blob) => void = () => {};
     readPicture.mockReturnValueOnce(
@@ -143,9 +157,31 @@ describe('a picture too large to come along', () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 
-  it('only says it is too large where whose file it is, or which, is not known', async () => {
-    await show([read(PATH, 900_000)], { account: null });
+  it.each([
+    ['whose file it is, or which, is not known', { account: null }],
+    ['the window shows another computer, whose files it is refused', { isLinked: true }],
+  ])('only says it is too large where %s', async (_, given) => {
+    await show([read(PATH, 900_000)], given);
     expect(screen.getByText('圖片太大，沒有顯示縮圖')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
+  });
+});
+
+// Only the newest few keep their bytes in a long conversation.
+describe('a small picture the conversation let go of', () => {
+  it('opens from the file it was read from', async () => {
+    const { user, readPicture } = await show([read(PATH, 1200)], { size: 1200 });
+    const open = screen.getByRole('button', { name: OPEN });
+    expect(open).toHaveAccessibleName('打開圖片 1.2 kB');
+    await user.click(open);
+    expect(readPicture.mock.calls).toEqual([[ACCOUNT.id, PATH]]);
+    expect(await screen.findByRole('dialog', { name: '圖片檢視' })).toBeInTheDocument();
+  });
+
+  it('says which file it was where that cannot be read from here', async () => {
+    await show([read(PATH, 1200)], { account: null });
+    expect(screen.getByText(PATH)).toBeInTheDocument();
+    expect(screen.queryByText('圖片太大，沒有顯示縮圖')).toBeNull();
     expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
   });
 });

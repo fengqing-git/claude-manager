@@ -169,6 +169,7 @@ pnpm exec vite --port 1421 --host 127.0.0.1
 - [ ] 請 Claude「在 worktree 裡做」：`EnterWorktree` 變成「進入 worktree …」一列，分頁與標籤跟著換；再請它離開並保留、離開並移除，列與分頁都正確。
 - [ ] 在 worktree 對話裡請 Claude 改主要資料夾的檔案、在主要資料夾執行 git：被擋下的呼叫是說明樣式（「這段對話在 worktree 裡，不能改主要資料夾的檔案」）；如果顯示成一般的失敗，記下 CLI 的原文。
 - [ ] 關閉 worktree 分頁：記下 CLI 被掛斷時有沒有自己移除乾淨的 worktree、留下鎖或印出什麼。有工作時在對話框選［移除並關閉］：10 秒內 `git worktree list` 與 `git branch` 都沒有它。
+- [ ] 手機在 worktree 裡開的對話，用手機、閒置或通知的［結束對話］收掉：十幾秒內清單不再寫「使用中」，可以移除；另一段還在那個 worktree 裡的對話不受影響。
 - [ ] 保留之後看清單：上次活動與［接回對話］正確；接回後回到 worktree，過去的對話載入。在儲存庫子資料夾開的分頁也試一次。
 - [ ] 在 worktree 對話裡試倒回、分出新對話、切到完整訪問權限：都留在同一個 worktree。
 - [ ] 請 Claude 開一個 `isolation: worktree` 的子代理：那一列附 `⎇` 與分支。

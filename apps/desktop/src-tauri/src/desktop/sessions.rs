@@ -12,14 +12,15 @@ use cm_desktop_wire::WindowId;
 use cm_model::DesktopApp;
 use cm_proto::{ApiError, ErrorCode};
 use tauri::async_runtime::JoinHandle;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, watch};
 
 use super::elsewhere;
+use super::engine::Wanted;
 use super::native::LABEL_PREFIX;
 use super::session::{self, Command, Started};
 use super::status::{self, AppKey, DesktopStatus, Phase};
-use super::transport;
+use super::transport::{self, Reader, Writer};
 use crate::link::DaemonLink;
 use crate::window;
 
@@ -32,9 +33,14 @@ const SHUTDOWN_WAIT: Duration = Duration::from_millis(500);
 /// ending Claude Desktop take seconds (`session::CLOSE_WAIT`, `QUIT_WAIT`); past this it is
 /// stuck on its way out.
 pub(crate) const CLOSE_LIMIT: Duration = Duration::from_secs(20);
-/// How long opening an app waits for its last session to be over: a page wanted, or a pinned
-/// taskbar icon clicked, right as the app quit opens it again rather than being lost.
-const REOPEN_WAIT: Duration = Duration::from_secs(10);
+/// How long opening an app waits for its last session to be over, which may take Linux a while
+/// (`session::ending`): what the person clicks right as the app ends opens it again rather than
+/// being lost.
+const REOPEN_WAIT: Duration = Duration::from_secs(20);
+/// The daemon lets go of a session a moment after it told its end, and refuses the next until
+/// then.
+const RELEASE_WAIT: Duration = Duration::from_secs(2);
+const RELEASE_RETRY: Duration = Duration::from_millis(100);
 /// A session that ends this soon after it was only raised for the daemon may have been on its
 /// way out already: the daemon is asked whether the app is still wanted.
 pub(crate) const RAISED_LATELY: Duration = Duration::from_secs(15);
@@ -52,8 +58,9 @@ struct Inner {
     sessions: HashMap<AppKey, Entry>,
     /// Window label to its session and toplevel.
     routes: HashMap<String, Route>,
-    /// A helper's session was closed before it opened: it never opens.
-    is_closed_early: bool,
+    /// A helper that quits: its session is over, or was closed before it opened. None opens any
+    /// more.
+    is_retired: bool,
 }
 
 struct Entry {
@@ -69,6 +76,18 @@ struct Entry {
     ended: watch::Sender<bool>,
     /// When the running session was last raised for the daemon (`show`).
     raised_at: Option<tokio::time::Instant>,
+    /// What the person last asked for as it ends: the app again, or to close it.
+    is_wanted: Option<bool>,
+}
+
+/// A session about to open.
+struct Begun {
+    key: AppKey,
+    number: u64,
+    commands: mpsc::Receiver<Command>,
+    wanted: Wanted,
+    /// It follows another at once.
+    is_next: bool,
 }
 
 enum Opening {
@@ -122,7 +141,8 @@ impl DesktopSessions {
         }
     }
 
-    /// Opens the account's session of an app, or brings up the one already open.
+    /// Opens the account's session of an app, or brings up the one already open; one that is
+    /// ending is followed by the next.
     pub(super) async fn open(
         &self,
         app: &AppHandle,
@@ -145,18 +165,6 @@ impl DesktopSessions {
         self.open_with(app, link, key, Command::Raise).await
     }
 
-    /// As [`Self::open`], once a session of the app still ending is over.
-    #[cfg(windows)]
-    pub(super) async fn open_once_over(
-        &self,
-        app: &AppHandle,
-        link: &DaemonLink,
-        key: AppKey,
-    ) -> Result<(), ApiError> {
-        self.until_over(key).await?;
-        self.open(app, link, key).await
-    }
-
     /// Waits up to [`REOPEN_WAIT`] for a session of `key` on its way out to be over.
     async fn until_over(&self, key: AppKey) -> Result<(), ApiError> {
         let ending = self
@@ -165,13 +173,22 @@ impl DesktopSessions {
             .get(&key)
             .filter(|entry| entry.is_ending)
             .map(|entry| entry.ended.subscribe());
-        let Some(mut ended) = ending else {
-            return Ok(());
-        };
-        tokio::time::timeout(REOPEN_WAIT, ended.wait_for(|over| *over))
-            .await
-            .map(|_| ())
-            .map_err(|_| status::about(key.app, still_closing()))
+        match ending {
+            Some(ended) => wait_over(key, ended).await,
+            None => Ok(()),
+        }
+    }
+
+    /// Has the session of `key` that is ending followed by the next (`over`), unless the person
+    /// closes it after all; `None` when none is ending.
+    fn open_next(&self, key: AppKey) -> Option<watch::Receiver<bool>> {
+        let mut inner = self.lock();
+        let entry = inner
+            .sessions
+            .get_mut(&key)
+            .filter(|entry| entry.is_ending)?;
+        entry.is_wanted = Some(true);
+        Some(entry.ended.subscribe())
     }
 
     /// Raises the windows of a session that runs; opens nothing. For a desktop helper, whose
@@ -195,28 +212,59 @@ impl DesktopSessions {
         key: AppKey,
         again: Command,
     ) -> Result<(), ApiError> {
-        let (number, commands) = match self.begin(key) {
-            Opening::Running(running) => {
-                if matches!(again, Command::Raise) {
-                    self.raised(key);
+        let (number, commands) = loop {
+            match self.begin(key) {
+                Opening::Running(running) => {
+                    self.asked_again(key, &again);
+                    return running
+                        .send(again)
+                        .await
+                        .map_err(|_| ApiError::disconnected());
                 }
-                return running
-                    .send(again)
-                    .await
-                    .map_err(|_| ApiError::disconnected());
+                Opening::New(number, commands) => break (number, commands),
+                Opening::Ending if matches!(again, Command::Open) => {
+                    if let Some(ended) = self.open_next(key) {
+                        return wait_over(key, ended).await;
+                    }
+                    // Over just now.
+                }
+                Opening::Ending => return Err(status::about(key.app, still_closing())),
+                Opening::Closed => return Ok(()),
             }
-            Opening::New(number, commands) => (number, commands),
-            Opening::Ending => return Err(status::about(key.app, still_closing())),
-            Opening::Closed => return Ok(()),
         };
+        let begun = Begun {
+            key,
+            number,
+            commands,
+            wanted: Wanted::asked(),
+            is_next: false,
+        };
+        self.start(app, link, begun, again).await
+    }
+
+    /// Opens the stream of a session and runs it; `asked` is what it began for.
+    async fn start(
+        &self,
+        app: &AppHandle,
+        link: &DaemonLink,
+        begun: Begun,
+        asked: Command,
+    ) -> Result<(), ApiError> {
+        let Begun {
+            key,
+            number,
+            commands,
+            wanted,
+            is_next,
+        } = begun;
         self.emit(app, &DesktopStatus::starting(key, None));
         #[cfg(windows)]
         super::icon_store::prepare(app, key);
-        let (reader, writer) = match transport::open(link.options(), key).await {
+        let (reader, writer) = match open_stream(link, key, is_next).await {
             Ok(opened) => opened,
             Err(error) => {
                 tracing::info!(instance = %key.instance, app = %key.app, code = %error.code, "could not open the desktop app");
-                let (status, error) = elsewhere::not_opened(key, &again, error);
+                let (status, error) = elsewhere::not_opened(key, &asked, error);
                 self.finish(app, key, number, status);
                 return Err(error);
             }
@@ -229,6 +277,7 @@ impl DesktopSessions {
             reader,
             writer,
             commands,
+            wanted,
         }));
         if let Some(entry) = self.lock().sessions.get_mut(&key)
             && entry.number == number
@@ -241,7 +290,7 @@ impl DesktopSessions {
     /// The running session, or a new entry for the one about to start.
     fn begin(&self, key: AppKey) -> Opening {
         let mut inner = self.lock();
-        if inner.is_closed_early {
+        if inner.is_retired {
             return Opening::Closed;
         }
         if inner
@@ -258,6 +307,11 @@ impl DesktopSessions {
         if let Some(running) = running {
             return Opening::Running(running);
         }
+        let (number, commands) = self.add(&mut inner, key);
+        Opening::New(number, commands)
+    }
+
+    fn add(&self, inner: &mut Inner, key: AppKey) -> (u64, mpsc::Receiver<Command>) {
         let number = self.next_session.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel(COMMAND_DEPTH);
         let entry = Entry {
@@ -268,9 +322,38 @@ impl DesktopSessions {
             task: None,
             ended: watch::Sender::new(false),
             raised_at: None,
+            is_wanted: None,
         };
         inner.sessions.insert(key, entry);
-        Opening::New(number, receiver)
+        (number, receiver)
+    }
+
+    /// Begins the next session of `key` in the place of `number`, which is over, when the app is
+    /// still wanted: for `wanted`, unless the person said something since.
+    fn begin_next(&self, key: AppKey, number: u64, mut wanted: Wanted) -> Option<Begun> {
+        let mut inner = self.lock();
+        let entry = inner
+            .sessions
+            .get(&key)
+            .filter(|entry| entry.number == number)?;
+        match entry.is_wanted {
+            Some(false) => return None,
+            Some(true) => wanted.is_asked = true,
+            None if wanted.is_nothing() => return None,
+            None => {}
+        }
+        entry.ended.send_replace(true);
+        inner
+            .routes
+            .retain(|_, route| !(route.key == key && route.number == number));
+        let (number, commands) = self.add(&mut inner, key);
+        Some(Begun {
+            key,
+            number,
+            commands,
+            wanted,
+            is_next: true,
+        })
     }
 
     /// Ends the session as quitting it from one of its windows does: its windows
@@ -286,6 +369,7 @@ impl DesktopSessions {
             };
             // The person closes it: nothing brings it back.
             entry.raised_at = None;
+            entry.is_wanted = Some(false);
             (entry.commands.clone(), entry.ended.subscribe())
         };
         let over = async move {
@@ -312,9 +396,22 @@ impl DesktopSessions {
             if inner.sessions.contains_key(&key) {
                 return;
             }
-            inner.is_closed_early = true;
+            inner.is_retired = true;
         }
         statuses.send_replace(Some(DesktopStatus::new(key, Phase::Closed)));
+    }
+
+    /// The helper is about to quit, its session being over: from here on none opens. False when
+    /// the person opened the app again meanwhile, and the helper goes on.
+    #[cfg(target_os = "macos")]
+    pub(super) fn retire(&self, key: AppKey) -> bool {
+        let mut inner = self.lock();
+        let is_open = inner
+            .sessions
+            .get(&key)
+            .is_some_and(|entry| entry.commands.is_some() || entry.is_ending);
+        inner.is_retired |= !is_open;
+        !is_open
     }
 
     pub(crate) fn statuses(&self) -> Vec<DesktopStatus> {
@@ -420,8 +517,32 @@ impl DesktopSessions {
             .retain(|_, route| !(route.key == key && route.number == number));
     }
 
+    /// A session that ran is over. When the app is still wanted, the next one opens at once,
+    /// and nobody hears that this one ended.
+    pub(super) fn over(
+        &self,
+        app: &AppHandle,
+        link: &DaemonLink,
+        (key, number): (AppKey, u64),
+        status: DesktopStatus,
+        wanted: Wanted,
+    ) {
+        let Some(begun) = self.begin_next(key, number, wanted) else {
+            self.finish(app, key, number, status);
+            return;
+        };
+        tracing::info!(instance = %key.instance, app = %key.app, links = begun.wanted.links.len(), "opening a desktop app again that was wanted as it ended");
+        let (app, link) = (app.clone(), link.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Some(sessions) = app.try_state::<DesktopSessions>() {
+                // How it went is the session's status.
+                let _ = sessions.start(&app, &link, begun, Command::Open).await;
+            }
+        });
+    }
+
     /// A session ended, closed or failed.
-    pub(super) fn finish(&self, app: &AppHandle, key: AppKey, number: u64, status: DesktopStatus) {
+    fn finish(&self, app: &AppHandle, key: AppKey, number: u64, status: DesktopStatus) {
         let was_raised = status.phase == Phase::Closed && self.was_raised_lately(key, number);
         if self.settle(key, number, status.clone()) {
             self.emit(app, &status);
@@ -432,9 +553,15 @@ impl DesktopSessions {
         }
     }
 
-    fn raised(&self, key: AppKey) {
+    /// The running session is asked for again: raised for the daemon, or opened by the person,
+    /// who may have closed it just before.
+    fn asked_again(&self, key: AppKey, again: &Command) {
         if let Some(entry) = self.lock().sessions.get_mut(&key) {
-            entry.raised_at = Some(tokio::time::Instant::now());
+            if matches!(again, Command::Raise) {
+                entry.raised_at = Some(tokio::time::Instant::now());
+            } else {
+                entry.is_wanted = None;
+            }
         }
     }
 
@@ -528,6 +655,35 @@ impl DesktopSessions {
             return;
         }
         emit_to_main(app, status);
+    }
+}
+
+/// Waits up to [`REOPEN_WAIT`] for a session to be over.
+async fn wait_over(key: AppKey, mut ended: watch::Receiver<bool>) -> Result<(), ApiError> {
+    // An error is an entry that closed and is gone, which is over too.
+    tokio::time::timeout(REOPEN_WAIT, ended.wait_for(|over| *over))
+        .await
+        .map(|_| ())
+        .map_err(|_| status::about(key.app, still_closing()))
+}
+
+async fn open_stream(
+    link: &DaemonLink,
+    key: AppKey,
+    is_next: bool,
+) -> Result<(Reader, Writer), ApiError> {
+    let deadline = tokio::time::Instant::now() + RELEASE_WAIT;
+    loop {
+        match transport::open(link.options(), key).await {
+            Err(error)
+                if is_next
+                    && elsewhere::is_refusal(&error)
+                    && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(RELEASE_RETRY).await;
+            }
+            opened => return opened,
+        }
     }
 }
 
@@ -710,6 +866,89 @@ mod tests {
             .unwrap();
     }
 
+    /// A session of `key` on its way out.
+    fn ending(sessions: &DesktopSessions, key: AppKey) -> u64 {
+        let Opening::New(number, _commands) = sessions.begin(key) else {
+            panic!("a new session");
+        };
+        sessions.ending(key, number);
+        number
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_app_opened_as_it_ends_opens_again_once_it_is_over() {
+        let sessions = DesktopSessions::new();
+        let key = AppKey::claude(InstanceId::generate());
+        assert!(sessions.open_next(key).is_none(), "none is ending");
+        let number = ending(&sessions, key);
+        let over = sessions.open_next(key).unwrap();
+        let begun = sessions.begin_next(key, number, Wanted::default()).unwrap();
+        wait_over(key, over).await.unwrap();
+        assert!(begun.is_next && begun.wanted.is_asked);
+        assert_ne!(begun.number, number);
+        // The next one is there already: opening once more only brings it up.
+        assert!(matches!(sessions.begin(key), Opening::Running(_)));
+        assert_eq!(sessions.statuses(), [DesktopStatus::starting(key, None)]);
+        // The one before says nothing any more.
+        assert!(!sessions.settle(key, number, DesktopStatus::new(key, Phase::Closed)));
+    }
+
+    #[test]
+    fn what_linux_was_asked_for_too_late_opens_the_app_again() {
+        let sessions = DesktopSessions::new();
+        let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
+        let number = ending(&sessions, key);
+        assert!(
+            sessions
+                .begin_next(key, number, Wanted::default())
+                .is_none(),
+            "nobody wants it"
+        );
+        let mut wanted = Wanted::default();
+        wanted.add("https://example.com/a".to_owned(), false);
+        let begun = sessions.begin_next(key, number, wanted).unwrap();
+        assert_eq!(begun.wanted.links.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_person_has_the_last_word_on_an_app_that_ends() {
+        let sessions = std::sync::Arc::new(DesktopSessions::new());
+        let key = AppKey::claude(InstanceId::generate());
+        // Opened again, then closed after all.
+        let number = ending(&sessions, key);
+        assert!(sessions.open_next(key).is_some());
+        let closing = std::sync::Arc::clone(&sessions);
+        let closed = tokio::spawn(async move { closing.close(key).await });
+        tokio::task::yield_now().await;
+        assert!(sessions.begin_next(key, number, Wanted::asked()).is_none());
+        // Closed, then opened again.
+        assert!(sessions.open_next(key).is_some());
+        assert!(
+            sessions
+                .begin_next(key, number, Wanted::default())
+                .is_some()
+        );
+        closed.await.unwrap().unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_helper_quits_only_while_its_app_is_not_opened_again() {
+        let sessions = DesktopSessions::new();
+        let key = AppKey::claude(InstanceId::generate());
+        let number = ending(&sessions, key);
+        assert!(!sessions.retire(key), "it still ends");
+        assert!(sessions.settle(key, number, DesktopStatus::new(key, Phase::Closed)));
+        let Opening::New(number, _commands) = sessions.begin(key) else {
+            panic!("its Dock icon opens it again");
+        };
+        assert!(!sessions.retire(key));
+        sessions.ending(key, number);
+        assert!(sessions.settle(key, number, DesktopStatus::new(key, Phase::Closed)));
+        assert!(sessions.retire(key));
+        assert!(matches!(sessions.begin(key), Opening::Closed));
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_session_that_ends_right_after_it_was_raised_is_checked_again() {
         let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
@@ -719,7 +958,7 @@ mod tests {
                 panic!("a first session");
             };
             assert!(!sessions.was_raised_lately(key, number));
-            sessions.raised(key);
+            sessions.asked_again(key, &Command::Raise);
             tokio::time::advance(wait).await;
             assert_eq!(sessions.was_raised_lately(key, number), expected);
             assert!(!sessions.was_raised_lately(key, number + 1), "a later one");
@@ -733,7 +972,7 @@ mod tests {
         let Opening::New(number, mut commands) = sessions.begin(key) else {
             panic!("a first session");
         };
-        sessions.raised(key);
+        sessions.asked_again(key, &Command::Raise);
         let session = std::sync::Arc::clone(&sessions);
         let quitting = tokio::spawn(async move {
             assert!(matches!(commands.recv().await, Some(Command::Quit)));

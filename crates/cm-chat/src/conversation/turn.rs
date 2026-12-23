@@ -71,6 +71,7 @@ impl Conversation {
         self.menu_gone();
         self.turn.is_awaiting = false;
         self.turn.is_queued_handover = false;
+        self.delivery.unrecorded.turn_started();
         self.turn.started_at = Some(self.now);
         self.turn.tokens = 0;
         self.turn.has_unseen_end = false;
@@ -242,6 +243,7 @@ impl Conversation {
         self.abandon_delivery();
         self.abandon_reach();
         self.controls.end_switches();
+        self.wanted.ask_again();
         self.plan_follow = None;
         self.timers.cancel_all();
         self.phase = Phase::Ended(reason);

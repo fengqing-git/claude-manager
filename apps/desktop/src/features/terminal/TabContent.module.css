@@ -73,17 +73,3 @@
   text-align: center;
   text-wrap: balance;
 }
-
-.failure {
-  display: grid;
-  align-content: center;
-  gap: 10px;
-  width: min(100% - 48px, 480px);
-  margin: auto;
-}
-
-.failureActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}

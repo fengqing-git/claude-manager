@@ -25,6 +25,9 @@ use tokio::time::Instant;
 
 use super::fake_guest::{self, GuestOs};
 
+/// Unlike any platform's, so a script that has it got it from `caps()`.
+pub const FAKE_REPORTING_ORDER: u32 = 3;
+
 /// How the next launched VM behaves.
 #[derive(Debug, Clone, Default)]
 pub struct Behavior {
@@ -66,6 +69,7 @@ impl Hypervisor for FakeHypervisor {
             seed_format: SeedFormat::NoCloudFat,
             max_mtu: 1500,
             memory_return: *self.memory_return.lock().unwrap(),
+            reporting_order: FAKE_REPORTING_ORDER,
         }
     }
 

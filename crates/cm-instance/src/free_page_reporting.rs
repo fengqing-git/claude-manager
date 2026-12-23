@@ -40,34 +40,41 @@ done
 ! ls "$driver" 2>/dev/null | grep -q '^virtio'
 "#;
 
-/// Shell lines that report free blocks from 128 KiB (order 5) up instead of Linux's default
-/// 2 MiB, so memory freed between cached files and kernel objects goes back too; on the Mac
-/// that is eight of its 16 KiB pages (docs/instance.md, "Linux 釋放的記憶體"). Runtime state:
-/// every boot needs it again.
-macro_rules! set_reporting_order {
-    () => {
+/// Shell lines that report free blocks from `HypervisorCaps::reporting_order` up instead of
+/// Linux's default 2 MiB, so memory freed between cached files and kernel objects goes back too
+/// (docs/instance.md, "Linux 釋放的記憶體"). Runtime state: every boot needs it again, and gets
+/// it once and only over the kernel's own value (-1 before a driver registers), so one that
+/// somebody set by hand stays.
+pub(crate) fn set_reporting_order(order: u32) -> String {
+    format!(
         r#"order=/sys/module/page_reporting/parameters/page_reporting_order
-[ "$(cat "$order" 2>/dev/null)" = 5 ] || echo 5 2>/dev/null > "$order"
+if [ ! -e /run/cm-reporting-order ]; then
+  default=$(awk '/^Page block order:/ {{ print $NF }}' /proc/pagetypeinfo 2>/dev/null)
+  case "$(cat "$order" 2>/dev/null)" in
+    -1 | "${{default:-9}}") echo {order} 2>/dev/null > "$order" ;;
+  esac
+  : > /run/cm-reporting-order
+fi
 "#
-    };
+    )
 }
-pub(crate) use set_reporting_order;
 
 /// Loads the driver, which starts reporting all free memory, and binds any balloon device
 /// (virtio device 5) left unbound. A kernel that keeps the default granularity still reports.
-pub(crate) const ON_SCRIPT: &str = concat!(
-    r#"# cm-memory: reporting on
+fn on_script(order: u32) -> String {
+    format!(
+        r#"# cm-memory: reporting on
 set -u
 modprobe virtio_balloon || exit 1
-"#,
-    set_reporting_order!(),
-    r#"driver=/sys/bus/virtio/drivers/virtio_balloon
+{set_order}driver=/sys/bus/virtio/drivers/virtio_balloon
 for device in /sys/bus/virtio/devices/*; do
   [ "$(cat "$device/device" 2>/dev/null)" = 0x0005 ] || continue
-  [ -e "$device/driver" ] || printf '%s' "${device##*/}" > "$driver/bind"
+  [ -e "$device/driver" ] || printf '%s' "${{device##*/}}" > "$driver/bind"
 done
 "#,
-);
+        set_order = set_reporting_order(order),
+    )
+}
 
 fn only_while_idle(inner: &Inner) -> bool {
     inner.hypervisor.caps().memory_return == MemoryReturn::WhileIdle
@@ -127,7 +134,8 @@ pub(crate) async fn on(inner: &Arc<Inner>) -> bool {
     if *known == Some((machine.generation, true)) {
         return true;
     }
-    let is_on = switch(inner, &machine, ON_SCRIPT, "on").await;
+    let script = on_script(inner.hypervisor.caps().reporting_order);
+    let is_on = switch(inner, &machine, &script, "on").await;
     // A failed switch may have done half of it: the next `off` runs the script again.
     *known = is_on.then_some((machine.generation, true));
     is_on
@@ -171,11 +179,77 @@ mod tests {
         assert!(OFF_SCRIPT.contains("blacklist virtio_balloon"));
         assert!(OFF_SCRIPT.contains("modprobe -r virtio_balloon"));
         assert!(OFF_SCRIPT.trim_end().ends_with("grep -q '^virtio'"));
-        assert!(ON_SCRIPT.contains("modprobe virtio_balloon"));
-        assert!(!ON_SCRIPT.contains("modprobe.d"));
-        assert!(ON_SCRIPT.contains("echo 5 2>/dev/null > \"$order\""));
-        for script in [OFF_SCRIPT, ON_SCRIPT] {
+        let on = on_script(5);
+        assert!(on.contains("modprobe virtio_balloon"));
+        assert!(!on.contains("modprobe.d"));
+        assert!(on.contains(&set_reporting_order(5)));
+        assert!(on.contains(r#"printf '%s' "${device##*/}" > "$driver/bind""#));
+        for script in [OFF_SCRIPT, &on] {
             assert!(!script.contains("memory.reclaim"));
         }
+    }
+
+    /// Linux's own files, as one boot has them.
+    #[cfg(unix)]
+    struct Boot {
+        files: tempfile::TempDir,
+        script: String,
+    }
+
+    #[cfg(unix)]
+    impl Boot {
+        fn new(order: u32, now: &str, block_order: Option<&str>) -> Self {
+            let files = tempfile::tempdir().expect("a folder");
+            let script = [
+                "/sys/module/page_reporting/parameters/page_reporting_order",
+                "/proc/pagetypeinfo",
+                "/run/cm-reporting-order",
+            ]
+            .iter()
+            .fold(set_reporting_order(order), |script, path| {
+                let name = path.rsplit('/').next().expect("a name");
+                let own = files.path().join(name);
+                script.replace(path, own.to_str().expect("a UTF-8 path"))
+            });
+            let boot = Self { files, script };
+            boot.set(now);
+            if let Some(block_order) = block_order {
+                let info = format!("Page block order: {block_order}\nPages per block:  512\n");
+                std::fs::write(boot.files.path().join("pagetypeinfo"), info).expect("write");
+            }
+            boot
+        }
+
+        fn set(&self, order: &str) {
+            let path = self.files.path().join("page_reporting_order");
+            std::fs::write(path, format!("{order}\n")).expect("write");
+        }
+
+        fn after_the_script(&self) -> String {
+            let mut sh = std::process::Command::new("/bin/sh");
+            let ran = cm_platform::std_child_output(sh.args(["-uc", &self.script])).expect("sh");
+            assert!(ran.status.success(), "{ran:?}");
+            let path = self.files.path().join("page_reporting_order");
+            let order = std::fs::read_to_string(path).expect("read");
+            order.trim_end().to_owned()
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn each_boot_reports_smaller_blocks_and_an_order_set_by_hand_stays() {
+        let boot = Boot::new(2, "9", Some("9"));
+        assert_eq!(boot.after_the_script(), "2");
+        for by_hand in ["5", "9"] {
+            boot.set(by_hand);
+            assert_eq!(boot.after_the_script(), by_hand, "the next check");
+        }
+
+        let before_ours = Boot::new(2, "7", Some("9"));
+        assert_eq!(before_ours.after_the_script(), "7", "set as Linux booted");
+        let other_kernel = Boot::new(5, "8", Some("8"));
+        assert_eq!(other_kernel.after_the_script(), "5");
+        let unregistered = Boot::new(2, "-1", None);
+        assert_eq!(unregistered.after_the_script(), "2");
     }
 }

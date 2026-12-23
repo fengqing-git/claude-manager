@@ -1,16 +1,19 @@
 import { ChevronRight, CornerDownLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { useChatStore } from '../chatStore';
 import type { FileTarget } from '../fileLinks';
 import { ChatButton } from '../kit/ChatButton';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import { Markdown } from '../Markdown';
 import styles from './SessionCard.module.css';
 import { openSubSession } from './SessionRecord';
-import { conversationTitle } from './subSessionActions';
+import { useConversationTitle } from './subSessionActions';
+import { ownTabsOf } from './subSessionIds';
 import { REPORT_HEAD } from './subSessionModel';
+import { useSubSessionStore } from './subSessionStore';
 
 /** Lines past this fold away until the person asks for the rest. */
 const FOLDED_LINES = 6;
@@ -22,7 +25,8 @@ export function isReport(text: string): boolean {
 }
 
 /**
- * The ids a report names in its own words, not in a reply it quotes (which a sub-session wrote).
+ * The ids a report names in its own words, not in a reply it quotes (which a sub-session wrote):
+ * the sessions they were started under, as Claude knows them.
  */
 export function namedIds(text: string): string[] {
   const own = text
@@ -35,9 +39,27 @@ export function namedIds(text: string): string[] {
 
 /** The conversation's own sub-sessions a report names, as tabs still open. */
 function useNamedTabs(tabId: string, text: string): string[] {
-  const ids = namedIds(text);
-  return useTerminalStore(
-    useShallow((state) => ids.filter((id) => state.tabs[id]?.parent === tabId).slice(0, MAX_LINKS)),
+  const ids = useMemo(() => namedIds(text), [text]);
+  const find = () => ownTabsOf(tabId, ids).slice(0, MAX_LINKS);
+  // Each store's change may move one: a tab opened or closed, a session said, a link kept.
+  useTerminalStore(useShallow(find));
+  useChatStore(useShallow(find));
+  return useSubSessionStore(useShallow(find));
+}
+
+function NamedTab({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const title = useConversationTitle(id);
+  return (
+    <ChatButton
+      size="small"
+      variant="ghost"
+      aria-label={t('subSession.report.open', { title })}
+      onPress={() => openSubSession(id)}
+    >
+      <span className={styles.linkName}>{title}</span>
+      <ChevronRight {...ICON_XS} />
+    </ChatButton>
   );
 }
 
@@ -70,21 +92,9 @@ export function ReportRow({
         <CornerDownLeft {...ICON_SM} />
         <span className={styles.reportTitle}>{t('subSession.report.title')}</span>
         <span className={styles.reportLinks}>
-          {named.map((id) => {
-            const title = conversationTitle(id);
-            return (
-              <ChatButton
-                key={id}
-                size="small"
-                variant="ghost"
-                aria-label={t('subSession.report.open', { title })}
-                onPress={() => openSubSession(id)}
-              >
-                <span className={styles.linkName}>{title}</span>
-                <ChevronRight {...ICON_XS} />
-              </ChatButton>
-            );
-          })}
+          {named.map((id) => (
+            <NamedTab key={id} id={id} />
+          ))}
         </span>
       </div>
       <div className={styles.reportBody} data-folded={(isLong && !isOpen) || undefined}>

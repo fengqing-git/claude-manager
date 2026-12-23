@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatHostOf, releaseChatHost } from '@/features/terminal/chatHosts';
+import {
+  applyChatHostEvent,
+  chatHostOf,
+  holdChatHost,
+  releaseChatHost,
+} from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
@@ -70,6 +75,25 @@ describe('starting a tab', () => {
     expect(start).not.toHaveProperty('resume');
     expect(isDaemonTab(tabId)).toBe(true);
     expect(chatHostOf(tabId)).toMatchObject({ id: 'h1', engine: 'daemon', chat: chatRef() });
+  });
+
+  it('keeps what its host said before the start was answered', async () => {
+    const tabId = openTab({});
+    const host = freshHost('h1', INSTANCE);
+    // Its account is refused within milliseconds.
+    const over = {
+      ...host,
+      state: { kind: 'ended' as const, endedBy: 'exited' as const },
+      engine: 'daemon' as const,
+      chat: chatRef(),
+    };
+    const fake = client().answer('chat.start', () => {
+      applyChatHostEvent({ event: 'chatHost.changed', data: over } as never);
+      return { chat: chatRef(), host: 'h1' };
+    });
+    holdChatHost(tabId, host, fake as never);
+    expect(await startDaemonTab(tabId, fake as never, host, {})).toBe(true);
+    expect(chatHostOf(tabId)).toEqual(over);
   });
 
   it('takes a saved conversation up, or forks it, as the tab says', async () => {

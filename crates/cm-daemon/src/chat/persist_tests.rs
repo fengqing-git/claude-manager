@@ -1,5 +1,6 @@
-use cm_chat::conversation::SessionWorktree;
+use cm_chat::conversation::{SessionWorktree, SwitchPart, SwitchReport, SwitchStanding};
 use cm_chat::wire::Ready;
+use cm_proto::chat::limits::{MAX_QUEUE, MAX_SEND_CHARS};
 use cm_proto::chat::{ChatImage, ImageType, PermissionModeId};
 
 use super::*;
@@ -32,6 +33,7 @@ fn saved() -> SavedConversation {
             },
             stored: "a".repeat(32),
         }],
+        is_held: false,
     }];
     SavedConversation::new(&config)
 }
@@ -56,6 +58,89 @@ fn is_replaced_whole_and_read_back_as_it_was() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(names, [FILE], "no staged file is left");
+}
+
+#[test]
+fn a_message_held_for_the_person_stays_so_and_any_other_reads_as_it_always_did() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join(FILE);
+    let mut kept = saved();
+    save(dir.path(), &kept).unwrap();
+    // What an older version wrote, and what it reads of a message that goes by itself.
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("isHeld"));
+    assert!(!load(dir.path()).unwrap().queue[0].is_held);
+
+    kept.queue[0].is_held = true;
+    save(dir.path(), &kept).unwrap();
+    let config = load(dir.path()).unwrap().resume_config().unwrap();
+    assert!(config.queue[0].is_held);
+    assert!(SavedConversation::new(&config).queue[0].is_held);
+}
+
+#[test]
+fn a_switch_that_waits_is_kept_and_one_in_words_unknown_here_let_go_alone() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join(FILE);
+    let mut kept = saved();
+    save(dir.path(), &kept).unwrap();
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("switch"));
+    let part = |value: &str, standing| {
+        Some(SwitchPart {
+            value: value.into(),
+            standing,
+        })
+    };
+    let refused = SwitchStanding::Refused {
+        reason: Some("no such model".into()),
+    };
+    for (model, effort) in [
+        (SwitchStanding::Done, SwitchStanding::Waiting),
+        (refused, SwitchStanding::LeftOut),
+    ] {
+        kept.switch = Some(SwitchReport {
+            model: part("opus", model),
+            effort: part("xhigh", effort),
+        });
+        save(dir.path(), &kept).unwrap();
+        let config = load(dir.path()).unwrap().resume_config().unwrap();
+        assert_eq!(config.switch, kept.switch);
+        assert_eq!(SavedConversation::new(&config).switch, kept.switch);
+    }
+
+    let mut written = serde_json::to_value(&kept).unwrap();
+    written["switch"]["model"]["standing"] = serde_json::json!({ "kind": "later" });
+    std::fs::write(&file, written.to_string()).unwrap();
+    let read = load(dir.path()).unwrap();
+    assert_eq!((read.switch, read.queue), (None, kept.queue));
+}
+
+#[test]
+fn reads_back_more_of_the_longest_messages_than_a_queue_takes() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut kept = saved();
+    let longest = "😀".repeat(MAX_SEND_CHARS);
+    kept.queue = (0..2 * MAX_QUEUE + 5)
+        .map(|index| SavedMessage {
+            key: format!("k{index}"),
+            text: longest.clone(),
+            images: Vec::new(),
+            is_held: false,
+        })
+        .collect();
+    save(dir.path(), &kept).unwrap();
+    let read = load(dir.path()).expect("the conversation is not lost");
+    assert!(read.queue == kept.queue, "nor any message");
+}
+
+/// As a newer version may write it: none of its additions stand in an older one's way.
+#[test]
+fn passes_over_what_it_does_not_know() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut written = serde_json::to_value(saved()).unwrap();
+    written["later"] = serde_json::json!([{ "key": "k9" }]);
+    written["queue"][0]["later"] = true.into();
+    std::fs::write(dir.path().join(FILE), written.to_string()).unwrap();
+    assert_eq!(load(dir.path()).unwrap().queue, saved().queue);
 }
 
 #[test]

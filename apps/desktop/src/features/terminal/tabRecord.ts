@@ -12,8 +12,6 @@ export interface TabRecord {
   parent?: string;
   /** The account's tab on screen. */
   isActive?: true;
-  /** Its sub-sessions are folded away in the list. */
-  isCollapsed?: true;
   title: string;
   resume?: string;
   fork?: true;
@@ -42,7 +40,6 @@ const PANES: Record<ChatPane, true> = { chat: true, terminal: true };
 export interface TabPlace {
   order: number;
   isActive: boolean;
-  isCollapsed: boolean;
   pane: ChatPane | undefined;
 }
 
@@ -52,7 +49,6 @@ export function tabRecordOf(tab: TerminalTab, place: TabPlace): TabRecord {
     order: place.order,
     ...(tab.parent ? { parent: tab.parent } : {}),
     ...(place.isActive ? { isActive: true as const } : {}),
-    ...(place.isCollapsed ? { isCollapsed: true as const } : {}),
     title: tab.title,
     ...(tab.resume ? { resume: tab.resume } : {}),
     ...(tab.fork ? { fork: true as const } : {}),
@@ -76,7 +72,6 @@ export function currentTabRecord(tabId: string): TabRecord | null {
   return tabRecordOf(tab, {
     order: Math.max(0, (state.order[tab.slot] ?? []).indexOf(tabId)),
     isActive: state.active[tab.slot] === tabId,
-    isCollapsed: state.collapsed[tabId] === true,
     pane: useChatStore.getState().chats[tabId]?.pane,
   });
 }
@@ -129,7 +124,6 @@ export function readTabRecord(value: unknown): TabRecord | null {
     order,
     ...(parent && parent !== id ? { parent } : {}),
     ...(raw.isActive === true ? { isActive: true as const } : {}),
-    ...(raw.isCollapsed === true ? { isCollapsed: true as const } : {}),
     title: text(raw.title) ?? '',
     ...(resume ? { resume } : {}),
     ...(resume && raw.fork === true ? { fork: true as const } : {}),

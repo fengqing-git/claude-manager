@@ -59,14 +59,13 @@ export function keptActive(find: ChatFind, matches: readonly FindMatch[]): numbe
   return index >= 0 ? index : find.active;
 }
 
-/** Looking further back, the nearest of what came in: the one before the oldest match known. */
-export function olderActive(find: ChatFind, matches: readonly FindMatch[]): number {
-  const oldest = find.matches[0];
-  if (!oldest) return matches.length - 1;
-  const index = matches.findIndex(
-    (match) => match.itemId === oldest.itemId && match.index === oldest.index,
-  );
-  return index > 0 ? index - 1 : keptActive(find, matches);
+/** Looking further back, the nearest one older than the item at `from`; -1 while there is none. */
+export function olderActive(
+  matches: readonly FindMatch[],
+  order: ReadonlyMap<string, number>,
+  from: number,
+): number {
+  return matches.findLastIndex((match) => (order.get(match.itemId) ?? from) < from);
 }
 
 /**
@@ -87,8 +86,7 @@ export function useTranscriptFind(
   const items = useMemo(() => (isOpen ? drawnItems(rows) : NO_ITEMS), [isOpen, rows]);
   const [searched, setSearched] = useState(items);
   const [searchedFor, setSearchedFor] = useState(query);
-  const beyond = find?.beyond ?? null;
-  const isPageIn = beyond !== null && searched !== items && searched[0] !== items[0];
+  const isPageIn = isOpen && searched !== items && searched[0] !== items[0];
   if (searchedFor !== query || isPageIn) {
     setSearchedFor(query);
     setSearched(items);
@@ -113,42 +111,43 @@ export function useTranscriptFind(
     if (isOpen) noteEarlier(tabId, state);
   }, [isOpen, tabId, state]);
 
+  const isLooking = find?.isLooking === true;
   const shownFor = useRef<string | null>(null);
-  /** The query a page was loaded for: what it brings is gone to. */
-  const loadedFor = useRef<string | null>(null);
+  /** The items there were as it began to look back: only what is older than those is gone to. */
+  const known = useRef<ReadonlyMap<string, number> | null>(null);
   useEffect(() => {
     if (!isOpen) {
       shownFor.current = null;
+      known.current = null;
       return;
     }
     const current = useFindStore.getState().finds[tabId];
     if (!current || current.query !== query) return;
     const isNew = shownFor.current !== query;
     shownFor.current = query;
+    if (isNew || !isLooking) known.current = null;
+    known.current ??= isLooking ? order : null;
+    const from = searched.findIndex((item) => known.current?.has(item.id));
+    const older = olderActive(found.matches, order, from);
     const isFresh = isNew || current.foundQuery !== query || current.active < 0;
-    const isFurther =
-      loadedFor.current === query &&
-      current.beyond !== null &&
-      found.matches.length > current.beyond;
-    if (isFurther) loadedFor.current = null;
-    const active = isFurther
-      ? olderActive(current, found.matches)
-      : isFresh
-        ? firstActive(found.matches, order, firstShown(scroller.current, order))
-        : keptActive(current, found.matches);
-    showMatches(tabId, query, found, active, isNew || isFurther);
-  }, [isOpen, tabId, query, found, order, scroller]);
+    const active =
+      older >= 0
+        ? older
+        : isFresh
+          ? firstActive(found.matches, order, firstShown(scroller.current, order))
+          : keptActive(current, found.matches);
+    showMatches(tabId, query, found, active, isNew || older >= 0);
+  }, [isOpen, tabId, query, searched, found, order, isLooking, scroller]);
 
   const load = useRef(earlier.load);
   load.current = earlier.load;
+  // Only once it is known that nothing in the pages that came is it.
   const isMissing =
-    beyond !== null && query.trim() !== '' && !found.isCapped && found.matches.length <= beyond;
+    isLooking && query.trim() !== '' && !found.isCapped && find?.matches === found.matches;
   const isWanted = isOpen && isMissing && !isBehind && state === 'more' && !isLoading;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a page with none of it calls for the next.
   useEffect(() => {
-    if (!isWanted) return;
-    loadedFor.current = query;
-    load.current();
+    if (isWanted) load.current();
   }, [isWanted, query, searched]);
 
   return find;

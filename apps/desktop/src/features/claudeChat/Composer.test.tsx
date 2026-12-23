@@ -187,22 +187,27 @@ describe('Composer', () => {
   });
 
   it('takes pasted images, sends them, and lets one go before sending', async () => {
+    let made = 0;
+    URL.createObjectURL = vi.fn(() => `blob:preview-${++made}`);
+    const letGo = () => vi.mocked(URL.revokeObjectURL).mock.calls.flat();
     const { user } = renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
     fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    expect(await screen.findByRole('img', { name: PHOTO })).toHaveAttribute('src', 'blob:preview');
+    const pasted = await screen.findByRole('img', { name: PHOTO });
+    expect(pasted).toHaveAttribute('src', 'blob:preview-1');
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() => expect(sends()).toMatchObject([{ text: '', images: ['img-1'] }]));
     expect(chat.fake.sent('chat.addImage')).toMatchObject([{ data: 'eA==' }]);
     expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
-    // Sent images keep their previews: the conversation shows them.
-    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    // The conversation shows a sent image from a copy of its own, the second.
+    await waitFor(() => expect(letGo()).toEqual(['blob:preview-1']));
 
     fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    await screen.findByRole('img', { name: PHOTO });
+    const next = await screen.findByRole('img', { name: PHOTO });
+    expect(next).toHaveAttribute('src', 'blob:preview-3');
     await user.click(screen.getByRole('button', { name: '移除相片' }));
     expect(screen.queryByRole('img', { name: PHOTO })).toBeNull();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    expect(letGo()).toEqual(['blob:preview-1', 'blob:preview-3']);
   });
 
   it('leaves pasted words to the field', async () => {
@@ -341,8 +346,13 @@ describe('Composer', () => {
     );
   });
 
-  it('sends a command chosen on Enter with the words and the photo behind it', async () => {
+  it('gives the words to no command on Enter before one is named, then sends them with it', async () => {
     await slashFromPlus();
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    // What is sent leaves the box a moment later.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(field()).toHaveValue('/compact look at this');
+    expect(sends()).toEqual([]);
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() =>
       expect(sends()).toMatchObject([{ text: '/compact look at this', images: ['img-1'] }]),

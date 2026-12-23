@@ -35,7 +35,7 @@ use crate::linux::state::{Ending, State};
 use crate::linux::{clients, file_manager, folders, keyring, open_url, paste, reaper, sound};
 use crate::scale::Scale;
 use crate::screen::Screen;
-use crate::stopping::{self, Ask, Stopping};
+use crate::stopping::{self, AppState, Ask, Stopping};
 
 const HELLO_TIMEOUT: Duration = Duration::from_secs(30);
 const SOCKET_NAME: &str = "wayland-0";
@@ -248,24 +248,25 @@ fn finish(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Exit
     let ending = state.ending.unwrap_or(Ending::Failed);
     state.end_choosers();
     state.remember_main_windows();
-    if ending == Ending::AppExited {
+    if matches!(ending, Ending::AppExited | Ending::Windowless) {
         state.host.flush(Duration::from_secs(2));
     }
     let spec = state.app.kind.spec();
-    stopping::stop(
-        &mut Finishing { event_loop, state },
-        spec,
-        ending == Ending::AppExited,
-    );
+    let app = match ending {
+        Ending::AppExited => AppState::Exited,
+        Ending::Windowless => AppState::Windowless,
+        Ending::HostGone | Ending::Failed => AppState::Running,
+    };
+    stopping::stop(&mut Finishing { event_loop, state }, spec, app);
     state.transfers.remove_all();
     match ending {
         Ending::Failed => ExitCode::from(1),
-        Ending::HostGone | Ending::AppExited => ExitCode::SUCCESS,
+        Ending::HostGone | Ending::AppExited | Ending::Windowless => ExitCode::SUCCESS,
     }
 }
 
 /// The session while it stops its app (`stopping`): the app's main processes are those of its
-/// program, which only Google Chrome names (Claude Desktop is never asked alone).
+/// program.
 struct Finishing<'a> {
     event_loop: &'a mut EventLoop<'static, State>,
     state: &'a mut State,
@@ -274,7 +275,7 @@ struct Finishing<'a> {
 impl Finishing<'_> {
     fn main_processes(&self) -> Vec<(i32, u64)> {
         match &self.state.app.program {
-            Some(program) => reaper::main_processes(program, self.state.app.kind),
+            Some(program) => reaper::main_processes(program),
             None => Vec::new(),
         }
     }

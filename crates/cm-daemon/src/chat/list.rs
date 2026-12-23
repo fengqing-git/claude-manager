@@ -113,13 +113,16 @@ impl ChatService {
     }
 
     /// The account's conversations with messages kept for its `window`, used up until now, and
-    /// how many each has.
+    /// how many each has. Those on its second sign-in keep theirs for limits of that one's.
     pub(crate) fn kept_for_window(
         &self,
         instance: cm_proto::chat::InstanceId,
         window: &str,
     ) -> Vec<(ChatRef, u32)> {
         let kept_by = |live: &Arc<Live>| {
+            if live.host.is_second_sign_in() {
+                return None;
+            }
             let status = live.runner.status();
             let status = status.borrow();
             let kept = status.kept.as_ref()?;

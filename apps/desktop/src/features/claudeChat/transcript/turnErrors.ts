@@ -11,6 +11,11 @@ export type TurnErrorKind =
   | 'network'
   | 'signIn'
   | 'credit'
+  /** More than Claude reads at once: compacting the conversation or a shorter message may do. */
+  | 'overLength'
+  /** The message is that long by itself: there is no conversation yet to compact. */
+  | 'messageTooLong'
+  /** Compacted as far as it goes, and still too long. */
   | 'tooLong'
   /** A usage limit is used up: the daemon says so, never the words. */
   | 'limit';
@@ -58,6 +63,12 @@ function statusOf(detail: string): number {
   return status ? Number(status[0]) : 0;
 }
 
+/** Only words that say nothing more can be compacted mean that the conversation is at its end. */
+function lengthKind(words: string): TurnErrorKind {
+  if (words.includes('cannot be compacted')) return 'messageTooLong';
+  return words.includes('compacted as far as it can go') ? 'tooLong' : 'overLength';
+}
+
 /** What a failed turn's words say; null for words this app does not know. */
 export function turnErrorKind({ detail, limit }: Pick<Notice, 'detail' | 'limit'>) {
   if (limit) return 'limit';
@@ -65,7 +76,7 @@ export function turnErrorKind({ detail, limit }: Pick<Notice, 'detail' | 'limit'
   const status = statusOf(detail);
   if (status === 401 || has(words, SIGN_IN)) return 'signIn';
   if (has(words, CREDIT)) return 'credit';
-  if (words.startsWith('prompt is too long')) return 'tooLong';
+  if (words.startsWith('prompt is too long')) return lengthKind(words);
   if (status === 529 || words.includes('overloaded')) return 'overloaded';
   if (status === 429 || words.includes('not your usage limit')) return 'busy';
   if (status >= 500 || words.includes('internal server error')) return 'server';

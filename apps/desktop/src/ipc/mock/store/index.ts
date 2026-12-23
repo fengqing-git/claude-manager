@@ -29,8 +29,9 @@ export class MockStore {
     plugins: MockPlugins,
     community: StoreCommunityNumbers | null = null,
     flags: ReadonlySet<StoreFlag> = storeFlagsFromUrl(),
+    isSignedIn: () => boolean = () => true,
   ) {
-    this.state = new MockStoreState(runtime, plugins, community, flags);
+    this.state = new MockStoreState(runtime, plugins, community, flags, isSignedIn);
   }
 
   handlers(): Handlers<

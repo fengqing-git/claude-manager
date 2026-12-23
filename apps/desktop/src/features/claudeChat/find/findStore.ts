@@ -33,10 +33,10 @@ export interface ChatFind {
   revealed: FindReveal | null;
   earlier: FindEarlier;
   /**
-   * It looks further back until there are more matches than this: as many as were there when
-   * that began. Null once the person stopped it.
+   * What is looked for is looked for further back too: until a match older than all that was there
+   * when that began comes in, or the person stops it. One that comes in below ends nothing.
    */
-  beyond: number | null;
+  isLooking: boolean;
 }
 
 interface FindStore {
@@ -51,7 +51,7 @@ const NEW_FIND: ChatFind = {
   active: -1,
   revealed: null,
   earlier: 'none',
-  beyond: 0,
+  isLooking: false,
 };
 
 export const useFindStore = create<FindStore>()(() => ({ finds: {} }));
@@ -94,27 +94,29 @@ export function closeChatFind(tabId: string): void {
 /** A new thing to look for. */
 export function searchChat(tabId: string, query: string): void {
   const next = query.slice(0, MAX_QUERY_CHARS);
-  update(tabId, (find) => (find.query === next ? find : { ...find, query: next, beyond: 0 }));
+  update(tabId, (find) => (find.query === next ? find : { ...find, query: next, isLooking: true }));
 }
 
 /** What was looked for is not in the part that is loaded: page by page, more of it is. */
 export function isLookingBack(find: ChatFind): boolean {
+  // Until the loaded part was looked through for a new query, what the old one found stands.
+  const isKnown = find.foundQuery === find.query || find.matches.length === 0;
   return (
     find.earlier === 'more' &&
-    find.beyond !== null &&
+    find.isLooking &&
+    isKnown &&
     find.query.trim() !== '' &&
-    !find.isCapped &&
-    find.matches.length <= find.beyond
+    !find.isCapped
   );
 }
 
 /** Goes on back to the next match before those there are. */
 export function lookBack(tabId: string): void {
-  update(tabId, (find) => ({ ...find, beyond: find.matches.length }));
+  update(tabId, (find) => ({ ...find, isLooking: true }));
 }
 
 export function stopLookingBack(tabId: string): void {
-  update(tabId, (find) => ({ ...find, beyond: null }));
+  update(tabId, (find) => ({ ...find, isLooking: false }));
 }
 
 /** The transcript says what lies before what it holds. */
@@ -124,7 +126,7 @@ export function noteEarlier(tabId: string, earlier: FindEarlier): void {
 
 /**
  * What the drawn conversation holds for `query`. `active` is the match to make current; with
- * `isJump` the transcript also brings it into view.
+ * `isJump` the transcript also brings it into view, as it is what was looked for.
  */
 export function showMatches(
   tabId: string,
@@ -144,6 +146,7 @@ export function showMatches(
       isCapped: found.isCapped,
       active: index,
       revealed: isJump && index >= 0 ? revealOf(found.matches, index) : find.revealed,
+      isLooking: find.isLooking && !(isJump && index >= 0),
     };
   });
 }

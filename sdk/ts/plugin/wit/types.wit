@@ -2031,8 +2031,8 @@ interface types {
     /// `claude_not_ready`: its Claude Code does not find the conversation's record, which is there.
     record-not-found,
     /// `claude_not_ready`: the account (`worker`) does not run, and its Linux may hold the last
-    /// part of the conversation. Opening the goal starts it; the goal goes on once that part is on
-    /// this computer.
+    /// part of the conversation, or had too much to do before it stopped. Opening the goal starts
+    /// it; the goal goes on by itself once it runs and that part is on this computer.
     records-account-stopped,
     /// One that came after the version of the API the plugin was built for.
     unknown,
@@ -5538,6 +5538,8 @@ interface types {
     nearly-full,
     /// Its conversation has no record any more to take up again: a new one goes on.
     record-missing,
+    /// Its lead reached another limit: its usage credits, an API balance or a quota is used up.
+    usage-limit,
     /// One that came after the version of the API the plugin was built for.
     unknown,
   }

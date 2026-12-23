@@ -4,13 +4,15 @@ import { useTranslation } from 'react-i18next';
 import type { CrewGoal, CrewRecordSize } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useFormat } from '@/lib/useFormat';
+import { triedAgainAt } from '../../model/goalWait';
 import { TalkButton } from '../../ui/TalkButton';
 import styles from './RecordLine.module.css';
 import { TakeOverDialog } from './TakeOverDialog';
 
-/** The wait panel says it itself while the lead could not get ready. */
-function isSaidElsewhere(goal: CrewGoal): boolean {
-  return goal.state === 'waiting' && goal.waiting?.reason === 'claude_not_ready';
+/** The wait panel says it itself while the lead could not get ready, unless it was only slow. */
+function isSaidElsewhere({ state, waiting }: CrewGoal): boolean {
+  const isStuck = waiting?.reason === 'claude_not_ready' && triedAgainAt(waiting) === undefined;
+  return state === 'waiting' && isStuck;
 }
 
 /**

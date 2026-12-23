@@ -4,6 +4,7 @@ import type { ToolChild } from '../chatModel';
 import { FindScopeContext, useOpenOnFind } from '../find/findReveal';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM } from '../kit/icons';
+import { field, unsaidCommand } from '../runs/commandWords';
 import { isFailed, isRefused, isStopped } from '../toolActivity';
 import { CallMeta } from './CallMeta';
 import { toolFileDiff } from './diffModel';
@@ -26,8 +27,7 @@ export function ToolRow({
   title: string;
   /**
    * In the place of its picture, for one among more of the same: which of them it is. The line
-   * above tells what they share, so this one's title is only the rest, and under it stands the
-   * whole: find marks that.
+   * above tells what they share, so this one's title is only the rest.
    */
   mark?: ReactNode;
   isCompact?: boolean;
@@ -42,6 +42,12 @@ export function ToolRow({
   const head = useId();
   const panel = useId();
   const diff = useMemo(() => toolFileDiff(item), [item]);
+  const unsaid = unsaidCommand(item);
+  /** Its title is Claude's own words for it, which stand nowhere else. */
+  const isNamed = item.tool === 'Bash' && title === field(item.input, 'description');
+  const isPart = mark !== undefined && !isNamed;
+  /** The whole of it stands under the open row, and is what find marks. */
+  const isSaidBelow = isPart || (isOpen && unsaid !== null);
   const isRefusal = isRefused(item);
   const Icon = toolIcon(item.tool);
   const spinner = item.state === 'running' && <DotsSpinner isSmall label={t('chat.toolRunning')} />;
@@ -51,7 +57,8 @@ export function ToolRow({
         id={head}
         isCompact={isCompact}
         icon={isCompact ? spinner || undefined : spinner || mark || <Icon {...ICON_SM} />}
-        title={mark === undefined ? title : <span data-find-skip="">{title}</span>}
+        title={<span data-find-skip={isSaidBelow ? '' : undefined}>{title}</span>}
+        hint={unsaid ?? undefined}
         isOpen={isOpen}
         controls={panel}
         onToggle={() => setIsOpen(!isOpen)}
@@ -82,7 +89,7 @@ export function ToolRow({
                 item={item}
                 diff={diff}
                 isExplained={isExplained}
-                showsCommand={mark !== undefined}
+                isPartAbove={isPart}
                 labelledBy={head}
               />
             )}

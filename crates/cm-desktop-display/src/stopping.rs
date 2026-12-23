@@ -4,7 +4,8 @@
 //! 1. Google Chrome is asked to quit as its Exit menu item quits it (SIGINT to its main
 //!    process), and gets [`QUIT_GRACE`] to do so: it closes its windows, keeps them for the
 //!    next start and writes its cookies.
-//! 2. An app that ends its helpers itself has its main process alone stopped (SIGTERM).
+//! 2. An app that ends its helpers itself has its main process alone stopped (SIGTERM), and so
+//!    has one without a window ([`AppState::Windowless`]).
 //! 3. Everything else the session started gets SIGTERM, then SIGKILL after [`STOP_GRACE`]
 //!    from step 2.
 //!
@@ -29,6 +30,17 @@ pub(crate) enum Ask {
     Stop,
 }
 
+/// The app as its session ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AppState {
+    Running,
+    /// It runs on without a window, perhaps because it is quitting: a signal to all of its
+    /// processes would take away those it is saving with.
+    Windowless,
+    /// Its main process quit by itself.
+    Exited,
+}
+
 /// The session as stopping needs it.
 pub(crate) trait Stopping {
     fn now(&self) -> Instant;
@@ -43,20 +55,21 @@ pub(crate) trait Stopping {
     fn serve(&mut self);
 }
 
-/// Stops `spec`'s app, whose main process quit by itself when `has_app_exited`.
-pub(crate) fn stop(session: &mut impl Stopping, spec: &AppSpec, has_app_exited: bool) {
-    if spec.asks_to_quit_first && !has_app_exited && session.is_main_running() {
+/// Stops `spec`'s app.
+pub(crate) fn stop(session: &mut impl Stopping, spec: &AppSpec, app: AppState) {
+    if spec.asks_to_quit_first && app != AppState::Exited && session.is_main_running() {
         session.ask_main(Ask::Quit);
         let deadline = session.now() + QUIT_GRACE;
         wait(session, deadline, |session| session.is_main_running());
     }
-    let grace = if has_app_exited {
+    let grace = if app == AppState::Exited {
         EXITED_GRACE
     } else {
         STOP_GRACE
     };
     let deadline = session.now() + grace;
-    if spec.stops_main_first && session.is_main_running() {
+    let is_main_first = spec.stops_main_first || app == AppState::Windowless;
+    if is_main_first && session.is_main_running() {
         session.ask_main(Ask::Stop);
         wait(session, deadline, |session| session.is_main_running());
     }
@@ -181,7 +194,7 @@ mod tests {
     #[test]
     fn google_chrome_quits_as_its_menu_does_before_anything_is_signalled() {
         let mut session = Session::new(Some(Duration::from_millis(1500)), None);
-        stop(&mut session, AppKind::Chrome.spec(), false);
+        stop(&mut session, AppKind::Chrome.spec(), AppState::Running);
         assert_eq!(session.steps(), ["Quit", "terminate", "kill"]);
         assert!(session.at("terminate") < Duration::from_secs(2));
     }
@@ -189,7 +202,7 @@ mod tests {
     #[test]
     fn a_google_chrome_that_does_not_quit_in_time_is_stopped_as_before() {
         let mut session = Session::new(None, Some(Duration::from_millis(500)));
-        stop(&mut session, AppKind::Chrome.spec(), false);
+        stop(&mut session, AppKind::Chrome.spec(), AppState::Running);
         assert_eq!(session.steps(), ["Quit", "Stop", "terminate", "kill"]);
         let stopped = session.at("Stop");
         assert!(
@@ -202,7 +215,7 @@ mod tests {
     fn an_app_that_ignores_everything_is_killed_within_both_graces() {
         let mut session = Session::new(None, None);
         session.rest_ends_after = None;
-        stop(&mut session, AppKind::Chrome.spec(), false);
+        stop(&mut session, AppKind::Chrome.spec(), AppState::Running);
         assert_eq!(session.steps(), ["Quit", "Stop", "terminate", "kill"]);
         let killed = session.at("kill");
         let limit = QUIT_GRACE + STOP_GRACE + STEP * 2;
@@ -211,11 +224,28 @@ mod tests {
     }
 
     #[test]
-    fn claude_desktop_stops_as_before() {
-        let mut session = Session::new(Some(Duration::ZERO), Some(Duration::ZERO));
-        stop(&mut session, AppKind::Claude.spec(), false);
-        assert_eq!(session.steps(), ["terminate", "kill"]);
-        assert!(session.at("kill") < Duration::from_secs(1));
+    fn claude_desktop_is_left_its_helpers_while_it_quits() {
+        let quits = Duration::from_millis(1500);
+        for app in [AppState::Running, AppState::Windowless] {
+            let mut session = Session::new(None, Some(quits));
+            stop(&mut session, AppKind::Claude.spec(), app);
+            assert_eq!(session.steps(), ["Stop", "terminate", "kill"], "{app:?}");
+            assert!(session.at("terminate") >= quits, "{app:?}");
+            assert!(session.at("kill") < Duration::from_secs(2), "{app:?}");
+        }
+    }
+
+    #[test]
+    fn a_claude_desktop_that_does_not_quit_is_killed_within_one_grace() {
+        let mut session = Session::new(None, None);
+        session.rest_ends_after = None;
+        stop(&mut session, AppKind::Claude.spec(), AppState::Running);
+        assert_eq!(session.steps(), ["Stop", "terminate", "kill"]);
+        let killed = session.at("kill");
+        assert!(
+            (STOP_GRACE..STOP_GRACE + STEP * 2).contains(&killed),
+            "{killed:?}"
+        );
     }
 
     #[test]
@@ -223,7 +253,7 @@ mod tests {
         let mut session = Session::new(None, None);
         session.is_main_running = false;
         session.rest_ends_after = None;
-        stop(&mut session, AppKind::Chrome.spec(), true);
+        stop(&mut session, AppKind::Chrome.spec(), AppState::Exited);
         assert_eq!(session.steps(), ["terminate", "kill"]);
         let killed = session.at("kill");
         assert!(
@@ -235,7 +265,7 @@ mod tests {
     #[test]
     fn a_main_process_left_after_the_app_counted_as_gone_is_stopped_not_asked_to_quit() {
         let mut session = Session::new(Some(Duration::ZERO), Some(Duration::ZERO));
-        stop(&mut session, AppKind::Chrome.spec(), true);
+        stop(&mut session, AppKind::Chrome.spec(), AppState::Exited);
         assert_eq!(session.steps(), ["Stop", "terminate", "kill"]);
     }
 }

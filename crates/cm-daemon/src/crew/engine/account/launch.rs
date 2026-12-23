@@ -24,8 +24,9 @@ use crate::team::agents::command;
 use crate::team::linux::LinuxCapacity;
 use crate::team::models::CLAUDE_DEFAULT;
 
-/// Claude Code that is not ready this long after its terminal opened is stuck, as a 駕駛員's.
-pub(super) const READY: Duration = Duration::from_secs(90);
+/// Claude Code that is not ready this long after its terminal opened (an install of Claude Code
+/// comes before that) is stuck.
+pub(in crate::crew) const READY: Duration = Duration::from_secs(90);
 /// Where many programs wait for a processor, it may only be slow: starting it over is no faster.
 const BUSY_READY: Duration = Duration::from_mins(5);
 const MAX_TITLE_CHARS: usize = 200;
@@ -36,7 +37,7 @@ const OTHER_SIGN_IN: &str = "its conversation is another Claude sign-in's than t
 
 /// How long it may take in a Linux that is as `now` says; one that says nothing is taken for
 /// busy.
-pub(super) fn ready_wait(now: Option<LinuxCapacity>) -> Duration {
+pub(in crate::crew) fn ready_wait(now: Option<LinuxCapacity>) -> Duration {
     match now {
         Some(now) if !now.is_busy() => READY,
         _ => BUSY_READY,
@@ -125,7 +126,7 @@ pub(super) async fn launch(
     let code_mode = accounts.code_modes().of(&spec.task, account, is_option);
     // Hidden before it starts, so that no list ever shows it, also once the daemon starts again.
     accounts
-        .keep_session(&spec.goal, &session)
+        .keep_session(&spec.task, &session)
         .await
         .map_err(|detail| End::CannotStart { detail })?;
     chat.hidden.add_member(&session);

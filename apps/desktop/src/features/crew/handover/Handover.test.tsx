@@ -142,4 +142,18 @@ describe('a large record', () => {
     expect(within(lead).getByRole('button', { name: '開新對話接手' })).toBeInTheDocument();
     unmount();
   });
+
+  it('is still said while its lead waits for a busy sandbox, which says nothing of it', async () => {
+    const { lead, unmount } = await open(goalIds.signIn, (_, goal) => {
+      goal.record = { bytes: 620e6, limit: 1e9 };
+      goal.state = 'waiting';
+      goal.waiting = {
+        reason: 'claude_not_ready',
+        why: 'timed_out',
+        until: new Date(Date.now() + 60_000).toISOString(),
+      };
+    });
+    expect(lead).toHaveTextContent('對話紀錄已有 620 MB');
+    unmount();
+  });
 });

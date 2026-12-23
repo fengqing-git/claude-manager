@@ -365,10 +365,12 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(self.bridge.route("GET", f"/permission/{waiting}", None)["decision"], "terminal")
 
     def test_a_cancelled_app_request_is_forgotten(self):
-        opened = self.bridge.route("POST", "/permission", {"kind": "session_message", "tool": "t", "input": {}})
-        self.bridge.route("POST", f"/permission/{opened['id']}/cancel", {})
-        self.assertEqual(self.bridge.app_requests, set())
-        self.assertEqual(self.sent[-1], {"type": "permission_cancel", "id": opened["id"], "reason": "aborted"})
+        for kind in ("session_message", "session_model"):
+            opened = self.bridge.route("POST", "/permission", {"kind": kind, "tool": "t", "input": {}})
+            self.assertEqual(self.bridge.app_requests, {opened["id"]})
+            self.bridge.route("POST", f"/permission/{opened['id']}/cancel", {})
+            self.assertEqual(self.bridge.app_requests, set())
+            self.assertEqual(self.sent[-1], {"type": "permission_cancel", "id": opened["id"], "reason": "aborted"})
 
     def test_an_answer_taken_is_told_back_once_with_its_label(self):
         key = self.open()
@@ -419,6 +421,7 @@ class SessionTest(unittest.TestCase):
             "BASE": os.path.join(handle.name, "cm"),
             "install_marketplace": lambda files, target, root: "current",
             "cli_version": lambda: "2.1.325",
+            "release_left_worktrees": lambda *_: None,
         }
         patcher = mock.patch.dict(PROGRAM, doubles)
         patcher.start()

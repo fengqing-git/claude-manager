@@ -80,6 +80,12 @@ impl Runner for Silent {
     async fn seen(&self) -> Result<(), RunnerGone> {
         unreachable!("only asked")
     }
+    async fn send_state(
+        &self,
+        _: String,
+    ) -> Result<(cm_chat::conversation::SendState, String), RunnerGone> {
+        unreachable!("only asked")
+    }
     async fn waiting(&self) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {
         unreachable!("only asked")
     }

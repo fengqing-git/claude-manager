@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { settleLastPlace } from '@/app/lastPlace';
 import { saveHeldChats } from '@/features/terminal/chatHosting';
 import type { HostBridge } from '@/ipc/client';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -21,6 +22,7 @@ async function installAfterWait(host: HostBridge, version: string): Promise<void
   });
   try {
     await saveHeldChats();
+    settleLastPlace();
     // In the app the shell quits before this resolves; it returns only when installing failed.
     await host.installUpdate();
     setUpdateWait(IDLE);

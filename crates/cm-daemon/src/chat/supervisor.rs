@@ -37,6 +37,9 @@ pub(crate) struct Shared {
     closing: CancellationToken,
     answered: Mutex<Answered>,
     answered_desktop: Mutex<Answered>,
+    /// Held while a switch is on its way to the runner: the later of two is taken last, also
+    /// where both had to wait for the next runner.
+    pub(crate) switching: tokio::sync::Mutex<()>,
     /// What the runners before the one now let go of their whole texts.
     pub(crate) earlier: Arc<EarlierTexts>,
 }
@@ -112,6 +115,7 @@ pub(crate) fn start(start: RunnerStart) -> Result<Arc<Shared>, ApiError> {
         closing: CancellationToken::new(),
         answered: Mutex::default(),
         answered_desktop: Mutex::default(),
+        switching: tokio::sync::Mutex::default(),
         earlier: Arc::default(),
     });
     let supervisor = Supervisor {

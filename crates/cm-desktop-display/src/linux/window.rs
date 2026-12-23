@@ -172,6 +172,13 @@ impl Windows {
         self.by_wire.len()
     }
 
+    /// Whether this computer shows a toplevel.
+    pub fn has_toplevel(&self) -> bool {
+        self.all
+            .values()
+            .any(|window| window.wire.is_some() && window.toplevel().is_some())
+    }
+
     pub fn assign_wire(&mut self, key: WindowKey) -> WindowId {
         self.next_wire = self.next_wire.wrapping_add(1).max(1);
         let id = self.next_wire;

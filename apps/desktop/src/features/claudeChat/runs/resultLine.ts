@@ -2,6 +2,7 @@
 // rule of thumb, as nothing marks that line: the last one that speaks of a result, else the last
 // one that says anything.
 import { ansiPlainText, parseAnsi } from '../tools/ansi';
+import { isNotGiven } from '../tools/hostCommand';
 
 /** The end of an output is where its result is, and all that is read of it. */
 const TAIL_CHARS = 4000;
@@ -32,6 +33,7 @@ function tailLines(output: string): string[] {
 /** The line that says how it went; '' for no output, or for one only programs read. */
 export function resultLine(output: string, isFailed = false): string {
   if (output.trimStart().startsWith('{') || output.trimStart().startsWith('[{')) return '';
+  if (isNotGiven(output)) return '';
   const lines = tailLines(output);
   const telling =
     (isFailed ? lines.findLast((line) => TELLS_FAILURE.test(line)) : undefined) ??

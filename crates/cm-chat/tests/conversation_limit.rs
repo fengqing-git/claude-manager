@@ -167,6 +167,50 @@ fn until_it_is_over_a_message_waits_with_them_and_the_next_one_sends_them_all() 
     assert_eq!(entered(&harness), ["one\n\ntwo\n\nthree\n\nfour"]);
 }
 
+/// The CLI goes on with the turn by itself once the limit is over.
+#[test]
+fn one_sent_during_the_turn_claude_goes_on_with_sends_them_all_at_its_end() {
+    let mut harness = kept();
+    harness.advance(HOUR + 60_000);
+    harness.line(turn_start("t2"));
+    let sent = harness.send("k3", "three").ok();
+    assert_eq!(sent, Some(ChatCommandResult::Queued { position: 3 }));
+    let waits = [queued("one"), queued("two"), queued("three")];
+    assert_eq!(queue_texts(&harness), waits);
+    assert_eq!(limit(&harness), None);
+    assert!(entered(&harness).is_empty(), "that turn is not stopped");
+    harness.line(turn_end("t2", "answer"));
+    filled(&mut harness, None);
+    assert_eq!(entered(&harness), ["one\n\ntwo\n\nthree"]);
+
+    // Used up again by its end, they are kept again.
+    let mut harness = kept();
+    harness.advance(HOUR + 60_000);
+    harness.line(turn_start("t2"));
+    harness.send("k3", "three").ok();
+    harness.line(failed("t2", USED_UP));
+    harness.advance(60_000);
+    assert!(entered(&harness).is_empty());
+    let waits = [held("one"), queued("two"), queued("three")];
+    assert_eq!(queue_texts(&harness), waits);
+
+    // Not what a plugin sends, nor before the limit is over.
+    let mut early = kept();
+    early.line(turn_start("t2"));
+    early.send("k3", "three").ok();
+    let mut plugins = kept();
+    plugins.advance(HOUR + 60_000);
+    plugins.line(turn_start("t2"));
+    plugins.send_from_a_plugin("p1", "three").ok();
+    for mut harness in [early, plugins] {
+        harness.line(turn_end("t2", "answer"));
+        harness.advance(60_000);
+        assert!(entered(&harness).is_empty());
+        let waits = [held("one"), queued("two"), queued("three")];
+        assert_eq!(queue_texts(&harness), waits);
+    }
+}
+
 #[test]
 fn the_person_may_try_before_it_is_over() {
     let mut harness = kept();
@@ -226,6 +270,49 @@ fn a_command_goes_at_once_and_clear_takes_them_along() {
     retry(&mut harness, "r1");
     filled(&mut harness, None);
     assert_eq!(entered(&harness), ["/clear", "one\n\ntwo"]);
+}
+
+#[test]
+fn a_command_right_behind_another_goes_ahead_of_them_too() {
+    let mut harness = kept();
+    harness.send("c1", "/compact").ok();
+    let second = harness.send("c2", "/context").ok();
+    assert_eq!(second, Some(ChatCommandResult::Queued { position: 1 }));
+    let waits = [queued("/context"), held("one"), queued("two")];
+    assert_eq!(queue_texts(&harness), waits);
+    // Nor does one more overtake that, while the CLI has yet to tell of the first.
+    filled(&mut harness, None);
+    let third = harness.send("c3", "/cost").ok();
+    assert_eq!(third, Some(ChatCommandResult::Queued { position: 2 }));
+    harness.line(command_output("compact"));
+    for name in ["context", "cost"] {
+        filled(&mut harness, None);
+        harness.line(command_output(name));
+    }
+    goes_when_sent(&mut harness, &["/compact", "/context", "/cost"]);
+}
+
+/// The box still holds the one before it, whose Enter the CLI has not seen.
+#[test]
+fn a_command_that_goes_again_in_a_moment_is_not_overtaken() {
+    for has_kept in [false, true] {
+        let mut harness = if has_kept { kept() } else { Harness::started() };
+        harness.send("c1", "/compact").ok();
+        filled(&mut harness, None);
+        harness.send("c2", "/context").ok();
+        filled(&mut harness, Some("draft"));
+        assert_eq!(queue_texts(&harness)[0], held("/context"));
+        let third = harness.send("c3", "/cost").ok();
+        assert_eq!(third, Some(ChatCommandResult::Queued { position: 2 }));
+        harness.advance(300);
+        for name in ["context", "cost"] {
+            filled(&mut harness, None);
+            harness.line(command_output(name));
+        }
+        let all = ["/compact", "/context", "/context", "/cost"];
+        assert_eq!(entered(&harness), all, "{has_kept}");
+        assert_eq!(harness.viewer().queue.len(), if has_kept { 2 } else { 0 });
+    }
 }
 
 #[test]

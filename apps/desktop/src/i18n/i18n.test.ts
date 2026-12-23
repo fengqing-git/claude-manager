@@ -149,6 +149,16 @@ describe('translations', () => {
     for (const [key, text] of en) expect(text, key).not.toMatch(/still waiting .*(is|are) sent\b/);
   });
 
+  it('call compacting a conversation in 協作 what the conversation itself calls it', () => {
+    for (const language of LANGUAGES) {
+      const compacting = texts[language].get('chat.statusCompacting') ?? '';
+      expect(compacting).not.toBe('');
+      for (const key of ['crew.stage.compacting', 'crew.delay.compacting']) {
+        expect(texts[language].get(key), `${language} ${key}`).toContain(compacting);
+      }
+    }
+  });
+
   it('call sending 发送 in the Simplified conversation view', () => {
     for (const [key, text] of texts['zh-CN']) {
       if (key.startsWith('chat.')) expect(text, key).not.toContain('送出');

@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cm_proto::{PluginBlockAction, PluginGrantEnd, PluginState};
+use cm_proto::{ErrorCode, PluginBlockAction, PluginGrantEnd, PluginState};
 use tokio::sync::{Notify, watch};
 
 use super::{Member, SignedIn, Turn};
@@ -118,6 +118,37 @@ async fn starting_signed_out_runs_nothing_until_someone_signs_in() {
 
     harness.installer.sign_in().await;
     assert_eq!(harness.runner.state(ID), Some(RunState::Running));
+}
+
+#[tokio::test]
+async fn each_sign_in_asks_the_store_about_a_plugin_once() {
+    let harness = installed().await;
+    let asked = || *guard(&harness.store.asked);
+    let before = asked();
+    harness.installer.sign_out().await;
+    harness.installer.sign_in().await;
+    eventually(|| asked() > before).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(asked(), before + 1);
+}
+
+/// The store is closed to someone new on this computer until the server has said it is open.
+#[tokio::test]
+async fn signing_in_checks_for_updates_once_the_store_has_opened() {
+    let harness = installed().await.restart_signed_out().await;
+    harness.store.publish(&Package::new("1.3.0", 1));
+    let opening = Arc::new(Notify::new());
+    *guard(&harness.store.opening) = Some(Arc::clone(&opening));
+    *guard(&harness.store.refusing) = Some(ErrorCode::StoreClosed);
+    let before = *guard(&harness.store.asked);
+    harness.installer.sign_in().await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(*guard(&harness.store.asked), before, "it would be refused");
+
+    *guard(&harness.store.refusing) = None;
+    opening.notify_one();
+    let version = || harness.runner.last_start().map(|launch| launch.version);
+    eventually(|| version().as_deref() == Some("1.3.0")).await;
 }
 
 #[tokio::test]

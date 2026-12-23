@@ -6,6 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::UNIX_EPOCH;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -77,6 +78,15 @@ impl Record {
     pub(super) fn owns_group(&self, daemon_started_ms: u64) -> bool {
         !self.group_gone && self.started_ms >= daemon_started_ms
     }
+
+    /// Its log, while that is in the account's own folder, as cm-hostctl writes them, or the
+    /// daemon's.
+    pub(super) fn own_log(&self, folder: &Path) -> Option<&Path> {
+        let logs = folder.parent().and_then(Path::parent)?.join("logs");
+        self.log
+            .as_deref()
+            .filter(|log| log.parent() == Some(&*logs))
+    }
 }
 
 /// What the daemon notes about a connection when it opens it.
@@ -95,7 +105,7 @@ pub(super) struct ConnectionNote {
 pub(super) enum Marker {
     /// Its end was passed on.
     Reported,
-    /// It was stopped through the daemon.
+    /// It was stopped through the daemon; cm-hostctl looks for it too (`Ledger::is_stopped`).
     Stopped,
 }
 
@@ -225,8 +235,33 @@ pub(super) fn has_marker(folder: &Path, name: &str, marker: Marker) -> bool {
         .exists()
 }
 
+/// When `marker` was last set, in Unix milliseconds.
+pub(super) fn marked_ms(folder: &Path, name: &str, marker: Marker) -> Option<u64> {
+    let marker = folder.join(format!("{name}.{}", marker.extension()));
+    written_ms(&fs::metadata(marker).ok()?)
+}
+
+/// When a file was last written, in Unix milliseconds.
+pub(super) fn written_ms(file: &fs::Metadata) -> Option<u64> {
+    let since = file.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    u64::try_from(since.as_millis()).ok()
+}
+
 pub(super) fn set_marker(folder: &Path, name: &str, marker: Marker) -> io::Result<()> {
-    write_private(&folder.join(format!("{name}.{}", marker.extension())), &[])
+    // Written, not just made: its time says when it was set last.
+    let path = folder.join(format!("{name}.{}", marker.extension()));
+    write_private(&path, b"1\n")
+}
+
+/// Notes beside a detached command's log that it was told to stop, as cm-hostctl does for
+/// `job_signal`: each connection of the account reads there how it ended.
+pub(super) fn note_told_to_stop(folder: &Path, record: &Record) {
+    if record.kind == RecordKind::Detached
+        && let Some(log) = record.own_log(folder)
+        && let Err(error) = write_private(&log.with_extension("stop"), b"stop\n")
+    {
+        tracing::warn!(%error, "could not note that a detached host job was told to stop");
+    }
 }
 
 pub(super) fn remove_record(folder: &Path, name: &str) {

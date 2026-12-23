@@ -78,6 +78,7 @@ impl Engine {
         }
         // Greeted: `hello` has gone to Linux, which is what it reads first.
         if self.output.is_some() {
+            self.handed_over(&url, from_guest, now);
             self.guest(ToGuest::OpenPage { url });
             if !from_guest {
                 self.effects.push(Effect::Raise);

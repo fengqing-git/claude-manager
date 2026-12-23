@@ -27,6 +27,7 @@ function EndMark({ end }: { end: CallEnd | null }) {
   const { t } = useTranslation();
   if (end === 'stopped') return <span>{t('chat.toolStopped')}</span>;
   if (end === 'interrupted') return <span>{t('chat.toolView.interrupted')}</span>;
+  if (end === 'ended') return <span>{t('chat.toolView.ended')}</span>;
   return (
     <span className={styles.end} data-tone={end === 'failed' ? 'bad' : undefined}>
       {end === 'done' && <Check {...ICON_XS} />}

@@ -75,8 +75,6 @@ interface TerminalState {
   /** Tab ids per account slot, in display order. */
   order: Record<number, string[]>;
   active: Record<number, string | null>;
-  /** Conversations whose sub-sessions the list folds away. */
-  collapsed: Record<string, true>;
   /** Most recent first; kept across launches. */
   recentFolders: string[];
   openTab(
@@ -108,7 +106,6 @@ interface TerminalState {
    * loop, or cross accounts, is refused.
    */
   setParent(id: string, parent: string | null): void;
-  setCollapsed(id: string, isCollapsed: boolean): void;
   /** Puts the account's tabs in `ids`' order; refused unless it names exactly its tabs. */
   arrange(slot: number, ids: readonly string[]): void;
   activateTab(slot: number, id: string): void;
@@ -124,11 +121,7 @@ interface TerminalState {
    * Puts back tabs the background service held, under their own ids and in their own order,
    * ahead of the account's other tabs. `active` comes on screen unless a tab already is.
    */
-  restoreTabs(
-    slot: number,
-    tabs: readonly TerminalTab[],
-    options: { active: string | null; collapsed: readonly string[] },
-  ): void;
+  restoreTabs(slot: number, tabs: readonly TerminalTab[], active: string | null): void;
   /**
    * The session the tab's conversation is saved in now: starting the tab again takes it up, and
    * goes on writing in it rather than forking it again. A fork never holds the session it was
@@ -176,12 +169,6 @@ function withoutBackground(tab: TerminalTab): TerminalTab {
   return rest;
 }
 
-/** Leaves the record of what is folded away only for the tabs still open. */
-function withoutCollapsed(collapsed: Record<string, true>, gone: ReadonlySet<string>) {
-  if (![...gone].some((id) => collapsed[id])) return collapsed;
-  return Object.fromEntries(Object.entries(collapsed).filter(([id]) => !gone.has(id)));
-}
-
 /**
  * Terminal tabs in this window. The window saves none of them: a chat tab is kept by the
  * background service, which holds its programs and its host's record (`hostRecord.ts`), and is
@@ -194,7 +181,6 @@ export const useTerminalStore = create<TerminalState>()(
       tabs: {},
       order: {},
       active: {},
-      collapsed: {},
       recentFolders: [],
       openTab(slot, kind, cwd, options) {
         const id = `tab-${Date.now().toString(36)}-${nextId++}`;
@@ -263,7 +249,6 @@ export const useTerminalStore = create<TerminalState>()(
             tabs,
             order: { ...state.order, [tab.slot]: remaining },
             active: { ...state.active, [tab.slot]: nextActive },
-            collapsed: withoutCollapsed(state.collapsed, new Set([id])),
           };
         });
       },
@@ -293,13 +278,6 @@ export const useTerminalStore = create<TerminalState>()(
               [tab.slot]: [...staying.slice(0, at), ...moving, ...staying.slice(at)],
             },
           };
-        });
-      },
-      setCollapsed(id, isCollapsed) {
-        set((state) => {
-          if ((state.collapsed[id] === true) === isCollapsed || !state.tabs[id]) return state;
-          const { [id]: _was, ...others } = state.collapsed;
-          return { collapsed: isCollapsed ? { ...others, [id]: true } : others };
         });
       },
       arrange(slot, ids) {
@@ -337,21 +315,16 @@ export const useTerminalStore = create<TerminalState>()(
           return tab ? { tabs: { ...state.tabs, [id]: { ...tab, ...patch } } } : state;
         });
       },
-      restoreTabs(slot, restored, { active, collapsed }) {
+      restoreTabs(slot, restored, active) {
         set((state) => {
           const fresh = restored.filter((tab) => tab.slot === slot && !state.tabs[tab.id]);
           if (fresh.length === 0) return state;
           const ids = fresh.map((tab) => tab.id);
           const isShown = active !== null && ids.includes(active) && !state.active[slot];
-          const folded = collapsed.filter((id) => ids.includes(id));
           return {
             tabs: { ...state.tabs, ...Object.fromEntries(fresh.map((tab) => [tab.id, tab])) },
             order: { ...state.order, [slot]: [...ids, ...(state.order[slot] ?? [])] },
             active: isShown ? { ...state.active, [slot]: active } : state.active,
-            collapsed:
-              folded.length === 0
-                ? state.collapsed
-                : { ...state.collapsed, ...Object.fromEntries(folded.map((id) => [id, true])) },
           };
         });
       },
@@ -381,9 +354,7 @@ export const useTerminalStore = create<TerminalState>()(
       },
       closeAll(slot) {
         set((state) => {
-          if (slot === undefined) {
-            return { tabs: {}, order: {}, active: {}, collapsed: {} };
-          }
+          if (slot === undefined) return { tabs: {}, order: {}, active: {} };
           const ids = new Set(state.order[slot] ?? []);
           const tabs = Object.fromEntries(
             Object.entries(state.tabs).filter(([id]) => !ids.has(id)),
@@ -392,7 +363,6 @@ export const useTerminalStore = create<TerminalState>()(
             tabs,
             order: { ...state.order, [slot]: [] },
             active: { ...state.active, [slot]: null },
-            collapsed: withoutCollapsed(state.collapsed, ids),
           };
         });
       },

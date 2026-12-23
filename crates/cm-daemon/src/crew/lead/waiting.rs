@@ -1,11 +1,14 @@
 //! A goal that waits for a lead, and what it says meanwhile: why, whom it waits for and until
 //! when, as far as that is known.
 
+use std::time::Duration;
+
+use cm_model::InstanceId;
 use cm_proto::{
     CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, CrewWaitingMessage,
     MAX_CREW_WAITING_CHARS,
 };
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use super::files;
 use super::pending::{self, Handover, Pictures, Queued, Stood, What};
@@ -13,12 +16,23 @@ use super::pick::Lead;
 use super::prompt::is_opened;
 use super::run::not_running;
 use super::start::TakeUp;
-use super::{Leads, Slot, lock};
+use super::{Leads, Slot, account, lock};
 use crate::chat::handle::ClaudeStuck;
 use crate::crew::lead_port::LeadUpdate;
 
 /// The goal's first message, among those that wait.
 pub(super) const FIRST: &str = "first";
+
+/// What starts a lead again whose Claude Code could not get going, beside someone opening the
+/// goal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Again {
+    /// This long from now.
+    In(Duration),
+    /// Its account, which stopped, running again.
+    OnceUp,
+    Never,
+}
 
 fn shown(key: &str, text: &str, pictures: &Pictures, at: Timestamp) -> CrewWaitingMessage {
     CrewWaitingMessage {
@@ -104,10 +118,62 @@ impl Leads {
         TakeUp::Waiting(until)
     }
 
-    /// The goal waits after `lead`'s Claude Code could not get going (`stuck`), until someone
-    /// opens it again.
-    pub(super) async fn wait_not_ready(&self, slot: &Slot, lead: &Lead, stuck: ClaudeStuck) {
+    /// What starts `lead` again, whose Claude Code could not get going (`stuck`, and how long it
+    /// had) now the `tries`th time in a row.
+    pub(super) async fn starts_again(
+        &self,
+        lead: &Lead,
+        (stuck, had): (ClaudeStuck, Duration),
+        tries: u32,
+    ) -> Again {
+        match stuck {
+            ClaudeStuck::NotReady => {}
+            ClaudeStuck::TrustPrompt | ClaudeStuck::CodeMode => return Again::Never,
+        }
+        if !self.is_off(lead.account)
+            && let Some(wait) = self.core.starts_again_in(lead.account, had, tries).await
+        {
+            return Again::In(wait);
+        }
+        // It may have stopped while its Linux was asked.
+        if self.is_off(lead.account) {
+            Again::OnceUp
+        } else {
+            Again::Never
+        }
+    }
+
+    /// Whether `account`'s Linux stops now, or has.
+    pub(super) fn is_off(&self, account: InstanceId) -> bool {
+        let daemon = self.daemon.upgrade();
+        daemon.is_some_and(|daemon| account::is_stopping(&daemon, account))
+    }
+
+    /// Whether `account`'s Linux runs, or never will again: then another lead may take the goal.
+    pub(super) fn is_back(&self, account: InstanceId) -> bool {
+        self.daemon.upgrade().is_some_and(|daemon| {
+            account::is_up(&daemon, account) || account::is_gone(&daemon, account)
+        })
+    }
+
+    /// The goal waits after `lead`'s Claude Code could not get going (`stuck`, and how long it
+    /// had), until someone opens it again, or `again` starts it.
+    pub(super) async fn wait_not_ready(
+        &self,
+        slot: &Slot,
+        lead: &Lead,
+        (stuck, had): (ClaudeStuck, Duration),
+        again: Again,
+    ) {
         let (why, detail) = match stuck {
+            _ if again == Again::OnceUp => (
+                CrewGoalWaitWhy::RecordsAccountStopped,
+                format!(
+                    "{} does not run; opening the goal starts it, and the goal goes on by itself \
+                     once it runs",
+                    lead.account_name
+                ),
+            ),
             ClaudeStuck::TrustPrompt => (
                 CrewGoalWaitWhy::TrustPrompt,
                 format!(
@@ -127,17 +193,25 @@ impl Leads {
             ClaudeStuck::NotReady => (
                 CrewGoalWaitWhy::TimedOut,
                 format!(
-                    "{}'s Claude Code did not get ready within {} seconds of starting; open the \
-                 goal to try again",
+                    "{}'s Claude Code did not get ready within {} seconds of starting; {}",
                     lead.account_name,
-                    self.timing().ready.as_secs()
+                    had.as_secs(),
+                    match again {
+                        Again::In(_) => "its Linux is busy, and it is tried again by itself",
+                        Again::OnceUp | Again::Never => "open the goal to try again",
+                    }
                 ),
             ),
         };
         let waiting = CrewGoalWaiting {
             reason: CrewGoalWaitReason::ClaudeNotReady,
             worker: Some(lead.named()),
-            until: None,
+            until: match again {
+                Again::In(wait) => SignedDuration::try_from(wait)
+                    .ok()
+                    .and_then(|wait| Timestamp::now().checked_add(wait).ok()),
+                Again::OnceUp | Again::Never => None,
+            },
             detail: Some(detail),
             why: Some(why),
             short: None,

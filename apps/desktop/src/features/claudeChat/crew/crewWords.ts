@@ -82,7 +82,7 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
   }
 }
 
-/** 駕駛員 on the board: 「看了討論板」, 「在討論板回覆了」, 「在討論板決定了」. */
+/** 駕駛員 or a member on the board: 「看了討論板」, 「在討論板回覆了」, 「在討論板決定了」. */
 export function boardTitle(item: ToolChild, isLive: boolean, t: TFunction): string {
   const call = boardCallOf(item);
   const mood = isLive ? 'live' : 'done';
@@ -99,10 +99,8 @@ export function boardTitle(item: ToolChild, isLive: boolean, t: TFunction): stri
     if (count > 0) return t('crew.board.call.warnedCount', { count });
   }
   if (call.kind === 'question' && !isLive) {
-    const [name] = call.reached.length > 0 ? call.reached : call.to;
+    const name = call.isToLead ? t('crew.lead.name') : (call.reached[0] ?? call.to[0]);
     if (name) return t('crew.board.call.askedName', { name: spacedName(name) });
-    if (call.isToLead)
-      return t('crew.board.call.askedName', { name: spacedName(t('crew.lead.name')) });
   }
   return t(`crew.board.call.${mood}.${call.kind}`);
 }

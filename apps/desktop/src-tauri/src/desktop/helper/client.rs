@@ -156,7 +156,7 @@ impl DesktopHelpers {
         };
         let socket = socket_path(&run_dir, key)
             .ok_or_else(|| ApiError::internal("the desktop helper's socket path is too long"))?;
-        if let Some(connection) = self.connection(key) {
+        if let Some(connection) = self.running(key).await {
             return self.bring_forward(app, key, &connection, running).await;
         }
         if !self.mark_starting(key) {
@@ -381,6 +381,31 @@ impl DesktopHelpers {
             farewell,
         ));
         Ok(connection)
+    }
+
+    /// The helper that runs, if any. One whose session is over quits any moment, unless its app
+    /// is opened again there: that is waited for, so that nothing is asked of it in vain.
+    async fn running(&self, key: AppKey) -> Option<Connection> {
+        let settled = async {
+            loop {
+                let changed = self.changed.notified();
+                tokio::pin!(changed);
+                changed.as_mut().enable();
+                if !self.is_leaving(key) {
+                    return;
+                }
+                changed.await;
+            }
+        };
+        let _ = tokio::time::timeout(HELPER_EXIT_WAIT, settled).await;
+        self.connection(key)
+    }
+
+    fn is_leaving(&self, key: AppKey) -> bool {
+        self.lock().get(&key).is_some_and(|entry| {
+            entry.connection.is_some()
+                && matches!(entry.status.phase, Phase::Closed | Phase::Failed)
+        })
     }
 
     fn connection(&self, key: AppKey) -> Option<Connection> {
@@ -683,6 +708,38 @@ mod tests {
     async fn nothing_to_close_without_a_helper() {
         let key = AppKey::claude(InstanceId::generate());
         no_helpers().close(key).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn opening_waits_for_a_helper_whose_session_is_over() {
+        fn says(helpers: &DesktopHelpers, key: AppKey, phase: Phase) {
+            if let Some(entry) = helpers.lock().get_mut(&key) {
+                entry.status = DesktopStatus::new(key, phase);
+            }
+            helpers.changed.notify_waiters();
+        }
+        let key = AppKey::claude(InstanceId::generate());
+        for goes in [true, false] {
+            let (connection, _heard, _farewell) = connection();
+            let helpers = std::sync::Arc::new(helpers_with(key, connection));
+            assert!(helpers.running(key).await.is_some());
+            says(&helpers, key, Phase::Closed);
+            let helper = std::sync::Arc::clone(&helpers);
+            let later = tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                if goes {
+                    helper.forget(key);
+                    helper.changed.notify_waiters();
+                } else {
+                    // Its Dock icon was clicked.
+                    says(&helper, key, Phase::Starting);
+                }
+            });
+            let asked = tokio::time::Instant::now();
+            assert_eq!(helpers.running(key).await.is_none(), goes);
+            assert!(asked.elapsed() >= Duration::from_millis(200));
+            later.await.unwrap();
+        }
     }
 
     #[tokio::test]

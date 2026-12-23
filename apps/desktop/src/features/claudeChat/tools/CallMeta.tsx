@@ -6,10 +6,11 @@ import { DiffChip } from '../DiffView';
 import { formatElapsed } from '../format';
 import { ICON_XS } from '../kit/icons';
 import type { DiffStats } from '../lineDiff';
+import { hasSwitchedInPart } from '../subSession/switchCall';
 import { isFailed, isRefused, isStopped } from '../toolActivity';
 import { useNow } from '../useNow';
 import styles from './CallMeta.module.css';
-import { isLeftRunning } from './hostCommand';
+import { isEndUntold, isLeftRunning } from './hostCommand';
 import { RefusedMark } from './Refusal';
 
 /** Below a second the time says nothing a check mark does not. */
@@ -47,7 +48,14 @@ export function CallMeta({
   const hasFailed = isFailed(item);
   const hasStopped = isStopped(item);
   const isInterrupted = item.detail?.kind === 'bash' && item.detail.isInterrupted;
-  const isDone = item.state === 'done' && !hasFailed && !hasStopped && !isLeftRunning(item);
+  const isUntold = isEndUntold(item);
+  const isDone =
+    item.state === 'done' &&
+    !hasFailed &&
+    !hasStopped &&
+    !isUntold &&
+    !isLeftRunning(item) &&
+    !hasSwitchedInPart(item);
   const changed = shownStats(item, stats);
   // A crew call's own time says nothing: its tasks' rows keep time.
   const isTimed =
@@ -74,6 +82,7 @@ export function CallMeta({
         </span>
       )}
       {hasStopped && <span className={styles.word}>{t('chat.toolStopped')}</span>}
+      {isUntold && <span className={styles.word}>{t('chat.toolView.ended')}</span>}
       {isRefusal && !isReasonShown && <RefusedMark />}
     </>
   );

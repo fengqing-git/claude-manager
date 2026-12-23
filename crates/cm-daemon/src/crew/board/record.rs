@@ -1,6 +1,6 @@
 //! A task as the store keeps it, and back.
 
-use cm_proto::TeamMemberRef;
+use cm_proto::{CrewStop, TeamMemberRef};
 use cm_store::{CrewTaskRecord, TeamWorkerRecord};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -42,12 +42,19 @@ impl Task {
             .verification
             .as_deref()
             .map(|text| Verify::read(&record.id, text));
+        let stop: Option<CrewStop> = record.stop.as_deref().and_then(from_json);
+        let live = Live {
+            stop_as_kept: record
+                .stop
+                .filter(|kept| stop.as_ref().map(json).as_ref() != Some(kept)),
+            ..Live::default()
+        };
         Some(Self {
             worker: worker_of(&record.worker)?,
             state: from_word(&record.state)?,
             workspace: from_word(&record.workspace)?,
             question: record.question.as_deref().and_then(from_json),
-            stop: record.stop.as_deref().and_then(from_json),
+            stop,
             outcome: record.outcome.as_deref().and_then(from_word),
             closed: record.closed.as_deref().and_then(from_json),
             changes: record.changes.as_deref().and_then(from_json),
@@ -84,7 +91,7 @@ impl Task {
             standing: record.standing.as_deref().and_then(from_word),
             hand_in: record.hand_in.as_deref().and_then(from_json),
             verification,
-            live: Live::default(),
+            live,
         })
     }
 
@@ -106,7 +113,11 @@ impl Task {
             state: word(&self.state),
             rank: self.rank,
             question: self.question.as_ref().map(json),
-            stop: self.stop.as_ref().map(json),
+            stop: self
+                .live
+                .stop_as_kept
+                .clone()
+                .or_else(|| self.stop.as_ref().map(json)),
             outcome: self.outcome.as_ref().map(word),
             summary: self.summary.clone(),
             closed: self.closed.as_ref().map(json),
@@ -137,10 +148,11 @@ impl Task {
 
 #[cfg(test)]
 pub(in crate::crew) mod tests {
-    use cm_proto::{CrewTaskState, CrewWorkspace};
+    use cm_proto::{CrewStopReason, CrewTaskState, CrewWorkspace};
     use jiff::Timestamp;
     use pretty_assertions::assert_eq;
 
+    use super::super::state::Event;
     use super::*;
 
     pub(in crate::crew) fn task(id: &str) -> Task {
@@ -211,5 +223,25 @@ pub(in crate::crew) mod tests {
         let mut broken = kept.record();
         broken.worker = "nobody".into();
         assert!(Task::from_record(broken).is_none());
+    }
+
+    #[test]
+    fn what_a_later_version_noted_of_a_stop_stays_until_the_task_goes_on() {
+        for (noted, reason) in [
+            (
+                r#"{"reason":"error","detail":"Wet","cause":"flooded"}"#,
+                Some(CrewStopReason::Error),
+            ),
+            (r#"{"reason":"by_the_tide","detail":"Wet"}"#, None),
+        ] {
+            let mut kept = task("taaaaa").record();
+            kept.state = word(&CrewTaskState::Stopped);
+            kept.stop = Some(noted.into());
+            let mut back = Task::from_record(kept.clone()).unwrap();
+            assert_eq!(back.stop.as_ref().map(|stop| stop.reason), reason);
+            assert_eq!(back.record(), kept);
+            back.apply(Event::Wait, Timestamp::UNIX_EPOCH).unwrap();
+            assert_eq!(back.record().stop, None);
+        }
     }
 }

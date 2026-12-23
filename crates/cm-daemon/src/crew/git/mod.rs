@@ -322,6 +322,7 @@ pub(super) struct LinuxRepos {
     goals: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The spare worktrees git found clean, with what they held then.
     spares_seen: spare_look::Seen,
+    in_vain: held::InVain,
     looks: looks::Looks,
     commits: commits::Commits,
 }
@@ -363,6 +364,7 @@ impl LinuxRepos {
             team,
             goals: Mutex::default(),
             spares_seen: spare_look::Seen::default(),
+            in_vain: held::InVain::default(),
             looks: looks::Looks::default(),
             commits: commits::Commits::default(),
         }

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use cm_chat::conversation::SessionWorktree;
+use cm_chat::conversation::{SessionWorktree, SwitchReport};
 use cm_proto::TtySize;
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
@@ -116,6 +116,9 @@ pub(crate) struct SavedMessage {
     pub(crate) text: String,
     #[serde(default)]
     pub(crate) images: Vec<SavedImage>,
+    /// It goes only once the person sends it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_held: bool,
 }
 
 /// A conversation started again after something ended under it (stage2.md, 執行者當掉後的重建).
@@ -150,6 +153,8 @@ pub(crate) struct RunnerConfig {
     pub(crate) queue: Vec<SavedMessage>,
     /// The used-up limit they are kept for: then they go once the person sends them.
     pub(crate) limit: Option<DesktopUsageLimit>,
+    /// Another model or effort its opener asked for, which a restart came before.
+    pub(crate) switch: Option<SwitchReport>,
     pub(crate) is_unseen: bool,
     /// The sessions the host ran before this one, oldest first.
     pub(crate) chain: Vec<String>,
@@ -233,6 +238,7 @@ impl RunnerConfig {
             is_sub_session: false,
             queue: Vec::new(),
             limit: None,
+            switch: None,
             is_unseen: false,
             chain: Vec::new(),
             recovery: RecoveryPolicy::default(),

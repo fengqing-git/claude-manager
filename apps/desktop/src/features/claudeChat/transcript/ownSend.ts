@@ -1,5 +1,5 @@
-// Hears that what this window's box held went, sent or queued. A message from a phone or a notice
-// goes another way and is not heard here.
+// Hears that what this window's box held went, sent or queued, and that a card was answered in this
+// window. A message or an answer from a phone, or a notice, goes another way and is not heard here.
 import { useChatStore } from '../chatStore';
 import { onRecordChange } from '../hosting/recordSignals';
 
@@ -21,4 +21,14 @@ export function onOwnSend(tabId: string, onSent: () => void): () => void {
     stopWatching();
     stopListening();
   };
+}
+
+/** Calls `onAnswer` with the item of each card of the tab answered here; returns how to stop. */
+export function onOwnAnswer(tabId: string, onAnswer: (itemId: string) => void): () => void {
+  return useChatStore.subscribe((state, before) => {
+    const answering = state.viewers[tabId]?.answering ?? {};
+    const were = before.viewers[tabId]?.answering ?? {};
+    if (answering === were) return;
+    for (const id of Object.keys(answering)) if (!(id in were)) onAnswer(id);
+  });
 }

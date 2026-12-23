@@ -756,6 +756,17 @@ impl InstanceRuntime {
         crate::conversation_files::remove(&self.inner, session).await
     }
 
+    /// Clears the temporary files Claude Code left in Linux for `sessions`, conversations nobody
+    /// goes on with: each only when nothing touched them for `quiet` and nothing uses them. Fails
+    /// with `NotRunning` unless Linux is ready; never boots it and never counts as activity.
+    pub async fn clear_scratch(
+        &self,
+        sessions: &[String],
+        quiet: Duration,
+    ) -> Result<crate::ClearedScratch> {
+        crate::scratch::clear(&self.inner, sessions, quiet).await
+    }
+
     /// Writes a file attached to a chat message to `~/.cache/cm/attachments/<folder>/<name>` in
     /// Linux and answers its absolute path; attachment folders older than 30 days go then.
     /// `folder` and `name` are plain names, and `folder` is a new one. Fails with `NotRunning`

@@ -3,10 +3,10 @@
 //! signed packages the install side installs; the blocklist that stops plugins; and the install
 //! reports the store counts.
 //!
-//! What installing and updating use: [`AppStore::package`], [`AppStore::download`],
-//! [`AppStore::verify`], [`AppStore::blocked`], [`AppStore::blocklist_changes`],
-//! [`AppStore::report_installed`], [`AppStore::report_removed`], [`AppStore::license`] and
-//! [`abilities`].
+//! What installing and updating use: [`AppStore::opened`], [`AppStore::package`],
+//! [`AppStore::download`], [`AppStore::verify`], [`AppStore::blocked`],
+//! [`AppStore::blocklist_changes`], [`AppStore::report_installed`],
+//! [`AppStore::report_removed`], [`AppStore::license`] and [`abilities`].
 
 mod abilities;
 mod blocklist;

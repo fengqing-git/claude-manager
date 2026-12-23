@@ -22,6 +22,8 @@ use crate::plugins::windows::FloatingPage;
 /// The store as installing uses it.
 #[async_trait]
 pub(crate) trait Store: Send + Sync {
+    /// Waits until the store is open to whoever is signed in, which it may never be.
+    async fn opened(&self);
     /// The signed package of `slug`, its signature checked: the current version, or the newest
     /// build of `version`.
     async fn package(&self, slug: &str, version: Option<&str>) -> Result<StorePackage, ApiError>;
@@ -45,6 +47,10 @@ pub(crate) trait Store: Send + Sync {
 
 #[async_trait]
 impl Store for AppStore {
+    async fn opened(&self) {
+        AppStore::opened(self).await;
+    }
+
     async fn package(&self, slug: &str, version: Option<&str>) -> Result<StorePackage, ApiError> {
         AppStore::package(self, slug, version).await
     }
@@ -162,6 +168,9 @@ pub(crate) trait Runner: Send + Sync {
     fn hosts_session(&self, id: &str) -> bool;
     /// Moves whenever a session opens or ends.
     fn session_changes(&self) -> watch::Receiver<u64>;
+    /// Whether a conversation it opened, and still has, is at work: starting, answering or
+    /// waiting for the person's answer. Stopping or updating it ends that conversation.
+    fn has_busy_conversation(&self, id: &str) -> bool;
     /// Its newest log lines, oldest first.
     fn log(&self, id: &str, lines: usize) -> Vec<PluginLogLine>;
 }

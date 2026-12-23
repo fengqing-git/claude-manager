@@ -35,6 +35,7 @@ import { RequestCard, type RequestItem } from './PermissionCard';
 import { RecoveryNote } from './recovery/RecoveryNote';
 import { RewindFollowUp } from './rewind/RewindFollowUp';
 import { ReadTab } from './stopped/EndedPast';
+import { ReadOnlyContext } from './stopped/readOnly';
 import { focusStoppedBar } from './stopped/StoppedBar';
 import { TasksPanel } from './tasks/TasksPanel';
 import { useTasksPanelStore } from './tasks/tasksPanelStore';
@@ -182,12 +183,14 @@ export function ChatView({
   ) : (
     <BranchContext.Provider value={isOver ? null : branching}>
       <ReadTab.Provider value={tabId}>
-        <ChatTranscript
-          tabId={tabId}
-          isRunning={isRunning}
-          isAwaiting={pending.some((item) => !item.isAnswering) || isAwaitedInTerminal}
-          onShowTerminal={showTerminal}
-        />
+        <ReadOnlyContext.Provider value={isOver}>
+          <ChatTranscript
+            tabId={tabId}
+            isRunning={isRunning}
+            isAwaiting={pending.some((item) => !item.isAnswering) || isAwaitedInTerminal}
+            onShowTerminal={showTerminal}
+          />
+        </ReadOnlyContext.Provider>
       </ReadTab.Provider>
     </BranchContext.Provider>
   );

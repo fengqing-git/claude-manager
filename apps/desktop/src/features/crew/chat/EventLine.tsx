@@ -10,6 +10,7 @@ import type { LeadEvent } from './leadRows';
 const LIMITS: ReadonlySet<TeamHandoverCause> = new Set([
   'five_hour_limit',
   'weekly_limit',
+  'usage_limit',
   'nearly_full',
 ]);
 

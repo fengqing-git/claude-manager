@@ -31,8 +31,8 @@ use self::cleanup::is_expired;
 use self::connection::{Live, caller_key, persist_owner};
 pub(crate) use self::own::{MAX_OWN_RUNNING, OwnStart, OwnStartError};
 use self::record::{
-    CONNECTION_FILE, ConnectionNote, Marker, Record, has_marker, read_json, record_path, records,
-    set_marker,
+    CONNECTION_FILE, ConnectionNote, Marker, Record, has_marker, note_told_to_stop, read_json,
+    record_path, records, set_marker,
 };
 use self::state::{Around, describe, timestamp};
 use self::types::is_connection_id;
@@ -205,6 +205,9 @@ impl HostJobs {
             return Err(StopJobError::NotRunning);
         }
         set_marker(&folder.path, &key.name, Marker::Stopped)?;
+        if job.state == HostJobState::Running && folder.instance.is_some() {
+            note_told_to_stop(&folder.path, &record);
+        }
         let alive = Alive::of_record(&record, folder.instance.is_none(), self.started_ms);
         if !alive.is_empty() && !alive.end(STOP_GRACE) {
             return Err(StopJobError::StillRunning);

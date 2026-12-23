@@ -18,6 +18,7 @@ impl Session {
             }
             return;
         }
+        self.engine.asked_with_windows(Instant::now());
         self.raise_all();
     }
 

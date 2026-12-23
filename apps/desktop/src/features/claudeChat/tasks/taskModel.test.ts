@@ -77,6 +77,7 @@ describe('reading a task', () => {
       code: 1,
       note: 'No matches found',
     });
+    expect(exitOf('Background command "x" failed with exit code 5')).toEqual({ code: 5, note: '' });
     expect(exitOf('Agent "x" completed')).toBeNull();
   });
 });

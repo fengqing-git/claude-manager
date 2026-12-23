@@ -4,9 +4,9 @@
 
 mod support;
 
-use cm_chat::conversation::{Fact, WaitingMessage};
-use cm_chat_proto::limits::MAX_VIEWER_NAME_CHARS;
-use cm_chat_proto::{CardState, ChatCommandResult, ItemBody, ViewerKind, ViewerRef};
+use cm_chat::conversation::{CommandRefused, Config, Fact, PersonMessages, WaitingMessage};
+use cm_chat_proto::limits::{MAX_QUEUE, MAX_VIEWER_NAME_CHARS};
+use cm_chat_proto::{CannotSend, CardState, ChatCommandResult, ItemBody, ViewerKind, ViewerRef};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use support::{Harness, assert_matches, image, permission, turn_start};
@@ -230,6 +230,7 @@ fn takes_back_words_that_open_with_a_path_and_a_command_after_a_restart() {
         key: "k2".to_owned(),
         text: "/compact".to_owned(),
         images: Vec::new(),
+        is_held: false,
     });
     let mut resumed = Harness::new();
     let effects = resumed
@@ -239,6 +240,27 @@ fn takes_back_words_that_open_with_a_path_and_a_command_after_a_restart() {
     let queue = resumed.viewer().queue;
     let texts: Vec<&str> = queue.iter().map(|entry| entry.text.as_str()).collect();
     assert_eq!(texts, ["/w/notes.md have a look", "/compact"]);
+}
+
+#[test]
+fn a_crews_message_the_box_turned_away_goes_by_itself_after_a_restart_too() {
+    let crew = || Config {
+        person: PersonMessages::NextStep,
+        ..support::config()
+    };
+    let mut harness = Harness::with(crew());
+    harness.lines(vec![support::ready(), support::hello(), turn_start("t1")]);
+    harness.send("k1", "one").ok();
+    support::typing::filled(&mut harness, Some("draft"));
+    let waiting = harness.conversation.waiting();
+    assert!(!waiting[0].is_held, "it tries again in a moment");
+    let mut resumed = Harness::with(crew());
+    let effects = resumed
+        .conversation
+        .restore(support::at(resumed.now), waiting, None, false);
+    resumed.events.extend(effects.events);
+    resumed.lines(vec![support::ready(), support::hello()]);
+    assert_eq!(resumed.sent("fill_prompt").len(), 1);
 }
 
 #[test]
@@ -262,17 +284,26 @@ fn a_message_sent_again_after_a_restart_waits_once() {
 }
 
 #[test]
-fn keeps_the_message_going_in_for_a_restart_until_its_enter() {
+fn keeps_a_message_for_a_restart_until_claude_codes_record_holds_it() {
     let mut harness = Harness::started();
     harness.send("k1", "one").ok();
     harness.send("k2", "two").ok();
-    let waiting = |harness: &Harness| {
+    let waiting = |harness: &Harness, is_held: bool| {
         let waiting = harness.conversation.waiting().into_iter();
-        waiting.map(|message| message.key).collect::<Vec<_>>()
+        waiting
+            .filter(|message| message.is_held == is_held)
+            .map(|message| message.key)
+            .collect::<Vec<_>>()
     };
-    assert_eq!(waiting(&harness), ["k1", "k2"]);
+    assert_eq!(waiting(&harness, false), ["k1", "k2"]);
+    // From its Enter on it could go twice: it waits for the person.
     support::typing::filled(&mut harness, None);
-    assert_eq!(waiting(&harness), ["k2"], "Claude Code has it");
+    assert_eq!(waiting(&harness, false), ["k2"]);
+    assert_eq!(waiting(&harness, true), ["k1"]);
+    let read = json!({ "kind": "user_read", "text": "one" });
+    harness.lines(vec![support::user("one"), support::event(read)]);
+    assert_eq!(waiting(&harness, false), ["k2"]);
+    assert!(waiting(&harness, true).is_empty(), "Claude Code has it");
 }
 
 #[test]
@@ -297,6 +328,7 @@ fn keeps_what_waits_for_a_restart_and_takes_it_back_to_send_once_free() {
         key: "bad key!".to_owned(),
         text: "x".to_owned(),
         images: Vec::new(),
+        is_held: false,
     });
     let effects = resumed
         .conversation
@@ -315,5 +347,32 @@ fn keeps_what_waits_for_a_restart_and_takes_it_back_to_send_once_free() {
         fills[0]["text"]
             .as_str()
             .is_some_and(|text| text.starts_with(&long))
+    );
+}
+
+/// What was going in comes back on top of a full queue.
+#[test]
+fn takes_back_more_than_a_send_may_queue() {
+    let mut harness = Harness::started();
+    harness.send("going", "going").ok();
+    for index in 0..MAX_QUEUE {
+        let key = format!("k{index}");
+        assert!(harness.send(&key, &format!("m{index}")).is_ok(), "{key}");
+    }
+    let waiting = harness.conversation.waiting();
+    assert_eq!(waiting.len(), MAX_QUEUE + 1);
+
+    let mut resumed = Harness::new();
+    let now = support::at(resumed.now);
+    let effects = resumed.conversation.restore(now, waiting, None, false);
+    resumed.events.extend(effects.events);
+    let queue = resumed.viewer().queue;
+    assert_eq!(queue.len(), MAX_QUEUE + 1);
+    let last = queue.last().map(|entry| entry.text.as_str());
+    assert_eq!(last, Some("m19"), "none is left out");
+    let refused = resumed.send("more", "one too many");
+    assert!(
+        matches!(refused, Err(CommandRefused::Busy(CannotSend::QueueFull))),
+        "{refused:?}"
     );
 }

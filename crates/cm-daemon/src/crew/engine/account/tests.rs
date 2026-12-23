@@ -39,7 +39,7 @@ struct World {
     has_code_mode: AtomicBool,
     code_modes: super::CodeModes,
     record_bytes: Mutex<Option<u64>>,
-    /// The goals' sessions that were kept, or why none can be.
+    /// The tasks' sessions that were kept, or why none can be.
     kept: Mutex<Result<Vec<(String, String)>, String>>,
     /// Closed, conversations do not start.
     gate: Arc<Semaphore>,
@@ -59,11 +59,11 @@ impl Accounts for World {
     fn is_stopping(&self, _: InstanceId) -> bool {
         false
     }
-    fn keep_session(&self, goal: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
+    fn keep_session(&self, task: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
         let kept = self.kept.lock().unwrap().as_mut().map_or_else(
             |problem| Err(problem.clone()),
             |kept| {
-                kept.push((goal.to_owned(), session.to_owned()));
+                kept.push((task.to_owned(), session.to_owned()));
                 Ok(())
             },
         );
@@ -585,6 +585,10 @@ async fn failures_say_what_they_are() {
         ("You've hit your weekly limit", "Limit"),
         ("Not logged in · Please run /login", "Unavailable"),
         ("API Error: 529 Overloaded", "Transient"),
+        (
+            "API Error: Server is temporarily limiting requests (not your usage limit) · Number of request tokens has exceeded your per-minute rate limit",
+            "Transient",
+        ),
         (
             "API Error: Claude Code is unable to respond to this request, which appears to violate our Usage Policy",
             "Refused",

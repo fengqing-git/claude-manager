@@ -240,6 +240,26 @@ async fn while_nothing_changed_git_does_not_look_again() {
     assert_eq!(looks.count(), 0, "{again:#?}");
 }
 
+/// Going through it came to nothing, and is not tried each time before git looks.
+#[tokio::test]
+async fn a_worktree_with_a_repository_in_it_is_left_to_git_for_a_while() {
+    let mut fixture = fixture();
+    let placed = fixture.place("taaaaa").await;
+    let vendor = placed.worktree.join("vendor");
+    std::fs::create_dir(&vendor).unwrap();
+    git(&vendor, &["init", "-q"]);
+    settle().await;
+    fixture.files("taaaaa", &placed, Urgency::Waited).await;
+    std::fs::remove_dir_all(&vendor).unwrap();
+    write(&placed.worktree, "a.txt", "changed\n");
+    settle().await;
+    for _ in 0..2 {
+        let files = fixture.files("taaaaa", &placed, Urgency::Waited).await;
+        assert_eq!(files.len(), 1, "{files:?}");
+    }
+    assert_eq!(fixture.looked().len(), 3, "it was not gone through again");
+}
+
 #[tokio::test]
 async fn whatever_changes_is_answered_as_git_finds_it_then() {
     let mut fixture = fixture();

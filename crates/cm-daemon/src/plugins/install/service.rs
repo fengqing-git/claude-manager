@@ -1,7 +1,7 @@
 //! The installer itself: the list of what is installed and the releases read from disk, one
 //! change at a time for each plugin, and what the app hears of every change.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -10,7 +10,7 @@ use std::time::Duration;
 use cm_model::Language;
 use cm_proto::{ApiError, ErrorCode, Event, PluginBlock, PluginLogLevel, PluginLogLine};
 use jiff::Timestamp;
-use tokio::sync::{OwnedMutexGuard, watch};
+use tokio::sync::{Notify, OwnedMutexGuard, watch};
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -20,6 +20,7 @@ use super::loaded::Loaded;
 use super::ports::{Compiler, Runner, Sandboxes, Store};
 use super::progress::Progress;
 use super::state::{Record, State};
+use super::waiting::Wait;
 use crate::events::EventBus;
 
 /// The most notes the installer keeps for each plugin's log.
@@ -49,6 +50,12 @@ pub(crate) struct Timing {
     pub(crate) trial_failures: u32,
     /// How often the store is asked for newer releases.
     pub(crate) update_every: Duration,
+    /// The longest an automatic update waits for the conversations its plugin opened.
+    pub(crate) longest_wait: Duration,
+    /// How often the conversations an update waits for are looked at.
+    pub(crate) wait_look: Duration,
+    /// How long an update is left alone after a conversation began while it downloaded.
+    pub(crate) wait_rest: Duration,
     /// How often removed plugins' data is checked for having been kept long enough.
     pub(crate) purge_every: Duration,
     /// The least time between two `plugin.progress` events of a plugin.
@@ -60,6 +67,9 @@ impl Timing {
         trial: Duration::from_secs(60),
         trial_failures: 3,
         update_every: Duration::from_secs(6 * 60 * 60),
+        longest_wait: Duration::from_secs(24 * 60 * 60),
+        wait_look: Duration::from_secs(10),
+        wait_rest: Duration::from_secs(30 * 60),
         purge_every: Duration::from_secs(60 * 60),
         progress_every: Duration::from_millis(250),
     };
@@ -98,8 +108,10 @@ pub(crate) struct Installer {
     notes: Mutex<HashMap<String, VecDeque<PluginLogLine>>>,
     /// The tasks telling the app of each plugin's process, by id.
     followers: Mutex<HashMap<String, AbortHandle>>,
-    /// The plugins whose automatic update waits for the session they host to end, by id.
-    pub(super) held: Mutex<HashSet<String>>,
+    /// The plugins whose automatic update waits, and for what, by id (`waiting.rs`).
+    pub(super) held: Mutex<HashMap<String, Wait>>,
+    /// Told when an update begins to wait.
+    pub(super) held_anew: Notify,
     /// Set once the start's repairs are done.
     ready: watch::Sender<bool>,
     /// Developer mode is on, for its person: plugins loaded from folders may run.
@@ -153,7 +165,8 @@ impl Installer {
             starting_folders: Mutex::new(HashMap::new()),
             notes: Mutex::new(HashMap::new()),
             followers: Mutex::new(HashMap::new()),
-            held: Mutex::new(HashSet::new()),
+            held: Mutex::new(HashMap::new()),
+            held_anew: Notify::new(),
             ready: watch::Sender::new(false),
             folders_allowed: AtomicBool::new(false),
         })

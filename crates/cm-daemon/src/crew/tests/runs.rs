@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::fixture;
 use crate::crew::engine::{End, Input, NOT_READY_DETAIL, Output, Start};
+use crate::crew::lead_port::CrewForLead;
 use crate::team::integration::tests::local::IDLE;
 use crate::team::linux::LinuxCapacity;
 
@@ -359,6 +360,41 @@ async fn a_passing_error_is_tried_again_three_times_in_the_same_conversation() {
     assert_eq!(view.stop.unwrap().reason, CrewStopReason::Error);
 }
 
+/// It was given up: whoever has it go on wants it tried as if for the first time.
+#[tokio::test(start_paused = true)]
+async fn a_stopped_task_that_goes_on_has_all_its_tries_again() {
+    let overloaded = || End::Transient {
+        detail: "overloaded".into(),
+    };
+    let apart = || End::CannotStart {
+        detail: "the sandbox is being moved".into(),
+    };
+    let ends: [(fn() -> End, _, _); 3] = [
+        (overloaded, 3, CrewStopReason::Error),
+        (apart, 2, CrewStopReason::CannotStart),
+        (not_ready, 2, CrewStopReason::CannotStart),
+    ];
+    for (end, tries, reason) in ends {
+        let fixture = fixture().await;
+        let (task, mut run) = fixture.playing("Front").await;
+        for _ in 0..3 {
+            for _ in 0..tries {
+                run.end(end());
+                run = fixture.engines.next().await;
+                assert_eq!(fixture.view(&task).await.state, CrewTaskState::Working);
+            }
+            run.end(end());
+            let view = fixture.until(&task, CrewTaskState::Stopped).await;
+            assert_eq!(view.stop.unwrap().reason, reason);
+            fixture
+                .lead("send", json!({"task": task, "text": "Go on."}))
+                .await
+                .unwrap();
+            run = fixture.engines.next().await;
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_turn_that_ended_well_forgets_earlier_errors() {
     let fixture = fixture().await;
@@ -496,6 +532,57 @@ async fn a_task_is_stopped_in_the_end_when_its_linux_stays_busy() {
     run.end(not_ready());
     let _run = fixture.engines.next().await;
     assert_eq!(fixture.view(&task).await.state, CrewTaskState::Working);
+}
+
+/// A goal's 駕駛員 is no run of the crew's, yet the same Linux keeps it from getting going.
+#[tokio::test(start_paused = true)]
+async fn a_lead_in_a_busy_linux_gets_the_time_and_the_tries_a_member_does() {
+    let fixture = fixture().await;
+    let core: &dyn CrewForLead = &*fixture.crew;
+    let account = fixture.account();
+    let seconds = |wait: Duration| wait.as_secs();
+    let usual = core.ready_within(account).await;
+    assert_eq!(seconds(usual), 90);
+    let again = core.starts_again_in(account, usual, 1).await;
+    assert_eq!(again, None, "something else is wrong with it");
+    // One too busy to say anything is busy too.
+    for now in [Some(BUSY), None] {
+        *fixture.linux.capacity.lock().unwrap() = now;
+        let longer = core.ready_within(account).await;
+        assert_eq!(seconds(longer), 300);
+        // Busy only once it had started, too.
+        for had in [longer, usual] {
+            let mut waits = Vec::new();
+            for tries in [1, 2, 3, 12, 13] {
+                waits.push(core.starts_again_in(account, had, tries).await.map(seconds));
+            }
+            assert_eq!(waits, [Some(60), Some(120), Some(300), Some(300), None]);
+        }
+    }
+    // One that starts only now has nothing else to do.
+    fixture.linux.stopped.lock().unwrap().push(account);
+    assert_eq!(seconds(core.ready_within(account).await), 90);
+    assert_eq!(core.starts_again_in(account, usual, 1).await, None);
+}
+
+/// It had longer for that, and was not ready all the same: what slowed it is over by then.
+#[tokio::test(start_paused = true)]
+async fn a_lead_slowed_as_it_started_is_tried_again_though_its_linux_is_free_by_then() {
+    let fixture = fixture().await;
+    let core: &dyn CrewForLead = &*fixture.crew;
+    let account = fixture.account();
+    let linux = |now| *fixture.linux.capacity.lock().unwrap() = Some(now);
+    linux(BUSY);
+    let longer = core.ready_within(account).await;
+    linux(IDLE);
+    let again = core.starts_again_in(account, longer, 1).await;
+    assert_eq!(again, Some(Duration::from_mins(1)));
+    let usual = core.ready_within(account).await;
+    assert!(usual < longer, "with nothing to slow it");
+    let again = core.starts_again_in(account, usual, 2).await;
+    assert_eq!(again, None, "something else is wrong with it");
+    let again = core.starts_again_in(account, longer, 13).await;
+    assert_eq!(again, None, "busy whenever it starts, for too long");
 }
 
 /// What took too long is excused by the Linux it was in alone: its worker's for its program,

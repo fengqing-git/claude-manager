@@ -284,6 +284,13 @@ describe('a message that did not go in', () => {
     sendNow(tabId);
     await settle();
     expect(actions()).toEqual([{ kind: 'retry' }]);
+    // A command that went past it stands before it.
+    const command = { id: 'q0', key: 'send-0', text: '/context', images: [], isFailed: false };
+    log.setQueue([command, ...failed]);
+    push();
+    sendNow(tabId);
+    await settle();
+    expect(actions()).toEqual([{ kind: 'retry' }, { kind: 'retry' }]);
   });
 
   it('may only wait, with no turn left whose end would send it, and goes the same way', async () => {

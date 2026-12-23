@@ -65,6 +65,8 @@ const OTHER_NAMES = [
   'tp',
   'undo',
 ];
+/** The one among them whose screen opens only when nothing follows the name. */
+const OTHER_ALONE = 'tp';
 
 describe('slashRoute', () => {
   it.each([
@@ -92,11 +94,14 @@ describe('slashRoute', () => {
   });
 
   it.each(OTHER_NAMES)(
-    'shows the terminal for /%s alone, unless the person has a command by it',
+    'takes /%s for the screen it opens, unless the person has a command by it',
     (name) => {
+      const own = [{ name: 'review' }, { name }];
       expect(slashRoute(`/${name}`, [{ name: 'review' }])).toBe('terminal');
-      expect(slashRoute(`/${name}`, [{ name: 'review' }, { name }])).toBe('pass');
-      expect(slashRoute(`/${name} with words`)).toBe('pass');
+      expect(slashRoute(`/${name}`, own)).toBe('pass');
+      const worded = name === OTHER_ALONE ? 'pass' : 'terminal';
+      expect(slashRoute(`/${name} with words`, [{ name: 'review' }])).toBe(worded);
+      expect(slashRoute(`/${name} with words`, own)).toBe('pass');
     },
   );
 

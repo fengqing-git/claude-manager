@@ -108,7 +108,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   });
 
   const opener = useSidebarOpen(view);
-  const reopen = useReopenClosed(slot, sidebar.tree, opener);
+  const reopen = useReopenClosed(slot, sidebar, opener);
   // Waiting for a sign-in, it has neither a conversation nor a terminal to show.
   const isRefused = useEngineRefusal(activeTab ?? null) !== null;
 

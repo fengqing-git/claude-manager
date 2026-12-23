@@ -199,7 +199,7 @@ pub enum Event {
     /// one starts or ends, else at most every [`crate::RUNNING_TASKS_EVERY`].
     #[serde(rename = "chat.tasks")]
     ChatTasks(Box<crate::chat_tasks::ChatRunningTasks>),
-    /// Whether the plugin store is shown, or whether this build can install from it, changed.
+    /// Anything `store.status` says of the plugin store changed.
     #[serde(rename = "store.changed")]
     StoreChanged(StoreStatus),
     /// Anything about the plugins here changed: one installed, updated, removed, restored,

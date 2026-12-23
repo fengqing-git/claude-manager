@@ -3,6 +3,8 @@
 //! for comes up on every connection of the app and goes once it is answered, and the end of a
 //! turn is told until someone saw it.
 
+use std::time::Duration;
+
 use cm_client::{Client, ConnectOptions, EventStream};
 use cm_proto::chat::{ChatRef, ConversationState, Timestamp};
 use cm_proto::{
@@ -15,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::net::UnixStream;
 use tokio_util::codec::Framed;
 
+use crate::engines_served::both;
 use crate::served::{Served, eventually};
 use crate::support::{SESSION, WAIT, event};
 
@@ -28,9 +31,20 @@ struct Kit {
 
 impl Kit {
     async fn start() -> Self {
-        let served = Served::start().await;
         let resume = json!({"resume": {"session": SESSION, "isFork": false}});
-        let (host, started) = served.start_chat(resume).await;
+        Self::on(Served::start().await, resume).await
+    }
+
+    /// On the account's second sign-in, whose limits are its own.
+    async fn on_the_second_sign_in() -> Self {
+        let served = Served::start().await;
+        served.signed_in(both(true)).await;
+        let resume = json!({"resume": {"session": SESSION, "isFork": false}, "engine": "desktop"});
+        Self::on(served, resume).await
+    }
+
+    async fn on(served: Served, start: Value) -> Self {
+        let (host, started) = served.start_chat(start).await;
         served.hello(&host, 1, SESSION).await;
         let events = served.app.subscribe(None).await.unwrap();
         let begun = event(json!({"kind": "turn_start", "turn": "t1", "session": SESSION}));
@@ -47,6 +61,29 @@ impl Kit {
         let asked = json!({"type": "permission", "id": id, "kind": "permission", "tool": "Bash",
             "input": {"command": command}, "canRemember": false});
         self.served.run.say(&self.host, &[asked]);
+    }
+
+    /// Two messages wait for the turn, which a used-up limit ends.
+    async fn keeps_two_for_a_limit(&self) {
+        eventually(|| async {
+            let list = self
+                .served
+                .app
+                .call::<method::ChatList>(Default::default())
+                .await;
+            list.unwrap().live[0].state == ConversationState::Replying
+        })
+        .await;
+        for key in ["k1", "k2"] {
+            let send = json!({"kind": "send", "text": "then the tests"});
+            self.served
+                .command(&self.chat, key, send, None)
+                .await
+                .unwrap();
+        }
+        let words = "You've hit your 5-hour limit \u{b7} resets 11am (Asia/Taipei)";
+        let ended = json!({"kind": "turn_end", "turn": "t1", "reason": "error", "detail": words});
+        self.served.run.say(&self.host, &[used_up(), event(ended)]);
     }
 
     /// The next list that `wanted` takes, as the event tells it.
@@ -69,6 +106,25 @@ impl Kit {
         let socket = self.served.run.daemon.paths.socket();
         let options = ConnectOptions::existing(ClientKind::Gui, socket);
         Client::connect(&options).await.unwrap()
+    }
+}
+
+/// Claude Code says that the 5-hour window is used up, for 5 more seconds.
+fn used_up() -> Value {
+    let resets_at = Timestamp::now() + Duration::from_secs(5);
+    let limits = json!([{"kind": "five_hour", "percentUsed": 100, "resetsAt": resets_at}]);
+    event(json!({"kind": "usage", "rateLimits": limits}))
+}
+
+fn is_over(notice: &DeskNotice) -> bool {
+    matches!(notice.body, DeskNoticeBody::QuotaRestored { .. })
+}
+
+fn over(waiting: Option<u32>, is_desktop: bool) -> DeskNoticeBody {
+    DeskNoticeBody::QuotaRestored {
+        window: "five_hour".to_owned(),
+        waiting,
+        is_desktop,
     }
 }
 
@@ -152,7 +208,7 @@ async fn what_the_window_in_front_shows_gets_no_card_until_it_is_gone() {
     let mut kit = Kit::start().await;
     let window = window_on(&kit.served, &kit.chat).await;
     kit.asks_to_run("p1", "make");
-    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+    tokio::time::sleep(Duration::from_secs(6)).await;
     assert!(list(&kit.served.app).await.notices.is_empty());
     drop(window);
     let told = kit.told(|list| !list.notices.is_empty()).await;
@@ -163,44 +219,44 @@ async fn what_the_window_in_front_shows_gets_no_card_until_it_is_gone() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_limit_that_is_over_says_what_was_kept_for_it_and_leads_there() {
     let mut kit = Kit::start().await;
-    eventually(|| async {
-        let list = kit
-            .served
-            .app
-            .call::<method::ChatList>(Default::default())
-            .await;
-        list.unwrap().live[0].state == ConversationState::Replying
-    })
-    .await;
-    for key in ["k1", "k2"] {
-        let send = json!({"kind": "send", "text": "then the tests"});
-        kit.served
-            .command(&kit.chat, key, send, None)
-            .await
-            .unwrap();
-    }
     // Every second tells the traffic of the account, the one after the reset too.
-    let resets_at = Timestamp::now() + std::time::Duration::from_secs(5);
-    let limits = json!([{"kind": "five_hour", "percentUsed": 100, "resetsAt": resets_at}]);
-    let words = "You've hit your 5-hour limit \u{b7} resets 11am (Asia/Taipei)";
-    let used_up = [
-        event(json!({"kind": "usage", "rateLimits": limits})),
-        event(json!({"kind": "turn_end", "turn": "t1", "reason": "error", "detail": words})),
-    ];
-    kit.served.run.say(&kit.host, &used_up);
-    let is_over = |notice: &DeskNotice| matches!(notice.body, DeskNoticeBody::QuotaRestored { .. });
-    let told = kit.told(|list| list.notices.iter().any(is_over)).await;
-    let notice = told.notices.into_iter().find(is_over).unwrap();
-    assert_eq!(
-        notice.body,
-        DeskNoticeBody::QuotaRestored {
-            window: "five_hour".to_owned(),
-            waiting: Some(2),
-        }
-    );
+    kit.keeps_two_for_a_limit().await;
+    kit.told(|list| list.notices.iter().any(is_over)).await;
+    // The account's readings tell, and nothing else beside them.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let mut notices = list(&kit.served.app).await.notices;
+    notices.retain(is_over);
+    let [notice] = &notices[..] else {
+        panic!("{notices:?}");
+    };
+    assert_eq!(notice.body, over(Some(2), false));
     assert_eq!(notice.group, DeskNoticeGroup::Computer);
     let chat = kit.chat.clone();
     assert_eq!(notice.opens, DeskNoticePlace::Chat { chat });
+    kit.served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_limit_of_the_second_sign_in_is_told_by_the_conversation_that_kept_for_it() {
+    let mut kit = Kit::on_the_second_sign_in().await;
+    kit.keeps_two_for_a_limit().await;
+    // The account's own sign-in used up a window of the same name, with nothing kept for it.
+    let (own, started) = kit.served.start_chat(json!({"engine": "cli"})).await;
+    kit.served.hello(&own, 2, &started.chat.session).await;
+    kit.served.run.say(&own, &[used_up()]);
+    let told = kit
+        .told(|list| list.notices.iter().filter(|notice| is_over(notice)).count() == 2)
+        .await;
+    let (chats, accounts): (Vec<_>, Vec<_>) = told
+        .notices
+        .into_iter()
+        .filter(is_over)
+        .partition(|notice| matches!(notice.opens, DeskNoticePlace::Chat { .. }));
+    assert_eq!(chats[0].body, over(Some(2), true));
+    assert!(chats[0].source.chat.is_some(), "it says which conversation");
+    let chat = kit.chat.clone();
+    assert_eq!(chats[0].opens, DeskNoticePlace::Chat { chat });
+    assert_eq!(accounts[0].body, over(None, false));
     kit.served.stop().await;
 }
 
@@ -256,7 +312,7 @@ async fn while_it_is_quiet_nothing_shows_and_what_waits_comes_after() {
     };
     assert!(quiet(json!({"until": "hour"})).await.is_some());
     kit.asks_to_run("p1", "make");
-    tokio::time::sleep(std::time::Duration::from_secs(6)).await;
+    tokio::time::sleep(Duration::from_secs(6)).await;
     assert!(list(&app).await.notices.is_empty());
     assert_eq!(quiet(json!({})).await, None);
     let told = kit.told(|list| !list.notices.is_empty()).await;

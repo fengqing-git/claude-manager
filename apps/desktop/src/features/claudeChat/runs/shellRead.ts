@@ -1,8 +1,9 @@
 // What a shell command does, read from its words alone: whether it only looks, which files it
 // changes, what it runs, and whether it must keep a line of its own (`shellRisk.ts`).
 import { baseName } from '@/lib/paths';
-import { editsOf, isEmptying, isSetup, lookOf, riskOf, savedScriptRisk, worst } from './shellRisk';
-import { isNamed, scriptOf } from './shellScript';
+import { aboutOf } from './scriptWords';
+import { editsOf, isEmptying, isSetup, lookOf, riskOf, worst } from './shellRisk';
+import { deletingStatements, isNamed, mayChange, scriptOf } from './shellScript';
 import {
   elsewhere,
   isFlag,
@@ -10,7 +11,9 @@ import {
   programOf,
   readShell,
   SHELLS,
+  type ShellLine,
   type Simple,
+  scriptFor,
   WITH_SUBCOMMAND,
   withoutOptions,
 } from './shellSimples';
@@ -27,7 +30,18 @@ import {
 } from './shellTables';
 import { unique } from './unique';
 
+export interface About {
+  /** The first sentence of the script a line hands over. */
+  words: string;
+  /** The rest of that line. */
+  by: string;
+}
+
 export interface ShellRead {
+  /** Its first line, past the folder it goes to first. */
+  line: string;
+  /** For a line that hands a script over: what the script says it is for. */
+  about: About | null;
   /** What it looks at, when it only looks; null when it may change something. */
   look: ShellLook | null;
   /** The files a reading command names. */
@@ -44,6 +58,8 @@ export interface ShellRead {
 }
 
 const MAX_RISKY_CHARS = 200;
+/** The sign of a heredoc, with the `-` before it that only says where the script comes from. */
+const HEREDOC = /(?:\s+-)?\s*(?<!<)<<-?(?!<)\s*(?:'[^'\n]*'|"[^"\n]*"|\\?[\w.-]+)/;
 /** The site in an address, without who signs in there. */
 const SITE = /^(?:https?:\/\/(?:[^/@]*@)?|(?=localhost\b|127\.))([^/?#]+)/i;
 /** Words that only lead to the one that says it: `npm run build`. */
@@ -105,11 +121,24 @@ function nameOf(simple: Simple): { name: string; rest: string } {
   return { name: [simple.launcher, name, ...fixes].filter(Boolean).join(' '), rest };
 }
 
-/** A file a reading command names, not its script or a range of lines. */
-function filesRead({ id, words }: Simple): string[] {
+/** The files a reading command names, not its script or a range of lines. */
+function filesRead({ id, words }: Simple): readonly string[] {
   if (!READERS.has(id)) return [];
   const given = words.filter((word) => !isFlag(word) && !/^\d+$/.test(word));
   return /^(?:g?sed|g?awk)$/.test(id) ? given.slice(1) : given;
+}
+
+/** But for a `chmod` of a file it has just written, which is part of writing it. */
+function withoutChmod(simples: readonly Simple[]): readonly Simple[] {
+  const written = new Set<string>();
+  const known = (file: string) => file.replace(/^\.\//, '');
+  return simples.filter((simple) => {
+    const [mode = '', ...files] = simple.words;
+    const isIts = files.length > 0 && files.every((file) => written.has(known(file)));
+    if (simple.id === 'chmod' && !isFlag(mode) && isIts) return false;
+    for (const file of editsOf(simple)) written.add(known(file));
+    return true;
+  });
 }
 
 /** As it was given, but for what a line has no room for: `git commit -m …`. */
@@ -121,8 +150,7 @@ const inShort = (simple: Simple) =>
     ...(isEmptying(simple) ? ['>', ...simple.writes] : []),
   ]
     .filter(Boolean)
-    .join(' ')
-    .slice(0, MAX_RISKY_CHARS);
+    .join(' ');
 
 /** The files each part of a command names, as running one does. */
 const named = ({ program, words }: Simple) => [program, ...words].map(baseName);
@@ -133,25 +161,83 @@ function usedLater(simples: readonly Simple[]): (file: string, at: number) => bo
   return (file, at) => (last.get(baseName(file)) ?? -1) > at;
 }
 
-/** A script written and run in one go does what its text says. */
-function savedRisk(simple: Simple, at: number, simples: readonly Simple[]): ShellRisk | null {
+/** A part of a command that keeps it on a line of its own, and why. */
+interface Risky {
+  risk: ShellRisk;
+  words: string;
+}
+
+const scriptRisks = ({ simples, inner }: ShellLine) => [...simples, ...inner].flatMap(ownRisk);
+
+/** Of a script on the line, the statements that delete: `python3 -` tells nothing. */
+function ownRisk(simple: Simple): Risky[] {
+  const risk = riskOf(simple);
+  if (risk === null) return [];
+  const code = INTERPRETERS.test(simple.id) ? scriptOf(simple).text : null;
+  const told = deletingStatements(code ?? '');
+  return (told.length > 0 ? told : [inShort(simple)]).map((words) => ({ risk, words }));
+}
+
+const sameFile = (one: string, other: string) =>
+  one.replace(/^(?:\.\/)+/, '') === other.replace(/^(?:\.\/)+/, '');
+
+/** Whether a command runs this very file: `./a.sh`, `bash -x a.sh`; `bash -n a.sh` only reads it. */
+function runsFile(simple: Simple, file: string): boolean {
+  const { id, path, words } = simple;
+  if (/[\\/]/.test(path) && sameFile(path, file)) return true;
+  if (SOURCING.test(id)) return sameFile(words[0] ?? '', file);
+  if (!SHELLS.has(id) && !INTERPRETERS.test(id)) return false;
+  const script = scriptOf(simple).file;
+  const before = script === null ? [] : words.slice(0, words.indexOf(script));
+  return (
+    script !== null && sameFile(script, file) && before.every((word) => /^-[BIeux]+$/.test(word))
+  );
+}
+
+/** What a script does that is written and run in one go. */
+function savedRisk(simple: Simple, at: number, simples: readonly Simple[]): Risky[] {
   const { input } = simple;
-  if (input === null) return null;
-  const files = editsOf(simple).map(baseName);
-  const runners = simples
-    .slice(at + 1)
-    .filter((each) => named(each).some((name) => files.includes(name)));
-  if (runners.length === 0) return null;
-  const isShell = runners.some(
+  if (input === null) return [];
+  const files = editsOf(simple);
+  const later = simples.slice(at + 1);
+  const whole = (risk: ShellRisk | null) => (risk ? [{ risk, words: inShort(simple) }] : []);
+  const runner = later.find((each) => files.some((file) => runsFile(each, file)));
+  if (runner) {
+    const isCode = INTERPRETERS.test(runner.id) || /^#!(?!.*\b(?:ba|z|da|k)?sh\b)/.test(input);
+    if (!isCode) return scriptRisks(readShell(input));
+    if (!mayChange(input)) return [];
+    const told = deletingStatements(input);
+    return told.length > 0 ? told.map((words) => ({ risk: 'unsure', words })) : whole('unsure');
+  }
+  // Named again, it may be run or not: only that it may is told.
+  const names = files.map(baseName);
+  const users = later.filter((each) => named(each).some((name) => names.includes(name)));
+  if (users.length === 0) return [];
+  const isShell = users.some(
     ({ id }) => SHELLS.has(id) || SOURCING.test(id) || /\.(?:sh|bash|zsh|command)$/.test(id),
   );
-  return savedScriptRisk(input, isShell);
+  if (!isShell) return whole(mayChange(input) ? 'unsure' : null);
+  return whole(worst(scriptRisks(readShell(input)).map(({ risk }) => risk)));
+}
+
+/** `python3 - <<'E'` tells nothing of itself: what its script says first does. */
+function aboutIt(line: string, first: Simple | null): About | null {
+  // With a second one on the line, which of them is whose is not looked into.
+  if (!first || first.input === null || line.split('<<').length !== 2) return null;
+  if (!HEREDOC.test(line)) return null;
+  const isRun = INTERPRETERS.test(first.id) && scriptOf(first).text === first.input;
+  const words = isRun || scriptFor(first) === first.input ? aboutOf(first.input) : '';
+  return words ? { words, by: line.replace(HEREDOC, '') } : null;
 }
 
 export function shellRead(command: string): ShellRead {
-  const { simples, inner } = readShell(command);
+  const { simples: whole, inner, from, first, spelled } = readShell(command);
+  const simples = withoutChmod(whole);
   const all = [...simples, ...inner];
-  const risks = all.map((simple, at) => worst([riskOf(simple), savedRisk(simple, at, simples)]));
+  const risky = all.flatMap((simple, at) => [
+    ...ownRisk(simple),
+    ...savedRisk(simple, at, simples),
+  ]);
   const doing = simples.filter((simple) => !isSetup(simple));
   const isLook = (simple: Simple) => lookOf(simple) !== null;
   const acting = doing.filter((simple) => !isLook(simple));
@@ -161,26 +247,26 @@ export function shellRead(command: string): ShellRead {
   const said = acting.filter((simple) => !isKeeping(simple));
   const doers = said.length > 0 ? said : acting.length > 0 ? acting : doing.slice(0, 1);
   const isUsedLater = usedLater(doers);
-  const told = doers
-    // A script it writes only to run it is told by the run.
-    .filter((simple, at) => {
-      const files = editsOf(simple);
-      return files.length === 0 || !files.every((file) => isUsedLater(file, at));
-    })
-    .map(nameOf);
-  const [firstLine = ''] = command.trim().split('\n');
+  // A script it writes only to run it is told by the run.
+  const shown = doers.filter((simple, at) => {
+    const files = editsOf(simple);
+    return files.length === 0 || !files.every((file) => isUsedLater(file, at));
+  });
+  const told = shown.map(nameOf);
+  const names = unique(told.map(({ name }) => name));
+  const line = command.slice(from).trim().split('\n', 1)[0] ?? '';
   return {
+    line,
+    about: aboutIt(line, first),
     look:
       doing.length > 0 && acting.length === 0 && isHarmless && doing[0] ? lookOf(doing[0]) : null,
-    files: doing.flatMap(filesRead),
+    files: doing.flatMap((simple) => filesRead(simple).flatMap((file) => spelled(simple, file))),
     edits: acting.length > 0 && onlyEdits ? edits : [],
-    name: unique(told.map(({ name }) => name)).join(' && ') || firstLine,
+    name: names.join(' && ') || line,
     rest: told[0]?.rest ?? '',
     // Nothing that reads as a command, or one cut for its length: what it did is not known.
-    risk: command.trim() === '' ? 'unsure' : worst(risks),
-    risky: all
-      .filter((_, at) => risks[at] !== null)
-      .map(inShort)
+    risk: command.trim() === '' ? 'unsure' : worst(risky.map(({ risk }) => risk)),
+    risky: unique(risky.map(({ words }) => words.slice(0, MAX_RISKY_CHARS)))
       .filter(Boolean)
       .join(' · '),
   };

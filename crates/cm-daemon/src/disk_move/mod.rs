@@ -37,8 +37,8 @@ pub use gate::{
     FlushFault, Impatience, MoveGate, MovePoint, copy_in_full, fail_flushes_of, give_up_soon,
     stop_moves_at,
 };
-pub(crate) use leftovers::{is_original, recover};
-pub(crate) use marker::is_copy_of;
+pub(crate) use leftovers::{is_original, look_again, recover};
+pub(crate) use marker::{is_copy_of, is_made_by, is_marker};
 
 use self::mover::Move;
 use self::place::Place;
@@ -67,6 +67,8 @@ pub(crate) struct DiskMoves {
     tasks: TaskTracker,
     /// Moves an earlier daemon did not finish, and where they went.
     unfinished: Mutex<Vec<(InstanceId, String)>>,
+    /// Cancelled once a client was told of those.
+    told: CancellationToken,
 }
 
 impl DiskMoves {
@@ -99,6 +101,7 @@ impl DiskMoves {
 
     /// What to tell the first client about moves an earlier daemon did not finish.
     pub(crate) fn take_notices(&self) -> Vec<Notice> {
+        self.told.cancel();
         std::mem::take(&mut *self.unfinished())
             .into_iter()
             .map(|(instance, path)| {
@@ -220,6 +223,15 @@ pub(crate) async fn remove_old(
     let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
     let daemon = Arc::clone(daemon);
     tokio::spawn(async move { back::remove_now(&daemon, instance.id, &handle).await })
+        .await
+        .map_err(api)?
+}
+
+/// Forgets an original that another computer used since, and leaves its files alone.
+pub(crate) async fn keep_old(daemon: &Arc<Daemon>, params: InstanceTarget) -> Result<(), ApiError> {
+    let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
+    let daemon = Arc::clone(daemon);
+    tokio::spawn(async move { back::keep_theirs(&daemon, instance.id, &handle).await })
         .await
         .map_err(api)?
 }
@@ -403,7 +415,15 @@ async fn answers(place: &Place) -> bool {
 async fn in_time<T: Send + 'static>(
     work: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    tokio::time::timeout(ANSWER_LIMIT, blocking(work))
+    within(ANSWER_LIMIT, work).await
+}
+
+/// [`blocking`], for no longer than `limit`.
+async fn within<T: Send + 'static>(
+    limit: Duration,
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    tokio::time::timeout(limit, blocking(work))
         .await
         .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()))
 }

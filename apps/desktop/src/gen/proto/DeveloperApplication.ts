@@ -3,6 +3,6 @@ import type { DeveloperApplicationStatus } from "./DeveloperApplicationStatus";
 
 export type DeveloperApplication = { id: string, state: DeveloperApplicationStatus, displayName: string, contact: string, portfolio: string | null, reason: string, 
 /**
- * What the store's staff wrote to the person when they turned it down.
+ * What was written to the person when it was turned down.
  */
 note: string | null, createdAt: string, decidedAt: string | null, };

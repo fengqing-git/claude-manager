@@ -29,6 +29,12 @@ describe('jobs', () => {
     expect(jobOutcome(job('a', { state: 'lost' }))).toBe('lost');
   });
 
+  it('calls one that was stopped so, whatever code that left', () => {
+    for (const exitCode of [143, 130, 0, undefined]) {
+      expect(jobOutcome(job('a', { state: 'exited', isStopped: true, exitCode }))).toBe('stopped');
+    }
+  });
+
   it('measures a run, and knows when it cannot', () => {
     const now = Date.parse('2026-12-05T09:05:00Z');
     expect(jobLength(job('a'), now)).toBe(5 * 60_000);

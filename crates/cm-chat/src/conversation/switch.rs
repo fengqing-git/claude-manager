@@ -131,7 +131,7 @@ impl Conversation {
 
     /// Whether the CLI may be showing a question or a menu of its own. Shift+Tab answers some:
     /// a permission's "Yes, and switch to accept edits" is that very key.
-    fn is_asking(&self) -> bool {
+    pub(super) fn is_asking(&self) -> bool {
         self.card_need().is_some()
             || self.terminal_need().is_some()
             || self.controls.dialog.is_some()
@@ -301,13 +301,15 @@ impl Conversation {
         Ok(ChatCommandResult::Done)
     }
 
-    /// The session's model, after this conversation's `/model` or a switch made elsewhere.
+    /// The session's model, after this conversation's `/model` or a switch made elsewhere: by the
+    /// person in the terminal, or, `is_auto`, by the CLI itself.
     pub(super) fn on_model(
         &mut self,
         request_id: Option<&str>,
         model: Option<&str>,
         text: &str,
         is_cache_warm: bool,
+        is_auto: bool,
     ) {
         if let Some(model) = model {
             self.controls.model = Some(model.to_owned());
@@ -315,6 +317,15 @@ impl Conversation {
             if request_id.is_none() {
                 self.controls.picked_model = None;
             }
+        }
+        match request_id {
+            Some(request_id) => {
+                let is_taken = text.contains(MODEL_TAKEN);
+                self.switch_model_answered(request_id, model, is_taken, text);
+            }
+            // One on its way is told of so too, ahead of its answer.
+            None if self.controls.model_switch.is_none() && !is_auto => self.chosen_here(),
+            None => {}
         }
         let Some(switch) = self.controls.model_switch.clone() else {
             return;
@@ -334,9 +345,14 @@ impl Conversation {
     }
 
     /// The effort the CLI set; `auto` leaves it to the model, which the next request names.
-    pub(super) fn on_effort(&mut self, request_id: Option<&str>, level: Option<&str>) {
+    pub(super) fn on_effort(&mut self, request_id: Option<&str>, level: Option<&str>, text: &str) {
         if let Some(level) = level {
             self.controls.effort = (level != AUTO_EFFORT).then(|| level.to_owned());
+        }
+        match request_id {
+            Some(request_id) => self.switch_effort_answered(request_id, level, text),
+            None if self.controls.effort_switch.is_none() => self.chosen_here(),
+            None => {}
         }
         let Some(switch) = self.controls.effort_switch.clone() else {
             return;
@@ -353,11 +369,33 @@ impl Conversation {
     }
 
     pub(super) fn model_switch_timed_out(&mut self) {
-        self.controls.model_switch = None;
+        let Some(switch) = self.controls.model_switch.take() else {
+            return;
+        };
+        if self.waits_on_for_switch(&switch.request_id) {
+            self.controls.model_switch = Some(switch);
+            self.start_timer(Purpose::ModelAnswer, ANSWER_WAIT_MS);
+        }
     }
 
     pub(super) fn effort_switch_timed_out(&mut self) {
-        self.controls.effort_switch = None;
+        let Some(switch) = self.controls.effort_switch.take() else {
+            return;
+        };
+        if self.waits_on_for_switch(&switch.request_id) {
+            self.controls.effort_switch = Some(switch);
+            self.start_timer(Purpose::EffortAnswer, ANSWER_WAIT_MS);
+        }
+    }
+
+    /// The CLI only now comes to a switch: it has the whole time to answer again.
+    pub(super) fn wait_for_switch_again(&mut self) {
+        if self.controls.model_switch.is_some() {
+            self.start_timer(Purpose::ModelAnswer, ANSWER_WAIT_MS);
+        }
+        if self.controls.effort_switch.is_some() {
+            self.start_timer(Purpose::EffortAnswer, ANSWER_WAIT_MS);
+        }
     }
 
     /// The dialog the terminal ends with: a switch waiting on the CLI acts on a new one once.

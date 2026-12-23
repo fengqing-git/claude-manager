@@ -3,14 +3,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatHostOf, holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
 import { resetHostRecords } from '@/features/terminal/hostRecord';
+import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { DaemonError } from '@/ipc/errors';
 import type { ChatHost } from '@/ipc/types';
+import { detach } from './chatRoute';
 import { restartTab, startTab } from './chatStart';
 import { useChatStore } from './chatStore';
 import { forgetChat } from './chatTabs';
 import { FakeChatClient, freshHost, settle } from './viewer/daemonTestKit';
-import { chatRef, INSTANCE, SESSION } from './viewer/fixtures/daemonLog';
+import { chatRef, INSTANCE, NEXT_SESSION, SESSION } from './viewer/fixtures/daemonLog';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   terminalSizeOf: () => null,
@@ -171,6 +173,63 @@ it('joins its conversation where it runs now, though no host can be made any mor
   expect(chatHostOf(tabId)?.id).toBe('h-other');
   expect(tab().phase).not.toBe('failed');
   await expect.poll(order).toEqual(['end h-old']);
+});
+
+describe('a conversation whose tab closed with a worktree to remove', () => {
+  /** Its `claude` was told to end, and has yet to. */
+  const GOING = { ...ENDING, terminal: { state: { kind: 'running' } } } as ChatHost;
+  let removed = () => {};
+
+  beforeEach(async () => {
+    hosts = [GOING];
+    fake.answer('chatHost.end', (params) => {
+      hosts = hosts.filter(({ id }) => id !== (params as { host: string }).host);
+      return null;
+    });
+    open({ resume: SESSION }, null);
+    await startTab(tab(), target(), { resume: SESSION });
+    expect(chatHostOf(tabId)?.id).toBe('h-old');
+    const bridge = detach(tabId);
+    removed = () => bridge?.close();
+    closeTab(tabId);
+    forgetChat(tabId);
+  });
+
+  it('starts again, opened at once, only when that is done, and never joins what is ending', async () => {
+    open({ resume: SESSION }, null);
+    const started = startTab(tab(), target(), { resume: SESSION });
+    await settle(20);
+    expect(chatHostOf(tabId)).toBeNull();
+    // Its `claude` is gone by now, and the worktree still going.
+    hosts = [ENDING];
+    await settle(20);
+    expect(order()).toEqual([]);
+    expect(tab().phase).toBe('connecting');
+    removed();
+    await started;
+    expect(order()).toEqual(['end h-old', 'start']);
+    expect(starts()).toEqual([expect.objectContaining({ resume: TAKEN_UP })]);
+    expect(tab().phase).not.toBe('failed');
+  });
+
+  it('starts nothing for a tab closed again meanwhile', async () => {
+    open({ resume: SESSION }, null);
+    const started = startTab(tab(), target(), { resume: SESSION });
+    closeTab(tabId);
+    removed();
+    await started;
+    expect(order()).toEqual(['end h-old']);
+    expect(fake.sent('chatHost.create')).toEqual([]);
+  });
+
+  it('keeps no other conversation waiting', async () => {
+    fake.answer('chat.start', () => ({ chat: chatRef(NEXT_SESSION), host: 'h-1' }));
+    open({ resume: NEXT_SESSION }, null);
+    await startTab(tab(), target(), { resume: NEXT_SESSION });
+    expect(order()).toEqual(['start']);
+    removed();
+    await expect.poll(order).toEqual(['start', 'end h-old']);
+  });
 });
 
 it('keeps the host it ran in for the next try when the start is refused', async () => {

@@ -15,6 +15,7 @@ import { useCrewProjects } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewGoalWaitReason } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { useGoalChange } from '../crewMutations';
+import { triedAgainAt } from '../model/goalWait';
 import { isAccount, workerKey } from '../model/workers';
 import { usePauseAll } from '../pause/usePauseAll';
 import { GiveFolder } from '../project/GiveFolder';
@@ -69,6 +70,8 @@ function anewFor({ session, waiting }: CrewGoal): 'first' | 'beside' | undefined
   if (session === undefined) return undefined;
   if (waiting?.reason === 'unavailable') return waiting.why === 'gone' ? undefined : 'beside';
   if (waiting?.reason !== 'claude_not_ready') return undefined;
+  // It was only slow: a new one would be no faster.
+  if (triedAgainAt(waiting) !== undefined) return undefined;
   const { why } = waiting;
   if (why === 'timed_out' || why === 'record_not_found') return 'first';
   // It goes on by itself once its conversations are there.
@@ -91,7 +94,8 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
   const reason = goal.waiting?.reason ?? 'unavailable';
   const wider = goal.waiting?.wider;
   const isFolder = reason === 'folder_not_shared' && wider !== undefined;
-  const detail = goalWaitDetail(goal.waiting, t);
+  const detail = goalWaitDetail(goal.waiting, clock, t);
+  const goesOnItself = triedAgainAt(goal.waiting) !== undefined;
   const worker = goal.waiting?.worker?.worker;
   const engineOf = useEngineOf();
   const { data: projects } = useCrewProjects();
@@ -112,7 +116,7 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
   return (
     <div className={styles.wait} data-wait={reason} role="status">
       <span className={styles.icon} aria-hidden="true">
-        {ICONS[reason]}
+        {goesOnItself ? <Clock /> : ICONS[reason]}
       </span>
       <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t, pause.state?.plugin)}</h3>
       {detail && !isFolder && <p className={styles.body}>{detail}</p>}
@@ -153,7 +157,7 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
         )}
         {TRY_AGAIN.has(reason) && !isFolder && (
           <TalkButton
-            variant={signsIn || startsAnew === 'first' ? 'card' : 'primary'}
+            variant={signsIn || goesOnItself || startsAnew === 'first' ? 'card' : 'primary'}
             isPending={open.isPending}
             isDisabled={anew.isPending}
             onPress={again}

@@ -66,6 +66,7 @@ mod project_path;
 mod provision;
 mod receiver_plugins;
 mod runtime;
+mod scratch;
 mod session;
 mod shared_git;
 mod shares;
@@ -144,6 +145,7 @@ pub use receiver_plugins::{
     InstallOutcome, InstalledPlugin, PluginPackage, PluginState, RemoveOutcome,
 };
 pub use runtime::InstanceRuntime;
+pub use scratch::ClearedScratch;
 pub use session::{SessionCommand, SessionHandle, SessionId, SessionImageInput, SessionRequest};
 pub use shares::conversation_folder;
 pub use spec::{

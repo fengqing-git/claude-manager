@@ -60,11 +60,13 @@ same! {
         StartedAnew as Unknown
         NearlyFull as Unknown
         RecordMissing as Unknown
+        UsageLimit as Unavailable
     }
     handover_as_is: TeamHandoverCause => CrewHandoverCause {
         WeeklyLimit FiveHourLimit Failures SignInEnded MemberHeld MemberRemoved Unavailable
         Rerouted Escalated RecordTooLarge StartedAnew NearlyFull;
         RecordMissing as Unknown
+        UsageLimit as Unavailable
     }
     landing_state: CrewLandingState => CrewLandingState { Open Landing Landed Blocked }
     landing_problem: CrewLandingProblem => CrewLandingProblem {
@@ -284,5 +286,16 @@ mod tests {
             local::ClaudeEngine::Desktop,
             engine(local::ClaudeEngine::Desktop),
         );
+    }
+
+    /// Phones have a word for a limit of each window, and none for one of neither.
+    #[test]
+    fn a_lead_at_a_limit_of_no_window_reads_as_one_that_cannot_be_used() {
+        for read in [handover, handover_as_is] {
+            assert_eq!(
+                read(local::TeamHandoverCause::UsageLimit),
+                phone::CrewHandoverCause::Unavailable
+            );
+        }
     }
 }

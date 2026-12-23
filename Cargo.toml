@@ -4,7 +4,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 exclude = ["vendor", "sdk"]
 
 [workspace.package]
-version = "0.1.69"
+version = "0.1.70"
 edition = "2024"
 rust-version = "1.99"
 license = "Apache-2.0"
@@ -61,6 +61,10 @@ futures = "0.3.34"
 async-trait = "0.1.92"
 parking_lot = "0.12.5"
 memchr = "2.8.3"
+# The shared folders' node table keeps its memory in mappings of its own (cm-virtiofs
+# `tree/pages.rs`), which std's HashMap has no way to do. Both already in the lockfile.
+hashbrown = { version = "0.17.1", default-features = false, features = ["allocator-api2", "inline-more"] }
+allocator-api2 = { version = "0.2.22", default-features = false, features = ["alloc"] }
 
 # Serialization and errors
 serde = { version = "1.0.229", features = ["derive"] }

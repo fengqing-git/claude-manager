@@ -20,7 +20,11 @@ pub struct TeamLeadChange {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub from: Option<TeamMemberName>,
     pub to: TeamMemberName,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cause: Option<TeamHandoverCause>,
     /// The new lead could not take up the conversation and started a new one from a brief.

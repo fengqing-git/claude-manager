@@ -6,6 +6,7 @@ import type { DiskLocations, InstanceState, InstanceStatus } from '@/ipc/types';
 import { daemonFeed } from '@/test/daemonFeed';
 import { idleAccount, sampleDiskLocations, stubDisks } from '@/test/disks';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { LiveRegion } from '@/ui/LiveRegion';
 import { SandboxPlaceRows } from './SandboxPlaceRows';
 
 const GB = 1_000_000_000;
@@ -184,12 +185,80 @@ describe('what a move left behind', () => {
     expect(screen.getByText(back)).toBeVisible();
     expect(await button('搬回原位置')).toBeEnabled();
     expect(screen.queryByRole('button', { name: '現在刪除' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '知道了' })).toBeNull();
     first.unmount();
     const second = renderRows({ oldDisk: { ...theirs, canGoBack: false } }, onT7);
     expect(await screen.findByText(/別的電腦用過原來的磁碟，.*所以不會刪除。$/)).toBeVisible();
     expect(screen.queryByText(back)).toBeNull();
     expect(screen.queryByRole('button', { name: '搬回原位置' })).toBeNull();
+    expect(await button('知道了')).toBeEnabled();
     second.unmount();
+  });
+
+  describe('that another computer has used for good', () => {
+    const theirs = { ...oldDisk, canGoBack: false, isUsedElsewhere: true };
+    const row = '原位置還留著 23 GB';
+
+    async function renderTold(state: InstanceState) {
+      const view = { ...work, status: { ...work.status, state, oldDisk: theirs } };
+      const { connection, paramsOf } = stubDisks({ locations: onT7, accounts: [view] });
+      const feed = daemonFeed(connection);
+      const rendered = renderWithProviders(
+        <>
+          <Told />
+          <LiveRegion />
+        </>,
+        { connection },
+      );
+      await act(() => feed.ready);
+      /** What the daemon says once it has forgotten them. */
+      const forgets = () => feed.status(view, { oldDisk: undefined });
+      return { ...rendered, paramsOf, forgets };
+    }
+
+    it('goes from the page once the person knows, and says that the files stay', async () => {
+      const { user, paramsOf, forgets, unmount } = await renderTold({ kind: 'stopped' });
+      const known = await button('知道了');
+      expect(known).toHaveAccessibleDescription(
+        /^原位置還留著\s23\sGB 搬走以後，.*所以不會刪除。$/,
+      );
+      act(() => known.focus());
+      await user.keyboard('{Enter}');
+      expect(paramsOf('instance.moveDisk.keepOld')).toEqual([{ instance }]);
+      expect(paramsOf('instance.moveDisk.removeOld')).toEqual([]);
+      expect(await screen.findByText('已不再顯示，檔案還留在原位置')).toBeInTheDocument();
+      forgets();
+      await waitFor(() => expect(screen.getByRole('button', { name: '搬移…' })).toHaveFocus());
+      expect(screen.queryByText(row)).toBeNull();
+      unmount();
+    });
+
+    it('hands the keyboard to where the sandbox is while it can’t be moved', async () => {
+      const { user, forgets, unmount } = await renderTold({ kind: 'running' });
+      await user.click(await button('知道了'));
+      forgets();
+      await waitFor(() => expect(screen.queryByText(row)).toBeNull());
+      expect(await button('搬移…')).toBeDisabled();
+      expect(document.activeElement).toHaveTextContent(
+        /^\/Volumes\/T7\/Claude Manager Linux · 10 GB先停止帳號並關閉工作階段$/,
+      );
+      unmount();
+    });
+
+    it('stays on the page, with the reason, when the daemon could not forget them', async () => {
+      const view = { ...work, status: { ...work.status, oldDisk: theirs } };
+      const told = apiError('internal', 'could not leave the old disk of an account alone');
+      const { connection } = stubDisks({ locations: onT7, accounts: [view], told });
+      const { user, unmount } = renderWithProviders(<SandboxPlaceRows view={view} />, {
+        connection,
+      });
+      await user.click(await button('知道了'));
+      const why = await screen.findByText('發生了未預期的問題');
+      expect(why.closest('[role="alert"]')).not.toBeNull();
+      expect(screen.getByText(row)).toBeVisible();
+      expect(await button('知道了')).toHaveFocus();
+      unmount();
+    });
   });
 
   it('only waits to be deleted once the account has started at the new place', async () => {

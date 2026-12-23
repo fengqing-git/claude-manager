@@ -258,6 +258,12 @@ impl World {
             .await
     }
 
+    pub async fn keep_old(&self) -> Result<(), ApiError> {
+        self.client
+            .call::<method::InstanceMoveDiskKeepOld>(self.account())
+            .await
+    }
+
     /// Deletes the account.
     pub async fn delete(&self) -> Result<(), ApiError> {
         let shown = self.client.call::<method::InstanceGet>(self.account());

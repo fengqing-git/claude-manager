@@ -138,6 +138,15 @@ describe('the app’s own titles', () => {
     expect(kept.lines).toEqual(['有 2 則訊息先留著，還沒送出']);
   });
 
+  it('say which sign-in’s limit is over when it is the second one’s', () => {
+    const body = { kind: 'quotaRestored', waiting: 2, isDesktop: true } as const;
+    const lines = ['有 2 則訊息先留著，還沒送出'];
+    const over = (window: string) => said({ ...body, window });
+    expect(over('five_hour')).toEqual({ title: '桌面版的 5 小時額度恢復了', lines });
+    expect(over('seven_day_opus').title).toBe('桌面版的每週額度恢復了');
+    expect(over('overage').title).toBe('桌面版的額度恢復了');
+  });
+
   it('say nothing of the content when that is off', () => {
     const { title, lines } = said({ kind: 'hidden' });
     expect(title).toBe('需要你');

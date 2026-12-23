@@ -11,7 +11,10 @@ use std::time::Duration;
 use cm_client::ChatWatchItem;
 use cm_daemon::testing::{ChatFault, RebuildTiming};
 use cm_proto::chat::{ChatCommandResult, ChatOpened, ConversationState};
-use cm_proto::{ChatHostState, ChatRecoveryCause, ChatRecoveryState, ViewerPlace, method};
+use cm_proto::{
+    ChatHostState, ChatRecoveryCause, ChatRecoveryState, ChatSendQuery, SendState, ViewerPlace,
+    method,
+};
 use serde_json::{Value, json};
 
 use crate::recovery_support::{
@@ -19,7 +22,7 @@ use crate::recovery_support::{
     queue_keys, rebuilt, running, send, start_turn, until_recovery,
 };
 use crate::served::{Served, events, eventually, has, next, until};
-use crate::support::{SESSION, commands_until, contains, event, file_until};
+use crate::support::{SESSION, commands_until, contains, event, file_until, parse_lines};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_runner_that_panics_is_rebuilt_with_its_queue_and_its_viewer_goes_on() {
@@ -93,12 +96,25 @@ async fn a_runner_that_stops_by_itself_is_rebuilt() {
     served.rebuild_within(QUICK);
     let mut running = running(&served, 1).await;
     let chat = running.chat.clone();
+    let stop = json!({"kind": "stop"});
+    served.command(&chat, "k0", stop, None).await.unwrap();
     cm_daemon::testing::break_chat(served.run.daemon.paths.data_dir(), &chat, ChatFault::Stop)
         .await
         .unwrap()
         .unwrap();
     let (_, snapshot) = rebuilt(&mut running.tab, &running.epoch).await;
     assert_eq!(snapshot.chat, chat);
+    // What the runner before took is known to have gone; of any other key this log can only say
+    // that it is another than it went to.
+    for (key, state) in [("k0", SendState::Taken), ("k9", SendState::Unknown)] {
+        let query = ChatSendQuery {
+            chat: chat.clone(),
+            key: key.into(),
+        };
+        let asked = served.app.call::<method::ChatSendStateGet>(query);
+        let told = asked.await.unwrap();
+        assert_eq!((told.state, &told.epoch), (state, &snapshot.epoch), "{key}");
+    }
     until_recovery(
         &served,
         &running.host,
@@ -179,6 +195,63 @@ async fn a_message_going_in_when_its_claude_is_killed_goes_in_again() {
     queue_after(&mut running.tab, &snapshot, &["k1"]).await;
     hello_again(&served, &running.host, 2, 2).await;
     eventually(|| async { fills(&served, &running.host, "on its way ") == 2 }).await;
+    served.stop().await;
+}
+
+/// The person's own hooks may run for seconds before Claude Code writes a message down.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_entered_when_its_claude_is_killed_waits_for_the_person_with_its_picture() {
+    let served = Served::start().await;
+    served.rebuild_within(QUICK);
+    let mut running = running(&served, 1).await;
+    let chat = running.chat.clone();
+    let host = running.host.clone();
+    let image = add_image(&served, &chat).await;
+    let done = send(&served, &chat, "k1", "look", &[image]).await;
+    assert_eq!(done, ChatCommandResult::Done);
+    let bridge = served.run.bridge(&host);
+    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let commands = commands_until(&bridge, is_fill).await;
+    let fill = commands.iter().find(|command| is_fill(command)).unwrap();
+    let filled = json!({"kind": "prompt_filled", "requestId": fill["requestId"],
+        "isFilled": true, "refusal": null});
+    served.run.say(&host, &[event(filled)]);
+    file_until(&served.run.ctl_file("claude-1.input"), |bytes| {
+        bytes.ends_with(b"\r")
+    })
+    .await;
+    let told =
+        json!({"kind": "user", "text": "[Image #1] look", "origin": "composer", "images": 1});
+    served.run.say(&host, &[event(told)]);
+    until(&mut running.tab, |item| {
+        has(item, |event| {
+            event["kind"] == "itemAdded" && event["item"]["body"]["kind"] == "user"
+        })
+    })
+    .await;
+
+    std::fs::write(served.run.ctl_file("claude-1.kill"), "").unwrap();
+    let (_, snapshot) = rebuilt(&mut running.tab, &running.epoch).await;
+    queue_after(&mut running.tab, &snapshot, &["k1"]).await;
+    hello_again(&served, &host, 2, 2).await;
+    let mut tab = served.watch(&chat, "second", ViewerPlace::Tab).await;
+    let ChatWatchItem::Opened(ChatOpened::Snapshot(snapshot)) = next(&mut tab).await else {
+        panic!("a snapshot");
+    };
+    assert_eq!(snapshot.queue.len(), 1, "it did not go by itself");
+    assert!(snapshot.queue[0].is_failed, "it says that it was not sent");
+
+    let retry = json!({"kind": "retry"});
+    served.command(&chat, "r1", retry, None).await.unwrap();
+    let sent = |bytes: &[u8]| -> Vec<Value> {
+        let commands = parse_lines(bytes).into_iter();
+        commands
+            .filter(|command| command["type"] == "image")
+            .collect()
+    };
+    let file = bridge.join("commands.jsonl");
+    let images = sent(&file_until(&file, |bytes| sent(bytes).len() == 2).await);
+    assert_eq!(images[1]["data"], images[0]["data"], "the picture is whole");
     served.stop().await;
 }
 

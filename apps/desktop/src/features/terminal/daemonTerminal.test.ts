@@ -94,6 +94,23 @@ describe('the terminal pane of a tab on the daemon’s engine', () => {
     );
   });
 
+  it.each([
+    ['says why', 'proxy_timeout', 'failed'],
+    ['only ends', 'cancelled', 'exited'],
+  ] as const)('%s at once when its host ended before the tab came to watch it', async (...told) => {
+    const [_how, code, then] = told;
+    tabId = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
+    const state = { kind: 'failed' as const, error: { code, message: code } };
+    const bridge = { state, first: 1, next: 1, size: null, hasViewer: false };
+    holdChatHost(tabId, host({ state: ENDED, bridge }), CLIENT);
+    await attachWhenStarted(tabId, TARGET, 'h1');
+    expect(phase()).toBe(then);
+    expect(useTerminalStore.getState().tabs[tabId]?.error?.code).toBe(
+      then === 'failed' ? code : undefined,
+    );
+    expect(reattachTerminal).not.toHaveBeenCalled();
+  });
+
   it('leaves a tab be that goes on in another host by then', async () => {
     tabId = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
     holdChatHost(tabId, host(), CLIENT);

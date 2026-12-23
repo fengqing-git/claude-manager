@@ -171,6 +171,17 @@ describe('WaitingList', () => {
     expect(mocks.onSendNow).toHaveBeenCalledTimes(1);
   });
 
+  it('says so too with a command before it, which goes by itself', async () => {
+    const { region } = await list([
+      entry('c', '/context'),
+      entry('a', 'look at this', { state: 'failed' }),
+    ]);
+    expect(within(region).queryByText(/則等待中/)).toBeNull();
+    expect(within(region).getByRole('button', { name: '再送一次' })).toBeInTheDocument();
+    const rows = within(region).getAllByRole('listitem');
+    expect(rows.map((row) => row.dataset.state)).toEqual(['waiting', 'failed']);
+  });
+
   it('announces messages that went, and not those taken back', async () => {
     await list([entry('a', 'first'), entry('b', 'second'), entry('c', 'third')]);
     act(() => {

@@ -2,7 +2,7 @@
  * One quiet line of the conversation, as a task's own line is. The element in the selector
  * outranks the transcript's fade on its direct children: the row joins with the row preset.
  */
-button.row {
+:is(button, div).row {
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
@@ -25,7 +25,7 @@ button.row {
   transition: color var(--duration-micro) var(--ease-out);
 }
 
-.row:hover {
+button.row:hover {
   color: var(--cc-text-secondary);
 }
 
@@ -99,7 +99,7 @@ button.row {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  button.row {
+  :is(button, div).row {
     animation: var(--motion-fade-in);
     animation-duration: var(--duration-fade);
   }

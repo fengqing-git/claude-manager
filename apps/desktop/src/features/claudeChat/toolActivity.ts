@@ -2,8 +2,12 @@ import type { TFunction } from 'i18next';
 import type { ToolChild } from './chatModel';
 import { crewToolOf } from './crew/crewTools';
 import { crewStepTitle } from './crew/crewWords';
+import { memberBoardTitle } from './crew/memberBoard';
 import { pastTeamTitle, pastTeamTool } from './crew/pastTeam';
 import { type DiffLine, type DiffStats, diffStats, lineDiff } from './lineDiff';
+import { commandTitle } from './runs/commandWords';
+import { hasSwitchedNone, isSwitchCall, isSwitchCutShort } from './subSession/switchCall';
+import { switchSentence } from './subSession/switchWords';
 import { type ToolVerb, toolLabel, toolTarget, toolVerb } from './toolSummary';
 import { hasFailedOnHost, wasStoppedOnHost } from './tools/hostCommand';
 
@@ -31,16 +35,17 @@ export function isAllRefused(tools: readonly ToolChild[]): boolean {
 }
 
 /**
- * A call that ended in an error or that the person refused, or whose command failed on the
- * computer; not one the worktree refused.
+ * A call that ended in an error or that the person refused, whose command failed on the computer,
+ * or that switched none of the sub-sessions; not one the worktree refused.
  */
 export function isFailed(item: ToolChild): boolean {
-  return (item.state === 'error' && !isRefused(item)) || hasFailedOnHost(item);
+  if (item.state === 'error') return !isRefused(item) && !isSwitchCutShort(item);
+  return hasFailedOnHost(item) || hasSwitchedNone(item);
 }
 
 /** A call cut short, or one that asked after a job on the computer that was. */
 export function isStopped(item: ToolChild): boolean {
-  return item.state === 'stopped' || wasStoppedOnHost(item);
+  return item.state === 'stopped' || wasStoppedOnHost(item) || isSwitchCutShort(item);
 }
 
 /** Calls that did nothing when they failed: no file was created, edited or read. */
@@ -52,15 +57,19 @@ function isUndoneWhenFailed(verb: ToolVerb): verb is 'write' | 'edit' | 'read' {
 export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): string {
   if (crewToolOf(item.tool)) return crewStepTitle(item, isLive, t);
   if (pastTeamTool(item.tool)) return pastTeamTitle(item, t);
+  if (isSwitchCall(item.tool)) return switchSentence(item, isLive, t);
   // Finished, these two are a row of the conversation; only a running one has a line to name.
   if (isLive && item.tool === 'EnterWorktree') return t('chat.worktree.row.entering');
   if (isLive && item.tool === 'ExitWorktree') return t('chat.worktree.row.leaving');
   const own = description(item.input);
   if (own && (item.tool === 'Bash' || item.tool === 'Agent' || item.tool === 'Task')) return own;
+  const ran = item.tool === 'Bash' && commandTitle(item, isLive ? 'running' : 'ran', false, t);
+  if (ran) return ran;
   const verb = toolVerb(item.tool);
   const target = toolTarget(item.input).short;
   if (verb === 'use' || !target) {
-    return t(isLive ? 'chat.live.use' : 'chat.done.use', { name: toolLabel(item.tool) });
+    const onBoard = memberBoardTitle(item, isLive, t);
+    return onBoard ?? t(isLive ? 'chat.live.use' : 'chat.done.use', { name: toolLabel(item.tool) });
   }
   if (isLive) return t(`chat.live.${verb}`, { target });
   if (isFailed(item) && isUndoneWhenFailed(verb)) return t(`chat.notDone.${verb}`, { target });

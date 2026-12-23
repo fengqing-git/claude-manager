@@ -23,6 +23,9 @@ pub(crate) const START_WINDOW: Duration = Duration::from_secs(10 * 60);
 
 const MAX_FOLDER_CHARS: usize = 4096;
 pub(crate) const MAX_ID_CHARS: usize = 64;
+/// Sub-sessions one switch may name; without names it is for all that are open.
+const MAX_NAMED: usize = 64;
+const MAX_MODEL_CHARS: usize = 100;
 /// A reply shorter than this goes whole; a longer one as its start and its end.
 const EXCERPT_CHARS: usize = 1000;
 const EXCERPT_HEAD: usize = 300;
@@ -80,6 +83,18 @@ pub(crate) struct MessageRequest {
     pub(crate) message: String,
 }
 
+/// Another model, effort or both for sub-sessions that are open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SwitchRequest {
+    /// The ids Claude knows them by, each once; none for all of them.
+    pub(crate) sessions: Vec<String>,
+    /// As Claude named it: a name of the model menu's, for the rules to find there.
+    pub(crate) model: Option<String>,
+    pub(crate) effort: Option<String>,
+    /// Claude says the person asked for it, which counts only in a turn their own message began.
+    pub(crate) is_asked: bool,
+}
+
 fn task_text(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str()?;
     (!text.trim().is_empty() && text.chars().count() <= MAX_SUB_SESSION_TASK_CHARS)
@@ -122,18 +137,58 @@ pub(crate) fn parse_start(input: Option<&Value>) -> Option<StartRequest> {
     })
 }
 
+fn is_id(session: &str) -> bool {
+    session.chars().count() <= MAX_ID_CHARS
+        && !session.is_empty()
+        && session
+            .chars()
+            .all(|char| char.is_ascii_alphanumeric() || char == '_' || char == '-')
+}
+
 pub(crate) fn parse_message(input: Option<&Value>) -> Option<MessageRequest> {
     let input = input?.as_object()?;
     let session = input.get("session")?.as_str()?;
     let message = task_text(input.get("message"))?;
-    let is_id = session.chars().count() <= MAX_ID_CHARS
-        && !session.is_empty()
-        && session
-            .chars()
-            .all(|char| char.is_ascii_alphanumeric() || char == '_' || char == '-');
-    is_id.then(|| MessageRequest {
+    is_id(session).then(|| MessageRequest {
         session: session.to_owned(),
         message,
+    })
+}
+
+/// None for anything out of bounds, and for a switch of neither the model nor the effort.
+pub(crate) fn parse_switch(input: Option<&Value>) -> Option<SwitchRequest> {
+    let input = input?.as_object()?;
+    let word = |key: &str| match input.get(key) {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::String(word)) if word.chars().count() <= MAX_MODEL_CHARS => {
+            let word = word.trim();
+            let is_plain = !word.chars().any(char::is_control);
+            is_plain.then(|| (!word.is_empty()).then(|| word.to_owned()))
+        }
+        Some(_) => None,
+    };
+    let (model, effort) = (word("model")?, word("effort")?);
+    if model.is_none() && effort.is_none() {
+        return None;
+    }
+    let mut sessions: Vec<String> = Vec::new();
+    match input.get("sessions") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(named)) if (1..=MAX_NAMED).contains(&named.len()) => {
+            for session in named {
+                let session = session.as_str().filter(|session| is_id(session))?;
+                if !sessions.iter().any(|named| named == session) {
+                    sessions.push(session.to_owned());
+                }
+            }
+        }
+        Some(_) => return None,
+    }
+    Some(SwitchRequest {
+        sessions,
+        model,
+        effort,
+        is_asked: input.get("isAsked") == Some(&Value::Bool(true)),
     })
 }
 
@@ -209,18 +264,26 @@ pub(crate) struct Report {
     pub(crate) title: String,
     pub(crate) outcome: TurnOutcome,
     pub(crate) reply: String,
+    /// How a switch of its model or effort failed that its parent was told waits: said once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) switch: Option<String>,
 }
 
 /// One message for every report waiting: each sub-session's last word, quoted.
 pub(crate) fn report_message(reports: &[Report]) -> String {
     let mut parts = vec![REPORT_HEAD.to_owned()];
     for report in reports {
-        let head = format!(
+        let mut head = format!(
             "\"{}\" (id {}) {}.",
             inert(&report.title),
             report.id,
             report.outcome.words()
         );
+        if let Some(switch) = &report.switch {
+            head.push_str(" The switch that waited there did not come about: ");
+            head.push_str(&inert(switch));
+            head.push('.');
+        }
         let reply = excerpt(&report.reply);
         parts.push(if reply.is_empty() {
             head
@@ -289,6 +352,11 @@ pub(crate) enum SessionStatus {
 }
 
 impl SessionStatus {
+    /// It does something, or waits for the person: what is asked of it has to wait.
+    pub(crate) fn is_busy(self) -> bool {
+        matches!(self, Self::Starting | Self::Working | Self::Waiting)
+    }
+
     pub(crate) fn words(self) -> &'static str {
         match self {
             Self::Starting => "starting",

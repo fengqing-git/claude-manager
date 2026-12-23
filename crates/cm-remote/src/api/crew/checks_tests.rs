@@ -4,7 +4,7 @@ use super::*;
 use crate::api::limits::{
     MAX_CREW_BATCH, MAX_CREW_MESSAGE_BYTES, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_TEMPLATE_PARTS,
 };
-use crate::api::{AddCrewMember, ApproveCrewCommand, UpdateCrewProject};
+use crate::api::{AddCrewMember, ApproveCrewCommand, SendCrewGoal, UpdateCrewProject};
 
 const PROJECT: &str = "g1a2b3";
 const GOAL: &str = "o1a2b3";
@@ -173,6 +173,7 @@ fn words_to_a_conversation_hold_no_control_characters_and_no_slash_command() {
         refused::<AnswerCrewAsk>(answer("  /clear")),
         ApiError::unsupported("slashCommand")
     );
+    assert!(read::<AnswerCrewAsk>(&answer("/Users/me/app/new.png")).is_ok());
     assert_eq!(refused::<AnswerCrewAsk>(answer(" \n ")), invalid("answer"));
     assert_eq!(
         refused::<AnswerCrewAsk>(answer(&"字".repeat(MAX_CREW_MESSAGE_BYTES))),
@@ -186,6 +187,25 @@ fn words_to_a_conversation_hold_no_control_characters_and_no_slash_command() {
     assert_eq!(refused::<ForkCrewTask>(fork("")), invalid("direction"));
     let note = json!({ "task": TASK, "question": "q_1", "approve": false, "note": "no\u{7}" });
     assert_eq!(refused::<ApproveCrewCommand>(note), invalid("note"));
+}
+
+#[test]
+fn words_to_a_goal_may_open_with_a_path_but_are_no_command() {
+    let say = |text: &str| json!({ "goal": GOAL, "key": "k-say", "text": text });
+    for words in [
+        "/Users/me/app/out.log says why",
+        " \n/srv/site/",
+        "fix /login",
+    ] {
+        assert!(read::<SendCrewGoal>(&say(words)).is_ok(), "{words:?}");
+    }
+    for command in ["/clear", " \n/model opus", "\u{feff}/logout", "/"] {
+        assert_eq!(
+            refused::<SendCrewGoal>(say(command)),
+            ApiError::unsupported("slashCommand"),
+            "{command:?}"
+        );
+    }
 }
 
 #[test]

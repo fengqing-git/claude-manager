@@ -25,10 +25,10 @@ mod timers;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use cm_chat::conversation::{CommandOutcome, Conversation, Input};
+use cm_chat::conversation::{CommandOutcome, Conversation, Input, SwitchReport};
 use cm_chat::wire::Ready;
 use cm_proto::chat::{ChatRef, ChatStatus, PermissionModeId, Timestamp};
-use tokio::sync::{broadcast, mpsc, watch};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::Instant;
 
 pub(crate) use self::breakage::RunnerExit;
@@ -107,6 +107,8 @@ pub(crate) struct Runner {
     pub(crate) app_requests: HashMap<String, cm_proto::chat::desktop::ChatAppRequest>,
     pub(crate) shown_status: ChatStatus,
     pub(crate) is_switching: bool,
+    /// Who waits to hear what came of the switch of the model or the effort they asked for.
+    pub(crate) switch_waiters: Vec<oneshot::Sender<SwitchReport>>,
     /// The mode and the model a viewer named that `claude` runs with now, as the log last said.
     pub(crate) mode: Option<PermissionModeId>,
     pub(crate) picked_model: Option<String>,

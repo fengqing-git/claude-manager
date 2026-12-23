@@ -3,9 +3,10 @@
 // their pictures read back from the host that kept them; else what this window still held.
 import type { QueuedPrompt } from '../chatModel';
 import type { PendingImage } from '../composerFiles';
+import { release } from '../draft/draftStore';
 import type { WaitingRecord } from '../hosting/chatRecord';
 import { fetchImage, type ImageClient } from '../hosting/hostImages';
-import { handMessage } from './daemonQueue';
+import { handMessage } from './daemonSend';
 import { takeWaitingPutBack } from './waitingPutBack';
 
 async function picturesOf(
@@ -35,18 +36,15 @@ export async function handOverWaiting(
   if (isRecorded) {
     for (const entry of from.waiting) {
       const images = await picturesOf(from.client, from.host, entry);
-      const handed =
-        images === null
-          ? 'kept'
-          : await handMessage(tabId, entry.text, images, { isRelayed: true });
-      if (handed !== 'queued' && handed !== 'sent') {
-        left.push({ id: entry.id, text: entry.text, images: images ?? [], state: 'failed' });
-      }
+      const handed = images === null ? 'kept' : await handMessage(tabId, entry.text, images);
+      if (handed === 'queued' || handed === 'sent') release(images ?? []);
+      else left.push({ id: entry.id, text: entry.text, images: images ?? [], state: 'failed' });
     }
   } else {
     for (const entry of held) {
-      const handed = await handMessage(tabId, entry.text, entry.images, { isRelayed: true });
-      if (handed !== 'queued' && handed !== 'sent') left.push(entry);
+      const handed = await handMessage(tabId, entry.text, entry.images);
+      if (handed === 'queued' || handed === 'sent') release(entry.images);
+      else left.push(entry);
     }
   }
   if (left.length > 0) putInBox(left);

@@ -45,7 +45,8 @@ function endWithHost(tabId: string, host: string, last: ChatHost | null): void {
 
 /**
  * Watches the tab's terminal in `host` once the daemon has started it; at once when it has.
- * Resolves once watched, or once it will not be (the host ended, the tab closed, too long).
+ * Resolves once watched, or once it will not be (the host ended, maybe before this; the tab
+ * closed; too long).
  */
 export function attachWhenStarted(
   tabId: string,
@@ -56,7 +57,14 @@ export function attachWhenStarted(
   const attach = () =>
     import('./terminalRegistry').then((registry) => registry.reattachTerminal(tabId, target, host));
   const now = chatHostOf(tabId);
-  if (now?.id === host && now.terminal !== null) return attach();
+  if (now?.id === host) {
+    if (now.terminal !== null) return attach();
+    if (now.state.kind === 'ended') {
+      // Refused before the tab came to watch it: nothing more is said of it.
+      endWithHost(tabId, host, now);
+      return Promise.resolve();
+    }
+  }
   return new Promise((resolve) => {
     const done = (then: () => Promise<void> | void) => {
       stopHost();

@@ -1,5 +1,7 @@
+use serde_json::json;
+
 use super::super::card::Lasts;
-use super::super::samples::{at, chat, instance};
+use super::super::samples::{at, chat, instance, read};
 use super::*;
 
 fn said(code: NoticeCode, params: &[(&str, &str)]) -> Notice {
@@ -34,6 +36,7 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
     let restored = |waiting| DeskNoticeBody::QuotaRestored {
         window: "five_hour".to_owned(),
         waiting,
+        is_desktop: false,
     };
     let card = quota(&alert(AlertEvent::Restored), &[], at());
     assert_eq!(card.notice.body, restored(None));
@@ -46,6 +49,31 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
         card.notice.opens,
         DeskNoticePlace::Chat { chat: chat("one") }
     );
+}
+
+#[test]
+fn the_end_of_a_limit_of_the_second_sign_in_is_news_of_the_conversation() {
+    let entry = json!({"chat": chat("one"), "title": "one", "project": "/work",
+        "updatedAt": at(), "state": "failed"});
+    let over = LimitOver {
+        entry: read(entry),
+        window: "five_hour".to_owned(),
+        waiting: 2,
+    };
+    let card = limit_over(&over, "Fix login", at());
+    assert_eq!(card.lasts, Lasts::Passing);
+    assert_eq!(
+        card.notice.body,
+        DeskNoticeBody::QuotaRestored {
+            window: "five_hour".to_owned(),
+            waiting: Some(2),
+            is_desktop: true,
+        }
+    );
+    assert_eq!(card.notice.source.chat.as_deref(), Some("Fix login"));
+    assert_eq!(card.notice.source.account.unwrap().id, instance());
+    let chat = chat("one");
+    assert_eq!(card.notice.opens, DeskNoticePlace::Chat { chat });
 }
 
 #[test]

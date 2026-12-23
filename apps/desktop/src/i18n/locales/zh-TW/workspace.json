@@ -88,7 +88,9 @@
     },
     "others": {
       "waiting": "有對話等你回答",
-      "unseen": "有對話已完成，還沒看"
+      "working": "有對話進行中",
+      "unseen": "有對話已完成，還沒看",
+      "tasks": "有對話在等背景任務"
     },
     "activity": {
       "working": "進行中",
@@ -180,7 +182,7 @@
       "claudeDesktop": "已轉到桌面版繼續",
       "relaunching": "切換中，Claude Code 正在重新啟動…",
       "queued": "還有 {count, plural, other {# 則}}排隊的訊息，繼續後會送出",
-      "kept": "還有 {count, plural, other {# 則}}訊息先留著，繼續後按「立即送出」才會送出"
+      "kept": "還有 {count, plural, other {# 則}}訊息先留著，繼續後按「{button}」才會送出"
     },
     "copiedFromLinux": "已拷貝到剪貼簿",
     "windows": {
@@ -265,6 +267,7 @@
     "turnNotStarted": "有一則訊息送出後，Claude 沒有及時開始回答。請到終端機看一下：如果文字還在輸入框裡，按 Enter 就能送出。",
     "turnError": "這一輪因錯誤結束",
     "submitFailed": "訊息沒有送出",
+    "failedWith": "{what}：{why}",
     "submitBlocked": {
       "draft": "訊息沒有送出：終端機的輸入框裡還有沒送出的文字。請到終端機送出或清掉它，再重新傳送。",
       "dialog": "訊息沒有送出：終端機正在等你回答（例如權限確認或選單）。請先在終端機回答，再重新傳送。",
@@ -389,7 +392,8 @@
       "copyTooLarge": "圖片太大，不能複製。可以下載後使用。",
       "saved": "圖片已儲存",
       "saveFailed": "圖片沒有存成功，請再試一次。",
-      "unavailable": "讀不到這張圖片，按這裡再試一次"
+      "unavailable": "讀不到這張圖片，按這裡再試一次",
+      "broken": "這張圖片顯示不出來，檔案可能壞了或不完整。"
     },
     "picture": {
       "open": "打開圖片",
@@ -397,7 +401,8 @@
       "notSharedTitle": "圖片不在共用資料夾裡",
       "notShared": "它只在「{name}」的沙箱裡，這裡打不開。請 Claude 把它存到共用資料夾，再讀一次，就能從這裡打開。",
       "tooLarge": "圖片超過 64 MB，不能在這裡打開。",
-      "notPicture": "這個檔案已經不是能顯示的圖片，不能在這裡打開。"
+      "notPicture": "這個檔案已經不是能顯示的圖片，不能在這裡打開。",
+      "unreadable": "讀不到這張圖片。可能有別的程式正在使用它，或是沒有讀取這個檔案的權限。"
     },
     "file": {
       "add": "新增檔案或相片",
@@ -491,7 +496,26 @@
       "changed": "已改用 {name}，下一則訊息起生效",
       "failed": "無法切換到 {name}",
       "unconfirmed": "模型尚未確認",
-      "reread": "已切換到 {name}；下一則回覆會重新讀取整段對話，會慢一點、多用一些 token"
+      "reread": "已切換到 {name}；下一則回覆會重新讀取整段對話，會慢一點、多用一些 token",
+      "subSessions": {
+        "label": "子對話也用這個",
+        "detail": "把 {count} 段開著的換成 {target}，正忙的做完這一輪再換；新對話也會沿用",
+        "ownSwitch": "這段對話自己還在切換，請稍候再試",
+        "underWay": "子對話正在切換，完成後會通知你",
+        "done": "{count} 段子對話已換成 {target}",
+        "waiting": "{count} 段子對話做完這一輪就換成 {target}",
+        "already": "開著的子對話都已經是 {target}",
+        "none": "沒有開著的子對話了",
+        "modelOnly": "{count} 段子對話的模型已是 {model}，思考強度沒換",
+        "failed": "{count} 段子對話沒換成 {target}",
+        "error": "沒能把子對話換成 {target}",
+        "unheard": "沒等到子對話切換的結果",
+        "unheardDetail": "有幾段可能已經換成 {target}。再打開模型選單，就看得到還差幾段",
+        "moreWaiting": "另外 {count} 段做完這一輪再換",
+        "moreModelOnly": "另外 {count} 段只有思考強度沒換",
+        "why": "「{title}」：{reason}",
+        "joined": "{first}。{next}"
+      }
     },
     "effort": {
       "label": "思考強度",
@@ -574,7 +598,8 @@
       "looks": "查看了 {count} 次",
       "sent": "傳了 {count} 則訊息",
       "tasks": "看了 {count} 個任務",
-      "inFile": "{name}：{line}"
+      "inFile": "{name}：{line}",
+      "about": "{name}（{about}）"
     },
     "done": {
       "run": "執行了 {target}",
@@ -916,6 +941,7 @@
       "stderr": "錯誤輸出",
       "noOutput": "沒有輸出",
       "interrupted": "已中斷",
+      "ended": "已結束",
       "succeeded": "成功",
       "matches": "{files, plural, other {# 個檔案}}，{lines, plural, other {# 行}}",
       "files": "{count, plural, other {# 個檔案}}",
@@ -1113,7 +1139,14 @@
       "answer": "你的回答沒有送出，請再按一次。",
       "disconnected": "訊息沒有送出：和背景服務的連線中斷了。文字還在，請稍等一下，再重新傳送。",
       "unsure": "不確定這則訊息有沒有送到：和背景服務的連線剛才中斷了。文字先放回輸入框；連線恢復後會自動核對，已經送到的會從輸入框拿掉。",
+      "unsureStill": "核對過了，還是不確定剛才那個指令有沒有執行。請先看一眼對話或終端機，沒有執行再重新傳送。",
+      "unsurePress": "不確定剛才那一下有沒有送到：和背景服務的連線中斷了。連線恢復後會自動核對。",
+      "pressAgain": "剛才那一下沒有送到：和背景服務的連線中斷了。請再按一次。",
+      "withdrawn": "訊息沒有送出：等待時已經在別處收回。文字還在輸入框，需要的話可以重新傳送。",
       "arrived": "剛才那則訊息已經送到，不用再送一次。",
+      "arrivedRest": "剛才那則訊息已經送到。輸入框裡現在的內容還沒有送出。",
+      "queued": "剛才那則訊息已經在等待送出，不用再送一次。",
+      "queuedRest": "剛才那則訊息已經在等待送出。輸入框裡現在的內容還沒有送出。",
       "notReady": "訊息沒有送出：對話還沒準備好。文字還在，請稍等一下，再重新傳送。",
       "switching": "訊息沒有送出：對話正在切換設定。文字還在，請等切換完成，再重新傳送。",
       "ended": "訊息沒有送出：這段對話已經結束。文字還在，請重新開啟對話，再重新傳送。",
@@ -1140,6 +1173,8 @@
       "network": "和 Claude 的連線出了問題，這一輪沒有做完。",
       "signIn": "Claude 的登入失效了，要重新登入才能接著做。",
       "credit": "帳號的餘額不足，儲值後才能接著做。",
+      "overLength": "內容超過了 Claude 一次能讀的長度，這一輪沒有做完。送出 /compact 壓縮對話，或把訊息寫短一點，再試一次。",
+      "messageTooLong": "這則訊息連同附件超過了 Claude 一次能讀的長度，這一輪沒有做完。請寫短一點，或少放一些附件，再送一次。",
       "tooLong": "這段對話太長，已經接不下去了。請開一段新的對話再繼續。",
       "goOnHint": "按「繼續」接著做，不會把你的話再送一次。",
       "goOnWords": "繼續"

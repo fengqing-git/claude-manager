@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use cm_chat::conversation::{BlockKind, TextPrint};
 use cm_chat_proto::{ChatItem, ItemBody};
 use cm_conversations::history::History;
-use common::strategies::transcript;
+use common::strategies::{transcript, transcript_with_tasks};
 use common::*;
 use proptest::prelude::*;
 
@@ -69,7 +69,7 @@ proptest! {
 
     #[test]
     fn records_of_any_shape_read_the_same_whole_and_page_by_page(
-        records in transcript(),
+        records in prop_oneof![transcript(), transcript_with_tasks()],
         limit in 1_u32..6,
     ) {
         let scratch = scratch();

@@ -185,6 +185,7 @@ Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_imag
 
 - 開檔時不跟隨連結（`nofollow`），開了以後才看它是不是一般檔案、多大、是不是圖片，看的和讀的是同一個檔案。
 - 只認內容：開頭的位元組是 PNG、JPEG、GIF 或 WebP 才交出去，不看副檔名；SVG 不算（它是文件，不是圖片）。不是圖片回 `invalid_request`（`reason` 是 `notPicture`），超過 64 MiB 是 `tooLarge`。
+- 檔案在、卻打不開時，看它所在的資料夾列不列得出來：列不出來才是這個 App 沒有那個資料夾的權限（`folder_access_denied`，介面教人怎麼允許）；列得出來就只是這一個檔案的事（別的程式佔著、檔案本身不給讀，或讀到一半出錯），回 `invalid_request`（`reason` 是 `unreadable`）。
 - 只有主視窗能呼叫，外接視窗不行；讀到的內容只在介面裡，不回到 Linux，也不寫到磁碟。
 - 檔案的大小和 Claude 讀的時候不同時，檢視器下方說明它後來改過，這是現在的樣子。
 
@@ -415,6 +416,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 第一則訊息由背景服務組成一則一般訊息送進去（標題、任務、背景 `context`、從哪段對話開的、共用筆記資料夾），對話裡畫成「由 Claude 從「…」開啟」卡片：「任務」預設展開（長的摺起，［顯示更多］），「背景」預設收合，下方是共用筆記的路徑與［複製資料夾路徑］。卡片只從訊息文字讀出，從歷史接續時也一樣。
   - 共用筆記資料夾：一組對話（最上層對話與底下所有子對話）在帳號 Linux 裡共用 `~/.local/share/claude-manager/session-notes/<最上層對話的 id>`，由橋接程式建立（`notes_folder`），任何一個成員的工作階段檔還在就保留（`notes_member`），全部刪掉又 2 天沒有變動才清掉。
   - 分頁的［重新開啟］／［重試］接回子對話自己的工作階段（`--resume`），不會變成空白的新對話。
+  - 換子對話的模型與強度（2026-12-23）：模型選單的「子對話也用這個」（`models/SubSessionsRow.tsx`）只問背景服務有幾段不同、請它一次換完，不自己逐段送指令；規則見 `remote.md`〈子對話（P3）〉。Claude 換的（`mcp__cm__set_session_model`）在對話裡是一列白話，讀法在 `subSession/switchCall.ts`，和背景服務、外掛共用 `crates/cm-daemon/tests/fixtures/sub_session_switch.json` 這份樣本。
   - Claude 拿到的子對話 id 是它的工作階段 id（從頭開時以 `--session-id` 指定），不是分頁 id：換到新分頁接續、App 重新啟動後再打開、倒回成複本都還是同一個 id（`subSessionIds.ts`）。
 - 協作（`docs/crew.md`）：
   - 「協作」頁（`features/crew`，網址 `/team`）：專案切換、「對話｜陣容」（⌘1／⌘2）、全部暫停（⇧⌘P）。改版前的網址（`team`、`job`、`terminal`、舊分頁名）由 `crewSearch.ts` 對到現在的位置。
@@ -597,7 +599,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | 關閉視窗、⌘Q | 直接結束這個程式，不問；那台電腦上正在執行的帳號不受影響 |
 | 外觀與語言 | 用這台電腦的設定，另一頭說什麼都不跟（`features/linkedWindow/linkedConnection.ts`）；設定裡沒有這兩項，也沒有語音輸入、登入時開啟、更新、開放原始碼授權與重新啟動背景服務 |
 | 商店、插件 | 不顯示（`forward.rs` 本來就不轉送） |
-| 要用這台電腦路徑的功能（選資料夾、存備份、在編輯器打開、在 Finder 顯示） | 拒絕，原因 `remote_daemon` |
+| 要用這台電腦路徑的功能（選資料夾、存備份、在編輯器打開、在 Finder 顯示、讀共用資料夾裡的圖片） | 拒絕，原因 `remote_daemon`；對話裡因此沒有［打開圖片］ |
 | 網頁資料 | 不留（無痕）。Windows 另用自己的 WebView2 資料夾 |
 | Claude Desktop 與 Chrome 的視窗 | 開在這個程式裡。每個視窗最上面固定有 App 畫的一條，寫明是誰的電腦，全螢幕時也在（見下方「誰的電腦」）；標題前面也加上 |
 | 視窗大小位置、記錄 | `<App 資料>/linked-window/` |

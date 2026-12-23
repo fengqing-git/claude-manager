@@ -3,7 +3,7 @@
 //! starts a conversation again with `--resume` and hands them back: they go once it is free.
 
 use cm_chat_proto::desktop::DesktopUsageLimit;
-use cm_chat_proto::limits::{MAX_IMAGES, MAX_QUEUE, MAX_SEND_CHARS, is_valid_key};
+use cm_chat_proto::limits::{MAX_IMAGES, MAX_SEND_CHARS, is_valid_key};
 use cm_chat_proto::{ChatCommandResult, ChatImage, Timestamp, notice};
 
 use super::queue::Entry;
@@ -16,6 +16,8 @@ pub struct WaitingMessage {
     pub key: String,
     pub text: String,
     pub images: Vec<ChatImage>,
+    /// It goes only once the person sends it again, and so does what stands behind it.
+    pub is_held: bool,
 }
 
 impl From<&Entry> for WaitingMessage {
@@ -24,6 +26,7 @@ impl From<&Entry> for WaitingMessage {
             key: entry.key.clone(),
             text: entry.text.clone(),
             images: entry.images.clone(),
+            is_held: entry.is_failed && !entry.is_next_step,
         }
     }
 }
@@ -40,19 +43,27 @@ impl WaitingMessage {
 }
 
 impl Conversation {
-    /// What to keep for a restart, oldest first, whole: the person's messages that were handed
-    /// over during a turn and not read, the one going in now, until its Enter, and the queue. The
-    /// daemon follows by itself what it handed over.
+    /// What to keep for a restart, oldest first, whole: what was entered and is on no record yet,
+    /// for the person to send again, their messages that were handed over during a turn and not
+    /// read, the one going in now and the queue. The daemon follows by itself what it handed over.
     pub fn waiting(&self) -> Vec<WaitingMessage> {
         if let Some(successor) = &self.successor {
             return successor.waiting();
         }
-        self.reach
-            .entries()
-            .chain(self.delivery.going())
-            .filter(|entry| entry.is_person)
-            .chain(self.queue.entries())
-            .map(WaitingMessage::from)
+        let entered = self.delivery.unrecorded.entries().enumerate();
+        entered
+            .map(|(index, entry)| WaitingMessage {
+                is_held: index == 0,
+                ..WaitingMessage::from(entry)
+            })
+            .chain(
+                self.reach
+                    .entries()
+                    .chain(self.delivery.going())
+                    .filter(|entry| entry.is_person)
+                    .chain(self.queue.entries())
+                    .map(WaitingMessage::from),
+            )
             .collect()
     }
 
@@ -81,8 +92,9 @@ impl Conversation {
     }
 
     /// Takes back what waited when the conversation was last stopped, behind anything waiting
-    /// now; a message unlike any a `send` queues is left out. They go once the session is free,
-    /// or, kept for a used-up `limit`, once the person sends them.
+    /// now, also past what a `send` may queue: what was going in comes on top of a full queue. A
+    /// message unlike any a `send` queues is left out. They go once the session is free, or, held
+    /// or kept for a used-up `limit`, once the person sends them.
     pub fn restore(
         &mut self,
         now: Timestamp,
@@ -104,11 +116,10 @@ impl Conversation {
         let has_said = |entry: &Entry| entry.is_person && !entry.is_command();
         let is_alone = !self.queue.entries().iter().any(has_said);
         for message in waiting.into_iter().filter(WaitingMessage::is_sound) {
-            if self.queue.len() >= MAX_QUEUE {
-                break;
-            }
             let mut entry = self.queue_entry(&message.key, message.text.trim(), message.images);
             entry.is_next_step = self.person != PersonMessages::AfterTurn;
+            // What a limit keeps is that limit's to hold (`restore_limit`).
+            entry.is_failed = message.is_held && limit.is_none() && !entry.is_next_step;
             let position = self.queue.push(entry);
             // Whoever sent it may not have heard that it was taken, and sends it again.
             let taken = ChatCommandResult::Queued { position };
@@ -117,6 +128,7 @@ impl Conversation {
         self.turn.has_unseen_end |= is_unseen;
         self.restore_limit(limit, is_alone);
         self.pump();
+        self.go_on_switching();
         self.refresh();
         self.take_effects()
     }

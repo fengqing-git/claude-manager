@@ -9,15 +9,16 @@ import { PUBLISHERS, type Sample } from './samples';
 
 /**
  * What the sample store does, from `?store=` in the address, several joined with commas:
- * `closed` hides it, `notInstallable` is a build that can't install, `offline` can't reach the
- * server, `slow` takes its time, `failMore` fails the second page, `installFail` fails each
- * install, `conflict` publishes a new build once mid-install, `blocked` blocks every preview,
- * `stopped` has Claude Manager stop one more installed plugin, `none` starts with none installed,
- * and `empty` has no plugins in the store yet. The plugins installed here are the installed
- * list's own, as `?plugins=` sets them.
+ * `closed` hides it, `unanswered` never says whether it is open, `notInstallable` is a build
+ * that can't install, `offline` can't reach the server, `slow` takes its time, `failMore` fails
+ * the second page, `installFail` fails each install, `conflict` publishes a new build once
+ * mid-install, `blocked` blocks every preview, `stopped` has Claude Manager stop one more
+ * installed plugin, `none` starts with none installed, and `empty` has no plugins in the store
+ * yet. The plugins installed here are the installed list's own, as `?plugins=` sets them.
  */
 export type StoreFlag =
   | 'closed'
+  | 'unanswered'
   | 'empty'
   | 'stopped'
   | 'none'
@@ -66,6 +67,7 @@ export class MockStoreState {
     readonly plugins: MockPlugins,
     private readonly community: StoreCommunityNumbers | null,
     readonly flags: ReadonlySet<StoreFlag>,
+    readonly isSignedIn: () => boolean,
   ) {
     const stopped = flags.has('stopped') ? sampleBySlug('tab-tidy') : undefined;
     if (stopped) {

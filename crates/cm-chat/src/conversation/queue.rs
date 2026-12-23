@@ -111,13 +111,8 @@ impl Queue {
         self.insert(at, entry)
     }
 
-    /// Puts a message ahead of what waits for the person; its place, from 1.
-    pub(super) fn push_ahead_of_kept(&mut self, entry: Entry) -> u8 {
-        let at = self.kept_at().unwrap_or(self.entries.len());
-        self.insert(at, entry)
-    }
-
-    fn insert(&mut self, at: usize, entry: Entry) -> u8 {
+    /// Puts a message at `at`; its place, from 1.
+    pub(super) fn insert(&mut self, at: usize, entry: Entry) -> u8 {
         self.entries.insert(at, entry);
         u8::try_from(at + 1).unwrap_or(u8::MAX)
     }
@@ -131,7 +126,13 @@ impl Queue {
 
     /// Something of the person's waits, a command too.
     pub(super) fn has_persons_entry(&self) -> bool {
-        self.entries.iter().any(|entry| entry.is_person)
+        self.has_persons_entry_before(None)
+    }
+
+    /// The same, before `at` or anywhere.
+    pub(super) fn has_persons_entry_before(&self, at: Option<usize>) -> bool {
+        let before = &self.entries[..at.unwrap_or(self.entries.len())];
+        before.iter().any(|entry| entry.is_person)
     }
 
     pub(super) fn is_head_next_step(&self) -> bool {
@@ -160,21 +161,27 @@ impl Queue {
         }
     }
 
-    /// Where what waits for the person begins; a command may stand before it.
-    fn kept_at(&self) -> Option<usize> {
-        self.entries
-            .iter()
-            .position(|entry| entry.is_failed && !entry.is_next_step)
+    /// Where what waits for the person begins; a command may stand before it. The entry
+    /// `going_again` waits for nobody.
+    pub(super) fn kept_but(&self, going_again: Option<&str>) -> Option<usize> {
+        self.entries.iter().position(|entry| {
+            entry.is_failed && !entry.is_next_step && going_again != Some(entry.id.as_str())
+        })
     }
 
     /// Something waits for the person.
     pub(super) fn is_holding(&self) -> bool {
-        self.kept_at().is_some()
+        self.kept_but(None).is_some()
     }
 
     /// The person sends what waits for them, and what would not go.
     pub(super) fn release(&mut self) {
         self.retry_head();
+        self.let_go();
+    }
+
+    /// What waits for the person goes along with what they say now.
+    pub(super) fn let_go(&mut self) {
         for entry in &mut self.entries {
             entry.is_failed &= entry.is_next_step;
         }

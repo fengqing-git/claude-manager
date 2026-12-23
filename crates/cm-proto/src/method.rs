@@ -29,7 +29,10 @@ use crate::browser_local_service::{
     SetBrowserLocalService,
 };
 use crate::chat::{self, ChatWatching, WatchChat};
-use crate::chat_desktop::{AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded};
+use crate::chat_desktop::{
+    AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded, ChatSendQuery,
+    ChatSendState, SubSessionModels, SubSessionSwitches,
+};
 use crate::chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostImage, ChatHostImageAdded,
     ChatHostImageTarget, ChatHostQuery, ChatHostTarget, NewChatHost, PutChatHostImage,
@@ -598,6 +601,10 @@ methods! {
     /// Deletes the files the last move left where the disk was (`InstanceStatus.oldDisk`) now;
     /// the account can't go back then.
     "instance.moveDisk.removeOld" => InstanceMoveDiskRemoveOld(InstanceTarget) -> (), never;
+    /// Leaves the files of the last move that another computer used since
+    /// (`InstanceStatus.oldDisk`, `isUsedElsewhere`) where they are for good and shows them no
+    /// more, once the account can't go back to them.
+    "instance.moveDisk.keepOld" => InstanceMoveDiskKeepOld(InstanceTarget) -> (), never;
     /// `~/.claude/CLAUDE.md` inside the account's Linux; `instance_not_running` unless it
     /// runs. Never starts it.
     "instructions.get" => InstructionsGet(InstanceTarget) -> ClaudeInstructions,
@@ -1216,6 +1223,13 @@ methods! {
     "chat.desktopCommand" => ChatDesktopCommandSend(chat::desktop::ChatDesktopCommand) -> (), never;
     /// One question for the conversation's bridge, answered in its own lines (`gui` only).
     "chat.ask" => ChatAsk(AskChat) -> ChatAskAnswer, never;
+    /// What became of a message whose answer the window never heard, by its `key` (`gui` only).
+    "chat.sendState" => ChatSendStateGet(ChatSendQuery) -> ChatSendState, never;
+    /// Whether a conversation's open sub-sessions go on with its own model and effort (`gui`
+    /// only).
+    "chat.subSessionModels" => ChatSubSessionModelsGet(ChatDesktopQuery) -> SubSessionModels, never;
+    /// Switches them to it, those that are busy once their turn is over (`gui` only).
+    "chat.switchSubSessions" => ChatSubSessionsSwitch(ChatDesktopQuery) -> SubSessionSwitches, never;
     /// The tasks each live conversation of one account runs now, those with any (`gui` only);
     /// `chat.tasks` tells the changes.
     "chat.runningTasks" => ChatRunningTasksGet(RunningTasksQuery) -> Vec<ChatRunningTasks>, never;
@@ -1562,6 +1576,9 @@ mod tests {
                 "chat.ask",
                 json!({"chat": chat, "question": {"type": "repo_info"}}),
             ),
+            ("chat.sendState", json!({"chat": chat, "key": "send-1"})),
+            ("chat.subSessionModels", json!({"chat": chat})),
+            ("chat.switchSubSessions", json!({"chat": chat})),
             ("chat.runningTasks", json!({"instance": chat["instance"]})),
             (
                 "chat.promptHistory",

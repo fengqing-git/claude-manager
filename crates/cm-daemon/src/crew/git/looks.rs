@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use cm_model::InstanceId;
 
 use super::Site;
-use super::held::{Held, has_kept_settings, held};
+use super::held::{Held, has_kept_settings};
 use super::look_line::{Line, Turn, Urgency};
 use crate::team::git::Ran;
 
@@ -132,7 +132,7 @@ impl Site<'_> {
         let at = Instant::now();
         Asked {
             at,
-            held: held(&self.repository, worktree).await,
+            held: self.held(worktree).await,
         }
     }
 

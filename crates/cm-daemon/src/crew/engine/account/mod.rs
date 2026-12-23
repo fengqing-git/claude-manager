@@ -24,6 +24,7 @@ use jiff::Timestamp;
 use tokio::sync::mpsc;
 
 pub(in crate::crew::engine) use self::code_mode::CodeModes;
+pub(in crate::crew) use self::launch::{READY, ready_wait};
 use self::run::Run;
 use super::{End, Input, Output, RunSpec};
 use crate::chat::session_owner::{self, Crossing, Taker};
@@ -47,9 +48,10 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
     }
     /// The account, or the daemon, is stopping or stopped.
     fn is_stopping(&self, account: InstanceId) -> bool;
-    /// `session` is the crew's from now on, whatever comes of it: known after a restart too.
-    fn keep_session(&self, goal: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
-        let _ = (goal, session);
+    /// `session` is the crew's from now on, opened for `task`, whatever comes of it: known after
+    /// a restart too.
+    fn keep_session(&self, task: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
+        let _ = (task, session);
         Box::pin(std::future::ready(Ok(())))
     }
     /// Starts its Linux if needed and waits until programs can run in it.
@@ -73,7 +75,7 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
     /// How long Claude Code may take to get ready there once its terminal opened.
     fn ready_wait(&self, account: InstanceId) -> BoxFuture<'static, Duration> {
         let _ = account;
-        Box::pin(std::future::ready(launch::READY))
+        Box::pin(std::future::ready(READY))
     }
     /// How long Claude Code may take to begin a turn with what it was given.
     fn turn_wait(&self) -> Duration {
@@ -138,14 +140,14 @@ impl Accounts for DaemonAccounts {
             })
     }
 
-    fn keep_session(&self, goal: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
+    fn keep_session(&self, task: &str, session: &str) -> BoxFuture<'static, Result<(), String>> {
         let daemon = self.daemon.upgrade();
-        let (goal, session) = (goal.to_owned(), session.to_owned());
+        let (task, session) = (task.to_owned(), session.to_owned());
         Box::pin(async move {
             let daemon = daemon.ok_or("Claude Manager is stopping")?;
             daemon
                 .store
-                .call(move |store| store.keep_crew_session(&session, &goal))
+                .call(move |store| store.keep_crew_session(&session, &task))
                 .await
                 .map_err(|error| {
                     tracing::warn!(code = %error.code, "could not keep which conversation is a member's");
@@ -192,10 +194,10 @@ impl Accounts for DaemonAccounts {
     fn ready_wait(&self, account: InstanceId) -> BoxFuture<'static, Duration> {
         let daemon = self.daemon.upgrade();
         Box::pin(async move {
-            let Some(daemon) = daemon else {
-                return launch::READY;
-            };
-            launch::ready_wait(daemon.crew.linux.read_capacity(account).await)
+            match daemon {
+                Some(daemon) => daemon.crew.ready_within(account).await,
+                None => READY,
+            }
         })
     }
 

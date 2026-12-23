@@ -73,7 +73,9 @@ mod tests {
                 "{text:?}"
             );
         }
-        assert_eq!(said_to_lead("fix /login").unwrap(), "fix /login");
+        for words in ["fix /login", "/Users/me/app/out.log says why"] {
+            assert_eq!(said_to_lead(words).unwrap(), words);
+        }
         assert_eq!(said_to_lead("").unwrap(), "", "pictures alone");
     }
 }

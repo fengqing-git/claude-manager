@@ -13,6 +13,7 @@ let dispose: (() => void) | null = null;
 afterEach(() => {
   dispose?.();
   dispose = null;
+  vi.useRealTimers();
 });
 
 async function open(waiting: Omit<CrewGoalWaiting, 'worker'>, patch: Partial<CrewGoal> = {}) {
@@ -97,6 +98,24 @@ describe('a goal that waits', () => {
       [ANEW, 'primary'],
       [AGAIN, 'card'],
     ]);
+  });
+
+  it('is tried again by itself, with nothing to decide, after its sandbox was too busy', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 23, 14, 28));
+    const until = new Date(2026, 11, 23, 14, 30);
+    const { call, user, panel, buttons } = await open(
+      { reason: 'claude_not_ready', why: 'timed_out', until: until.toISOString() },
+      { record: LARGE },
+    );
+    expect(panel).toHaveTextContent('Work 的沙箱很忙，稍後自動重試');
+    expect(panel).toHaveTextContent('14:30 會再試一次');
+    // Neither its record nor a new conversation has to do with it.
+    expect(panel).not.toHaveTextContent('3.6 GB');
+    expect(buttons).toEqual([[AGAIN, 'card']]);
+
+    await user.click(within(panel).getByRole('button', { name: AGAIN }));
+    expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn });
   });
 
   it.each<[string, CrewGoalWaiting, Partial<CrewGoal>, string[]]>([

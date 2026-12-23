@@ -58,6 +58,7 @@ mod frame;
 mod guard;
 mod handshake;
 mod instructions;
+mod lenient;
 mod login;
 mod mcp;
 mod message;
@@ -139,8 +140,9 @@ pub use chat::{
 };
 pub use chat_desktop::{
     ASK_TIMEOUT, AddChatFile, AskChat, ChatAskAnswer, ChatDesktopQuery, ChatFileAdded,
-    ChatQuestion, CopySessionMode, MAX_ASK_ANSWER_BYTES, MAX_ASKS_PER_CHAT, MAX_CHAT_FILE_BYTES,
-    WORKTREE_REMOVE_TIMEOUT,
+    ChatQuestion, ChatSendQuery, ChatSendState, CopySessionMode, MAX_ASK_ANSWER_BYTES,
+    MAX_ASKS_PER_CHAT, MAX_CHAT_FILE_BYTES, SendState, SubSessionModels, SubSessionSwitch,
+    SubSessionSwitchOutcome, SubSessionSwitchReason, SubSessionSwitches, WORKTREE_REMOVE_TIMEOUT,
 };
 pub use chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostDetachReason,

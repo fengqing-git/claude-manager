@@ -126,6 +126,9 @@ pub struct GuestOs {
     pub open_conversations_unreadable: bool,
     /// What `list.py` prints; an empty listing when unset.
     pub guest_listing: Option<String>,
+    /// What each run of `clear.py` read, and what it prints; nothing cleared when unset.
+    pub scratch_requests: Vec<String>,
+    pub scratch_answer: Option<String>,
     /// Linux refuses the next N mounts, as while conversations in use are still being copied.
     pub mount_failures: u32,
     /// The conversations on Linux's own disk are still being moved into the view.

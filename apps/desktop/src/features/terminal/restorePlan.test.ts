@@ -75,15 +75,12 @@ describe('putting tabs back from their hosts', () => {
     ]);
   });
 
-  it('shows the tab that was on screen, or the first, and folds what was folded', () => {
+  it('shows the tab that was on screen, or the first', () => {
     const shown = planRestore(
-      [
-        liveHost({ id: 'a', order: 0 }),
-        liveHost({ id: 'b', order: 1, isActive: true, isCollapsed: true }),
-      ],
+      [liveHost({ id: 'a', order: 0 }), liveHost({ id: 'b', order: 1, isActive: true })],
       context(),
     );
-    expect(shown.slots[0]).toMatchObject({ active: 'b', collapsed: ['b'] });
+    expect(shown.slots[0]?.active).toBe('b');
     expect(planRestore([liveHost({ id: 'a', order: 0 })], context()).slots[0]?.active).toBe('a');
   });
 

@@ -160,7 +160,7 @@ impl Conversation {
 
     /// The person's messages on their way, then what waits. One going into the box during a turn
     /// is on its way from the moment it was sent, not only from its Enter.
-    fn queue_view(&self) -> Vec<cm_chat_proto::QueuedMessage> {
+    pub(super) fn queue_view(&self) -> Vec<cm_chat_proto::QueuedMessage> {
         let mut queue = self.reach.view();
         if self.turn.is_running {
             let going = self.delivery.going().iter();
@@ -191,6 +191,8 @@ impl Conversation {
             Some(Purpose::FirstMode) => self.first_mode_timed_out(),
             Some(Purpose::ModelAnswer) => self.model_switch_timed_out(),
             Some(Purpose::EffortAnswer) => self.effort_switch_timed_out(),
+            // The switch goes on after every input, this one too.
+            Some(Purpose::SwitchRest) => {}
             Some(Purpose::PlanDeadline) => self.plan_deadline_passed(),
             Some(Purpose::PlanFooter) => self.plan_footer_waited(),
             Some(Purpose::UltracodeAnswer) => self.ultracode_timed_out(),

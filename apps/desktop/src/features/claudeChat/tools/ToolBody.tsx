@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import type { ToolChild } from '../chatModel';
 import { DiffView } from '../DiffView';
+import { shellOf } from '../runs/commandWords';
+import { SwitchResults } from '../subSession/SwitchResults';
+import { isSwitchCall } from '../subSession/switchCall';
 import { isRefused, paramRows } from '../toolActivity';
 import { BashOutput } from './BashOutput';
 import type { FileDiff } from './diffModel';
@@ -8,7 +11,7 @@ import { OutputBlock } from './OutputBlock';
 import { Refusal } from './Refusal';
 import { SearchResults } from './SearchResults';
 import styles from './ToolBody.module.css';
-import { MAX_THUMBNAIL_BYTES, ToolImage } from './ToolImage';
+import { ToolImage } from './ToolImage';
 import { FetchedPage, WebSources } from './WebSources';
 
 const MAX_COMMAND_CHARS = 2000;
@@ -26,26 +29,31 @@ function fileName(input: unknown): string {
   return path.split('/').filter(Boolean).pop() ?? path;
 }
 
-/** The command itself, when the line above names it by its description or by its first line. */
+/** The command itself, when the line above names it by its description or says only part of it. */
 export function commandLineOf(input: unknown): string | null {
   const command = field(input, 'command');
   if (!command) return null;
-  const isNamed = field(input, 'description') !== null || command.trim().includes('\n');
-  return isNamed ? command : null;
+  const isWhole =
+    field(input, 'description') === null && command.trim() === shellOf({ input }).line;
+  return isWhole ? null : command;
 }
 
-function CommandLine({ input, isAlways }: { input: unknown; isAlways: boolean }) {
-  const command = isAlways ? field(input, 'command') : commandLineOf(input);
+function CommandLine({ input, isPartAbove }: { input: unknown; isPartAbove: boolean }) {
+  const command = isPartAbove ? field(input, 'command') : commandLineOf(input);
+  const about = isPartAbove ? field(input, 'description') : null;
   if (!command) return null;
   const shown =
     command.length > MAX_COMMAND_CHARS ? `${command.slice(0, MAX_COMMAND_CHARS)}…` : command;
   return (
-    <pre className={styles.command}>
-      <span className={styles.prompt} aria-hidden="true">
-        {'$ '}
-      </span>
-      {shown.trim()}
-    </pre>
+    <>
+      {about && <p className={styles.about}>{about}</p>}
+      <pre className={styles.command}>
+        <span className={styles.prompt} aria-hidden="true">
+          {'$ '}
+        </span>
+        {shown.trim()}
+      </pre>
+    </>
   );
 }
 
@@ -84,6 +92,12 @@ function Failure({ item, labelledBy }: { item: ToolChild; labelledBy?: string })
 function Result({ item, labelledBy }: { item: ToolChild; labelledBy?: string }) {
   const { detail } = item;
   const isEnded = item.state === 'done' || item.state === 'stopped';
+  const words = (
+    <>
+      <Params input={item.input} />
+      {isEnded && item.output && <OutputBlock text={item.output} labelledBy={labelledBy} />}
+    </>
+  );
   switch (item.tool) {
     case 'Bash':
       if (detail?.kind === 'bash') return <BashOutput detail={detail} labelledBy={labelledBy} />;
@@ -110,25 +124,17 @@ function Result({ item, labelledBy }: { item: ToolChild; labelledBy?: string }) 
         );
       }
       break;
-    case 'Read': {
-      // Bytes the conversation let go of to save memory: the text the call gave back stands in.
-      const isReleased =
-        detail?.kind === 'image' &&
-        detail.data === null &&
-        detail.bytes !== null &&
-        detail.bytes <= MAX_THUMBNAIL_BYTES;
-      if (detail?.kind === 'image' && !isReleased) {
-        return <ToolImage detail={detail} name={fileName(item.input)} />;
+    case 'Read':
+      if (detail?.kind === 'image') {
+        return (
+          <ToolImage detail={detail} name={fileName(item.input)}>
+            {words}
+          </ToolImage>
+        );
       }
       break;
-    }
   }
-  return (
-    <>
-      <Params input={item.input} />
-      {isEnded && item.output && <OutputBlock text={item.output} labelledBy={labelledBy} />}
-    </>
-  );
+  return words;
 }
 
 /**
@@ -139,17 +145,24 @@ export function ToolBody({
   item,
   diff,
   isExplained,
-  showsCommand = false,
+  isPartAbove = false,
   labelledBy,
 }: {
   item: ToolChild;
   /** What it changes, for a call that changes a file. */
   diff: FileDiff | null;
   isExplained: boolean;
-  /** The line above tells the command only in part. */
-  showsCommand?: boolean;
+  /** The line above tells the command only in part, and not what it is for. */
+  isPartAbove?: boolean;
   labelledBy?: string;
 }) {
+  if (isSwitchCall(item.tool)) {
+    return (
+      <div className={styles.body}>
+        <SwitchResults item={item} labelledBy={labelledBy} />
+      </div>
+    );
+  }
   const isRefusal = isRefused(item);
   const isBash = item.tool === 'Bash';
   let rest: ReactNode = null;
@@ -159,7 +172,7 @@ export function ToolBody({
   return (
     <div className={styles.body}>
       {isRefusal && <Refusal words={item.output} isExplained={isExplained} />}
-      {isBash && <CommandLine input={item.input} isAlways={showsCommand} />}
+      {isBash && <CommandLine input={item.input} isPartAbove={isPartAbove} />}
       {item.state === 'error' && !isRefusal && <Failure item={item} labelledBy={labelledBy} />}
       {rest}
     </div>
@@ -168,6 +181,13 @@ export function ToolBody({
 
 /** The tasks panel's steps keep their plain look: the parameters, then the text it gave back. */
 export function PlainBody({ item, diff }: { item: ToolChild; diff: FileDiff | null }) {
+  if (isSwitchCall(item.tool)) {
+    return (
+      <div className={styles.body} data-compact>
+        <SwitchResults item={item} />
+      </div>
+    );
+  }
   const isRefusal = isRefused(item);
   return (
     <div className={styles.body} data-compact>

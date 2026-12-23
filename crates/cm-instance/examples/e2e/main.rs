@@ -17,7 +17,8 @@
 //! 14 minutes) the memory Linux gives back, `charge` (about 3 minutes) that guest memory QEMU
 //! touched counts once, `footprint` (about 35 minutes) what an account costs the Mac, `periodic`
 //! (about 13 minutes) what the daemon's periodic work in Linux costs it, `usage` (about half a
-//! minute) the readings behind the usage meters and `export` (a few minutes, on a fresh account)
+//! minute) the readings behind the usage meters, `scratch` (a few seconds) clearing temporary
+//! files nobody goes on with and `export` (a few minutes, on a fresh account)
 //! the Linux disk export after a forced and after a clean stop, and `claude-version` (a fresh
 //! account, the time of two Claude Code installs) the release an account is held to, each on its
 //! own. `engines` (after `provision`, with made-up identities) Claude Code's two places.
@@ -46,6 +47,7 @@ mod network;
 mod periodic;
 mod power;
 mod report;
+mod scratch;
 mod sessions;
 mod settings;
 mod sharing;
@@ -110,6 +112,7 @@ async fn run(env: &mut Env, step: &str) -> anyhow::Result<()> {
         "footprint" => with_vm(env, footprint::footprint).await,
         "periodic" => with_vm(env, periodic::periodic).await,
         "usage" => with_vm(env, usage::usage).await,
+        "scratch" => with_vm(env, scratch::scratch).await,
         "engines" => with_vm(env, engines::engines).await,
         "export" => export::export(env).await,
         "claude-version" => claude_version::claude_version(env).await,

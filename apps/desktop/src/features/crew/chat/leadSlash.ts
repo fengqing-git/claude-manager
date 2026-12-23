@@ -7,6 +7,14 @@ import { slashRoute } from '@/features/claudeChat/slashRoutes';
 /** `panel`: the app's own panel for the conversation, nothing sent. */
 export type LeadSlash = 'panel' | 'terminal' | 'send';
 
+/**
+ * Whether Claude Code would take the text for a command: `/` and a name. What opens with a path is
+ * words, for the daemon too (`is_slash_command`).
+ */
+export function isCommand(text: string): boolean {
+  return /^\s*\/[^\s/]*(\s|$)/.test(text);
+}
+
 export function leadSlashOf(text: string): LeadSlash {
   const typed = text.trim();
   const route = slashRoute(typed);

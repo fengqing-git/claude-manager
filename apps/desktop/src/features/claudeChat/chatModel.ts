@@ -38,6 +38,11 @@ export interface ToolChild {
   detail?: ToolDetail;
   /** The CLI's worktree isolation refused it: something to explain, not a failure. */
   blocked?: 'worktree';
+  /**
+   * It went on in the background, and is over: `state`, `output` and `endedAt` are what came of
+   * it there, not the CLI's word that it was moved (`transcript/movedCalls.ts`).
+   */
+  isBack?: true;
 }
 
 export interface ToolItem extends ToolChild {
@@ -180,6 +185,11 @@ export type ChatItem =
       state: 'done' | 'failed' | 'stopped';
       summary: string;
       durationMs: number | null;
+      endedAt?: number;
+      /** What it gave back, as far as the desktop has it. */
+      output?: string;
+      /** How a command on the computer left, where its output says. */
+      exitCode?: number;
     };
 
 /** The session started in a worktree, or Claude went into one or came back out of it. */

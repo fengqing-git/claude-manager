@@ -201,22 +201,67 @@ describe('the desktop’s own commands', () => {
     await refused;
   });
 
-  it('hear how a reconnect went that a turn longer than the daemon’s wait held back', async () => {
+  /** Has the conversation's turns begin and end. */
+  const turns = () => {
     const log = new DaemonLog(STAND_IN);
     fake.watch.push('opened', log.opened());
-    const status = (state: 'replying' | 'idle') => {
+    return (state: 'replying' | 'idle') => {
       log.setStatus(
         state === 'replying' ? { state, turnStartedAt: iso(START_MS) } : { state },
         state === 'replying' ? [] : ['turnStartedAt'],
       );
       fake.watch.push('events', log.batch());
     };
-    const says = (index: number, result: 'unconfirmed' | 'done' | 'failed') =>
-      fake.watch.push('desktop', {
-        ...DESKTOP,
-        chat: STAND_IN,
-        outcomes: [{ key: keyOf(index), action: 'reconnectMcp', result }],
-      });
+  };
+  const says = (index: number, result: 'unconfirmed' | 'done' | 'failed') =>
+    fake.watch.push('desktop', {
+      ...DESKTOP,
+      chat: STAND_IN,
+      outcomes: [{ key: keyOf(index), action: 'reconnectMcp', result }],
+    });
+
+  it.each(['done', 'failed'] as const)(
+    'hear how a reconnect went (%s) that the CLI was still at when the daemon’s wait ended',
+    async (result) => {
+      const status = turns();
+      status('replying');
+      const isOver = vi.fn();
+      const asked = reconnectMcp(tabId, 'docs').then(
+        () => 'done',
+        () => 'failed',
+      );
+      void asked.then(isOver);
+      await settle(12);
+      // The turn is over just in time for the CLI to begin, not to be done.
+      status('idle');
+      says(0, 'unconfirmed');
+      await settle(12);
+      expect(isOver).not.toHaveBeenCalled();
+      says(0, result);
+      expect(await asked).toBe(result);
+    },
+  );
+
+  it('take a reconnect the CLI says nothing of, with no turn to hold it back, for failed', async () => {
+    const status = turns();
+    status('idle');
+    vi.useFakeTimers();
+    try {
+      const asked = reconnectMcp(tabId, 'docs').then(
+        () => 'done',
+        () => 'failed',
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      says(0, 'unconfirmed');
+      await vi.advanceTimersByTimeAsync(75_000);
+      expect(await asked).toBe('failed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hear how a reconnect went that a turn longer than the daemon’s wait held back', async () => {
+    const status = turns();
     for (const [index, result] of (['failed', 'done'] as const).entries()) {
       status('replying');
       expect(chat()?.isRunning).toBe(true);

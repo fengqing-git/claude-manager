@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { SendState } from '@/gen/proto';
 import { toastQueue } from '@/ui/Toast';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
@@ -32,26 +33,46 @@ let replies: unknown[] = [];
 
 const chat = () => useChatStore.getState().chats[tabId];
 const keys = () => (fake.sent('chat.command') as Command[]).map((command) => command.key);
+const words = () => (fake.sent('chat.command') as Command[]).map((command) => command.action.text);
 const notices = () =>
   chat()?.items.flatMap((item) => (item.kind === 'notice' ? [item.detail] : []));
-const toasts = () => toastQueue.visibleToasts.length;
+const toasts = () => toastQueue.visibleToasts.map(({ content }) => content.title);
+
+const SENT = '剛才那則訊息已經送到，不用再送一次。';
+const SENT_WITHOUT_THE_REST = '剛才那則訊息已經送到。輸入框裡現在的內容還沒有送出。';
+const WAITS = '剛才那則訊息已經在等待送出，不用再送一次。';
+const WAITS_WITHOUT_THE_REST = '剛才那則訊息已經在等待送出。輸入框裡現在的內容還沒有送出。';
+
+/** What the daemon says became of any message it is asked after. */
+function knows(state: SendState, epoch = 'epoch1'): void {
+  fake.answer('chat.sendState', () => ({ state, epoch }));
+}
+
+/** The connection goes, and the tab's watch with it. */
+function drop(): void {
+  fake.connect('reconnecting');
+  fake.watch.end(DROPPED as never);
+}
 
 /** The connection is back: the tab's watch opens again, on the log as it stands. */
-function comeBack(): void {
-  fake.watch.end(DROPPED as never);
+async function comeBack(): Promise<void> {
+  if (!fake.watch.isClosed) drop();
   fake.connect('connected');
   fake.watch.watching('main:tab').push('opened', log.opened());
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 /** Sends the box, on a connection that drops under it and stays away. */
-async function sendIntoTheDrop(): Promise<string> {
+async function intoTheDrop<T>(send: () => Promise<T>): Promise<T> {
   replies = [DROPPED, DROPPED];
-  const sending = sendDraft(tabId);
+  const sending = send();
   await vi.advanceTimersByTimeAsync(0);
-  fake.connect('reconnecting');
+  drop();
   await vi.advanceTimersByTimeAsync(1500);
   return sending;
 }
+
+const sendIntoTheDrop = () => intoTheDrop(() => sendDraft(tabId));
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: START_MS });
@@ -99,7 +120,7 @@ describe('a message the connection dropped under', () => {
     }
     expect(notices()).toEqual(['unsure']);
     log.at(START_MS + 200).add('user-1', userBody(WORDS));
-    comeBack();
+    await comeBack();
     expect(readDraft(tabId).text).toBe('');
     expect(notices()).toEqual([]);
   });
@@ -108,25 +129,26 @@ describe('a message the connection dropped under', () => {
     await sendIntoTheDrop();
     setDraftText(tabId, `${WORDS}\nand run the tests`);
     log.at(START_MS + 200).add('user-1', userBody(WORDS));
-    comeBack();
+    await comeBack();
     expect(readDraft(tabId).text).toBe('and run the tests');
     expect(readDraft(tabId).unsure).toBeUndefined();
     expect(notices()).toEqual([]);
-    expect(toasts()).toBe(1);
+    expect(toasts()).toEqual([SENT_WITHOUT_THE_REST]);
   });
 
   it('leaves the box once the queue has it, whatever it shows of it', async () => {
     await sendIntoTheDrop();
     log.setQueue([{ id: 'q1', key: keys()[0] ?? '', text: 'fix', images: [], isFailed: false }]);
-    comeBack();
+    await comeBack();
     expect(readDraft(tabId).text).toBe('');
     expect(notices()).toEqual([]);
+    expect(toasts()).toEqual([WAITS]);
   });
 
   it('leaves the box when it went on with others as one, or shows only later', async () => {
     await sendIntoTheDrop();
     log.setStatus({ state: 'replying' });
-    comeBack();
+    await comeBack();
     // On its way into the terminal: nothing says yet that it did not go.
     expect(notices()).toEqual(['unsure']);
     log.at(START_MS + 4000).add('user-1', userBody(`Look here\n\n${WORDS}`));
@@ -138,20 +160,20 @@ describe('a message the connection dropped under', () => {
     await sendIntoTheDrop();
     setDraftText(tabId, 'fix the sign-up');
     log.at(START_MS + 200).add('user-1', userBody(WORDS));
-    comeBack();
+    await comeBack();
     expect(readDraft(tabId)).toEqual({ text: 'fix the sign-up', images: [], files: [] });
     expect(notices()).toEqual([]);
-    expect(toasts()).toBe(1);
+    expect(toasts()).toEqual([SENT_WITHOUT_THE_REST]);
   });
 
   it('did not go when it is not there, and goes again under its key', async () => {
     // The same words, said before it.
     log.at(START_MS - 1).add('user-1', userBody(WORDS));
     await sendIntoTheDrop();
-    comeBack();
+    await comeBack();
     expect(readDraft(tabId).text).toBe(WORDS);
     expect(notices()).toEqual(['disconnected']);
-    expect(toasts()).toBe(0);
+    expect(toasts()).toEqual([]);
     expect(await sendDraft(tabId)).toBe('sent');
     expect(new Set(keys()).size).toBe(1);
     expect(readDraft(tabId).text).toBe('');
@@ -162,7 +184,7 @@ describe('a message the connection dropped under', () => {
 
   it('goes under a key of its own once anything in it changed', async () => {
     await sendIntoTheDrop();
-    comeBack();
+    await comeBack();
     setDraftText(tabId, `${WORDS} first`);
     await sendDraft(tabId);
     expect(new Set(keys()).size).toBe(2);
@@ -195,6 +217,245 @@ describe('a message the connection dropped under', () => {
   });
 });
 
+describe('a message the daemon is asked after once the connection is back', () => {
+  it('leaves the box when the daemon has it, though it shows nowhere', async () => {
+    setDraftText(tabId, '/compact');
+    await sendIntoTheDrop();
+    expect(notices()).toEqual(['unsure']);
+    knows('taken');
+    await comeBack();
+    expect(fake.sent('chat.sendState')).toEqual([{ chat: chatRef(), key: keys()[0] }]);
+    expect(readDraft(tabId).text).toBe('');
+    expect(notices()).toEqual([]);
+    expect(toasts()).toEqual([SENT]);
+  });
+
+  it('did not go, a command too, when the daemon never had it', async () => {
+    setDraftText(tabId, '/compact');
+    await sendIntoTheDrop();
+    knows('unknown');
+    await comeBack();
+    expect(readDraft(tabId).text).toBe('/compact');
+    expect(notices()).toEqual(['disconnected']);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(new Set(keys()).size).toBe(1);
+  });
+
+  it.each<[string, () => void]>([
+    ['is an older one, which does not know the question', () => {}],
+    ['runs on another log than the one it went to', () => knows('unknown', 'epoch2')],
+    [
+      'forgot by now what it had',
+      () => {
+        knows('unknown');
+        vi.setSystemTime(START_MS + 61 * 60 * 1000);
+      },
+    ],
+  ])('stays unclear for a command when the daemon %s', async (_, come) => {
+    setDraftText(tabId, '/compact');
+    await sendIntoTheDrop();
+    come();
+    await comeBack();
+    expect(readDraft(tabId).text).toBe('/compact');
+    expect(notices()).toEqual(['unsureStill']);
+    // Sent again it goes under its key, and nothing is unclear any more.
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(new Set(keys()).size).toBe(1);
+    expect(notices()).toEqual([]);
+  });
+
+  it('did not go when the daemon cannot tell and words that open with a path show nowhere', async () => {
+    setDraftText(tabId, '/tmp/build.log is full');
+    await sendIntoTheDrop();
+    knows('unknown', 'epoch2');
+    await comeBack();
+    expect(readDraft(tabId).text).toBe('/tmp/build.log is full');
+    expect(notices()).toEqual(['disconnected']);
+  });
+
+  it('is said to have been taken back elsewhere, and goes as a new one', async () => {
+    await sendIntoTheDrop();
+    knows('withdrawn');
+    await comeBack();
+    expect(readDraft(tabId)).toEqual({ text: WORDS, images: [], files: [] });
+    expect(notices()).toEqual(['withdrawn']);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(new Set(keys()).size).toBe(2);
+  });
+});
+
+describe('the box sent again before anyone could say what became of its message', () => {
+  /** Sends it on a connection that comes back within the wait for a second try. */
+  async function sendAsItComesBack(): Promise<string> {
+    const sending = sendDraft(tabId);
+    await vi.advanceTimersByTimeAsync(700);
+    fake.connect('connected');
+    await vi.advanceTimersByTimeAsync(800);
+    return sending;
+  }
+
+  it('does not go with something added when the daemon has the message', async () => {
+    await sendIntoTheDrop();
+    setDraftText(tabId, `${WORDS}\nand run the tests`);
+    knows('taken');
+    expect(await sendAsItComesBack()).toBe('kept');
+    expect(words()).toEqual([WORDS, WORDS]);
+    expect(readDraft(tabId)).toEqual({ text: 'and run the tests', images: [], files: [] });
+    expect(notices()).toEqual([]);
+    expect(toasts()).toEqual([SENT_WITHOUT_THE_REST]);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(words().at(-1)).toBe('and run the tests');
+  });
+
+  it('keeps words that were changed, and says that the first ones wait', async () => {
+    await sendIntoTheDrop();
+    setDraftText(tabId, 'fix the login page');
+    knows('waiting');
+    expect(await sendAsItComesBack()).toBe('kept');
+    expect(readDraft(tabId).text).toBe('fix the login page');
+    expect(toasts()).toEqual([WAITS_WITHOUT_THE_REST]);
+  });
+
+  it.each<SendState>(['unknown', 'withdrawn'])('goes whole when that is %s', async (state) => {
+    await sendIntoTheDrop();
+    setDraftText(tabId, `${WORDS} first`);
+    knows(state);
+    expect(await sendAsItComesBack()).toBe('sent');
+    expect(words().at(-1)).toBe(`${WORDS} first`);
+    expect(new Set(keys()).size).toBe(2);
+  });
+
+  it('is gone as it was when the daemon has it, and is not sent once more', async () => {
+    await sendIntoTheDrop();
+    knows('waiting');
+    expect(await sendAsItComesBack()).toBe('queued');
+    expect(words()).toEqual([WORDS, WORDS]);
+    expect(readDraft(tabId).text).toBe('');
+  });
+
+  it('goes as a new one when it was taken back elsewhere', async () => {
+    await sendIntoTheDrop();
+    knows('withdrawn');
+    expect(await sendAsItComesBack()).toBe('sent');
+    expect(new Set(keys()).size).toBe(2);
+  });
+
+  it('waits in the box while there is no connection, said once', async () => {
+    await sendIntoTheDrop();
+    setDraftText(tabId, `${WORDS}\nand run the tests`);
+    const sending = sendDraft(tabId);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await sending).toBe('kept');
+    expect(readDraft(tabId).text).toBe(`${WORDS}\nand run the tests`);
+    expect(notices()).toEqual(['unsure']);
+    expect(words()).toEqual([WORDS, WORDS]);
+  });
+
+  it('waits for the conversation to show how it stands when the daemon cannot tell', async () => {
+    await sendIntoTheDrop();
+    setDraftText(tabId, `${WORDS}\nand run the tests`);
+    knows('unknown', 'epoch2');
+    expect(await sendAsItComesBack()).toBe('kept');
+    expect(words()).toEqual([WORDS, WORDS]);
+    log.at(START_MS + 200).add('user-1', userBody(WORDS));
+    fake.watch.watching('main:tab').push('opened', log.opened());
+    expect(readDraft(tabId).text).toBe('and run the tests');
+    expect(toasts()).toEqual([SENT_WITHOUT_THE_REST]);
+  });
+});
+
+describe('what a button sent as the connection dropped', () => {
+  const press = (sent: string) => sendMessage(tabId, sent, []);
+
+  it('is said to be unsure, and the box is left alone', async () => {
+    expect(await intoTheDrop(() => press('go on'))).toBe(false);
+    expect(readDraft(tabId)).toEqual({ text: WORDS, images: [], files: [] });
+    expect(notices()).toEqual(['unsurePress']);
+  });
+
+  it.each<[SendState, string, string[]]>([
+    ['taken', 'go on', []],
+    ['waiting', 'go on', []],
+    ['withdrawn', 'go on', []],
+    ['unknown', 'go on', ['pressAgain']],
+    ['unknown', '/tasks', ['pressAgain']],
+  ])('is settled once the connection is back: %s, %s', async (state, sent, said) => {
+    await intoTheDrop(() => press(sent));
+    knows(state);
+    await comeBack();
+    expect(notices()).toEqual(said);
+  });
+
+  it('is looked for in the conversation when the daemon cannot tell', async () => {
+    await intoTheDrop(() => press('go on'));
+    log.at(START_MS + 200).add('user-1', userBody('go on'));
+    await comeBack();
+    expect(notices()).toEqual([]);
+    await intoTheDrop(() => press('go on'));
+    await comeBack();
+    expect(notices()).toEqual(['pressAgain']);
+    await intoTheDrop(() => press('/tasks'));
+    await comeBack();
+    expect(notices()).toEqual(['pressAgain', 'unsureStill']);
+    expect(await press('/tasks')).toBe(true);
+    expect(notices()).toEqual(['pressAgain']);
+    expect(new Set(keys().slice(-3)).size).toBe(1);
+  });
+
+  it('is not sent twice when it is pressed again', async () => {
+    await intoTheDrop(() => press('go on'));
+    const again = press('go on');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await again).toBe(false);
+    expect(notices()).toEqual(['unsurePress']);
+    const sent = keys().length;
+    knows('taken');
+    const last = press('go on');
+    await comeBack();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await last).toBe(true);
+    expect(keys()).toHaveLength(sent);
+    expect(notices()).toEqual([]);
+  });
+
+  it.each<SendState>(['unknown', 'withdrawn'])(
+    'goes once, however often it is pressed until it has gone: %s',
+    async (state) => {
+      await intoTheDrop(() => press('/config'));
+      const sent = keys().length;
+      knows(state);
+      let take = () => {};
+      const taken = new Promise<unknown>((resolve) => {
+        take = () => resolve({ outcome: 'done' });
+      });
+      replies = [taken];
+      // While the daemon is asked after it, and while it goes.
+      const presses = [press('/config'), press('/config')];
+      await comeBack();
+      presses.push(press('/config'));
+      take();
+      expect(await Promise.all(presses)).toEqual([true, true, true]);
+      expect(keys()).toHaveLength(sent + 1);
+      expect(notices()).toEqual([]);
+      // Once that is over, the next press is another.
+      expect(await press('/config')).toBe(true);
+      expect(keys()).toHaveLength(sent + 2);
+    },
+  );
+
+  it('goes under its key again when the daemon never had it', async () => {
+    await intoTheDrop(() => press('go on'));
+    knows('unknown');
+    const again = press('go on');
+    // The conversation opens again meanwhile: nothing says that it did not go.
+    await comeBack();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(await again).toBe(true);
+    expect(new Set(keys()).size).toBe(1);
+    expect(notices()).toEqual([]);
+  });
+});
+
 describe('a message that surely did not go', () => {
   it('is said to be unsent when there was no connection to begin with', async () => {
     fake.connect('reconnecting');
@@ -210,15 +471,6 @@ describe('a message that surely did not go', () => {
     expect(await sending).toBe('kept');
     expect(readDraft(tabId).unsure).toBeUndefined();
     expect(notices()).toEqual(['switching']);
-  });
-
-  it('is not looked for when it did not come from the box', async () => {
-    replies = [DROPPED, DROPPED];
-    const sending = sendMessage(tabId, '/config', []);
-    await vi.advanceTimersByTimeAsync(1500);
-    expect(await sending).toBe(false);
-    expect(readDraft(tabId)).toEqual({ text: WORDS, images: [], files: [] });
-    expect(notices()).toEqual(['disconnected']);
   });
 });
 

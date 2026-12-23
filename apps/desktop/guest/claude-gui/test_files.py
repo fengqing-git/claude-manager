@@ -639,6 +639,7 @@ class SessionTest(FileCase):
             "BASE": os.path.join(handle.name, "cm"),
             "install_marketplace": lambda files, target, root: "current",
             "cli_version": lambda: "2.1.325",
+            "release_left_worktrees": lambda *_: None,
             # A poll with nothing to take answers soon, so a missing command fails the test quickly.
             "POLL_S": 1,
         }

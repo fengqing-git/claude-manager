@@ -7,6 +7,11 @@ const COMMAND = /^\/\S*/;
 /** A command's name and no path: `/compact`, not `/Users/me`. */
 const NAMED = /^\/[^\s/]*(\s|$)/;
 
+/** Whether a message is a command, not words that open with a path. */
+export function isCommand(text: string): boolean {
+  return NAMED.test(text);
+}
+
 /** What is typed after the `/` that starts the text, the caret in that word; null anywhere else. */
 export function commandWordAt(text: string, caret: number | null): string | null {
   const word = COMMAND.exec(text)?.[0];

@@ -10,8 +10,8 @@ use jiff::Timestamp;
 use serde_json::Value;
 
 use self::words::{
-    CONTEXT_FULL, CONVERSATION_GONE, DISK_FULL, LIMIT, NETWORK, OPEN_ELSEWHERE, OPEN_FILES,
-    PASSING, REFUSED, SIGNED_OUT,
+    CONTEXT_FULL, CONVERSATION_GONE, DISK_FULL, LIMIT, NETWORK, NOT_THE_PLANS, OPEN_ELSEWHERE,
+    OPEN_FILES, PASSING, REFUSED, SIGNED_OUT,
 };
 use super::End;
 use crate::chat_host::NOT_MOUNTED;
@@ -98,7 +98,7 @@ fn says(said: &str) -> Option<Says> {
     if has(REFUSED) {
         return Some(Says::Refused);
     }
-    if has(LIMIT) {
+    if names_limit(&lowered) {
         return Some(Says::Limit);
     }
     if has(SIGNED_OUT) || says_401(&lowered) {
@@ -128,6 +128,17 @@ fn says_org_settings(lowered: &str) -> bool {
 /// The same of words from outside a member's run, such as 駕駛員's conversation.
 pub(in crate::crew) fn is_org_settings(said: &str) -> bool {
     says_org_settings(&said.to_lowercase())
+}
+
+/// A refusal that passes may name the plan's limit only to say that it is not that.
+fn names_limit(lowered: &str) -> bool {
+    let named = lowered.replace(NOT_THE_PLANS, "");
+    LIMIT.iter().any(|words| named.contains(words))
+}
+
+/// Whether `said`, of a failed turn, says that the plan's limit is used up.
+pub(in crate::crew) fn is_limit(said: &str) -> bool {
+    names_limit(&said.to_lowercase())
 }
 
 fn says_401(lowered: &str) -> bool {
@@ -182,6 +193,11 @@ pub(super) fn of_turn(said: &str) -> End {
     }
 }
 
+/// Whether a turn that failed with `said` may well go on as it is in a while.
+pub(in crate::crew) fn passes(said: &str) -> bool {
+    !said.trim().is_empty() && matches!(of_turn(said), End::Transient { .. })
+}
+
 /// A turn that ended well on one line that is really a sign-in, limit or refusal message in the
 /// program's own words ("Not logged in · Please run /login"); `None` for an answer, also one
 /// that only mentions such a thing.
@@ -210,7 +226,14 @@ pub(super) fn of_answer(said: &str) -> Option<End> {
     ]
     .iter()
     .any(|phrase| lowered.contains(phrase))
-        || lowered.starts_with("api error");
+        || [
+            "api error",
+            "you're out of usage credits",
+            "your organization is out of usage credits",
+            "the organization you're using is out of usage credits",
+        ]
+        .iter()
+        .any(|start| lowered.starts_with(start));
     if !is_own_words {
         return None;
     }

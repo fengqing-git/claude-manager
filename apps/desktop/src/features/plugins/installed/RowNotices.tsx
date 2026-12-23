@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { CircleAlert, CircleArrowDown, ShieldAlert, TriangleAlert, Wrench, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useReleaseNotes } from '@/features/store/data/useReleaseNotes';
@@ -16,6 +16,7 @@ import { Spinner } from '@/ui/Spinner';
 import { EndsSessionDialog } from './EndsSessionDialog';
 import styles from './RowNotices.module.css';
 import { canTryAgain, failureOf } from './updateFailure';
+import { useNoteFocus } from './useNoteFocus';
 import type { usePluginUpdate } from './usePlugins';
 import { useUpdateGate } from './useUpdateGate';
 
@@ -25,19 +26,26 @@ function Notice({
   tone,
   icon,
   children,
+  aside,
   actions,
 }: {
   tone: Tone;
   icon: ReactNode;
+  /** The news: a screen reader says all of it when it comes and whenever any of it changes. */
   children: ReactNode;
+  /** Shown after the news and never said by itself, such as what changes as time passes. */
+  aside?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className={styles.notice} data-tone={tone} role="status">
+    <div className={styles.notice} data-tone={tone}>
       <span className={styles.icon} aria-hidden="true">
         {icon}
       </span>
-      <span className={styles.text}>{children}</span>
+      <span className={styles.text}>
+        <span role="status">{children}</span>
+        {aside}
+      </span>
       {actions && <span className={styles.actions}>{actions}</span>}
     </div>
   );
@@ -74,6 +82,12 @@ function FailedUpdateNotice({
     <Notice
       tone="warn"
       icon={<TriangleAlert />}
+      aside={
+        <>
+          <span className={styles.gap} />
+          <When at={failed.at} />
+        </>
+      }
       actions={
         (showsLogs || triesAgain) && (
           <>
@@ -94,8 +108,6 @@ function FailedUpdateNotice({
       {t('plugins.update.failed', { version: failed.version, current: plugin.version })}
       <span className={styles.gap} />
       <span className={styles.reason}>{t(`plugins.update.failure.${reason}`)}</span>
-      <span className={styles.gap} />
-      <When at={failed.at} />
     </Notice>
   );
 }
@@ -120,11 +132,14 @@ export function RowNotices({
   plugin,
   autoUpdate,
   update,
+  menu,
   onShowLogs,
 }: {
   plugin: InstalledPlugin;
   autoUpdate: boolean;
   update: ReturnType<typeof usePluginUpdate>;
+  /** The row's menu button, which gets the keyboard of a note that goes. */
+  menu: RefObject<HTMLButtonElement | null>;
   onShowLogs: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -136,7 +151,9 @@ export function RowNotices({
   const updateLabel = autoUpdate ? t('plugins.update.now') : t('plugins.update.install');
   const gate = useUpdateGate();
   const startUpdate = () => gate.update(plugin, update.start);
+  const noteFocus = useNoteFocus(menu);
   const notices: ReactNode[] = [];
+  let updateNote: ReactNode = null;
 
   if (plugin.blocked) {
     notices.push(
@@ -177,49 +194,54 @@ export function RowNotices({
         ? progress.receivedBytes / progress.totalBytes
         : null;
     const phase = progressText(progress, t, format.percent);
-    notices.push(
+    const running = t('plugins.update.running', { version: plugin.update.version });
+    updateNote = (
       <Notice
         key="updating"
         tone="info"
         icon={<Spinner size="small" />}
+        aside={
+          <>
+            <span aria-hidden="true">
+              <span className={styles.separator}>·</span>
+              <span className={styles.phase}>{phase}</span>
+            </span>
+            <span
+              className={styles.progress}
+              role="progressbar"
+              aria-label={running}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={share === null ? undefined : Math.round(share * 100)}
+              aria-valuetext={phase}
+              data-indeterminate={share === null || undefined}
+              style={share === null ? undefined : { width: `${Math.max(share * 100, 4)}%` }}
+            />
+          </>
+        }
         actions={
           <Button size="small" onPress={update.cancel}>
             {t('common.cancel')}
           </Button>
         }
       >
-        {t('plugins.update.running', { version: plugin.update.version })}
-        <span className={styles.separator} aria-hidden="true">
-          ·
-        </span>
-        <span className={styles.phase}>{phase}</span>
-        <span
-          className={styles.progress}
-          role="progressbar"
-          aria-label={t('plugins.update.running', { version: plugin.update.version })}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={share === null ? undefined : Math.round(share * 100)}
-          aria-valuetext={phase}
-          data-indeterminate={share === null || undefined}
-          style={share === null ? undefined : { width: `${Math.max(share * 100, 4)}%` }}
-        />
-      </Notice>,
+        {running}
+      </Notice>
     );
   } else if (failed) {
-    notices.push(
+    updateNote = (
       <FailedUpdateNotice
         key="update-failed"
         plugin={plugin}
         failed={failed}
         onTryAgain={startUpdate}
         onShowLogs={onShowLogs}
-      />,
+      />
     );
   } else if (sessionError && sessionError.code !== 'cancelled') {
     // Stopping it on purpose needs no word.
     const reason = describeError(sessionError, toLanguage(i18n.language)).title;
-    notices.push(
+    updateNote = (
       <Notice
         key="update-failed"
         tone="warn"
@@ -251,14 +273,26 @@ export function RowNotices({
             <span className={styles.reason}>{reason}</span>
           </>
         )}
-      </Notice>,
+      </Notice>
     );
   } else if (offered) {
-    notices.push(
+    updateNote = (
       <Notice
         key="update"
         tone="info"
         icon={<CircleArrowDown />}
+        aside={
+          releaseNotes.notes && (
+            <>
+              <span className={styles.separator} aria-hidden="true">
+                ·
+              </span>
+              <Link className={styles.link} onPress={() => setIsNotesOpen(true)}>
+                {t('plugins.update.notes')}
+              </Link>
+            </>
+          )
+        }
         actions={
           <Button size="small" onPress={startUpdate}>
             {updateLabel}
@@ -268,17 +302,14 @@ export function RowNotices({
         {autoUpdate
           ? t('plugins.update.auto', { version: offered.version })
           : t('plugins.update.available', { version: offered.version })}
-        {releaseNotes.notes && (
-          <>
-            <span className={styles.separator} aria-hidden="true">
-              ·
-            </span>
-            <Link className={styles.link} onPress={() => setIsNotesOpen(true)}>
-              {t('plugins.update.notes')}
-            </Link>
-          </>
-        )}
-      </Notice>,
+      </Notice>
+    );
+  }
+  if (updateNote) {
+    notices.push(
+      <div key="update" className={styles.update} {...noteFocus}>
+        {updateNote}
+      </div>,
     );
   }
 

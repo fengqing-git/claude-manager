@@ -111,6 +111,7 @@ impl View {
             is_detached,
             state,
             exit_code,
+            is_stopped,
             started_at,
             ended_at,
             tail: printed,
@@ -131,7 +132,8 @@ impl View {
             command: CrewCommandText::of(&places.output(command)),
             is_detached: *is_detached,
             state: words::job_state(*state),
-            exit_code: *exit_code,
+            // A phone calls any code but 0 a failure, and being stopped is none.
+            exit_code: exit_code.filter(|_| !is_stopped),
             started_at: *started_at,
             ended_at: *ended_at,
             tail: printed

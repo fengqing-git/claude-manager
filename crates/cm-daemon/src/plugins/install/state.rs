@@ -139,6 +139,14 @@ fn did_not_start() -> PluginUpdateFailure {
 }
 
 impl Record {
+    /// Whether the newer release found last would not run before: it is left for the person to
+    /// ask for.
+    pub(crate) fn is_left_to_the_person(&self) -> bool {
+        self.failed_update
+            .as_ref()
+            .is_some_and(|failed| failed.waits_to_be_asked() && Some(failed.release) == self.update)
+    }
+
     /// Its name for people reading `language`, as its manifest last gave it.
     pub(crate) fn name_in(&self, language: Language) -> String {
         plugin_name(&self.names, &self.name, language).to_owned()

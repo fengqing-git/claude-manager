@@ -171,7 +171,7 @@ export function NoticeRow({
           : notSent
             ? t(notSent)
             : item.detail
-              ? `${title}：${item.detail}`
+              ? t('chat.failedWith', { what: title, why: item.detail })
               : title;
   return (
     <div className={styles.error} role="alert" data-item-id={item.id}>

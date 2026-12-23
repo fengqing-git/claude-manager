@@ -4,6 +4,10 @@ use serde_json::json;
 use super::super::Start;
 use super::*;
 
+/// Claude Code's words where the service itself holds requests back for a moment.
+const PASSING_LIMIT: &str = "API Error: Server is temporarily limiting requests (not your usage \
+     limit) · Number of request tokens has exceeded your per-minute rate limit";
+
 /// One letter for what an end is, for the tables below.
 fn kind(end: &End) -> &'static str {
     match end {
@@ -81,9 +85,27 @@ fn a_failed_turns_words_say_why() {
             "limit",
         ),
         ("Credit balance is too low", "limit"),
+        (
+            "You're out of usage credits. /model to switch models.",
+            "limit",
+        ),
+        (
+            "Your organization is out of usage credits. Contact your admin to add more.",
+            "limit",
+        ),
+        (
+            "The organization you're using is out of usage credits for Claude Code",
+            "limit",
+        ),
         ("API Error: Rate limit exceeded", "transient"),
         (
             "API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}",
+            "transient",
+        ),
+        // It names the plan's limit to say that it is not that.
+        (PASSING_LIMIT, "transient"),
+        (
+            "API Error: Server is temporarily limiting requests (not your usage limit)",
             "transient",
         ),
         ("API Error: 529 Overloaded", "transient"),
@@ -167,6 +189,8 @@ fn a_one_line_answer_that_only_mentions_such_things_is_an_answer() {
     for answer in [
         "Added rate limiting to the login endpoint.",
         "Fixed the usage limit banner and the /login page.",
+        "The page now says when you're out of usage credits.",
+        "The banner shows when the organization you're using is out of usage credits.",
         "The test failed at line 429.",
         "Done.",
     ] {
@@ -179,11 +203,24 @@ fn a_one_line_answer_that_only_mentions_such_things_is_an_answer() {
         ("Not logged in · Please run /login", "signed out"),
         ("You've hit your weekly limit · resets Mon 9am", "limit"),
         (
+            "You're out of usage credits. /model to switch models.",
+            "limit",
+        ),
+        (
+            "Your organization is out of usage credits. Contact your admin to add more.",
+            "limit",
+        ),
+        (
+            "The organization you're using is out of usage credits for Claude Code",
+            "limit",
+        ),
+        (
             "API Error: Claude Code is unable to respond to this request, which appears to violate \
              our Usage Policy",
             "refused",
         ),
         ("API Error: 529 Overloaded", "transient"),
+        (PASSING_LIMIT, "transient"),
         (
             "Claude Code 2.1.332 is newer than the maximum version: 2.1.30.",
             "version",
@@ -271,6 +308,22 @@ fn a_program_that_ended_says_why_when_it_did() {
         kind(&of_start("is newer than the maximum version 2.1.300")),
         "version"
     );
+}
+
+#[test]
+fn only_a_used_up_limit_is_one_whatever_else_was_said_before_it() {
+    let used_up = "You've hit your weekly limit · resets Mon 9am";
+    assert!(!is_limit(PASSING_LIMIT));
+    assert!(is_limit(used_up));
+    let both = format!("{PASSING_LIMIT}\n{used_up}");
+    assert!(is_limit(&both));
+    for (said, expected) in [(PASSING_LIMIT, "transient"), (both.as_str(), "limit")] {
+        assert_eq!(
+            kind(&of_exit("exit code 1", said, true)),
+            expected,
+            "{said}"
+        );
+    }
 }
 
 #[test]

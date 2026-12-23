@@ -217,6 +217,89 @@ async fn stopping_a_job_ends_everything_it_started() {
 }
 
 #[tokio::test]
+async fn stopping_a_detached_job_is_noted_beside_its_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = closed_folder(dir.path());
+    let logs = folder.parent().unwrap().parent().unwrap().join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let jobs = registry(dir.path());
+    // It failed by itself; its group keeps the sleep.
+    let marker = dir.path().join("member");
+    let failed = shell(&format!("sleep 30 & echo $! > '{}'", marker.display()));
+    let left = pid_in(&marker).await;
+    until(|| is_gone(failed).then_some(())).await;
+    fs::write(logs.join("4-5-6.exit"), "1\n").unwrap();
+    for (name, pid, log, is_noted) in [
+        ("d1", shell("sleep 30"), logs.join("1-2-3.log"), true),
+        ("d2", shell("sleep 30"), dir.path().join("out.log"), false),
+        ("d3", failed, logs.join("4-5-6.log"), false),
+    ] {
+        let mut detached = record(RecordKind::Detached, name, pid);
+        detached.log = Some(log.clone());
+        write(&folder, name, &detached);
+        let key = HostJobKey {
+            connection: folder.file_name().unwrap().to_str().unwrap().to_owned(),
+            name: name.to_owned(),
+        };
+        let stopped = jobs.stop(&key).await.unwrap();
+        assert_eq!(stopped.cause, Some(EndCause::Stopped));
+        assert_eq!(log.with_extension("stop").exists(), is_noted, "{name}");
+    }
+    until(|| is_gone(left).then_some(())).await;
+}
+
+/// Such as another user's: it goes on after it was told, and ends minutes later.
+#[tokio::test]
+async fn a_job_that_could_not_be_stopped_ends_in_its_own_way() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = closed_folder(dir.path());
+    let logs = folder.parent().unwrap().parent().unwrap().join("logs");
+    fs::create_dir_all(&logs).unwrap();
+    let stopped = SystemTime::now() - Duration::from_secs(600);
+    let written = |path: &Path, at| {
+        let file = OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(at).unwrap();
+    };
+    let (failed, killed) = ((Some(1), None), (None, Some(9)));
+    for (name, after, (code, signal), cause) in [
+        ("j1", 2, failed, Some(EndCause::Stopped)),
+        ("j2", 60, failed, None),
+        ("j3", 60, killed, Some(EndCause::Stopped)),
+        ("d1", 2, failed, Some(EndCause::Stopped)),
+        ("d2", 60, failed, None),
+    ] {
+        let ended = stopped + Duration::from_secs(after);
+        let is_detached = name.starts_with('d');
+        let mut job = record(RecordKind::Job, name, 999_999);
+        if is_detached {
+            job.kind = RecordKind::Detached;
+            job.log = Some(logs.join(format!("{name}.log")));
+            let exit = logs.join(format!("{name}.exit"));
+            fs::write(&exit, "1\n").unwrap();
+            written(&exit, ended);
+        } else {
+            let ended_ms = ended.duration_since(UNIX_EPOCH).unwrap().as_millis();
+            job.end = Some(End {
+                ended_ms: u64::try_from(ended_ms).unwrap(),
+                code,
+                signal,
+                by_connection: false,
+            });
+        }
+        write(&folder, name, &job);
+        set_marker(&folder, name, Marker::Stopped).unwrap();
+        written(&folder.join(format!("{name}.stopped")), stopped);
+        let key = HostJobKey {
+            connection: folder.file_name().unwrap().to_str().unwrap().to_owned(),
+            name: name.to_owned(),
+        };
+        let job = registry(dir.path()).job(&key).await.unwrap();
+        assert_eq!(job.state, HostJobState::Exited);
+        assert_eq!(job.cause, cause, "{name}");
+    }
+}
+
+#[tokio::test]
 async fn after_a_restart_ends_only_what_is_still_the_recorded_process() {
     let dir = tempfile::tempdir().unwrap();
     let folder = closed_folder(dir.path());

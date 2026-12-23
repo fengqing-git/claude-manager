@@ -89,6 +89,7 @@ pub use crew_messages::{
 };
 pub use crew_ops::{CrewPathKind, MAX_CREW_TASK_PATHS};
 pub use crew_results::{CrewClosedTally, CrewFlowRecord, CrewResult};
+pub use crew_sessions::ClosedCrewSession;
 pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,
 };

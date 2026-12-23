@@ -16,7 +16,7 @@ import type {
   TerminalPrompt,
 } from '@/gen/proto';
 import { isRecord } from '../wireValues';
-import { MAX_PERMISSION_OPTIONS, MAX_QUEUE } from './limits';
+import { MAX_PERMISSION_OPTIONS } from './limits';
 
 export type Raw = Record<string, unknown>;
 
@@ -202,8 +202,9 @@ export function readControls(value: unknown): ChatControls | null {
   };
 }
 
+/** Whole: more than a `send` may queue waits once what was going in came back to a full queue. */
 export function readQueue(value: unknown): QueuedMessage[] | null {
-  return list(value, readQueued, MAX_QUEUE);
+  return list(value, readQueued);
 }
 
 function readQueued(value: unknown): QueuedMessage | null {

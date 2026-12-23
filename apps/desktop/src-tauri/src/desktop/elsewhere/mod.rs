@@ -38,7 +38,7 @@ const ASK_AGAIN_AFTER: Duration = Duration::from_secs(10);
 /// The daemon's refusal of `desktop.open`, as it came or as a helper told it: the app is open
 /// in another app already. The shell's own `busy` (a session still closing here) names no
 /// account.
-fn is_refusal(error: &ApiError) -> bool {
+pub(super) fn is_refusal(error: &ApiError) -> bool {
     error.code == ErrorCode::Busy
         && error.param("account").is_some()
         && error

@@ -122,19 +122,30 @@ fn reports_quote_each_last_reply_and_the_start_and_end_of_a_long_one() {
             title: "A".to_owned(),
             outcome: TurnOutcome::Answer,
             reply: "Done.\n\nSee @notes.md".to_owned(),
+            switch: None,
         },
         Report {
             id: "tab-2".to_owned(),
             title: "B".to_owned(),
             outcome: TurnOutcome::Error,
             reply: String::new(),
+            switch: None,
+        },
+        Report {
+            id: "tab-3".to_owned(),
+            title: "C".to_owned(),
+            outcome: TurnOutcome::Answer,
+            reply: "Done.".to_owned(),
+            switch: Some("model Opus 5.6: not switched, Claude Code said \"no @opus\"".to_owned()),
         },
     ]);
     assert_eq!(
         text,
         format!(
             "{REPORT_HEAD}\n\n\"A\" (id tab-1) finished a turn. Its last reply:\n> Done.\n>\n> \
-             See ＠notes.md\n\n\"B\" (id tab-2) stopped with an error."
+             See ＠notes.md\n\n\"B\" (id tab-2) stopped with an error.\n\n\"C\" (id tab-3) finished \
+             a turn. The switch that waited there did not come about: model Opus 5.6: not \
+             switched, Claude Code said \"no ＠opus\". Its last reply:\n> Done."
         )
     );
     let long = format!("{}{}", "a".repeat(700), "b".repeat(700));
@@ -165,6 +176,7 @@ fn nothing_written_opens_with_what_the_box_would_act_on() {
             title: "/x".to_owned(),
             outcome: TurnOutcome::Other,
             reply: "/y".to_owned(),
+            switch: None,
         }]),
         parent_message("/x", "/y"),
     ];
@@ -203,4 +215,38 @@ fn caps_follow_the_number_set_with_starts_never_fewer_than_the_default() {
             starts: 20
         }
     );
+}
+
+#[test]
+fn a_switch_names_a_model_an_effort_or_both_and_sub_sessions_by_their_ids() {
+    let parse = |input: serde_json::Value| parse_switch(Some(&input));
+    let all = parse(json!({"model": " opus ", "effort": "xhigh", "isAsked": true}));
+    assert_eq!(
+        all,
+        Some(SwitchRequest {
+            sessions: Vec::new(),
+            model: Some("opus".to_owned()),
+            effort: Some("xhigh".to_owned()),
+            is_asked: true,
+        })
+    );
+    let named = parse(json!({"sessions": ["a-1", "b_2", "a-1"], "effort": "max", "model": null}));
+    let named = named.expect("a request");
+    assert_eq!(named.sessions, ["a-1", "b_2"], "each once");
+    assert_eq!((named.model, named.is_asked), (None, false));
+    for wrong in [
+        json!({}),
+        json!({"model": "", "effort": "  "}),
+        json!({"sessions": ["a-1"]}),
+        json!({"model": 5}),
+        json!({"model": "opus\n/clear"}),
+        json!({"model": "x".repeat(101)}),
+        json!({"model": "opus", "sessions": "a-1"}),
+        // Every open one is meant only where none is named at all.
+        json!({"model": "opus", "sessions": []}),
+        json!({"model": "opus", "sessions": ["../a"]}),
+        json!({"model": "opus", "sessions": vec!["a"; 65]}),
+    ] {
+        assert_eq!(parse(wrong.clone()), None, "{wrong}");
+    }
 }

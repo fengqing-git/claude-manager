@@ -10,6 +10,7 @@
 //! turn seen over, or a program seen ended, is acted on only once the events before are taken
 //! in (`catch_up`), which say what it answered.
 
+mod again;
 mod anew;
 mod deliver;
 mod entered;
@@ -19,6 +20,7 @@ mod planned;
 mod turns;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_chat_proto::{ChatEvent, ChatEventBody, ConversationState, ItemBody, TurnEndReason, notice};
 use cm_proto::chat::{ChatRef, OpenChat};
@@ -34,16 +36,16 @@ use super::pick::Lead;
 use super::run::{Command, not_running};
 use super::sending::{LEAD_KEY, Sent, key};
 use super::start::Started;
-use super::{Leads, Slot, account, menu};
+use super::{Leads, Slot, account, due, menu};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::{RunnerEvent, RunnerStatus};
 use crate::crew::lead_port::LeadUpdate;
 use crate::daemon::Daemon;
 
 /// A start that takes longer says what it waits for.
-const SLOW_START: std::time::Duration = std::time::Duration::from_secs(5);
+const SLOW_START: Duration = Duration::from_secs(5);
 /// How often that is looked at again.
-const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(2);
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 pub(super) enum Next {
     /// Its program ended and nothing waits: idle until opened or woken.
@@ -53,11 +55,14 @@ pub(super) enum Next {
     /// Started once more: the other way round as to Code Mode, or as the record of its
     /// conversation allows; the change of leads it began with goes on.
     Again(Option<Handover>),
-    /// Its lead's Claude Code could not get going: it waits until someone opens it again,
-    /// unless the record of `session` is too large to ever get going on.
+    /// Its lead's Claude Code could not get going: it waits until someone opens it again, or
+    /// its Linux has less to do, unless the record of `session` is too large to ever get going
+    /// on.
     NotReady {
         lead: Lead,
         stuck: ClaudeStuck,
+        /// How long it had.
+        ready_within: Duration,
         session: String,
     },
     /// It ends for good.
@@ -73,6 +78,8 @@ struct Follow<'a> {
     is_turn_on: bool,
     turns_ended: u32,
     last_error: Option<String>,
+    /// The next try after a turn that failed on something that passes.
+    again: again::Again,
     last_activity: Instant,
     /// Archived during a turn: it ends once the turn does.
     close_after_turn: bool,
@@ -166,6 +173,7 @@ pub(super) async fn follow(
         is_turn_on: false,
         turns_ended: 0,
         last_error: None,
+        again: again::Again::default(),
         last_activity: Instant::now(),
         close_after_turn: false,
         leave_after_turn: None,
@@ -213,6 +221,10 @@ pub(super) async fn follow(
             _ = tick.tick() => follow.look_over().await,
             () = tokio::time::sleep_until(follow.look_at), if !follow.went_live => {
                 follow.look_at_start().await
+            }
+            () = due(follow.again.at) => {
+                follow.go_on().await;
+                None
             }
         };
         if let Some(next) = next {
@@ -332,6 +344,7 @@ impl Follow<'_> {
 
     async fn interrupt(&mut self) {
         self.is_person_heard = false;
+        self.again.owes_answer = false;
         let Some(daemon) = self.daemon() else {
             return;
         };
@@ -358,6 +371,7 @@ impl Follow<'_> {
         if self.is_turn_on {
             self.last_activity = Instant::now();
             if !was_on {
+                self.again.at = None;
                 self.settle_sent().await;
             }
         }
@@ -531,7 +545,7 @@ impl Follow<'_> {
                 None
             }
             ItemBody::TurnEnd { reason, .. } => {
-                let was_heard = std::mem::take(&mut self.is_person_heard);
+                let was_heard = std::mem::take(&mut self.is_person_heard) || self.again.owes_answer;
                 if was_heard && *reason == TurnEndReason::Done {
                     self.leads.core.answered(&self.slot.goal);
                 }
@@ -543,6 +557,7 @@ impl Follow<'_> {
                     self.settle_begun().await;
                     return Some(self.ran_into(trouble, error.as_deref()).await);
                 }
+                self.plan_to_go_on(*reason, error.as_deref(), was_heard);
                 if *reason == TurnEndReason::Stopped {
                     self.stopped().await;
                 }

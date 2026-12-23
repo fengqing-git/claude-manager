@@ -21,10 +21,10 @@ tool, prompt section, HTTP call or process is added to the session. The one exce
 monitored seat (below): there it also writes the seat's monitoring record, connected or not, and
 shows the seat's renewal reminder; on any other machine all it does is look for the marker file, as
 the session starts and once a minute.
-Once connected it adds four tools:
+Once connected it adds five tools:
 `mcp__cm__update_plan`, and, in requests that offer that tool, a short system prompt section asking
-Claude to use it for multi-step work; and the three sub-session tools (below). On a Claude Code
-from 2.1.347 on it adds a fifth, `mcp__cm__wait_for_view`, which only its own hooks call (below,
+Claude to use it for multi-step work; and the four sub-session tools (below). On a Claude Code
+from 2.1.347 on it adds a sixth, `mcp__cm__wait_for_view`, which only its own hooks call (below,
 "When nobody answers in time"). Calls that fail in
 a row are tried again, four times at 250 ms and then slower, up to every 5 s, so a Linux that stalls
 under load or a bridge busy for a moment is waited out. Events whose call never reached a bridge
@@ -94,9 +94,10 @@ goes to the debug log, and the ones after it are still taken.
   is `model` with the model in force afterwards (null when it cannot be read) and the CLI's words
   (at most 300 characters); a refusal leaves the model as it was. Every switch, whoever made it (a
   `/model` typed in the terminal, fast mode, a fallback), is told as `model` with `requestId: null`
-  from Claude Code's `PostModelSwitch`. A blank `model`, as a blank `level` below, runs nothing and
-  is not answered: `/model` alone opens Claude Code's menu, which holds the terminal until someone
-  closes it.
+  from Claude Code's `PostModelSwitch`, with `isAuto: true` where Claude Code did so by itself
+  (`source` `auto` or `resume`): nobody chose that model. A blank `model`, as a blank `level`
+  below, runs nothing and is not answered: `/model` alone opens Claude Code's menu, which holds the
+  terminal until someone closes it.
   While the prompt cache is warm, Claude Code asks in the terminal before a switch, which the view
   cannot show. The plugin's `PreModelSwitch` hook answers `allow` for the view's own switch alone,
   which Claude Code documents as skipping that confirmation; a hook beneath that denies or asks
@@ -496,10 +497,11 @@ the tab, asks the person, hands the task in and passes reports back.
 |---|---|---|
 | `mcp__cm__start_session` | `title`, `prompt`, `context`, `worktree?`, `folder?`, `person_asked?` | Puts `{ kind: "session", input: { title, prompt, context, worktree, folder, isAsked } }` to the view and waits for the answer: `started` (with the new tab's `id`, `title`, `folder`, and `notes` when the group has a shared notes folder), `skipped`, or a refusal and its reason |
 | `mcp__cm__send_to_session` | `session`, `message` | Puts `{ kind: "session_message" }` to the view; the answer says whether the message went in or waits |
-| `mcp__cm__list_sessions` | none | Puts `{ kind: "sessions" }` to the view and lists what it answers, a line each, then the group's `notes` folder when the answer names one |
+| `mcp__cm__list_sessions` | none | Puts `{ kind: "sessions" }` to the view and lists what it answers, a line each with the `model` and `effort` it runs on and a `switch` that waits or failed; while there are any, what this conversation runs on (`own`) and its model menu (`models`, with the `efforts` each takes) follow, then the group's `notes` folder when the answer names one |
+| `mcp__cm__set_session_model` | `sessions?`, `model?`, `effort?`, `person_asked` | Puts `{ kind: "session_model", input: { sessions, model, effort, isAsked } }` to the view and waits for the answer: `sessions` (`id`, `title` and what came of it there in words, `said`) and `isWaiting`; or a refusal and its reason |
 
 - They go over the same `/permission` calls as a card, and the app answers with `answer` and its
-  `answers` object. The bridge passes these three kinds to the app whichever pane is on screen,
+  `answers` object. The bridge passes these four kinds to the app whichever pane is on screen,
   and does not hand them to the terminal when it is shown (the terminal has no dialog for them);
   only its own end lets them go.
 - `isAsked` is only Claude's word that the person asked for a separate session. The app starts one
@@ -511,7 +513,25 @@ the tab, asks the person, hands the task in and passes reports back.
   and says why when it refuses.
 - At `tool.check` the plugin asks Claude Code first: only its own ask, which no rule, hook, plugin,
   option or organization ceiling made, becomes an allow (the app's card stands in for it). A deny,
-  and any other ask, stand. A subagent may list, but not start or send.
+  and any other ask, stand. A subagent may list, but not start, send or switch.
+- A switch goes only in a turn the person's own message began, told as for a start (`isAsked`
+  above), though it uses nothing up; otherwise the app refuses, and Claude asks the person first.
+  It reaches the open sub-sessions this conversation started itself: those named, or all of them
+  where `sessions` is left out (an empty list is refused). The app finds `model` in this
+  conversation's own model menu, by its id, its full id or its name, and `effort` among those the
+  menu's models take, `extra` read as `xhigh`; it then asks each sub-session's Claude Code with
+  `switch_model` and `switch_effort`, as the view's own menu does. An idle one switches at once;
+  a busy one, or one still starting, before its next turn, unless the person picks something else
+  there first. As with any switch by name, Claude Code keeps the model and the effort (`max` aside)
+  as its default for new conversations too: the result asks Claude to tell the person which of the
+  two that is. (`s` in the menus `/model` and `/effort` open keeps them to the session, but those
+  hold the terminal and list a few models only.)
+- The call of a switch is told as `tool_start` and `tool_end`, since nothing else in the
+  conversation shows it; the other three are not. Its result has one line for each sub-session,
+  `- <id>: "<title>" — <said>`, then a blank line and what is for Claude alone. The app reads those
+  lines back to say them in the person's language, so the daemon, this plugin and the app are held
+  to the same ones (`crates/cm-daemon/tests/fixtures/sub_session_switch.json`); a call that switched
+  nothing at all is an error that begins with `Not switched: `.
 - `prompt` is the task alone; `context` is the background the new conversation needs, since it sees
   nothing of this one (what to read first, the working environment, the rules this conversation
   follows). The app hands both to the new conversation.
@@ -522,8 +542,8 @@ the tab, asks the person, hands the task in and passes reports back.
 - Bounds checked here, and again by the app: a title of 1 to 80 characters on one line (control
   characters become spaces), a prompt, context or message of 1 to 20 000 characters, a folder
   absolute, at most 4096 characters, without control characters or a `..` segment, a session id
-  of at most 64 of `A-Z a-z 0-9 _ -`. What the app answers is cut to the same bounds before the
-  model reads it.
+  of at most 64 of `A-Z a-z 0-9 _ -`, at most 64 of them in a switch, a model or an effort of at
+  most 100 characters. What the app answers is cut to the same bounds before the model reads it.
 
 ## Development
 

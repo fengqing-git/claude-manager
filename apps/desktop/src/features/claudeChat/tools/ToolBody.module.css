@@ -12,6 +12,16 @@
   padding: 2px 8px 8px;
 }
 
+.about {
+  margin: 0;
+  padding: 0 10px;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .command {
   margin: 0;
   padding: 0 10px;
