@@ -9,6 +9,7 @@ import {
   setDraftText,
   useDraftStore,
 } from '@/features/claudeChat/draft/draftStore';
+import { walkUp } from '@/features/claudeChat/promptHistory/promptWalk';
 import { holdChatHost, resetChatHosts } from './chatHosts';
 import {
   duplicateConversation,
@@ -27,6 +28,9 @@ const disposed = vi.hoisted(() => [] as string[]);
 vi.mock('@/features/claudeChat/kit/imageBlobs', async (original) => ({
   ...(await original<typeof import('@/features/claudeChat/kit/imageBlobs')>()),
   releaseImage: (url: string) => released.push(url),
+}));
+vi.mock('@/features/claudeChat/promptHistory/historyPages', () => ({
+  loadPage: async () => ({ prompts: ['Sent long ago'] }),
 }));
 // A closed tab's terminal goes, and with it what was kept for the tab, its box among them.
 vi.mock('./terminalRegistry', () => ({
@@ -80,6 +84,19 @@ describe('an ended conversation taken up again', () => {
     expect(released).toEqual([]);
     forgetDeletedSession(SESSION);
     expect(released).toEqual(['blob:shot']);
+  });
+
+  it('brings what was being written, not the old message ↑ brought up over it', async () => {
+    const ended = terminal().openTab(1, 'claude', '/work', { chat: true, resume: SESSION });
+    terminal().updateTab(ended, { phase: 'exited' });
+    setDraftText(ended, 'Half written');
+    addDraftImages(ended, [IMAGE]);
+    walkUp(ended, (text) => setDraftText(ended, text));
+    await vi.waitFor(() => expect(readDraft(ended).text).toBe('Sent long ago'));
+    const taken = resumeConversation(ended, SESSION) ?? '';
+    expect(readDraft(taken)).toEqual({ text: 'Half written', images: [IMAGE], files: [] });
+    await vi.waitFor(() => expect(disposed).toEqual([ended]));
+    expect(released).toEqual([]);
   });
 
   it('comes back out of sight, one of many, without moving the screen or the keyboard', () => {

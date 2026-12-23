@@ -10,7 +10,7 @@ import {
   leadNotesOf,
   type OpenedBy,
 } from '@/features/claudeChat/crew/leadNotes';
-import { trackTakeBack } from '@/features/claudeChat/queue/WaitingList';
+import { trackTakeBack } from '@/features/claudeChat/queue/takenBack';
 import { sendNow, takeBack } from '@/features/claudeChat/queue/waitingQueue';
 import type { QueuedMessage } from '@/gen/proto';
 import { useListMotion } from '@/lib/motion/useListMotion';

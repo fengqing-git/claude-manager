@@ -19,21 +19,55 @@
   gap: 2px;
 }
 
-/* As wide as the row above it, however long its words are. */
+/* As wide as the row above it, however long its words are; it begins where the magnifier does. */
 .note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 0;
   min-width: 100%;
+  min-height: 22px;
   margin: 0;
-  padding: 4px 6px 2px;
+  padding: 4px 4px 0 11px;
   box-sizing: border-box;
   font-size: var(--text-secondary);
   line-height: 1.4;
   color: var(--color-text-secondary);
 }
 
+/* Under the magnifier, its words under the query. */
+.spinner {
+  flex: none;
+  margin-right: 9px;
+}
+
+.action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: var(--color-accent-ink);
+  font: inherit;
+  white-space: nowrap;
+}
+
+.action:hover {
+  background: var(--color-control);
+}
+
 .field {
   width: 200px;
   min-width: 0;
+}
+
+/* The box glows while the keyboard is in it; the app's ring as well would run over the bar's edge. */
+.field [data-focus-visible] {
+  outline: none;
 }
 
 .count {

@@ -21,10 +21,10 @@
 |---|---|
 | 時間線 | `user` `assistant` `thinking` `command` `tool`（input、output、detail、blocked）`request` `notice` `worktree` `turn_summary` `task_result` |
 | 卡片 | `request.state`：pending／allowed／denied／moved（交給終端）／cancelled，加 `settled`（下層 hook 推翻）、`suggestions`、`planMode` |
-| 狀態 | `isRunning` `awaitingTurn` `turnStartedAt` `turnTokens` `hasUnseenEnd` `attention`；分頁標記 waiting／working／unseen（`cc/tabActivity.ts:9-25`） |
+| 狀態 | `isRunning` `awaitingTurn` `turnStartedAt` `turnTokens` `hasUnseenEnd` `attention`；分頁標記 waiting／working／unseen／tasks（`cc/tabActivity.ts`） |
 | 模式與模型 | `mode`（讀頁尾）`model` `effort` `switching*` `pickedModel` `modelOptions` `models`（daemon 給的清單）`isUltracode` `modes` |
 | 佇列、計畫、背景 | `waiting`（最多 20，113 行）、`plan`、`tasks`（含子代理，`cc/tasks/taskModel.ts:12`）、`teamJobs` |
-| 錯誤 | `NoticeCode`（93-111）：turn_error、turn_stopped、events_lost、submit_failed／blocked、image_failed、plan_mode_failed、model／effort_reread、history_* |
+| 錯誤 | `NoticeCode`（93-111）：turn_error（`detail` 是 CLI 的原話；因額度用完而結束的另帶 `kind`＝`usage_limit`，知道時再帶 `window`、`resetsAt`）、turn_stopped（還有背景任務在跑時帶 `tasks`＝幾個）、turn_interrupted（這一輪隨底下的程式一起斷了，之後已重新接上）、turn_not_started（打進終端機後沒有開始一輪，`detail` 是那句話的前 2,000 字）、events_lost、submit_failed／blocked、image_failed、plan_mode_failed、model／effort_reread、history_* |
 | 其他 | `usage` `context` `mcpServers` `commands` `sessionId` `sessionCwd` `worktree` `baseRef` `org` `companyAnnouncements` `title` `cliTitle` `suggestion` |
 | 只屬於畫面（不進 daemon） | `phase` `reason` `pane` `hasDraft` `sentImages` `ultracodeReply` `pendingRewind` `isLoadingHistory` |
 
@@ -146,15 +146,17 @@ pub struct AddChatImage { pub instance: InstanceId, pub data: String }  // base6
 pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { item: ChatItem } }  // tag = "outcome"
 ```
 
-- `key`：1–64 個 `[A-Za-z0-9_-]`，檢視者每個動作產生一個。daemon 記住每段對話最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次；`StartChat` 以帳號為範圍。圖片 id 10 分鐘內有效、只能用一次（同 team 的 `images.rs`）。
+- `key`：1–64 個 `[A-Za-z0-9_-]`，檢視者每個動作產生一個。daemon 記住每段對話最近 1,024 個 key 的結果一小時，重送回同一個結果、不做第二次；還在佇列裡的（含正在送進終端機的那一則）daemon 重新啟動或執行者重建後也認得；`StartChat` 以帳號為範圍。送出時斷了線，檢視者不知道有沒有送到：桌面把話放回輸入框並記下它的 key，連上後佇列或對話裡有它就從框裡拿掉，沒有就以同一個 key 再送；人改過那句話就是新的一則。`Unqueue` 拿走的字只在回答裡，斷線時連上後以同一個 key 再問，直到有回答（2026-12-23）。圖片 id 10 分鐘內有效、只能用一次（同 team 的 `images.rs`）。
 - 第一個回答為準：第一則 `Answer` 遇到 `Pending` 才送給 bridge，卡片改成 `Answered {by}` 並推送 `ItemChanged`，其他檢視者的卡片隨即收起；之後的回答得到 `AlreadyAnswered` 與目前的卡片，不算錯誤。bridge 本來就只收第一個（`guest/bridge.py:223`），但不會告訴第二個人。`option` 必須是卡片列出的索引（bridge 再查一次，224-226），`note` 最多 2,000 字。
-- 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送。斜線指令在前面沒有還沒送進去的話時立刻打進終端（工作中也是），有就回 `Queued`、照寫的先後排在後面，輪到時單獨送；它後面的話等 CLI 回報這個指令（它開始了一輪就等那一輪結束），2 秒沒有回報就接著送，所以 `/clear` 前面的話留在舊對話、後面的進新對話。
-- `Retry`（桌面，要 `retry`，2026-12-05）：佇列第一則沒送出（圖片沒附上、輸入框不收）時再送一次，回合進行中就等這一輪結束；有圖的訊息打字前先清掉框裡上次留下的圖片；純文字的只清 daemon 記得是自己留下的，框裡其他內容（含人貼的圖）照舊擋下。框裡有人自己打的字一律不蓋掉。第一則沒有失敗時什麼都不做；終端的對話框或選單占著鍵盤時回 `busy`（`reason: inTerminal`）。
+- 工作中的 `Send` 進 daemon 的佇列（20 則；連續純文字併成一則、有圖的單獨送，同 `cc/queue/waitingQueue.ts:20-40`）；`when: now` 是先停再送，佇列第一則沒送出時連它一起。斜線指令在前面沒有還沒送進去的話時立刻打進終端（工作中也是），有就回 `Queued`、照寫的先後排在後面，輪到時單獨送；它後面的話等 CLI 回報這個指令（它開始了一輪就等那一輪結束），2 秒沒有回報就接著送，所以 `/clear` 前面的話留在舊對話、後面的進新對話。
+- `Retry`（桌面，要 `retry`，2026-12-05）：佇列第一則沒送出（圖片沒附上、輸入框不收，或因額度用完留著）時再送一次，回合進行中就等這一輪結束；有圖的訊息打字前先清掉框裡上次留下的圖片；純文字的只清 daemon 記得是自己留下的，框裡其他內容（含人貼的圖）照舊擋下。框裡有人自己打的字一律不蓋掉。第一則沒有失敗時什麼都不做；終端的對話框或選單占著鍵盤時回 `busy`（`reason: inTerminal`）。
 - 斜線指令是 `/` 加名字；第一個詞裡還有別的 `/` 的是路徑，算一般的話。終端的對話框或選單占著鍵盤時 `Send` 一個指令一律回 `busy`（`reason: inTerminal`），什麼都不打；填的時候才發現框裡有字或開著對話框，就放回佇列第一則、標成沒送出。
 - 對沒開著的對話 `Send`：daemon 以 `--resume` 啟動 claude（必要時開機）；正開在這台電腦或別的帳號時回 `conversation_in_use`；CLI 正在終端等對話框時回 `busy`（`reason: inTerminal`）。
-- `Stop` 在這一輪還沒開始時也算數：還沒按 Enter 的放回佇列第一則、標成沒送出，填進框裡的字清掉；已按 Enter 的等它那一輪一開始就停，20 秒內沒有開始就作罷。目標裡的對話（駕駛員、任務成員）只停進行中的一輪，照舊。
+- `Stop` 在這一輪還沒開始時也算數：還沒按 Enter 的放回佇列第一則、標成沒送出，填進框裡的字清掉；已按 Enter 的等它那一輪一開始就停，20 秒內沒有開始就作罷，並加一則 `turn_not_started`（沒按停止的也一樣）：字可能還在終端機的框裡，不自動再送，免得送兩遍。停在一輪開始以前時，排在後面的不再自己走，第一則標成沒送出；桌面照終端機的 Esc 把整串收回輸入框，外掛的話與子對話的回報留在佇列等人（`viewer/daemonStop.ts`）。停下的那一輪 Claude 還沒說也沒做任何事時，那句話連圖片也放回輸入框。目標裡的對話（駕駛員、任務成員）只停進行中的一輪，照舊。
+- 額度用完（2026-12-23）：一輪因此結束時，排在後面的不接著送（送了也只會一則一則失敗），第一則標成沒送出；`ChatDesktop.usageLimit` 說是哪個視窗、什麼時候恢復，不知道的省略。只認 `detail` 開頭就是 CLI 那幾句話的（`You've hit your … limit`、`You're out of extra usage`、`You're out of usage credits`）；伺服器暫時限流（CLI 自己寫明 `not your usage limit`）、過載、逾時、登入失效都不算，照舊接著送。什麼時候都不自己送，恢復以後、換了登入（`setEngine`）或背景服務重新啟動以後也一樣：CLI 可能自己把那一輪接著做完，順利結束的一輪與換好的登入只把 `resetsAt` 改成不晚於現在。只有人能讓它們走：按 `Retry`、`when: now`，或恢復後（不知道何時恢復時隨時）自己再送一則話，就連同留著的一起送；恢復前一般的 `Send` 排在它們後面，外掛與背景服務送的什麼時候都是。斜線指令不等它們，也不帶它們走：還沒連上或正忙時排在它們前面；`/clear` 把它們帶到新的對話，照樣留著。協作的對話不留，由協作自己處理。手機只看得到佇列：第一則沒送出，照樣能再送一次或收回。
+- 壓縮對話（2026-12-23）：外掛說它開始時 `ChatDesktop.compactingSince` 記下時刻，直到外掛說結束、CLI 回報 `compact` 這個指令，或事件有遺漏為止。人打的 `/compact` 不是一輪（沒有 `turn_start`），這段時間仍算在忙：`status.state` 是 `replying`、`turnStartedAt` 省略，送來的話排隊，壓縮完送出。這時的 `Stop` 送一次 Esc（外掛的 `abort` 停不了它），3 秒沒有消息也當作停了；CLI 會把 `/compact …` 放回自己的框，下一則送出前先清掉那幾個字，人之後打的不動。排隊的話和停下一輪時一樣，停好後接著送。一輪裡的自動壓縮照舊停那一輪。
 - `StartChat` 的 `confirmDangerous` 與 `worktreeStart`（2026-11-30，0.1.56）：以 `bypass` 開始一定要帶 `confirmDangerous: true`，而且只給有 `fullAccess` 的檢視者（同 `SetMode`）；桌面分頁的完整訪問權限與手機確認過的完整訪問權限都這樣開。`worktreeStart` 只給桌面分頁（要 `terminal`，不能和 `worktree` 一起給）：省略 `name` 時 CLI 取名，`base` 是人選的起點（`setsBase` 時交給 CLI 的 `worktree.baseRef`），`isExisting` 表示打開已有的 worktree；daemon 照它組 `--worktree` 與開始那一列，和以前 App 自己開的一樣。
-- 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；`/` 開頭的文字只收宣告 `slashCommands` 的本機桌面；`bypass` 要 `confirmDangerous`（`StartChat` 與 `SetMode` 都是）；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
+- 安全：每支手機每分鐘最多 30 次 `Send`、20 次 `addImage`、10 次 `StartChat`（`rate_limited`）；斜線指令只收宣告 `slashCommands` 的本機桌面（以檔案路徑開頭的是一般的話，誰都能送）；`bypass` 要 `confirmDangerous`（`StartChat` 與 `SetMode` 都是）；所有字串檢查長度與控制字元；手機不能直接輸入 PTY，`Answer` 要使用者對那台裝置開啟過（hosting.md〈安全〉）。
 
 ## 對話列表與歷史
 
@@ -211,13 +213,13 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 
 | 欄位 | 誰填 | 手機 | 內容 |
 |---|---|---|---|
-| `ItemBody.user.ref` | 引擎：`user_ref` 到了送 `ItemChanged`；紀錄的頁面由 `cm-conversations` 以紀錄的 uuid 填 | 看不到（`redact_for` 拿掉） | 那則話在 session 檔裡的 id，倒回與分岔用 |
+| `ItemBody.user.ref` | 引擎：`user_ref` 到了送 `ItemChanged`；紀錄的頁面由 `cm-conversations` 以紀錄的 uuid 填 | 看不到這一欄（`redact_for` 拿掉）；但往前翻的位置（`earlier` 的 `hb.u-<uuid>`）和紀錄裡那則話自己的 `id`（`u-<uuid>`）會帶著同一個 id | 那則話在 session 檔裡的 id，倒回與分岔用 |
 | `ItemBody.turnEnd.costUsd` | 引擎：bridge `turn_end` 的 `costUsd`（負數與非數字不收） | 看得到 | 一輪的花費，只有依用量計費的 session 才有 |
 | `ItemBody.thinking.endedAt`、`ToolCall.endedAt` | 引擎：思考的最後一片到時、工具結束（或一輪結束時被停下）時 | 看得到（思考的內容與工具的輸入、輸出看不到） | 和項目的 `at` 相減就是用了多久；從快照開的視窗也有 |
 | `ItemBody.worktree.base`、`defaultBranch` | 引擎：`Fact::StartedInWorktree` 帶來的（daemon 的 `worktree.rs` 給），`created` 時 `base` 以 `hello` 的 `baseRef` 為先 | 看得到 | 新 worktree 從哪裡開始、預設分支 |
 | `CardState.answered.label` | 引擎：重播 bridge 紀錄時，不是 daemon 自己給的 `answered.label` | 看得到 | 只知道字時的回答文字；daemon 自己給的回答重播時會完整讀回，不用這欄 |
 | `CardAnswer.question.isSkipped` | 檢視者送（要 `skipQuestions`）；引擎回 bridge `deny` | 能力把關（現在只給桌面） | 整張問題卡略過，`answers` 必須是空的 |
-| `StartChat.resume.takeOver` | 檢視者送（要 `takeOver`） | 能力把關（只給桌面） | Claude Desktop 開著這段對話，使用者仍要在這裡接手；沒帶時 daemon 不啟動，回 `conversation_in_use`（`place: openInDesktop`） |
+| `StartChat.resume.takeOver` | 檢視者送（要 `takeOver`） | 能力把關（只給桌面） | Claude Desktop 開著這段對話，使用者選了在這裡也繼續；沒帶時 daemon 不啟動，回 `conversation_in_use`（`place: openInDesktop`） |
 | `ChatStatus.isUnseen` | 引擎：一輪結束時變真，一輪開始或 `chat.seen` 時變假 | 看得到 | 同列表的 `isUnseen`；`Conversation::seen(now)` 會立刻送 `StatusChanged` |
 | `ChatControls.pickedModel` | 引擎：`--model` 或 `setModel` 的寫法，CLI 收了才記（別名代表的正是現在的模型時，看它說的 `Set model to`），自己換掉時清掉 | 看得到 | 從這個分頁開新分頁時沿用 |
 | `ChatControls.models`、`efforts` | 引擎：daemon 給的帳號清單（開始時的 `Config::models`，之後變了就送 `Input::Models`；`docs/engines.md`〈模型與思考強度〉） | 看得到 | 每一種對話從第一個事件起就有，`/clear`、換 `claude` 之後照舊；清單變了，一輪進行中也立刻送 `ControlsChanged`，內容相同就不送。`efforts` 是正在用的模型那一列的 `efforts`（沒有強度的模型是空的）；它不在清單裡時是各列強度的聯集 |
@@ -271,7 +273,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
   - App 關掉時對話照常進行：今天用戶端斷線 claude 就結束（hosting.md）；看沒開著的對話內容也要開分頁、Linux 要開機。
   - 「需要到電腦上處理」：CLI 在終端等聊天沒拿到的東西（MCP 的 elicitation、組織的安全外掛先處理掉的 hook、確認框），app-model 沒有這種狀態。
   - 「這個專案都允許」只有 CLI 這次給了專案範圍的建議才有；選項要照卡片給的畫。
-  - 對話正開在這台電腦自己的 Claude Code 或別的帳號時，要選「分岔」或「仍要接手」，app-model 沒寫。
+  - 對話正開在這台電腦自己的 Claude Code 或別的帳號時，要選「前往」那個帳號（開在別的帳號時才有）、「分岔」或「在這裡也繼續」，app-model 沒寫。
   - 「第一個回答為準、其他畫面收起」：bridge 只做到前半。
 
 ## 搬遷順序（第二階段）

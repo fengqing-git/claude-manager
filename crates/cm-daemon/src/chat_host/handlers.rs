@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, ChatHost, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget, ChatHostQuery,
     ChatHostTarget, ChatRecord, ErrorCode, NewChatHost, PutChatHostImage, UpdateChatHost,
@@ -53,7 +54,26 @@ pub(crate) async fn list(
         Some(reference) => Some(resolve::instance(daemon, reference).await?.id),
         None => None,
     };
-    Ok(daemon.chat_hosts.list(instance, accounts(daemon)).await)
+    let mut hosts = daemon.chat_hosts.list(instance, accounts(daemon)).await;
+    for host in hosts.iter_mut().filter(|host| host.is_blank) {
+        host.is_blank = !is_labelled(daemon, host).await;
+    }
+    Ok(hosts)
+}
+
+/// Whether the person named or pinned the host's conversation, or that cannot be told.
+async fn is_labelled(daemon: &Daemon, host: &ChatHost) -> bool {
+    let Some(ChatRef { instance, session }) = host.chat.clone() else {
+        return false;
+    };
+    let account = cm_model::InstanceId::from(instance.as_uuid());
+    let labels = daemon
+        .store
+        .call(move |store| store.conversation_labels(account))
+        .await;
+    labels.map_or(true, |labels| {
+        labels.iter().any(|label| label.session == session)
+    })
 }
 
 pub(crate) async fn create(
@@ -107,9 +127,7 @@ pub(crate) async fn update(daemon: &Daemon, params: UpdateChatHost) -> Result<Ch
     };
     write(&daemon.chat_hosts.root, &saved).await?;
     let mut state = host.lock();
-    state.record = saved.record;
-    state.revision = saved.revision;
-    state.touched_at = saved.touched_at;
+    state.take_record(saved);
     host.publish(&state);
     Ok(host.view_of(&state))
 }

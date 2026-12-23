@@ -17,7 +17,7 @@
 | 終端機指令 | Terminal command | `shortcut` |
 | 沙箱 | Sandbox | `vm`（帳號的 Linux 與它的磁碟） |
 | 沙箱位置（預設的叫「預設位置」） | Sandbox location；Default location | `diskLocation` |
-| 搬移（沙箱換位置；帶到另一台電腦是匯出、匯入） | Move | `moveDisk` |
+| 搬移（沙箱換位置；帶到另一台電腦是匯出、匯入）。簡體寫「移动」，句子裡寫「搬到」 | Move | `moveDisk` |
 | 磁碟未連接 | Disk not connected | `diskMissing` |
 | 對話 | Conversation | `session` (Claude Code transcript) |
 | 工作階段 | Session | `session` (terminal) |

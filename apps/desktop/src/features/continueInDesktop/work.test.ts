@@ -2,11 +2,16 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { chatKey, useRunningTasksStore } from '@/features/sidebar/useDaemonRunningTasks';
 import type { DesktopRunningTask } from '@/ipc/types';
-import { holdingTab, resetMoves, subject } from './moveTestKit';
+import { holdingTab, NOTHING_MORE, resetMoves, subject } from './moveTestKit';
 import { workHere } from './work';
 
 const task = (id: string, state: BackgroundTask['state']) => ({ id, state }) as BackgroundTask;
-const queued = (id: string) => ({ id, text: id, images: [], state: 'waiting' as const });
+const queued = (id: string, state: 'waiting' | 'failed' = 'waiting') => ({
+  id,
+  text: id,
+  images: [],
+  state,
+});
 
 afterEach(() => {
   resetMoves();
@@ -26,7 +31,15 @@ describe('what a conversation still does here', () => {
       tasks: [task('a', 'running'), task('b', 'running'), task('c', 'done')],
       waiting: [queued('next')],
     });
-    expect(workHere(subject)).toEqual({ kind: 'working', tasks: 2, queued: 1 });
+    const work = { kind: 'working', tasks: 2, queued: 1, isKept: false };
+    expect(workHere(subject)).toEqual(work);
+  });
+
+  it('tells messages that go on by themselves from those a used-up limit keeps', () => {
+    const usageLimit = { window: 'five_hour', resetsAt: 1_000 };
+    const tasks = [task('a', 'running')];
+    holdingTab({ tasks, usageLimit, waiting: [queued('next', 'failed'), queued('then')] });
+    expect(workHere(subject)).toEqual({ kind: 'tasks', tasks: 1, queued: 2, isKept: true });
   });
 
   it('is waiting for the person before anything else', () => {
@@ -34,12 +47,12 @@ describe('what a conversation still does here', () => {
       isRunning: true,
       attention: { reason: 'question', message: '' },
     });
-    expect(workHere(subject)).toEqual({ kind: 'waiting', tasks: 0, queued: 0 });
+    expect(workHere(subject)).toEqual({ ...NOTHING_MORE, kind: 'waiting' });
   });
 
   it('is the background tasks that outlive the turn', () => {
     holdingTab({ tasks: [task('a', 'running')] });
-    expect(workHere(subject)).toEqual({ kind: 'tasks', tasks: 1, queued: 0 });
+    expect(workHere(subject)).toEqual({ ...NOTHING_MORE, kind: 'tasks', tasks: 1 });
   });
 
   it('is what the background service says it runs, with no tab open', () => {
@@ -47,7 +60,7 @@ describe('what a conversation still does here', () => {
     useRunningTasksStore.setState({
       chats: { [chatKey(subject.instance, subject.session)]: running },
     });
-    expect(workHere(subject)).toEqual({ kind: 'tasks', tasks: 2, queued: 0 });
+    expect(workHere(subject)).toEqual({ ...NOTHING_MORE, kind: 'tasks', tasks: 2 });
   });
 
   it('is not what another account does', () => {

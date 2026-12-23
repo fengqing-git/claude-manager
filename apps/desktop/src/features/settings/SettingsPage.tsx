@@ -27,6 +27,7 @@ import { PhoneRemoteSettings } from '@/features/phoneRemote/PhoneRemoteSettings'
 import { DeveloperSettings } from '@/features/plugins/developer/DeveloperSettings';
 import { offersDevMode, useDevStatus } from '@/features/plugins/developer/useDevStatus';
 import { PluginSettings, useSettingsPluginPages } from '@/features/plugins/frame/PluginSettings';
+import { useIsStoreClosed } from '@/features/plugins/useIsStoreClosed';
 import { useStoreStatus } from '@/features/store/data/useStoreStatus';
 import { useAuthStatus } from '@/ipc/queries';
 import { canAnimate, motionDuration } from '@/lib/motion/tokens';
@@ -117,6 +118,8 @@ export function SettingsPage() {
     setLeaving(canAnimate(frame.current) && motionDuration('micro') > 0 ? current : null);
   }
   const Leaving = leaving && leaving !== section ? CONTENT[leaving] : null;
+  // The store isn't open to this member: the two sections that lead there say so.
+  const isStoreClosed = useIsStoreClosed();
   // Plugins have a section only while one of them brings settings, or while it is open.
   const hasPluginSettings = useSettingsPluginPages().length > 0;
   // Nor is there a record before a plugin ever asked to let someone operate this computer.
@@ -131,9 +134,9 @@ export function SettingsPage() {
   const sections = SETTINGS_SECTIONS.filter(
     (id) =>
       !(isLinked && (id === 'voice' || id === 'notifications')) &&
-      (id !== 'plugins' || hasPluginSettings || section === 'plugins') &&
+      (id !== 'plugins' || hasPluginSettings || isStoreClosed || section === 'plugins') &&
       (id !== 'grants' || hasGrants || section === 'grants') &&
-      (id !== 'developer' || hasDeveloper || section === 'developer'),
+      (id !== 'developer' || hasDeveloper || isStoreClosed || section === 'developer'),
   );
 
   useEffect(() => {

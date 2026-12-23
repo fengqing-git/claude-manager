@@ -110,12 +110,12 @@ describe('what find looks through', () => {
     expect(turnCalls(rows).map((call) => call.id)).toEqual(['r1', 'r2']);
   });
 
-  it('reaches the calls drawn as cards and the crew steps between them', () => {
+  it('reaches the calls drawn as cards and the smaller ones between them', () => {
     const rows = groupRows(
       [prompt('p1'), crew('d1', 'start'), crew('w1', 'tasks'), crew('w2', 'read'), reply('a')],
       true,
     );
-    expect(rows.map((row) => row.kind)).toEqual(['user', 'crewCard', 'crewSteps', 'assistant']);
+    expect(rows.map((row) => row.kind)).toEqual(['user', 'crewCard', 'tools', 'assistant']);
     expect(drawnItems(rows).map((item) => item.id)).toEqual(['p1', 'd1', 'w1', 'w2', 'a']);
     const index = rowIndexOf(rows);
     expect([index.get('d1'), index.get('w1'), index.get('w2')]).toEqual([1, 2, 2]);
@@ -135,6 +135,26 @@ describe('what find looks through', () => {
     expect(turns([prompt('p1'), summary('s1'), crew('d1', 'start')])[1]).toMatchObject({
       hasLine: true,
     });
+  });
+});
+
+describe('a background command asked after later on', () => {
+  const host = (id: string, tool: string, input: unknown, output = ''): ChatItem => ({
+    ...(crew(id, tool) as ChatItem & { kind: 'tool' }),
+    tool: `mcp__host__${tool}`,
+    input,
+    output,
+  });
+  const jobsOf = (items: readonly ChatItem[]) =>
+    groupRows(items).flatMap((row) => (row.kind === 'tools' ? [[...(row.jobs ?? [])]] : []));
+
+  it('is known by the command an earlier row started', () => {
+    const start = host('s', 'job_start', { command: 'pnpm build' }, 'started job j7 (pid 1)');
+    const look = (id: string, job: string) => host(id, 'job_read', { job }, `job ${job}: running`);
+    expect(
+      jobsOf([start, look('r1', 'j7'), reply('a'), look('r2', 'j7'), look('r3', 'j9')]),
+    ).toEqual([[['j7', 'pnpm build']], [['j7', 'pnpm build']]]);
+    expect(jobsOf([look('r1', 'j7'), reply('a'), start])).toEqual([[], []]);
   });
 });
 

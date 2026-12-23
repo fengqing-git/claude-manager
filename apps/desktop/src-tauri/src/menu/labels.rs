@@ -71,6 +71,8 @@ labels! {
         "新建 Claude 对话", "新規 Claude 会話";
     NewShellTab => "New Shell", "新增 Shell",
         "新建 Shell", "新規シェル";
+    ReopenTab => "Reopen Last Closed Conversation", "重新開啟上次關閉的對話",
+        "重新打开上次关闭的对话", "最後に閉じた会話を開く";
     ShareFolder => "Share Folder…", "共用資料夾⋯",
         "共享文件夹…", "フォルダを共有…";
     CloseTab => "Close Conversation", "關閉對話",
@@ -164,7 +166,7 @@ labels! {
     Failed => "Couldn't Start", "無法啟動",
         "无法启动", "起動できません";
     Moving => "Moving", "正在搬移",
-        "正在搬移", "移動中";
+        "正在移动", "移動中";
     Deleting => "Deleting", "正在刪除",
         "正在删除", "削除中";
 }

@@ -21,7 +21,7 @@
   "filevault.off": "アカウントを保存しているディスクの FileVault がオフになっています。アカウントのデータを暗号化するには、「システム設定」›「プライバシーとセキュリティ」でオンにしてください。",
   "filevault.unknown": "アカウントを保存しているディスクが FileVault で暗号化されているかどうかを確認できませんでした。",
   "disk_location_encryption.ok": "{path} があるディスクは暗号化されています。",
-  "disk_location_encryption.off": "{path} があるディスクは暗号化されていません。ディスクを手に入れた人は、そこにあるアカウントのデータを読み取れます。",
+  "disk_location_encryption.off": "{path} があるディスクは暗号化されていません。ディスクを手にした人は、そこにあるアカウントのデータを読み取ることも、書き換えることもできます。",
   "disk_location_encryption.unknown": "{path} があるディスクが暗号化されているかどうかを確認できませんでした。",
   "virtualization.ok": "この Mac は、アカウントが使用するサンドボックスを実行できます。",
   "virtualization.unavailable": "この Mac ではサンドボックスを実行できないため、アカウントを起動できません。",

@@ -28,6 +28,11 @@ pub(crate) struct Away {
 }
 
 impl Away {
+    /// What [`Self::error`] says before the folder. A task that stopped for it is known by these
+    /// words, here and on phones: they never change.
+    pub(crate) const WORDS: &'static str =
+        "the folder with the account's Linux disk can't be reached";
+
     /// What `error` means, met at the location `root` or at a disk in it. Blocking: a missing
     /// folder is told from a missing disk by looking.
     pub(super) fn at(root: &Path, error: &io::Error) -> Self {
@@ -77,6 +82,14 @@ impl Away {
         }
     }
 
+    /// What was found, as clients heard of it.
+    pub(super) fn seen(missing: &DiskMissing) -> Self {
+        Self {
+            cause: missing.cause,
+            os_error: missing.os_error.clone(),
+        }
+    }
+
     /// The disk did not answer in time.
     pub(super) fn unanswered() -> Self {
         Self::told_by(&io::ErrorKind::TimedOut.into())
@@ -107,10 +120,7 @@ impl Away {
     pub(crate) fn error(&self, account: &str, root: &Path) -> ApiError {
         let error = ApiError::new(
             ErrorCode::DiskMissing,
-            format!(
-                "the folder with the account's Linux disk can't be reached: {}",
-                root.display()
-            ),
+            format!("{}: {}", Self::WORDS, root.display()),
         )
         .with_param("account", account)
         .with_param("path", root.display())

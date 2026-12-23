@@ -1,20 +1,22 @@
 //! Whose sign-in a conversation works with (`docs/engines.md`): its own choice or the account's
 //! setting, refused with a code the app knows when a person must sign in first, switched in the
-//! same session once the turn is over, and kept wherever the conversation is taken up again.
+//! same session once the turn is over, however it ended, and kept wherever the conversation is
+//! taken up again.
 
+use cm_client::ChatWatchItem;
 use cm_daemon::testing::sign_ins;
 use cm_instance::{CliLogin, PlaceSignIn, SignIns};
 use cm_model::ClaudeEngineSetting;
-use cm_proto::chat::ClaudeEngine;
 use cm_proto::chat::desktop::DesktopEngine;
+use cm_proto::chat::{ChatCommandResult, ChatOpened, ClaudeEngine};
 use cm_proto::{
     ApiError, ChatHostRoleState, ClaudeEngineStanding, ErrorCode, InstancePatch, UpdateInstance,
-    method,
+    ViewerPlace, method,
 };
 use serde_json::{Value, json};
 
-use crate::served::Served;
-use crate::support::{WAIT, file_until};
+use crate::served::{Served, has, next, until};
+use crate::support::{WAIT, commands_until, event, file_until};
 
 fn place(email: &str) -> PlaceSignIn {
     PlaceSignIn {
@@ -258,6 +260,73 @@ async fn a_switch_goes_on_in_the_same_session_and_one_that_cannot_start_goes_bac
         })
         .await;
     assert_eq!(settled.choice, None);
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_used_up_limit_leaves_the_way_to_another_sign_in_which_sends_nothing_by_itself() {
+    let served = Served::start().await;
+    served.signed_in(both(true)).await;
+    let (host, started) = served.start_chat(json!({})).await;
+    let session = started.chat.session.clone();
+    let chat = json!({"chat": started.chat});
+    served.hello(&host, 1, &session).await;
+    let mut tab = served.watch(&started.chat, "main", ViewerPlace::Tab).await;
+    next(&mut tab).await;
+    let is_now = |state: &'static str| {
+        move |item: &ChatWatchItem| {
+            has(item, |event| {
+                event["kind"] == "statusChanged" && event["status"]["state"] == state
+            })
+        }
+    };
+    let turn_start = json!({"kind": "turn_start", "turn": "t1", "session": session});
+    served.run.say(&host, &[event(turn_start)]);
+    until(&mut tab, is_now("replying")).await;
+    let send = json!({"kind": "send", "text": "later"});
+    let queued = served.command(&started.chat, "k1", send, None).await;
+    assert_eq!(queued.unwrap(), ChatCommandResult::Queued { position: 1 });
+    let used_up =
+        json!([{"kind": "five_hour", "percentUsed": 100, "resetsAt": "2099-01-01T03:00:00Z"}]);
+    let words = "You've hit your 5-hour limit \u{b7} resets 11am (Asia/Taipei)";
+    served.run.say(
+        &host,
+        &[
+            event(json!({"kind": "usage", "rateLimits": used_up})),
+            event(json!({"kind": "turn_end", "turn": "t1", "reason": "error", "detail": words})),
+        ],
+    );
+    until(&mut tab, is_now("failed")).await;
+
+    served
+        .set_engine(&chat, "e1", Some(ClaudeEngine::Desktop))
+        .await
+        .unwrap();
+    assert_eq!(served.place_of(2).await, SECOND);
+    served.hello(&host, 2, &session).await;
+    let is_settled = |engine: &Option<DesktopEngine>| {
+        engine
+            .as_ref()
+            .is_some_and(|engine| engine.engine == ClaudeEngine::Desktop && !engine.is_switching)
+    };
+    served.engine_until(&chat, is_settled).await;
+    let mut again = served.watch(&started.chat, "again", ViewerPlace::Tab).await;
+    let ChatWatchItem::Opened(ChatOpened::Snapshot(snapshot)) = next(&mut again).await else {
+        panic!("a snapshot");
+    };
+    let waiting: Vec<bool> = snapshot.queue.iter().map(|sent| sent.is_failed).collect();
+    assert_eq!(waiting, [true], "it waits for the person");
+
+    let retry = json!({"kind": "retry"});
+    served
+        .command(&started.chat, "r1", retry, None)
+        .await
+        .unwrap();
+    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let commands = commands_until(&served.run.bridge(&host), is_fill).await;
+    let fills: Vec<_> = commands.iter().filter(|command| is_fill(command)).collect();
+    assert_eq!(fills.len(), 1);
+    assert_eq!(fills[0]["text"], "later ");
     served.stop().await;
 }
 

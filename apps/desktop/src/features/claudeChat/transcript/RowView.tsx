@@ -6,7 +6,6 @@ import { ChatFiles } from '../ChatFiles';
 import { ChatImages } from '../ChatImages';
 import styles from '../ChatTranscript.module.css';
 import { CrewCallCard } from '../crew/CrewCallCard';
-import { CrewSteps } from '../crew/CrewSteps';
 import { LeadNoteRow } from '../crew/LeadNoteRow';
 import { hasLeadNote, leadNotesOf } from '../crew/leadNotes';
 import { NewsRow } from '../crew/NewsRow';
@@ -15,6 +14,7 @@ import type { FileTarget } from '../fileLinks';
 import { FindScopeContext } from '../find/findReveal';
 import { Markdown } from '../Markdown';
 import { SettledRequest } from '../PermissionCard';
+import { ReadCallsContext } from '../pictures/readCalls';
 import { isReport, ReportRow } from '../subSession/ReportRow';
 import { SessionRecord } from '../subSession/SessionRecord';
 import { TaskBriefCard } from '../subSession/TaskBriefCard';
@@ -192,7 +192,11 @@ export const RowView = memo(function RowView({
     case 'command':
       return <CommandRow item={row} onShowTerminal={onShowTerminal} />;
     case 'tools':
-      return <ToolGroup entries={row.entries} tools={row.tools} />;
+      return (
+        <ReadCallsContext.Provider value={row.tools}>
+          <ToolGroup entries={row.entries} tools={row.tools} jobs={row.jobs} isLive={isStreaming} />
+        </ReadCallsContext.Provider>
+      );
     case 'tasks':
       return (
         <ItemFrame ids={row.tools.map((tool) => tool.id)}>
@@ -205,8 +209,6 @@ export const RowView = memo(function RowView({
           <CrewCallCard tool={row.tool} />
         </ItemFrame>
       );
-    case 'crewSteps':
-      return <CrewSteps tools={row.tools} />;
     case 'tool':
     case 'turn_summary':
     case 'own':

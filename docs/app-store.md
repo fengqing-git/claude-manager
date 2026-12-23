@@ -27,6 +27,7 @@
 - `open`：伺服器上一次對這個人的回答（`GET /v1/store/status`）。依伺服器上的使用者 id 記在 `<data>/store/status.json`，重新啟動也沿用。取不到答案時沿用上一次的；沒人登入、或從來沒拿到過答案，就是關著。請求得到 `store_closed` 時也記成關著。
 - 什麼時候問：daemon 啟動時、每 30 分鐘、換人登入時；`store.status` 發現答案超過一分鐘時也在背景再問一次（這次先回手上的答案）。
 - 關著的時候，除了這個問題與停用清單，商店的什麼都不取：其他方法直接回 `store_closed`，沒登入回 `auth_required`。
+- 商店沒對登入的人開放時，「設定」照樣列出「開發者」與「插件」，裡面寫「應用商店還沒有對你開放」：目前分批開放，他不用做什麼。沒人登入、還沒問到時 `open` 也是關的，所以要等商店答過這個人是不是開發者（`plugin.devStatus` 的 `access`）才這樣寫（`features/plugins/useIsStoreClosed.ts`）。
 - `installable`：這個建置有沒有商店公鑰（見〈商店公鑰〉）。沒有時安裝一律回 `unavailable`，商店仍然可以瀏覽。
 
 ## 伺服器的回答不可信

@@ -21,7 +21,7 @@ const REF: &str = "00000000-0000-4000-8000-0000000000a1";
 const COPY: &str = "0bad0000-1111-4222-8333-444455556666";
 
 /// The phone asks for all the second contract version lets it do in a conversation.
-async fn declare(phone: &mut PhoneLink) {
+pub async fn declare(phone: &mut PhoneLink) {
     let info = phone
         .call(
             "computer.get",

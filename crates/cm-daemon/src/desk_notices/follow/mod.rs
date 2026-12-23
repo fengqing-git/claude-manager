@@ -5,6 +5,7 @@ mod accounts;
 mod chats;
 mod crew;
 mod member;
+mod moves;
 #[cfg(test)]
 mod testing;
 mod workers;
@@ -13,7 +14,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_chat_proto::{ChatListEntry, ChatRef};
+use cm_chat_proto::{ChatListEntry, ChatRef, InstanceId};
 use cm_model::Language;
 use cm_proto::{
     CrewGoal, CrewInbox, CrewProject, CrewTask, CrewThread, CrewWatchState, Event, TeamMemberRef,
@@ -24,7 +25,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
-use super::{NoticeWindow, news};
+use super::news;
 use crate::chat::Glance;
 use crate::daemon::Daemon;
 use crate::handlers::preferences::record_quiet;
@@ -48,7 +49,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     tokio::spawn(keep(Arc::clone(daemon), stop()));
     tokio::spawn(watch_clock(Arc::clone(daemon), stop()));
     tokio::spawn(tell_news(
-        Arc::clone(window),
+        Arc::clone(daemon),
         daemon.remote_accounts.alerts(),
         daemon.events.subscribe(),
         stop(),
@@ -152,7 +153,7 @@ async fn watch_clock(daemon: Arc<Daemon>, shutdown: CancellationToken) {
 }
 
 async fn tell_news(
-    window: Arc<NoticeWindow>,
+    daemon: Arc<Daemon>,
     mut alerts: Receiver<QuotaAlert>,
     mut events: Receiver<Event>,
     shutdown: CancellationToken,
@@ -161,7 +162,11 @@ async fn tell_news(
         let card = tokio::select! {
             () = shutdown.cancelled() => return,
             alert = alerts.recv() => match alert {
-                Ok(alert) => Some(news::quota(&alert, Timestamp::now())),
+                Ok(alert) => {
+                    let account = InstanceId::from(alert.account.as_uuid());
+                    let kept = daemon.chat.kept_for_window(account, &alert.kind);
+                    Some(news::quota(&alert, &kept, Timestamp::now()))
+                }
                 Err(RecvError::Lagged(_)) => None,
                 Err(RecvError::Closed) => return,
             },
@@ -173,7 +178,7 @@ async fn tell_news(
             },
         };
         if let Some(card) = card {
-            window.tell(card);
+            daemon.notice_window.tell(card);
         }
     }
 }
@@ -183,12 +188,18 @@ async fn follow_accounts(
     mut events: Receiver<Event>,
     shutdown: CancellationToken,
 ) {
-    let mut follower = accounts::Follower::new(Arc::clone(&daemon.notice_window));
+    let window = &daemon.notice_window;
+    let mut follower = accounts::Follower::new(Arc::clone(window));
+    let default_place = daemon.paths.data_dir().display().to_string();
+    let mut moves = moves::Follower::new(Arc::clone(window), default_place);
     let mut is_behind = true;
     loop {
         if std::mem::take(&mut is_behind) {
             match crate::views::instance_views(&daemon).await {
-                Ok(views) => follower.all(&views),
+                Ok(views) => {
+                    follower.all(&views);
+                    moves.all(&views);
+                }
                 Err(error) => {
                     tracing::warn!(code = %error.code, "could not read the accounts for the notices");
                 }
@@ -197,7 +208,10 @@ async fn follow_accounts(
         tokio::select! {
             () = shutdown.cancelled() => return,
             event = events.recv() => match event {
-                Ok(event) => follower.hear(&event),
+                Ok(event) => {
+                    follower.hear(&event);
+                    moves.hear(&event);
+                }
                 Err(RecvError::Lagged(_)) => is_behind = true,
                 Err(RecvError::Closed) => return,
             },

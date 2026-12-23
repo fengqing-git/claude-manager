@@ -303,6 +303,7 @@ impl LinuxRepos {
             Err(_) => false,
         };
         // Files it has not made yet are missing; anything else was put there.
+        let _turn = site.turn(worktree).await;
         let status = site
             .git()
             .run(worktree, &["--no-optional-locks", "status", "--porcelain"])

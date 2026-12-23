@@ -166,6 +166,7 @@ fn refuses_a_command_for_another_conversation() {
     harness.input(Input::Command(cm_chat::conversation::ViewerCommand {
         viewer: support::viewer_of(ViewerKind::Desktop),
         kind: ViewerKind::Desktop,
+        is_persons: true,
         capabilities: Vec::new(),
         command,
         images: Vec::new(),

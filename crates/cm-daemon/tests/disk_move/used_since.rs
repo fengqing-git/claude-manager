@@ -4,6 +4,8 @@
 
 use std::time::Duration;
 
+use cm_proto::{ApiError, OldDisk};
+
 use super::files::{Contents, contents, write_as_linux};
 use super::support::{
     DATA, FIRST, Place, Places, SECOND, World, assert_failed, assert_moved, until,
@@ -14,6 +16,71 @@ fn used_elsewhere(world: &World, place: Place) -> Contents {
     let folder = world.folder(place);
     write_as_linux(&folder, 99);
     contents(&folder)
+}
+
+/// What clients show of the original.
+async fn shown(world: &World) -> OldDisk {
+    world.status().await.old_disk.unwrap()
+}
+
+/// The refusal says why, so that nobody has to guess whose files they are.
+#[track_caller]
+fn assert_theirs(refused: &ApiError) {
+    assert_eq!(
+        refused.param("reason"),
+        Some("used_elsewhere"),
+        "{refused:?}"
+    );
+}
+
+/// Clients hear that another computer used it as soon as this one can tell, and again from the
+/// next daemon.
+#[tokio::test]
+async fn clients_hear_of_it() {
+    async fn hear(from: Place, to: Place) {
+        let mut world = World::new(from).await;
+        world.moves_unchecked(to).await;
+        assert!(!shown(&world).await.is_used_elsewhere);
+        used_elsewhere(&world, from);
+        assert_theirs(&world.remove_old().await.unwrap_err());
+        let old = shown(&world).await;
+        assert!(old.is_used_elsewhere && old.can_go_back, "{old:?}");
+
+        let world = world.restarted_after(|_| ()).await;
+        world
+            .becomes(|status| {
+                status
+                    .old_disk
+                    .as_ref()
+                    .is_some_and(|old| old.is_used_elsewhere)
+            })
+            .await;
+        world.starts().await;
+        assert_theirs(&world.remove_old().await.unwrap_err());
+        let old = shown(&world).await;
+        assert!(old.is_used_elsewhere && !old.can_go_back, "{old:?}");
+    }
+    tokio::join!(hear(FIRST, DATA), hear(DATA, FIRST));
+}
+
+/// The other computer had the disk while the account started from the copy here.
+#[tokio::test]
+async fn clients_hear_of_it_once_its_place_is_back() {
+    let mut world = World::new(FIRST).await;
+    world.moves_unchecked(DATA).await;
+    used_elsewhere(&world, FIRST);
+    world.disks[0].disconnect();
+    world.starts().await;
+    assert!(!shown(&world).await.is_used_elsewhere);
+    world.disks[0].connect();
+    world
+        .becomes(|status| {
+            status
+                .old_disk
+                .as_ref()
+                .is_some_and(|old| old.is_used_elsewhere)
+        })
+        .await;
 }
 
 #[tokio::test]
@@ -62,6 +129,21 @@ async fn it_stays_when_its_place_comes_back() {
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(contents(&world.folder(FIRST)), used);
     world.starts().await;
+}
+
+/// Nothing is written down to go later, as it never would: nobody is told that it will.
+#[tokio::test]
+async fn it_stays_when_the_account_is_deleted_while_its_place_is_away() {
+    let mut world = World::new(FIRST).await;
+    world.moves_unchecked(DATA).await;
+    let used = used_elsewhere(&world, FIRST);
+    assert_theirs(&world.remove_old().await.unwrap_err());
+    let folder = world.folder(FIRST);
+    world.disks[0].disconnect();
+    world.delete().await.unwrap();
+    assert!(world.store().disk_leftovers().unwrap().is_empty());
+    world.disks[0].connect();
+    assert_eq!(contents(&folder), used);
 }
 
 /// Trying to go back to it must not make it pass for what the move left.

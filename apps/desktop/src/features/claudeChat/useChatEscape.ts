@@ -13,9 +13,15 @@ const TAKES_ESCAPE =
  * Esc anywhere in the chat panel, as in the CLI: refuses the first waiting permission, else stops
  * the turn (`escapeChat`). Whatever is open handles the key first and marks it handled; this
  * listens on the window, after all of them. A message box other than the tab's own is left out.
+ * One only read here (`isReadOnly`), as while another window has it, is let be.
  */
-export function useChatEscape(tabId: string, root: RefObject<HTMLElement | null>): void {
+export function useChatEscape(
+  tabId: string,
+  root: RefObject<HTMLElement | null>,
+  isReadOnly = false,
+): void {
   useEffect(() => {
+    if (isReadOnly) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
       if (event.isComposing || event.keyCode === 229) return;
@@ -34,5 +40,5 @@ export function useChatEscape(tabId: string, root: RefObject<HTMLElement | null>
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tabId, root]);
+  }, [tabId, root, isReadOnly]);
 }

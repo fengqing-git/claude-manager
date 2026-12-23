@@ -1,0 +1,44 @@
+.open {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-item);
+  outline: none;
+  background: var(--cc-bg-inset);
+  color: var(--cc-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: zoom-in;
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.open:hover {
+  background: var(--cc-bg-hover);
+}
+
+.open[aria-busy] {
+  cursor: default;
+}
+
+.open:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+/* The dots take the picture's place as it is read, and nothing beside them moves. */
+.icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+}
+
+.size {
+  color: var(--cc-text-muted);
+  font-variant-numeric: tabular-nums;
+}

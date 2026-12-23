@@ -33,7 +33,9 @@ pub(in crate::crew) fn next_step(task: &Task, has_hand_in: bool) -> String {
         "close it as accepted, or send it more; it worked on the goal's branch, so there is nothing to merge."
     } else if task.branch.is_none() {
         "close it, or send it more; it has no branch of its own to merge."
-    } else if task.changes.is_some_and(|changes| changes.files == 0) {
+    } else if task.changes.is_some_and(|changes| changes.files == 0)
+        && task.live.counted == task.live.counts
+    {
         "it changed no files: close it, or send it more."
     } else if has_hand_in && rejected {
         "merge it to hand it in again once it is fixed, send it more, or close it. (The queue rejected it before.)"
@@ -100,6 +102,11 @@ mod tests {
             deletions: 0,
         });
         assert!(next_step(&done, true).contains("changed no files"));
+        done.live.counts = 1;
+        assert!(
+            next_step(&done, true).starts_with("Next: merge it"),
+            "its last turn is not counted yet"
+        );
         done.branch = None;
         assert!(next_step(&done, true).contains("no branch of its own"));
         done.workspace = CrewWorkspace::Goal;

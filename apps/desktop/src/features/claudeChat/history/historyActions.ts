@@ -4,6 +4,7 @@ import { lastUsed } from '@/features/terminal/tabRecency';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { isUnusedTab } from '../unusedTab';
 import type { SessionSummary } from './historyProtocol';
 import { beginHistoryRequest, type TabHistory, useHistoryStore } from './historyStore';
 
@@ -104,13 +105,13 @@ export function continueSession(
     resumeConversation(ended, session.id, { takesOver });
     return;
   }
-  const chat = useChatStore.getState().chats[tabId];
-  const isUnused = chat?.items.length === 0 && !chat.isRunning && !chat.hasDraft;
+  const isEmpty = useChatStore.getState().chats[tabId]?.items.length === 0;
+  const isReplaced = isEmpty && isUnusedTab(tabId);
   terminal.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     resume: session.id,
     ...(fork ? { fork: true } : {}),
     ...(takesOver ? { takesOver: true } : {}),
   });
-  if (isUnused) closeTab(tabId);
+  if (isReplaced) closeTab(tabId);
 }

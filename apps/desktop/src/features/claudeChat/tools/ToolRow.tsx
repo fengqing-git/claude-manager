@@ -1,10 +1,10 @@
-import { useId, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ToolChild } from '../chatModel';
 import { FindScopeContext, useOpenOnFind } from '../find/findReveal';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM } from '../kit/icons';
-import { isFailed, isRefused } from '../toolActivity';
+import { isFailed, isRefused, isStopped } from '../toolActivity';
 import { CallMeta } from './CallMeta';
 import { toolFileDiff } from './diffModel';
 import { RefusedMark } from './Refusal';
@@ -17,12 +17,19 @@ import { toolIcon } from './toolIcon';
 export function ToolRow({
   item,
   title,
+  mark,
   isCompact = false,
   isInitiallyOpen,
   isExplained = false,
 }: {
   item: ToolChild;
   title: string;
+  /**
+   * In the place of its picture, for one among more of the same: which of them it is. The line
+   * above tells what they share, so this one's title is only the rest, and under it stands the
+   * whole: find marks that.
+   */
+  mark?: ReactNode;
   isCompact?: boolean;
   isInitiallyOpen?: boolean;
   /** The line above already says why this call was refused. */
@@ -43,8 +50,8 @@ export function ToolRow({
       <RowHead
         id={head}
         isCompact={isCompact}
-        icon={isCompact ? spinner || undefined : spinner || <Icon {...ICON_SM} />}
-        title={title}
+        icon={isCompact ? spinner || undefined : spinner || mark || <Icon {...ICON_SM} />}
+        title={mark === undefined ? title : <span data-find-skip="">{title}</span>}
         isOpen={isOpen}
         controls={panel}
         onToggle={() => setIsOpen(!isOpen)}
@@ -54,7 +61,7 @@ export function ToolRow({
               {isFailed(item) && <span className={styles.failed}>{t('chat.toolFailed')}</span>}
               {/* Open, the row says why right under its head. */}
               {isRefusal && !isOpen && !isExplained && <RefusedMark />}
-              {item.state === 'stopped' && <span>{t('chat.toolStopped')}</span>}
+              {isStopped(item) && <span>{t('chat.toolStopped')}</span>}
             </>
           ) : (
             <CallMeta
@@ -71,7 +78,13 @@ export function ToolRow({
             {isCompact ? (
               <PlainBody item={item} diff={diff} />
             ) : (
-              <ToolBody item={item} diff={diff} isExplained={isExplained} labelledBy={head} />
+              <ToolBody
+                item={item}
+                diff={diff}
+                isExplained={isExplained}
+                showsCommand={mark !== undefined}
+                labelledBy={head}
+              />
             )}
           </FindScopeContext.Provider>
         </div>

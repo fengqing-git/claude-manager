@@ -11,15 +11,12 @@ use cm_chat_proto::notice;
 use cm_chat_screen::image_marker;
 use cm_proto::chat::{ChatEvent, ChatEventBody, ItemBody, Timestamp};
 
-use super::config::{LaunchChoice, SavedMessage};
+use super::config::{LaunchChoice, LaunchStart, SavedMessage};
 use super::ended::EndedChat;
 use super::{Runner, std_now};
 use crate::chat::follow::holds_resizes;
-use crate::chat::handle::{RunnerEvent, RunnerStatus};
+use crate::chat::handle::{KeptMessages, RunnerEvent, RunnerStatus};
 use crate::chat::persist::SavedConversation;
-
-/// Full texts of messages kept by key, enough for a full queue and what goes in meanwhile.
-const KEPT_TEXTS: usize = 64;
 
 impl Runner {
     pub(crate) async fn apply(&mut self, effects: Effects) {
@@ -74,7 +71,6 @@ impl Runner {
                     }
                 }
                 ChatEventBody::QueueChanged { queue } => {
-                    self.queue.clone_from(queue);
                     let host = Arc::clone(&self.host);
                     self.images.queue_changed(&host, queue);
                 }
@@ -159,15 +155,6 @@ impl Runner {
         let _ = self.events.send(RunnerEvent::Succeeded { previous, next });
     }
 
-    /// Remembers a message's whole text for the queue `conversation.json` keeps.
-    pub(crate) fn keep_text(&mut self, message: SavedMessage) {
-        self.texts.retain(|kept| kept.key != message.key);
-        self.texts.push_back(message);
-        while self.texts.len() > KEPT_TEXTS {
-            self.texts.pop_front();
-        }
-    }
-
     pub(crate) fn after_input(&mut self) {
         let interest = self.conversation.screen_interest();
         self.screen.set_interest(std_now(), interest);
@@ -227,6 +214,7 @@ impl Runner {
                 plugin: self.config.launch.plugin.clone(),
             },
             refused: self.refused,
+            kept: KeptMessages::of(&self.conversation),
             tasks: Vec::new(),
             updated_at: Timestamp::now(),
         };
@@ -257,21 +245,20 @@ impl Runner {
             .chain(now)
             .map(|chat| chat.session.clone())
             .collect();
-        saved.queue = self
-            .queue
-            .iter()
-            .map(|waiting| {
-                self.texts
-                    .iter()
-                    .find(|kept| kept.key == waiting.key)
-                    .cloned()
-                    .unwrap_or_else(|| SavedMessage {
-                        key: waiting.key.clone(),
-                        text: waiting.text.clone(),
-                        images: self.images.saved(&waiting.images),
-                    })
-            })
-            .collect();
+        // Ahead of what a restart kept and the engine does not have back yet.
+        let waiting = self
+            .conversation
+            .waiting()
+            .into_iter()
+            .map(|waiting| SavedMessage {
+                key: waiting.key,
+                text: waiting.text,
+                images: self.images.saved(&waiting.images),
+            });
+        saved.queue.splice(..0, waiting);
+        if let Some(limit) = self.conversation.usage_limit() {
+            saved.limit = Some(limit.clone());
+        }
         saved.resume.clone_from(&self.own_session);
         let last = LaunchChoice {
             mode: self.mode,
@@ -286,6 +273,11 @@ impl Runner {
         saved.is_unseen = self.status.borrow().is_unseen;
         saved.title = self.conversation.title().to_owned();
         saved.ended_by = self.status.borrow().ended;
+        saved.is_blank = matches!(self.config.start, LaunchStart::New { .. })
+            && self.own_session.is_none()
+            && self.first_words.is_none()
+            && self.chain.len() == self.config.chain.len()
+            && saved.queue.is_empty();
         let is_same = self.persisted.as_ref().is_some_and(|persisted| {
             SavedConversation {
                 updated_at: persisted.updated_at,

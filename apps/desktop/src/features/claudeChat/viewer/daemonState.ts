@@ -4,6 +4,7 @@
 import type { ChatRef } from '@/gen/proto';
 import type { NoticeCode, PermissionState } from '../chatModel';
 import { applyViewerInput, type ChatViewer, createViewer } from './chatViewer';
+import type { NotSent } from './notSent';
 import type { ViewerEntry } from './viewerItems';
 import { type ChatViewState, INITIAL_VIEW } from './viewState';
 
@@ -80,8 +81,8 @@ export function withView(
 
 let nextNotice = 1;
 
-/** Notices about a point in the conversation: where it went on after it stopped. */
-const PLACED: readonly NoticeCode[] = ['host_ended'];
+/** Notices about a point in the conversation: where it went on after it stopped, and how. */
+export const PLACED: readonly NoticeCode[] = ['host_ended', 'full_access_ended'];
 
 /**
  * Just after every entry held now. With none held yet, between the record's past, which joins
@@ -105,6 +106,27 @@ export function addLocalNotice(
     ...(PLACED.includes(code) ? { place: placeAfterHeld(state.viewer.entries) } : {}),
   };
   return { ...state, notices: [...state.notices, notice].slice(-MAX_NOTICES) };
+}
+
+const UNSURE: NotSent = 'unsure';
+
+function isUnsure({ code, detail }: LocalNotice): boolean {
+  return code === 'submit_failed' && detail === UNSURE;
+}
+
+/** Whether the conversation says of a message that it may have gone. */
+export function saysUnsure(state: DaemonChatState | null): boolean {
+  return state?.notices.some(isUnsure) === true;
+}
+
+/** What became of a message that may have gone is known: its notice says why it did not, or goes. */
+export function settleUnsureNotices(state: DaemonChatState, why: NotSent | null): DaemonChatState {
+  if (!saysUnsure(state)) return state;
+  const notices = state.notices.flatMap((notice) => {
+    if (!isUnsure(notice)) return [notice];
+    return why === null ? [] : [{ ...notice, detail: why }];
+  });
+  return { ...state, notices };
 }
 
 export function markAnswering(

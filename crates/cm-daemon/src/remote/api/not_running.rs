@@ -1,8 +1,9 @@
 //! What a phone hears of a conversation that runs nowhere: that nothing runs it
 //! (`cannotSend: notRunning`, unless it gives a reason of its own), so that the phone says so
 //! before anyone types; and whether it can take it up again (`cannotResume`, none when it can),
-//! as the chat service finds it then (`chat/take_up.rs`). And of one that could not start, which
-//! sign-in of its account waits for the person at the computer.
+//! as the chat service finds it then (`chat/take_up.rs`). And of one that could not start, why:
+//! which sign-in of its account waits for the person at the computer, or what its account's Linux
+//! lacked.
 
 use cm_chat_proto::{
     CannotResume, CannotSend, ChatEvent, ChatEventBody, ChatOpened, ChatRef, ChatStatus,
@@ -80,19 +81,25 @@ async fn say_whether_it_goes_on_at(service: &ChatService, chat: &ChatRef, opened
     }
 }
 
-/// A conversation whose program could not start says which sign-in waits for the person.
-fn say_engine(service: &ChatService, chat: &ChatRef, status: &mut ChatStatus) {
+/// A conversation whose program could not start says which sign-in waits for the person, or what
+/// its account's Linux lacked.
+fn say_why_not_started(service: &ChatService, chat: &ChatRef, status: &mut ChatStatus) {
+    let is_over = !status.is_live || status.state == ConversationState::Failed;
     status.engine_block = service
         .engine_refusal(chat)
-        .filter(|_| !status.is_live || status.state == ConversationState::Failed)
+        .filter(|_| is_over)
         .and_then(|error| super::errors::engine_block(&error, chat.instance))
         .map(Box::new);
+    status.cannot_start = service
+        .failure(chat)
+        .filter(|_| is_over)
+        .and_then(|error| super::errors::cannot_start(&error));
 }
 
-fn say_engine_in(service: &ChatService, chat: &ChatRef, events: &mut [ChatEvent]) {
+fn say_why_not_started_in(service: &ChatService, chat: &ChatRef, events: &mut [ChatEvent]) {
     for event in events {
         if let ChatEventBody::StatusChanged { status } = &mut event.body {
-            say_engine(service, chat, status);
+            say_why_not_started(service, chat, status);
         }
     }
 }
@@ -104,9 +111,9 @@ pub(super) async fn say_on(service: &ChatService, chat: &ChatRef, opened: &mut C
     match opened {
         ChatOpened::Snapshot(snapshot) => {
             let chat = snapshot.chat.clone();
-            say_engine(service, &chat, &mut snapshot.status);
+            say_why_not_started(service, &chat, &mut snapshot.status);
         }
-        ChatOpened::Events { events, .. } => say_engine_in(service, chat, events),
+        ChatOpened::Events { events, .. } => say_why_not_started_in(service, chat, events),
         ChatOpened::Unknown => {}
     }
 }
@@ -115,7 +122,7 @@ pub(super) async fn say_on(service: &ChatService, chat: &ChatRef, opened: &mut C
 pub(super) async fn say_in(service: &ChatService, chat: &ChatRef, events: &mut [ChatEvent]) {
     say_not_running_in(events);
     say_whether_it_goes_on_in(service, chat, events).await;
-    say_engine_in(service, chat, events);
+    say_why_not_started_in(service, chat, events);
 }
 
 #[cfg(test)]
@@ -135,6 +142,7 @@ mod tests {
             cannot_resume: None,
             is_unseen: false,
             engine_block: None,
+            cannot_start: None,
         }
     }
 

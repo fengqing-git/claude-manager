@@ -47,7 +47,7 @@ function StatusRow({ icon, tone, title, detail, children, titleRef }: StatusRowP
   );
 }
 
-/** What was sent, as the staff read it; the reason keeps its lines. */
+/** What was sent, as the review reads it; the reason keeps its lines. */
 function ApplicationSummary({ application }: { application: DeveloperApplication }) {
   const { t } = useTranslation();
   return (

@@ -12,7 +12,9 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_window_state::StateFlags;
 
 use crate::commands::dropped::{self, DroppedPaths};
-use crate::commands::{app, attention, daemon, host, hypervisor, licenses, recovery, streams};
+use crate::commands::{
+    app, attention, daemon, host, hypervisor, licenses, menu_bar, recovery, streams,
+};
 use crate::desktop::{self, DesktopSessions};
 use crate::link::DaemonLink;
 use crate::linked_window::{self, Asked};
@@ -201,12 +203,14 @@ pub(crate) fn run() -> ExitCode {
             app::window_show,
             attention::attention_badge,
             attention::attention_request,
+            menu_bar::menu_can_reopen,
             host::folder_pick,
             host::ssh_key_pick,
             host::avatar_pick,
             host::backup_pick,
             host::backup_destination,
             host::image_save,
+            host::image_copy,
             dropped::dropped_image_read,
             dropped::dropped_file_read,
             host::account_archive_pick,
@@ -214,6 +218,7 @@ pub(crate) fn run() -> ExitCode {
             host::reveal_path,
             host::open_external,
             editor::open_in_editor,
+            editor::picture::shared_image_read,
             host::open_system_settings,
             host::clipboard_write,
             host::autostart_get,

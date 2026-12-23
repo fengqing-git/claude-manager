@@ -197,6 +197,27 @@ describe('a card’s answer', () => {
     });
   });
 
+  it('keeps what the person wants changed in a plan, and nothing where they said nothing', () => {
+    const log = new DaemonLog();
+    for (const note of [' split step 2 ', '']) {
+      log.add(`request-${note.length}`, {
+        kind: 'card',
+        // biome-ignore lint/suspicious/noThenProperty: the contract's field, never awaited.
+        ask: { kind: 'planReview', plan: '1. first step', then: ['auto'] },
+        state: {
+          state: 'answered',
+          answer: { kind: 'plan', decision: { kind: 'keepPlanning', note } },
+          by: 'phone',
+          at: iso(START_MS),
+        },
+      });
+    }
+    expect(shown(log).items).toMatchObject([
+      { request: 'plan', state: 'denied', summary: 'split step 2' },
+      { request: 'plan', state: 'denied', summary: '' },
+    ]);
+  });
+
   it('reads a question skipped whole as skipped', () => {
     const log = new DaemonLog();
     log.add('request-4', {

@@ -16,7 +16,7 @@ use cm_proto::method::{DeskNoticeSetQuiet, InstanceStopAll};
 use cm_proto::{DeskQuiet, SetDeskQuiet, StopAll};
 #[cfg(not(windows))]
 use tauri::menu::{
-    AboutMetadataBuilder, Menu, MenuBuilder, MenuItemBuilder, Submenu, SubmenuBuilder,
+    AboutMetadataBuilder, Menu, MenuBuilder, MenuItem, MenuItemBuilder, Submenu, SubmenuBuilder,
 };
 use tauri::{AppHandle, Emitter, Manager, Runtime, Wry};
 
@@ -53,6 +53,28 @@ pub(crate) fn install_for_linked_window<R: Runtime>(
     Ok(())
 }
 
+/// Whether there is a closed conversation to open again; its item is gray otherwise.
+pub(crate) fn set_can_reopen<R: Runtime>(app: &AppHandle<R>, can_reopen: bool) {
+    #[cfg(not(windows))]
+    if let Some(item) = page_item(app, WindowAction::ReopenTab)
+        && let Err(error) = item.set_enabled(can_reopen)
+    {
+        tracing::warn!(%error, "could not update a menu item");
+    }
+    #[cfg(windows)]
+    let _ = (app, can_reopen);
+}
+
+/// The menu bar's item for `action`, once there is a menu bar.
+#[cfg(not(windows))]
+fn page_item<R: Runtime>(app: &AppHandle<R>, action: WindowAction) -> Option<MenuItem<R>> {
+    let menus = app.menu()?.items().ok()?;
+    menus.iter().find_map(|menu| {
+        let item = menu.as_submenu()?.get(action.name())?;
+        item.as_menuitem().cloned()
+    })
+}
+
 #[cfg(not(windows))]
 fn build<R: Runtime>(
     app: &AppHandle<R>,
@@ -68,6 +90,11 @@ fn build<R: Runtime>(
     let action = |action: WindowAction, label: Label| {
         item(MenuCommand::Window(action), label, page_keys(action))
     };
+    let reopen = action(WindowAction::ReopenTab, Label::ReopenTab)?;
+    // Gray until the page has something for it, and as it was in a menu bar this one replaces.
+    let could_reopen = page_item(app, WindowAction::ReopenTab)
+        .is_some_and(|item| item.is_enabled().unwrap_or(false));
+    reopen.set_enabled(could_reopen)?;
 
     let about = AboutMetadataBuilder::new()
         .name(Some(app.package_info().name.clone()))
@@ -99,6 +126,7 @@ fn build<R: Runtime>(
         .item(&action(WindowAction::NewAccount, Label::NewAccount)?)
         .item(&action(WindowAction::ClaudeTab, Label::NewClaudeTab)?)
         .item(&action(WindowAction::ShellTab, Label::NewShellTab)?)
+        .item(&reopen)
         .separator();
     if !is_linked_window {
         file = file

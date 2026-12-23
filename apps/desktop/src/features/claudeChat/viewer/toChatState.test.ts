@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CardAnswer, CardAsk, CardState, ChatDesktop, ItemBody } from '@/gen/proto';
+import { isBusy } from '../chatModel';
 import { applyViewerInput, type ChatViewer, createViewer } from './chatViewer';
 import { DaemonLog, iso, START_MS } from './fixtures/daemonLog';
 import { DESKTOP, WORDS } from './fixtures/desktopFrame';
@@ -57,6 +58,18 @@ describe('the rows', () => {
     expect(shown(log).items).toEqual([
       { kind: 'command', id: 'poll-1', name: '', text: 'Poll: Lunch?' },
       { kind: 'command', id: 'notice-3', name: '', text: 'You have used 90%.' },
+    ]);
+  });
+
+  it('says what a turn left running, that one was cut off, and which message started none', () => {
+    const log = new DaemonLog();
+    log.add('notice-1', noticeBody('turn_stopped', { tasks: '2' }));
+    log.add('notice-2', noticeBody('turn_interrupted'));
+    log.add('notice-3', noticeBody('turn_not_started', { detail: 'fix the login' }));
+    expect(shown(log).items).toEqual([
+      { kind: 'notice', id: 'notice-1', code: 'turn_stopped', detail: '2' },
+      { kind: 'notice', id: 'notice-2', code: 'turn_interrupted', detail: '' },
+      { kind: 'notice', id: 'notice-3', code: 'turn_not_started', detail: 'fix the login' },
     ]);
   });
 
@@ -208,6 +221,45 @@ describe('the rest of the state', () => {
       awaitingTurn: false,
       turnStartedAt: null,
     });
+  });
+
+  it('counts a compaction as work of its own, until the status says that nothing goes on', () => {
+    const log = new DaemonLog();
+    const desktop = { compactingSince: iso(START_MS) };
+    log.status = { state: 'replying', isLive: true, turnTokens: 0 };
+    const alone = shown(log, desktop);
+    expect(alone).toMatchObject({
+      isRunning: false,
+      awaitingTurn: false,
+      compactingSince: START_MS,
+    });
+    expect(isBusy(alone)).toBe(true);
+    // The desktop's state comes a moment after the status.
+    log.status = { state: 'idle', isLive: true, turnTokens: 0 };
+    expect(isBusy(shown(log, desktop))).toBe(false);
+  });
+
+  it('names the used-up limit messages wait for, and the one that ended a turn', () => {
+    const log = new DaemonLog();
+    const resetsAt = iso(START_MS);
+    const limit = { window: 'five_hour', resetsAt: START_MS };
+    expect(shown(log, {}).usageLimit).toBeNull();
+    expect(shown(log, { usageLimit: { window: 'five_hour', resetsAt } }).usageLimit).toEqual(limit);
+    log.add('notice-1', {
+      kind: 'notice',
+      code: 'turn_error',
+      params: { detail: 'limit words', kind: 'usage_limit', window: 'five_hour', resetsAt },
+    });
+    log.add('notice-2', { kind: 'notice', code: 'turn_error', params: { detail: 'other words' } });
+    const [ended, other] = shown(log).items;
+    expect(ended).toEqual({
+      kind: 'notice',
+      id: 'notice-1',
+      code: 'turn_error',
+      detail: 'limit words',
+      limit,
+    });
+    expect(other).not.toHaveProperty('limit');
   });
 
   it('says what a menu of the CLI’s own that holds the terminal shows, while it does', () => {

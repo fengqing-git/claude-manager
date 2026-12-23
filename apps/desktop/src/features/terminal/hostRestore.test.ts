@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChatHost } from '@/ipc/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type FolderNotes, notesAfter } from '@/features/workspace/currentFolder';
+import { apiError, DaemonError } from '@/ipc/errors';
+import type { ChatHost, ErrorCode } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost, type Stream, targetOf } from './heldTestKit';
@@ -134,6 +136,38 @@ describe('putting held chat tabs back', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(attaches()).toHaveLength(0);
+  });
+
+  it('leaves no row of a new conversation nothing was said in, as if it had been closed', async () => {
+    const ended = { state: { kind: 'ended', endedBy: 'daemon_restarted' } } as const;
+    const blank = (order: number, isActive: boolean) =>
+      host({ id: 'new', order, isActive }, { ...ended, isBlank: true });
+    const heard: string[] = [];
+    const stop = onHostRestored((tabId) => heard.push(tabId));
+    const beside = await restore([
+      host({ id: 'before', order: 0 }, ended),
+      blank(1, true),
+      host({ id: 'after', order: 2 }, ended),
+    ]);
+    expect(state().order[slot]).toEqual(['before', 'after']);
+    expect(state().active[slot]).toBe('after');
+    expect(heard).toEqual(['before', 'after']);
+    expect(ends(beside)).toEqual([['chatHost.end', { host: 'host-new' }]]);
+    expect(chatHostOf('new')).toBeNull();
+    stop();
+
+    state().closeAll();
+    let notes: FolderNotes = { noted: {}, opened: {} };
+    const stopNotes = useTerminalStore.subscribe((now, before) => {
+      notes = notesAfter(notes, now, before);
+    });
+    const alone = await restore([blank(0, true)]);
+    stopNotes();
+    expect(state().order[slot]).toEqual([]);
+    expect(state().active[slot]).toBeNull();
+    expect(ends(alone)).toHaveLength(1);
+    // The account stays in its folder, where the next one opens.
+    expect(notes.noted[slot]?.path).toBe('/Users/me/Developer/app');
   });
 
   it('attaches at most four at once, the tab on screen first', async () => {
@@ -286,7 +320,63 @@ describe('putting held chat tabs back', () => {
     const { client } = await restore([host({ id: 'closed', order: 0, isClosing: true })]);
     expect(client.call).toHaveBeenCalledWith('chatHost.end', { host: 'host-closed' });
     expect(state().tabs).toEqual({});
-    await expect(restore(new Error('unknown method chatHost.list'))).resolves.toBeDefined();
+    const older = new DaemonError(apiError('invalid_request', 'unknown method "chatHost.list"'));
+    await expect(restore(older)).resolves.toBeDefined();
     expect(state().tabs).toEqual({});
+  });
+
+  describe('hosts that could not be read', () => {
+    /** A service whose reads end with `failures` first, then with one tab's host. */
+    function failing(...failures: ErrorCode[]) {
+      const { client } = fakeClient((method) => {
+        if (method !== 'chatHost.list') return null;
+        const code = failures.shift();
+        if (code) throw new DaemonError(apiError(code, 'no hosts'));
+        return [host({ id: 'kept' }, { state: { kind: 'ended', endedBy: 'daemon_restarted' } })];
+      });
+      const connect = () =>
+        restoreHeldTabs({
+          client,
+          appVersion: '1.0.0',
+          instances: [view],
+          targetFor: (instance) => targetOf(client, instance),
+        });
+      return { client, connect };
+    }
+
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('are read again a few seconds later, until their tabs are back', async () => {
+      const { client, connect } = failing('internal', 'busy');
+      await connect();
+      expect(state().tabs).toEqual({});
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(client.call).toHaveBeenCalledTimes(2);
+      expect(state().tabs).toEqual({});
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(Object.keys(state().tabs)).toEqual(['kept']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(client.call).toHaveBeenCalledTimes(3);
+    });
+
+    it.each(['invalid_request', 'disconnected'] as const)(
+      'are left alone when the service has none or went away: %s',
+      async (code) => {
+        const { client, connect } = failing(code);
+        await connect();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(client.call).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('are read at once when the connection comes back, and not twice', async () => {
+      const { client, connect } = failing('internal');
+      await connect();
+      await connect();
+      expect(Object.keys(state().tabs)).toEqual(['kept']);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(client.call).toHaveBeenCalledTimes(2);
+    });
   });
 });

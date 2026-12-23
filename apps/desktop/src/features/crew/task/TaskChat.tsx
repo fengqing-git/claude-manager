@@ -4,6 +4,7 @@ import { TranscriptFrame } from '@/features/claudeChat/ChatTranscript';
 import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
+import { TasksWait } from '@/features/claudeChat/tasks/TasksWait';
 import { useKeptRows } from '@/features/claudeChat/transcript/keptRows';
 import type { Row } from '@/features/claudeChat/transcript/rows';
 import { showEarlier } from '@/features/claudeChat/viewer/daemonWatch';
@@ -100,6 +101,7 @@ export function TaskChat({
                 />
               )}
               <LeadQueue chatKey={chatKey} onEmpty={onFocusBox} />
+              <TasksWait tabId={chatKey} />
             </>
           )
         }

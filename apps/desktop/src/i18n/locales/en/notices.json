@@ -74,6 +74,11 @@
       "leadReplied": "Replied to you",
       "goalFinished": "Goal finished",
       "chatFailed": "This conversation hit an error",
+      "disk": {
+        "moved": "Sandbox moved",
+        "notMoved": "The sandbox wasn’t moved",
+        "notStarted": "Couldn’t start at the new location"
+      },
       "signIn": "Needs to sign in to Claude again",
       "filesLow": "Close to the limit of open files",
       "quota": {
@@ -142,8 +147,23 @@
         "acceptEdits": "It then changes files without asking",
         "auto": "It then does most things without asking"
       },
+      "disk": {
+        "at": "Now in {path}",
+        "atDefault": "Now in the default location",
+        "freed": "{size} freed at the old location",
+        "unchecked": "It couldn’t start to check yet. The original files are deleted after its next successful start",
+        "stays": {
+          "mismatch": "The copy didn’t match. The account is still where it was",
+          "targetLost": "The disk it was going to went away. The account is still where it was",
+          "targetFull": "The disk it was going to is full. The account is still where it was",
+          "copy": "Reading or writing failed. The account is still where it was",
+          "plain": "The account is still where it was"
+        },
+        "goBack": "The original files are still there, so you can move it back"
+      },
       "signIn": "Conversations that stopped can go on once it signs in",
       "until": "Resets {time}",
+      "unsent": "{count, plural, one {# message was kept and hasn’t} other {# messages were kept and haven’t}} been sent yet",
       "used": "{percent}% used",
       "holds": "New tasks wait until then",
       "files": "{percent}% used ({open} of {limit})",

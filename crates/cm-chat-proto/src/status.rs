@@ -44,6 +44,11 @@ pub struct ChatStatus {
     )]
     #[cfg_attr(feature = "ts", ts(skip))]
     pub engine_block: Option<Box<EngineBlock>>,
+    /// It could not start: its account's Linux was not there for it. Said only to phones, as
+    /// `engine_block` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub cannot_start: Option<CannotStart>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -173,6 +178,22 @@ pub enum CannotResume {
     EngineOff,
     /// The server paused the new conversation engine. No longer sent since 0.1.56.
     EnginePaused,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a conversation could not start, where that is over once something of its account's is back
+/// in place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CannotStart {
+    /// The disk of the account's Linux is on its way to another place.
+    DiskMoving,
+    /// The disk of the account's Linux is not connected, or cannot be read.
+    DiskMissing,
+    /// This computer's folder of conversations is not mounted in the account's Linux, whose own
+    /// copy of this one may be an old one.
+    ConversationsNotMounted,
     #[serde(other)]
     Unknown,
 }

@@ -21,6 +21,7 @@ import type { SidebarSize } from './sidebarSize';
 import { PageTrafficLights } from './TrafficLights';
 import { SIDEBAR_WIDTHS, setUiPreferences, useUiPreferences } from './uiPreferences';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
+import { useKeepLastPlace } from './useKeepLastPlace';
 import { useNoticeToasts } from './useNoticeToasts';
 import { useOnboardingRedirect } from './useOnboardingRedirect';
 import { usePageFocus } from './usePageFocus';
@@ -39,6 +40,7 @@ export function AppLayout() {
   useDiskMoveToasts();
   useOnboardingRedirect();
   useOrphanTabs();
+  useKeepLastPlace();
   useCrewAttention();
   useDeskSight();
   useCarryProxyFollowing();

@@ -63,7 +63,6 @@ function open(tabId: string, start: Started, host: ChatHost): void {
     resume: start.session,
   });
   nameSubSession(child, start.title);
-  terminal.setCollapsed(tabId, false);
 }
 
 async function adopt(

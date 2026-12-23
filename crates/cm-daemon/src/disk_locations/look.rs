@@ -307,6 +307,22 @@ impl DiskLocations {
         }
     }
 
+    /// [`Self::find`] for who waits no longer than `limit`. A disk that has not answered by then
+    /// counts as there, unless it did not answer an earlier look either.
+    pub(super) async fn find_soon(
+        &self,
+        instance: &Instance,
+        limit: Duration,
+    ) -> Result<(), ApiError> {
+        if let Ok(found) = tokio::time::timeout(limit, self.find(instance)).await {
+            return found;
+        }
+        self.missing_of(instance).map_or(Ok(()), |missing| {
+            let root = Path::new(&missing.path);
+            Err(Away::seen(&missing).error(&instance.slot.command(), root))
+        })
+    }
+
     /// Looks at the location `id` now, for no longer than `limit`.
     pub(super) async fn look(&self, id: DiskLocationId, limit: Duration) -> Result<(), ApiError> {
         let Some(record) = self.record(id) else {

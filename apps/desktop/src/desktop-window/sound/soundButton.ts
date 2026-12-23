@@ -35,6 +35,7 @@ export class SoundButton {
   private isLingering = false;
   private lingerTimer: ReturnType<typeof setTimeout> | undefined;
   private topInset = 0;
+  private isFullscreen = false;
   private words: SoundWords | null = null;
   private language: PageLanguage | null = null;
 
@@ -47,7 +48,6 @@ export class SoundButton {
     // The keyboard stays with Linux.
     button.addEventListener('mousedown', (event) => event.preventDefault());
     button.addEventListener('click', press);
-    window.addEventListener('resize', () => this.update());
   }
 
   show(message: SoundMessage): void {
@@ -61,6 +61,15 @@ export class SoundButton {
   /** The strip above Linux's window came, went or changed its height. */
   setTopInset(topInset: number): void {
     this.topInset = topInset;
+    this.update();
+  }
+
+  /**
+   * In full screen Linux draws no title row, and what it shows there is not to be covered. Only
+   * the shell can tell: a maximized window is as large where the taskbar hides itself.
+   */
+  setFullscreen(isFullscreen: boolean): void {
+    this.isFullscreen = isFullscreen;
     this.update();
   }
 
@@ -86,7 +95,9 @@ export class SoundButton {
 
   private isShown(message: SoundMessage): boolean {
     const { platform, app } = this.options;
-    if (platform === 'windows') return (hasNews(message) || this.isLingering) && !fillsScreen();
+    if (platform === 'windows') {
+      return (hasNews(message) || this.isLingering) && !this.isFullscreen;
+    }
     return this.topInset > 0 && (app === 'chrome' || this.hasSounded || message.muted);
   }
 
@@ -125,10 +136,4 @@ export class SoundButton {
 /** Something to show where the button is not always there. */
 function hasNews(message: SoundMessage | null): boolean {
   return message !== null && (message.audible || message.muted);
-}
-
-/** In full screen Linux draws no title row, and what it shows there is not to be covered. */
-function fillsScreen(): boolean {
-  const { innerWidth, innerHeight, screen } = window;
-  return innerWidth >= screen.width && innerHeight >= screen.height;
 }

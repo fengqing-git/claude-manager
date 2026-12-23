@@ -1,8 +1,10 @@
 // What find in the conversation searches: the words of each drawn row, folded parts included, and
 // where the query occurs in them. Pure; the find bar and its marks are drawn elsewhere.
 import { splitAttachedFiles } from '../attachmentNote';
-import type { ChatItem } from '../chatModel';
+import type { ChatItem, NoticeCode } from '../chatModel';
 import type { ToolDetail } from '../toolDetail';
+import { NOT_KEPT } from '../viewer/attachmentsNotKept';
+import { notSentKey } from '../viewer/notSent';
 
 /** One per drawn item, its searchable words joined by line breaks. */
 export interface FindTarget {
@@ -55,6 +57,24 @@ function detailStrings(detail: ToolDetail | undefined): string[] {
   }
 }
 
+/** Notices drawn with their `detail` as it is; that of any other is a code, or not drawn at all. */
+const SHOWS_DETAIL: ReadonlySet<NoticeCode> = new Set([
+  'turn_error',
+  'submit_failed',
+  'image_failed',
+  'file_failed',
+  'disk_full',
+  'message_too_long',
+  'model_reread',
+  'effort_reread',
+]);
+
+function noticeWords({ code, detail }: { code: NoticeCode; detail: string }): string[] {
+  // These two have codes of this window's own among the words of the engine.
+  const isCode = detail === NOT_KEPT || notSentKey(detail) !== null;
+  return SHOWS_DETAIL.has(code) && !isCode ? [detail] : [];
+}
+
 function wordsOf(item: ChatItem): string[] | null {
   switch (item.kind) {
     case 'user': {
@@ -75,7 +95,7 @@ function wordsOf(item: ChatItem): string[] | null {
         ? null
         : [item.summary, ...inputStrings(item.input), item.settled?.reason ?? ''];
     case 'notice':
-      return [item.detail];
+      return noticeWords(item);
     case 'task_result':
       return [item.title];
     case 'worktree':

@@ -6,7 +6,7 @@ import { refusedEngine } from '@/features/engines/engineRefusal';
 import { resumeConversation } from '@/features/terminal/conversationActions';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ApiError, InstanceId } from '@/ipc/types';
+import type { ApiError, ErrorCode, InstanceId } from '@/ipc/types';
 import { GROWS_FOR_MS, type Short } from './room';
 import { tabStarted } from './tabStart';
 
@@ -29,8 +29,8 @@ export interface OpenItem {
 export interface OpenTools {
   /** Whose memory is too short for one more, `growing` having started lately. */
   shortOf(growing: number): Promise<Short | null>;
-  /** The account's Linux: up or on its way, down, or not known. */
-  accountState(): 'up' | 'down' | 'unknown';
+  /** The account's Linux, as far as it is known. */
+  accountState(): 'running' | 'starting' | 'down' | 'unknown';
 }
 
 export type StopReason =
@@ -38,15 +38,24 @@ export type StopReason =
   /** The person closes the folder's conversations instead. */
   | { kind: 'closing' }
   | { kind: 'memory'; of: Short }
-  /** No other one of the account would start either: too many run, or it needs its sign-in. */
+  /** No other one would start either: too many run, the account needs its sign-in, or the
+   *  background service is away. */
   | { kind: 'refused'; error: ApiError }
   /** The account's Linux stopped meanwhile. */
-  | { kind: 'accountDown' };
+  | { kind: 'accountDown' }
+  /** It never came up. */
+  | { kind: 'accountFailed' };
+
+/** One that did not start, and the tab that says why. */
+export interface NotOpened {
+  session: string;
+  title: string;
+  tabId: string;
+}
 
 export interface OpenEnd {
   opened: number;
-  /** The ones that did not start, and the tabs that say why. */
-  failed: readonly { title: string; tabId: string }[];
+  failed: readonly NotOpened[];
   /** Not tried any more. */
   left: number;
   stop: StopReason | null;
@@ -90,9 +99,11 @@ export function stopOpening(instance: InstanceId, reason: StopReason = { kind: '
   else dropRun(instance);
 }
 
-/** Why no other conversation of the account would start either. */
+/** Errors that keep every other conversation of the account from starting too. */
+const REFUSES_ALL: readonly ErrorCode[] = ['chat_limit_reached', 'disconnected'];
+
 function refusesAll(error: ApiError | null): error is ApiError {
-  return error !== null && (error.code === 'chat_limit_reached' || refusedEngine(error) !== null);
+  return error !== null && (REFUSES_ALL.includes(error.code) || refusedEngine(error) !== null);
 }
 
 /** The new tab: out of sight, unless nothing is on screen or it takes up the one that is. */
@@ -119,7 +130,7 @@ export async function openMany(
 ): Promise<OpenEnd> {
   const { instance, slot } = subject;
   const total = items.length;
-  const failed: { title: string; tabId: string }[] = [];
+  const failed: NotOpened[] = [];
   const starting = new Set<Promise<void>>();
   /** When each one started. */
   const begun: number[] = [];
@@ -129,6 +140,16 @@ export async function openMany(
   let stop = null as StopReason | null;
   /** The account was up, or had its try: down from then on, it stopped or would not start. */
   let hadItsTry = false;
+  let hasRun = false;
+  const lookAtAccount = () => {
+    const state = tools.accountState();
+    if (state === 'running') hasRun = true;
+    if (state === 'running' || state === 'starting') hadItsTry = true;
+    return state;
+  };
+  const whyDown = (): StopReason => ({
+    kind: hasRun || opened > 0 ? 'accountDown' : 'accountFailed',
+  });
   let isOver = false;
   let stopNow = () => {};
   const stopped = new Promise<void>((resolve) => {
@@ -143,7 +164,7 @@ export async function openMany(
     if (!isOver) showRun({ ...subject, phase: 'opening', total, done });
   };
 
-  const settle = async (title: string, tabId: string, isNew: boolean) => {
+  const settle = async ({ session, title }: OpenItem, tabId: string, isNew: boolean) => {
     const outcome = await tabStarted(tabId);
     if (outcome.kind === 'opened') opened += 1;
     if (outcome.kind !== 'failed') {
@@ -152,14 +173,14 @@ export async function openMany(
     }
     const { error } = outcome;
     hadItsTry = true;
-    const isDown = tools.accountState() === 'down';
+    const isDown = lookAtAccount() === 'down';
     if (!isDown && !refusesAll(error)) {
-      failed.push({ title, tabId });
+      failed.push({ session, title, tabId });
       count();
       return;
     }
     refused += 1;
-    stop ??= error ? { kind: 'refused', error } : { kind: 'accountDown' };
+    stop ??= error ? { kind: 'refused', error } : whyDown();
     // One too many: its row is again as it was, and what its box holds waits for it (`keptDrafts.ts`).
     if (isNew && error?.code === 'chat_limit_reached') closeTab(tabId);
   };
@@ -180,9 +201,8 @@ export async function openMany(
     while (starting.size >= AT_ONCE && !stop) await Promise.race([...starting, stopped]);
     const short = stop ? null : await shortNow();
     if (!stop && short) stop = { kind: 'memory', of: short };
-    const account = tools.accountState();
-    if (account === 'up') hadItsTry = true;
-    if (!stop && hadItsTry && account === 'down') stop = { kind: 'accountDown' };
+    const isDown = lookAtAccount() === 'down';
+    if (!stop && hadItsTry && isDown) stop = whyDown();
     if (stop) break;
     tried += 1;
     // Opened by hand meanwhile, it runs already.
@@ -192,7 +212,7 @@ export async function openMany(
       continue;
     }
     begun.push(Date.now());
-    const start: Promise<void> = settle(item.title, taken.tabId, taken.isNew).finally(() => {
+    const start: Promise<void> = settle(item, taken.tabId, taken.isNew).finally(() => {
       starting.delete(start);
     });
     starting.add(start);

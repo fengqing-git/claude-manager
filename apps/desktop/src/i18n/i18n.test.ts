@@ -118,11 +118,40 @@ describe('translations', () => {
     }
   });
 
+  it('say what happens to a sandbox as Simplified Chinese does', () => {
+    for (const [key, text] of texts['zh-CN']) expect(text, key).not.toMatch(/搬移|资料都还在/);
+  });
+
   it('avoid straight apostrophes, which ICU treats as quoting', () => {
     for (const language of LANGUAGES) {
       for (const [key, text] of texts[language]) {
         expect(text, `${language} ${key}`).not.toContain("'");
       }
+    }
+  });
+
+  it('spell cancelled and cancelling one way in English', () => {
+    for (const [key, text] of en) expect(text, key).not.toMatch(/cancel(ed|ing)\b/i);
+  });
+
+  it('set the name of a mode off from the sentence it is in', () => {
+    const quoted = { en: '“{mode}”', 'zh-CN': '“{mode}”', 'zh-TW': '「{mode}」', ja: '「{mode}」' };
+    for (const language of LANGUAGES) {
+      const sentences = [...texts[language]].filter(([, text]) => /{mode}.*[.。]/.test(text));
+      expect(sentences.length).toBeGreaterThan(0);
+      for (const [key, text] of sentences) {
+        expect(text, `${language} ${key}`).toContain(quoted[language]);
+      }
+    }
+  });
+
+  it('say of a message in line that it will be sent', () => {
+    for (const [key, text] of en) expect(text, key).not.toMatch(/still waiting .*(is|are) sent\b/);
+  });
+
+  it('call sending 发送 in the Simplified conversation view', () => {
+    for (const [key, text] of texts['zh-CN']) {
+      if (key.startsWith('chat.')) expect(text, key).not.toContain('送出');
     }
   });
 });

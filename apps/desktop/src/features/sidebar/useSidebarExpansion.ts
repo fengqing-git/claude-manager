@@ -25,8 +25,8 @@ export interface SidebarExpansion {
   isProjectOpen(project: string): boolean;
   isOpen(key: string): boolean;
   toggleProject(project: string): void;
-  /** Opens the project, whether the person folded it for good or in this search. */
-  unfoldProject(project: string): void;
+  /** Opens the project and these rows in it, folded for good or in this search. */
+  unfold(project: string | null, rows: readonly string[]): void;
 }
 
 function holds(node: SidebarNode, key: string | null): boolean {
@@ -128,9 +128,12 @@ export function useSidebarExpansion(
       const isOpen = !openProjects.has(project);
       setOpen(projectRowKey(project), isOpen, () => setProjectOpen(account, project, isOpen));
     },
-    unfoldProject: (project) => {
-      if (choices[project] === false) setProjectOpen(account, project, true);
-      if (folded.has(projectRowKey(project))) foldInSearch(projectRowKey(project), false);
+    unfold: (project, rows) => {
+      if (project !== null && choices[project] === false) setProjectOpen(account, project, true);
+      for (const key of rows) if (folds[key]) setFolded(account, key, false);
+      const shown = new Set(project === null ? rows : [projectRowKey(project), ...rows]);
+      const keys = new Set([...folded].filter((key) => !shown.has(key)));
+      if (keys.size < folded.size) setSearchFolds({ query, keys });
     },
   };
 }

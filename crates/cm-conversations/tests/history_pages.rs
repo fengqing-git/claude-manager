@@ -60,6 +60,34 @@ fn pages_go_from_the_newest_back_without_gaps_or_repeats() {
 }
 
 #[test]
+fn the_page_before_an_item_is_there_however_far_back_it_is() {
+    let scratch = scratch();
+    let mut records = messages(300);
+    records.push(assistant(
+        "a",
+        Some("u299"),
+        json!([text_block("one"), text_block("two"), text_block("three")]),
+    ));
+    write(scratch.path(), &records, b"");
+    let mut history = open(scratch.path());
+    let page = history.page_before("u-u20", Some(10)).unwrap();
+    assert_eq!(texts(&page.items)[0], "m10");
+    assert_eq!(page.items.len(), 10);
+    let before = history.page(page.earlier.as_deref(), Some(20)).unwrap();
+    assert_eq!(texts(&before.items)[9], "m9");
+    assert_eq!((before.items.len(), before.earlier), (10, None));
+    let first = history.page_before("u-u0", None).unwrap();
+    assert_eq!((first.items.len(), first.earlier), (0, None));
+    // One that shares its record with others has those before it on its page.
+    let last = history.page_before("a-a-2", Some(3)).unwrap();
+    assert_eq!(texts(&last.items), ["m299", "one", "two"]);
+    for missing in ["u-gone", "u", "", &"u".repeat(300)] {
+        let page = history.page_before(missing, None);
+        assert!(matches!(page, Err(HistoryError::NoItem)), "{missing}");
+    }
+}
+
+#[test]
 fn a_file_that_grows_between_two_pages_goes_on_where_it_was() {
     let scratch = scratch();
     write(scratch.path(), &messages(30), b"");

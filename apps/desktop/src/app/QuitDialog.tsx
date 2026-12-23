@@ -15,6 +15,7 @@ import { isWindows } from '@/lib/platform';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
+import { holdLastPlace } from './lastPlace';
 import { SHORTCUTS, useShortcuts } from './shortcuts';
 
 /** What ⌘Q does, for the screens that offer quitting as a button. Set while the dialog is mounted. */
@@ -56,11 +57,19 @@ export function QuitDialog() {
         ? 'quit.messageWithChatsAndTabs'
         : 'quit.messageWithChats';
 
-  const quit = async () => {
+  /** The window's tabs go first; the next start still goes back to the one on screen now. */
+  const leave = async (request: QuitRequest) => {
     await saveHeldChats();
+    holdLastPlace(true);
     useTerminalStore.getState().closeAll();
-    host.quit({ stopAll: false }).catch(showError);
+    await host.quit(request);
   };
+
+  const quit = () =>
+    leave({ stopAll: false }).catch((error: unknown) => {
+      holdLastPlace(false);
+      showError(error);
+    });
 
   const stopAllAndQuit = async () => {
     setStopping(true);
@@ -68,13 +77,12 @@ export function QuitDialog() {
     void host.showWindow();
     try {
       // Stopped, the chats come back interrupted: what they had waiting comes back with them.
-      await saveHeldChats();
-      useTerminalStore.getState().closeAll();
       // Resolves only if stopping failed; otherwise the app is gone.
-      await host.quit({ stopAll: true });
+      await leave({ stopAll: true });
     } catch (error) {
       showError(error);
     } finally {
+      holdLastPlace(false);
       setStopping(false);
       setOpen(false);
     }

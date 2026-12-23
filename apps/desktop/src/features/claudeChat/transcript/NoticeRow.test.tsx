@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem } from '../chatModel';
+import { useTasksPanelStore } from '../tasks/tasksPanelStore';
 import { NoticeRow } from './SystemRows';
 
 type Notice = Extract<ChatItem, { kind: 'notice' }>;
@@ -79,11 +80,65 @@ describe('a message the terminal did not take', () => {
   });
 });
 
+it('says which message started no turn, all of it there to copy, and opens the terminal', async () => {
+  const onShowTerminal = vi.fn();
+  renderWithProviders(
+    <NoticeRow
+      item={notice('turn_not_started', 'fix the login')}
+      onShowTerminal={onShowTerminal}
+    />,
+  );
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Claude 沒有及時開始回答');
+  expect(screen.getByText('fix the login')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: '到終端機看' }));
+  expect(onShowTerminal).toHaveBeenCalledTimes(1);
+});
+
+it('says that a turn was cut off, with nothing to look at in the terminal', async () => {
+  renderWithProviders(
+    <NoticeRow item={notice('turn_interrupted', '')} onShowTerminal={() => {}} />,
+  );
+  expect(await screen.findByText(/^上一輪意外中斷，沒有做完。/)).toBeInTheDocument();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+describe('a turn the person stopped', () => {
+  it('leaves it at that when nothing goes on', async () => {
+    renderWithProviders(
+      <NoticeRow tabId="t1" item={notice('turn_stopped', '')} onShowTerminal={() => {}} />,
+    );
+    expect(await screen.findByText('已停止這一輪。')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says how many tasks go on in the background, and opens their panel', async () => {
+    renderWithProviders(
+      <NoticeRow tabId="t1" item={notice('turn_stopped', '2')} onShowTerminal={() => {}} />,
+    );
+    expect(await screen.findByText(/還有 2 個背景任務在執行/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '在背景任務面板中查看' }));
+    expect(useTasksPanelStore.getState().tabs.t1?.isOpen).toBe(true);
+  });
+});
+
 it('says quietly that a turn was cut short only to answer the person', async () => {
   renderWithProviders(
     <NoticeRow item={notice('turn_stopped_for_person', '')} onShowTerminal={() => {}} />,
   );
   expect(await screen.findByText('先回你，再接著做')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('says quietly which mode a conversation without its full access went on in', async () => {
+  renderWithProviders(
+    <NoticeRow item={notice('full_access_ended', 'default')} onShowTerminal={() => {}} />,
+  );
+  expect(
+    await screen.findByText(
+      '權限模式已變回「手動核准」：Claude Code 意外重新啟動後，完整訪問權限需要重新開啟。',
+    ),
+  ).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
 });
 

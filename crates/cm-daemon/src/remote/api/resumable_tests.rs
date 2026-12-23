@@ -24,6 +24,7 @@ fn status(is_live: bool, cannot_send: Option<CannotSend>) -> ChatStatus {
         cannot_resume: None,
         is_unseen: false,
         engine_block: None,
+        cannot_start: None,
     }
 }
 

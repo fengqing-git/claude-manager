@@ -65,6 +65,11 @@ maintenance: boolean, installedAt: string, updatedAt: string,
  */
 failedUpdate?: PluginFailedUpdate, 
 /**
+ * An install or update of it is under way, whoever started it; `plugin.progress` says how
+ * far along.
+ */
+updating?: boolean, 
+/**
  * Set for a plugin loaded from a folder in developer mode (`plugin.devStatus` has the
  * rest): its `slug` is one of its own, which the store never gives, and it has no store
  * updates, reports or 7 days to restore it.

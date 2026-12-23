@@ -4,6 +4,7 @@ import type { CrewAdvice } from "./CrewAdvice";
 import type { CrewInboxKind } from "./CrewInboxKind";
 import type { CrewProblem } from "./CrewProblem";
 import type { DeskNoticeQuestion } from "./DeskNoticeQuestion";
+import type { DiskMoveFailure } from "./DiskMoveFailure";
 import type { PermissionModeId } from "./PermissionModeId";
 
 /**
@@ -45,11 +46,32 @@ into?: string, } | { "kind": "handIn", text: string, isCut?: boolean, } | { "kin
 /**
  * How many tasks it had.
  */
-tasks: number, text?: string, } | { "kind": "chatFailed", text?: string, } | { "kind": "signInNeeded", 
+tasks: number, text?: string, } | { "kind": "diskMoved", 
+/**
+ * The place it is in now.
+ */
+to: string, 
+/**
+ * That is the default one, which people know by name.
+ */
+isDefault?: boolean, 
+/**
+ * Bytes that came free where it was; 0 while the original is still there.
+ */
+freed: number, 
+/**
+ * The account could not be started there to check, so the original waits for its next
+ * start.
+ */
+isUnchecked?: boolean, } | { "kind": "chatFailed", text?: string, } | { "kind": "signInNeeded", 
 /**
  * The conversation that stopped for it.
  */
-chat?: ChatRef, } | { "kind": "memberDown", problem?: CrewProblem, text?: string, } | { "kind": "quotaReached", window: string, until: string, } | { "kind": "quotaRestored", window: string, } | { "kind": "quotaNearlyFull", 
+chat?: ChatRef, } | { "kind": "memberDown", problem?: CrewProblem, text?: string, } | { "kind": "diskNotMoved", why?: DiskMoveFailure, } | { "kind": "diskNotStarted" } | { "kind": "quotaReached", window: string, until: string, } | { "kind": "quotaRestored", window: string, 
+/**
+ * Messages kept for it in the account's conversations, which the person sends.
+ */
+waiting?: number, } | { "kind": "quotaNearlyFull", 
 /**
  * Whose sign-in: an account's or an agent's name.
  */

@@ -11,14 +11,19 @@ export function planText(input: unknown): string | null {
   return typeof plan === 'string' && plan.trim() ? plan : null;
 }
 
-/** An answered plan, kept in the conversation: its outcome in one line, the plan itself on request. */
+/**
+ * An answered plan, kept in the conversation: its outcome in one line, with what the person wants
+ * changed under it, and the plan itself on request.
+ */
 export function PlanRecord({
   head,
+  note,
   input,
   onLink,
   onPath,
 }: {
   head: string;
+  note?: string;
   input: unknown;
   onLink: (url: string) => void;
   onPath?: (target: FileTarget) => void;
@@ -27,12 +32,16 @@ export function PlanRecord({
   const panel = useId();
   useOpenOnFind(() => setIsOpen(true));
   const plan = planText(input);
+  const words = note ? <p className={styles.note}>{note}</p> : null;
   if (!plan) {
     return (
-      <p className={styles.line}>
-        <ListTodo {...ICON_SM} />
-        {head}
-      </p>
+      <div className={styles.record}>
+        <p className={styles.line}>
+          <ListTodo {...ICON_SM} />
+          {head}
+        </p>
+        {words}
+      </div>
     );
   }
   return (
@@ -48,6 +57,7 @@ export function PlanRecord({
         <span className={styles.label}>{head}</span>
         {isOpen ? <ChevronDown {...ICON_SM} /> : <ChevronRight {...ICON_SM} />}
       </button>
+      {words}
       {isOpen && (
         <div id={panel} className={styles.body}>
           <Markdown text={plan} onLink={onLink} onPath={onPath} />

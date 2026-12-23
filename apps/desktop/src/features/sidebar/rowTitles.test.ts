@@ -104,3 +104,19 @@ describe('the title of a conversation without one', () => {
     expect(titlesOf([], open, facts).get(ORIGINAL)?.title).toBe('那先拆成兩步');
   });
 });
+
+describe('the title of a tab’s conversation the list does not have, as before it is read', () => {
+  const titleOf = (patch: Partial<TerminalTab>) => {
+    const open = { tab: tab(patch), session: STAND_IN };
+    return titlesOf([], open).get(STAND_IN);
+  };
+
+  it('is its folder for one taken up again, as when the app comes back', () => {
+    expect(titleOf({ resume: STAND_IN })).toMatchObject({ title: 'app', isNamed: false });
+  });
+
+  it('is 新對話 for one nothing was said in: a new one, or a copy', () => {
+    expect(titleOf({ newSession: STAND_IN })?.title).toBe('新對話');
+    expect(titleOf({ resume: ORIGINAL, fork: true })?.title).toBe('新對話');
+  });
+});

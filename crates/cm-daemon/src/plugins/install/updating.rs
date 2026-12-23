@@ -12,6 +12,7 @@ use cm_proto::{
     ApiError, ErrorCode, PluginGrantEnd, PluginLogLevel, PluginPhase, PluginUpdateFailure,
 };
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 use super::adding::blocked;
 use super::checks::{self, Installed};
@@ -117,34 +118,46 @@ impl Installer {
         if failed_before {
             return;
         }
-        if self.runner.hosts_session(id) {
-            self.hold(id);
+        if self.waits_for_session(id) {
             return;
         }
-        guard(&self.held).remove(id);
         if let Err(error) = self.update_to_newest(id, true).await {
             tracing::info!(plugin = %id, %error, "an automatic update did not happen");
         }
     }
 
-    /// Leaves the update of `id` until the session it hosts has ended.
-    fn hold(&self, id: &str) {
-        if guard(&self.held).insert(id.to_owned()) {
-            self.note(
-                id,
-                PluginLogLevel::Info,
-                "the update waits for the session it hosts to end",
-            );
+    /// Whether the update of `id` waits for the session it hosts to end, and is held until then.
+    fn waits_for_session(&self, id: &str) -> bool {
+        if self.runner.hosts_session(id) {
+            let is_new = guard(&self.held).insert(id.to_owned());
+            // Looked at again once it is held: a session that ended in between told nobody of it.
+            if self.runner.hosts_session(id) {
+                if is_new {
+                    self.note(
+                        id,
+                        PluginLogLevel::Info,
+                        "the update waits for the session it hosts to end",
+                    );
+                }
+                return true;
+            }
         }
+        guard(&self.held).remove(id);
+        false
     }
 
     /// Installs the updates that waited for a session to end once it has, while auto-update
-    /// stays on, until the daemon stops.
-    pub(crate) async fn follow_sessions(self: Arc<Self>) {
+    /// stays on, until the daemon stops (`stopping`).
+    pub(crate) async fn follow_sessions(self: Arc<Self>, stopping: CancellationToken) {
         let mut changes = self.runner.session_changes();
         while changes.changed().await.is_ok() {
             let held: Vec<String> = guard(&self.held).iter().cloned().collect();
             for id in held {
+                // Stopping and signing out end every session too: what waits goes on with the
+                // next start or sign-in.
+                if stopping.is_cancelled() || !self.may_run() {
+                    break;
+                }
                 if self.runner.hosts_session(&id) {
                     continue;
                 }
@@ -190,6 +203,8 @@ impl Installer {
             )
             .with_param("field", "plugin"));
         }
+        // The app's windows show it as under way from here on.
+        self.changed();
         let loaded = match self.fetch_newer(&record, &work).await {
             Ok(Some(loaded)) => loaded,
             Ok(None) => return Ok(()),
@@ -199,9 +214,8 @@ impl Installer {
             }
         };
         // A session may have begun while it downloaded.
-        if on_its_own && self.runner.hosts_session(id) {
+        if on_its_own && self.waits_for_session(id) {
             self.throw_away(id, loaded.release, true).await;
-            self.hold(id);
             return Ok(());
         }
         self.switch(record, loaded, &work).await
@@ -584,10 +598,11 @@ impl Stopped {
 }
 
 /// What the app tells the person of an update that failed before it could start; `None` for
-/// one stopped on purpose or already under way.
+/// one stopped on purpose or already under way, and while nobody is signed in, when the store
+/// gives nothing.
 fn failure_of(error: &ApiError) -> Option<PluginUpdateFailure> {
     Some(match error.code {
-        ErrorCode::Cancelled | ErrorCode::Busy => return None,
+        ErrorCode::Cancelled | ErrorCode::Busy | ErrorCode::AuthRequired => return None,
         ErrorCode::PluginPackageInvalid => PluginUpdateFailure::Package,
         ErrorCode::PluginNeedsNewerApp => PluginUpdateFailure::NeedsNewerApp,
         // Not compiled, or no program for this computer.

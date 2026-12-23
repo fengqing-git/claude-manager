@@ -388,6 +388,7 @@
         "copy-error": "次の移動の途中で読み書きに失敗する",
         "old-left": "Research はまだ元の場所に戻せる",
         "old-waits": "Research の古いファイルがまだ残っている",
+        "old-theirs": "Research の元のディスクを別のコンピュータが使った",
         "leftover": "削除したアカウントのサンドボックスが未接続のディスクに残り、あとで消える",
         "unfinished": "前回の移動が中断された",
         "unencrypted": "次に選ぶディスクが暗号化されていない",

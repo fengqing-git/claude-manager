@@ -170,6 +170,18 @@
   user-select: text;
 }
 
+/* A message that went nowhere: whole for copying, though only its first lines show. */
+.errorQuote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--cc-text-secondary);
+  white-space: pre-wrap;
+  quotes: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .errorAction {
   flex: none;
   height: 24px;
@@ -215,6 +227,15 @@
 
 .jump:hover {
   background: var(--cc-bg-hover);
+}
+
+/* What came in below meanwhile, beside where the button goes. */
+.jumpNews {
+  padding-left: 8px;
+  border-left: 1px solid var(--cc-border);
+  color: var(--color-accent-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
 }
 
 /* Everything said in reply to one prompt. Its rows fade in one by one, the turn itself only once. */

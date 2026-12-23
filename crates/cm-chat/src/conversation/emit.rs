@@ -125,6 +125,7 @@ impl Conversation {
         if self.successor.is_some() {
             return;
         }
+        self.settle_limit();
         let status = self.status();
         if status != self.shown.status {
             self.shown.status = status.clone();
@@ -203,6 +204,7 @@ impl Conversation {
             Some(Purpose::NextStep) => self.retry_next_step(),
             Some(Purpose::Reach) => self.rung_due(),
             Some(Purpose::Settle) => self.settle_due(),
+            Some(Purpose::Compaction) => self.compaction_told_over(),
             None => {}
         }
     }

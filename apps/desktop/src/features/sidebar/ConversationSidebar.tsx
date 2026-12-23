@@ -15,6 +15,8 @@ import { CONVERSATION_LIST_ATTRIBUTE } from '@/features/terminal/listFocus';
 import { NewTabMenu } from '@/features/terminal/NewTabMenu';
 import { focusPanelToggle } from '@/features/terminal/PanelToggle';
 import { openTerminalTab } from '@/features/terminal/tabActions';
+import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { guidesOf } from '@/features/terminal/treeGuides';
 import type { ConversationPanel as PanelState } from '@/features/terminal/useConversationPanel';
 import { noteFolder, noteTabOnScreen, useCurrentFolder } from '@/features/workspace/currentFolder';
@@ -25,8 +27,10 @@ import { isMac, isWindows } from '@/lib/platform';
 import { useNow } from '@/lib/useFormat';
 import { EdgeResizer } from '@/ui/EdgeResizer';
 import { IconButton } from '@/ui/IconButton';
+import { useAtList } from './atList';
 import styles from './ConversationSidebar.module.css';
 import { currentProjectKey, useOpenedInSight } from './currentProject';
+import { foldedRows } from './foldedRows';
 import { ListFilterMenu } from './ListFilterMenu';
 import { ProjectRow } from './ProjectRow';
 import type { MenuPoint } from './RowParts';
@@ -53,6 +57,7 @@ import { useBackgroundRuns } from './useBackgroundRuns';
 import { useCurrentInSight } from './useCurrentInSight';
 import { useProjectDrag } from './useProjectDrag';
 import type { ProjectOrder } from './useProjectOrder';
+import { useRowFocus } from './useRowFocus';
 import type { SidebarData } from './useSidebarData';
 import { useSidebarExpansion } from './useSidebarExpansion';
 import { sidebarKeyHandler, useOverlayFocus, useReveal } from './useSidebarKeys';
@@ -73,6 +78,8 @@ export interface ConversationSidebarProps {
   /** The row whose title is being edited in place. */
   renaming: string | null;
   onRenameEnd(): void;
+  /** Opens the conversation closed last again; null while there is none. */
+  reopen: (() => void) | null;
   projectOrder: ProjectOrder;
   /** After a row was chosen: a list floating over a narrow card goes away. */
   onPicked(): void;
@@ -111,6 +118,7 @@ export function ConversationSidebar({
   onMenu,
   renaming,
   onRenameEnd,
+  reopen,
   projectOrder,
   onPicked,
 }: ConversationSidebarProps) {
@@ -186,6 +194,22 @@ export function ConversationSidebar({
     onPicked();
   };
 
+  /** The first row found for what the search says now, as the list shows them. */
+  const firstFound = () => data.search().first(projectOrder.arranged, expansion.isOpen);
+
+  /** Return in the search opens it, and the keyboard goes along, as with ⌘1–9 there. */
+  const openFirstFound = () => {
+    const key = firstFound();
+    const node = key === null ? undefined : tree.byKey.get(key);
+    if (!node) return;
+    const row = sidebarRow(list.current, node.key);
+    if (row) row.focus();
+    else search.current?.blur();
+    pick(node.key);
+    const shown = useTerminalStore.getState().active[slot];
+    if (shown && !isTaskRow(node) && node.tab?.id === shown) requestTerminalFocus(shown);
+  };
+
   /** A project folded or unfolded by its arrow or the ← → keys is chosen as by a click. */
   const onExpandedChange = (keys: Set<Key>) => {
     const toggled = projects.find(
@@ -196,8 +220,10 @@ export function ConversationSidebar({
   };
 
   useOverlayFocus(list, isOverlay);
+  useAtList(scroller);
+  useRowFocus(scroller, tree);
   useOpenedInSight({ slot, tree, current, expansion });
-  useCurrentInSight(list, slot, data);
+  useCurrentInSight(list, scroller, slot, data);
   useReveal(list, account);
 
   const close = () => {
@@ -213,6 +239,7 @@ export function ConversationSidebar({
   const onKeyDownCapture = sidebarKeyHandler({
     tree,
     search,
+    scroller,
     isSearching,
     isOverlay,
     onMenu,
@@ -267,9 +294,6 @@ export function ConversationSidebar({
     const page = pageOf(project.roots, limit, (node) => keepsInSight(node, current, runs));
     const name = names.get(project.path) ?? { name: project.path, hint: null };
     const allNodes = project.roots.flatMap((node) => [node, ...descendants(node)]);
-    const foldedTabs = allNodes.flatMap((node) =>
-      !isTaskRow(node) && node.tab ? [node.tab.id] : [],
-    );
     const holdsCurrent = !isOpen && allNodes.some((node) => node.key === current);
     const canShowLess = page.hidden === 0 && limit > base && project.roots.length > base;
     return (
@@ -283,7 +307,7 @@ export function ConversationSidebar({
         isOpen={isOpen}
         isFirst={position === 0}
         count={project.roots.length}
-        foldedTabs={foldedTabs}
+        folded={foldedRows(allNodes, runs)}
         color={color}
         query={query}
         holdsCurrent={holdsCurrent}
@@ -346,7 +370,7 @@ export function ConversationSidebar({
           />
         )}
         <h2 className={styles.heading}>{t('tabs.heading')}</h2>
-        <NewTabMenu view={view} />
+        <NewTabMenu view={view} reopen={reopen} />
       </div>
       <div className={styles.searchRow}>
         <SidebarSearch
@@ -355,9 +379,11 @@ export function ConversationSidebar({
           onChange={(value) => setQuery(account, value)}
           onLeave={() => {
             // Onto what was found, not the folder it is in, which the next Return would fold.
-            const found = data.found ? sidebarRow(list.current, data.found) : null;
+            const key = firstFound();
+            const found = key === null ? null : sidebarRow(list.current, key);
             (found ?? list.current?.querySelector<HTMLElement>('[role="row"][data-key]'))?.focus();
           }}
+          onOpen={openFirstFound}
         />
         <ListFilterMenu
           account={account}

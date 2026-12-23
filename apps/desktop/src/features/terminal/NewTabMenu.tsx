@@ -1,4 +1,4 @@
-import { FolderOpen, GitBranch, Laptop, Plus, Sparkle, SquareTerminal } from 'lucide-react';
+import { FolderOpen, GitBranch, Laptop, Plus, Sparkle, SquareTerminal, Undo2 } from 'lucide-react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
@@ -12,11 +12,18 @@ import { baseName, parentPath, tildePath } from '@/lib/paths';
 import { IconButton } from '@/ui/IconButton';
 import { Menu, MenuItem, MenuSection, MenuSeparator } from '@/ui/Menu';
 
+export interface NewTabMenuProps {
+  view: InstanceView;
+  /** Opens the conversation closed last again; null while there is none. */
+  reopen?: (() => void) | null;
+}
+
 /**
  * The ＋ button: a Claude or shell tab or a worktree in the current folder, which the first item
- * names, then the same somewhere else: on "This computer", in another folder, or in a recent one.
+ * names, the conversation closed last, then a new one somewhere else: on "This computer", in
+ * another folder, or in a recent one.
  */
-export function NewTabMenu({ view }: { view: InstanceView }) {
+export function NewTabMenu({ view, reopen = null }: NewTabMenuProps) {
   const { t } = useTranslation();
   const tabs = useOpenTab(view);
   const cantStart = useCantStart(view);
@@ -68,6 +75,16 @@ export function NewTabMenu({ view }: { view: InstanceView }) {
             <NewTabLabel tabs={tabs} folder={current.kind === 'none' ? elsewhere : undefined}>
               {t('tabs.newShellTab')}
             </NewTabLabel>
+          </MenuItem>
+          <MenuItem
+            id="reopen"
+            icon={<Undo2 />}
+            shortcut={SHORTCUTS.reopenTab.display}
+            textValue={t('tabs.reopenClosed')}
+            isDisabled={reopen === null}
+            onAction={() => reopen?.()}
+          >
+            {t('tabs.reopenClosed')}
           </MenuItem>
         </MenuSection>
         <MenuSeparator />

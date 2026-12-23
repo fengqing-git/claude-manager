@@ -12,6 +12,9 @@ type Brief =
   | 'merge'
   | 'done'
   | 'signIn'
+  | 'moved'
+  | 'notMoved'
+  | 'notStarted'
   | 'quota'
   | 'files'
   | 'byHand'
@@ -85,6 +88,9 @@ const zhCN: SampleTexts = {
     merge: '做好了，等你同意合并',
     done: '要不要把同样的做法用到列表页？',
     signIn: '需要重新登录',
+    moved: '沙箱搬好了',
+    notMoved: '沙箱没有搬过去',
+    notStarted: '在新位置没能启动',
     quota: '5 小时额度已用完，20:30 恢复',
     files: '能打开的文件快用完了',
     byHand: '已交给合并队列，结果要你来标记',
@@ -131,6 +137,9 @@ const zhTW: SampleTexts = {
     merge: '做好了，等你同意合併',
     done: '要不要把同樣的做法用到列表頁？',
     signIn: '需要重新登入',
+    moved: '沙箱搬好了',
+    notMoved: '沙箱沒有搬過去',
+    notStarted: '在新位置沒能啟動',
     quota: '5 小時額度已用完，20:30 恢復',
     files: '能開的檔案快用完了',
     byHand: '已交給合併佇列，結果要你來標記',
@@ -181,6 +190,9 @@ const ja: SampleTexts = {
     merge: '完成しました。取り込みの承認を待っています',
     done: '一覧ページにも同じ方法を使いますか？',
     signIn: '再サインインが必要です',
+    moved: 'サンドボックスの移動が終わりました',
+    notMoved: 'サンドボックスを移動できませんでした',
+    notStarted: '新しい場所で起動できませんでした',
     quota: '5 時間の利用枠を使い切りました',
     files: '開けるファイル数が残りわずかです',
     byHand: 'マージキューに提出済み、結果の記録待ちです',
@@ -231,6 +243,9 @@ const en: SampleTexts = {
     merge: 'is ready to land, once you agree',
     done: 'Do the same for the list page?',
     signIn: 'needs to sign in again',
+    moved: 'finished moving its sandbox',
+    notMoved: 'couldn’t move its sandbox',
+    notStarted: 'couldn’t start at the new location',
     quota: '5-hour limit reached',
     files: 'is almost out of open files',
     byHand: 'is in the merge queue: mark how it goes',

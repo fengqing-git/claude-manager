@@ -10,6 +10,7 @@ use cm_client::{ChatWatch, ChatWatchItem};
 use cm_daemon::testing::RebuildTiming;
 use cm_proto::chat::{
     AddChatImage, ChatCommandResult, ChatListQuery, ChatOpened, ChatRef, ChatSnapshot, ChatStarted,
+    ItemBody,
 };
 use cm_proto::{ChatHost, ChatRecoveryCause, ChatRecoveryState, ViewerPlace, method};
 use serde_json::{Value, json};
@@ -67,6 +68,17 @@ pub async fn rebuilt(tab: &mut ChatWatch, epoch: &str) -> (Vec<ChatWatchItem>, B
         "the conversation never ended for its viewer"
     );
     (items, snapshot)
+}
+
+/// The codes of the notices it holds.
+pub fn notices(snapshot: &ChatSnapshot) -> Vec<String> {
+    let items = snapshot.items.iter();
+    items
+        .filter_map(|item| match &item.body {
+            ItemBody::Notice { code, .. } => Some(code.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 pub async fn host_of(served: &Served, id: &str) -> ChatHost {

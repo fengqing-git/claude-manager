@@ -2,11 +2,13 @@
 //! an account and a Linux path; the shell turns it into the host path, asks the daemon itself
 //! which folders that account sees, and opens the real location only when it lies inside one
 //! of them. It always opens an editor or the file manager, never the file's own app, so a
-//! script or an app in a shared folder never runs.
+//! script or an app in a shared folder never runs. A picture may be read for the app's own
+//! viewer instead ([`picture`]).
 
 mod launch;
 #[cfg(target_os = "macos")]
 mod macos;
+pub(crate) mod picture;
 mod target;
 mod vscode;
 #[cfg(windows)]

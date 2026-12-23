@@ -97,7 +97,9 @@ describe('general settings', () => {
     pretendPlatform('mac');
     const { unmount } = renderWithProviders(<GeneralSettings />);
 
-    expect(await screen.findByText('帳號沒有任何工作階段時才會計時')).toBeVisible();
+    expect(
+      await screen.findByText('帳號沒有任何工作階段（包括插件開的對話）時才會計時'),
+    ).toBeVisible();
     expect(screen.getByRole('button', { name: /閒置自動停止/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /結束 App 時/ })).toBeInTheDocument();
     // Rows whose label says it all carry no description.

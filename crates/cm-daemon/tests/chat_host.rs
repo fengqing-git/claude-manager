@@ -7,6 +7,8 @@ mod common;
 
 #[path = "chat_host/bridge.rs"]
 mod bridge;
+#[path = "chat_host/in_use.rs"]
+mod in_use;
 #[path = "chat_host/lifecycle.rs"]
 mod lifecycle;
 #[path = "chat_host/methods.rs"]

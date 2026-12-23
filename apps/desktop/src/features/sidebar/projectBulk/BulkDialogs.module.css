@@ -1,3 +1,8 @@
+/* What a screen reader hears after the title; laid out as if it were not there. */
+.about {
+  display: contents;
+}
+
 /* The conversations a question is about: a quiet well, one line each. */
 .list {
   display: grid;

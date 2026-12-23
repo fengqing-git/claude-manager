@@ -1,11 +1,15 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setUiPreferences } from '@/app/uiPreferences';
+import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { actAsViewer, patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
+import type { InstanceView } from '@/ipc/types';
+import { movingAccount } from '@/test/disks';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -120,6 +124,19 @@ describe('the conversation sidebar', () => {
     unmount();
   });
 
+  it('marks a folded folder while one the phone started waits in it', async () => {
+    const { user, unmount } = render(work, 'terminal');
+    const tree = await list();
+    await within(tree).findByRole('row', { name: /^修正登入後 token .*在電腦的終端機等你/ });
+    const folder = within(tree).getByRole('row', { name: /^app，Developer，/ });
+    const mark = () => folder.querySelector('[data-activity]')?.getAttribute('data-activity');
+    expect(mark()).toBeUndefined();
+    await user.click(within(folder).getByText('app'));
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+    expect(mark()).toBe('waiting');
+    unmount();
+  });
+
   it('says which plugin opened one it runs, and opens it without asking', async () => {
     const { user, unmount } = render(work, 'off', 'idle');
     const tree = await list();
@@ -169,14 +186,53 @@ describe('the conversation sidebar', () => {
     unmount();
   });
 
-  it('asks to start the account’s Linux first when it is stopped', async () => {
+  it('takes one of a stopped account up without asking, as 「＋」 starts a new one', async () => {
     const { user, unmount } = render(research);
     const tree = await list();
     await user.click(await within(tree).findByText('第三章的圖表重畫'));
-    const dialog = await screen.findByRole('alertdialog', { name: '要啟動「Research」嗎？' });
-    expect(useTerminalStore.getState().order[4] ?? []).toEqual([]);
-    await user.click(within(dialog).getByRole('button', { name: '啟動並接續' }));
     await waitFor(() => expect(useTerminalStore.getState().order[4]).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    const [tabId] = useTerminalStore.getState().order[4] ?? [];
+    expect(useTerminalStore.getState().tabs[tabId ?? '']).toMatchObject({
+      resume: '0192f7a0-0006-7000-8004-000000000002',
+    });
+    unmount();
+  });
+
+  it.each([
+    [
+      'the company keeps it stopped here',
+      { ...research, status: { ...research.status, copyRestricted: true, copyBlocked: true } },
+    ],
+    ['its disk is missing', unplugged()],
+    ['its sandbox moves', movingAccount(research, 'copying')],
+  ])('says why instead in an account that can’t start: %s', async (_, view) => {
+    const { user, unmount } = render(view);
+    const tree = await list();
+    await user.click(await within(tree).findByText('第三章的圖表重畫'));
+    const dialog = await screen.findByRole('alertdialog', { name: '無法啟動「Research」' });
+    await user.click(within(dialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(useTerminalStore.getState().order[4] ?? []).toEqual([]);
+    unmount();
+  });
+
+  it('has nothing left to say once the account can start', async () => {
+    let show: (view: InstanceView) => void = () => {};
+    function Area() {
+      const [view, setView] = useState(unplugged());
+      show = setView;
+      return <TerminalArea view={view} />;
+    }
+    const connection = createMockConnection({ live: false, latency: 0, sampleConversations: true });
+    const { user, unmount } = renderWithProviders(<Area />, { connection });
+    const tree = await list();
+    await user.click(await within(tree).findByText('第三章的圖表重畫'));
+    await screen.findByRole('alertdialog', { name: '無法啟動「Research」' });
+    act(() => show(research));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    act(() => show(unplugged()));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     unmount();
   });
 

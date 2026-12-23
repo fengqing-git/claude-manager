@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useDiskLocations } from '@/ipc/queries';
-import type { InstanceView } from '@/ipc/types';
+import type { InstanceView, OldDisk } from '@/ipc/types';
 import { unbroken } from '@/lib/format';
 import { useFormat } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
@@ -14,6 +14,12 @@ import { RemoveOldDialog } from './RemoveOldDialog';
 import styles from './SandboxPlaceRows.module.css';
 import { useMoveBack } from './useMoveBack';
 import { usePlaceText } from './usePlaceText';
+
+/** What becomes of the files a move left. */
+function prospectOf({ canGoBack, isUsedElsewhere }: OldDisk) {
+  if (isUsedElsewhere) return 'theirs';
+  return canGoBack ? 'waits' : 'retries';
+}
 
 /**
  * Where the account's sandbox is, with the way to move it, and, after a move, what is still at
@@ -37,15 +43,20 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
   const path = diskMissing?.path ?? place?.path;
   const bytes = accountIn(place, instance)?.bytes;
   const move = useRef<HTMLButtonElement>(null);
-  const hasOld = Boolean(oldDisk) && !isMoving;
-  const hadOld = useRef(hasOld);
-  // The old files' row goes with the button that was pressed: the keyboard goes on from above it.
+  const goBack = useRef<HTMLButtonElement>(null);
+  /** What the old files' row still offers: their deletion, and at least the row itself. */
+  const offered = !oldDisk || isMoving ? 0 : oldDisk.isUsedElsewhere ? 1 : 2;
+  const wasOffered = useRef(offered);
+  // The button that was pressed goes, alone or with its row: the keyboard goes on from the one
+  // before it.
   useEffect(() => {
-    if (hadOld.current && !hasOld && document.activeElement === document.body) {
-      move.current?.focus({ preventScroll: true });
+    if (isRemoving) return;
+    if (offered < wasOffered.current && document.activeElement === document.body) {
+      const before = goBack.current ?? move.current;
+      before?.focus({ preventScroll: true });
     }
-    hadOld.current = hasOld;
-  }, [hasOld]);
+    wasOffered.current = offered;
+  }, [offered, isRemoving]);
 
   return (
     <>
@@ -100,7 +111,10 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
           label={t('disks.old.left', { size: format.bytes(oldDisk.bytes) })}
           description={
             <span className={styles.lines}>
-              <span>{t(oldDisk.canGoBack ? 'disks.old.waits' : 'disks.old.retries')}</span>
+              <span>{t(`disks.old.${prospectOf(oldDisk)}`)}</span>
+              {oldDisk.isUsedElsewhere && oldDisk.canGoBack && (
+                <span>{t('disks.old.theirsBack')}</span>
+              )}
               {back.error && <ErrorNotice error={back.error} instanceId={instance} />}
             </span>
           }
@@ -108,6 +122,7 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
           <span className={styles.buttons}>
             {oldDisk.canGoBack && (
               <Button
+                ref={goBack}
                 size="small"
                 icon={<Undo2 />}
                 isDisabled={!isIdle}
@@ -117,14 +132,16 @@ export function SandboxPlaceRows({ view }: { view: InstanceView }) {
                 {t('disks.move.back')}
               </Button>
             )}
-            <Button
-              size="small"
-              tone="danger"
-              isDisabled={back.isPending}
-              onPress={() => setRemoving(true)}
-            >
-              {t('disks.old.delete')}
-            </Button>
+            {!oldDisk.isUsedElsewhere && (
+              <Button
+                size="small"
+                tone="danger"
+                isDisabled={back.isPending}
+                onPress={() => setRemoving(true)}
+              >
+                {t('disks.old.delete')}
+              </Button>
+            )}
           </span>
         </SettingsRow>
       )}

@@ -108,7 +108,7 @@ fn who(notice: &DeskNotice, language: Language) -> String {
     }
 }
 
-/// Usage limits and sign-ins: only the app's own words.
+/// Usage limits, sign-ins and where a disk went: only the app's own words.
 fn says_nothing_private(body: &DeskNoticeBody) -> bool {
     matches!(
         body,
@@ -117,6 +117,9 @@ fn says_nothing_private(body: &DeskNoticeBody) -> bool {
             | DeskNoticeBody::QuotaRestored { .. }
             | DeskNoticeBody::QuotaNearlyFull { .. }
             | DeskNoticeBody::FilesLow { .. }
+            | DeskNoticeBody::DiskMoved { .. }
+            | DeskNoticeBody::DiskNotMoved { .. }
+            | DeskNoticeBody::DiskNotStarted
     )
 }
 
@@ -232,6 +235,27 @@ fn what(notice: &DeskNotice, language: Language) -> String {
             ],
             notice.source.goal.as_deref(),
         ),
+        DeskNoticeBody::DiskMoved { .. } => say([
+            "沙箱搬好了",
+            "沙箱搬好了",
+            "サンドボックスの移動が終わりました",
+            "finished moving its sandbox",
+        ])
+        .to_owned(),
+        DeskNoticeBody::DiskNotMoved { .. } => say([
+            "沙箱沒有搬過去",
+            "沙箱没有搬过去",
+            "サンドボックスを移動できませんでした",
+            "couldn’t move its sandbox",
+        ])
+        .to_owned(),
+        DeskNoticeBody::DiskNotStarted => say([
+            "在新位置沒能啟動",
+            "在新位置没能启动",
+            "新しい場所で起動できませんでした",
+            "couldn’t start at the new location",
+        ])
+        .to_owned(),
         DeskNoticeBody::ChatFailed { text } => with(FAILED, text.as_deref()),
         DeskNoticeBody::SignInNeeded { .. } => say(SIGN_IN).to_owned(),
         DeskNoticeBody::MemberDown { problem, .. } => say(trouble(*problem)).to_owned(),
@@ -242,13 +266,27 @@ fn what(notice: &DeskNotice, language: Language) -> String {
             Timestamp::now(),
             &TimeZone::system(),
         ),
-        DeskNoticeBody::QuotaRestored { window } => quota_words::line(
-            window,
-            None,
-            of_push(language),
-            Timestamp::now(),
-            &TimeZone::system(),
-        ),
+        DeskNoticeBody::QuotaRestored { window, waiting } => {
+            let restored = quota_words::line(
+                window,
+                None,
+                of_push(language),
+                Timestamp::now(),
+                &TimeZone::system(),
+            );
+            match (waiting, language) {
+                (None, _) => restored,
+                (Some(count), Language::ZhTw) => format!("{restored}，有 {count} 則訊息還沒送出"),
+                (Some(count), Language::ZhCn) => format!("{restored}，有 {count} 条消息还没有发送"),
+                (Some(count), Language::Ja) => {
+                    format!("{restored}。{count} 件のメッセージはまだ送信していません")
+                }
+                (Some(1), Language::En) => format!("{restored}. 1 message hasn’t been sent yet"),
+                (Some(count), Language::En) => {
+                    format!("{restored}. {count} messages haven’t been sent yet")
+                }
+            }
+        }
         DeskNoticeBody::QuotaNearlyFull {
             window, percent, ..
         } => {

@@ -15,7 +15,9 @@ import { type DaemonLink, followLink, linkOf } from './daemonLink';
 import { changeDaemonChat, daemonChatOf, feedViewer } from './daemonStore';
 import { isSameChat, readChatRef } from './decode';
 import { endedByEngine } from './engineFailure';
+import { noteFullAccessEnded } from './fullAccessEnded';
 import { followPast } from './pastRetry';
+import { settleUnsure } from './unsureSend';
 
 /** Watches opened in a row that never delivered: then the tab gives up on the engine. */
 const MAX_RETRIES = 5;
@@ -57,6 +59,7 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
       const isSnapshot = opened.kind === 'snapshot';
       if (isSnapshot) followNamed(tabId, link, opened.chat);
       const before = nextOf(tabId);
+      const held = daemonChatOf(tabId);
       take(tabId, { kind: 'opened', opened });
       const isRenewed = isSnapshot && renewals.get(link) === 'asked';
       if (isRenewed) renewals.set(link, 'done');
@@ -68,8 +71,10 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
         return;
       }
       link.retries = 0;
-      if (isSnapshot) followOpened(tabId);
-      else followAdded(tabId, itemsAddedIn(opened, before, nextOf(tabId)));
+      if (isSnapshot) {
+        noteFullAccessEnded(tabId, held);
+        followOpened(tabId);
+      } else followAdded(tabId, itemsAddedIn(opened, before, nextOf(tabId)));
       if (isRenewed) askEarlier(tabId);
       followStarts(tabId);
     },
@@ -129,6 +134,7 @@ function letWatchGo(link: DaemonLink): void {
 
 function take(tabId: string, input: ViewerInput): void {
   for (const action of feedViewer(tabId, input)) carryOut(tabId, action);
+  settleUnsure(tabId, input.kind === 'opened');
   fillContent(tabId);
   followPast(tabId, askEarlier);
 }

@@ -17,6 +17,8 @@ mod answers;
 mod claude_desktop;
 #[path = "remote_chats/computer.rs"]
 mod computer;
+#[path = "remote_chats/disks.rs"]
+mod disks;
 #[path = "remote_chats/doing.rs"]
 mod doing;
 #[path = "remote_chats/engines.rs"]
@@ -47,6 +49,8 @@ mod live_activity;
 mod load;
 #[path = "remote_chats/models.rs"]
 mod models;
+#[path = "remote_chats/not_started.rs"]
+mod not_started;
 #[path = "remote_chats/overview.rs"]
 mod overview;
 #[path = "remote_chats/past.rs"]

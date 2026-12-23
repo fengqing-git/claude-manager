@@ -243,28 +243,6 @@
   font-family: var(--font-ui);
 }
 
-/* Calls that only look, and small moves: one quiet line. */
-.steps {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 22px;
-  color: var(--color-text-tertiary);
-  font: 12.5px / 1.5 var(--font-ui);
-}
-
-.steps :global(.lucide) {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  stroke-width: 1.8;
-}
-
-.stepWords {
-  min-width: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .chip,
   .chipDot,

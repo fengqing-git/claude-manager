@@ -12,7 +12,7 @@ use jiff::Timestamp;
 
 use super::Crew;
 use super::board::Task;
-use super::git::TaskGit;
+use super::git::{TaskGit, Urgency};
 
 #[derive(Default)]
 pub(super) struct Digests {
@@ -26,8 +26,8 @@ impl Crew {
         let Some(found) = self.state().tasks.get(task).cloned() else {
             return;
         };
-        let turns = Arc::clone(&self.digests.turns);
         let turn = {
+            let turns = &self.digests.turns;
             let mut turns = turns.lock().unwrap_or_else(PoisonError::into_inner);
             let turn = turns.entry(found.id.clone()).or_default();
             *turn += 1;
@@ -35,24 +35,32 @@ impl Crew {
         };
         let crew = Arc::clone(self);
         self.spawn(async move {
-            let Some(body) = crew.compose_digest(&found).await else {
-                return;
-            };
-            let (id, at) = (found.id.clone(), Timestamp::now());
-            let saved = crew
-                .store
-                .call(move |store| {
-                    let latest = turns.lock().unwrap_or_else(PoisonError::into_inner);
-                    if latest.get(&id) != Some(&turn) {
-                        return Ok(());
-                    }
-                    store.set_crew_task_digest(&id, &body, at)
-                })
-                .await;
-            if let Err(error) = saved {
-                tracing::warn!(task = found.id, code = %error.code, "could not keep a digest");
+            // At once with the files recorded last: git may be a while saying which they are now.
+            for urgency in [None, Some(Urgency::Background)] {
+                if let Some(body) = crew.compose_digest(&found, urgency).await {
+                    crew.keep_digest(&found.id, turn, body).await;
+                }
             }
         });
+    }
+
+    /// Keeps what the task's turn `turn` left, unless a later one ended.
+    async fn keep_digest(&self, task: &str, turn: u64, body: String) {
+        let turns = Arc::clone(&self.digests.turns);
+        let (id, at) = (task.to_owned(), Timestamp::now());
+        let saved = self
+            .store
+            .call(move |store| {
+                let latest = turns.lock().unwrap_or_else(PoisonError::into_inner);
+                if latest.get(&id) != Some(&turn) {
+                    return Ok(());
+                }
+                store.set_crew_task_digest(&id, &body, at)
+            })
+            .await;
+        if let Err(error) = saved {
+            tracing::warn!(task, code = %error.code, "could not keep a digest");
+        }
     }
 
     /// The digest a new conversation of the task starts from, instead of its latest report.
@@ -65,8 +73,13 @@ impl Crew {
         kept.ok().flatten().map(|(body, _)| body)
     }
 
-    /// What a takeover needs of the task as it stands now.
-    pub(in crate::crew) async fn compose_digest(&self, task: &Task) -> Option<String> {
+    /// What a takeover needs of the task as it stands now; without `urgency`, git is not asked
+    /// which files it changed.
+    pub(in crate::crew) async fn compose_digest(
+        &self,
+        task: &Task,
+        urgency: Option<Urgency>,
+    ) -> Option<String> {
         let wanted = task.id.clone();
         let (history, report, recorded) = self
             .store
@@ -79,7 +92,11 @@ impl Crew {
             })
             .await
             .ok()?;
-        let files = match self.changed_files(task).await {
+        let changed = match urgency {
+            Some(urgency) => self.changed_files(task, urgency).await,
+            None => None,
+        };
+        let files = match changed {
             Some(files) => files,
             None => recorded
                 .into_iter()
@@ -100,11 +117,14 @@ impl Crew {
     }
 
     /// The files its branch changed; none when git cannot say now.
-    async fn changed_files(&self, task: &Task) -> Option<Vec<TeamChangedFile>> {
+    async fn changed_files(&self, task: &Task, urgency: Urgency) -> Option<Vec<TeamChangedFile>> {
         if task.branch.is_none() || task.base.is_none() || task.is_read_only {
             return None;
         }
         let goal = self.goal_git(&task.goal).ok()?;
-        self.repos.files(goal, TaskGit::of(task)).await.ok()
+        self.repos
+            .files(goal, TaskGit::of(task), urgency)
+            .await
+            .ok()
     }
 }

@@ -34,6 +34,7 @@ struct World {
     chat: Arc<ChatService>,
     is_signed_out: AtomicBool,
     prepare: Mutex<Result<(), String>>,
+    ready_wait: Mutex<Duration>,
     turn_wait: Mutex<Duration>,
     has_code_mode: AtomicBool,
     code_modes: super::CodeModes,
@@ -74,6 +75,9 @@ impl Accounts for World {
     }
     fn record_bytes(&self, _: InstanceId, _: &str) -> BoxFuture<'static, Option<u64>> {
         Box::pin(std::future::ready(*self.record_bytes.lock().unwrap()))
+    }
+    fn ready_wait(&self, _: InstanceId) -> BoxFuture<'static, Duration> {
+        Box::pin(std::future::ready(*self.ready_wait.lock().unwrap()))
     }
     fn turn_wait(&self) -> Duration {
         *self.turn_wait.lock().unwrap()
@@ -157,6 +161,7 @@ impl Member {
                 chat,
                 is_signed_out: AtomicBool::new(false),
                 prepare: Mutex::new(Ok(())),
+                ready_wait: Mutex::new(super::launch::READY),
                 turn_wait: Mutex::new(super::TURN_WAIT),
                 has_code_mode: AtomicBool::new(false),
                 code_modes: super::CodeModes::default(),

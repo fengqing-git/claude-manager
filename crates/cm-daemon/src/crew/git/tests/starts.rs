@@ -3,11 +3,12 @@
 use pretty_assertions::assert_eq;
 
 use super::*;
-use crate::crew::git::{Compare, Trees};
+use crate::crew::git::{Compare, Trees, Urgency};
 
 impl Fixture {
     async fn files_of(&self, task: TaskGit) -> Vec<String> {
-        let files = self.repos.files(self.goal.clone(), task).await.unwrap();
+        let goal = self.goal.clone();
+        let files = self.repos.files(goal, task, Urgency::Waited).await.unwrap();
         files.into_iter().map(|file| file.path).collect()
     }
 

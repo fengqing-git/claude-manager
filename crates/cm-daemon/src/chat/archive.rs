@@ -97,6 +97,11 @@ pub(crate) trait Archive: Send + Sync {
     fn is_in_linux(&self, _instance: cm_model::InstanceId) -> Option<bool> {
         None
     }
+    /// Refuses while `instance`'s Linux could not start: its disk is on its way to another
+    /// place, or can't be reached.
+    async fn check_ready(&self, _instance: cm_model::InstanceId) -> Result<(), ApiError> {
+        Ok(())
+    }
     /// Where a conversation of `instance`'s may start for `folder`: a folder shared with it, as
     /// `chatHost.create` checks; the canonical path.
     async fn start_folder(
@@ -499,6 +504,10 @@ impl Archive for DaemonArchive {
             Records::Apart | Records::Own => Some(true),
             Records::Unsaid => None,
         }
+    }
+
+    async fn check_ready(&self, instance: cm_model::InstanceId) -> Result<(), ApiError> {
+        crate::disk_locations::check_ready(&*self.daemon()?, instance).await
     }
 
     async fn start_folder(

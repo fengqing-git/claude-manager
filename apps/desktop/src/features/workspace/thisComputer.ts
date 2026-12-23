@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
 import { useErrorToast } from '@/features/errors/useErrorToast';
+import { projectKey } from '@/features/sidebar/projectPaths';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import type { FolderView, InstanceView } from '@/ipc/types';
-import { isWithin } from '@/lib/paths';
 
 // "This computer": a conversation that needs no project. Claude still runs in the account's
 // Linux, in a folder of the account's own that the daemon makes and shares on first use, so
@@ -17,10 +17,11 @@ export function thisComputerOf(
   return folders?.find((folder) => folder.workspaceOf === instanceId) ?? null;
 }
 
-/** A path in an account's "This computer" folder, rather than in a project. */
+/** An account's "This computer" folder itself: one made inside it is a project like any other. */
 export function isThisComputer(path: string, folders: readonly FolderView[] | undefined): boolean {
+  const key = projectKey(path);
   return (folders ?? []).some(
-    (folder) => folder.workspaceOf != null && isWithin(path, folder.path),
+    (folder) => folder.workspaceOf != null && projectKey(folder.path) === key,
   );
 }
 

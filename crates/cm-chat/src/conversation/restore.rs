@@ -2,9 +2,11 @@
 //! the messages waiting in its queue, whole, and whether a turn's end went unseen. ［繼續］
 //! starts a conversation again with `--resume` and hands them back: they go once it is free.
 
+use cm_chat_proto::desktop::DesktopUsageLimit;
 use cm_chat_proto::limits::{MAX_IMAGES, MAX_QUEUE, MAX_SEND_CHARS, is_valid_key};
-use cm_chat_proto::{ChatImage, Timestamp};
+use cm_chat_proto::{ChatCommandResult, ChatImage, Timestamp, notice};
 
+use super::queue::Entry;
 use super::{Conversation, Effects, PersonMessages};
 
 /// A message waiting to be sent, whole, as the service keeps it.
@@ -14,6 +16,16 @@ pub struct WaitingMessage {
     pub key: String,
     pub text: String,
     pub images: Vec<ChatImage>,
+}
+
+impl From<&Entry> for WaitingMessage {
+    fn from(entry: &Entry) -> Self {
+        Self {
+            key: entry.key.clone(),
+            text: entry.text.clone(),
+            images: entry.images.clone(),
+        }
+    }
 }
 
 impl WaitingMessage {
@@ -28,19 +40,19 @@ impl WaitingMessage {
 }
 
 impl Conversation {
-    /// The queue, oldest first, whole: what to keep for a restart.
+    /// What to keep for a restart, oldest first, whole: the person's messages that were handed
+    /// over during a turn and not read, the one going in now, until its Enter, and the queue. The
+    /// daemon follows by itself what it handed over.
     pub fn waiting(&self) -> Vec<WaitingMessage> {
         if let Some(successor) = &self.successor {
             return successor.waiting();
         }
         self.reach
             .entries()
+            .chain(self.delivery.going())
+            .filter(|entry| entry.is_person)
             .chain(self.queue.entries())
-            .map(|entry| WaitingMessage {
-                key: entry.key.clone(),
-                text: entry.text.clone(),
-                images: entry.images.clone(),
-            })
+            .map(WaitingMessage::from)
             .collect()
     }
 
@@ -56,26 +68,32 @@ impl Conversation {
             .entries()
             .chain(self.delivery.going())
             .chain(self.queue.entries())
-            .map(|entry| WaitingMessage {
-                key: entry.key.clone(),
-                text: entry.text.clone(),
-                images: entry.images.clone(),
-            })
+            .map(WaitingMessage::from)
             .collect()
     }
 
+    /// A turn ran as what the conversation runs on ended under it: nothing of that goes on, and
+    /// the log says so before anything else.
+    pub fn note_interrupted(&mut self, now: Timestamp) -> Effects {
+        self.now = now;
+        self.add_notice(notice::TURN_INTERRUPTED, "");
+        self.take_effects()
+    }
+
     /// Takes back what waited when the conversation was last stopped, behind anything waiting
-    /// now; a message unlike any a `send` queues is left out. They go once the session is free.
+    /// now; a message unlike any a `send` queues is left out. They go once the session is free,
+    /// or, kept for a used-up `limit`, once the person sends them.
     pub fn restore(
         &mut self,
         now: Timestamp,
         waiting: Vec<WaitingMessage>,
+        limit: Option<DesktopUsageLimit>,
         is_unseen: bool,
     ) -> Effects {
         self.now = now;
         if let Some(successor) = &mut self.successor {
             // Its log is handed out once it is named, as `forward` does.
-            let theirs = successor.restore(now, waiting, is_unseen);
+            let theirs = successor.restore(now, waiting, limit, is_unseen);
             let mut effects = self.take_effects();
             effects.requests.extend(theirs.requests);
             return effects;
@@ -83,15 +101,21 @@ impl Conversation {
         if self.is_ended() {
             return self.take_effects();
         }
+        let has_said = |entry: &Entry| entry.is_person && !entry.is_command();
+        let is_alone = !self.queue.entries().iter().any(has_said);
         for message in waiting.into_iter().filter(WaitingMessage::is_sound) {
             if self.queue.len() >= MAX_QUEUE {
                 break;
             }
             let mut entry = self.queue_entry(&message.key, message.text.trim(), message.images);
             entry.is_next_step = self.person != PersonMessages::AfterTurn;
-            self.queue.push(entry);
+            let position = self.queue.push(entry);
+            // Whoever sent it may not have heard that it was taken, and sends it again.
+            let taken = ChatCommandResult::Queued { position };
+            self.keys.remember(&message.key, now, &taken);
         }
         self.turn.has_unseen_end |= is_unseen;
+        self.restore_limit(limit, is_alone);
         self.pump();
         self.refresh();
         self.take_effects()

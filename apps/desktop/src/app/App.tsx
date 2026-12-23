@@ -36,7 +36,7 @@ export function App({ connection, linked = null }: AppProps) {
     linked ? linkedConnection(connection, linked) : connection,
   );
   const [queryClient] = useState(createQueryClient);
-  const [router] = useState(createAppRouter);
+  const [router] = useState(() => createAppRouter({ isLinked: linked !== null }));
   useEffect(() => {
     const timer = window.setTimeout(preloadPages, 300);
     return () => window.clearTimeout(timer);

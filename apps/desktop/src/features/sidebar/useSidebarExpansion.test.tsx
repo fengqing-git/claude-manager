@@ -114,3 +114,29 @@ describe('a project the person neither opened nor folded', () => {
     expect(list.open()).toEqual([1, 2, 3, 4, 5]);
   });
 });
+
+it('opens what a row is folded away in, folded for good or only while searching', () => {
+  useSidebarStore.setState({ projects: { work: { '/7': false } }, folded: { work: { c7: true } } });
+  const [seventh] = foldersOf([7]);
+  const root = seventh?.roots[0];
+  if (!seventh || !root) throw new Error('no row');
+  const child = { ...root, key: 'child', session: 'child' };
+  root.children = [child];
+  const tree = {
+    ...treeOf([seventh]),
+    byKey: new Map([root, child].map((node) => [node.key, node])),
+    parentOf: new Map([['child', 'c7']]),
+  };
+  const list = show({ tree });
+  const shut = () => ['project:/7', 'c7'].filter((key) => !list.result.current.isOpen(key));
+  expect(shut()).toEqual(['project:/7', 'c7']);
+  act(() => list.result.current.unfold('/7', ['c7']));
+  expect(shut()).toEqual([]);
+
+  list.change({ tree, query: 'c' });
+  act(() => list.result.current.toggleProject('/7'));
+  act(() => list.result.current.onExpandedChange(new Set()));
+  expect(shut()).toEqual(['project:/7', 'c7']);
+  act(() => list.result.current.unfold('/7', ['c7']));
+  expect(shut()).toEqual([]);
+});

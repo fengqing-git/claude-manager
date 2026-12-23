@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { passes, turnErrorKind } from './turnErrors';
+
+const kindOf = (detail: string) => turnErrorKind({ detail });
+
+// As Claude Code 2.1.356 worded them.
+const SAID = {
+  overloaded: [
+    'API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (https://gateway.example.com).',
+    'Repeated 529 Overloaded errors',
+  ],
+  server: [
+    'API Error: 500 Internal server error. This is a server-side issue, usually temporary — try again in a moment.',
+    'API Error: 503 Service unavailable',
+  ],
+  busy: [
+    'API Error: Server is temporarily limiting requests (not your usage limit) · Number of request tokens has exceeded your per-minute rate limit',
+    'API Error: 429 Too many requests',
+  ],
+  network: [
+    'Request timed out',
+    'API Error: Connection error.',
+    'Unable to connect to API. Check your internet connection',
+    'Can’t reach the API server — check your internet or DNS',
+    'API Error: Server error mid-response. The response above may be incomplete.',
+    'API Error: The response stopped arriving. The response above may be incomplete.',
+    'API Error: Connection lost before a response was produced. Try again.',
+  ],
+  signIn: [
+    'Please run /login · API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token.',
+    'Not logged in · Please run /login',
+    'Invalid API key · Fix external API key',
+  ],
+  credit: ['Credit balance is too low', "You're out of usage credits. /model to switch models."],
+  tooLong: [
+    'Prompt is too long · compacted as far as it can go, but the request is still about 250k tokens, over the 200k context limit',
+  ],
+} as const;
+
+describe('what a failed turn’s words say', () => {
+  it.each(Object.entries(SAID))('tells %s', (kind, words) => {
+    for (const each of words) expect(kindOf(each), each).toBe(kind);
+  });
+
+  it('leaves words it does not know as they are', () => {
+    for (const each of [
+      '',
+      'API Error: 400 due to tool use concurrency issues.',
+      'API Error: 404 model: not-a-model',
+      'The hook stopped this turn',
+    ]) {
+      expect(kindOf(each), each).toBeNull();
+    }
+  });
+
+  it('takes a used-up limit from the daemon alone, never from the words', () => {
+    const detail = "You've hit your 5-hour limit · resets 11am (Asia/Taipei)";
+    expect(kindOf(detail)).toBeNull();
+    const limit = { window: 'five_hour', resetsAt: null };
+    expect(turnErrorKind({ detail, limit })).toBe('limit');
+  });
+
+  it('knows which trouble passes by itself', () => {
+    expect((['overloaded', 'server', 'busy', 'network'] as const).every(passes)).toBe(true);
+    expect((['signIn', 'credit', 'tooLong', 'limit'] as const).some(passes)).toBe(false);
+  });
+});

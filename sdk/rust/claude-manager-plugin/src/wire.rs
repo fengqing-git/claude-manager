@@ -216,3 +216,33 @@ pub(crate) fn tagged<'a>(
     };
     Ok((case, payload))
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::bindings::claude_manager::plugin::types::{CrewStop, CrewStopCause};
+
+    /// An app that is newer than the plugin may name causes the plugin came before.
+    #[test]
+    fn a_cause_from_a_later_app_is_unknown_and_the_rest_still_arrives() {
+        let stop = |cause: Value| {
+            CrewStop::from_wire(&json!({
+                "reason": "cannot_start",
+                "detail": "why",
+                "cause": cause,
+                "aKeyFromALaterApp": 1,
+            }))
+            .unwrap()
+        };
+        let later = stop(json!("a_cause_from_a_later_app"));
+        assert!(matches!(later.cause, Some(CrewStopCause::Unknown)));
+        assert_eq!(later.detail.as_deref(), Some("why"));
+        assert!(matches!(
+            stop(json!("network")).cause,
+            Some(CrewStopCause::Network)
+        ));
+        assert!(stop(Value::Null).cause.is_none());
+    }
+}

@@ -95,6 +95,7 @@ fn card(project: &CrewProject, goal: &CrewGoal, body: DeskNoticeBody, at: Timest
         session: goal.session.clone(),
         project: Some(project.id.clone()),
         goal: Some(goal.id.clone()),
+        ..About::default()
     };
     Card::passing(
         format!("{word}:{}:{}", goal.id, at.as_millisecond()),

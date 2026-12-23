@@ -7,7 +7,7 @@
 
 use serde_json::Value;
 
-use crate::prompt::{is_truthy, person_prompt, sent};
+use crate::prompt::{is_from_elsewhere, is_truthy, person_prompt, sent};
 use crate::title::{MAX_TITLE, PromptTitle, prompt_title};
 use crate::transcript::one_line;
 
@@ -45,6 +45,11 @@ impl Opening {
             return Some(prompt_title(&text));
         }
         if *self == Self::Command {
+            return None;
+        }
+        if is_from_elsewhere(record) {
+            // What Claude says next answers this, and no command before it.
+            *self = Self::Nothing;
             return None;
         }
         if let Some(title) = sent(record).and_then(|(text, _)| command_title(&text)) {

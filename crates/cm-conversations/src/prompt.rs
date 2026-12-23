@@ -66,15 +66,8 @@ pub(crate) fn sent(record: &Value) -> Option<(String, Vec<&Value>)> {
         || HIDDEN_FLAGS
             .iter()
             .any(|flag| record.get(*flag).is_some_and(is_truthy))
+        || is_from_elsewhere(record)
     {
-        return None;
-    }
-    let origin = record
-        .get("origin")
-        .and_then(Value::as_object)
-        .and_then(|origin| origin.get("kind"))
-        .and_then(Value::as_str);
-    if origin.is_some_and(|kind| HIDDEN_ORIGINS.contains(&kind)) {
         return None;
     }
     let content = record
@@ -102,6 +95,16 @@ pub(crate) fn sent(record: &Value) -> Option<(String, Vec<&Value>)> {
         _ => return None,
     }
     Some((texts.join("\n"), images))
+}
+
+/// Whether another conversation or a background task sent this for Claude to answer.
+pub(crate) fn is_from_elsewhere(record: &Value) -> bool {
+    record
+        .get("origin")
+        .and_then(Value::as_object)
+        .and_then(|origin| origin.get("kind"))
+        .and_then(Value::as_str)
+        .is_some_and(|kind| HIDDEN_ORIGINS.contains(&kind))
 }
 
 /// Python's truth of a JSON value.

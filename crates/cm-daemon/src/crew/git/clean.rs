@@ -231,6 +231,7 @@ impl LinuxRepos {
             self.team.clear_away(&git, repository, &aside.path).await;
             return Ok(());
         }
+        let turn = site.turn(worktree).await;
         let is_aside = git.set_aside(repository, &place, &aside_place).await;
         if is_aside {
             let left = git.uncommitted_in(worktree, Some(&aside_place)).await;
@@ -244,6 +245,7 @@ impl LinuxRepos {
                 return Err("its worktree changed while it was being removed; it stays".into());
             }
         }
+        drop(turn);
         let mut remove = vec!["worktree", "remove"];
         if is_aside {
             // Its files are gone to git once set aside; they were looked at.

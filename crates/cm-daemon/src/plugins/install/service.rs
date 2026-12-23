@@ -112,7 +112,8 @@ impl std::fmt::Debug for Installer {
     }
 }
 
-/// An install or update under way; dropping it lets the next one of its plugin begin.
+/// An install or update under way; dropping it lets the next one of its plugin begin and tells
+/// the app's windows it is over, however it ended.
 pub(super) struct Work<'a> {
     installer: &'a Installer,
     slug: String,
@@ -123,6 +124,7 @@ impl Drop for Work<'_> {
     fn drop(&mut self) {
         guard(&self.installer.work).remove(&self.slug);
         self.installer.progress.forget(&self.slug);
+        self.installer.changed();
     }
 }
 

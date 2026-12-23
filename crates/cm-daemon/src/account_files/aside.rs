@@ -310,10 +310,16 @@ async fn parts(
             tracing::info!(instance = %instance.id, "the account never had a Linux disk");
         }
     }
+    let status = daemon.instances.status(instance.id);
+    let is_used_elsewhere = status.old_disk.is_some_and(|old| old.is_used_elsewhere);
     for record in moves.iter().filter(|record| record.instance == instance.id) {
         let Some((location, folders)) = other_copy(record) else {
             continue;
         };
+        // It is another computer's by now: nothing of it is to go, now or later.
+        if record.step.is_switched() && is_used_elsewhere {
+            continue;
+        }
         let Some(place) = place_of(daemon, location) else {
             continue;
         };

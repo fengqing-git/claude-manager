@@ -7,7 +7,10 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_client::ChatWatchItem;
 use cm_proto::chat::{AddChatImage, ChatCommandResult, ChatListQuery, ChatOpened};
-use cm_proto::{ChatHostEndedBy, ChatHostState, ChatHostTarget, Event, ViewerPlace, method};
+use cm_proto::{
+    ChatHostEndedBy, ChatHostState, ChatHostTarget, Event, RenameConversation, StopInstance,
+    ViewerPlace, method,
+};
 use serde_json::{Value, json};
 
 use crate::common::next_event;
@@ -134,6 +137,15 @@ async fn after_a_restart_the_next_tab_takes_the_session_up_with_its_queue() {
         })
         .await;
     }
+    // Whoever sent it may not have heard that it was taken before the daemon went.
+    let resent = json!({"kind": "send", "text": "first, later"});
+    assert_eq!(
+        served
+            .command(&again.chat, "k0", resent, None)
+            .await
+            .unwrap(),
+        ChatCommandResult::Queued { position: 1 }
+    );
     let new = folder(&served, &second);
     assert_eq!(
         images_in(&new),
@@ -148,7 +160,70 @@ async fn after_a_restart_the_next_tab_takes_the_session_up_with_its_queue() {
         command["type"] == "fill_prompt"
     })
     .await;
-    assert_eq!(commands.last().unwrap()["text"], "first, later ");
+    assert_eq!(commands.last().unwrap()["text"], "first, later ", "once");
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_a_used_up_limit_keeps_stays_kept_after_a_restart() {
+    let served = Served::start().await;
+    let resume = json!({"resume": {"session": SESSION, "isFork": false}});
+    let (first, started) = served.start_chat(resume.clone()).await;
+    served.hello(&first, 1, SESSION).await;
+    let mut watching = served.watch(&started.chat, "main", ViewerPlace::Tab).await;
+    next(&mut watching).await;
+    let turn_start = json!({"kind": "turn_start", "turn": "t1", "session": SESSION});
+    served.run.say(&first, &[event(turn_start)]);
+    until(&mut watching, |item| {
+        has(item, |event| {
+            event["kind"] == "statusChanged" && event["status"]["state"] == "replying"
+        })
+    })
+    .await;
+    let send = json!({"kind": "send", "text": "later"});
+    let queued = served.command(&started.chat, "k1", send, None).await;
+    assert_eq!(queued.unwrap(), ChatCommandResult::Queued { position: 1 });
+    let used_up =
+        json!([{"kind": "five_hour", "percentUsed": 100, "resetsAt": "2099-01-01T03:00:00Z"}]);
+    let words = "You've hit your 5-hour limit \u{b7} resets 11am (Asia/Taipei)";
+    served.run.say(
+        &first,
+        &[
+            event(json!({"kind": "usage", "rateLimits": used_up})),
+            event(json!({"kind": "turn_end", "turn": "t1", "reason": "error", "detail": words})),
+        ],
+    );
+    let file = folder(&served, &first).join("conversation.json");
+    file_until(&file, |bytes| contains(bytes, b"\"limit\"")).await;
+
+    let served = served.restart().await;
+    let (second, again) = served.start_chat(resume).await;
+    served.hello(&second, 2, SESSION).await;
+    let mut tab = served.watch(&again.chat, "main", ViewerPlace::Tab).await;
+    let ChatWatchItem::Opened(ChatOpened::Snapshot(snapshot)) = next(&mut tab).await else {
+        panic!("a snapshot");
+    };
+    let waiting: Vec<_> = snapshot.queue.iter().collect();
+    assert_eq!(waiting.len(), 1);
+    assert!(waiting[0].is_failed, "it waits for the person");
+
+    let retry = json!({"kind": "retry"});
+    served
+        .command(&again.chat, "r1", retry, None)
+        .await
+        .unwrap();
+    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let commands = commands_until(&served.run.bridge(&second), is_fill).await;
+    let fills: Vec<_> = commands.iter().filter(|command| is_fill(command)).collect();
+    assert_eq!(fills.len(), 1);
+    assert_eq!(fills[0]["text"], "later ");
+    eventually(|| async {
+        !contains(
+            &std::fs::read(folder(&served, &second).join("conversation.json")).unwrap(),
+            b"\"limit\"",
+        )
+    })
+    .await;
     served.stop().await;
 }
 
@@ -186,5 +261,70 @@ async fn ending_the_host_takes_what_was_kept_of_its_conversation_away() {
             .is_empty()
     })
     .await;
+    served.stop().await;
+}
+
+/// The hosts said to hold a conversation nothing was ever sent in.
+async fn blank(served: &Served) -> Vec<String> {
+    let hosts = served.run.hosts().await.into_iter();
+    hosts
+        .filter(|host| host.is_blank)
+        .map(|host| host.id)
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_conversation_nothing_was_sent_in_says_so_once_it_ended() {
+    let served = Served::start().await;
+    let mut hosts = Vec::new();
+    for _ in 0..3 {
+        let (host, started) = served.start_chat(json!({})).await;
+        hosts.push((host, started.chat));
+    }
+    let [(untouched, _), (_, title), (waiting, chat)] = hosts.as_slice() else {
+        unreachable!()
+    };
+    let is_kept_blank = |bytes: &[u8]| contains(bytes, b"\"isBlank\":true");
+    for (host, _) in &hosts {
+        file_until(
+            &folder(&served, host).join("conversation.json"),
+            is_kept_blank,
+        )
+        .await;
+    }
+    assert!(blank(&served).await.is_empty(), "they run");
+    served
+        .app
+        .call::<method::ConversationsRename>(RenameConversation {
+            instance: title.instance.to_string(),
+            session: title.session.clone(),
+            title: Some("Release notes".into()),
+        })
+        .await
+        .unwrap();
+    // From a phone or a window that is gone: only the daemon knows of it.
+    let send = json!({"kind": "send", "text": "not lost"});
+    served.command(chat, "k0", send, None).await.unwrap();
+    file_until(
+        &folder(&served, waiting).join("conversation.json"),
+        |bytes| !is_kept_blank(bytes),
+    )
+    .await;
+
+    let work = StopInstance {
+        instance: title.instance.to_string(),
+        force: false,
+    };
+    served.app.call::<method::InstanceStop>(work).await.unwrap();
+    eventually(|| async {
+        let hosts = served.run.hosts().await;
+        let mut states = hosts.iter().map(|host| &host.state);
+        states.all(|state| matches!(state, ChatHostState::Ended { .. }))
+    })
+    .await;
+    // Neither the one with the person's own name nor the one whose words wait.
+    assert_eq!(blank(&served).await, std::slice::from_ref(untouched));
+    let served = served.restart().await;
+    assert_eq!(blank(&served).await, std::slice::from_ref(untouched));
     served.stop().await;
 }

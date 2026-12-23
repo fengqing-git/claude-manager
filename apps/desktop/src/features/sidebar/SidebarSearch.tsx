@@ -9,13 +9,15 @@ import styles from './ConversationSidebar.module.css';
 export interface SidebarSearchProps {
   value: string;
   onChange(value: string): void;
-  /** Down arrow or Return: on into the list. */
+  /** Down arrow: on into the list. */
   onLeave(): void;
+  /** Return: the first conversation found, opened. */
+  onOpen(): void;
   ref?: Ref<HTMLInputElement>;
 }
 
 /** Finds a conversation among all of the account's, by its title, first message or folder. */
-export function SidebarSearch({ value, onChange, onLeave, ref }: SidebarSearchProps) {
+export function SidebarSearch({ value, onChange, onLeave, onOpen, ref }: SidebarSearchProps) {
   const { t } = useTranslation();
   return (
     <SearchField
@@ -24,9 +26,14 @@ export function SidebarSearch({ value, onChange, onLeave, ref }: SidebarSearchPr
       value={value}
       onChange={onChange}
       onKeyDown={(event) => {
-        if (event.key === 'ArrowDown' || (event.key === 'Enter' && value.trim())) {
+        // The app's shortcuts act from here too; the field keeps every other key to itself.
+        if (event.metaKey || event.ctrlKey) event.continuePropagation();
+        if (event.key === 'ArrowDown') {
           event.preventDefault();
           onLeave();
+        } else if (event.key === 'Enter' && !event.repeat) {
+          event.preventDefault();
+          onOpen();
         }
       }}
     >

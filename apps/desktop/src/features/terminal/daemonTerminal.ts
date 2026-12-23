@@ -4,6 +4,7 @@
 // resize leaves the CLI's screen less readable to the daemon. App-engine tabs resize as before.
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { isDaemonTab } from '@/features/claudeChat/viewer/daemonTabs';
+import type { ApiError, ChatHost } from '@/ipc/types';
 import { chatHostOf, onHeldHostChange, watchChatHost } from './chatHosts';
 import type { Entry, GridSize } from './terminalEntries';
 import { entries } from './terminalEntries';
@@ -16,14 +17,30 @@ const RESIZE_SETTLE_MS = 150;
 
 const waits = new Map<string, () => void>();
 
-/** `host` ended before its `claude` ran, as when the account cannot start: so did the tab. */
-function endWithHost(tabId: string, host: string): void {
+/**
+ * Why the daemon could not start the conversation, as when its account does not come up. A start
+ * that was called off is none; nor is an account still on its way down, whose error offers to stop
+ * every account.
+ */
+function failureOf(host: ChatHost | null): ApiError | null {
+  const state = host?.bridge?.state;
+  if (state?.kind !== 'failed') return null;
+  const { code } = state.error;
+  return code === 'cancelled' || code === 'busy' ? null : state.error;
+}
+
+/** `host` ended before its `claude` ran: so did the tab, which says why. */
+function endWithHost(tabId: string, host: string, last: ChatHost | null): void {
   const { tabs, updateTab } = useTerminalStore.getState();
   const phase = tabs[tabId]?.phase;
   if (phase !== 'connecting' && phase !== 'starting') return;
   // It may have gone on in another one by then.
   if ((chatHostOf(tabId)?.id ?? host) !== host) return;
-  updateTab(tabId, { phase: 'exited', held: undefined });
+  const error = failureOf(last);
+  updateTab(tabId, {
+    ...(error ? { phase: 'failed', error } : { phase: 'exited' }),
+    held: undefined,
+  });
 }
 
 /**
@@ -53,7 +70,8 @@ export function attachWhenStarted(
       if (id === tabId && changed.id === host && changed.terminal !== null) done(attach);
     });
     const stopEnd = watchChatHost(host, (changed) => {
-      if (changed === null || changed.state.kind === 'ended') done(() => endWithHost(tabId, host));
+      if (changed !== null && changed.state.kind !== 'ended') return;
+      done(() => endWithHost(tabId, host, changed));
     });
     const stopTab = useTerminalStore.subscribe((state) => {
       if (!state.tabs[tabId]) done(() => {});

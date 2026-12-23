@@ -37,7 +37,7 @@ describe('parseHistoryMessage', () => {
       sessions: [
         { id: ID, title: 'Title', prompt: 'First', updatedAt: 5 },
         { id: '--resume', title: 'Bad id', updatedAt: 5 },
-        { id: ID, title: '', updatedAt: 5 },
+        { id: ID, title: 7, updatedAt: 5 },
         { id: ID, title: 'No time' },
         'junk',
       ],
@@ -47,6 +47,17 @@ describe('parseHistoryMessage', () => {
       requestId: 'h-1',
       isPartial: true,
       sessions: [{ id: ID, title: 'Title', prompt: 'First', updatedAt: 5 }],
+    });
+  });
+
+  it('keeps a session nothing names yet', () => {
+    const message = parseHistoryMessage({
+      type: 'history_list',
+      requestId: 'h-1',
+      sessions: [{ id: ID, title: '', prompt: '', updatedAt: 5 }],
+    });
+    expect(message).toMatchObject({
+      sessions: [{ id: ID, title: '', prompt: '', updatedAt: 5 }],
     });
   });
 

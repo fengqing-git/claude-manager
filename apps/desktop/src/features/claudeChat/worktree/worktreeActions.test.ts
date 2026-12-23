@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
-import { showChat } from '../chatTestKit';
+import { patchChat, showChat } from '../chatTestKit';
+import { setDraftText } from '../draft/draftStore';
 import {
   addToIgnore,
   dismissLaunchError,
@@ -306,6 +307,20 @@ describe('opening a worktree’s conversation', () => {
     expect(tabIds()[0]).toBe(tabId);
   });
 
+  it('keeps a tab whose first message has yet to reach Claude, message and all', async () => {
+    const message = { id: 'q1', text: 'fix the login', images: [], state: 'waiting' as const };
+    const { tabId } = await openReadyChat();
+    patchChat(tabId, { waiting: [message] });
+    resumeWorktree(tabId, row('fix-login', { session: ROW_SESSION }));
+    openWorktreeChat(tabId, row('fix-login'));
+    terminal().activateTab(1, tabId);
+    showWorktreeList(1, ROOT);
+    await settled();
+    expect(tabIds()).toHaveLength(4);
+    expect(tabIds()[0]).toBe(tabId);
+    expect(chat(tabId)?.waiting).toEqual([message]);
+  });
+
   it('goes to the tab that already holds the session', async () => {
     const { tabId } = await openReadyChat();
     const holder = openChatTab({ resume: ROW_SESSION });
@@ -340,7 +355,7 @@ describe('opening a worktree’s conversation', () => {
 
   it('starts a new conversation in a worktree that is there, by its name', async () => {
     const { tabId } = await openReadyChat();
-    useChatStore.getState().setHasDraft(tabId, true);
+    setDraftText(tabId, 'half a thought');
     openWorktreeChat(tabId, row('fix-login'));
     expect(tabIds()).toHaveLength(2);
     expect(terminal().tabs[tabIds()[1] ?? '']).toMatchObject({

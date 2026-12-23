@@ -103,9 +103,10 @@ export type ControlMessage =
   | { type: 'focus'; focused: boolean }
   /**
    * The strip above the toplevel came, went or changed: full screen on macOS, or the app's bar.
-   * `hasButtons`: the traffic lights lie in it.
+   * `hasButtons`: the traffic lights lie in it. `isFullscreen` comes on Windows too, which has no
+   * strip: a maximized window may cover the whole screen as well.
    */
-  | { type: 'inset'; topInset: number; hasButtons: boolean }
+  | { type: 'inset'; topInset: number; hasButtons: boolean; isFullscreen: boolean }
   | BarMessage
   | SoundMessage
   | PickerMessage
@@ -283,7 +284,12 @@ export function parseControlMessage(value: unknown): ControlMessage | null {
       return typeof value.focused === 'boolean' ? { type: 'focus', focused: value.focused } : null;
     case 'inset':
       return isUint(value.topInset, LIMITS.topInset)
-        ? { type: 'inset', topInset: value.topInset, hasButtons: value.hasButtons === true }
+        ? {
+            type: 'inset',
+            topInset: value.topInset,
+            hasButtons: value.hasButtons === true,
+            isFullscreen: value.isFullscreen === true,
+          }
         : null;
     case 'session':
       return parseSession(value);

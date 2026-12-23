@@ -58,6 +58,7 @@
     "newClaudeTabOnThisComputer": "New Claude conversation on this computer",
     "onThisComputer": "On this computer",
     "newShellTab": "New shell",
+    "reopenClosed": "Reopen last closed conversation",
     "chooseFolder": "Choose folder…",
     "recentFolders": "Recent folders",
     "claudeTab": "Claude, {folder}",
@@ -92,14 +93,16 @@
     "activity": {
       "working": "Working",
       "waiting": "Waiting for you",
-      "unseen": "Finished, not seen yet"
+      "unseen": "Finished, not seen yet",
+      "tasks": "Waiting for background tasks"
     },
     "tree": {
       "folded": {
         "count": "{count, plural, one {# sub-session} other {# sub-sessions}}",
         "waiting": "A sub-session is waiting for you",
         "working": "A sub-session is working",
-        "unseen": "A sub-session finished, not seen yet"
+        "unseen": "A sub-session finished, not seen yet",
+        "tasks": "A sub-session is waiting for background tasks"
       }
     },
     "pinned": "Pinned",
@@ -176,7 +179,8 @@
       "otherVersion": "Interrupted: the app changed versions",
       "claudeDesktop": "Continued in Claude Desktop",
       "relaunching": "Switching… Claude Code is starting again",
-      "queued": "{count, plural, one {A message is still waiting in line and is sent} other {# messages are still waiting in line and are sent}} when you continue"
+      "queued": "{count, plural, one {A message is still waiting in line and will be sent} other {# messages are still waiting in line and will be sent}} when you continue",
+      "kept": "{count, plural, one {A message is kept here. Continue, then press Send now to send it} other {# messages are kept here. Continue, then press Send now to send them}}"
     },
     "copiedFromLinux": "Copied to the clipboard",
     "windows": {
@@ -242,7 +246,9 @@
     "paneChat": "Chat",
     "paneTerminal": "Terminal",
     "showTerminal": "See it in the terminal",
+    "shellNote": "A {mark} command isn’t run from here: it goes to Claude as a message. To run it, type it in the terminal.",
     "jumpToLatest": "Jump to latest",
+    "jumpNews": "{count} new",
     "toolRunning": "Running",
     "toolFailed": "Failed",
     "allow": "Allow",
@@ -250,8 +256,13 @@
     "permissionMoved": "This question moved to the terminal.",
     "permissionExpired": "No answer came in time, so this moved to the computer’s terminal. Answer it in this conversation’s terminal.",
     "answerExpired": "This moved to the computer’s terminal and your answer was not sent. Answer it in this conversation’s terminal.",
+    "answeredElsewhere": "Already answered elsewhere: {answer}",
+    "answerNotUsed": "This was already dealt with, so your answer wasn’t used",
     "turnStopped": "Stopped this turn.",
+    "turnStoppedTasks": "Stopped this turn. {count, plural, one {# background task is} other {# background tasks are}} still running.",
     "turnStoppedForYou": "Answering you first, then going on",
+    "turnInterrupted": "The last turn was cut off before it was done. To go on with it, send Claude a message.",
+    "turnNotStarted": "Claude did not start on a message in time after it was sent. Look in the terminal: if its text is still in the input box, press Enter there to send it.",
     "turnError": "This turn ended with an error",
     "submitFailed": "The message was not sent",
     "submitBlocked": {
@@ -263,7 +274,7 @@
     "host": {
       "truncated": "Earlier activity wasn’t kept.",
       "ended": {
-        "exited": "The conversation ended while the app was closed.",
+        "exited": "The conversation ended.",
         "instanceStopping": "The conversation stopped because the account stopped.",
         "idle": "The conversation paused after being idle too long.",
         "daemonRestarted": "The conversation stopped because the app updated or the background service restarted.",
@@ -280,9 +291,16 @@
       "resumedName": "{label}. {reason}",
       "resumedNameAt": "{label} ({time}). {reason}"
     },
+    "stopped": {
+      "title": "Stopped",
+      "afterStart": "Start the account to see earlier messages",
+      "afterContinue": "Continue to see earlier messages"
+    },
     "thinking": "Thinking",
     "thinkingLive": "Thinking…",
     "statusThinking": "Thinking",
+    "statusCompacting": "Compacting the conversation",
+    "statusTasks": "Waiting for {count, plural, one {# background task} other {# background tasks}}",
     "statusAwaiting": "Waiting for you",
     "statusTokens": "{count} tokens",
     "showMore": "Show more",
@@ -341,7 +359,7 @@
       "recordApproved": "Plan · approved",
       "recordKept": "Plan · kept planning",
       "recordMode": "then {mode}",
-      "modeFailed": "The plan is approved, but the mode could not be switched to {mode}. Use the mode menu under the message box.",
+      "modeFailed": "The plan is approved, but the mode could not be switched to “{mode}”. Use the mode menu under the message box.",
       "keepWithNote": "Keep planning with a note",
       "noteLabel": "Tell Claude what to change",
       "notePlaceholder": "Optional, for example: split step 2 into smaller parts"
@@ -360,14 +378,26 @@
       "zoomOut": "Zoom out",
       "fit": "Fit to window",
       "actualSize": "Actual size",
+      "copy": "Copy",
       "download": "Download",
       "close": "Close",
       "previous": "Previous image",
       "next": "Next image",
       "count": "{current} / {total}",
+      "copied": "Image copied",
+      "copyFailed": "The image wasn’t copied. Please try again.",
+      "copyTooLarge": "This image is too large to copy. You can download it instead.",
       "saved": "Image saved",
       "saveFailed": "The image wasn’t saved. Please try again.",
       "unavailable": "Couldn’t read this image. Press to try again"
+    },
+    "picture": {
+      "open": "Open image",
+      "changed": "This file has changed since Claude read it. This is how it looks now.",
+      "notSharedTitle": "This image isn’t in a shared folder",
+      "notShared": "It only exists in {name}’s sandbox, so it can’t be opened here. Ask Claude to save it to a shared folder and read it again from there, then open it here.",
+      "tooLarge": "This image is over 64 MB, so it can’t be opened here.",
+      "notPicture": "This file is no longer an image that can be shown here."
     },
     "file": {
       "add": "Add files or photos",
@@ -422,10 +452,11 @@
       "switching": "Switching to {mode}…",
       "stillSwitching": "Still switching modes. Try again in a moment.",
       "asking": "Claude is waiting for your answer. Switch modes once you have given it.",
-      "switchFailed": "Claude Code could not start in {mode}, so the conversation went on in the mode it had.",
+      "switchFailed": "Claude Code could not start in “{mode}”, so the conversation went on in the mode it had.",
+      "fullAccessEnded": "The mode is back to “{mode}”. After Claude Code restarts unexpectedly, full access has to be turned on again.",
       "bypassBodyTasks": "Claude can change files and run any command without asking, including in shared folders this account can write to. Claude Code in this tab restarts on the same conversation to turn it on. Only this tab is affected, and switching back restarts it again. {count, plural, one {The background task} other {The # background tasks}} running now will stop.",
       "leaveTitle": "Leave full access?",
-      "leaveBody": "Claude restarts, and {count, plural, one {the background task} other {# background tasks}} running now will stop. The conversation goes on in {mode}.",
+      "leaveBody": "Claude restarts, and {count, plural, one {the background task} other {# background tasks}} running now will stop. The conversation goes on in “{mode}”.",
       "leaveConfirm": "Stop and switch"
     },
     "model": {
@@ -509,19 +540,41 @@
       "create": "created {count, plural, one {# file} other {# files}}",
       "edit": "edited {count, plural, one {# file} other {# files}}",
       "read": "read {count, plural, one {# file} other {# files}}",
-      "command": "ran {count, plural, one {# command} other {# commands}}",
       "search": "searched {count, plural, one {# time} other {# times}}",
       "web": "looked online {count, plural, one {# time} other {# times}}",
-      "agent": "ran {count, plural, one {# subagent} other {# subagents}}",
-      "other": "used {count, plural, one {# tool} other {# tools}}",
       "createNamed": "created {name}",
       "editNamed": "edited {name}",
       "readNamed": "read {name}",
       "createNamedFailed": "didn’t create {name}",
       "editNamedFailed": "didn’t edit {name}",
       "readNamedFailed": "didn’t read {name}",
-      "more": ", and {count, plural, one {# more action} other {# more actions}}",
-      "failed": " ({count} failed)"
+      "more": ", and {count, plural, one {# more action} other {# more actions}}"
+    },
+    "runs": {
+      "times": "{count, plural, one {# time} other {# times}}",
+      "looked": "checked {count, plural, one {# time} other {# times}}",
+      "failed": "{count} failed",
+      "allFailed": "all {count} failed",
+      "openFailed": "Open the one that failed",
+      "earlier": "{count} earlier",
+      "onHost": "{what} on this computer",
+      "ranOnHost": "Ran {what} on this computer",
+      "runningOnHost": "Running {what} on this computer",
+      "startedOnHost": "Started {what} on this computer",
+      "started": "Started {what}",
+      "waiting": "Waiting for {what} to finish",
+      "waited": "Waited for {what}",
+      "looking": "Checking on it",
+      "jobs": "{count, plural, one {# background command} other {# background commands}}",
+      "someJob": "a background command",
+      "jobList": "Looked at the background commands",
+      "queue": "Looked at the build queue",
+      "git": "looked through git {count, plural, one {# time} other {# times}}",
+      "pages": "opened {count, plural, one {# page} other {# pages}}",
+      "looks": "looked around {count, plural, one {# time} other {# times}}",
+      "sent": "sent {count, plural, one {# message} other {# messages}}",
+      "tasks": "looked at {count, plural, one {# task} other {# tasks}}",
+      "inFile": "{name}: {line}"
     },
     "done": {
       "run": "Ran {target}",
@@ -604,9 +657,11 @@
         "titleComputer": "This conversation is open on this Mac",
         "busyTitle": "Claude is replying to this conversation in {place}",
         "busyComputer": "Claude is replying to this conversation on this Mac",
-        "body": "Writing on from two places at once mixes the two together. A fork starts a new conversation with everything so far and leaves the original as it is.",
+        "body": "A fork starts a new conversation with everything so far and leaves the original as it is.",
+        "go": "Go to {name}",
         "fork": "Fork into a new conversation",
-        "takeOver": "Take over anyway",
+        "takeOver": "Continue here too",
+        "takeOverNote": "Continuing here doesn’t stop it there: both write at once, and their messages mix together. To write only here, stop it there first.",
         "computer": "this Mac",
         "desktop": "Claude Desktop for {name}",
         "windows": {
@@ -874,6 +929,11 @@
       "lineOld": "Old line number",
       "lineNew": "New line number"
     },
+    "slash": {
+      "label": "Slash commands",
+      "run": "Run",
+      "complete": "Complete"
+    },
     "mention": {
       "add": "Mention a file",
       "label": "Files",
@@ -896,7 +956,12 @@
     "find": {
       "label": "Find in conversation",
       "tooMany": "More than {count}",
-      "earlierNotLoaded": "Earlier messages aren’t loaded yet, so they weren’t searched"
+      "earlierNotSearched": "Earlier messages weren’t searched yet",
+      "lookBack": "Search earlier",
+      "lookingBack": "Searching earlier messages…",
+      "stop": "Stop",
+      "earlierAway": "Earlier messages couldn’t be loaded, so they weren’t searched",
+      "earlierCut": "Earlier messages weren’t searched. You can see them in the terminal"
     },
     "message": {
       "edit": "Edit and resend",
@@ -961,7 +1026,7 @@
       "reconnectAll": "Reconnect all",
       "manage": "Manage MCP servers",
       "reconnectFailed": "Couldn’t reconnect “{server}”",
-      "reconnectAllFailed": "Couldn’t reconnect the MCP servers",
+      "reconnectAllFailed": "Some MCP servers didn’t reconnect",
       "reconnectFailedLead": "Try again, or run /mcp in the terminal to see why."
     },
     "engine": {
@@ -1047,10 +1112,37 @@
       "stop": "Claude didn’t stop. Press stop again.",
       "answer": "Your answer was not sent. Press it again.",
       "disconnected": "Message not sent: the connection to the background service was lost. Your text is still there. Wait a moment, then send again.",
+      "unsure": "This message may or may not have been sent: the connection to the background service was lost. Your text is back in the box. Once the connection returns it is checked, and leaves the box if it was sent.",
+      "arrived": "Your last message was sent after all. No need to send it again.",
       "notReady": "Message not sent: the conversation isn’t ready yet. Your text is still there. Wait a moment, then send again.",
       "switching": "Message not sent: the conversation is switching settings. Your text is still there. Send again once the switch is done.",
       "ended": "Message not sent: this conversation has ended. Your text is still there. Open the conversation again, then send again.",
       "accountStopped": "Message not sent: this account isn’t running. Your text is still there. Start the account, then send again."
+    },
+    "limit": {
+      "used": {
+        "fiveHour": "5-hour limit reached",
+        "weekly": "Weekly limit reached",
+        "weeklyOpus": "Weekly Opus limit reached",
+        "weeklySonnet": "Weekly Sonnet limit reached",
+        "other": "Usage limit reached"
+      },
+      "until": "{used} · resets {time}",
+      "kept": "{count, plural, one {# message is} other {# messages are}} kept here and won’t be sent automatically",
+      "reset": "You can send again",
+      "unsent": "{count, plural, one {# message hasn’t} other {# messages haven’t}} been sent yet",
+      "sendNowHint": "Sends them now, without waiting for the reset"
+    },
+    "turnFailed": {
+      "overloaded": "Claude’s servers are too busy right now, so this turn wasn’t finished.",
+      "server": "Something went wrong on Claude’s servers, so this turn wasn’t finished.",
+      "busy": "Claude’s servers are limiting requests for now (this isn’t your usage limit), so this turn wasn’t finished.",
+      "network": "There was a problem with the connection to Claude, so this turn wasn’t finished.",
+      "signIn": "Claude’s sign-in has ended. Sign in again to go on.",
+      "credit": "The account is out of credit. Add credit to go on.",
+      "tooLong": "This conversation is too long to go on. Start a new one to continue.",
+      "goOnHint": "Press Continue to go on from here. Your message isn’t sent again.",
+      "goOnWords": "Continue"
     }
   },
   "meters": {

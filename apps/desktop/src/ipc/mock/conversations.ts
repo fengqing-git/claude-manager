@@ -1,5 +1,6 @@
 import type { Methods } from '../methods';
 import type {
+  ChatRef,
   ConversationLabel,
   ConversationLabels,
   ConversationSyncProblem,
@@ -51,6 +52,13 @@ function labelsOf(runtime: MockRuntime, instance: InstanceId): LabelEntry[] {
     );
   accounts.set(instance, found);
   return found;
+}
+
+/** Whether the person named or pinned the conversation. */
+export function isLabelled(runtime: MockRuntime, chat: ChatRef | null): boolean {
+  return (
+    chat !== null && labelsOf(runtime, chat.instance).some((one) => one.session === chat.session)
+  );
 }
 
 function viewOf(runtime: MockRuntime, instance: InstanceId): ConversationLabels {

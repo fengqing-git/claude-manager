@@ -4,18 +4,18 @@
 //! turn is told until someone saw it.
 
 use cm_client::{Client, ConnectOptions, EventStream};
-use cm_proto::chat::ChatRef;
+use cm_proto::chat::{ChatRef, ConversationState, Timestamp};
 use cm_proto::{
     ClientHello, ClientKind, DeskNotice, DeskNoticeAnswer, DeskNoticeBody, DeskNoticeEnd,
-    DeskNoticeGroup, DeskNotices, Event, Frame, FrameCodec, Hello, PROTOCOL_VERSION, Request,
-    Response, method,
+    DeskNoticeGroup, DeskNoticePlace, DeskNotices, Event, Frame, FrameCodec, Hello,
+    PROTOCOL_VERSION, Request, Response, method,
 };
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::net::UnixStream;
 use tokio_util::codec::Framed;
 
-use crate::served::Served;
+use crate::served::{Served, eventually};
 use crate::support::{SESSION, WAIT, event};
 
 /// One conversation that Claude is replying in, and the app listening.
@@ -157,6 +157,50 @@ async fn what_the_window_in_front_shows_gets_no_card_until_it_is_gone() {
     drop(window);
     let told = kit.told(|list| !list.notices.is_empty()).await;
     assert_eq!(only(&told).group, DeskNoticeGroup::NeedsYou);
+    kit.served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_limit_that_is_over_says_what_was_kept_for_it_and_leads_there() {
+    let mut kit = Kit::start().await;
+    eventually(|| async {
+        let list = kit
+            .served
+            .app
+            .call::<method::ChatList>(Default::default())
+            .await;
+        list.unwrap().live[0].state == ConversationState::Replying
+    })
+    .await;
+    for key in ["k1", "k2"] {
+        let send = json!({"kind": "send", "text": "then the tests"});
+        kit.served
+            .command(&kit.chat, key, send, None)
+            .await
+            .unwrap();
+    }
+    // Every second tells the traffic of the account, the one after the reset too.
+    let resets_at = Timestamp::now() + std::time::Duration::from_secs(5);
+    let limits = json!([{"kind": "five_hour", "percentUsed": 100, "resetsAt": resets_at}]);
+    let words = "You've hit your 5-hour limit \u{b7} resets 11am (Asia/Taipei)";
+    let used_up = [
+        event(json!({"kind": "usage", "rateLimits": limits})),
+        event(json!({"kind": "turn_end", "turn": "t1", "reason": "error", "detail": words})),
+    ];
+    kit.served.run.say(&kit.host, &used_up);
+    let is_over = |notice: &DeskNotice| matches!(notice.body, DeskNoticeBody::QuotaRestored { .. });
+    let told = kit.told(|list| list.notices.iter().any(is_over)).await;
+    let notice = told.notices.into_iter().find(is_over).unwrap();
+    assert_eq!(
+        notice.body,
+        DeskNoticeBody::QuotaRestored {
+            window: "five_hour".to_owned(),
+            waiting: Some(2),
+        }
+    );
+    assert_eq!(notice.group, DeskNoticeGroup::Computer);
+    let chat = kit.chat.clone();
+    assert_eq!(notice.opens, DeskNoticePlace::Chat { chat });
     kit.served.stop().await;
 }
 

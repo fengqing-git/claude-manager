@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 
 use cm_model::{ChatEngine, InstanceId};
 use cm_proto::chat::ChatRef;
-use cm_proto::{ChatRecord, MAX_CHAT_RECORD_BYTES};
+use cm_proto::{ChatHostEndedBy, ChatRecord, MAX_CHAT_RECORD_BYTES};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::images::{self, StoredImage};
 use super::limits::{self, MAX_CWD_LEN};
+use crate::chat::persist;
 
 const RECORD_FILE: &str = "record.json";
 /// Staged files start with this, so that a write cut short is cleared at the next load.
@@ -54,6 +55,10 @@ pub(crate) struct Saved {
     /// stopped without saying.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ended_at: Option<Timestamp>,
+    /// Why they ended; left out for the daemon stopping with them, so that such a record reads as
+    /// it always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ended_by: Option<ChatHostEndedBy>,
     /// Which engine ran the tab's conversation: left out for the app's, so that a record of
     /// stage 1 reads as it always did.
     #[serde(default = "app_engine", skip_serializing_if = "is_app_engine")]
@@ -91,6 +96,7 @@ impl Saved {
             created_at: now,
             touched_at: now,
             ended_at: None,
+            ended_by: None,
             engine: ChatEngine::App,
             chat: None,
         }
@@ -116,6 +122,8 @@ impl Saved {
 pub(crate) struct Loaded {
     pub(crate) saved: Saved,
     pub(crate) images: Vec<StoredImage>,
+    /// Nothing was ever sent in the daemon's conversation, nor waits in it.
+    pub(crate) is_blank: bool,
 }
 
 pub(crate) fn folder(root: &Path, id: &str) -> PathBuf {
@@ -173,6 +181,7 @@ pub(crate) fn load_all(root: &Path) -> Vec<Loaded> {
         match read(&folder) {
             Ok(saved) if saved.is_valid(&name) => loaded.push(Loaded {
                 images: images::scan(&folder),
+                is_blank: persist::load(&folder).is_some_and(|kept| kept.is_blank),
                 saved,
             }),
             Ok(_) => tracing::warn!(host = %name, "ignoring a chat host whose record is not valid"),

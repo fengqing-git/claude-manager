@@ -1,5 +1,5 @@
 import { FilePenLine, ListTodo, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Button, Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
@@ -115,6 +115,8 @@ export function ModePicker({
   const [confirmsBypass, setConfirmsBypass] = useState(false);
   const running = useChatStore((state) => runningTasks(state.chats[tabId]));
   const leaving = useLeaving((state) => state.tabs[tabId] ?? null);
+  // A question left open when the tab goes off the screen is not asked again when it is back.
+  useEffect(() => () => askToLeave(tabId, null), [tabId]);
 
   const apply = async (target: ChatMode) => {
     const result = await pickMode(tabId, target);

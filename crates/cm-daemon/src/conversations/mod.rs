@@ -33,11 +33,19 @@ use cm_proto::{
     OpenConversation,
 };
 use cm_store::{Store, StoreError};
+use futures::future::join_all;
+use tokio::time::Instant;
 
 use crate::daemon::Daemon;
 
 /// How long one account may take to say what it has open.
 const ASK_LIMIT: Duration = Duration::from_secs(5);
+/// `conversations.inUse` answers with what is known by then: the window that asks goes on after
+/// 4 s as if the conversation were open nowhere (`CHECK_TIMEOUT_MS` in `useContinueSession.ts`).
+const ANSWER_WITHIN: Duration = Duration::from_secs(3);
+/// How long a conversation whose tab was closed a moment ago is given to end before its account
+/// is asked; one still there then is open there.
+const LEAVE_WAIT: Duration = Duration::from_secs(2);
 /// Registrations read from this computer's `~/.claude/sessions`; more cannot be told apart.
 const MAX_REGISTRATIONS: usize = 1000;
 const MAX_REGISTRATION_BYTES: u64 = 64 * 1024;
@@ -77,35 +85,32 @@ pub(crate) async fn in_use(
         );
     }
     let session = target.session.to_ascii_lowercase();
+    let deadline = Instant::now() + ANSWER_WITHIN;
     // Claude Desktop has it some seconds before its Claude Code says so in Linux. Read before
     // Linux is asked: once it is not on its way any more, Linux says that it is there.
     let taking = daemon.chat.desktops_taking_up(&session);
-    let here = {
+    let here = async {
         let session = session.clone();
         let home = daemon.mcp.home().to_owned();
-        tokio::task::spawn_blocking(move || open_here(&home, &session))
-            .await
-            .ok()
+        let read = tokio::task::spawn_blocking(move || open_here(&home, &session));
+        let read = tokio::time::timeout_at(deadline, read).await;
+        read.ok()
+            .and_then(Result::ok)
             .and_then(Result::ok)
             .unwrap_or_default()
     };
-    let mut places: Vec<OpenConversation> = here
-        .into_iter()
-        .map(|busy| OpenConversation {
-            instance: None,
-            busy,
-            desktop: false,
-        })
-        .collect();
     let asks = daemon
         .instances
         .all_with_ids()
         .into_iter()
         .map(|(id, handle)| {
             let session = session.clone();
+            let leaving = daemon.chat_hosts.leaving(id, &session);
             async move {
                 let account = handle.account()?;
-                let open = tokio::time::timeout(ASK_LIMIT, account.open_conversations())
+                let ended = leaving.iter().map(|host| host.until_claude_ended());
+                let _ = tokio::time::timeout(LEAVE_WAIT, join_all(ended)).await;
+                let open = tokio::time::timeout_at(deadline, account.open_conversations())
                     .await
                     .ok()?;
                 let found: Vec<(bool, bool)> = open
@@ -120,7 +125,16 @@ pub(crate) async fn in_use(
                 })
             }
         });
-    places.extend(futures::future::join_all(asks).await.into_iter().flatten());
+    let (here, there) = tokio::join!(here, join_all(asks));
+    let mut places: Vec<OpenConversation> = here
+        .into_iter()
+        .map(|busy| OpenConversation {
+            instance: None,
+            busy,
+            desktop: false,
+        })
+        .chain(there.into_iter().flatten())
+        .collect();
     for id in taking {
         match places.iter_mut().find(|place| place.instance == Some(id)) {
             Some(place) => place.desktop = true,

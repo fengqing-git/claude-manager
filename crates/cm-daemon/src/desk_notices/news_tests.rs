@@ -1,5 +1,5 @@
 use super::super::card::Lasts;
-use super::super::samples::{at, instance};
+use super::super::samples::{at, chat, instance};
 use super::*;
 
 fn said(code: NoticeCode, params: &[(&str, &str)]) -> Notice {
@@ -20,7 +20,7 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
         event,
     };
     let until = "2026-12-22T14:00:00Z".parse().unwrap();
-    let card = quota(&alert(AlertEvent::Reached { until }), at());
+    let card = quota(&alert(AlertEvent::Reached { until }), &[], at());
     assert_eq!(card.lasts, Lasts::Passing);
     assert_eq!(card.notice.group, DeskNoticeGroup::Computer);
     assert_eq!(
@@ -31,12 +31,20 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
         }
     );
     assert_eq!(card.notice.source.account.unwrap().id, instance());
-    let card = quota(&alert(AlertEvent::Restored), at());
+    let restored = |waiting| DeskNoticeBody::QuotaRestored {
+        window: "five_hour".to_owned(),
+        waiting,
+    };
+    let card = quota(&alert(AlertEvent::Restored), &[], at());
+    assert_eq!(card.notice.body, restored(None));
+    assert!(matches!(card.notice.opens, DeskNoticePlace::Account { .. }));
+    // What waits for it is said, and is where it leads.
+    let kept = [(chat("one"), 2), (chat("two"), 1)];
+    let card = quota(&alert(AlertEvent::Restored), &kept, at());
+    assert_eq!(card.notice.body, restored(Some(3)));
     assert_eq!(
-        card.notice.body,
-        DeskNoticeBody::QuotaRestored {
-            window: "five_hour".to_owned(),
-        }
+        card.notice.opens,
+        DeskNoticePlace::Chat { chat: chat("one") }
     );
 }
 

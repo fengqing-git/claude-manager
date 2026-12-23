@@ -2,6 +2,7 @@ import { ChevronRight, CornerDownRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { showInList } from '@/features/workspace/currentFolder';
 import { useChatStore } from '../chatStore';
 import { ChatButton } from '../kit/ChatButton';
 import { ICON_SM, ICON_XS } from '../kit/icons';
@@ -30,13 +31,8 @@ function named(phrase: string, name: string): ReactNode {
 
 /** Shows a sub-session, unfolding the list down to it. */
 export function openSubSession(tabId: string): void {
-  const terminal = useTerminalStore.getState();
-  const tab = terminal.tabs[tabId];
-  if (!tab) return;
-  for (let parent = tab.parent; parent; parent = terminal.tabs[parent]?.parent) {
-    terminal.setCollapsed(parent, false);
-  }
-  terminal.activateTab(tab.slot, tabId);
+  const tab = useTerminalStore.getState().tabs[tabId];
+  if (tab) showInList(tab.slot, tabId);
 }
 
 /** The open tab of the account in `slot` that holds `session`, as the stores now say. */

@@ -6,14 +6,18 @@ mod behind;
 mod branches;
 mod clean;
 mod clear;
+mod commits;
 mod diff;
 mod fork;
 mod gone;
 mod handoff;
 mod head;
+mod held;
 mod hunks;
 mod land;
 mod leftovers;
+mod look_line;
+mod looks;
 mod mark;
 mod merge;
 mod moving;
@@ -43,6 +47,7 @@ use cm_proto::{
 use futures::future::BoxFuture;
 
 pub(super) use self::clear::Stays;
+pub(super) use self::look_line::Urgency;
 pub(super) use self::plain::is_plain;
 pub(super) use self::scan::{Managed, branch_on_disk, managed};
 pub(super) use self::trees::{Compare, Confirmed, Diffed, Ready, Removal, Trees};
@@ -241,11 +246,14 @@ pub(super) trait Repos: Trees + Send + Sync {
         task: TaskGit,
         still: Still,
     ) -> BoxFuture<'_, Result<Committed, String>>;
+    /// How much the task changed; counted in the background.
     fn changes(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<CrewChanges, String>>;
+    /// The files the task changed.
     fn files(
         &self,
         goal: GoalGit,
         task: TaskGit,
+        urgency: Urgency,
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>>;
     /// `None` without a branch or a work branch.
     fn standing(&self, goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>>;
@@ -314,6 +322,8 @@ pub(super) struct LinuxRepos {
     goals: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The spare worktrees git found clean, with what they held then.
     spares_seen: spare_look::Seen,
+    looks: looks::Looks,
+    commits: commits::Commits,
 }
 
 /// One goal's repository and the account whose Linux runs git there now.
@@ -353,6 +363,8 @@ impl LinuxRepos {
             team,
             goals: Mutex::default(),
             spares_seen: spare_look::Seen::default(),
+            looks: looks::Looks::default(),
+            commits: commits::Commits::default(),
         }
     }
 

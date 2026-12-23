@@ -75,7 +75,10 @@ export function onScreen(page: { pathname: string; search: object }, kept: Kept)
   return { chats: chat ? [chat] : [] };
 }
 
-/** What `window` tells the daemon: its label alone while it is not the one in front. */
+/**
+ * What `window` tells the daemon: its label alone while it is not the one in front. In front it
+ * tells by itself of what a toast says, whatever page it shows.
+ */
 export function sightOf(window: string, shown: OnScreen | null): SetDeskSight {
   if (!shown) return { window };
   const chats = shown.chats
@@ -84,6 +87,7 @@ export function sightOf(window: string, shown: OnScreen | null): SetDeskSight {
     .map(({ instance, session }) => ({ instance, session }));
   return {
     window,
+    isFront: true,
     ...(chats.length > 0 ? { chats } : {}),
     ...(shown.project ? { project: shown.project } : {}),
     ...(shown.goal ? { goal: shown.goal } : {}),

@@ -4,6 +4,8 @@ import { FakeChatClient, freshHost } from '../viewer/daemonTestKit';
 import { chatRef, INSTANCE, SESSION } from '../viewer/fixtures/daemonLog';
 import { findOpenPlaces, openPlaces } from './useContinueSession';
 
+const OTHER = '99999999-aaaa-4333-8444-555555555555';
+
 const daemonHost: ChatHost = {
   ...freshHost('phone-host', INSTANCE),
   record: { madeFor: 'phone' },
@@ -30,6 +32,23 @@ describe('where a conversation to take up is open', () => {
     expect(await openPlaces(fake as never, SESSION, INSTANCE)).toEqual([{ busy: false }]);
     const unknown = new FakeChatClient().answer('conversations.inUse', () => [{ busy: true }]);
     expect(await openPlaces(unknown as never, SESSION)).toEqual([{ busy: true }]);
+  });
+
+  it('has the way to it in another account, and to no other place', async () => {
+    const places = [
+      { instance: OTHER, busy: true },
+      { instance: INSTANCE, busy: false },
+      { instance: OTHER, busy: false, desktop: true },
+      { busy: false },
+    ];
+    const fake = new FakeChatClient().answer('conversations.inUse', () => places);
+    const chat = { instance: OTHER, session: SESSION };
+    expect(await openPlaces(fake as never, SESSION, INSTANCE)).toEqual([
+      { ...places[0], chat },
+      ...places.slice(1),
+    ]);
+    // Nobody knows which account asks: any of them may be it.
+    expect(await openPlaces(fake as never, SESSION)).toEqual(places);
   });
 
   it('tells a place nobody could name from no place, and holds nothing up either way', async () => {

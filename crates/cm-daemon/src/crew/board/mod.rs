@@ -110,6 +110,11 @@ pub(super) struct Live {
     pub(super) failed_starts: u32,
     /// Those failed starts whose program did not get ready in time.
     pub(super) not_ready: u32,
+    /// Starts that took too long in a busy Linux, none of those failed ones.
+    pub(super) busy_starts: u32,
+    /// How often its changes were to be counted, and which of those counts they are of.
+    pub(super) counts: u64,
+    pub(super) counted: u64,
     /// It goes on after a failed run, as it was.
     pub(super) is_retry: bool,
     /// When a failed run is tried again.

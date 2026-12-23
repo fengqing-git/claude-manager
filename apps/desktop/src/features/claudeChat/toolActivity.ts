@@ -1,20 +1,12 @@
 import type { TFunction } from 'i18next';
-import type { ToolChild, ToolItem } from './chatModel';
+import type { ToolChild } from './chatModel';
 import { crewToolOf } from './crew/crewTools';
 import { crewStepTitle } from './crew/crewWords';
 import { pastTeamTitle, pastTeamTool } from './crew/pastTeam';
 import { type DiffLine, type DiffStats, diffStats, lineDiff } from './lineDiff';
-import {
-  type ToolCategory,
-  type ToolVerb,
-  toolCategory,
-  toolLabel,
-  toolTarget,
-  toolVerb,
-} from './toolSummary';
-import { hasFailedOnHost } from './tools/hostCommand';
+import { type ToolVerb, toolLabel, toolTarget, toolVerb } from './toolSummary';
+import { hasFailedOnHost, wasStoppedOnHost } from './tools/hostCommand';
 
-const MAX_PHRASES = 3;
 const MAX_PARAM_CHARS = 2000;
 
 function record(input: unknown): Record<string, unknown> {
@@ -26,12 +18,6 @@ function record(input: unknown): Record<string, unknown> {
 function description(input: unknown): string | null {
   const value = record(input).description;
   return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
-function fileName(input: unknown): string | null {
-  const { file_path: file, notebook_path: notebook } = record(input);
-  const path = [file, notebook].find((value) => typeof value === 'string' && value);
-  return typeof path === 'string' ? (path.split(/[\\/]/).filter(Boolean).pop() ?? null) : null;
 }
 
 /** A call the worktree's isolation refused: an explanation in the view, not a failure. */
@@ -50,6 +36,11 @@ export function isAllRefused(tools: readonly ToolChild[]): boolean {
  */
 export function isFailed(item: ToolChild): boolean {
   return (item.state === 'error' && !isRefused(item)) || hasFailedOnHost(item);
+}
+
+/** A call cut short, or one that asked after a job on the computer that was. */
+export function isStopped(item: ToolChild): boolean {
+  return item.state === 'stopped' || wasStoppedOnHost(item);
 }
 
 /** Calls that did nothing when they failed: no file was created, edited or read. */
@@ -76,53 +67,6 @@ export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): strin
   return t(`chat.done.${verb}`, { target });
 }
 
-const NAMED: Partial<Record<ToolCategory, 'create' | 'edit' | 'read'>> = {
-  create: 'create',
-  edit: 'edit',
-  read: 'read',
-};
-
-function phrase(category: ToolCategory, tools: readonly ToolChild[], t: TFunction): string {
-  const only = tools.length === 1 ? tools[0] : undefined;
-  const named = only && NAMED[category];
-  const name = named && fileName(only.input);
-  if (named && name) {
-    return t(isFailed(only) ? `chat.tools.${named}NamedFailed` : `chat.tools.${named}Named`, {
-      name,
-    });
-  }
-  return t(`chat.tools.${category}`, { count: tools.length });
-}
-
-/**
- * 建立了 1 個檔案、執行了 3 個指令，以及其他 6 個動作（1 個失敗）. A single call uses its own line.
- * What the worktree's isolation refused was not done, and did not fail: the line tells the rest.
- */
-export function summarizeTools(all: readonly ToolItem[], t: TFunction): string {
-  if (isAllRefused(all)) return t('chat.worktree.row.blocked');
-  const tools = all.filter((tool) => !isRefused(tool));
-  const failed = tools.filter(isFailed).length;
-  let text: string;
-  if (tools.length === 1 && tools[0]) {
-    text = toolTitle(tools[0], false, t);
-  } else {
-    const byCategory = new Map<ToolCategory, ToolChild[]>();
-    for (const tool of tools) {
-      const category = toolCategory(tool.tool);
-      byCategory.set(category, [...(byCategory.get(category) ?? []), tool]);
-    }
-    const entries = [...byCategory.entries()];
-    const rest = entries.slice(MAX_PHRASES).reduce((sum, [, group]) => sum + group.length, 0);
-    text = entries
-      .slice(0, MAX_PHRASES)
-      .map(([category, group]) => phrase(category, group, t))
-      .join(t('chat.tools.join'));
-    if (rest > 0) text += t('chat.tools.more', { count: rest });
-    text = `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-  }
-  return failed > 0 ? `${text}${t('chat.tools.failed', { count: failed })}` : text;
-}
-
 export interface InputDiff {
   path: string | null;
   lines: readonly DiffLine[];
@@ -145,18 +89,6 @@ export function inputDiff(tool: string, input: unknown): InputDiff | null {
     lines = lineDiff('', content);
   }
   return lines && { path, lines, stats: diffStats(lines) };
-}
-
-/** All a group's edits together; null when it changed no file. A refused edit changed nothing. */
-export function groupDiffStats(tools: readonly ToolChild[]): DiffStats | null {
-  const diffs = tools.flatMap((tool) =>
-    isRefused(tool) ? [] : (inputDiff(tool.tool, tool.input) ?? []),
-  );
-  if (diffs.length === 0) return null;
-  return {
-    added: diffs.reduce((sum, diff) => sum + diff.stats.added, 0),
-    removed: diffs.reduce((sum, diff) => sum + diff.stats.removed, 0),
-  };
 }
 
 export interface ParamRow {

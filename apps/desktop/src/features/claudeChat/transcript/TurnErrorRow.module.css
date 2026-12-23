@@ -1,0 +1,71 @@
+/*
+ * A turn that ended in an error the app has words for: what happened, the way on beside it, and
+ * Claude Code's own words under a fold.
+ */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 7px 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--cc-danger) 25%, transparent);
+  border-radius: var(--radius-field);
+  background: var(--cc-danger-bg);
+  color: var(--cc-text);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* A limit is no failure: it only takes time. */
+.row[data-kind="limit"] {
+  border-color: color-mix(in srgb, var(--cc-warn-glyph) 25%, transparent);
+  background: var(--cc-warn-badge-bg);
+}
+
+.glyph {
+  flex: none;
+  margin-top: 5px;
+  color: var(--cc-danger);
+}
+
+.row[data-kind="limit"] .glyph {
+  color: var(--cc-warn-glyph);
+}
+
+/* The first line sits level with the button beside it. */
+.words {
+  flex: 1;
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  padding-block: 2px;
+}
+
+.said,
+.hint,
+.detail {
+  margin: 0;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.said {
+  font-weight: var(--weight-medium);
+}
+
+.hint {
+  color: var(--cc-text-secondary);
+}
+
+/* The arrow itself, not the button's frame, sits in line with the words above. */
+.fold {
+  margin: 1px 0 -2px -9px;
+}
+
+.detail {
+  margin-top: 5px;
+  color: var(--cc-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+}

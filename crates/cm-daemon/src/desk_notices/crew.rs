@@ -294,6 +294,7 @@ pub(super) fn waiting_task(
         session: task.session.clone(),
         project: Some(project.id.clone()),
         goal: Some(task.goal.clone()),
+        ..About::default()
     };
     Card::standing(
         task_id(&task.id),
@@ -428,6 +429,7 @@ fn about(item: &CrewInboxItem, around: &Around) -> About {
         session: of_task.or(of_lead),
         project: Some(around.project.id.clone()),
         goal: item.goal.clone(),
+        ..About::default()
     }
 }
 

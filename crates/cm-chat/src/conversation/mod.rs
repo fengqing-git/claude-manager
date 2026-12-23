@@ -24,6 +24,7 @@ mod input;
 mod interest;
 mod items;
 mod keys;
+mod limit;
 mod log;
 mod mcp_reconnect;
 mod memory;
@@ -49,6 +50,7 @@ mod ultracode;
 mod view;
 
 use cm_chat_proto::Timestamp;
+use cm_chat_proto::desktop::DesktopUsageLimit;
 use cm_chat_proto::{
     ChatControls, ChatEndReason, ChatItem, ChatRef, ChatStatus, ItemBody, QueuedMessage,
 };
@@ -147,6 +149,8 @@ pub struct Conversation {
     open_block: Option<OpenBlock>,
     tasks: Tasks,
     queue: Queue,
+    /// The used-up limit the queue is kept for.
+    limit: Option<DesktopUsageLimit>,
     person: PersonMessages,
     reach: Reach,
     delivery: Delivery,
@@ -210,6 +214,7 @@ impl Conversation {
             open_block: None,
             tasks: Tasks::default(),
             queue: Queue::default(),
+            limit: None,
             person: config.person,
             reach: Reach::default(),
             delivery: Delivery::default(),

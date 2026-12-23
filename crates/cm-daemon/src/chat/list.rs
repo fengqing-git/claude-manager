@@ -8,6 +8,7 @@
 //! or started it. Listed for one account, a conversation another account runs is left out.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use cm_proto::ApiError;
@@ -109,6 +110,24 @@ impl ChatService {
         let mut live = self.live_entries(None);
         live.retain(|entry| !hidden.contains(&entry.chat.session));
         live
+    }
+
+    /// The account's conversations with messages kept for its `window`, used up until now, and
+    /// how many each has.
+    pub(crate) fn kept_for_window(
+        &self,
+        instance: cm_proto::chat::InstanceId,
+        window: &str,
+    ) -> Vec<(ChatRef, u32)> {
+        let kept_by = |live: &Arc<Live>| {
+            let status = live.runner.status();
+            let status = status.borrow();
+            let kept = status.kept.as_ref()?;
+            let is_of_it = kept.window.as_deref().is_none_or(|named| named == window);
+            (is_of_it && status.chat.instance == instance)
+                .then(|| (status.chat.clone(), kept.count))
+        };
+        self.lives().iter().filter_map(kept_by).collect()
     }
 
     /// The live conversations, one entry each.

@@ -52,6 +52,40 @@
   white-space: nowrap;
 }
 
+/* Two short lines, whole: what keeps the messages, then what becomes of them. */
+.kept {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 7px;
+  align-items: center;
+  min-width: 0;
+  padding-block: 1px 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+/* Level with the first line, however many the words take. */
+.keptGlyph {
+  align-self: start;
+  margin-top: calc((var(--leading-secondary) - 14px) / 2);
+  color: var(--cc-warn-glyph);
+}
+
+.kept[data-reset] .keptGlyph {
+  color: var(--color-ok);
+}
+
+.keptTitle {
+  color: var(--cc-text);
+  font-weight: var(--weight-medium);
+}
+
+.keptNote {
+  grid-column: 2;
+  color: var(--cc-text-muted);
+}
+
 .alert {
   flex: none;
   color: var(--cc-warn-glyph);
@@ -84,6 +118,20 @@
 
 .sendNow[data-pressed] {
   background: var(--cc-bg-pressed);
+}
+
+/* There is room again: sending is what is left to do. */
+.sendNow[data-primary] {
+  background: var(--cc-btn-primary);
+  color: var(--cc-btn-primary-fg);
+}
+
+.sendNow[data-primary][data-hovered] {
+  filter: brightness(1.07);
+}
+
+.sendNow[data-primary][data-pressed] {
+  filter: brightness(0.92);
 }
 
 .sendNow[data-focus-visible] {

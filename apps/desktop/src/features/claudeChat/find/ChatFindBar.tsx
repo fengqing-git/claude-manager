@@ -1,9 +1,10 @@
 import type { TFunction } from 'i18next';
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS, useShortcuts } from '@/app/shortcuts';
 import { IconButton } from '@/ui/IconButton';
+import { Spinner } from '@/ui/Spinner';
 import { TextField } from '@/ui/TextField';
 import { useChatStore } from '../chatStore';
 import { useHistoryStore } from '../history/historyStore';
@@ -11,47 +12,73 @@ import { focusPreviewBar } from '../history/SessionPreview';
 import { isComposing } from '../kit/isComposing';
 import { isShown } from '../kit/isShown';
 import { focusMessageBox } from '../kit/messageBox';
+import { EndedPast } from '../stopped/EndedPast';
+import { focusStoppedBar } from '../stopped/StoppedBar';
+import { showEarlier } from '../viewer/daemonWatch';
 import styles from './ChatFindBar.module.css';
 import { MAX_FIND_MATCHES } from './findModel';
 import {
   type ChatFind,
   closeChatFind,
   FIND_DELAY_MS,
+  isLookingBack,
+  lookBack,
   MAX_QUERY_CHARS,
   openChatFind,
   searchChat,
   stepChatFind,
+  stopLookingBack,
   useChatFind,
 } from './findStore';
 
-/** Where the count stands: nothing until something was looked for. */
-export function countText(find: ChatFind | null, text: string, t: TFunction): string | null {
-  if (!find || text.trim() === '' || find.foundQuery === null || find.foundQuery.trim() === '') {
-    return null;
-  }
-  if (find.matches.length === 0) return t('terminal.noMatches');
+/** Where the count stands: nothing until something was looked for, up to the beginning if need be. */
+export function countText(find: ChatFind, t: TFunction): string | null {
+  const isUnsearched = find.earlier === 'more' || find.earlier === 'away';
+  if (find.matches.length === 0) return isUnsearched ? null : t('terminal.noMatches');
   if (find.isCapped) return t('chat.find.tooMany', { count: MAX_FIND_MATCHES });
   return t('terminal.matches', { index: find.active + 1, count: find.matches.length });
 }
 
+/** What the bar says of the part before what was searched, and what the person can do about it. */
+function earlierNote(find: ChatFind) {
+  switch (find.earlier) {
+    case 'none':
+      return null;
+    case 'cut':
+      return { text: 'chat.find.earlierCut', action: null } as const;
+    case 'away':
+      return { text: 'chat.find.earlierAway', action: 'common.retry' } as const;
+    default:
+      if (isLookingBack(find)) {
+        return { text: 'chat.find.lookingBack', action: 'chat.find.stop' } as const;
+      }
+      return {
+        text: 'chat.find.earlierNotSearched',
+        // With more than it keeps, it looks no further.
+        action: find.isCapped ? null : 'chat.find.lookBack',
+      } as const;
+  }
+}
+
 /**
- * ⌘F over a chat: finds text anywhere in the conversation drawn, folded parts included, and steps
- * through it with Enter, ⇧Enter, ⌘G and ⇧⌘G. It stands where the terminal's bar does.
+ * ⌘F over a chat: finds text anywhere in the conversation, folded parts included, and steps
+ * through it with Enter, ⇧Enter, ⌘G and ⇧⌘G. What the loaded part does not have is looked for
+ * further back, until it is found, stopped or the bar closed. It stands where the terminal's bar
+ * does.
  */
 export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => void }) {
   const { t } = useTranslation();
   const [text, setText] = useState('');
-  const find = useChatFind(tabId);
-  const hasEarlier = useChatStore(
-    (state) => (state.viewers[tabId]?.viewer.earlier ?? null) !== null,
-  );
-  // A saved conversation read in the tab's place is another one: this says nothing of it.
-  const isPreview = useHistoryStore((state) => Boolean(state.tabs[tabId]?.preview));
+  const found = useChatFind(tabId);
+  // Once the conversation is over, what lies further back is out of reach.
+  const isEnded = useChatStore((state) => state.viewers[tabId]?.viewer.pastProblem === 'ended');
+  const find = found && isEnded ? { ...found, earlier: 'cut' as const } : found;
   const input = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLElement>(null);
   const before = useRef<Element | null>(null);
   const hasFocus = useRef(false);
   const pending = useRef<number | null>(null);
+  const isInComposition = useRef(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one find per bar, for its whole life.
   useEffect(() => {
@@ -70,6 +97,25 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
     };
   }, []);
 
+  // The note's button goes once there is nothing more to ask for: the keyboard it had stays here.
+  const keepKeyboard = useCallback(
+    (button: HTMLButtonElement) => () => {
+      if (button === document.activeElement) input.current?.focus();
+    },
+    [],
+  );
+
+  /** Once typing pauses; letters an input method still turns into words are not looked for. */
+  const searchSoon = (next: string) => {
+    if (pending.current !== null) window.clearTimeout(pending.current);
+    pending.current = isInComposition.current
+      ? null
+      : window.setTimeout(() => {
+          pending.current = null;
+          searchChat(tabId, next);
+        }, FIND_DELAY_MS);
+  };
+
   const flush = (): boolean => {
     if (pending.current === null) return false;
     window.clearTimeout(pending.current);
@@ -78,9 +124,17 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
     return true;
   };
 
+  const goFurther = () => {
+    input.current?.focus();
+    if (find?.earlier === 'away') showEarlier(tabId);
+    lookBack(tabId);
+  };
+
   const step = (by: 1 | -1) => {
     // A query still waiting for typing to pause is a new one: it starts at its first match.
-    if (!flush()) stepChatFind(tabId, by);
+    if (flush()) return;
+    if (find?.matches.length === 0) goFurther();
+    else stepChatFind(tabId, by);
   };
 
   const close = () => {
@@ -89,11 +143,18 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
     const previous = before.current;
     if (previous instanceof HTMLElement && previous.isConnected && isShown(previous)) {
       previous.focus({ preventScroll: true });
-    } else if (useHistoryStore.getState().tabs[tabId]?.preview) {
-      focusPreviewBar(tabId);
-    } else {
-      focusMessageBox(tabId);
+    } else if (!focusStoppedBar(tabId)) {
+      if (useHistoryStore.getState().tabs[tabId]?.preview) focusPreviewBar(tabId);
+      else focusMessageBox(tabId);
     }
+  };
+
+  const isLooking = find !== null && isLookingBack(find);
+  const stop = () => {
+    input.current?.focus();
+    // What was still being typed is looked for in the loaded part, and no further back either.
+    flush();
+    stopLookingBack(tabId);
   };
 
   useShortcuts([
@@ -108,7 +169,9 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
     { shortcut: SHORTCUTS.findPrevious, run: () => step(-1) },
   ]);
 
-  const summary = countText(find, text, t);
+  const isSearched = text.trim() !== '' && Boolean(find?.foundQuery?.trim());
+  const summary = isSearched && find ? countText(find, t) : null;
+  const note = isSearched && find ? earlierNote(find) : null;
   const hasMatches = (find?.matches.length ?? 0) > 0 && text.trim() !== '';
   return (
     <search
@@ -122,7 +185,7 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
         if (!bar.current?.contains(event.relatedTarget as Node | null)) hasFocus.current = false;
       }}
       onKeyDown={(event) => {
-        // Esc on one of the bar's buttons closes it too.
+        // Esc on one of the bar's buttons does the same.
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
         close();
@@ -140,14 +203,18 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
           onChange={(value) => {
             const next = value.slice(0, MAX_QUERY_CHARS);
             setText(next);
-            if (pending.current !== null) window.clearTimeout(pending.current);
-            pending.current = window.setTimeout(() => {
-              pending.current = null;
-              searchChat(tabId, next);
-            }, FIND_DELAY_MS);
+            searchSoon(next);
+          }}
+          onCompositionStart={() => {
+            isInComposition.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isInComposition.current = false;
+            searchSoon(event.currentTarget.value);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && !isComposing(event)) {
+            if (isComposing(event)) return;
+            if (event.key === 'Enter') {
               step(event.shiftKey ? -1 : 1);
             } else if (event.key === 'Escape') {
               event.preventDefault();
@@ -180,8 +247,21 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
         <IconButton size="small" label={t('terminal.closeFind')} icon={<X />} onPress={close} />
       </div>
       <div aria-live="polite">
-        {summary !== null && hasEarlier && !isPreview && (
-          <p className={styles.note}>{t('chat.find.earlierNotLoaded')}</p>
+        {note && (
+          <p className={styles.note}>
+            {isLooking && <Spinner size="small" className={styles.spinner} />}
+            <span>{isEnded ? <EndedPast tabId={tabId} /> : t(note.text)}</span>
+            {note.action && (
+              <button
+                ref={keepKeyboard}
+                type="button"
+                className={styles.action}
+                onClick={isLooking ? stop : goFurther}
+              >
+                {t(note.action)}
+              </button>
+            )}
+          </p>
         )}
       </div>
     </search>

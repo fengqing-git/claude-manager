@@ -152,6 +152,76 @@ fn what_a_stop_brought_back_goes_only_when_the_person_sends_it_again() {
     assert_eq!(entered(&harness), ["report", "/compact", "/compact"]);
 }
 
+/// Sent while the first was still going in, then stopped.
+fn stopped_with_one_behind(behind: &str) -> Harness {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    harness.send("k2", behind).ok();
+    stop(&mut harness, "s1");
+    filled(&mut harness, None);
+    assert_eq!(
+        queue_texts(&harness),
+        [("one".to_owned(), true), queued(behind)]
+    );
+    harness
+}
+
+fn take_back(harness: &mut Harness, entry: &str) {
+    let action = json!({ "kind": "unqueue", "entry": entry, "isBackToBox": true });
+    let taken = harness.command(&format!("u-{entry}"), action);
+    assert!(
+        matches!(taken, Ok(ChatCommandResult::Withdrawn { .. })),
+        "{taken:?}"
+    );
+}
+
+#[test]
+fn what_waited_behind_a_stopped_message_goes_no_further_by_itself() {
+    for behind in ["two", "/clear"] {
+        let mut harness = stopped_with_one_behind(behind);
+        take_back(&mut harness, "k1");
+        assert_eq!(queue_texts(&harness), [(behind.to_owned(), true)]);
+        // Anything heard would send a command that only waits its turn.
+        harness.screen(Observation::ImageMarkers(0));
+        harness.advance(60_000);
+        assert_eq!(entered(&harness), ["one", ""], "{behind}");
+        assert_eq!(
+            harness.command("r1", json!({ "kind": "retry" })).ok(),
+            Some(ChatCommandResult::Done)
+        );
+        assert_eq!(entered(&harness), ["one", "", behind]);
+    }
+}
+
+#[test]
+fn what_waited_behind_an_entered_message_waits_for_the_person_once_that_is_stopped() {
+    for has_turn in [true, false] {
+        let mut harness = Harness::started();
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.send("k2", "two").ok();
+        harness.send("k3", "/clear").ok();
+        stop(&mut harness, "s1");
+        if has_turn {
+            harness.lines(vec![
+                user("one"),
+                turn_start("t1"),
+                turn_end("t1", "aborted"),
+            ]);
+            assert_eq!(aborts(&harness), 1);
+        }
+        harness.advance(60_000);
+        assert_eq!(state(&harness), ConversationState::Idle);
+        assert_eq!(entered(&harness), ["one"], "{has_turn}");
+        assert_eq!(
+            queue_texts(&harness),
+            [("two".to_owned(), true), queued("/clear")]
+        );
+        take_back(&mut harness, "k2");
+        assert_eq!(queue_texts(&harness), [("/clear".to_owned(), true)]);
+    }
+}
+
 #[test]
 fn a_stop_while_the_queue_goes_in_leaves_the_conversation_free() {
     let mut harness = Harness::started();

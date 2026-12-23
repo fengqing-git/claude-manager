@@ -305,7 +305,8 @@ pub use disk_location::{
     DiskPlaceAccount, DiskPlaceView, DiskTarget, RelocateDisks, SetDefaultDiskLocation,
 };
 pub use disk_move::{
-    DiskMoveEnded, DiskMoveOutcome, DiskMoveProgress, DiskMoveStage, MoveDisk, OldDisk,
+    DiskMoveEnded, DiskMoveFailure, DiskMoveOutcome, DiskMoveProgress, DiskMoveStage, MoveDisk,
+    OldDisk,
 };
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{

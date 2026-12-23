@@ -147,7 +147,10 @@ impl Location {
 
 /// Opens the root of the drive with `letter`, such as `D:`, if it is a local fixed disk.
 fn open_drive(letter: &str) -> io::Result<Opened> {
-    judged(policy::drive_letter(&drive_target(letter)?))?;
+    let target = policy::letter_target(drive_target(letter), || {
+        drive_target(&cm_platform::system_drive()?)
+    })?;
+    judged(policy::drive_letter(&target))?;
     let root = format!("{letter}\\");
     judged(policy::fixed(drive_type(&root)?))?;
     open_volume(&root)

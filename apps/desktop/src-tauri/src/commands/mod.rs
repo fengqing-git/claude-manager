@@ -10,6 +10,7 @@ pub(crate) mod dropped;
 pub(crate) mod host;
 pub(crate) mod hypervisor;
 pub(crate) mod licenses;
+pub(crate) mod menu_bar;
 pub(crate) mod recovery;
 pub(crate) mod streams;
 

@@ -2,6 +2,7 @@ import { CircleAlert, CircleCheck, ClipboardCheck, Info, TriangleAlert, X } from
 import {
   type CSSProperties,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useSyncExternalStore,
@@ -16,6 +17,7 @@ import {
 } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { canAnimate, motionDuration, motionEasing, motionScale } from '@/lib/motion/tokens';
+import { onSomebodyThere } from '@/lib/somebodyThere';
 import { Button, type ButtonVariant } from './Button';
 import styles from './Toast.module.css';
 import { leaveToasts, remembersFocus } from './toastFocus';
@@ -41,6 +43,11 @@ export interface ToastMessage {
   isAside?: boolean;
   /** Stands above the message box, as a question does: the box is what the person goes on with. */
   leavesBoxFree?: boolean;
+  /**
+   * Its time runs only once somebody is at the window: what it tells of took minutes, and the
+   * person went on elsewhere meanwhile.
+   */
+  waitsForSomebody?: boolean;
 }
 
 /** A queue whose toasts slide out toward the window's edge before they are gone. */
@@ -170,8 +177,24 @@ const icons = {
   review: <ClipboardCheck />,
 };
 
+/** Holds back a toast's time, which starts as the toast shows, until somebody is there. */
+function useWaitForSomebody({ timer, content }: QueuedToast<ToastMessage>): void {
+  const waits = content.waitsForSomebody === true;
+  useEffect(() => {
+    if (!waits || !timer) return;
+    timer.pause();
+    return onSomebodyThere(() => {
+      const region = document.querySelector('[data-toast-region]');
+      // Under the pointer or with the keyboard in it, the stack starts every clock as that leaves.
+      const isHeld = region?.matches(':hover') || region?.contains(document.activeElement);
+      if (!isHeld) timer.resume();
+    });
+  }, [timer, waits]);
+}
+
 function MessageToast({ toast }: { toast: QueuedToast<ToastMessage> }) {
   const { t } = useTranslation();
+  useWaitForSomebody(toast);
   const message = useSyncExternalStore(onAmended, () => messageOf(toast));
   const { title, description, tone = 'neutral', action, decline, isAside } = message;
   const button = (answer: ToastAnswer, variant?: ButtonVariant) => (

@@ -1,8 +1,11 @@
 //! What a member's run begins with, and that its host goes whatever becomes of it.
 
 use super::super::super::Picture;
+use super::super::launch::ready_wait;
 use super::*;
 use crate::chat_host::{NOT_MOUNTED, fixture};
+use crate::team::integration::tests::local::IDLE;
+use crate::team::linux::LinuxCapacity;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n and the rest";
 
@@ -369,6 +372,30 @@ async fn a_conversation_code_mode_keeps_from_resuming_starts_the_other_way_from_
     drop(run);
 }
 
+#[tokio::test]
+async fn claude_code_gets_longer_to_be_ready_in_a_busy_linux() {
+    let is_as = |load| {
+        let now = LinuxCapacity { load, ..IDLE };
+        ready_wait(Some(now)).as_secs()
+    };
+    assert_eq!((is_as(0), is_as(7)), (90, 90));
+    assert_eq!((is_as(8), is_as(60)), (300, 300));
+    assert_eq!(ready_wait(None).as_secs(), 300, "too busy to say so");
+
+    let member = Member::new();
+    let seconds = |conversation: &ScriptedConversation| {
+        let with = conversation.started_with();
+        with["readySeconds"].as_u64().unwrap()
+    };
+    let (run, conversation) = opening(&member, fresh("Do it")).await;
+    assert_eq!(seconds(&conversation), 90);
+    drop(run);
+    *member.world.ready_wait.lock().unwrap() = Duration::from_mins(5);
+    let (run, conversation) = opening(&member, fresh("Do it")).await;
+    assert_eq!(seconds(&conversation), 300);
+    drop(run);
+}
+
 /// Its Claude Code would go on from an old copy: the task says what it waits for.
 #[tokio::test]
 async fn a_conversation_that_is_not_started_before_it_is_mounted_says_so() {
@@ -381,6 +408,28 @@ async fn a_conversation_that_is_not_started_before_it_is_mounted_says_so() {
     let (end, _) = run.ended().await;
     let detail = NOT_MOUNTED.into();
     assert_eq!(end, End::CannotStart { detail });
+}
+
+/// It was there when the run looked: the conversation's bridge met it, before any terminal.
+#[tokio::test]
+async fn an_account_whose_disk_goes_away_as_it_starts_says_so() {
+    let gone = std::io::Error::from(std::io::ErrorKind::NotFound);
+    let root = std::path::Path::new("/Volumes/T7/Claude Manager Linux");
+    for error in [
+        crate::disk_locations::Away::told_by(&gone).error("claude1", root),
+        crate::disk_move::in_progress("claude1"),
+    ] {
+        let member = Member::new();
+        let (run, conversation) = opening(&member, resume(None)).await;
+        let live = member.world.chat.lives().remove(0);
+        fixture::bridge(&live.host);
+        let detail = error.message.clone();
+        let failed = cm_proto::ChatHostRoleState::Failed { error };
+        live.host.lock().bridge.as_mut().unwrap().state = failed;
+        conversation.ended();
+        let (end, _) = run.ended().await;
+        assert_eq!(end, End::CannotStart { detail });
+    }
 }
 
 /// Else a list would show it once the daemon starts again.

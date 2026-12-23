@@ -3,8 +3,8 @@
 
 use cm_chat_proto::limits::{MAX_QUEUE, MAX_VIEWER_NAME_CHARS, cut_chars};
 use cm_chat_proto::{
-    CannotSend, ChatAction, ChatCommandResult, ChatImage, RequestError, SendWhen, ViewerRef,
-    ViewerRequest,
+    CannotSend, ChatAction, ChatCommandResult, ChatImage, RequestError, SendWhen, Timestamp,
+    ViewerRef, ViewerRequest,
 };
 
 use super::delivery::Outgoing;
@@ -16,6 +16,14 @@ use super::typing;
 use super::{Conversation, PersonMessages, Phase};
 use crate::wire::BridgeCommand;
 
+/// Whose `send` it is.
+#[derive(Debug, Clone, Copy)]
+struct Sender {
+    is_persons: bool,
+    /// The daemon's own, for the next step.
+    is_next_step: bool,
+}
+
 impl Conversation {
     pub(super) fn on_command(
         &mut self,
@@ -25,6 +33,7 @@ impl Conversation {
         let ViewerCommand {
             viewer,
             kind,
+            is_persons,
             capabilities,
             command,
             images,
@@ -63,10 +72,16 @@ impl Conversation {
                 if !is_resolved {
                     return Err(RequestError::Invalid("images").into());
                 }
-                self.send(&command.key, &text, images, when, is_next_step)
+                let from = Sender {
+                    is_persons,
+                    is_next_step,
+                };
+                self.send(&command.key, &text, images, when, from)
             }
             ChatAction::Stop => {
-                if !self.turn.is_running {
+                if self.stop_compaction() {
+                    // What waits goes once it is over, as after a stopped turn.
+                } else if !self.turn.is_running {
                     self.stop_before_turn();
                 } else if !self.interrupts_now() {
                     self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
@@ -83,8 +98,7 @@ impl Conversation {
                 entry,
                 is_back_to_box,
             } => self
-                .queue
-                .remove(&entry)
+                .unqueue(&entry)
                 .map(|entry| {
                     if is_back_to_box {
                         // Whole, as it was sent: the box gets it back.
@@ -103,6 +117,11 @@ impl Conversation {
             self.keys.remember(&command.key, self.now, result);
         }
         outcome
+    }
+
+    /// Whether a command came under `key` within the hour: sent again it does nothing.
+    pub fn has_taken(&mut self, now: Timestamp, key: &str) -> bool {
+        self.keys.result_of(key, now).is_some()
     }
 
     pub(super) fn queue_entry(
@@ -142,13 +161,17 @@ impl Conversation {
     /// messages reach it in the order they were written. A slash command goes at once, also during
     /// a turn, unless something of the person's is still to go in: it then waits behind that. One
     /// for the next step goes ahead of those that wait for the turn's end.
+    ///
+    /// What a used-up limit keeps goes along with a message of the person's: one they want sent
+    /// now, or any once the limit is over; until then that waits with the rest. No command lets
+    /// it go, nor does what a plugin or the daemon sends.
     fn send(
         &mut self,
         key: &str,
         text: &str,
         images: Vec<ChatImage>,
         when: SendWhen,
-        is_next_step: bool,
+        from: Sender,
     ) -> CommandOutcome {
         let text = text.trim();
         let is_command = images.is_empty() && typing::is_command(text);
@@ -157,25 +180,33 @@ impl Conversation {
         }
         let is_now = when == SendWhen::Now;
         let is_busy = self.is_busy();
+        let is_keeping = self.limit.is_some();
+        let lets_go =
+            !is_keeping || (from.is_persons && !is_command && (is_now || !self.is_limited()));
         let must_wait = if is_command {
-            self.delivery.is_going() || self.queue.has_persons_entry()
+            // What a limit keeps goes nowhere: a command need not wait for it.
+            self.delivery.is_going() || (self.queue.has_persons_entry() && !is_keeping)
         } else {
             is_busy || !self.queue.is_empty()
         };
         if must_wait || self.phase != Phase::Active {
             if self.queue.len() >= MAX_QUEUE {
-                if is_now {
+                if is_now && lets_go {
                     self.send_now();
                 }
                 return Err(CommandRefused::Busy(CannotSend::QueueFull));
             }
-            let entry = self.next_step_entry(key, text, images, is_next_step);
+            let entry = self.next_step_entry(key, text, images, from.is_next_step);
             let goes_in = entry.is_next_step;
             if entry.is_person {
                 self.queue.release_held();
             }
-            let position = self.queue.push(entry);
-            if is_now || !is_busy {
+            let position = if is_command && is_keeping {
+                self.queue.push_ahead_of_kept(entry)
+            } else {
+                self.queue.push(entry)
+            };
+            if lets_go && (is_now || !is_busy) {
                 self.send_now();
             } else if goes_in {
                 self.pump();
@@ -185,23 +216,36 @@ impl Conversation {
         if self.terminal_need().is_some() {
             return Err(CommandRefused::Busy(CannotSend::InTerminal));
         }
-        let entry = self.next_step_entry(key, text, images, is_next_step);
+        let entry = self.next_step_entry(key, text, images, from.is_next_step);
         self.start_delivery(Outgoing::from(entry));
         Ok(ChatCommandResult::Done)
     }
 
-    /// The failed head goes again, at once or when a running turn ends. One with images first
-    /// clears the box of those an earlier try may have left there; words alone never take a
-    /// picture the person may have pasted there.
+    /// Takes one out of the queue. What a failed one kept back goes when a running turn ends, or
+    /// a command once the terminal's keys are free. With neither to come it waits for the person,
+    /// as that one did.
+    fn unqueue(&mut self, id: &str) -> Option<queue::Entry> {
+        let (index, entry) = self.queue.remove(id)?;
+        let goes_later =
+            self.is_busy() || (self.is_head_command() && self.terminal_need().is_some());
+        if entry.is_failed && !entry.is_next_step && (!goes_later || self.limit.is_some()) {
+            self.queue.hold_from(index);
+        }
+        Some(entry)
+    }
+
+    /// The failed head, or what a limit keeps, goes again, at once or when a running turn ends.
+    /// One with images first clears the box of those an earlier try may have left there; words
+    /// alone never take a picture the person may have pasted there.
     fn retry(&mut self) -> CommandOutcome {
-        if self.queue.is_head_failed() {
+        if self.queue.is_head_failed() || self.queue.is_holding() {
             if self.terminal_need().is_some() {
                 return Err(CommandRefused::Busy(CannotSend::InTerminal));
             }
-            if self.queue.head_has_images() {
+            if self.limit.is_none() && self.queue.head_has_images() {
                 self.delivery.expect_leftover();
             }
-            self.queue.retry_head();
+            self.queue.release();
             self.pump();
         }
         Ok(ChatCommandResult::Done)

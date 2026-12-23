@@ -364,6 +364,7 @@ impl ChatService {
         mut choice: LaunchChoice,
         is_fork: bool,
     ) -> Result<Arc<Live>, ApiError> {
+        self.surroundings.archive.check_ready(owner).await?;
         let starts = self.starts.lock().await;
         let cwd = self
             .start_in(owner, cwd, None)

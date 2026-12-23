@@ -9,12 +9,12 @@ use cm_chat_proto::limits::{
 use cm_chat_proto::{ChatImageChunk, ChatItem, ChatItemsPage, ItemBody, ItemTextPage};
 use jiff::Timestamp;
 
-use super::cursor;
+use super::cursor::{self, Address};
 use super::error::HistoryError;
 use super::far::{Ask, Far};
 use super::image::{self, MAX_IMAGE_INDEX};
 use super::index::{Index, Skipped};
-use super::item::{Reader, entry_of};
+use super::item::{Built, Reader, entry_of};
 use super::let_go::Places;
 use super::lines::Bytes;
 use super::page::{Limits, collect, fallback_at};
@@ -286,6 +286,24 @@ impl History {
         Err(HistoryError::Changed)
     }
 
+    /// The page of items before item `item`, however far back that is, as [`Self::page`] gives it.
+    pub fn page_before(
+        &mut self,
+        item: &str,
+        limit: Option<u32>,
+    ) -> Result<ChatItemsPage, HistoryError> {
+        if item.len() > MAX_ID {
+            return Err(HistoryError::NoItem);
+        }
+        let cursor = self.with_file(|index, file, _| {
+            let Built {
+                offset, position, ..
+            } = built(index, file, item)?;
+            Ok(cursor::encode(index, Address { offset, position }))
+        })?;
+        self.page(Some(&cursor), limit)
+    }
+
     /// The newest [`KEPT_ITEMS`] items within 24 MiB, as `history.py` answers a read.
     pub fn read_all(&mut self) -> Result<Read, HistoryError> {
         let limits = Limits {
@@ -373,21 +391,7 @@ impl History {
         if item.len() > MAX_ID {
             return Err(HistoryError::NoItem);
         }
-        self.with_file(|index, file, _| {
-            let at = shown_entry(index, item).ok_or(HistoryError::NoItem)?;
-            let mut reader = Reader {
-                index,
-                file,
-                fallback_at: fallback_at(index),
-                read: 0,
-            };
-            reader
-                .items(at, false)?
-                .into_iter()
-                .find(|built| built.item.id == item)
-                .map(|built| built.item)
-                .ok_or(HistoryError::NoItem)
-        })
+        self.with_file(|index, file, _| built(index, file, item).map(|built| built.item))
     }
 
     /// A piece of image `image` of a message, from byte `offset` (a piece's `next`, or 0).
@@ -426,6 +430,22 @@ impl History {
 fn shown_entry(index: &Index, id: &str) -> Option<u32> {
     let at = entry_of(index, id)?;
     index.shown.binary_search(&at).is_ok().then_some(at)
+}
+
+/// Item `item` as its record shows it.
+fn built(index: &Index, file: &mut dyn Bytes, item: &str) -> Result<Built, HistoryError> {
+    let at = shown_entry(index, item).ok_or(HistoryError::NoItem)?;
+    let mut reader = Reader {
+        index,
+        file,
+        fallback_at: fallback_at(index),
+        read: 0,
+    };
+    reader
+        .items(at, false)?
+        .into_iter()
+        .find(|built| built.item.id == item)
+        .ok_or(HistoryError::NoItem)
 }
 
 fn own_text(body: &ItemBody) -> Option<String> {

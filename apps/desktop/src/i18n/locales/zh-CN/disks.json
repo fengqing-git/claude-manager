@@ -26,15 +26,15 @@
     "moveExisting": {
       "title": "要把现有账号也搬过去吗？",
       "body": "会一个一个搬：搬完启动一次确认，再删除原来的文件。",
-      "accounts": "要搬移的账号",
+      "accounts": "要搬过去的账号",
       "all": "全选",
       "stopFirst": "先停止",
-      "move": "{count, plural, =0 {搬移} other {搬移 # 个}}",
+      "move": "{count, plural, =0 {移动} other {移动 # 个}}",
       "later": "以后再说",
-      "started": "{count, plural, other {开始搬移 # 个账号}}"
+      "started": "{count, plural, other {开始移动 # 个账号}}"
     },
     "move": {
-      "title": "搬移“{name}”的沙箱",
+      "title": "移动“{name}”的沙箱",
       "from": "目前在 {path}",
       "fromDefault": "目前在默认位置",
       "destination": "搬到哪里",
@@ -44,9 +44,9 @@
       "choice": "保留新位置的话，原来的 {size} 会在下次成功启动后删除。",
       "waitsForStart": "“{name}”还没在新位置启动过",
       "note": "搬完会启动一次确认，再删除原来的文件。",
-      "open": "搬移…",
-      "start": "搬移",
-      "steps": "搬移步骤",
+      "open": "移动…",
+      "start": "移动",
+      "steps": "移动步骤",
       "to": "搬到 {path}",
       "toDefault": "搬到默认位置",
       "waiting": "排队中，前面的账号搬完就开始",
@@ -60,14 +60,14 @@
         "removingOld": "删除旧文件"
       },
       "bytes": "{done} / {total}",
-      "cancel": "取消搬移",
+      "cancel": "取消移动",
       "cancelling": "正在取消…",
       "background": "在后台继续",
       "done": "“{name}”已搬到 {path}",
       "doneDefault": "“{name}”已搬到默认位置",
       "freed": "“{drive}”空出 {size}",
       "kept": "原来的文件还没能删除，先留在原位置。",
-      "cancelled": "已取消搬移，“{name}”还在原位置",
+      "cancelled": "已取消移动，“{name}”还在原位置",
       "notChecked": "还没能启动确认，原位置的 {size} 会在下次成功启动后删除。",
       "startFailed": {
         "title": "“{name}”在新位置没能启动",
@@ -77,18 +77,18 @@
       "backDone": "“{name}”已搬回原位置",
       "keep": "保留新位置",
       "again": "再搬一次",
-      "unfinished": "上次搬移“{name}”没有完成",
+      "unfinished": "“{name}”上次没有搬完",
       "unfinishedHint": "账号还在原位置。",
       "showProgress": "查看进度",
       "failed": {
         "title": "“{name}”没有搬过去",
         "mismatch": "副本和原来的不一致，没有切换，账号还在原位置。",
-        "targetLost": "搬移时“{drive}”不见了，账号还在原位置。",
-        "targetFull": "搬移时“{drive}”写满了，账号还在原位置。请腾出空间，再搬一次。",
+        "targetLost": "移动时“{drive}”不见了，账号还在原位置。",
+        "targetFull": "移动时“{drive}”写满了，账号还在原位置。请腾出空间，再搬一次。",
         "copy": "复制时读写出错，账号还在原位置。请再搬一次；如果还是不行，就换一个位置。"
       },
-      "callsOff": "{count, plural, =1 {正在进行的沙箱搬移} other {# 个沙箱搬移}}会取消，账号留在原位置，之后可以再搬。",
-      "whenQuitting": "沙箱搬移也会继续；选“全部停止并退出”就会取消，账号留在原位置。"
+      "callsOff": "{count, plural, =1 {正在进行的沙箱移动} other {# 个沙箱的移动}}会取消，账号留在原位置，之后可以再搬。",
+      "whenQuitting": "沙箱也会继续移动；选“全部停止并退出”就会取消，账号留在原位置。"
     },
     "account": {
       "label": "沙箱位置",
@@ -100,15 +100,18 @@
     "old": {
       "left": "原位置还留着 {size}",
       "waits": "下次成功启动后会自动删除",
-      "retries": "还没能删除。如果这个磁盘在别的电脑上用过，里面可能是那台电脑的文件，请不要自己去删。",
+      "retries": "还没能删除，之后会自动再试。",
+      "theirs": "搬走以后，别的电脑用过原来的磁盘，里面现在是那台电脑的文件，所以不会删除。",
+      "theirsBack": "如果搬回原位置，账号会接着用那些文件。",
       "delete": "现在删除",
       "title": "要删除原位置的 {size} 吗？",
       "body": "删除后就不能搬回原位置了。",
-      "unused": "账号已经在新位置启动过，不再用这些文件。删除前会先核对：如果搬移以后这个磁盘在别的电脑上用过，那台电脑的文件会留着。",
+      "unused": "账号已经在新位置启动过，不再用这些文件。",
       "deleted": "已删除原位置的文件，空出 {size}",
       "failed": {
         "title": "原位置的文件没能删除",
-        "hint": "账号不受影响，这些文件先留在原位置。如果这个磁盘在别的电脑上用过，里面可能是那台电脑的文件，就不会删除。"
+        "hint": "账号不受影响，这些文件先留在原位置，之后会自动再试。",
+        "theirs": "搬走以后，别的电脑用过原来的磁盘，里面现在是那台电脑的文件，所以留着不删。账号不受影响。"
       }
     },
     "missing": {
@@ -162,6 +165,7 @@
       "unsafeDrive": "其他用户可以改动整个“{drive}”，放不了沙箱。请换一个磁盘。",
       "driveAlias": "“{drive}”指向另一个文件夹，不是磁盘。请选那个文件夹所在的磁盘。",
       "unsupportedDrive": "不能放在光盘、内存盘或虚拟磁盘上。",
+      "drivesHidden": "Windows 不让 Claude Manager 查看这台电脑的磁盘，多半是因为它由别的程序打开。请先退出，从“开始”菜单重新打开，再到“设置 › 关于与诊断”重启后台服务。",
       "removable": "不能放在 U 盘这类可移除磁盘上。",
       "notWritable": "无法写入这个文件夹。",
       "readOnly": "这个磁盘是只读的。",
@@ -186,19 +190,23 @@
     "start": {
       "locationRefused": {
         "title": "沙箱所在的文件夹不再安全",
-        "hint": "这个文件夹被换过，或其他用户能改动它。资料都还在。请把它的权限改回只有你自己能用，或在账号设置 ›“账号迁移”中搬到别的位置。"
+        "hint": "这个文件夹被换过，或其他用户能改动它。数据都还在。请把它的权限改回只有你自己能用，或在账号设置 ›“账号迁移”中搬到别的位置。"
+      },
+      "drivesHidden": {
+        "title": "Windows 不让 Claude Manager 查看这台电脑的磁盘",
+        "hint": "多半是因为 Claude Manager 由别的程序打开，数据都还在。请先退出，从“开始”菜单重新打开，到“设置 › 关于与诊断”重启后台服务，然后再次启动账号。"
       },
       "serviceOutdated": {
         "title": "Claude Manager 的运行环境服务是旧版本",
-        "hint": "旧版本打不开其他磁盘上的沙箱，资料都还在。请重新安装一次 Claude Manager，再启动。"
+        "hint": "旧版本打不开其他磁盘上的沙箱，数据都还在。请重新安装一次 Claude Manager，再启动。"
       },
       "diskCharacters": {
         "title": "文件夹名里有这台电脑读不了的字",
-        "hint": "沙箱打不开，资料都还在。请在账号设置 ›“账号迁移”中搬到名称普通的文件夹；也可以在 Windows 的“区域”›“管理”›“更改系统区域设置”中改成那种文字的语言，再重启电脑。"
+        "hint": "沙箱打不开，数据都还在。请在账号设置 ›“账号迁移”中搬到名称普通的文件夹；也可以在 Windows 的“区域”›“管理”›“更改系统区域设置”中改成那种文字的语言，再重启电脑。"
       },
       "installCharacters": {
         "title": "Claude Manager 的安装文件夹名里有这台电脑读不了的字",
-        "hint": "账号的资料都还在。请把 Claude Manager 重新安装到名称普通的文件夹，再启动。"
+        "hint": "账号的数据都还在。请把 Claude Manager 重新安装到名称普通的文件夹，再启动。"
       }
     },
     "leftover": {

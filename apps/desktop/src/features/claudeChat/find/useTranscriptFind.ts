@@ -4,10 +4,26 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatItem } from '../chatModel';
 import { drawnItems, type Row } from '../transcript/rows';
 import { type FindMatch, findMatches, findTargets } from './findModel';
-import { type ChatFind, FIND_DELAY_MS, showMatches, useChatFind, useFindStore } from './findStore';
+import {
+  type ChatFind,
+  FIND_DELAY_MS,
+  type FindEarlier,
+  noteEarlier,
+  showMatches,
+  useChatFind,
+  useFindStore,
+} from './findStore';
 
 const NOTHING = { matches: [] as readonly FindMatch[], isCapped: false };
 const NO_ITEMS: readonly ChatItem[] = [];
+
+/** What came before the rows, and the transcript's way to it. */
+export interface EarlierRows {
+  state: FindEarlier;
+  /** A page of them is on its way. */
+  isLoading: boolean;
+  load: () => void;
+}
 
 /** The place in the conversation of the first item at least partly on screen. */
 function firstShown(scroller: HTMLElement | null, order: ReadonlyMap<string, number>): number {
@@ -43,14 +59,26 @@ export function keptActive(find: ChatFind, matches: readonly FindMatch[]): numbe
   return index >= 0 ? index : find.active;
 }
 
+/** Looking further back, the nearest of what came in: the one before the oldest match known. */
+export function olderActive(find: ChatFind, matches: readonly FindMatch[]): number {
+  const oldest = find.matches[0];
+  if (!oldest) return matches.length - 1;
+  const index = matches.findIndex(
+    (match) => match.itemId === oldest.itemId && match.index === oldest.index,
+  );
+  return index > 0 ? index - 1 : keptActive(find, matches);
+}
+
 /**
- * Looks through what `rows` draw for the open find of `tabId`: at once for a new query, and at
- * most every FIND_DELAY_MS while the conversation streams.
+ * Looks through what `rows` draw for the open find of `tabId`: at once for a new query and for a
+ * page of `earlier` ones, and at most every FIND_DELAY_MS while the conversation streams. With
+ * nothing there it loads page after page of `earlier`, until something is or the person stops it.
  */
 export function useTranscriptFind(
   tabId: string,
   rows: readonly Row[],
   scroller: RefObject<HTMLElement | null>,
+  earlier: EarlierRows,
 ): ChatFind | null {
   const find = useChatFind(tabId);
   const isOpen = find !== null;
@@ -59,7 +87,9 @@ export function useTranscriptFind(
   const items = useMemo(() => (isOpen ? drawnItems(rows) : NO_ITEMS), [isOpen, rows]);
   const [searched, setSearched] = useState(items);
   const [searchedFor, setSearchedFor] = useState(query);
-  if (searchedFor !== query) {
+  const beyond = find?.beyond ?? null;
+  const isPageIn = beyond !== null && searched !== items && searched[0] !== items[0];
+  if (searchedFor !== query || isPageIn) {
     setSearchedFor(query);
     setSearched(items);
   }
@@ -78,7 +108,14 @@ export function useTranscriptFind(
   );
   const order = useMemo(() => new Map(searched.map((item, at) => [item.id, at])), [searched]);
 
+  const { state, isLoading } = earlier;
+  useEffect(() => {
+    if (isOpen) noteEarlier(tabId, state);
+  }, [isOpen, tabId, state]);
+
   const shownFor = useRef<string | null>(null);
+  /** The query a page was loaded for: what it brings is gone to. */
+  const loadedFor = useRef<string | null>(null);
   useEffect(() => {
     if (!isOpen) {
       shownFor.current = null;
@@ -89,11 +126,30 @@ export function useTranscriptFind(
     const isNew = shownFor.current !== query;
     shownFor.current = query;
     const isFresh = isNew || current.foundQuery !== query || current.active < 0;
-    const active = isFresh
-      ? firstActive(found.matches, order, firstShown(scroller.current, order))
-      : keptActive(current, found.matches);
-    showMatches(tabId, query, found, active, isNew);
+    const isFurther =
+      loadedFor.current === query &&
+      current.beyond !== null &&
+      found.matches.length > current.beyond;
+    if (isFurther) loadedFor.current = null;
+    const active = isFurther
+      ? olderActive(current, found.matches)
+      : isFresh
+        ? firstActive(found.matches, order, firstShown(scroller.current, order))
+        : keptActive(current, found.matches);
+    showMatches(tabId, query, found, active, isNew || isFurther);
   }, [isOpen, tabId, query, found, order, scroller]);
+
+  const load = useRef(earlier.load);
+  load.current = earlier.load;
+  const isMissing =
+    beyond !== null && query.trim() !== '' && !found.isCapped && found.matches.length <= beyond;
+  const isWanted = isOpen && isMissing && !isBehind && state === 'more' && !isLoading;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a page with none of it calls for the next.
+  useEffect(() => {
+    if (!isWanted) return;
+    loadedFor.current = query;
+    load.current();
+  }, [isWanted, query, searched]);
 
   return find;
 }

@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
+import { i18n } from '@/i18n';
 import { joinedCjk } from '@/lib/format';
 import tokens from '@/ui/tokens.css?raw';
-import { clockOf, countdownOf, nameInTitle, namesOf, refusedText } from './grantText';
+import { clockOf, countdownOf, nameInTitle, namesOf, refusedText, sourceText } from './grantText';
 import barCss from './SessionBar.module.css?raw';
 
 describe('namesOf', () => {
@@ -31,6 +32,23 @@ describe('nameInTitle', () => {
     expect(nameInTitle('客服」看記錄，不讓「任何人')).toBe('客服看記錄，不讓任何人');
     expect(nameInTitle('a”b“c"d『e』f「g」h«i»')).toBe('abcdefghi');
     expect(nameInTitle('O’Brien')).toBe('O’Brien');
+  });
+});
+
+describe('sourceText', () => {
+  it.each([
+    ['zh-CN', '官方示例', '并肩工作（官方）'],
+    ['zh-TW', '官方範例', '并肩工作（官方）'],
+    ['en', 'Official Sample', '并肩工作 (official)'],
+    ['ja', '公式サンプル', '并肩工作（公式）'],
+  ] as const)('says “official” once in %s', async (language, itself, another) => {
+    await i18n.changeLanguage(language);
+    expect(sourceText(itself, i18n.t)).toBe(itself);
+    expect(sourceText('并肩工作', i18n.t)).toBe(another);
+    // A name in another language than the app's says it just as well.
+    expect(sourceText('Official Sample', i18n.t)).toBe('Official Sample');
+    // Part of another word says nothing.
+    expect(sourceText('Unofficially', i18n.t)).toMatch(/^Unofficially.+/);
   });
 });
 

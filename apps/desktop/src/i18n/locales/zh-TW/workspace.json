@@ -58,6 +58,7 @@
     "newClaudeTabOnThisComputer": "在這臺電腦上新增 Claude 對話",
     "onThisComputer": "在這臺電腦上",
     "newShellTab": "新增 Shell",
+    "reopenClosed": "重新開啟上次關閉的對話",
     "chooseFolder": "選擇資料夾…",
     "recentFolders": "最近使用的資料夾",
     "claudeTab": "Claude，{folder}",
@@ -92,14 +93,16 @@
     "activity": {
       "working": "進行中",
       "waiting": "等你回答",
-      "unseen": "已完成，還沒看"
+      "unseen": "已完成，還沒看",
+      "tasks": "在等背景任務"
     },
     "tree": {
       "folded": {
         "count": "{count, plural, other {# 個子對話}}",
         "waiting": "有子對話等你回答",
         "working": "有子對話進行中",
-        "unseen": "有子對話已完成，還沒看"
+        "unseen": "有子對話已完成，還沒看",
+        "tasks": "有子對話在等背景任務"
       }
     },
     "pinned": "已置頂",
@@ -176,7 +179,8 @@
       "otherVersion": "已中斷：App 換了版本",
       "claudeDesktop": "已轉到桌面版繼續",
       "relaunching": "切換中，Claude Code 正在重新啟動…",
-      "queued": "還有 {count, plural, other {# 則}}排隊的訊息，繼續後會送出"
+      "queued": "還有 {count, plural, other {# 則}}排隊的訊息，繼續後會送出",
+      "kept": "還有 {count, plural, other {# 則}}訊息先留著，繼續後按「立即送出」才會送出"
     },
     "copiedFromLinux": "已拷貝到剪貼簿",
     "windows": {
@@ -242,7 +246,9 @@
     "paneChat": "對話",
     "paneTerminal": "終端機",
     "showTerminal": "到終端機看",
+    "shellNote": "這裡不會執行 {mark} 指令，會當成一句話送給 Claude。要執行，請到終端機輸入。",
     "jumpToLatest": "跳到最新",
+    "jumpNews": "{count} 則新的",
     "toolRunning": "執行中",
     "toolFailed": "失敗",
     "allow": "允許",
@@ -250,8 +256,13 @@
     "permissionMoved": "這個問題已交給終端機。",
     "permissionExpired": "等太久沒有回答，已轉到電腦的終端機。請在這段對話的終端機回答。",
     "answerExpired": "這個問題已轉到電腦的終端機，你的回答沒有送出。請在這段對話的終端機回答。",
+    "answeredElsewhere": "已在別處回答：{answer}",
+    "answerNotUsed": "這張卡片已經處理過了，你的回答沒有用上",
     "turnStopped": "已停止這一輪。",
+    "turnStoppedTasks": "已停止這一輪。還有 {count} 個背景任務在執行。",
     "turnStoppedForYou": "先回你，再接著做",
+    "turnInterrupted": "上一輪意外中斷，沒有做完。要接著做，傳一則訊息告訴 Claude。",
+    "turnNotStarted": "有一則訊息送出後，Claude 沒有及時開始回答。請到終端機看一下：如果文字還在輸入框裡，按 Enter 就能送出。",
     "turnError": "這一輪因錯誤結束",
     "submitFailed": "訊息沒有送出",
     "submitBlocked": {
@@ -263,7 +274,7 @@
     "host": {
       "truncated": "較早的過程沒有保留。",
       "ended": {
-        "exited": "對話在 App 沒開時結束了。",
+        "exited": "對話已經結束。",
         "instanceStopping": "對話已中斷：帳號停止了。",
         "idle": "對話已暫停：閒置太久。",
         "daemonRestarted": "對話已中斷：App 更新或背景服務重新啟動了。",
@@ -280,9 +291,16 @@
       "resumedName": "{label}。{reason}",
       "resumedNameAt": "{label}（{time}）。{reason}"
     },
+    "stopped": {
+      "title": "已停止",
+      "afterStart": "啟動帳號後能看更早的",
+      "afterContinue": "繼續後能看更早的"
+    },
     "thinking": "思考過程",
     "thinkingLive": "思考中…",
     "statusThinking": "思考中",
+    "statusCompacting": "正在壓縮對話",
+    "statusTasks": "在等 {count} 個背景任務",
     "statusAwaiting": "等待你的回應",
     "statusTokens": "{count} tokens",
     "showMore": "展開",
@@ -360,14 +378,26 @@
       "zoomOut": "縮小",
       "fit": "符合視窗",
       "actualSize": "實際大小",
+      "copy": "複製",
       "download": "下載",
       "close": "關閉",
       "previous": "上一張",
       "next": "下一張",
       "count": "{current} / {total}",
+      "copied": "圖片已複製",
+      "copyFailed": "圖片沒有複製成功，請再試一次。",
+      "copyTooLarge": "圖片太大，不能複製。可以下載後使用。",
       "saved": "圖片已儲存",
       "saveFailed": "圖片沒有存成功，請再試一次。",
       "unavailable": "讀不到這張圖片，按這裡再試一次"
+    },
+    "picture": {
+      "open": "打開圖片",
+      "changed": "Claude 讀過之後，這個檔案又改過。這是它現在的樣子。",
+      "notSharedTitle": "圖片不在共用資料夾裡",
+      "notShared": "它只在「{name}」的沙箱裡，這裡打不開。請 Claude 把它存到共用資料夾，再讀一次，就能從這裡打開。",
+      "tooLarge": "圖片超過 64 MB，不能在這裡打開。",
+      "notPicture": "這個檔案已經不是能顯示的圖片，不能在這裡打開。"
     },
     "file": {
       "add": "新增檔案或相片",
@@ -423,6 +453,7 @@
       "stillSwitching": "還在切換模式，請稍候再試。",
       "asking": "Claude 正在等你回答，回答之後再切換模式。",
       "switchFailed": "無法以「{mode}」啟動 Claude Code，對話已回到原本的模式繼續。",
+      "fullAccessEnded": "權限模式已變回「{mode}」：Claude Code 意外重新啟動後，完整訪問權限需要重新開啟。",
       "bypassBodyTasks": "Claude 可以不經確認就修改檔案、執行任何指令，包括這個帳號可寫入的共用資料夾。開啟時這個分頁的 Claude Code 會重新啟動並接續目前的對話；只有這個分頁受影響，切回其他模式時會再重新啟動一次。進行中的 {count, plural, other {# 個背景任務}}會停止。",
       "leaveTitle": "要離開完整訪問權限嗎？",
       "leaveBody": "Claude 會重新啟動，進行中的 {count, plural, other {# 個背景任務}}會停止。對話會以「{mode}」繼續。",
@@ -509,19 +540,41 @@
       "create": "建立了 {count} 個檔案",
       "edit": "編輯了 {count} 個檔案",
       "read": "讀取了 {count} 個檔案",
-      "command": "執行了 {count} 個指令",
       "search": "搜尋了 {count} 次",
       "web": "查詢了 {count} 次網路",
-      "agent": "執行了 {count} 個子代理",
-      "other": "使用了 {count} 個工具",
       "createNamed": "建立了 {name}",
       "editNamed": "編輯了 {name}",
       "readNamed": "讀取了 {name}",
       "createNamedFailed": "沒有建立 {name}",
       "editNamedFailed": "沒有編輯 {name}",
       "readNamedFailed": "沒有讀取 {name}",
-      "more": "，以及其他 {count} 個動作",
-      "failed": "（{count} 個失敗）"
+      "more": "，以及其他 {count} 個動作"
+    },
+    "runs": {
+      "times": "{count} 次",
+      "looked": "看了 {count} 次進度",
+      "failed": "{count} 次失敗",
+      "allFailed": "{count} 次都失敗",
+      "openFailed": "開啟失敗的那一次",
+      "earlier": "前面還有 {count} 次",
+      "onHost": "在電腦上{what}",
+      "ranOnHost": "在電腦上執行了 {what}",
+      "runningOnHost": "正在電腦上執行 {what}",
+      "startedOnHost": "在電腦上開始執行 {what}",
+      "started": "開始執行 {what}",
+      "waiting": "等 {what} 跑完",
+      "waited": "等 {what} 跑完",
+      "looking": "正在看進度",
+      "jobs": "{count, plural, other {# 個背景指令}}",
+      "someJob": "背景指令",
+      "jobList": "看了背景指令",
+      "queue": "看了編譯排隊",
+      "git": "看了 {count} 次 git 記錄",
+      "pages": "開啟了 {count} 個網頁",
+      "looks": "查看了 {count} 次",
+      "sent": "傳了 {count} 則訊息",
+      "tasks": "看了 {count} 個任務",
+      "inFile": "{name}：{line}"
     },
     "done": {
       "run": "執行了 {target}",
@@ -604,9 +657,11 @@
         "titleComputer": "這段對話正在這台 Mac 上使用中",
         "busyTitle": "Claude 正在 {place} 回覆這段對話",
         "busyComputer": "Claude 正在這台 Mac 上回覆這段對話",
-        "body": "從兩個地方同時續寫，內容會交錯在一起。分岔會帶著目前為止的內容另開一段新的對話，原本的不受影響。",
+        "body": "分岔會帶著目前為止的內容另開一段新的對話，原本的不受影響。",
+        "go": "前往 {name}",
         "fork": "分岔成新的對話",
-        "takeOver": "仍要接手",
+        "takeOver": "在這裡也繼續",
+        "takeOverNote": "在這裡也繼續的話，那邊不會停下：兩邊同時寫，內容會交錯在一起。想只在這裡寫，先到那邊把它停掉。",
         "computer": "這台 Mac",
         "desktop": "{name} 的桌面版",
         "windows": {
@@ -874,6 +929,11 @@
       "lineOld": "原本的行號",
       "lineNew": "新的行號"
     },
+    "slash": {
+      "label": "斜線指令",
+      "run": "執行",
+      "complete": "補全"
+    },
     "mention": {
       "add": "提及檔案",
       "label": "檔案",
@@ -896,7 +956,12 @@
     "find": {
       "label": "在對話中尋找",
       "tooMany": "超過 {count} 個",
-      "earlierNotLoaded": "更早的內容還沒有載入，這裡沒有找"
+      "earlierNotSearched": "更早的內容還沒有找",
+      "lookBack": "往前找",
+      "lookingBack": "正在往前找…",
+      "stop": "停止",
+      "earlierAway": "更早的內容沒能載入，那裡沒有找",
+      "earlierCut": "更早的內容沒有找，可以到終端機看"
     },
     "message": {
       "edit": "編輯後重送",
@@ -961,7 +1026,7 @@
       "reconnectAll": "全部重新連線",
       "manage": "管理 MCP 伺服器",
       "reconnectFailed": "「{server}」沒有重新連上",
-      "reconnectAllFailed": "MCP 伺服器沒有重新連上",
+      "reconnectAllFailed": "有 MCP 伺服器沒有重新連上",
       "reconnectFailedLead": "請再試一次，或在終端機執行 /mcp 查看原因。"
     },
     "engine": {
@@ -1047,10 +1112,37 @@
       "stop": "沒有停下，請再按一次。",
       "answer": "你的回答沒有送出，請再按一次。",
       "disconnected": "訊息沒有送出：和背景服務的連線中斷了。文字還在，請稍等一下，再重新傳送。",
+      "unsure": "不確定這則訊息有沒有送到：和背景服務的連線剛才中斷了。文字先放回輸入框；連線恢復後會自動核對，已經送到的會從輸入框拿掉。",
+      "arrived": "剛才那則訊息已經送到，不用再送一次。",
       "notReady": "訊息沒有送出：對話還沒準備好。文字還在，請稍等一下，再重新傳送。",
       "switching": "訊息沒有送出：對話正在切換設定。文字還在，請等切換完成，再重新傳送。",
       "ended": "訊息沒有送出：這段對話已經結束。文字還在，請重新開啟對話，再重新傳送。",
       "accountStopped": "訊息沒有送出：這個帳號沒有在執行。文字還在，請先啟動帳號，再重新傳送。"
+    },
+    "limit": {
+      "used": {
+        "fiveHour": "5 小時額度用完了",
+        "weekly": "每週額度用完了",
+        "weeklyOpus": "Opus 的每週額度用完了",
+        "weeklySonnet": "Sonnet 的每週額度用完了",
+        "other": "額度用完了"
+      },
+      "until": "{used}，{time} 恢復",
+      "kept": "{count, plural, other {# 則}}訊息先留著，不會自動送出",
+      "reset": "現在可以送出了",
+      "unsent": "{count, plural, other {# 則}}訊息還沒送出",
+      "sendNowHint": "不等額度恢復，現在就送出"
+    },
+    "turnFailed": {
+      "overloaded": "Claude 的伺服器現在太忙，這一輪沒有做完。",
+      "server": "Claude 的伺服器出了問題，這一輪沒有做完。",
+      "busy": "Claude 的伺服器暫時限制了請求（不是你的額度用完），這一輪沒有做完。",
+      "network": "和 Claude 的連線出了問題，這一輪沒有做完。",
+      "signIn": "Claude 的登入失效了，要重新登入才能接著做。",
+      "credit": "帳號的餘額不足，儲值後才能接著做。",
+      "tooLong": "這段對話太長，已經接不下去了。請開一段新的對話再繼續。",
+      "goOnHint": "按「繼續」接著做，不會把你的話再送一次。",
+      "goOnWords": "繼續"
     }
   },
   "meters": {

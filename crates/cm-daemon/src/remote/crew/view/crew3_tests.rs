@@ -272,6 +272,47 @@ async fn a_stop_for_conversations_not_mounted_names_a_cause_a_phone_does_not_kno
     );
 }
 
+/// Phones know both by their words, so each reads what it read while the computer had no cause
+/// for them.
+#[tokio::test]
+async fn a_stop_for_a_disk_that_moves_or_is_missing_reads_as_one_without_a_cause() {
+    let (_fixture, mut view) = viewing().await;
+    for (cause, said, shown) in [
+        (
+            "disk_moving",
+            "the account's Linux disk is being moved",
+            "the account's Linux disk is being moved",
+        ),
+        (
+            "disk_missing",
+            "the folder with the account's Linux disk can't be reached: /Volumes/T7/Claude Manager Linux",
+            "the folder with the account's Linux disk can't be reached: …/Claude Manager Linux",
+        ),
+    ] {
+        let mut task = sample::task_json("t1a2b3", "stopped", "you");
+        task["stop"] = json!({"reason": "cannot_start", "detail": said});
+        let without: cm_proto::CrewTask = local(task.clone());
+        task["stop"]["cause"] = json!(cause);
+        let task: cm_proto::CrewTask = local(task);
+        for (crew2, crew3, crew4) in [
+            (true, true, true),
+            (true, true, false),
+            (true, false, false),
+            (false, false, false),
+        ] {
+            view.see(Sight {
+                crew2,
+                crew3,
+                crew4,
+            });
+            let read = view.task(&task);
+            assert_eq!(is_kept(&read), is_kept(&view.task(&without)), "{cause}");
+            let stop = read.stop.expect("a stop");
+            assert_eq!((stop.cause, stop.detail.as_deref()), (None, Some(shown)));
+        }
+    }
+}
+
 /// They mostly come within seconds, unless their account stopped.
 #[tokio::test]
 async fn a_goal_needs_the_person_once_its_conversations_stay_away() {

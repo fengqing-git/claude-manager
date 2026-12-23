@@ -35,6 +35,8 @@ export const SHORTCUTS = {
   claudeTab: shortcut('⌘T', 'Ctrl+Shift+T'),
   shellTab: shortcut('⌥⌘T', 'Ctrl+Shift+`'),
   closeTab: shortcut('⌘W', 'Ctrl+Shift+W'),
+  // Ctrl+Shift+T is Windows Terminal's new tab.
+  reopenTab: shortcut('⇧⌘T', 'Ctrl+Shift+U'),
   previousTab: shortcut('⇧⌘[', 'Ctrl+Shift+Tab'),
   nextTab: shortcut('⇧⌘]', 'Ctrl+Tab'),
   find: shortcut('⌘F', 'Ctrl+Shift+F'),
@@ -65,6 +67,7 @@ const ONCE: ReadonlySet<Shortcut> = new Set([
   SHORTCUTS.claudeTab,
   SHORTCUTS.shellTab,
   SHORTCUTS.closeTab,
+  SHORTCUTS.reopenTab,
 ]);
 
 export function matchesShortcut(event: KeyEventLike, shortcut: Shortcut): boolean {

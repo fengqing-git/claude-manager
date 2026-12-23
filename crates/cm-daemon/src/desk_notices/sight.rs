@@ -17,6 +17,9 @@ pub(super) struct About {
     pub(super) session: Option<String>,
     pub(super) project: Option<String>,
     pub(super) goal: Option<String>,
+    /// The app tells of it in its own window, whatever that shows: every window whose
+    /// connection is not after this one heard of it.
+    pub(super) told_to: Option<ConnectionId>,
 }
 
 impl About {
@@ -26,10 +29,19 @@ impl About {
             ..Self::default()
         }
     }
+
+    /// Something that happens now, and that the app's window tells of too.
+    pub(super) fn told_by_the_app() -> Self {
+        Self {
+            told_to: Some(ConnectionId::last()),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Default)]
 struct Sight {
+    is_front: bool,
     sessions: Vec<String>,
     project: Option<String>,
     goal: Option<String>,
@@ -54,7 +66,7 @@ pub(super) struct Sights(HashMap<ConnectionId, HashMap<String, Sight>>);
 impl Sights {
     pub(super) fn set(&mut self, connection: ConnectionId, sight: SetDeskSight) {
         let windows = self.0.entry(connection).or_default();
-        let is_away = sight.chats.is_empty() && sight.project.is_none();
+        let is_away = !sight.is_front && sight.chats.is_empty() && sight.project.is_none();
         if is_away {
             windows.remove(&sight.window);
         } else if windows.contains_key(&sight.window) || windows.len() < MAX_WINDOWS {
@@ -62,6 +74,7 @@ impl Sights {
             windows.insert(
                 sight.window,
                 Sight {
+                    is_front: sight.is_front,
                     sessions,
                     project: sight.project,
                     goal: sight.goal,
@@ -79,10 +92,12 @@ impl Sights {
     }
 
     pub(super) fn show(&self, about: &About) -> bool {
-        self.0
-            .values()
-            .flat_map(HashMap::values)
-            .any(|sight| sight.shows(about))
+        self.0.iter().any(|(connection, windows)| {
+            let has_heard = about.told_to.is_some_and(|last| *connection <= last);
+            windows
+                .values()
+                .any(|sight| sight.shows(about) || has_heard && sight.is_front)
+        })
     }
 }
 
@@ -102,6 +117,7 @@ mod tests {
     ) -> SetDeskSight {
         SetDeskSight {
             window: window.to_owned(),
+            is_front: false,
             chats: session
                 .map(|session| ChatRef {
                     instance: InstanceId::from(uuid::Uuid::nil()),
@@ -116,10 +132,38 @@ mod tests {
 
     fn of_goal(project: &str, goal: Option<&str>) -> About {
         About {
-            session: None,
             project: Some(project.to_owned()),
             goal: goal.map(str::to_owned),
+            ..About::default()
         }
+    }
+
+    /// Of these two connections, [`TWO`] came first.
+    #[test]
+    fn a_window_in_front_shows_what_it_heard_of_on_any_page() {
+        let told_to = |last| About {
+            told_to: Some(last),
+            ..About::default()
+        };
+        let front = |window| SetDeskSight {
+            is_front: true,
+            ..sight(window, None, None)
+        };
+        let mut sights = Sights::default();
+        sights.set(TWO, front("main"));
+        assert!(sights.show(&told_to(TWO)) && sights.show(&told_to(ONE)));
+        assert!(!sights.show(&About::default()));
+        assert!(!sights.show(&About::chat("a")));
+        sights.set(TWO, sight("main", None, None));
+        assert!(!sights.show(&told_to(ONE)), "it is not in front any more");
+        sights.set(TWO, sight("main", Some("a"), None));
+        assert!(!sights.show(&told_to(ONE)));
+        sights.set(TWO, sight("main", None, None));
+        sights.set(ONE, front("main"));
+        assert!(
+            !sights.show(&told_to(TWO)),
+            "it was opened after that, and never heard of it"
+        );
     }
 
     #[test]

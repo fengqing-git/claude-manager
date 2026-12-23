@@ -85,6 +85,12 @@ describe('a task at work', () => {
     ['tool', 'SignIn.tsx', '處理 SignIn.tsx'],
     ['tool', undefined, '使用工具'],
     ['retrying', undefined, '剛才出錯，正在接著試'],
+    ['retrying', 'overloaded', '剛才出錯，正在接著試'],
+    [
+      'retrying',
+      "Claude Code did not get ready in time after it started: The account's Linux is too busy to start this now; it is tried again later",
+      '沙箱很忙，稍後自動重試',
+    ],
   ])('%s %s says 「%s」', (kind, text, words) => {
     const of = task('working', { activity: { kind, since: AT, ...(text ? { text } : {}) } });
     expect(line(of)).toBe(words);
@@ -366,6 +372,16 @@ describe('the newer waits, stops and hand-ins', () => {
     const shown = row(task('stopped', { next: 'lead', stop }));
     expect(shown.text).toBe('對話太長，接不下去');
     expect(shown.detail).toContain('context_length');
+  });
+
+  it.each([
+    ['disk_moving', '要用的沙箱正在搬移'],
+    ['disk_missing', '讀不到沙箱所在的磁碟'],
+  ] as const)('says of a stop for %s what became of the sandbox', (cause, words) => {
+    const stop = { reason: 'cannot_start', cause, detail: 'Linux disk' } as const;
+    const shown = row(task('stopped', { next: 'lead', stop }));
+    expect(shown.text).toBe(words);
+    expect(shown.detail).toContain('Linux disk');
   });
 
   it('words Claude Manager’s own questions', () => {

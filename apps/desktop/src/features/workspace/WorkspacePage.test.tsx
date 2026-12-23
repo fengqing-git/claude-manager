@@ -5,7 +5,7 @@ import { SHORTCUTS, triggerShortcut } from '@/app/shortcuts';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { type ChatPane, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import { actAsViewer } from '@/features/claudeChat/chatTestKit';
+import { actAsViewer, patchChat } from '@/features/claudeChat/chatTestKit';
 import { useFindStore } from '@/features/claudeChat/find/findStore';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { InstanceView } from '@/ipc/types';
@@ -67,6 +67,24 @@ describe('⌘F', () => {
 
     useTerminalStore.getState().openTab(1, 'shell', FOLDER);
     renderWithProviders(<Page view={sampleInstance('work')} />);
+    await pressFind();
+    expect(await screen.findByRole('textbox', { name: '尋找' })).toBeInTheDocument();
+  });
+
+  it('opens the chat’s bar over a conversation that is over, while that is on screen', async () => {
+    const id = chatTab();
+    act(() => {
+      useTerminalStore.getState().updateTab(id, { phase: 'exited', exitCode: 0 });
+      patchChat(id, {
+        phase: 'unavailable',
+        items: [{ kind: 'user', id: 'user-1', text: 'fix the login', images: [] }],
+      });
+    });
+    renderWithProviders(<Page view={sampleInstance('work')} />);
+    await pressFind();
+    expect(await screen.findByRole('textbox', { name: '在對話中尋找' })).toBeInTheDocument();
+    act(() => useChatStore.getState().showPane(id, 'terminal'));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     await pressFind();
     expect(await screen.findByRole('textbox', { name: '尋找' })).toBeInTheDocument();
   });

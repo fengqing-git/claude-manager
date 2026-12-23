@@ -1,14 +1,15 @@
 import { ListVideo, ListX } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isCopyBlocked } from '@/features/accounts/copyRestriction';
+import { useCantStart } from '@/features/accounts/useAccountStatus';
 import { usePlaceNames } from '@/features/claudeChat/history/InUseDialog';
 import type { InstanceView } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
-import { StartAccountDialog } from '../SidebarDialogs';
+import { CantStartDialog } from '../SidebarDialogs';
+import { useLast } from '../useLast';
 import styles from './BulkDialogs.module.css';
 import { ASK_ABOVE } from './bulkRules';
 import { joinSentences } from './bulkToasts';
@@ -42,13 +43,6 @@ function BulkList({ rows }: { rows: readonly Row[] }) {
   );
 }
 
-/** What was last asked, so the words stay as they are while the dialog goes. */
-function useLast<T>(value: T | null): T | null {
-  const last = useRef(value);
-  if (value !== null) last.current = value;
-  return last.current;
-}
-
 export interface BulkDialogsProps {
   view: InstanceView;
   bulk: ProjectBulk;
@@ -58,18 +52,11 @@ export interface BulkDialogsProps {
 /** The questions before all of a folder's conversations open, or many tabs close. */
 export function BulkDialogs({ view, bulk, titleOf }: BulkDialogsProps) {
   const { opening, answerOpen, closing, answerClose } = bulk;
-  const isBlocked = isCopyBlocked(view.status) && opening?.facts.needsStart === true;
+  const cantStart = useCantStart(view) !== undefined;
+  const isBlocked = cantStart && opening?.facts.needsStart === true;
   return (
     <>
-      {isBlocked && (
-        <StartAccountDialog
-          view={view}
-          title=""
-          isOpen
-          onStart={() => answerOpen(null)}
-          onCancel={() => answerOpen(null)}
-        />
-      )}
+      {isBlocked && <CantStartDialog view={view} isOpen onClose={() => answerOpen(null)} />}
       <OpenDialog
         ask={isBlocked ? null : opening}
         account={view.instance.name}
@@ -93,6 +80,7 @@ function OpenDialog({
   onAnswer: ProjectBulk['answerOpen'];
 }) {
   const { t } = useTranslation();
+  const aboutId = useId();
   const placeNames = usePlaceNames();
   const [takesOver, setTakesOver] = useState(false);
   useEffect(() => {
@@ -121,6 +109,7 @@ function OpenDialog({
       }}
       tone="info"
       icon={<ListVideo />}
+      describedBy={aboutId}
       hasFixedActions
       title={t(`sidebar.bulk.ask.${isOnlyElsewhere ? 'titleElsewhere' : 'title'}`, {
         count: isOnlyElsewhere ? elsewhere.length : free.length,
@@ -140,13 +129,15 @@ function OpenDialog({
         </>
       )}
     >
-      {free.length + elsewhere.length > ASK_ABOVE && <p>{t('sidebar.bulk.ask.each')}</p>}
-      {needsStart && <p>{t('sidebar.bulk.ask.start', { name: account })}</p>}
-      {isBesideDesktop && <p>{t('startChoice.both.tab.body', { name: account })}</p>}
-      {rows.length > 0 &&
-        (isOnlyElsewhere ? (
-          <p>{t('sidebar.bulk.ask.interleaved')}</p>
-        ) : (
+      <div id={aboutId} className={styles.about}>
+        {free.length + elsewhere.length > ASK_ABOVE && <p>{t('sidebar.bulk.ask.each')}</p>}
+        {needsStart && <p>{t('sidebar.bulk.ask.start', { name: account })}</p>}
+        {isBesideDesktop && <p>{t('startChoice.both.tab.body', { name: account })}</p>}
+        {isOnlyElsewhere && <p>{t('sidebar.bulk.ask.interleaved')}</p>}
+        {isOnlyElsewhere && <BulkList rows={rows} />}
+      </div>
+      {rows.length > 0 && !isOnlyElsewhere && (
+        <>
           <Checkbox
             isSelected={takesOver}
             onChange={setTakesOver}
@@ -154,8 +145,9 @@ function OpenDialog({
           >
             {t('sidebar.bulk.ask.takeOver', { count: rows.length })}
           </Checkbox>
-        ))}
-      {rows.length > 0 && <BulkList rows={rows} />}
+          <BulkList rows={rows} />
+        </>
+      )}
     </AlertDialog>
   );
 }
@@ -168,10 +160,12 @@ function CloseDialog({
   onAnswer: ProjectBulk['answerClose'];
 }) {
   const { t } = useTranslation();
+  const aboutId = useId();
   const format = useFormat();
   const last = useLast(ask);
   if (!last) return null;
-  const { scope, total, stays, busy } = last;
+  const { scope, counted, stays, busy } = last;
+  const total = counted.length;
   const idle = total - busy.length;
   const isOthers = scope.kind === 'others';
   const noteOf = ({ activity, tasks, queued, losesDraft, mayRun }: Unfinished) =>
@@ -193,6 +187,7 @@ function CloseDialog({
         if (!isOpen) onAnswer(null);
       }}
       icon={<ListX />}
+      describedBy={aboutId}
       hasFixedActions
       title={t(`sidebar.bulk.closing.${isOthers ? 'titleOthers' : 'title'}`, { count: total })}
       actions={(close) => (
@@ -211,19 +206,27 @@ function CloseDialog({
         </div>
       )}
     >
-      <p>{t(`sidebar.bulk.closing.${isOthers ? 'busyOthers' : 'busy'}`, { count: busy.length })}</p>
-      <BulkList
-        rows={busy.map(({ key, title, unfinished }) => ({ key, title, note: noteOf(unfinished) }))}
-      />
-      <p>
-        {joinSentences([
-          ...(isCutOff ? [t('sidebar.bulk.closing.cutOff')] : []),
-          ...(isShellCut ? [t('sidebar.bulk.closing.shellCut')] : []),
-          ...(losesDraft ? [t('sidebar.bulk.closing.lost.draft')] : []),
-          ...(losesQueued ? [t('sidebar.bulk.closing.lost.queued')] : []),
-        ])}
-      </p>
-      {stays !== 'none' && <p>{t(`sidebar.bulk.closing.stays.${stays}`)}</p>}
+      <div id={aboutId} className={styles.about}>
+        <p>
+          {t(`sidebar.bulk.closing.${isOthers ? 'busyOthers' : 'busy'}`, { count: busy.length })}
+        </p>
+        <BulkList
+          rows={busy.map(({ key, title, unfinished }) => ({
+            key,
+            title,
+            note: noteOf(unfinished),
+          }))}
+        />
+        <p>
+          {joinSentences([
+            ...(isCutOff ? [t('sidebar.bulk.closing.cutOff')] : []),
+            ...(isShellCut ? [t('sidebar.bulk.closing.shellCut')] : []),
+            ...(losesDraft ? [t('sidebar.bulk.closing.lost.draft')] : []),
+            ...(losesQueued ? [t('sidebar.bulk.closing.lost.queued')] : []),
+          ])}
+        </p>
+        {stays !== 'none' && <p>{t(`sidebar.bulk.closing.stays.${stays}`)}</p>}
+      </div>
     </AlertDialog>
   );
 }

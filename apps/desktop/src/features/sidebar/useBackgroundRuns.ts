@@ -2,7 +2,7 @@
 // phone started or a plugin opened, or one a closed tab gave back to them. A row with no tab of
 // its own shows from this that it runs and what it waits for, and which came from the phone or
 // from which plugin.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TabActivity } from '@/features/claudeChat/tabActivity';
 import { runsConversation } from '@/features/claudeChat/viewer/daemonJoin';
 import { readHostRecord } from '@/features/terminal/hostRecord';
@@ -10,6 +10,8 @@ import { isMadeForPhone } from '@/features/terminal/phoneHandBack';
 import { pluginOfRecord } from '@/features/terminal/pluginHandBack';
 import { useDaemon, useDaemonEvents } from '@/ipc/DaemonProvider';
 import type { ChatHost, ChatListEntry, DaemonEvent, PluginActor } from '@/ipc/types';
+import { sessionTasksKey } from './chatTaskRows';
+import { useDaemonTaskRefs } from './useDaemonRunningTasks';
 
 export interface BackgroundRun {
   /** What the conversation is doing, as a tab's mark says it; null while it waits for a message. */
@@ -85,6 +87,19 @@ function applyEntry(runs: Map<string, BackgroundRun>, entry: ChatListEntry): voi
   });
 }
 
+/** The list says nothing of background tasks: what else has nothing to tell still runs them. */
+export function withTasks(
+  runs: ReadonlyMap<string, BackgroundRun>,
+  tasks: ReadonlyMap<string, readonly unknown[]>,
+): ReadonlyMap<string, BackgroundRun> {
+  const all = new Map(runs);
+  for (const [session, run] of runs) {
+    const running = tasks.get(sessionTasksKey(session))?.length ?? 0;
+    if (run.activity === null && running > 0) all.set(session, { ...run, activity: 'tasks' });
+  }
+  return all;
+}
+
 function isAbout(event: DaemonEvent, instance: string): boolean {
   if (event.event === 'chatHost.changed') return event.data.instance === instance;
   return event.event === 'chatHost.removed';
@@ -134,5 +149,6 @@ export function useBackgroundRuns(instance: string): ReadonlyMap<string, Backgro
     }
   });
 
-  return runs;
+  const tasks = useDaemonTaskRefs(instance);
+  return useMemo(() => withTasks(runs, tasks), [runs, tasks]);
 }

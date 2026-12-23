@@ -4,7 +4,14 @@ import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { PendingFile, PendingImage } from '../composerFiles';
 import { walkUp } from '../promptHistory/promptWalk';
-import { addDraftFiles, addDraftImages, EMPTY_DRAFT, readDraft, setDraftText } from './draftStore';
+import {
+  addDraftFiles,
+  addDraftImages,
+  EMPTY_DRAFT,
+  readDraft,
+  restoreDraft,
+  setDraftText,
+} from './draftStore';
 import { isDraftKept, useKeptDrafts } from './keptDrafts';
 
 const released = vi.hoisted(() => [] as string[]);
@@ -62,6 +69,15 @@ describe('what was left unsent as a conversation closed', () => {
     setDraftText(again, '');
     const other = open({ resume: SESSION });
     expect(readDraft(other)).toBe(EMPTY_DRAFT);
+  });
+
+  it('knows of a message that may have gone, for when it is sent again', () => {
+    const closed = open({ resume: SESSION });
+    const own = { text: 'One more thing', images: [], files: [] };
+    const unsure = { key: 'send-1', sent: 'One more thing', at: 1, ...own };
+    restoreDraft(closed, { ...own, unsure });
+    closeTab(closed);
+    expect(readDraft(open({ resume: SESSION })).unsure).toBe(unsure);
   });
 
   it('is what was being written, not the old message ↑ brought up over it', async () => {
@@ -130,6 +146,17 @@ describe('what was left unsent as a conversation closed', () => {
     expect(Object.keys(texts)).toHaveLength(50);
     expect(texts[session(1)]).toBeUndefined();
     expect(readDraft(open({ resume: session(51) })).text).toBe('Draft 51');
+  });
+
+  it('leaves out one too long for the room left, not the shorter ones before it', () => {
+    const lengths = [10, 200_000, 200_000, 200_000];
+    for (const [n, length] of lengths.entries()) {
+      const closed = open({ resume: session(n + 1) });
+      setDraftText(closed, 'x'.repeat(length));
+      closeTab(closed);
+    }
+    const kept = Object.keys(useKeptDrafts.getState().texts);
+    expect(kept).toEqual([session(1), session(3), session(4)]);
   });
 
   it('takes nothing from storage that it did not write', async () => {

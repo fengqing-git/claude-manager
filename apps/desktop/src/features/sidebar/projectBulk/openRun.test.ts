@@ -3,10 +3,12 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { forgetChat } from '@/features/claudeChat/chatTabs';
 import { showChat } from '@/features/claudeChat/chatTestKit';
 import { readDraft, setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
+import { holdChatHost, releaseChatHost } from '@/features/terminal/chatHosts';
+import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { apiError } from '@/ipc/errors';
-import type { ErrorCode } from '@/ipc/types';
+import type { ChatHostRoleState, ErrorCode } from '@/ipc/types';
 import {
   type OpenEnd,
   type OpenItem,
@@ -38,7 +40,7 @@ const items = (count: number): OpenItem[] =>
 
 const tools = (patch: Partial<OpenTools> = {}): OpenTools => ({
   shortOf: async () => null,
-  accountState: () => 'up',
+  accountState: () => 'running',
   ...patch,
 });
 
@@ -60,6 +62,15 @@ async function fails(session: string, code: ErrorCode = 'internal') {
   await settle();
 }
 
+/** What the background service says of the program of the tab that takes `session` up. */
+async function programIs(session: string, state: ChatHostRoleState) {
+  const id = tabFor(session) as string;
+  const host = liveHost({ id }, { engine: 'daemon' });
+  if (!host.terminal) throw new Error('it has a terminal');
+  holdChatHost(id, { ...host, terminal: { ...host.terminal, state } }, fakeClient().client);
+  await settle();
+}
+
 function start(list: readonly OpenItem[], given: OpenTools = tools()) {
   const result: { end: OpenEnd | null } = { end: null };
   void openMany(subject, list, given).then((end) => {
@@ -70,6 +81,7 @@ function start(list: readonly OpenItem[], given: OpenTools = tools()) {
 
 afterEach(() => {
   stopOpening('work');
+  for (const id of order()) releaseChatHost(id);
   terminal().closeAll();
   useChatStore.setState({ chats: {} });
   useDraftStore.setState({ drafts: {} });
@@ -164,7 +176,7 @@ describe('when not all of them open', () => {
     await comesUp('s2');
     expect(result.end).toEqual({
       opened: 2,
-      failed: [{ title: 'Conversation 0', tabId: broken }],
+      failed: [{ session: 's0', title: 'Conversation 0', tabId: broken }],
       left: 0,
       stop: null,
     });
@@ -234,9 +246,65 @@ describe('when not all of them open', () => {
     });
   });
 
+  it('counts one as open once its program runs, not while it may still be refused', async () => {
+    vi.useFakeTimers();
+    const result = start(items(1));
+    await settle();
+    await programIs('s0', { kind: 'starting' });
+    // The pane watches the terminal, and the chat is there, from before the program runs.
+    await comesUp('s0');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    expect(result.end).toBeNull();
+    expect(run()?.done).toBe(0);
+    await programIs('s0', { kind: 'running' });
+    expect(result.end).toEqual({ opened: 1, failed: [], left: 0, stop: null });
+  });
+
+  it('stops at the first the account’s sign-in keeps back, and says why', async () => {
+    vi.useFakeTimers();
+    const result = start(items(5));
+    await settle();
+    for (const session of ['s0', 's1']) {
+      await programIs(session, { kind: 'starting' });
+      await comesUp(session);
+    }
+    expect(opened()).toEqual(['s0', 's1']);
+    const error = apiError('engine_signed_out', 'nobody is signed in there', { engine: 'cli' });
+    await programIs('s0', { kind: 'failed', error });
+    await programIs('s1', { kind: 'failed', error });
+    expect(opened()).toEqual(['s0', 's1']);
+    expect(result.end).toEqual({
+      opened: 0,
+      failed: [],
+      left: 5,
+      stop: { kind: 'refused', error },
+    });
+    // They stay, to sign in from.
+    expect(order()).toHaveLength(2);
+  });
+
+  it('stops once the background service is away, instead of filling the tabs with failures', async () => {
+    vi.useFakeTimers();
+    const result = start(items(6));
+    await settle();
+    await comesUp('s0');
+    expect(opened()).toEqual(['s0', 's1', 's2']);
+    await fails('s1', 'disconnected');
+    await fails('s2', 'disconnected');
+    expect(opened()).toEqual(['s0', 's1', 's2']);
+    expect(result.end).toMatchObject({
+      opened: 1,
+      failed: [],
+      left: 5,
+      stop: { kind: 'refused', error: { code: 'disconnected' } },
+    });
+    // Their tabs stay, to go on in once it is back.
+    expect(order()).toHaveLength(3);
+  });
+
   it('says once that the account stopped, not that each of them failed', async () => {
     vi.useFakeTimers();
-    let state: ReturnType<OpenTools['accountState']> = 'up';
+    let state: ReturnType<OpenTools['accountState']> = 'running';
     const result = start(items(4), tools({ accountState: () => state }));
     await settle();
     state = 'down';
@@ -258,12 +326,12 @@ describe('when not all of them open', () => {
     const result = start(items(4), tools({ accountState: () => state, shortOf }));
     await settle();
     expect(opened()).toEqual(['s0', 's1']);
-    state = 'up';
+    state = 'starting';
     terminal().updateTab(tabFor('s0') as string, { phase: 'exited' });
     await settle();
     expect(opened()).toEqual(['s0', 's1']);
     terminal().updateTab(tabFor('s1') as string, { phase: 'exited' });
     await settle();
-    expect(result.end).toMatchObject({ opened: 0, left: 3, stop: { kind: 'accountDown' } });
+    expect(result.end).toMatchObject({ opened: 0, left: 3, stop: { kind: 'accountFailed' } });
   });
 });

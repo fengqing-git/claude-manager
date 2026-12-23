@@ -66,6 +66,13 @@ pub struct ChatHost {
     /// app's engine.
     #[serde(default)]
     pub chat: Option<ChatRef>,
+    /// Said by `chatHost.list` of an ended host: the daemon's conversation was a new one, nothing
+    /// was ever sent in it, from any window or phone, no message waits, and the person neither
+    /// named nor pinned it. There is nothing to go back to but what `record` holds. Absent
+    /// otherwise, and from older daemons.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_blank: bool,
     /// The daemon's conversation lost its runner or a program under it: the daemon starts it
     /// again by itself, or gave up doing so. Absent otherwise, and from older daemons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -456,6 +463,7 @@ mod tests {
             bridge: None,
             engine: ChatEngine::App,
             chat: None,
+            is_blank: false,
             recovery: None,
             phone_terminals: Vec::new(),
             terminal_fit: None,

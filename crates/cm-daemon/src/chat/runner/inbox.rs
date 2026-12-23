@@ -6,13 +6,11 @@ use cm_chat::conversation::{
 };
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop};
 use cm_proto::chat::{
-    ChatAction, ChatItem, ChatItemsPage, ChatItemsQuery, ItemTextQuery, OpenChat, RequestError,
-    Timestamp,
+    ChatItem, ChatItemsPage, ChatItemsQuery, ItemTextQuery, OpenChat, RequestError, Timestamp,
 };
 use tokio::sync::oneshot;
 
 use super::Runner;
-use super::config::SavedMessage;
 use crate::chat::handle::{Answers, AskRefused, DeliveredImage, Opened, Question};
 
 pub(crate) enum Message {
@@ -175,19 +173,15 @@ impl Runner {
         is_next_step: bool,
     ) -> CommandOutcome {
         let host = std::sync::Arc::clone(&self.host);
-        let saved = self
-            .images
-            .keep(&host, delivered)
-            .await
-            .map_err(|_| CommandRefused::Invalid(RequestError::Invalid("images")))?;
-        let ids: Vec<String> = saved.iter().map(|image| image.image.id.clone()).collect();
-        if let ChatAction::Send { text, .. } = &command.command.action {
-            self.keep_text(SavedMessage {
-                key: command.command.key.clone(),
-                text: text.trim().to_owned(),
-                images: saved,
-            });
-        }
+        let key = &command.command.key;
+        let ids = if self.conversation.has_taken(Timestamp::now(), key) {
+            Vec::new()
+        } else {
+            self.images
+                .keep(&host, delivered)
+                .await
+                .map_err(|_| CommandRefused::Invalid(RequestError::Invalid("images")))?
+        };
         let input = if is_next_step {
             Input::NextStep(command)
         } else {

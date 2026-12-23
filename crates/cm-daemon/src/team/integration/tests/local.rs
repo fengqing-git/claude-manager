@@ -1,22 +1,43 @@
 //! A Linux for git's tests: every program runs on this computer, so git works on real
-//! repositories in temporary folders. Each argv is recorded.
+//! repositories in temporary folders. Each argv is recorded, with its folder.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use cm_model::InstanceId;
 use cm_proto::{ExitStatus, InstanceState, Program};
 use futures::future::BoxFuture;
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::runtime::SessionOutput;
 use crate::team::linux::{FolderShare, Linux, LinuxCapacity, Process};
 
-#[derive(Default)]
+/// A Linux with nothing to do.
+pub(crate) const IDLE: LinuxCapacity = LinuxCapacity {
+    memory_available: 64 << 30,
+    memory_total: 64 << 30,
+    cpus: 4,
+    sessions: 0,
+    load: 0,
+};
+
+/// Programs that wait to be let go, though they count as run.
+struct Gate {
+    holds: fn(&[String]) -> bool,
+    passes: Arc<Semaphore>,
+}
+
 pub(crate) struct LocalLinux {
-    argvs: Mutex<Vec<Vec<String>>>,
+    ran: Mutex<Vec<(PathBuf, Vec<String>)>>,
+    /// Each program holds it until it ended.
+    running: Arc<()>,
+    gate: Mutex<Option<Gate>>,
+    /// What it says of its memory and load.
+    pub(crate) capacity: Mutex<Option<LinuxCapacity>>,
+    /// The accounts whose Linux has nothing to do, whatever `capacity` says.
+    pub(crate) idle: Mutex<Vec<InstanceId>>,
     /// The accounts' engines, where a test says how they stand.
     pub(crate) engines: Mutex<
         std::collections::HashMap<
@@ -30,11 +51,55 @@ pub(crate) struct LocalLinux {
 
 impl LocalLinux {
     pub(crate) fn new() -> Arc<Self> {
-        Arc::new(Self::default())
+        Arc::new(Self {
+            ran: Mutex::default(),
+            running: Arc::default(),
+            gate: Mutex::default(),
+            capacity: Mutex::new(Some(IDLE)),
+            idle: Mutex::default(),
+            engines: Mutex::default(),
+            monitored: Mutex::default(),
+        })
     }
 
     pub(crate) fn argvs(&self) -> Vec<Vec<String>> {
-        self.argvs.lock().unwrap().clone()
+        let ran = self.ran.lock().unwrap();
+        ran.iter().map(|(_, argv)| argv.clone()).collect()
+    }
+
+    /// The folders in which the programs `counts` names ran, in order.
+    pub(crate) fn folders_of(&self, counts: fn(&[String]) -> bool) -> Vec<PathBuf> {
+        let ran = self.ran.lock().unwrap();
+        ran.iter()
+            .filter(|(_, argv)| counts(argv))
+            .map(|(cwd, _)| cwd.clone())
+            .collect()
+    }
+
+    /// Whether a program has not ended yet.
+    pub(crate) fn is_running(&self) -> bool {
+        Arc::strong_count(&self.running) > 1
+    }
+
+    /// From now on, each program `holds` names goes on only with a permit of these; with any
+    /// once they are closed.
+    pub(crate) fn hold(&self, holds: fn(&[String]) -> bool) -> Arc<Semaphore> {
+        let passes = Arc::new(Semaphore::new(0));
+        *self.gate.lock().unwrap() = Some(Gate {
+            holds,
+            passes: Arc::clone(&passes),
+        });
+        passes
+    }
+
+    fn began(&self, cwd: &Path, argv: &[String]) -> Option<Arc<Semaphore>> {
+        self.ran
+            .lock()
+            .unwrap()
+            .push((cwd.to_owned(), argv.to_vec()));
+        let gate = self.gate.lock().unwrap();
+        let gate = gate.as_ref().filter(|gate| (gate.holds)(argv))?;
+        Some(Arc::clone(&gate.passes))
     }
 }
 
@@ -55,8 +120,14 @@ impl Linux for LocalLinux {
         let Program::Shell { argv: Some(argv) } = program else {
             return Box::pin(async { Err("only programs with arguments run here".to_owned()) });
         };
-        self.argvs.lock().unwrap().push(argv.clone());
+        let passes = self.began(&cwd, &argv);
+        let running = Arc::clone(&self.running);
         Box::pin(async move {
+            if let Some(passes) = passes
+                && let Ok(pass) = passes.acquire().await
+            {
+                pass.forget();
+            }
             let mut command = tokio::process::Command::new(&argv[0]);
             command
                 .args(&argv[1..])
@@ -73,6 +144,7 @@ impl Linux for LocalLinux {
             let (input, keep) = mpsc::channel(4);
             let (sender, output) = mpsc::channel(4);
             tokio::spawn(async move {
+                let _running = running;
                 let Ok(done) = child.wait_with_output().await else {
                     return;
                 };
@@ -140,7 +212,13 @@ impl Linux for LocalLinux {
         Box::pin(async { Ok(()) })
     }
 
-    fn read_capacity(&self, _account: InstanceId) -> BoxFuture<'static, Option<LinuxCapacity>> {
-        Box::pin(async { None })
+    fn read_capacity(&self, account: InstanceId) -> BoxFuture<'static, Option<LinuxCapacity>> {
+        let is_idle = self.idle.lock().unwrap().contains(&account);
+        let now = if is_idle {
+            Some(IDLE)
+        } else {
+            *self.capacity.lock().unwrap()
+        };
+        Box::pin(async move { now })
     }
 }

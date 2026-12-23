@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use cm_chat_proto::ChatRef;
 use cm_model::InstanceId;
 use cm_proto::{
     DeskNoticeBody, DeskNoticeGroup, DeskNoticeMember, DeskNoticePlace, DeskNoticePlugin,
@@ -32,22 +33,26 @@ fn of_account(instance: InstanceId) -> DeskNoticeSource {
     }
 }
 
-/// An account's window was used up, or has room again.
-pub(super) fn quota(alert: &QuotaAlert, at: Timestamp) -> Card {
+/// An account's window was used up, or has room again: then it leads to the first of its
+/// conversations with messages `kept` for it, if any.
+pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) -> Card {
     let window = alert.kind.clone();
-    let body = match alert.event {
-        AlertEvent::Reached { until } => DeskNoticeBody::QuotaReached { window, until },
-        AlertEvent::Restored => DeskNoticeBody::QuotaRestored { window },
+    let account = DeskNoticePlace::Account {
+        instance: alert.account,
     };
-    news(
-        "quota",
-        at,
-        of_account(alert.account),
-        body,
-        DeskNoticePlace::Account {
-            instance: alert.account,
-        },
-    )
+    let (body, opens) = match alert.event {
+        AlertEvent::Reached { until } => (DeskNoticeBody::QuotaReached { window, until }, account),
+        AlertEvent::Restored => {
+            let waiting: u32 = kept.iter().map(|(_, count)| count).sum();
+            let first = kept
+                .first()
+                .map(|(chat, _)| DeskNoticePlace::Chat { chat: chat.clone() });
+            let waiting = (waiting > 0).then_some(waiting);
+            let body = DeskNoticeBody::QuotaRestored { window, waiting };
+            (body, first.unwrap_or(account))
+        }
+    };
+    news("quota", at, of_account(alert.account), body, opens)
 }
 
 /// The event `notice` as news, when it is any.

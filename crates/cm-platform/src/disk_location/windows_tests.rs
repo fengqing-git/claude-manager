@@ -109,7 +109,10 @@ fn every_drive_here_is_accepted_or_refused_for_a_reason() {
     for letter in ('A'..='Z').map(|letter| format!("{letter}:")) {
         let root = format!("{letter}\\");
         let drive = system::volume(&root);
-        if drive.as_ref().is_ok_and(|drive| drive.device.is_empty()) {
+        if drive
+            .as_ref()
+            .is_ok_and(|drive| drive.device.is_empty() && !drive.is_hidden)
+        {
             continue;
         }
         let judged = drive.as_ref().map(|drive| {

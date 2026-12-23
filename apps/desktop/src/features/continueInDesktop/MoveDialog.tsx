@@ -40,13 +40,19 @@ export function MoveDialog({ work, answer, ...props }: MoveDialogProps) {
     close();
   };
 
-  const { kind, tasks, queued } = work;
+  const { kind, tasks, queued, isKept } = work;
   const cutOff = [
     t(`continueInDesktop.ask.now.${kind}`, { count: tasks }),
     ...(kind !== 'tasks' && tasks > 0
       ? [t('continueInDesktop.ask.tasksToo', { count: tasks })]
       : []),
-    ...(queued > 0 ? [t('continueInDesktop.ask.queued', { count: queued })] : []),
+    ...(queued > 0
+      ? [
+          t(isKept ? 'continueInDesktop.ask.kept' : 'continueInDesktop.ask.queued', {
+            count: queued,
+          }),
+        ]
+      : []),
   ].join(i18n.language === 'en' ? ' ' : '');
 
   return (

@@ -1,7 +1,8 @@
 import type { ChatItem, ToolItem } from '../chatModel';
 import { crewToolOf, isCrewCard } from '../crew/crewTools';
+import { shellOf, startedJob } from '../runs/callKinds';
+import type { JobNames, ToolEntry } from '../runs/stretches';
 import { isQuietTool } from '../toolSummary';
-import type { ToolEntry } from '../tools/toolRuns';
 import type { TurnSummaryItem } from '../turnSummary';
 import { isResumedMark, keepLastResumed } from './resumedMarks';
 
@@ -12,12 +13,13 @@ export type GroupRow = {
   id: string;
   entries: readonly ToolEntry[];
   tools: readonly ToolItem[];
+  /** Background commands it asks after that rows before it started, by name. */
+  jobs?: JobNames;
 };
 /** Calls whose work lives in the tasks panel: one line here, side by side ones sharing it. */
 export type TasksRow = { kind: 'tasks'; id: string; tools: readonly ToolItem[] };
-/** 駕駛員's crew call as its own card; its smaller crew calls share a line. */
+/** 駕駛員's crew call as its own card; its smaller ones are among the tool calls. */
 export type CrewCardRow = { kind: 'crewCard'; id: string; tool: ToolItem };
-export type CrewStepsRow = { kind: 'crewSteps'; id: string; tools: readonly ToolItem[] };
 /**
  * A row of a transcript drawn with the chat's rows but not made of the chat's items, such as a
  * helper's work followed live: the chat places it, and the frame's `renderRow` draws it.
@@ -28,7 +30,7 @@ export interface OwnRow {
   /** It opens a turn, as a prompt does. */
   isPrompt?: boolean;
 }
-export type Row = ChatItem | GroupRow | TasksRow | CrewCardRow | CrewStepsRow | OwnRow;
+export type Row = ChatItem | GroupRow | TasksRow | CrewCardRow | OwnRow;
 
 /** The words a turn answers: the person's prompt, or a row of another view that stands for one. */
 function isPrompt(row: Row): boolean {
@@ -50,48 +52,42 @@ function leavesNoRow(item: ChatItem): boolean {
   return !(item.state === 'allowed' && item.summary);
 }
 
-/** A crew call: one with a card of its own, or one that shares a line; else null. */
-function crewCallOf(tool: string, input: unknown): 'card' | 'step' | null {
-  const crew = crewToolOf(tool);
-  if (crew === null) return null;
-  return isCrewCard(crew, input) ? 'card' : 'step';
+type OpenGroup = GroupRow & { entries: ToolEntry[]; tools: ToolItem[]; jobs?: Map<string, string> };
+
+/** Adds a call to its row, with the name of the background command it asks after, if that is known. */
+function addCall(row: OpenGroup, item: ToolItem, started: Map<string, string>): void {
+  row.entries.push(item);
+  row.tools.push(item);
+  const own = startedJob(item);
+  if (own) started.set(own, shellOf(item).name);
+  const { job } = (item.input ?? {}) as { job?: unknown };
+  const name = typeof job === 'string' ? started.get(job) : undefined;
+  if (typeof job !== 'string' || name === undefined) return;
+  row.jobs ??= new Map();
+  row.jobs.set(job, name);
 }
 
 /**
  * What the conversation shows: tool calls next to each other become one row with the thinking
  * between them inside it. Thinking before an answer stands alone. Crew calls become cards only with
- * `crewCards` (the 協作 page); elsewhere they are tool calls like any other.
+ * `crewCards` (the 協作 page), where the smaller ones stay tool calls like any other.
  */
 export function groupRows(items: readonly ChatItem[], crewCards = false): readonly Row[] {
   const rows: Row[] = [];
-  let group: { kind: 'tools'; id: string; entries: ToolEntry[]; tools: ToolItem[] } | null = null;
+  const started = new Map<string, string>();
+  let group: OpenGroup | null = null;
   let tasks: { kind: 'tasks'; id: string; tools: ToolItem[] } | null = null;
-  let crew: { kind: 'crewSteps'; id: string; tools: ToolItem[] } | null = null;
   let held: ThinkingItem[] = [];
   for (const item of items) {
     if (leavesNoRow(item)) continue;
-    const crewCall = crewCards && item.kind === 'tool' ? crewCallOf(item.tool, item.input) : null;
-    if (item.kind !== 'thinking' && crewCall !== 'step') crew = null;
     if (item.kind === 'thinking') {
       held.push(item);
-      if (held.length === 1) {
-        tasks = null;
-        crew = null;
-      }
-    } else if (item.kind === 'tool' && crewCall) {
-      rows.push(...held);
+      if (held.length === 1) tasks = null;
+    } else if (crewCards && item.kind === 'tool' && isCrewCard(crewToolOf(item.tool), item.input)) {
+      rows.push(...held, { kind: 'crewCard', id: item.id, tool: item });
       group = null;
       tasks = null;
       held = [];
-      if (crewCall === 'card') {
-        rows.push({ kind: 'crewCard', id: item.id, tool: item });
-      } else {
-        if (!crew) {
-          crew = { kind: 'crewSteps', id: item.id, tools: [] };
-          rows.push(crew);
-        }
-        crew.tools.push(item);
-      }
     } else if (item.kind === 'tool' && item.isTask) {
       rows.push(...held);
       group = null;
@@ -107,8 +103,8 @@ export function groupRows(items: readonly ChatItem[], crewCards = false): readon
         group = { kind: 'tools', id: item.id, entries: [], tools: [] };
         rows.push(group);
       }
-      group.entries.push(...held, item);
-      group.tools.push(item);
+      group.entries.push(...held);
+      addCall(group, item, started);
       held = [];
     } else {
       rows.push(...held, item);
@@ -148,7 +144,6 @@ function callsOf(row: Row): readonly ToolItem[] | null {
   switch (row.kind) {
     case 'tools':
     case 'tasks':
-    case 'crewSteps':
       return row.tools;
     case 'crewCard':
       return [row.tool];
@@ -264,7 +259,7 @@ export function drawnItems(rows: readonly Row[]): readonly ChatItem[] {
   const items: ChatItem[] = [];
   for (const row of rows) {
     if (row.kind === 'tools') items.push(...row.entries);
-    else if (row.kind === 'tasks' || row.kind === 'crewSteps') items.push(...row.tools);
+    else if (row.kind === 'tasks') items.push(...row.tools);
     else if (row.kind === 'crewCard') items.push(row.tool);
     else if (row.kind !== 'turn_summary' && row.kind !== 'own') items.push(row);
   }
@@ -290,9 +285,8 @@ export function rowIndexOf(rows: readonly Row[]): ReadonlyMap<string, number> {
   const index = new Map<string, number>();
   rows.forEach((row, at) => {
     if (row.kind === 'tools') for (const entry of row.entries) index.set(entry.id, at);
-    else if (row.kind === 'tasks' || row.kind === 'crewSteps') {
-      for (const tool of row.tools) index.set(tool.id, at);
-    } else index.set(row.id, at);
+    else if (row.kind === 'tasks') for (const tool of row.tools) index.set(tool.id, at);
+    else index.set(row.id, at);
   });
   return index;
 }

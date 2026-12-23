@@ -16,9 +16,8 @@ import type {
   IndexedConversation,
   IndexedProject,
 } from '@/ipc/types';
-import { isWithin } from '@/lib/paths';
 import { refsOfRunning, sessionTasksKey } from './chatTaskRows';
-import { projectNames } from './projectPaths';
+import { projectKey, projectNames } from './projectPaths';
 import { rowTitles } from './rowTitles';
 import { buildSidebarTree } from './sidebarTree';
 import { visibleConversations } from './useSidebarData';
@@ -77,7 +76,8 @@ function expectedOf(item: SidebarCase, words: CaseFile['words']): Expected {
       ]),
     ),
   });
-  const isHere = (path: string) => item.workspaces.some((folder) => isWithin(path, folder));
+  const isHere = (path: string) =>
+    item.workspaces.some((folder) => projectKey(folder) === projectKey(path));
   const titles = rowTitles(tree, {
     factsByTab: new Map(),
     indexedBySession: new Map(item.conversations.map((indexed) => [indexed.session, indexed])),

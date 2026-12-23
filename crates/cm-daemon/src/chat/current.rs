@@ -74,6 +74,15 @@ impl ChatService {
             .filter(|error| crate::engines::choice::is_refusal(error.code))
     }
 
+    /// Why one of `chat`'s programs could not start, or broke.
+    pub(crate) fn failure(&self, chat: &ChatRef) -> Option<ApiError> {
+        let Found::Live(live) = self.find(&self.resolve(chat)) else {
+            return None;
+        };
+        let bridge = || live.host.bridge_failure();
+        live.host.terminal_failure().or_else(bridge)
+    }
+
     /// Where the live conversation `chat` stands now.
     pub(crate) async fn current(&self, chat: &ChatRef) -> Result<ChatNow, ApiError> {
         let chat = self.resolve(chat);

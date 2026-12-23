@@ -342,6 +342,18 @@ export interface HostBridge {
    * as `invalid_request` with `reason` `folder` or `tooLarge`, a missing one as `not_found`.
    */
   readDroppedFile(path: string): Promise<Blob>;
+  /**
+   * The bytes of a picture (PNG, JPEG, GIF or WebP) at `path`, a path of `instance`'s Linux, for
+   * the app's own viewer. Only one really inside a folder shared with that account, links
+   * followed, else `folder_not_shared`; a missing one is `not_found`, and `invalid_request` says
+   * with `reason` that it is `tooLarge` or `notPicture`.
+   */
+  readSharedImage(instance: string, path: string): Promise<Blob>;
+  /**
+   * Puts a PNG on this computer's clipboard, only as the person asks for it. One past the limits
+   * is refused as `invalid_request` with `reason` `tooLarge`.
+   */
+  copyImage(png: Uint8Array): Promise<void>;
   /** Asks where and saves an image there. Resolves to the path, or null when cancelled. */
   saveImage(suggestedName: string, data: Uint8Array): Promise<string | null>;
   /**
@@ -384,6 +396,8 @@ export interface HostBridge {
   setBadgeCount(count: number | null): Promise<void>;
   /** Bounces the Dock icon once, for what the notice window cannot say. */
   requestAttention(): Promise<void>;
+  /** macOS: whether the menu bar's item that opens the last closed conversation has one to open. */
+  setCanReopen(canReopen: boolean): Promise<void>;
   /**
    * Where the person asked to go from the notice window, given once; null when nowhere. Not in a
    * linked window.

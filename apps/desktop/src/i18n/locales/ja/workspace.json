@@ -58,6 +58,7 @@
     "newClaudeTabOnThisComputer": "このコンピュータで新規 Claude 会話",
     "onThisComputer": "このコンピュータで",
     "newShellTab": "新規シェル",
+    "reopenClosed": "最後に閉じた会話を開く",
     "chooseFolder": "フォルダを選択…",
     "recentFolders": "最近使ったフォルダ",
     "claudeTab": "Claude、{folder}",
@@ -92,14 +93,16 @@
     "activity": {
       "working": "作業中",
       "waiting": "応答待ち",
-      "unseen": "完了（未確認）"
+      "unseen": "完了（未確認）",
+      "tasks": "バックグラウンドタスクを待機中"
     },
     "tree": {
       "folded": {
         "count": "{count, plural, other {サブセッション # 件}}",
         "waiting": "応答を待っているサブセッションがあります",
         "working": "作業中のサブセッションがあります",
-        "unseen": "完了して未確認のサブセッションがあります"
+        "unseen": "完了して未確認のサブセッションがあります",
+        "tasks": "バックグラウンドタスクを待っているサブセッションがあります"
       }
     },
     "pinned": "ピン留め中",
@@ -176,7 +179,8 @@
       "otherVersion": "中断：アプリのバージョンが変わりました",
       "claudeDesktop": "デスクトップ版に移りました",
       "relaunching": "切り替え中… Claude Code を起動し直しています",
-      "queued": "送信待ちの{count, plural, other {メッセージが # 件}}あり、続けると送信されます"
+      "queued": "送信待ちの{count, plural, other {メッセージが # 件}}あり、続けると送信されます",
+      "kept": "{count, plural, other {# 件}}のメッセージを残しています。続けたあと「今すぐ送信」を押すと送信されます"
     },
     "copiedFromLinux": "クリップボードにコピーしました",
     "windows": {
@@ -242,7 +246,9 @@
     "paneChat": "チャット",
     "paneTerminal": "ターミナル",
     "showTerminal": "ターミナルで見る",
+    "shellNote": "ここでは {mark} コマンドは実行されず、メッセージとして Claude に送られます。実行するには、ターミナルで入力してください。",
     "jumpToLatest": "最新へ移動",
+    "jumpNews": "新着 {count} 件",
     "toolRunning": "実行中",
     "toolFailed": "失敗",
     "allow": "許可",
@@ -250,8 +256,13 @@
     "permissionMoved": "この質問はターミナルに移動しました。",
     "permissionExpired": "回答がないまま時間が過ぎたため、コンピュータのターミナルに移りました。この会話のターミナルで回答してください。",
     "answerExpired": "この質問はコンピュータのターミナルに移ったため、回答は送信されませんでした。この会話のターミナルで回答してください。",
+    "answeredElsewhere": "別の場所で回答済みです：{answer}",
+    "answerNotUsed": "すでに対応済みのため、ここでの回答は使われませんでした",
     "turnStopped": "このターンを停止しました。",
+    "turnStoppedTasks": "このターンを停止しました。{count} 件のバックグラウンドタスクは実行中です。",
     "turnStoppedForYou": "先に返事をしてから、続けます",
+    "turnInterrupted": "前のターンは途中で中断され、完了していません。続けるには、Claude にメッセージを送ってください。",
+    "turnNotStarted": "送信したメッセージへの応答が、時間内に始まりませんでした。ターミナルを確認してください。文字が入力欄に残っていれば、Enter を押すと送信できます。",
     "turnError": "このターンはエラーで終了しました",
     "submitFailed": "メッセージを送信できませんでした",
     "submitBlocked": {
@@ -263,7 +274,7 @@
     "host": {
       "truncated": "これより前の経過は保存されていません。",
       "ended": {
-        "exited": "アプリを閉じている間に会話が終了しました。",
+        "exited": "会話は終了しました。",
         "instanceStopping": "アカウントが停止したため、会話が中断されました。",
         "idle": "長い間操作がなかったため、会話を一時停止しました。",
         "daemonRestarted": "アプリの更新またはバックグラウンドサービスの再起動により、会話が中断されました。",
@@ -280,9 +291,16 @@
       "resumedName": "{label}。{reason}",
       "resumedNameAt": "{label}（{time}）。{reason}"
     },
+    "stopped": {
+      "title": "停止しました",
+      "afterStart": "アカウントを起動すると、これより前も見られます",
+      "afterContinue": "続けると、これより前も見られます"
+    },
     "thinking": "思考プロセス",
     "thinkingLive": "思考中…",
     "statusThinking": "思考中",
+    "statusCompacting": "会話を圧縮中",
+    "statusTasks": "{count} 件のバックグラウンドタスクを待機中",
     "statusAwaiting": "応答待ち",
     "statusTokens": "{count} トークン",
     "showMore": "さらに表示",
@@ -360,14 +378,26 @@
       "zoomOut": "縮小",
       "fit": "ウインドウに合わせる",
       "actualSize": "実際のサイズ",
+      "copy": "コピー",
       "download": "ダウンロード",
       "close": "閉じる",
       "previous": "前の画像",
       "next": "次の画像",
       "count": "{current} / {total}",
+      "copied": "画像をコピーしました",
+      "copyFailed": "画像をコピーできませんでした。もう一度お試しください。",
+      "copyTooLarge": "画像が大きすぎてコピーできません。ダウンロードしてご利用ください。",
       "saved": "画像を保存しました",
       "saveFailed": "画像を保存できませんでした。もう一度お試しください。",
       "unavailable": "この画像を読み込めませんでした。押すと再試行します"
+    },
+    "picture": {
+      "open": "画像を開く",
+      "changed": "Claude が読み込んだ後に、このファイルは変更されています。現在の内容を表示しています。",
+      "notSharedTitle": "この画像は共有フォルダにありません",
+      "notShared": "この画像は {name} のサンドボックスにしかないため、ここでは開けません。共有フォルダに保存してもう一度読み込むよう Claude に頼むと、ここから開けるようになります。",
+      "tooLarge": "画像が 64 MB を超えているため、ここでは開けません。",
+      "notPicture": "このファイルは表示できる画像ではなくなったため、ここでは開けません。"
     },
     "file": {
       "add": "ファイルや写真を追加",
@@ -422,7 +452,8 @@
       "switching": "{mode}に切り替え中…",
       "stillSwitching": "モードを切り替え中です。少し待ってからもう一度お試しください。",
       "asking": "Claude が回答を待っています。回答してからモードを切り替えてください。",
-      "switchFailed": "{mode}で Claude Code を起動できなかったため、元のモードのまま会話を続けています。",
+      "switchFailed": "「{mode}」で Claude Code を起動できなかったため、元のモードのまま会話を続けています。",
+      "fullAccessEnded": "権限モードは「{mode}」に戻りました。Claude Code が予期せず再起動した後は、フルアクセスをもう一度オンにする必要があります。",
       "bypassBodyTasks": "Claude は確認なしでファイルを変更したり、任意のコマンドを実行したりできるようになります。このアカウントが書き込める共有フォルダも対象です。有効にすると、このタブの Claude Code は同じ会話のまま再起動します。影響するのはこのタブだけで、元に戻すときにももう一度再起動します。実行中の {count, plural, one {バックグラウンドタスク} other {# 件のバックグラウンドタスク}}は停止します。",
       "leaveTitle": "フルアクセスを終了しますか？",
       "leaveBody": "Claude が再起動し、実行中の {count, plural, one {バックグラウンドタスク} other {# 件のバックグラウンドタスク}}は停止します。会話は「{mode}」で続きます。",
@@ -509,19 +540,41 @@
       "create": "{count, plural, one {# 個のファイル} other {# 個のファイル}}を作成",
       "edit": "{count, plural, one {# 個のファイル} other {# 個のファイル}}を編集",
       "read": "{count, plural, one {# 個のファイル} other {# 個のファイル}}を読み取り",
-      "command": "{count, plural, one {# 個のコマンド} other {# 個のコマンド}}を実行",
       "search": "{count, plural, one {# 回} other {# 回}}検索",
       "web": "Web を {count, plural, one {# 回} other {# 回}}参照",
-      "agent": "{count, plural, one {# 個のサブエージェント} other {# 個のサブエージェント}}を実行",
-      "other": "{count, plural, one {# 個のツール} other {# 個のツール}}を使用",
       "createNamed": "{name} を作成",
       "editNamed": "{name} を編集",
       "readNamed": "{name} を読み取り",
       "createNamedFailed": "{name} を作成できず",
       "editNamedFailed": "{name} を編集できず",
       "readNamedFailed": "{name} を読み取れず",
-      "more": "、ほか {count, plural, one {# 件の操作} other {# 件の操作}}",
-      "failed": "（{count} 件失敗）"
+      "more": "、ほか {count, plural, one {# 件の操作} other {# 件の操作}}"
+    },
+    "runs": {
+      "times": "{count} 回",
+      "looked": "進捗を {count} 回確認",
+      "failed": "{count} 回失敗",
+      "allFailed": "{count} 回すべて失敗",
+      "openFailed": "失敗した回を開く",
+      "earlier": "以前の {count} 回",
+      "onHost": "このコンピュータで {what}",
+      "ranOnHost": "このコンピュータで {what} を実行",
+      "runningOnHost": "このコンピュータで {what} を実行中",
+      "startedOnHost": "このコンピュータで {what} を開始",
+      "started": "{what} を開始",
+      "waiting": "{what} の完了を待機中",
+      "waited": "{what} の完了を待機",
+      "looking": "進捗を確認中",
+      "jobs": "{count, plural, other {# 個のバックグラウンドコマンド}}",
+      "someJob": "バックグラウンドコマンド",
+      "jobList": "バックグラウンドコマンドを確認",
+      "queue": "ビルドの待ち行列を確認",
+      "git": "git の履歴を {count} 回確認",
+      "pages": "{count} 件のページを取得",
+      "looks": "{count} 回確認",
+      "sent": "メッセージを {count} 件送信",
+      "tasks": "{count} 件のタスクを確認",
+      "inFile": "{name}：{line}"
     },
     "done": {
       "run": "{target} を実行",
@@ -604,9 +657,11 @@
         "titleComputer": "この会話はこの Mac で使用中です",
         "busyTitle": "Claude が {place} でこの会話に返信しています",
         "busyComputer": "Claude がこの Mac でこの会話に返信しています",
-        "body": "2 か所で同時に続けると、内容が混ざってしまいます。分岐すると、ここまでの内容を引き継いだ新しい会話が始まり、元の会話はそのまま残ります。",
+        "body": "分岐すると、ここまでの内容を引き継いだ新しい会話が始まり、元の会話はそのまま残ります。",
+        "go": "{name} へ移動",
         "fork": "新しい会話に分岐",
-        "takeOver": "このまま引き継ぐ",
+        "takeOver": "ここでも続ける",
+        "takeOverNote": "ここで続けても、向こうは止まりません。両方が同時に書き込み、内容が混ざってしまいます。ここだけで続けるには、先に向こうを止めてください。",
         "computer": "この Mac",
         "desktop": "{name} のデスクトップ版",
         "windows": {
@@ -874,6 +929,11 @@
       "lineOld": "変更前の行番号",
       "lineNew": "変更後の行番号"
     },
+    "slash": {
+      "label": "スラッシュコマンド",
+      "run": "実行",
+      "complete": "補完"
+    },
     "mention": {
       "add": "ファイルをメンション",
       "label": "ファイル",
@@ -896,7 +956,12 @@
     "find": {
       "label": "会話内を検索",
       "tooMany": "{count} 件超",
-      "earlierNotLoaded": "以前の内容はまだ読み込まれていないため、検索していません"
+      "earlierNotSearched": "これより前の内容はまだ検索していません",
+      "lookBack": "前も検索",
+      "lookingBack": "前の内容を検索中…",
+      "stop": "停止",
+      "earlierAway": "これより前を読み込めなかったため、検索していません",
+      "earlierCut": "これより前の内容は検索していません。ターミナルで見られます"
     },
     "message": {
       "edit": "編集して再送信",
@@ -961,7 +1026,7 @@
       "reconnectAll": "すべて再接続",
       "manage": "MCP サーバを管理",
       "reconnectFailed": "「{server}」に再接続できませんでした",
-      "reconnectAllFailed": "MCP サーバーに再接続できませんでした",
+      "reconnectAllFailed": "再接続できなかった MCP サーバーがあります",
       "reconnectFailedLead": "もう一度試すか、ターミナルで /mcp を実行して原因を確認してください。"
     },
     "engine": {
@@ -1047,10 +1112,37 @@
       "stop": "停止できませんでした。もう一度停止を押してください。",
       "answer": "回答を送信できませんでした。もう一度押してください。",
       "disconnected": "メッセージは送信されていません：バックグラウンドサービスとの接続が切れました。入力した文字は残っています。少し待ってから、もう一度送信してください。",
+      "unsure": "メッセージが届いたかどうか分かりません：バックグラウンドサービスとの接続が切れました。文字は入力欄に戻しました。接続が戻ると自動で確認し、届いていれば入力欄から取り除きます。",
+      "arrived": "先ほどのメッセージは届いていました。もう一度送信する必要はありません。",
       "notReady": "メッセージは送信されていません：会話の準備がまだできていません。入力した文字は残っています。少し待ってから、もう一度送信してください。",
       "switching": "メッセージは送信されていません：会話の設定を切り替えています。入力した文字は残っています。切り替えが終わってから、もう一度送信してください。",
       "ended": "メッセージは送信されていません：この会話は終了しました。入力した文字は残っています。会話を開き直してから、もう一度送信してください。",
       "accountStopped": "メッセージは送信されていません：このアカウントは実行されていません。入力した文字は残っています。アカウントを起動してから、もう一度送信してください。"
+    },
+    "limit": {
+      "used": {
+        "fiveHour": "5 時間枠を使い切りました",
+        "weekly": "週間枠を使い切りました",
+        "weeklyOpus": "Opus の週間枠を使い切りました",
+        "weeklySonnet": "Sonnet の週間枠を使い切りました",
+        "other": "利用枠を使い切りました"
+      },
+      "until": "{used}（{time} にリセット）",
+      "kept": "{count, plural, other {# 件}}のメッセージはここに残し、自動では送信しません",
+      "reset": "また送信できます",
+      "unsent": "{count, plural, other {# 件}}のメッセージはまだ送信していません",
+      "sendNowHint": "リセットを待たずに、今すぐ送信します"
+    },
+    "turnFailed": {
+      "overloaded": "Claude のサーバーが混み合っていて、このターンは完了していません。",
+      "server": "Claude のサーバーで問題が起き、このターンは完了していません。",
+      "busy": "Claude のサーバーが一時的にリクエストを制限しています（あなたの利用枠ではありません）。このターンは完了していません。",
+      "network": "Claude との接続に問題が起き、このターンは完了していません。",
+      "signIn": "Claude へのサインインが無効になりました。続けるには、サインインし直してください。",
+      "credit": "アカウントの残高が足りません。続けるには、クレジットを追加してください。",
+      "tooLong": "この会話は長すぎて続けられません。新しい会話を始めてください。",
+      "goOnHint": "「続ける」を押すと続きから再開します。メッセージをもう一度送ることはありません。",
+      "goOnWords": "続けて"
     }
   },
   "meters": {

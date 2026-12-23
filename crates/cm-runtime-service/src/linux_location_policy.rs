@@ -14,6 +14,7 @@ use crate::startup_diagnostics::{StartupStage, stage};
 /// The longest location that keeps every file of an account's folder within 260 characters.
 const MAX_LOCATION_UNITS: usize = 150;
 
+const ERROR_ACCESS_DENIED: i32 = 5;
 const DRIVE_FIXED: u32 = 3;
 const FILE_PERSISTENT_ACLS: u32 = 0x8;
 
@@ -102,6 +103,21 @@ pub(crate) fn root(storage: &str) -> Result<String, Refusal> {
         PathProblem::TooLong => Refusal::PathTooLong,
         PathProblem::NotLocal | PathProblem::Ambiguous => Refusal::Path,
     })
+}
+
+/// `target` is what Windows answered when asked what a drive letter stands for. Refused the same
+/// for the system drive, this sign-in may read no letter at all, as when another program opened
+/// Claude Manager with lowered rights: that has a public code of its own.
+pub(crate) fn letter_target(
+    target: io::Result<String>,
+    ask_system_drive: impl FnOnce() -> io::Result<String>,
+) -> io::Result<String> {
+    let is_refused = |answer: &io::Result<String>| matches!(answer, Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED));
+    if is_refused(&target) && is_refused(&ask_system_drive()) {
+        target.at(stage::DRIVES_HIDDEN)
+    } else {
+        target
+    }
 }
 
 /// Judges what a drive letter stands for in this sign-in, before Windows is asked anything about

@@ -18,6 +18,7 @@ use crate::crew::CrewProblem;
 use crate::crew_asks::CrewDueStage;
 use crate::crew_overview::CrewInboxKind;
 use crate::crew_tasks::CrewAdvice;
+use crate::disk_move::{DiskMoveFailure, DiskMoveOutcome};
 use crate::teams::TeamRoleAvatar;
 
 /// Most notices of one list; `more` counts those left out.
@@ -342,6 +343,23 @@ pub enum DeskNoticeBody {
         #[cfg_attr(feature = "ts", ts(optional))]
         text: Option<String>,
     },
+    /// `finished`: the account's Linux disk is at its new place.
+    DiskMoved {
+        /// The place it is in now.
+        to: String,
+        /// That is the default one, which people know by name.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_default: bool,
+        /// Bytes that came free where it was; 0 while the original is still there.
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        freed: u64,
+        /// The account could not be started there to check, so the original waits for its next
+        /// start.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_unchecked: bool,
+    },
     /// `failed`: a turn failed, or Claude Code ended. `text`: what Claude Code said of it.
     ChatFailed {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -364,11 +382,25 @@ pub enum DeskNoticeBody {
         #[cfg_attr(feature = "ts", ts(optional))]
         text: Option<String>,
     },
+    /// `failed`: the account's Linux disk is still where it was, though it was to move.
+    DiskNotMoved {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        why: Option<DiskMoveFailure>,
+    },
+    /// `failed`: the account's Linux disk is at its new place, where the account did not start.
+    DiskNotStarted,
     /// `computer`: the account's `window` (Claude Code's name for it, such as `five_hour`) is
     /// used up until then.
     QuotaReached { window: String, until: Timestamp },
     /// `computer`: the account's `window` has room again.
-    QuotaRestored { window: String },
+    QuotaRestored {
+        window: String,
+        /// Messages kept for it in the account's conversations, which the person sends.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        waiting: Option<u32>,
+    },
     /// `computer`: what a member, or a goal's 駕駛員, runs on is nearly used up.
     QuotaNearlyFull {
         /// Whose sign-in: an account's or an agent's name.
@@ -531,6 +563,14 @@ pub enum DeskNoticePlace {
     Account {
         instance: InstanceId,
     },
+    /// The account's page after a move of its Linux disk. With `trouble`, how that went wrong,
+    /// also the sheet that says so, from where it moves again or back.
+    DiskMove {
+        instance: InstanceId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        trouble: Option<DiskMoveOutcome>,
+    },
     Plugin {
         plugin: String,
         /// The page it opens, the first its manifest declares.
@@ -601,6 +641,10 @@ pub struct NoticesPatch {
 pub struct SetDeskSight {
     /// The window's label, such as `main`.
     pub window: String,
+    /// It is in front, whatever it shows: what it tells of by itself gets no card.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_front: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<ChatRef>>"))]
     pub chats: Vec<ChatRef>,
@@ -690,7 +734,7 @@ mod tests {
         assert_eq!(over.until, None);
         assert!(serde_json::from_value::<SetDeskQuiet>(json!({"until": "week"})).is_err());
         let gone: SetDeskSight = serde_json::from_value(json!({"window": "main"})).unwrap();
-        assert!(gone.chats.is_empty() && gone.project.is_none());
+        assert!(!gone.is_front && gone.chats.is_empty() && gone.project.is_none());
         assert_eq!(
             serde_json::to_value(&gone).unwrap(),
             json!({"window": "main"})

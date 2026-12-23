@@ -6,6 +6,7 @@ import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
 import { useFoldedActivity } from '@/features/terminal/foldedActivity';
 import type { Color } from '@/ipc/types';
 import { tildePath } from '@/lib/paths';
+import { type FoldedRows, NOTHING_FOLDED } from './foldedRows';
 import own from './ProjectRow.module.css';
 import type { ProjectName } from './projectPaths';
 import { Marked, type MenuPoint } from './RowParts';
@@ -23,8 +24,8 @@ export interface ProjectRowProps {
   isFirst: boolean;
   /** Its conversations, folded away or not. */
   count: number;
-  /** Open tabs folded away in it, for the mark of the most pressing one. */
-  foldedTabs: readonly string[];
+  /** What is open in it, for the mark of the most pressing one while it is folded. */
+  folded: FoldedRows;
   color: Color;
   query: string;
   /** The conversation on screen is folded away in it. */
@@ -51,7 +52,7 @@ export function ProjectRow({
   isOpen,
   isFirst,
   count,
-  foldedTabs,
+  folded,
   color,
   query,
   holdsCurrent,
@@ -62,7 +63,8 @@ export function ProjectRow({
   children,
 }: ProjectRowProps) {
   const { t } = useTranslation();
-  const activity = useFoldedActivity(isOpen ? [] : foldedTabs);
+  const { tabs, runs } = isOpen ? NOTHING_FOLDED : folded;
+  const activity = useFoldedActivity(tabs, runs);
   const title = isThisComputer ? t('tabs.thisComputer') : name.name;
   const icon = isThisComputer ? (
     <Monitor className={own.folder} />
@@ -97,6 +99,7 @@ export function ProjectRow({
       data-first={isFirst || undefined}
       data-holds-current={holdsCurrent || undefined}
       data-current-folder={isCurrentFolder || undefined}
+      data-color={color}
       aria-label={label}
       style={{ '--hue': `var(--hue-${color})`, '--stagger': stagger } as CSSProperties}
       onPointerDown={onDragStart}

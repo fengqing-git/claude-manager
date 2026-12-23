@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { liveHost } from '@/features/terminal/heldTestKit';
 import type { ChatHost, ChatListEntry, ChatRecord } from '@/ipc/types';
-import { backgroundRuns } from './useBackgroundRuns';
+import { sessionTasksKey } from './chatTaskRows';
+import { backgroundRuns, withTasks } from './useBackgroundRuns';
 
 const TIDY = { id: 'p1', slug: 'tidy', name: 'Tidy' };
 const session = (index: number) => `33333333-2222-4333-8444-55555555555${index}`;
@@ -47,6 +48,31 @@ it('leaves a crew member’s conversation as before: from no phone and no plugin
     isFromPhone: false,
     fromPlugin: null,
   });
+});
+
+it('tells one that only waits for its background tasks from an idle one', () => {
+  const entry = (index: number, state: ChatListEntry['state'], isUnseen: boolean) => ({
+    chat: { instance: 'work', session: session(index) },
+    title: 'TODO',
+    project: '/Users/me/Developer/app',
+    updatedAt: '2026-12-13T00:00:00Z',
+    state,
+    isUnseen,
+    isLinuxOnly: false,
+    isHeadless: false,
+  });
+  const runs = backgroundRuns(
+    [1, 2, 3, 4].map((index) => running(index, { madeFor: 'phone' })),
+    [entry(1, 'idle', false), entry(2, 'replying', false), entry(3, 'idle', true)],
+  );
+  const running1 = [{}];
+  const told = withTasks(
+    runs,
+    new Map([1, 2, 3].map((index) => [sessionTasksKey(session(index)), running1])),
+  );
+  const activities = [1, 2, 3, 4].map((index) => told.get(session(index))?.activity);
+  expect(activities).toEqual(['tasks', 'working', 'unseen', null]);
+  expect(told.get(session(1))).toMatchObject({ isFromPhone: true });
 });
 
 it('takes no plugin from a record that does not name one by its id', () => {

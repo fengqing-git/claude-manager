@@ -546,6 +546,19 @@ describe('closing several tabs', () => {
     expect(screens).toEqual([kept.tabId]);
   });
 
+  it('goes past one asked to close a moment before, while git still looks at its worktree', async () => {
+    const kept = await openReadyChat();
+    const clean = await openInWorktree('clean');
+    const shown = await openReadyChat();
+    requestCloseTab(clean.tabId);
+    requestCloseTab(shown.tabId);
+    expect(tabIds()).toEqual([kept.tabId, clean.tabId]);
+    // Last on screen before it was the one that is going.
+    expect(terminal().active[1]).toBe(kept.tabId);
+    await clean.bridge.answer('worktree_status', status(sessionWorktree('clean')));
+    expect(tabIds()).toEqual([kept.tabId]);
+  });
+
   it('asks each account in its own window area', async () => {
     const mine = await openInWorktree('one');
     const theirs = terminal().openTab(2, 'claude', '/work/app', { chat: true });

@@ -34,8 +34,8 @@ describe('where a conversation went on after it stopped', () => {
     ],
     ['instance_stopping', '帳號停止後，在這裡重新接上', '對話已中斷：帳號停止了。'],
     ['idle', '閒置暫停後，在這裡重新接上', '對話已暫停：閒置太久。'],
-    ['exited', '對話結束後，在這裡重新接上', '對話在 App 沒開時結束了。'],
-    ['unknown', '對話結束後，在這裡重新接上', '對話在 App 沒開時結束了。'],
+    ['exited', '對話結束後，在這裡重新接上', '對話已經結束。'],
+    ['unknown', '對話結束後，在這裡重新接上', '對話已經結束。'],
   ])(
     'marks %s with a quiet line that says where, and tells why to a screen reader',
     async (detail, words, reason) => {

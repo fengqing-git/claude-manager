@@ -73,6 +73,9 @@ impl Conversation {
     }
 
     fn on_user(&mut self, text: &str, origin: &str, images: u32) {
+        if is_persons(origin) {
+            self.told_of_message();
+        }
         let count = (images as usize).min(self.delivery.sent_images.len());
         let images: Vec<_> = self.delivery.sent_images.drain(..count).collect();
         self.desktop_mut().suggestion = None;
@@ -149,6 +152,10 @@ impl Conversation {
             self.ultracode_replied();
         }
         self.add_command(name, text);
+        if name == "compact" {
+            // One that was stopped or failed says no more than this.
+            self.compaction_told_over();
+        }
     }
 
     fn add_command(&mut self, name: &str, text: &str) {
@@ -216,14 +223,14 @@ impl Conversation {
                 self.attach_reference(reference, text);
             }
             BridgeEvent::UserRead { text } => self.reach_read(text),
-            BridgeEvent::Compact { is_on } => self.reach_compact(*is_on),
+            BridgeEvent::Compact { is_on } => self.on_compact(*is_on),
             BridgeEvent::CommandOutput { name, args, text } => {
                 self.on_command_output(name, args, text);
             }
             BridgeEvent::TurnEnd { .. } => {
                 let is_stopped = self.end_turn(event);
                 self.reach_turn_ended(is_stopped);
-                // Whatever way a turn ends, what waits goes next.
+                // Whatever way a turn ends, what waits goes next, unless a limit keeps it.
                 self.pump();
             }
             BridgeEvent::PermissionSettled {
@@ -255,11 +262,13 @@ impl Conversation {
                 }
             }
             BridgeEvent::Gap { lost } => {
-                // An answer may be among what was lost, and so may the start of a turn.
+                // An answer may be among what was lost, and so may the start of a turn or the end
+                // of a compaction.
                 self.desktop_mut().ultracode_unanswered = 0;
                 self.turn.is_awaiting = false;
                 self.turn.is_queued_handover = false;
                 self.add_notice(notice::EVENTS_LOST, &lost.to_string());
+                self.compaction_told_over();
             }
             BridgeEvent::PromptFilled {
                 request_id,

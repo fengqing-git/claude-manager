@@ -4,15 +4,15 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { useChatStore } from '../chatStore';
 import { showEarlier } from '../viewer/daemonWatch';
-import type { PastProblem } from '../viewer/viewerTypes';
 import styles from './PastUnread.module.css';
+import type { AwaitedProblem } from './useAwaitedPast';
 import { useRetry } from './useRetry';
 
 const WORDS = {
   waiting: { title: 'chat.history.past.waiting', detail: 'chat.history.past.waitingDetail' },
   unread: { title: 'chat.history.past.unread', detail: 'chat.history.past.unreadDetail' },
   nothing: { title: 'chat.history.past.nothing', detail: 'chat.history.past.nothingDetail' },
-} as const satisfies Record<PastProblem, { title: string; detail: string }>;
+} as const satisfies Record<AwaitedProblem, { title: string; detail: string }>;
 
 /**
  * In place of a conversation whose past did not come: what keeps it away, and the two ways on.
@@ -24,7 +24,7 @@ export function PastUnread({
   onShowTerminal,
 }: {
   tabId: string;
-  problem: PastProblem;
+  problem: AwaitedProblem;
   onShowTerminal: () => void;
 }) {
   const { t } = useTranslation();

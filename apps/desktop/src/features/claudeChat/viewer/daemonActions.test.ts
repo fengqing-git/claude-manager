@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { CardAsk, ChatControls, ItemBody, QueuedMessage } from '@/gen/proto';
+import type { CardAsk, CardState, ChatControls, ItemBody, QueuedMessage } from '@/gen/proto';
+import { toastQueue } from '@/ui/Toast';
 import { answerQuestion, answerRequest, answerWithOption, stopTurn } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
@@ -13,10 +14,13 @@ import { switchMode } from '../modeControl';
 import { switchModel } from '../modelSwitch';
 import { approvePlan } from '../plan/planFollowUp';
 import { discard, sendNow, takeBack } from '../queue/waitingQueue';
+import { isUnusedTab } from '../unusedTab';
 import { RETRY } from './chatContract';
+import { answerInTerminal, answerSubSession } from './daemonCommands';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, HELLO, settle } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE, iso, START_MS } from './fixtures/daemonLog';
+import { DESKTOP } from './fixtures/desktopFrame';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   terminalSizeOf: () => null,
@@ -40,6 +44,7 @@ const push = () => fake.watch.push('events', log.batch());
 
 beforeEach(async () => {
   useChatStore.setState({ chats: {}, viewers: {} });
+  toastQueue.clear();
   replies = [];
   fake = new FakeChatClient()
     .answer('chat.start', () => ({ chat: chatRef(), host: 'h1' }))
@@ -74,6 +79,19 @@ describe('sending', () => {
     expect(readDraft(tabId).text).toBe('');
   });
 
+  it('keeps its tab while the first message is on its way to the daemon', async () => {
+    let answer: (value: unknown) => void = () => {};
+    replies = [new Promise((resolve) => (answer = resolve))];
+    setDraftText(tabId, 'fix the login');
+    const sending = sendDraft(tabId);
+    await settle();
+    expect(chat()).toMatchObject({ hasDraft: false, waiting: [] });
+    expect(isUnusedTab(tabId)).toBe(false);
+    answer({ outcome: 'done' });
+    expect(await sending).toBe('sent');
+    expect(isUnusedTab(tabId)).toBe(true);
+  });
+
   it('says queued while Claude works, and keeps the box when the queue is full', async () => {
     replies = [{ outcome: 'queued', position: 1 }];
     setDraftText(tabId, 'and then the tests');
@@ -90,6 +108,18 @@ describe('sending', () => {
     expect(await sendDraft(tabId)).toBe('queued');
     expect(chat()?.pane).toBe('chat');
     setDraftText(tabId, '/config');
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(chat()?.pane).toBe('terminal');
+  });
+
+  it('stays with the conversation for a command of the person’s own by a screen’s other name', async () => {
+    const commands = [{ name: 'undo', description: 'Take back the last change' }];
+    fake.watch.push('desktop', { ...DESKTOP, commands });
+    setDraftText(tabId, '/undo');
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(chat()?.pane).toBe('chat');
+    fake.watch.push('desktop', DESKTOP);
+    setDraftText(tabId, '/undo');
     expect(await sendDraft(tabId)).toBe('sent');
     expect(chat()?.pane).toBe('terminal');
   });
@@ -142,6 +172,16 @@ describe('sending', () => {
     });
   });
 
+  it('says a stop did not go while a compaction runs with no turn', async () => {
+    log.setStatus({ state: 'replying' });
+    push();
+    fake.watch.push('desktop', { ...DESKTOP, compactingSince: iso(START_MS) });
+    replies = [{ code: 'internal', message: 'no answer' }];
+    stopTurn(tabId);
+    await settle();
+    expect(chat()?.items.at(-1)).toMatchObject({ code: 'submit_failed', detail: 'stop' });
+  });
+
   it('says nothing of a stop that did not go when there was nothing to stop', async () => {
     replies = [{ code: 'invalid_request', message: 'over', params: { reason: 'ended' } }];
     stopTurn(tabId);
@@ -178,6 +218,21 @@ describe('the waiting list', () => {
     log.setQueue(queued.slice(1));
     push();
     expect(chat()?.waiting.map((entry) => entry.id)).toEqual(['q2']);
+  });
+
+  it('keeps its tab while an entry is on its way back to the box', async () => {
+    log.setQueue(queued.slice(0, 1));
+    push();
+    let answer: (value: unknown) => void = () => {};
+    replies = [new Promise((resolve) => (answer = resolve))];
+    takeBack(tabId, 'q1');
+    log.setQueue([]);
+    push();
+    expect(chat()).toMatchObject({ hasDraft: false, waiting: [] });
+    expect(isUnusedTab(tabId)).toBe(false);
+    answer({ outcome: 'withdrawn', text: 'first', images: [] });
+    await vi.waitFor(() => expect(readDraft(tabId).text).toBe('first'));
+    expect(isUnusedTab(tabId)).toBe(false);
   });
 
   it('deletes an entry, and shows it again if the daemon would not let it go', async () => {
@@ -222,10 +277,30 @@ describe('a message that did not go in', () => {
     expect(actions()).toEqual([{ kind: 'retry' }, { kind: 'retry' }]);
   });
 
-  it('only stops a turn that runs, as send now does', async () => {
+  it('is sent again while a turn runs too, whose end sends it', async () => {
     await reopenWithRetry();
     log.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
     showFailed();
+    sendNow(tabId);
+    await settle();
+    expect(actions()).toEqual([{ kind: 'retry' }]);
+  });
+
+  it('may only wait, with no turn left whose end would send it, and goes the same way', async () => {
+    await reopenWithRetry();
+    log.setQueue(failed.map((entry) => ({ ...entry, isFailed: false })));
+    push();
+    sendNow(tabId);
+    await settle();
+    expect(actions()).toEqual([{ kind: 'retry' }]);
+  });
+
+  it('goes once a compaction is over that runs with no turn, which send now stops', async () => {
+    await reopenWithRetry();
+    log.setQueue(failed.map((entry) => ({ ...entry, isFailed: false })));
+    log.setStatus({ state: 'replying' });
+    push();
+    fake.watch.push('desktop', { ...DESKTOP, compactingSince: iso(START_MS) });
     sendNow(tabId);
     await settle();
     expect(actions()).toEqual([{ kind: 'stop' }]);
@@ -246,50 +321,6 @@ describe('a message that did not go in', () => {
     await vi.waitFor(() =>
       expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'submit_blocked' }),
     );
-  });
-});
-
-describe('a message stopped before Claude had it', () => {
-  const entry = (id: string, text: string, isFailed = false) => ({
-    id,
-    key: id,
-    text,
-    images: [],
-    isFailed,
-  });
-
-  it('goes back to the box, ahead of what was typed since, so the next does not take it along', async () => {
-    log.setQueue([entry('q2', 'then the tests')]);
-    log.setStatus({ state: 'replying' });
-    push();
-    stopTurn(tabId);
-    await settle();
-    setDraftText(tabId, 'and run it');
-    replies = [{ outcome: 'withdrawn', text: 'fix the login', images: [] }];
-    log.setQueue([entry('q1', 'fix the login', true), entry('q2', 'then the tests')]);
-    log.setStatus({ state: 'idle' });
-    push();
-    await vi.waitFor(() => expect(readDraft(tabId).text).toBe('fix the login\nand run it'));
-    expect(actions()).toEqual([
-      { kind: 'stop' },
-      { kind: 'unqueue', entry: 'q1', isBackToBox: true },
-    ]);
-    expect(chat()?.waiting.map(({ id }) => id)).toEqual(['q2']);
-  });
-
-  it('is none that comes back later, once Claude had the one that was stopped', async () => {
-    log.setStatus({ state: 'replying' });
-    push();
-    stopTurn(tabId);
-    await settle();
-    log.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
-    push();
-    log.setQueue([entry('q1', 'the next one', true)]);
-    log.setStatus({ state: 'idle' }, ['turnStartedAt']);
-    push();
-    await settle();
-    expect(actions()).toEqual([{ kind: 'stop' }]);
-    expect(chat()?.waiting).toHaveLength(1);
   });
 });
 
@@ -371,6 +402,26 @@ describe('cards', () => {
     });
   });
 
+  it('shows what was written on a plan at once, as the daemon will', () => {
+    // biome-ignore lint/suspicious/noThenProperty: the contract's field, never awaited.
+    log.add('request-plan', card({ kind: 'planReview', plan: '1. Do it', then: ['auto'] }));
+    push();
+    const kept = { state: 'denied', summary: 'Test it first' };
+    answerRequest(tabId, 'request-plan', 'deny', kept.summary);
+    expect(chat()?.items[0]).toMatchObject(kept);
+    log.change('request-plan', (body) => ({
+      ...(body as Extract<ItemBody, { kind: 'card' }>),
+      state: {
+        state: 'answered',
+        answer: { kind: 'plan', decision: { kind: 'keepPlanning', note: kept.summary } },
+        by: 'desktop',
+        at: iso(START_MS),
+      },
+    }));
+    push();
+    expect(chat()?.items[0]).toMatchObject(kept);
+  });
+
   it('says an answer to a card that waited too long went nowhere, and why', async () => {
     log.add('request-p1', card(permission));
     log.add('request-p2', card(permission));
@@ -419,6 +470,123 @@ describe('cards', () => {
     push();
     expect(chat()?.items[0]).toMatchObject({ kind: 'request', state: 'allowed' });
     expect(useChatStore.getState().viewers[tabId]?.answering).toEqual({});
+  });
+
+  describe('says what became of a card another viewer dealt with first', () => {
+    const said = () => toastQueue.visibleToasts.map(({ content }) => content.title);
+    const questions: CardAsk = {
+      kind: 'question',
+      questions: [
+        { text: 'Why?', options: [{ label: 'Speed' }, { label: 'Cost' }], isMulti: false },
+      ],
+    };
+    const by = { by: 'phone', at: iso(START_MS), viewer: { id: 'phone-1' } } as const;
+
+    /** The daemon had `state` for the card already when this window's answer came. */
+    async function late(ask: CardAsk, state: CardState, answer: () => void) {
+      log.add('request-1', card(ask));
+      push();
+      replies = [
+        {
+          outcome: 'alreadyAnswered',
+          item: { ...log.item('request-1'), body: { kind: 'card', ask, state } },
+        },
+      ];
+      const before = commands().length;
+      answer();
+      await settle();
+      expect(commands()).toHaveLength(before + 1);
+      return said();
+    }
+    const allowed: CardState = {
+      state: 'answered',
+      answer: { kind: 'permission', decision: 'allow' },
+      ...by,
+    };
+
+    it('when it is not what was pressed here', async () => {
+      const deny = () => answerRequest(tabId, 'request-1', 'deny');
+      expect(await late(permission, allowed, deny)).toEqual(['已在別處回答：允許']);
+    });
+
+    it('and nothing when both come to the same', async () => {
+      const allow = () => answerRequest(tabId, 'request-1', 'allow');
+      expect(await late(permission, allowed, allow)).toEqual([]);
+    });
+
+    const always = () =>
+      answerWithOption(
+        tabId,
+        'request-1',
+        { index: 1, kind: 'rule', scope: 'local', subjects: ['Bash(pnpm test)'], file: null },
+        'Always',
+      );
+
+    it('when only the one here was to last', async () => {
+      expect(await late(permission, allowed, always)).toEqual(['已在別處回答：允許']);
+      toastQueue.clear();
+      const same: CardState = {
+        state: 'answered',
+        answer: { kind: 'permission', decision: 'allow', option: 1 },
+        ...by,
+      };
+      expect(await late(permission, same, always)).toEqual([]);
+      const allow = () => answerRequest(tabId, 'request-1', 'allow');
+      expect(await late(permission, same, allow)).toEqual([]);
+      const session = () => answerRequest(tabId, 'request-1', 'allow_session');
+      expect(await late(permission, allowed, session)).toEqual(['已在別處回答：允許']);
+    });
+
+    it('and nothing of an option known by its words alone', async () => {
+      const learned: CardState = { ...allowed, by: 'desktop', label: 'Always' };
+      expect(await late(permission, learned, always)).toEqual([]);
+    });
+
+    it('and nothing while a sub-session it starts is on its way', async () => {
+      const start: CardAsk = {
+        kind: 'subSession',
+        title: 'Fix the tests',
+        prompt: 'Fix them',
+      };
+      const go = () => answerSubSession(tabId, 'request-1', true);
+      expect(await late(start, { state: 'pending' }, go)).toEqual([]);
+    });
+
+    it('when what was written here went nowhere, though both said no', async () => {
+      const denied: CardState = {
+        state: 'answered',
+        answer: { kind: 'permission', decision: 'deny' },
+        ...by,
+      };
+      const deny = () => answerRequest(tabId, 'request-1', 'deny', 'use pnpm');
+      expect(await late(permission, denied, deny)).toEqual(['已在別處回答：拒絕']);
+    });
+
+    it('with the option picked there', async () => {
+      const picked: CardState = {
+        state: 'answered',
+        answer: { kind: 'question', answers: [{ labels: ['Speed'] }] },
+        ...by,
+      };
+      const cost = () => answerQuestion(tabId, 'request-1', { 'Why?': 'Cost' });
+      expect(await late(questions, picked, cost)).toEqual(['已在別處回答：Speed']);
+    });
+
+    it('when nobody answered it, or it moved to the terminal', async () => {
+      const allow = () => answerRequest(tabId, 'request-1', 'allow');
+      expect(await late(permission, { state: 'cancelled' }, allow)).toEqual([
+        '這張卡片已經處理過了，你的回答沒有用上',
+      ]);
+      toastQueue.clear();
+      expect(await late(permission, { state: 'inTerminal' }, allow)).toEqual([
+        '這個問題已轉到電腦的終端機，你的回答沒有送出。請在這段對話的終端機回答。',
+      ]);
+    });
+
+    it('and nothing when it waits in the terminal, where this window sent it too', async () => {
+      const there = () => answerInTerminal(tabId, 'request-1');
+      expect(await late(questions, { state: 'inTerminal' }, there)).toEqual([]);
+    });
   });
 });
 

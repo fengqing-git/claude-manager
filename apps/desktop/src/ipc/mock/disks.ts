@@ -20,6 +20,7 @@ import {
   type InstanceTarget,
   type MoveDisk,
   type Notice,
+  type OldDisk,
   type OsError,
   type RelocateDisks,
   type SetDefaultDiskLocation,
@@ -119,6 +120,7 @@ export const DISK_REFUSALS = [
   'unsafe_drive',
   'drive_alias',
   'unsupported_drive',
+  'drives_hidden',
   'removable',
   'not_writable',
   'read_only',
@@ -170,6 +172,7 @@ export const DISK_SCENES = [
   'copy-error',
   'old-left',
   'old-waits',
+  'old-theirs',
   'leftover',
   'unfinished',
   'unencrypted',
@@ -876,6 +879,13 @@ export class MockDisks {
     const entry = this.runtime.findInstance(instance);
     this.refuseWhileMoving(entry);
     if (!entry.status.oldDisk) return null;
+    if (entry.status.oldDisk.isUsedElsewhere) {
+      throw new DaemonError(
+        apiError('internal', 'could not delete the files a disk move left', {
+          reason: 'used_elsewhere',
+        }),
+      );
+    }
     this.runtime.setStatus(entry, { oldDisk: undefined });
     this.changed();
     return null;
@@ -929,8 +939,13 @@ export class MockDisks {
         this.planned = scene;
         break;
       case 'old-left':
+        this.leaveOld({ canGoBack: true }, lifecycle);
+        break;
       case 'old-waits':
-        this.leaveOld(scene === 'old-left', lifecycle);
+        this.leaveOld({ canGoBack: false }, lifecycle);
+        break;
+      case 'old-theirs':
+        this.leaveOld({ canGoBack: false, isUsedElsewhere: true }, lifecycle);
         break;
       case 'leftover':
         this.leaveLeftovers();
@@ -1040,12 +1055,12 @@ export class MockDisks {
     this.advance(first);
   }
 
-  private leaveOld(canGoBack: boolean, lifecycle: Lifecycle): void {
+  private leaveOld(old: Omit<OldDisk, 'path' | 'bytes'>, lifecycle: Lifecycle): void {
     const entry = this.entry(ids.research);
     if (!entry) return;
     lifecycle.rest(entry);
     this.occupy(folders().external, [ids.research]);
-    const oldDisk = { path: this.dataFolder(), bytes: 23_400_000_000, canGoBack };
+    const oldDisk = { path: this.dataFolder(), bytes: 23_400_000_000, ...old };
     this.runtime.setStatus(entry, { oldDisk });
   }
 

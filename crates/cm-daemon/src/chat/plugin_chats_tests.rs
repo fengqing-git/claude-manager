@@ -340,6 +340,8 @@ mod service {
 
     use super::*;
     use crate::chat::handlers::offered;
+    use crate::chat::persist::{self, SavedConversation};
+    use crate::chat::runner::config::{LaunchChoice, LaunchStart, RunnerConfig};
     use crate::chat::{Archive, ChatService, Surroundings, Viewer};
     use crate::chat_host::ChatHosts;
     use crate::events::EventBus;
@@ -708,6 +710,77 @@ mod service {
         }
         lab.chat.stop_plugin("p-tidy").await;
         assert!(!lab.runners.find(&chat).unwrap().is_closed());
+    }
+
+    fn give(live: &crate::chat::Live, record: ChatRecord) {
+        let mut state = live.host.lock();
+        let mut saved = live.host.saved(&state);
+        saved.record = record;
+        state.take_record(saved);
+    }
+
+    fn tabs() -> ChatRecord {
+        ChatRecord(json!({"v": 1, "tab": {"id": "t1"}, "origin": "plugin", "plugin": tidy()}))
+    }
+
+    /// Whether the idle rule counts the conversation, once its monitor heard of the last change.
+    async fn is_idle(live: &crate::chat::Live) -> bool {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        live.host.lock().idle_since.is_some()
+    }
+
+    #[tokio::test]
+    async fn it_is_never_idle_while_it_is_the_plugins() {
+        let lab = lab();
+        let persons = open(&lab, &person(), "k-person").await;
+        assert!(is_idle(&live_of(&lab, &persons)).await);
+        let chat = open(&lab, &as_plugin(tidy()), "k1").await;
+        let live = live_of(&lab, &chat);
+        assert!(!is_idle(&live).await);
+        give(&live, tabs());
+        assert!(is_idle(&live).await, "a tab of an app that quit has it");
+        give(&live, record(&tidy()));
+        assert!(!is_idle(&live).await, "the plugin has it back");
+        person_sends(&lab, &chat, &desktop()).await;
+        assert!(is_idle(&live).await, "the person's for good");
+    }
+
+    #[tokio::test]
+    async fn one_the_person_went_on_with_after_its_plugin_stopped_may_be_idle() {
+        let lab = lab();
+        let chat = open(&lab, &as_plugin(tidy()), "k1").await;
+        // As its runner keeps it: the plugin's still, for the person said nothing in it.
+        let kept = RunnerConfig::new(
+            LaunchStart::New {
+                session: chat.session.clone(),
+            },
+            LaunchChoice {
+                plugin: Some(PluginLaunch::new(tidy())),
+                ..LaunchChoice::default()
+            },
+        );
+        let folder = live_of(&lab, &chat).host.folder.clone();
+        persist::save(&folder, &SavedConversation::new(&kept)).unwrap();
+        lab.chat.stop_plugin("p-tidy").await;
+        // A real runner's programs end with it, and its host with them; a scripted one has none.
+        let account = InstanceId::from(chat.instance.as_uuid());
+        lab.runners.account_stopped(account);
+
+        let host = lab
+            .chat
+            .surroundings
+            .hosts
+            .create(account, "/work/app".into(), tabs(), "0.1.69".into())
+            .await
+            .unwrap();
+        let resume =
+            json!({"key": "k2", "text": "", "host": host.id, "resume": {"session": chat.session}});
+        lab.chat.start(&desktop(), start(resume)).await.unwrap();
+        let live = live_of(&lab, &chat);
+        assert!(is_plugins_still(&live), "nobody took it over");
+        // The tab closes with nothing said: no program of the plugin's is there to end it.
+        give(&live, record(&tidy()));
+        assert!(is_idle(&live).await);
     }
 
     #[tokio::test]

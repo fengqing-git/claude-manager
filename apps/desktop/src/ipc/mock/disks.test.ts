@@ -323,6 +323,14 @@ describe('mock sandbox moves', () => {
     expect(instance.diskLocation).toBe(T7_LOCATION);
   });
 
+  it('keeps what another computer uses by now', async () => {
+    const { client, account } = await setup('old-theirs');
+    await expect(
+      client.call('instance.moveDisk.removeOld', { instance: ids.research }),
+    ).rejects.toMatchObject({ apiError: { params: { reason: 'used_elsewhere' } } });
+    expect((await account(ids.research)).status.oldDisk?.isUsedElsewhere).toBe(true);
+  });
+
   it('says after a crash that a move was called off', async () => {
     const { scenarios, account, notices, ends } = await setup('moving');
     scenarios.crash();

@@ -151,13 +151,18 @@ def one_line(text, limit):
     return " ".join(clean(text, limit * 4).split())[:limit]
 
 
+def is_from_elsewhere(record):
+    """Whether another conversation or a background task sent this for Claude to answer."""
+    origin = record.get("origin")
+    return isinstance(origin, dict) and origin.get("kind") in HIDDEN_ORIGINS
+
+
 def sent(record):
     """(text, images) of a user record that Claude Code does not mark as its own and that brings
     no tool result, else None."""
     if record.get("type") != "user" or any(record.get(flag) for flag in HIDDEN_FLAGS):
         return None
-    origin = record.get("origin")
-    if isinstance(origin, dict) and origin.get("kind") in HIDDEN_ORIGINS:
+    if is_from_elsewhere(record):
         return None
     message = record.get("message")
     content = message.get("content") if isinstance(message, dict) else None
@@ -319,6 +324,9 @@ def read_opening(file, entrypoints):
         given = command_title((sent(record) or ("", 0))[0])
         if given:
             command = given
+        elif is_from_elsewhere(record):
+            # What Claude says next answers this, and no command before it.
+            command = None
         elif command:
             is_answered = is_reply(record)
         # Whatever it is, it counts as a message: leaving the session out would lose it.

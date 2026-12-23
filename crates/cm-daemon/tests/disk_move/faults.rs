@@ -11,13 +11,14 @@ use cm_proto::{DiskMoveOutcome, InstanceState};
 use super::support::{DATA, FIRST, Place, Places, World, assert_failed, assert_moved, reached};
 use crate::common::disks::start_account;
 
-const BEFORE_THE_SWITCH: [MovePoint; 8] = [
+const BEFORE_THE_SWITCH: [MovePoint; 9] = [
     MovePoint::Waiting,
     MovePoint::Holding,
     MovePoint::Checking,
     MovePoint::Copying,
     MovePoint::Copied,
     MovePoint::Verified,
+    MovePoint::Naming,
     MovePoint::Renamed,
     MovePoint::Marked,
 ];

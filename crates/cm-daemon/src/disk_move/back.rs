@@ -24,6 +24,8 @@ use crate::instance::{InstanceHandle, Moving};
 
 /// Why a record is there although the account has its original again: the copy has to go.
 const WENT_BACK: &str = "went_back";
+/// The `reason` for not deleting an original that is another computer's by now.
+const USED_ELSEWHERE: &str = "used_elsewhere";
 
 /// Answers once the account has its original again; deleting the copy goes on by itself.
 pub(super) async fn go_back(
@@ -190,6 +192,22 @@ pub(super) async fn remove_now(
     id: InstanceId,
     handle: &InstanceHandle,
 ) -> Result<(), ApiError> {
+    let removed = remove(daemon, id, handle).await;
+    if let Err(error) = &removed
+        && error.param("reason") == Some(USED_ELSEWHERE)
+        && let Ok(record) = switched_record(daemon, id).await
+    {
+        // That may have happened since clients last heard of it.
+        leftovers::show_original(daemon, id, record.move_id).await;
+    }
+    removed
+}
+
+async fn remove(
+    daemon: &Arc<Daemon>,
+    id: InstanceId,
+    handle: &InstanceHandle,
+) -> Result<(), ApiError> {
     let instance = read_instance(&daemon.store, id).await?;
     if matches!(handle.status().state, InstanceState::Moving { .. }) {
         return Err(in_progress(instance.name.as_str()));
@@ -240,7 +258,7 @@ pub(super) async fn remove_now(
         Err(Kept::Away(_)) => Err(away(&instance, &from, io::ErrorKind::NotFound.into())),
         Err(Kept::Failed(error)) => Err(leftovers::could_not_delete(&error)),
         Err(Kept::NotOurs(folder)) => Err(used_since(&folder)),
-        Err(Kept::Shutdown) => Err(closing()),
+        Err(Kept::InWork(_) | Kept::Shutdown) => Err(closing()),
     }
 }
 
@@ -249,6 +267,7 @@ fn used_since(folder: &Path) -> ApiError {
         "{} is not as the move left it",
         folder.display()
     )))
+    .with_param("reason", USED_ELSEWHERE)
 }
 
 async fn switched_record(daemon: &Daemon, id: InstanceId) -> Result<DiskMoveRecord, ApiError> {

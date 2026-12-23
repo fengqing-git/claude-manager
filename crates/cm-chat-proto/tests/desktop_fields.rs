@@ -6,7 +6,7 @@ mod common;
 
 use cm_chat_proto::desktop::{
     ChatDesktop, DesktopCardInput, DesktopOutcome, DesktopOutcomeAction, DesktopOutcomeResult,
-    DesktopTask, DesktopTaskStep, DesktopWorktreeBase,
+    DesktopTask, DesktopTaskStep, DesktopUsageLimit, DesktopWorktreeBase,
 };
 use cm_chat_proto::{
     Capability, CardAnswer, CardState, ChatCommand, ChatCommandResult, ChatControls, ChatEvent,
@@ -216,6 +216,7 @@ fn pins_the_new_fields_of_the_status_and_the_controls() {
         cannot_resume: None,
         is_unseen: true,
         engine_block: None,
+        cannot_start: None,
     };
     pins(
         &status,
@@ -299,6 +300,10 @@ fn pins_the_new_fields_of_the_desktops_state() {
         can_remember: true,
     }];
     state.is_clearing = true;
+    state.usage_limit = Some(DesktopUsageLimit {
+        window: Some("five_hour".to_owned()),
+        resets_at: Some(at()),
+    });
     let wire = serde_json::to_value(&state).expect("serializes");
     assert_eq!(wire["cli"], "2.1.330");
     assert_eq!(
@@ -314,11 +319,15 @@ fn pins_the_new_fields_of_the_desktops_state() {
     );
     assert_eq!(wire["isClearing"], true);
     assert_eq!(
+        wire["usageLimit"],
+        json!({ "window": "five_hour", "resetsAt": AT })
+    );
+    assert_eq!(
         serde_json::from_value::<ChatDesktop>(wire).expect("reads back"),
         state
     );
     let quiet = serde_json::to_value(desktop()).expect("serializes");
-    for field in ["cli", "outcomes", "cards", "isClearing"] {
+    for field in ["cli", "outcomes", "cards", "isClearing", "usageLimit"] {
         assert!(quiet.get(field).is_none(), "{field}: {quiet}");
     }
     let outcome: DesktopOutcome =

@@ -1,6 +1,7 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { useOpenedTab } from '@/features/workspace/currentFolder';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -80,7 +81,6 @@ describe('what a start leaves in the conversation', () => {
       parent,
       isBackground: true,
     });
-    useTerminalStore.getState().setCollapsed(parent, true);
     const session = useTerminalStore.getState().tabs[child]?.newSession;
     const { user } = renderWithProviders(
       <SessionRecord
@@ -91,7 +91,7 @@ describe('what a start leaves in the conversation', () => {
     expect(await screen.findByText('Fix login')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '開啟子對話 Fix login' }));
     expect(useTerminalStore.getState().active[1]).toBe(child);
-    expect(useTerminalStore.getState().collapsed).toEqual({});
+    expect(renderHook(() => useOpenedTab(1)).result.current).toBe(child);
   });
 
   it('says why one could not start, and that one was skipped', async () => {

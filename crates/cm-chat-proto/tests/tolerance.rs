@@ -124,6 +124,7 @@ fn reads_new_states_needs_and_modes() {
         "isLive": true,
         "cannotSend": "onTheMoon",
         "cannotResume": "tooFarAway",
+        "cannotStart": "noElectricity",
         "mood": "calm",
     }));
     assert_eq!(status.state, ConversationState::Unknown);
@@ -134,6 +135,11 @@ fn reads_new_states_needs_and_modes() {
         status.cannot_resume,
         Some(cm_chat_proto::CannotResume::Unknown),
         "nor can it be taken up again"
+    );
+    assert_eq!(
+        status.cannot_start,
+        Some(cm_chat_proto::CannotStart::Unknown),
+        "something kept it from starting"
     );
     let controls: ChatControls =
         read(json!({ "mode": "dontAsk", "modes": ["default", "dontAsk"] }));

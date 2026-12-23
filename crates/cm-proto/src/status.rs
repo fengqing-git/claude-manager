@@ -446,6 +446,7 @@ mod tests {
             path: "/data".into(),
             bytes: 25_125_558_681,
             can_go_back: true,
+            is_used_elsewhere: false,
         });
         let shown = serde_json::to_value(&status).unwrap();
         assert_eq!(

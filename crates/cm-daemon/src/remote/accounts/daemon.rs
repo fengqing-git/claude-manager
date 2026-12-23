@@ -13,7 +13,7 @@ use cm_remote::api::{
     AccountDetail, AccountResources, AccountStop, AccountSummary, AccountsOverview,
     ComputerPlatform, ComputerSummary, StopSeen, limits,
 };
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::sync::broadcast;
 
 use super::Accounts;
@@ -25,7 +25,7 @@ use crate::daemon::Daemon;
 use crate::team::SessionLimit;
 
 /// After a window's reset, its readings are looked at again this much later.
-const AFTER_RESET: std::time::Duration = std::time::Duration::from_secs(1);
+const AFTER_RESET: SignedDuration = SignedDuration::from_secs(1);
 
 pub(crate) struct DaemonAccounts {
     computer_name: String,
@@ -227,18 +227,18 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
             },
             None => return,
         };
-        accounts.look_at_usage(&weak, &mut alerts).await;
+        let mut looked_at = accounts.look_at_usage(&weak, &mut alerts).await;
         loop {
             let next = weak.upgrade().and_then(|daemon| {
-                let now = Timestamp::now();
-                let at = daemon.team.usage_next_change(now)?;
-                let wait = now.duration_until(at).unsigned_abs();
-                Some(tokio::time::Instant::now() + wait + AFTER_RESET)
+                // Since the last look, not since now: every event starts this wait again, and an
+                // account's traffic is told each second, also right after a reset.
+                let at = daemon.team.usage_next_change(looked_at)?;
+                Some(tokio::time::Instant::now() + until_look(at, Timestamp::now()))
             });
             tokio::select! {
                 () = shutdown.cancelled() => return,
                 Ok(()) = usage.changed() => {
-                    accounts.look_at_usage(&weak, &mut alerts).await;
+                    looked_at = accounts.look_at_usage(&weak, &mut alerts).await;
                     accounts.stir();
                 }
                 event = events.recv() => match event {
@@ -280,12 +280,18 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                     Err(broadcast::error::RecvError::Closed) => return,
                 },
                 () = until(next) => {
-                    accounts.look_at_usage(&weak, &mut alerts).await;
+                    looked_at = accounts.look_at_usage(&weak, &mut alerts).await;
                     accounts.stir();
                 }
             }
         }
     });
+}
+
+/// How long from `now` until the readings of a window that resets at `at` are looked at.
+fn until_look(at: Timestamp, now: Timestamp) -> std::time::Duration {
+    let wait = now.duration_until(at) + AFTER_RESET;
+    wait.max(SignedDuration::ZERO).unsigned_abs()
 }
 
 async fn until(at: Option<tokio::time::Instant>) {
@@ -314,13 +320,14 @@ fn is_shown(event: &Event) -> bool {
 
 impl DaemonAccounts {
     /// Looks at every account's usage against what was told, keeps what changed and tells it.
-    async fn look_at_usage(&self, daemon: &Weak<Daemon>, alerts: &mut Alerts) {
+    /// The moment it was looked at.
+    async fn look_at_usage(&self, daemon: &Weak<Daemon>, alerts: &mut Alerts) -> Timestamp {
         let Some(daemon) = daemon.upgrade() else {
-            return;
+            return Timestamp::now();
         };
         let Ok(instances) = daemon.store.call(|store| store.list_instances()).await else {
             tracing::warn!("could not read the accounts for their usage limits");
-            return;
+            return Timestamp::now();
         };
         for open in alerts.open() {
             if instances.iter().all(|instance| instance.id != open) {
@@ -337,7 +344,7 @@ impl DaemonAccounts {
             told.extend(outcome.alerts);
         }
         if records.is_empty() {
-            return;
+            return now;
         }
         let saved = daemon
             .store
@@ -355,6 +362,7 @@ impl DaemonAccounts {
             tracing::info!(account = %alert.account, kind = %alert.kind, event = ?alert.event, "an account's usage limit changed");
             let _ = self.alerts.send(alert);
         }
+        now
     }
 }
 
@@ -364,6 +372,16 @@ mod tests {
     use cm_proto::{LoginFinished, LoginOutcome, LoginRequest};
 
     use super::*;
+
+    #[test]
+    fn a_reset_is_looked_at_a_second_later_also_when_that_wait_begins_again() {
+        let at = |millis| Timestamp::from_millisecond(millis).expect("a time");
+        let waits = |now| until_look(at(10_000), at(now)).as_millis();
+        assert_eq!(waits(4_000), 7_000);
+        // Begun again in the second between: the look is still to come.
+        assert_eq!(waits(10_400), 600);
+        assert_eq!(waits(12_000), 0);
+    }
 
     #[test]
     fn a_sign_in_asked_for_or_ended_wakes_the_watchers() {

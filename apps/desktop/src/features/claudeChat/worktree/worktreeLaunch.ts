@@ -7,8 +7,10 @@ import { readTerminalTail } from '@/features/terminal/terminalRegistry';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { Draft } from '../branch/branchActions';
 import { leaveHandover, takeHandover } from '../branch/handover';
+import { isUnsaid } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { engineOption } from '../engine/engineControl';
+import { isUnsaidTab } from '../unusedTab';
 import { modeAhead } from '../viewer/daemonControls';
 import type { WorktreeLaunch } from './worktreeModel';
 import { type NameProblem, nameProblem } from './worktreeName';
@@ -67,7 +69,7 @@ function canStartInWorktree(tabId: string): boolean {
     !tab.resume &&
     !tab.worktree &&
     chat.worktree === null &&
-    !chat.items.some((item) => item.kind === 'user')
+    isUnsaidTab(tabId)
   );
 }
 
@@ -77,15 +79,11 @@ export function useCanStartInWorktree(tabId: string): boolean {
     const tab = state.tabs[tabId];
     return tab !== undefined && !tab.resume && !tab.worktree;
   });
-  const isUnsaid = useChatStore((state) => {
+  const isFresh = useChatStore((state) => {
     const chat = state.chats[tabId];
-    return (
-      chat !== undefined &&
-      chat.worktree === null &&
-      !chat.items.some((item) => item.kind === 'user')
-    );
+    return chat !== undefined && chat.worktree === null && isUnsaid(chat);
   });
-  return isPlainTab && isUnsaid;
+  return isPlainTab && isFresh;
 }
 
 async function repoAnswered(tabId: string): Promise<void> {

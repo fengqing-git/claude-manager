@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DiskMissingNotice } from '@/features/accounts/disk/DiskMissingNotice';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
-import { useChatStore } from '@/features/claudeChat/chatStore';
 import { ChatFindBar } from '@/features/claudeChat/find/ChatFindBar';
 import { FindBar } from '@/features/terminal/FindBar';
+import { useShownChat } from '@/features/terminal/shownChat';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useInstanceBySlot, useInstances } from '@/ipc/queries';
@@ -56,16 +56,10 @@ export function WorkspacePage() {
 
 type FindKind = 'chat' | 'terminal';
 
-/** Which find ⌘F opens on a tab: the chat's while its conversation is on screen. */
+/** Which find ⌘F opens on a tab: the chat's while its conversation is on screen, over or not. */
 export function useFindKind(tabId: string | null): FindKind {
-  const isTabReady = useTerminalStore((state) =>
-    tabId ? state.tabs[tabId]?.phase === 'ready' : false,
-  );
-  const isChatShown = useChatStore((state) => {
-    const chat = tabId ? state.chats[tabId] : undefined;
-    return chat?.phase === 'active' && chat.pane === 'chat';
-  });
-  return isTabReady && isChatShown ? 'chat' : 'terminal';
+  const tab = useTerminalStore((state) => (tabId ? (state.tabs[tabId] ?? null) : null));
+  return useShownChat(tab).isShown ? 'chat' : 'terminal';
 }
 
 /**

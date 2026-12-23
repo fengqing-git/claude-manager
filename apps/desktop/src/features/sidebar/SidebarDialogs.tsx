@@ -1,72 +1,75 @@
-import { Building2, Power } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Building2, HardDrive, Unplug } from 'lucide-react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { missingDisk } from '@/features/accounts/accountStatus';
 import { isCopyBlocked, useCopyRestrictionText } from '@/features/accounts/copyRestriction';
 import { useLabelChanges } from '@/features/terminal/conversationLabels';
 import { RenameField } from '@/features/terminal/RenameField';
+import { currentLanguage } from '@/i18n';
+import { describeDiskMissing } from '@/i18n/diskText';
+import { describeError, type ErrorText } from '@/i18n/errorText';
 import type { InstanceView } from '@/ipc/types';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import type { RowTitle } from './rowTitles';
 import { sidebarRow } from './sidebarDom';
+import { useLast } from './useLast';
 
-/**
- * The account's Linux is not running: say so before continuing a conversation starts it. A copy
- * of a company seat kept stopped here can't start, so the dialog says why instead.
- */
-export function StartAccountDialog({
-  view,
-  title,
-  isOpen,
-  onStart,
-  onCancel,
-}: {
-  view: InstanceView;
-  title: string;
-  isOpen: boolean;
-  onStart(): void;
-  onCancel(): void;
-}) {
+/** Why the account can't start now, in full; null once it can. */
+function useCantStartReason(view: InstanceView): { icon: ReactNode; text: string } | null {
   const { t } = useTranslation();
   const restriction = useCopyRestrictionText();
-  const { name } = view.instance;
-  if (isCopyBlocked(view.status)) {
-    return (
-      <AlertDialog
-        isOpen={isOpen}
-        onOpenChange={(open) => {
-          if (!open) onCancel();
-        }}
-        icon={<Building2 />}
-        title={t('sidebar.start.blockedTitle', { name })}
-        actions={(close) => (
-          <Button variant="primary" autoFocus onPress={close}>
-            {t('common.close')}
-          </Button>
-        )}
-      >
-        <p>{restriction.passage}</p>
-      </AlertDialog>
-    );
+  const { instance, status } = view;
+  if (isCopyBlocked(status)) return { icon: <Building2 />, text: restriction.passage };
+  const language = currentLanguage();
+  const passage = ({ title, hint }: ErrorText) => title + (language === 'en' ? '. ' : '。') + hint;
+  const missing = missingDisk(status);
+  if (missing) {
+    const text = passage(describeDiskMissing(missing.cause, missing.path, t));
+    return { icon: <Unplug />, text };
   }
+  if (status.state.kind !== 'moving') return null;
+  const moving = {
+    code: 'disk_move_in_progress',
+    message: 'disk_move_in_progress',
+    params: { account: instance.name },
+  } as const;
+  return { icon: <HardDrive />, text: passage(describeError(moving, language)) };
+}
+
+/**
+ * Why no conversation can be taken up in an account that can't start: the company keeps this copy
+ * of its seat stopped here, its sandbox is being moved, or the disk it is on is missing.
+ */
+export function CantStartDialog({
+  view,
+  isOpen,
+  onClose,
+}: {
+  view: InstanceView;
+  isOpen: boolean;
+  onClose(): void;
+}) {
+  const { t } = useTranslation();
+  const whyId = useId();
+  const reason = useLast(useCantStartReason(view));
+  if (!reason) return null;
   return (
     <AlertDialog
       isOpen={isOpen}
       onOpenChange={(open) => {
-        if (!open) onCancel();
+        if (!open) onClose();
       }}
-      icon={<Power />}
-      title={t('sidebar.start.title', { name })}
+      icon={reason.icon}
+      describedBy={whyId}
+      title={t('sidebar.cantStart.title', { name: view.instance.name })}
       actions={(close) => (
-        <>
-          <Button onPress={close}>{t('common.cancel')}</Button>
-          <Button variant="primary" autoFocus onPress={onStart}>
-            {t('sidebar.start.confirm')}
-          </Button>
-        </>
+        <Button variant="primary" autoFocus onPress={close}>
+          {t('common.close')}
+        </Button>
       )}
     >
-      <p>{t('sidebar.start.body', { name, title })}</p>
+      <p id={whyId}>{reason.text}</p>
     </AlertDialog>
   );
 }

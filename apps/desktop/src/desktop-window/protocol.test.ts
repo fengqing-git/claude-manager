@@ -177,15 +177,17 @@ describe('parseControlMessage', () => {
       type: 'focus',
       focused: false,
     });
-    expect(parseControlMessage({ type: 'inset', topInset: 0 })).toEqual({
+    expect(parseControlMessage({ type: 'inset', topInset: 0, isFullscreen: true })).toEqual({
       type: 'inset',
       topInset: 0,
       hasButtons: false,
+      isFullscreen: true,
     });
     expect(parseControlMessage({ type: 'inset', topInset: 28, hasButtons: true })).toEqual({
       type: 'inset',
       topInset: 28,
       hasButtons: true,
+      isFullscreen: false,
     });
   });
 

@@ -38,7 +38,7 @@ import {
   registerMonitor,
   startMonitor,
 } from './monitor.ts';
-import { notePrinted } from './printed.ts';
+import { isOwnDoing, notePrinted } from './printed.ts';
 import { registerRenewal, watchRenewal } from './renewal.tsx';
 import {
   answerSessionCall,
@@ -183,7 +183,7 @@ export const register: Register = (on) => {
       block.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
     );
     if (e.agentId === undefined) {
-      notePrinted(texts);
+      notePrinted(texts, isOwnDoing($, e.origin));
       notePrintedEffort(texts);
     }
     if (e.origin.kind === 'task-notification') {
@@ -219,7 +219,7 @@ export const register: Register = (on) => {
   on('command.run', async ($, e, next) => {
     if (!hasLink()) return next(e);
     const result = await next(e);
-    const isOwn = e.origin.kind === 'plugin' && e.origin.name === $.plugin.name;
+    const isOwn = isOwnDoing($, e.origin);
     if (!isOwn || !MODE_COMMANDS.has(e.command)) {
       push({
         kind: 'command_output',

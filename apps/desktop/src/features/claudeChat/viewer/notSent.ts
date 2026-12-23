@@ -6,6 +6,8 @@ const WORDS = {
   stop: 'chat.notSent.stop',
   answer: 'chat.notSent.answer',
   disconnected: 'chat.notSent.disconnected',
+  /** The connection dropped under the message, which may have gone all the same. */
+  unsure: 'chat.notSent.unsure',
   notReady: 'chat.notSent.notReady',
   switching: 'chat.notSent.switching',
   ended: 'chat.notSent.ended',

@@ -12,13 +12,14 @@ import type {
   PermissionModeId,
 } from '@/gen/proto';
 import { toApiError } from '@/ipc/errors';
-import type { ChatItem } from '../chatModel';
+import { type ChatItem, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { noteRecordChange } from '../hosting/recordSignals';
 import type { PermissionOption } from '../permission/suggestions';
 import type { PlanFollowMode } from '../plan/planFollowUp';
+import { sayAnsweredBefore } from './answeredElsewhere';
 import { RETRY, SKIP_QUESTIONS } from './chatContract';
-import { actionKey, linkOf, onCurrentChat } from './daemonLink';
+import { actionKey, isDisconnected, linkOf, onCurrentChat, whenBack } from './daemonLink';
 import { addLocalNotice } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
 import type { NotSent } from './notSent';
@@ -26,30 +27,66 @@ import { questionAnswersOf } from './questionAnswers';
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
 
-export type Outcome = { result: ChatCommandResult } | { error: ApiError };
+/** `isUnsure`: the connection dropped under it, and the daemon may have done it all the same. */
+export type Outcome = { result: ChatCommandResult } | { error: ApiError; isUnsure: boolean };
 
-/** Sends one action, and says what became of it; a tab with no conversation refuses it. */
+/**
+ * Sends one action, and says what became of it; a tab with no conversation refuses it. One that
+ * was unsure goes again under the `key` it had, so that it is done once.
+ */
 export async function tryCommand(
+  tabId: string,
+  kind: string,
+  action: ChatAction,
+  key = actionKey(kind),
+): Promise<Outcome> {
+  const link = linkOf(tabId);
+  if (!link) {
+    const error = { code: 'not_found', message: 'the tab shows no conversation' } as const;
+    return { error, isUnsure: false };
+  }
+  let wasDropped = false;
+  try {
+    const result = await onCurrentChat(link, async (chat) => {
+      // With no connection to begin with, nothing goes.
+      const isConnected = link.client.connectionState() === 'connected';
+      try {
+        return await link.calls.command({
+          chat,
+          key,
+          action,
+          ...(link.viewer ? { viewer: link.viewer } : {}),
+        });
+      } catch (error) {
+        wasDropped ||= isConnected && isDisconnected(error);
+        throw error;
+      }
+    });
+    return { result };
+  } catch (failure) {
+    const error = toApiError(failure);
+    // A conversation that is busy looked for the key first: it was not done before.
+    return { error, isUnsure: wasDropped && error.code !== 'busy' };
+  }
+}
+
+/**
+ * Sends one action whose answer is all that is left of what it asked for: when the connection
+ * drops under it, it goes again under its key each time that is back, until the daemon answers.
+ */
+export async function commandUntilHeard(
   tabId: string,
   kind: string,
   action: ChatAction,
 ): Promise<Outcome> {
   const link = linkOf(tabId);
-  if (!link) return { error: { code: 'not_found', message: 'the tab shows no conversation' } };
   const key = actionKey(kind);
-  try {
-    const result = await onCurrentChat(link, (chat) =>
-      link.calls.command({
-        chat,
-        key,
-        action,
-        ...(link.viewer ? { viewer: link.viewer } : {}),
-      }),
-    );
-    return { result };
-  } catch (error) {
-    return { error: toApiError(error) };
+  let outcome = await tryCommand(tabId, kind, action, key);
+  if (!link || 'result' in outcome || !outcome.isUnsure) return outcome;
+  while ('error' in outcome && isDisconnected(outcome.error) && (await whenBack(link))) {
+    outcome = await tryCommand(tabId, kind, action, key);
   }
+  return outcome;
 }
 
 /** Sends one action; null when it was refused or could not go. */
@@ -135,10 +172,12 @@ async function answer(tabId: string, itemId: string, given: CardAnswer): Promise
     card: itemId,
     answer: given,
   });
-  // Another viewer answered first: the card shows their answer as the daemon sends it.
   if ('error' in outcome) {
     const { code, params } = outcome.error;
     answerFailed(tabId, itemId, code === 'busy' && params?.reason === 'expired');
+  } else if (outcome.result.outcome === 'alreadyAnswered') {
+    // Another viewer answered first: the card shows their answer as the daemon sends it.
+    sayAnsweredBefore(given, outcome.result.item);
   }
 }
 
@@ -148,8 +187,7 @@ export function stop(tabId: string): void {
   void tryCommand(tabId, 'stop', { kind: 'stop' }).then((outcome) => {
     if ('result' in outcome) return;
     const store = useChatStore.getState();
-    const chat = store.chats[tabId];
-    if (chat?.isRunning || chat?.awaitingTurn) store.notify(tabId, 'submit_failed', about);
+    if (isBusy(store.chats[tabId])) store.notify(tabId, 'submit_failed', about);
   });
 }
 
@@ -173,7 +211,8 @@ export function answerRequest(
   const item = requestOf(tabId, itemId);
   // A question can only be skipped, and only where the daemon takes that: else it waits.
   if (item?.request === 'question' && (decision !== 'deny' || !canSkipQuestions(tabId))) return;
-  useChatStore.getState().setRequest(tabId, itemId, decision === 'deny' ? 'denied' : 'allowed');
+  const state = decision === 'deny' ? 'denied' : 'allowed';
+  useChatStore.getState().setRequest(tabId, itemId, state, message);
   if (item?.request === 'plan') {
     void answer(tabId, itemId, {
       kind: 'plan',

@@ -49,6 +49,8 @@ pub(crate) struct HostState {
     pub(crate) engine: ChatEngine,
     /// The conversation the daemon runs here, the latest after a `/clear`.
     pub(crate) chat: Option<ChatRef>,
+    /// Nothing was ever sent in that conversation, a new one, and no message waits in it.
+    pub(crate) is_blank: bool,
     /// Viewers of the daemon's conversation, who count as watching for the idle rule.
     pub(crate) chat_viewers: usize,
     /// The daemon rebuilds the conversation: the host stays while none of its roles runs.
@@ -69,6 +71,8 @@ pub(crate) struct HostState {
     pub(crate) phone_terminals: Vec<super::phones::PhoneOpening>,
     /// Whose size the terminal has (`fit.rs`).
     pub(crate) fit: Fit,
+    /// A plugin whose program runs started what runs here, and the person has not taken it over.
+    pub(crate) runs_for_plugin: bool,
 }
 
 impl HostState {
@@ -131,12 +135,28 @@ impl HostState {
         !self.is_daemons() && self.terminal.as_ref().is_some_and(Role::is_active)
     }
 
+    /// Whether a plugin has the conversation, which no tab of the app holds either: it ends with
+    /// the plugin's program or by its word (`crate::chat::plugin_chats`), not for being idle.
+    fn is_kept_by_plugin(&self) -> bool {
+        self.runs_for_plugin && crate::chat::plugin_chats::is_plugins(&self.record)
+    }
+
+    /// Takes the record a client wrote, kept as `saved`: a tab takes a plugin's conversation by
+    /// it, or gives it back.
+    pub(crate) fn take_record(&mut self, saved: Saved) {
+        self.record = saved.record;
+        self.revision = saved.revision;
+        self.touched_at = saved.touched_at;
+        self.refresh_idle();
+    }
+
     /// Starts or stops the idle clock as windows and work come and go.
     pub(crate) fn refresh_idle(&mut self) {
         let is_idle = self.is_live()
             && self.ending.is_none()
             && self.holds == 0
             && !self.has_viewer()
+            && !self.is_kept_by_plugin()
             && !self.turns.is_busy();
         match (is_idle, self.idle_since) {
             (true, None) => self.idle_since = Some(Instant::now()),
@@ -172,6 +192,16 @@ pub(crate) struct Host {
     /// Its `claude` works with the account's second sign-in (`docs/engines.md`), whose usage is
     /// not what the account's readings say.
     is_second_sign_in: std::sync::atomic::AtomicBool,
+}
+
+/// Why a host ended, as its record keeps it: Claude Desktop may not have the conversation any
+/// more after a restart, so one that went there ended as any other.
+fn kept_end(ended: ChatHostEndedBy) -> Option<ChatHostEndedBy> {
+    match ended {
+        ChatHostEndedBy::DaemonRestarted => None,
+        ChatHostEndedBy::ClaudeDesktop => Some(ChatHostEndedBy::Exited),
+        ended => Some(ended),
+    }
 }
 
 /// Where a host's files are, and what it tells.
@@ -222,6 +252,7 @@ impl Host {
             images,
             engine,
             chat,
+            is_blank: false,
             chat_viewers: 0,
             holds: 0,
             recovery: None,
@@ -231,6 +262,7 @@ impl Host {
             is_closed: false,
             phone_terminals: Vec::new(),
             fit: Fit::default(),
+            runs_for_plugin: false,
         };
         state.refresh_idle();
         Self {
@@ -261,6 +293,15 @@ impl Host {
         }
     }
 
+    /// The same of its bridge. It opens first, so what keeps the account's Linux from starting
+    /// ends the conversation before it has a terminal.
+    pub(crate) fn bridge_failure(&self) -> Option<cm_proto::ApiError> {
+        match &self.lock().bridge.as_ref()?.state {
+            cm_proto::ChatHostRoleState::Failed { error } => Some(error.clone()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn lock(&self) -> MutexGuard<'_, HostState> {
         // Every change leaves the state whole before anything could panic.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -274,6 +315,19 @@ impl Host {
     pub(crate) fn is_second_sign_in(&self) -> bool {
         self.is_second_sign_in
             .load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Whether its conversation runs for the plugin that started it: from that start
+    /// (`crate::chat::start`) until the person takes it over or it ends (`crate::chat::monitor`).
+    pub(crate) fn set_runs_for_plugin(&self, runs: bool) {
+        let mut state = self.lock();
+        if state.runs_for_plugin == runs {
+            return;
+        }
+        state.runs_for_plugin = runs;
+        state.refresh_idle();
+        // The supervisor counts from now on, or no longer.
+        self.changed.notify_one();
     }
 
     pub(crate) fn view(&self) -> ChatHost {
@@ -297,6 +351,7 @@ impl Host {
             bridge: state.bridge.as_ref().map(Role::status),
             engine: state.engine,
             chat: state.chat.clone(),
+            is_blank: false,
             recovery: state.recovery.clone(),
             phone_terminals: state
                 .phone_terminals
@@ -305,6 +360,12 @@ impl Host {
                 .collect(),
             terminal_fit: state.terminal_fit(),
         }
+    }
+
+    /// Whether it ended with nothing ever sent in its conversation, a new one, nor waiting there.
+    pub(crate) fn is_blank(&self) -> bool {
+        let state = self.lock();
+        state.is_blank && state.ended.is_some()
     }
 
     /// What `record.json` should hold now.
@@ -320,6 +381,7 @@ impl Host {
         saved.created_at = self.created_at;
         saved.touched_at = state.touched_at;
         saved.ended_at = state.ended_at;
+        saved.ended_by = state.ended.and_then(kept_end);
         saved.engine = state.engine;
         saved.chat.clone_from(&state.chat);
         saved
@@ -342,5 +404,26 @@ impl Host {
             self.events
                 .publish(Event::ChatHostChanged(Box::new(self.view_of(state))));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_proto::{ApiError, ChatHostRole, ErrorCode};
+
+    use super::super::lifecycle::Outcome;
+    use super::super::tap::fixture;
+
+    #[tokio::test]
+    async fn a_bridge_that_did_not_open_says_why_though_there_is_no_terminal() {
+        let fixture = fixture::host();
+        let host = &fixture.host;
+        let bridge = fixture::bridge(host);
+        assert_eq!(host.bridge_failure(), None, "it runs");
+        let error = ApiError::new(ErrorCode::DiskMissing, "why");
+        let failed = Outcome::Failed(error.clone());
+        host.session_ended(ChatHostRole::Bridge, bridge, failed, None);
+        assert_eq!(host.bridge_failure(), Some(error));
+        assert_eq!(host.terminal_failure(), None);
     }
 }

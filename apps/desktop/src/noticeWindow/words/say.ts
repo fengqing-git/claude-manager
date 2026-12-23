@@ -1,7 +1,8 @@
 import { toolVerb } from '@/features/claudeChat/toolSummary';
-import type { CrewInboxKind, CrewProblem } from '@/gen/proto';
-import type { DeskNotice, DeskNoticeReminder } from '@/ipc/types';
-import { formatClockTime, formatList, formatNumber } from '@/lib/format';
+import type { CrewInboxKind, CrewProblem, DiskMoveFailure } from '@/gen/proto';
+import type { DeskNotice, DeskNoticeBody, DeskNoticeReminder } from '@/ipc/types';
+import { formatBytes, formatClockTime, formatList, formatNumber, joinedCjk } from '@/lib/format';
+import { tildePath } from '@/lib/paths';
 import { plainLine, plainParagraphs } from '@/lib/plainText';
 import type { Speech } from './words';
 
@@ -48,6 +49,14 @@ const PROBLEMS = [
   'org_settings',
 ] as const satisfies readonly CrewProblem[];
 
+/** Why a sandbox stayed where it was. */
+const STAYS = [
+  'mismatch',
+  'targetLost',
+  'targetFull',
+  'copy',
+] as const satisfies readonly DiskMoveFailure[];
+
 /** Which of the app's own titles a request to run something has. */
 function toolTitle(tool: string | undefined, { t }: Speech): string {
   switch (tool === undefined ? 'run' : toolVerb(tool)) {
@@ -81,6 +90,24 @@ function adviceLine(advice: { approve: boolean; note?: string }, { t }: Speech):
   const said = advice.approve ? t('notices.say.advice.yes') : t('notices.say.advice.no');
   const note = plainParagraphs(advice.note ?? '', MOST_TEXT);
   return note === '' ? said : t('notices.say.advice.with', { advice: said, note });
+}
+
+/** Where an account's sandbox went, and what became of the files where it was. */
+function movedLines(
+  body: Extract<DeskNoticeBody, { kind: 'diskMoved' }>,
+  { t, locale }: Speech,
+): string[] {
+  const path = tildePath(plainLine(body.to, MOST_TEXT));
+  const lines = [
+    body.isDefault
+      ? t('notices.say.disk.atDefault')
+      : joinedCjk(t('notices.say.disk.at', { path })),
+  ];
+  if (body.isUnchecked) lines.push(t('notices.say.disk.unchecked'));
+  else if (body.freed > 0) {
+    lines.push(t('notices.say.disk.freed', { size: formatBytes(body.freed, locale) }));
+  }
+  return lines;
 }
 
 /** A card's words, but for a question's, which has pages of its own. */
@@ -138,6 +165,8 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
       const lines = text.length > 0 ? text : [t('notices.say.goal', { count: body.tasks })];
       return { title: t('notices.title.goalFinished'), lines };
     }
+    case 'diskMoved':
+      return { title: t('notices.title.disk.moved'), lines: movedLines(body, speech) };
     case 'chatFailed':
       return { title: t('notices.title.chatFailed'), lines: written(body.text) };
     case 'signInNeeded':
@@ -146,13 +175,23 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
       const problem = PROBLEMS.find((each) => each === body.problem) ?? 'plain';
       return { title: t(`notices.title.down.${problem}`), lines: written(body.text) };
     }
+    case 'diskNotMoved': {
+      const why = STAYS.find((each) => each === body.why) ?? 'plain';
+      const lines = [t(`notices.say.disk.stays.${why}`)];
+      return { title: t('notices.title.disk.notMoved'), lines };
+    }
+    case 'diskNotStarted':
+      return { title: t('notices.title.disk.notStarted'), lines: [t('notices.say.disk.goBack')] };
     case 'quotaReached':
       return {
         title: t(`notices.title.quota.reached.${windowOf(body.window)}`),
         lines: [t('notices.say.until', { time: clock(body.until) })],
       };
     case 'quotaRestored':
-      return { title: t(`notices.title.quota.restored.${windowOf(body.window)}`), lines: [] };
+      return {
+        title: t(`notices.title.quota.restored.${windowOf(body.window)}`),
+        lines: body.waiting ? [t('notices.say.unsent', { count: body.waiting })] : [],
+      };
     case 'quotaNearlyFull': {
       const parts = [t('notices.say.used', { percent: formatNumber(body.percent, locale) })];
       if (body.resetsAt) parts.push(t('notices.say.until', { time: clock(body.resetsAt) }));

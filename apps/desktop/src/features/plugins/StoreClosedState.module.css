@@ -1,0 +1,5 @@
+/* Chinese and Japanese break at punctuation and spaces only, never inside a word. */
+.closed {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}

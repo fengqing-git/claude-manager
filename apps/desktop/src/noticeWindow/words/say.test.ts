@@ -94,6 +94,30 @@ describe('the app’s own titles', () => {
     expect(notHere.lines).toEqual(['常見原因是還沒 pull，會自己再試', text]);
   });
 
+  it('say where a sandbox is now, and what became of the files where it was', () => {
+    const body = { kind: 'diskMoved', to: '/Volumes/T7/Linux', freed: 12_000_000_000 } as const;
+    expect(said(body)).toEqual({
+      title: '沙箱搬好了',
+      lines: ['現在在 /Volumes/T7/Linux', '原位置空出 12 GB'],
+    });
+    expect(said({ ...body, isDefault: true, freed: 0 }).lines).toEqual(['現在在預設位置']);
+    expect(said({ ...body, freed: 0, isUnchecked: true }).lines).toEqual([
+      '現在在 /Volumes/T7/Linux',
+      '還沒能啟動確認，原來的檔案會在下次成功啟動後刪除',
+    ]);
+  });
+
+  it('say of a move that went wrong where that leaves the account', () => {
+    const full = said({ kind: 'diskNotMoved', why: 'targetFull' });
+    expect(full.title).toBe('沙箱沒有搬過去');
+    expect(full.lines).toEqual(['要搬去的磁碟滿了，帳號還在原位置']);
+    expect(said({ kind: 'diskNotMoved' }).lines).toEqual(['帳號還在原位置']);
+    expect(said({ kind: 'diskNotStarted' })).toEqual({
+      title: '在新位置沒能啟動',
+      lines: ['原來的檔案還在，可以搬回去'],
+    });
+  });
+
   it('say when a limit is over', () => {
     const until = new Date(2026, 11, 22, 18, 30).toISOString();
     const { title, lines } = said({ kind: 'quotaReached', window: 'five_hour', until });
@@ -108,6 +132,10 @@ describe('the app’s own titles', () => {
     });
     expect(nearly.title).toBe('每週額度快用完了');
     expect(nearly.lines).toEqual(['已用 92%', '恢復前先不開始新任務']);
+    const restored = said({ kind: 'quotaRestored', window: 'five_hour' });
+    expect(restored).toEqual({ title: '5 小時額度恢復了', lines: [] });
+    const kept = said({ kind: 'quotaRestored', window: 'five_hour', waiting: 2 });
+    expect(kept.lines).toEqual(['有 2 則訊息先留著，還沒送出']);
   });
 
   it('say nothing of the content when that is off', () => {
@@ -121,6 +149,8 @@ describe('the app’s own titles', () => {
     expect(said(odd).title).toBe('有事等你處理');
     const down = { kind: 'memberDown', problem: 'something_new' } as unknown as DeskNoticeBody;
     expect(said(down).title).toBe('現在不能工作');
+    const stays = { kind: 'diskNotMoved', why: 'somethingNew' } as unknown as DeskNoticeBody;
+    expect(said(stays).lines).toEqual(['帳號還在原位置']);
   });
 });
 

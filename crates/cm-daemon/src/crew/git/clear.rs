@@ -90,7 +90,7 @@ impl LinuxRepos {
             Some(listed) if !listed.is_prunable && listed.lock.is_none() => {}
             _ => return Ok(None),
         }
-        if !site.git().uncommitted(&worktree).await?.lines.is_empty() {
+        if site.has_uncommitted(&worktree).await? {
             return Ok(Some(Stays::because(CrewWorktreeStays::Uncommitted)));
         }
         match self.head(site, &worktree, &branch).await? {

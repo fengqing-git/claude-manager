@@ -3,6 +3,7 @@ import type { QueuedPrompt } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { showChat } from '@/features/claudeChat/chatTestKit';
 import { addDraftFiles, setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
+import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { chatKey, useRunningTasksStore } from '../useDaemonRunningTasks';
 import { conversation, RUNS, shell } from './bulkTestKit';
@@ -53,6 +54,14 @@ describe('what closing a conversation would cut off', () => {
     });
   });
 
+  it('may be a turn while only its terminal shows, until its program ended', () => {
+    const { id, found } = openRow();
+    showChat(id, { phase: 'unavailable', reason: 'bridge_ended' });
+    expect(found()).toMatchObject({ activity: 'unknown' });
+    terminal().updateTab(id, { phase: 'exited' });
+    expect(found()).toBeNull();
+  });
+
   it('is what it still runs in the background, as the list knows it', () => {
     const { id, found } = openRow();
     showChat(id);
@@ -65,6 +74,12 @@ describe('what closing a conversation would cut off', () => {
       losesDraft: false,
       mayRun: false,
     });
+  });
+
+  it('is what it still runs in the background, as its tab knows it, and no turn', () => {
+    const { id, found } = openRow();
+    showChat(id, { tasks: [{ id: 'dev', state: 'running' } as BackgroundTask] });
+    expect(found()).toMatchObject({ activity: null, tasks: 1 });
   });
 
   it('is the messages that wait, while a draft is kept for the conversation', () => {

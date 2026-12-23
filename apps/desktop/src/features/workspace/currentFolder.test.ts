@@ -42,12 +42,19 @@ describe('the current folder', () => {
     const theirs = folders({ instances: [ids.personal] });
     expect(currentFolderOf(chosen(APP), theirs, ids.work)).toEqual(onThisComputer);
     expect(currentFolderOf(chosen(APP), [], ids.work)).toEqual(onThisComputer);
-    for (const state of ['missing', 'changed', 'inaccessible'] as const) {
-      expect(currentFolderOf(chosen(APP), folders({ state }), ids.work)).toEqual(onThisComputer);
-    }
+    const replaced = folders({ state: 'changed' });
+    expect(currentFolderOf(chosen(APP), replaced, ids.work)).toEqual(onThisComputer);
     // Only in the account's Linux: no tab can open there.
     const scratch = chosen('/home/claude/scratch');
     expect(currentFolderOf(scratch, folders(), ids.work)).toEqual(onThisComputer);
+  });
+
+  it('stays while the folder can’t be found or read: what opens there says why', () => {
+    for (const state of ['missing', 'inaccessible'] as const) {
+      expect(currentFolderOf(chosen(APP), folders({ state }), ids.work)).toEqual(inProject(APP));
+      const worktree = tabIn(`${APP}/.claude/worktrees/fix-login`);
+      expect(currentFolderOf(worktree, folders({ state }), ids.work)).toEqual(inProject(APP));
+    }
   });
 
   it('is this computer in the account’s own folder, also when it lies in a shared one', () => {

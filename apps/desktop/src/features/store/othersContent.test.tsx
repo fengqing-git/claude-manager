@@ -281,7 +281,7 @@ describe('a plugin Claude Manager stopped', () => {
     expect(within(head).getByText(REASON)).toBeInTheDocument();
     expect(within(head).getByText('已停用')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '這個插件會做的事' })).toBeInTheDocument();
-    expect(screen.getByText('插件商店還沒有對你開放')).toBeInTheDocument();
+    expect(screen.getByText('應用商店還沒有對你開放')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '評分' })).toBeNull();
   });
 

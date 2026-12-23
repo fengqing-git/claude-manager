@@ -140,9 +140,12 @@ describe('a conversation with a past', () => {
     expect(shown()?.pane).toBe('terminal');
   });
 
-  it('is waited for though the mark that it was taken up again is there', async () => {
+  it.each([
+    ['it was taken up again', 'host_ended', 'daemon_restarted'],
+    ['its full access is off', 'full_access_ended', 'default'],
+  ] as const)('is waited for though the mark that %s is there', async (_mark, code, detail) => {
     const { chat } = await view();
-    act(() => useChatStore.getState().notify(TAB, 'host_ended', 'daemon_restarted', START_MS));
+    act(() => useChatStore.getState().notify(TAB, code, detail, START_MS));
     open('hn');
     expect(chat.getByRole('status')).toHaveTextContent(READING);
   });

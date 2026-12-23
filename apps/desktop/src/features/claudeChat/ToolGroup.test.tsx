@@ -48,11 +48,28 @@ describe('a run of tool calls', () => {
     expect(screen.queryByText('成功')).toBeNull();
   });
 
+  it('never ticks a job on the computer that a signal ended', async () => {
+    const job = (id: string, state: string) =>
+      tool(
+        id,
+        'mcp__host__job_read',
+        { job: id },
+        { output: `job ${id}: ${state} · next offset 9` },
+      );
+    const { user } = renderWithProviders(
+      group([job('j1', 'killed by signal 15'), job('j2', 'killed by signal 11')]),
+    );
+    // Both are waited for in one line, which says that one failed; under it, how each ended.
+    await user.click(await screen.findByRole('button', { name: /^等 2 個背景指令 跑完.*失敗$/ }));
+    expect(screen.getByRole('button', { name: /已停止$/ })).toBeInTheDocument();
+    expect(screen.queryByText('成功')).toBeNull();
+  });
+
   it('gives each call that does something a line, and lets those that only look share one', async () => {
     const tools = [
       tool('a', 'Read', { file_path: '/w/a.rs' }, { output: 'fn main() {}' }),
       tool('b', 'Grep', { pattern: 'token' }, { output: '/w/a.rs:1:token' }),
-      tool('c', 'Bash', { command: 'ls' }, { detail: bash('listing') }),
+      tool('c', 'Bash', { command: 'make' }, { detail: bash('built') }),
       tool('d', 'Edit', { file_path: '/w/b.rs', old_string: 'one', new_string: 'two' }),
     ];
     const { user } = renderWithProviders(group(tools));
@@ -60,14 +77,14 @@ describe('a run of tool calls', () => {
     expect(looks).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('fn main() {}')).toBeNull();
     // A command and an edit wait closed too: nothing under them is drawn until asked.
-    const command = screen.getByRole('button', { name: /^執行了 ls/ });
+    const command = screen.getByRole('button', { name: /^執行了 make/ });
     const edit = screen.getByRole('button', { name: /^編輯了 b\.rs/ });
     expect(command).toHaveAttribute('aria-expanded', 'false');
     expect(edit).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('listing')).toBeNull();
+    expect(screen.queryByText('built')).toBeNull();
     expect(screen.queryByText('one')).toBeNull();
     await user.click(command);
-    expect(screen.getByText('listing')).toBeInTheDocument();
+    expect(screen.getByText('built')).toBeInTheDocument();
     await user.click(edit);
     expect(screen.getByText('one')).toBeInTheDocument();
 
@@ -95,8 +112,8 @@ describe('a run of tool calls', () => {
         tool('b', 'Read', { file_path: '/w/now.rs' }, { state: 'running', startedAt: Date.now() }),
       ]),
     );
-    expect(await screen.findByText('正在讀取 now.rs')).toBeInTheDocument();
-    expect(screen.getByText('0s')).toBeInTheDocument();
+    const line = await screen.findByRole('button', { name: /^執行中\s*讀取了 2 個檔案\s*0s$/ });
+    expect(line).toHaveAccessibleDescription('now.rs');
   });
 
   it('says how each call ended, in words for screen readers, and how long it took', async () => {
@@ -228,8 +245,7 @@ describe('a run of tool calls', () => {
     const { user } = renderWithProviders(group([edit]));
     const line = await screen.findByRole('button', { name: /^編輯了 a\.rs/ });
     // Closed, the line still counts what changed, and the diff itself is not drawn.
-    expect(within(line).getByText('+1')).toBeInTheDocument();
-    expect(within(line).getByText('−1')).toBeInTheDocument();
+    expect(line).toHaveAccessibleName(/\+1\s*−1/);
     expect(screen.queryByRole('cell')).toBeNull();
     await user.click(line);
     // The removed line keeps its old number, the added one its new one.
@@ -316,7 +332,7 @@ describe('a call the worktree’s isolation refused', () => {
 
   it('is its own line of reasons beside the calls that got through, and is not counted', async () => {
     const tools = [
-      tool('a', 'Bash', { command: 'ls' }),
+      tool('a', 'Bash', { command: 'pnpm lint' }),
       refused('b'),
       refused('c'),
       tool('d', 'Bash', { command: 'make' }, { state: 'error', output: 'boom' }),
@@ -355,11 +371,11 @@ describe('a call the worktree’s isolation refused', () => {
     ];
     const { user } = renderWithProviders(group(tools));
     const line = await screen.findByRole('button', {
-      name: /讀取了 a\.rs、搜尋了 1 次（1 個失敗）/,
+      name: /^讀取了 a\.rs、搜尋了 1 次\s*1 次失敗/,
     });
     expect(line).not.toHaveAccessibleName(/b\.rs/);
     expect(line).toHaveAccessibleName(new RegExp(REASON));
-    expect(within(line).getByTitle(REASON)).toBeInTheDocument();
+    expect(screen.getByTitle(REASON)).toBeInTheDocument();
     expect(line).not.toHaveAttribute('data-explained');
 
     await user.click(line);

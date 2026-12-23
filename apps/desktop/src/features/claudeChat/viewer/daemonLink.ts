@@ -95,9 +95,23 @@ export function actionKey(kind: string): string {
   return `${kind}-${crypto.randomUUID()}`.slice(0, 64);
 }
 
-/** A failure that may pass: the same key is sent once more, and the daemon does it once. */
-function isPassing(error: unknown): boolean {
+/** The connection dropped: the same key is sent once more, and the daemon does it once. */
+export function isDisconnected(error: unknown): boolean {
   return toApiError(error).code === 'disconnected';
+}
+
+/** Resolves once the connection is there: false when the tab let the conversation go meanwhile. */
+export function whenBack(link: DaemonLink): Promise<boolean> {
+  if (link.isOver || link.client.connectionState() === 'connected') {
+    return Promise.resolve(!link.isOver);
+  }
+  return new Promise((resolve) => {
+    const stop = link.client.onConnectionChange((state) => {
+      if (state !== 'connected' && !link.isOver) return;
+      stop();
+      resolve(!link.isOver);
+    });
+  });
 }
 
 const RETRY_MS = 1500;
@@ -107,7 +121,7 @@ export async function withRetry<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    if (!isPassing(error)) throw error;
+    if (!isDisconnected(error)) throw error;
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
     return call();
   }

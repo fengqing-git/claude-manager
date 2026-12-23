@@ -334,6 +334,11 @@ impl Tasks {
         }
     }
 
+    pub(crate) fn running_count(&self) -> usize {
+        let running = |task: &&Task| task.state == TaskState::Running;
+        self.list.iter().filter(running).count()
+    }
+
     /// The CLI stopped the task it knows as `cli_id`: it is stopped now.
     pub(crate) fn mark_stopped(&mut self, cli_id: &str, now: Timestamp) {
         for task in &mut self.list {

@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatTranscript } from './ChatTranscript';
-import { INITIAL_CHAT } from './chatModel';
+import { type ChatItem, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
 import { addItems } from './chatTestKit';
 import { noteRecordChange } from './hosting/recordSignals';
@@ -12,6 +12,25 @@ import { longChatItems } from './transcript/fixtures/longChat';
 import { keepPlace } from './transcript/readingPlace';
 
 const TAB = 'tab';
+const READ: ChatItem = {
+  kind: 'tool',
+  id: 'read-1',
+  tool: 'Read',
+  input: { file_path: '/w/a.rs' },
+  state: 'done',
+  output: '',
+};
+const REFUSED_PLAN: ChatItem = {
+  kind: 'request',
+  id: 'plan',
+  request: 'plan',
+  tool: 'ExitPlanMode',
+  input: { plan: 'Step one' },
+  canRemember: false,
+  state: 'denied',
+  summary: '',
+  suggestions: [],
+};
 const view = { height: 600, width: 400, content: 4000, top: 0 };
 const observers = new Set<() => void>();
 
@@ -94,7 +113,7 @@ function layOut(scroller: Element, change: Partial<typeof view>): void {
   });
 }
 
-const jump = () => screen.queryByRole('button', { name: '跳到最新' });
+const jump = () => screen.queryByRole('button', { name: /^跳到最新/ });
 
 describe('following the end', () => {
   it.each([
@@ -269,9 +288,38 @@ describe('following the end', () => {
     const item = scroller.querySelectorAll('[data-item-id]')[7]?.getAttribute('data-item-id');
     leave();
     // Left in the middle of a long output, open then and folded now.
-    keepPlace(TAB, { item: item?.split(' ')[0] ?? '', offset: -400, rowLimit: 40 });
+    keepPlace(TAB, { item: item?.split(' ')[0] ?? '', offset: -400, rowLimit: 40, seen: null });
     await show();
     expect(view.top).toBe(700);
+  });
+
+  it('counts what Claude said and its cards below, not the tools it used, until the end is seen', async () => {
+    stackItems();
+    const scroller = await open();
+    view.top = 730;
+    fireEvent.scroll(scroller);
+    expect(jump()).toHaveAccessibleName('跳到最新');
+    const add = (...items: ChatItem[]) => {
+      act(() => addItems(TAB, ...items));
+      view.content += 200;
+      layOut(scroller, {});
+    };
+    add(READ, { ...READ, id: 'read-2' });
+    expect(jump()).toHaveAccessibleName('跳到最新');
+    add({ kind: 'assistant', id: 'more', text: 'More.' }, { ...READ, id: 'read-3' });
+    expect(jump()).toHaveAccessibleName('跳到最新 1 則新的');
+    add(REFUSED_PLAN, { kind: 'assistant', id: 'last', text: 'Done.' });
+    expect(jump()).toHaveAccessibleName('跳到最新 3 則新的');
+
+    // Another tab for a while: what was new still is.
+    leave();
+    await show();
+    expect(jump()).toHaveAccessibleName('跳到最新 3 則新的');
+    fireEvent.click(jump() as HTMLElement);
+    expect(jump()).toBeNull();
+    view.top = 100;
+    fireEvent.scroll(screen.getByRole('log').closest('.scroller') as Element);
+    expect(jump()).toHaveAccessibleName('跳到最新');
   });
 
   it('starts again at the end', async () => {

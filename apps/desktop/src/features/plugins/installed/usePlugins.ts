@@ -148,9 +148,21 @@ export function useCheckUpdates() {
   });
 }
 
+/** The release it runs, told apart from another build of the same version. */
+function releaseOf(plugin: InstalledPlugin): string {
+  return `${plugin.version}+${plugin.build}`;
+}
+
+/** An update asked for: the release it started from, and the version it was to become. */
+interface Attempt {
+  from: string;
+  to: string | null;
+}
+
 /**
- * Installs a plugin's newer version, with the progress the daemon reports meanwhile. A failed
- * update leaves the plugin on its version; the error stays until dismissed.
+ * Installs a plugin's newer version, with the progress the daemon reports meanwhile, of the
+ * updates it starts by itself too. A failed update leaves the plugin on its version; the error
+ * stays until dismissed, or until the plugin is updated or offered a newer version.
  */
 export function usePluginUpdate(plugin: InstalledPlugin) {
   const client = useDaemon();
@@ -159,8 +171,8 @@ export function usePluginUpdate(plugin: InstalledPlugin) {
   const mutationKey = pluginKeys.update(plugin.id);
   const mutation = useMutation({
     mutationKey,
-    // The version asked for, so a failure is told apart from a newer version offered since.
-    mutationFn: (_version: string | null) => client.call('plugin.update', { plugin: plugin.id }),
+    // What it was about, so a failure is told apart from what came since.
+    mutationFn: (_attempt: Attempt) => client.call('plugin.update', { plugin: plugin.id }),
     onSettled: () => {
       setProgress(null);
       return cache.invalidateQueries({ queryKey: pluginKeys.list, exact: true });
@@ -170,19 +182,30 @@ export function usePluginUpdate(plugin: InstalledPlugin) {
     if (event.event === 'plugin.progress' && event.data.slug === plugin.slug) {
       setProgress(event.data);
     }
+    if (event.event === 'plugin.changed') {
+      const now = event.data.plugins.find((other) => other.id === plugin.id);
+      if (!now?.updating) setProgress(null);
+    }
   });
-  // Still under way when the row comes back after being filtered away.
-  const isUpdating = useIsMutating({ mutationKey }) > 0;
+  // Asked for in this window, also when the row was filtered away since, or under way elsewhere.
+  const isAskedFor = useIsMutating({ mutationKey }) > 0;
+  const isUpdating = isAskedFor || plugin.updating === true;
+  const failed = mutation.isError ? mutation.variables : null;
+  const isPast =
+    failed !== null &&
+    (failed.from !== releaseOf(plugin) ||
+      (plugin.update !== null && failed.to !== plugin.update.version));
   return {
-    start: () => mutation.mutate(plugin.update?.version ?? null),
+    start: () => mutation.mutate({ from: releaseOf(plugin), to: plugin.update?.version ?? null }),
     cancel: () => {
       client.call('plugin.cancel', { slug: plugin.slug }).catch(() => undefined);
     },
     isUpdating,
     progress: isUpdating ? progress : null,
-    error: mutation.error,
+    /** Why the last attempt failed; `null` once the plugin was updated or offered a newer version. */
+    error: isPast ? null : mutation.error,
     /** The version the failed attempt was for. */
-    failedVersion: mutation.isError ? mutation.variables : null,
+    failedVersion: failed?.to ?? null,
     dismissError: () => mutation.reset(),
   };
 }

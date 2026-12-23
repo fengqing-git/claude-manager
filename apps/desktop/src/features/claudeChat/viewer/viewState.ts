@@ -54,8 +54,10 @@ export function activateView(view: ChatViewState, cli: string | null = view.cli)
   return view.phase === 'active' ? view : { ...view, phase: 'active', cli, pane: 'chat' };
 }
 
+/** Nothing to choose before the conversation is open; once it ended, what was said still shows. */
 export function showViewPane(view: ChatViewState, pane: ChatPane): ChatViewState {
-  return view.phase !== 'active' || view.pane === pane ? view : { ...view, pane };
+  const isOpen = view.phase === 'active' || view.phase === 'unavailable';
+  return !isOpen || view.pane === pane ? view : { ...view, pane };
 }
 
 export function setViewDraft(view: ChatViewState, hasDraft: boolean): ChatViewState {
@@ -124,7 +126,12 @@ export function dismissViewSuggestion(
 
 /** Terminal only from now on, as `fallBack` leaves a tab. */
 export function fallBackView(view: ChatViewState, reason: UnavailableReason): ChatViewState {
-  return { ...view, phase: 'unavailable', reason, pane: 'terminal', pendingRewind: null };
+  return { ...endView(view, reason), pane: 'terminal' };
+}
+
+/** The conversation ended: what was said in it stays to be read, in the pane it was in. */
+export function endView(view: ChatViewState, reason: UnavailableReason): ChatViewState {
+  return { ...view, phase: 'unavailable', reason, pendingRewind: null };
 }
 
 /** Why a conversation's end leaves only the terminal, in the words the tab already has. */

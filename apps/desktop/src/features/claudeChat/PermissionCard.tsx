@@ -337,7 +337,13 @@ export function SettledRequest({
   const { t } = useTranslation();
   const record =
     item.request === 'plan' ? (
-      <PlanRecord head={planHead(item, t)} input={item.input} onLink={onLink} onPath={onPath} />
+      <PlanRecord
+        head={planHead(item, t)}
+        note={item.state === 'denied' ? item.summary : ''}
+        input={item.input}
+        onLink={onLink}
+        onPath={onPath}
+      />
     ) : null;
   if (item.state === 'moved') {
     return (

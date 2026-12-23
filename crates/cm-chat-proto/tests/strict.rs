@@ -223,6 +223,18 @@ fn keeps_to_what_the_viewer_was_given() {
     ));
     let desktop: Vec<Capability> = [Capability::V1, Capability::DESKTOP].concat();
     assert!(slash.check_rights(&desktop).is_ok());
+    for text in ["/", "/ clear", "\u{feff}/clear", "/clear\n/tmp/notes.txt"] {
+        let slash = command_of(json!({ "kind": "send", "text": text }));
+        assert!(
+            matches!(slash.check_rights(phone), Err(RequestError::SlashCommand)),
+            "{text:?}"
+        );
+    }
+    // A path opens with a slash too, and is words.
+    for text in ["/tmp/notes.txt what is this?", " /tmp/notes.txt"] {
+        let words = command_of(json!({ "kind": "send", "text": text }));
+        assert!(words.check_rights(phone).is_ok(), "{text:?}");
+    }
     let photo = command_of(json!({ "kind": "send", "text": "", "images": ["img-1"] }));
     assert!(photo.check_rights(phone).is_ok());
     assert!(matches!(

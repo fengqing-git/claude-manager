@@ -5,6 +5,7 @@
     "row": {
       "running": "執行中",
       "notRunning": "未執行",
+      "ended": "已結束，分頁還開著",
       "startedBy": "來自 {place}",
       "close": "關閉分頁",
       "worktree": "worktree {name}",
@@ -79,11 +80,8 @@
       "pinned": "置頂",
       "projects": "專案"
     },
-    "start": {
-      "title": "要啟動「{name}」嗎？",
-      "body": "「{name}」的沙箱沒有在執行。接續「{title}」前要先啟動它，可能需要一點時間。",
-      "confirm": "啟動並接續",
-      "blockedTitle": "無法啟動「{name}」"
+    "cantStart": {
+      "title": "無法啟動「{name}」"
     },
     "filter": {
       "label": "篩選對話",
@@ -118,7 +116,7 @@
       "why": {
         "allOpen": "都已經開著",
         "cannotOpen": "沒有可以開啟的對話",
-        "noneOpen": "沒有開著的對話",
+        "noneOpen": "沒有開著分頁的對話",
         "opening": "先等「{name}」的對話開完"
       },
       "progress": {
@@ -151,6 +149,7 @@
         },
         "raise": "可在帳號設定調高記憶體。",
         "accountDown": "「{name}」的沙箱停了",
+        "accountFailed": "「{name}」的沙箱沒能啟動",
         "tally": "{opened, plural, =0 {一段都沒有開啟，還有 {left} 段。} other {已開啟 # 段，還有 {left} 段沒有開啟。}}",
         "rest": "其餘 {count, plural, other {# 段}}已經開啟。"
       },
@@ -162,6 +161,7 @@
         "kind": {
           "working": "正在回覆",
           "waiting": "在等你回答",
+          "unknown": "可能還在回覆",
           "tasks": "{count, plural, other {# 個背景任務}}在跑",
           "queued": "{count, plural, other {# 則訊息}}在排隊",
           "draft": "有沒送出的草稿",

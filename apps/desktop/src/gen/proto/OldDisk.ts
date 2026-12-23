@@ -17,4 +17,10 @@ bytes: number,
  * The account has not started from where its disk is now, so going back to them loses
  * nothing. `false` once it has: they only wait to be deleted then.
  */
-canGoBack: boolean, };
+canGoBack: boolean, 
+/**
+ * Another computer that has the account too used the disk there after the move, so they
+ * are that one's files now, which nobody deletes from here; going back means going on with
+ * them. Only present while true.
+ */
+isUsedElsewhere?: boolean, };

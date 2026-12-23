@@ -242,6 +242,22 @@ describe('the current folder in the conversation list', () => {
     unmount();
   });
 
+  it('names a folder made inside this computer’s own by itself, so the two are told apart', async () => {
+    const connection = connect();
+    const own = await connection.client.call('folder.workspace', { instance: ids.work });
+    const store = useTerminalStore.getState();
+    for (const path of [own.path, `${own.path}/my-app`]) {
+      store.updateTab(store.openTab(1, 'claude', path, { chat: true }), { phase: 'ready' });
+    }
+    const { unmount } = render(work, connection);
+    const tree = await list();
+    const inside = await rowOf(tree, /^my-app，目前的資料夾，1 段對話$/);
+    expect(inside.querySelector('svg.lucide-monitor')).toBeNull();
+    const outside = await rowOf(tree, /^這臺電腦，\d+ 段對話$/);
+    expect(outside.querySelector('svg.lucide-monitor')).not.toBeNull();
+    unmount();
+  });
+
   it('opens a folded folder for a shell from the keyboard, also while the list was away', async () => {
     useSidebarStore.setState({ projects: { [work.instance.id]: { [APP]: false } } });
     setUiPreferences({ conversationsCollapsed: true });

@@ -1,0 +1,179 @@
+/*
+ * The 28px line of a run of calls, as RowHead draws one call's: what was done, where it is at or
+ * what came of it, and on the right the numbers. The whole line is its button (`::after`), so
+ * that what sits on it, such as the failures, can be a button of its own.
+ */
+.line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  container: stretch / inline-size;
+  min-width: 0;
+  min-height: 28px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border-radius: var(--radius-chip);
+  color: var(--cc-text-muted);
+  font-size: 14px;
+  line-height: 20px;
+  transition:
+    background-color var(--duration-micro) var(--ease-out),
+    color var(--duration-micro) var(--ease-out);
+}
+
+.line:hover {
+  background: var(--cc-bg-hover);
+  color: var(--cc-text-secondary);
+}
+
+.head {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.head::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.head:focus-visible::after {
+  border-radius: var(--radius-chip);
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 20px;
+  color: var(--cc-icon-muted);
+}
+
+.icon[data-tone="bad"] {
+  color: var(--cc-danger);
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  margin-left: -2px;
+  color: var(--cc-icon-muted);
+  opacity: 0.7;
+  transition:
+    transform var(--duration-short) var(--ease),
+    opacity var(--duration-micro) var(--ease-out);
+}
+
+.line:hover .chevron,
+.head:focus-visible .chevron {
+  opacity: 1;
+}
+
+.line[data-open] .chevron {
+  transform: rotate(90deg);
+}
+
+/* What it is at, or what came of it: a step quieter than what was done, cut where room ends. */
+.detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--cc-text-faint);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail[data-code] {
+  font-family: var(--cc-mono);
+  font-size: 12px;
+}
+
+.detail[data-bad] {
+  color: var(--cc-danger);
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* How it ended keeps its place while it runs, so the numbers before it never shift. */
+.end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+}
+
+.end[data-tone="bad"] {
+  color: var(--cc-danger);
+}
+
+.failed {
+  position: relative;
+  z-index: 1;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-tag);
+  outline: none;
+  background: var(--cc-danger-bg);
+  color: var(--cc-danger);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.failed:hover {
+  background: color-mix(in srgb, var(--cc-danger) 18%, transparent);
+}
+
+.failed:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+/* A narrow panel keeps how far a background command is before how often it was looked at. */
+@container stretch (max-width: 520px) {
+  .quiet {
+    display: none;
+  }
+}
+
+/* Narrower still: what was done, how often, and how it went. */
+@container stretch (max-width: 420px) {
+  .detail {
+    display: none;
+  }
+}

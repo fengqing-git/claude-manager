@@ -9,6 +9,7 @@ use cm_plugin_channel::official::{SESSIONS_END, SESSIONS_REQUEST};
 use jiff::Timestamp;
 use serde_json::json;
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use super::Processes;
 use crate::events::EventBus;
@@ -72,7 +73,7 @@ impl Live {
             clock: Box::new(Timestamp::now),
         });
         installer.recover().await.unwrap();
-        tokio::spawn(Arc::clone(&installer).follow_sessions());
+        tokio::spawn(Arc::clone(&installer).follow_sessions(CancellationToken::new()));
         store.publish(&native("1.2.0"));
         let sha = store.package_now().document.package.sha256;
         installer.install(SLUG, &sha, Vec::new()).await.unwrap();

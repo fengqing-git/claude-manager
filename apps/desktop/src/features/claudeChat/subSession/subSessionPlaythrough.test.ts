@@ -62,7 +62,6 @@ describe('a sub-session Claude asks for', () => {
     expect(tabActivityOf(chat(parent))).toBe('waiting');
     expect(childOf(parent)).toBeUndefined();
 
-    terminal().setCollapsed(parent, true);
     play.holdStarts();
     startAsked(parent, card);
     await pass(100);
@@ -78,7 +77,6 @@ describe('a sub-session Claude asks for', () => {
     expect(child).toMatchObject({ parent, isBackground: true, cwd: CWD, chat: true });
     expect(child.resume).toBe(session);
     expect(terminal().active[SLOT]).toBe(parent);
-    expect(terminal().collapsed[parent]).toBeUndefined();
     expect(useSubSessionStore.getState().titles[child.id]).toBe(TASK.title);
 
     // It takes up the host the daemon started it in: no second `claude`, and its brief is there.

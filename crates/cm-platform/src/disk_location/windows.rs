@@ -29,7 +29,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 use super::windows_access::access_list;
 use super::windows_path::{self, drive_path};
-use super::windows_rules::{is_safe, is_volume_root, judge};
+use super::windows_rules::{are_letters_hidden, is_safe, is_volume_root, judge};
 use super::{DiskFolderRefusal, cloud, not_writable};
 use crate::private_access::make_private;
 use crate::windows::code_page::read_in_code_page;
@@ -68,6 +68,9 @@ pub(super) fn disk(folder: &Path) -> io::Result<Disk> {
     let path = path.ok_or(io::ErrorKind::InvalidInput)?;
     let root = &path[..3];
     let drive = volume(root)?;
+    if drive.is_hidden {
+        return Err(system_error(ERROR_ACCESS_DENIED));
+    }
     if drive.device.is_empty() {
         return Err(io::ErrorKind::NotFound.into());
     }
@@ -87,15 +90,19 @@ pub(super) fn volume(root: &str) -> io::Result<Drive> {
     let name = wide(OsStr::new(root))?;
     let device = match dos_device(&root[..2]) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) if are_letters_hidden(&error, || dos_device(&crate::system_drive()?)) => {
+            return Ok(Drive {
+                is_hidden: true,
+                ..Drive::default()
+            });
+        }
         device => device?,
     };
     let mut drive = Drive {
         device,
         // SAFETY: the root's name is terminated and outlives the call.
         kind: unsafe { GetDriveTypeW(name.as_ptr()) },
-        file_system: String::new(),
-        flags: 0,
-        available_bytes: 0,
+        ..Drive::default()
     };
     if !drive.is_volume() {
         return Ok(drive);

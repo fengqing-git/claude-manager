@@ -128,7 +128,7 @@ async fn is_busy(inner: &Inner) -> bool {
 const LOAD_SCRIPT: &str = "cat /proc/loadavg\n";
 
 /// The one-minute load average from `/proc/loadavg`.
-fn load_average(text: &str) -> Option<f64> {
+pub(crate) fn load_average(text: &str) -> Option<f64> {
     text.split_whitespace()
         .next()?
         .parse::<f64>()

@@ -26,7 +26,7 @@ instances/<uuid>/avatar.png       帳號頭像（512×512 PNG，見 `docs/protoc
 instances/<uuid>/team/  teams/<專案>/tasks/   舊協作的報告與逐字稿；轉換過的專案沿用 `teams/<專案>`（見下方〈協作（crew）〉）
 instances/<uuid>/conversation-index.json  對話同步關閉時，Linux 上次給的對話列表（0600，見 `docs/conversation-sync.md`〈對話列表〉）
 deliveries/           公司交付的帳號副本：下載中的 `<id>.cmaccount.part`、驗證過的 `<id>.cmaccount`，匯入後刪除
-chats/<host>/record.json  背景服務保管的對話分頁（0600）：`{format, id, instance, cwd, appVersion, record, revision, createdAt, touchedAt, endedAt?}`，`record` 是 App 的資料，最多 256 KiB；每次變動就整份換掉（先寫 `.staged-*` 再改名）
+chats/<host>/record.json  背景服務保管的對話分頁（0600）：`{format, id, instance, cwd, appVersion, record, revision, createdAt, touchedAt, endedAt?, endedBy?}`，`record` 是 App 的資料，最多 256 KiB；每次變動就整份換掉（先寫 `.staged-*` 再改名）
 chats/<host>/images/  同一個分頁的草稿與等待中訊息的相片，原樣保存（PNG、JPEG、GIF、WebP）
 trash/                刪除中的資料，每次啟動時清空；資料庫裡還有的帳號不清，先放回 `instances/`（〈刪除帳號〉）
 run/daemon.lock       單一 daemon 的檔案鎖
@@ -36,7 +36,7 @@ run/pids/<pid>.json   daemon 啟動的子程序紀錄
 run/chats/<host>/     保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.old.jsonl`（0600，每段 16 MiB）
 ```
 
-- `run/` 每次啟動時清空。`chats/` 跨 daemon 重新啟動保留：啟動時讀回每個 `record.json`，對話都標成已結束（`daemon_restarted`），不開機；寫到一半的 `.staged-*` 刪掉，讀不懂的資料夾略過。`chatHost.end` 刪掉該分頁的資料夾，已結束 14 天沒被接上或 `update` 也刪除。格式與上限見 `docs/protocol.md`「保管中的對話分頁」。
+- `run/` 每次啟動時清空。`chats/` 跨 daemon 重新啟動保留：啟動時讀回每個 `record.json`，對話都標成已結束（停下時還在執行的是 `daemon_restarted`，先前就結束的照 `endedBy`），不開機；寫到一半的 `.staged-*` 刪掉，讀不懂的資料夾略過。`chatHost.end` 刪掉該分頁的資料夾，已結束 14 天沒被接上或 `update` 也刪除。格式與上限見 `docs/protocol.md`「保管中的對話分頁」。
 
 ### 帳號磁碟的位置
 
@@ -203,7 +203,7 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 |---|---|---|
 | `language` | `system` | `system`、`en`、`zh-TW`、`zh-CN`、`ja` |
 | `appearance` | `system` | `system`、`light`、`dark` |
-| `idleStopMinutes` | 30 | 沒有工作階段幾分鐘後自動停止；0 為永不；上限 1440。保管中的對話沒人看、也沒在工作超過這麼久時，背景服務結束它的程式（之後可續接），帳號再照常倒數 |
+| `idleStopMinutes` | 30 | 沒有工作階段幾分鐘後自動停止；0 為永不；上限 1440。保管中的對話沒人看、也沒在工作超過這麼久時，背景服務結束它的程式（之後可續接），帳號再照常倒數；插件開著、還歸插件的對話不算閒置（`docs/plugins.md`〈插件開的對話〉） |
 | `quitBehavior` | `ask` | 結束 App 時：`ask`、`keep`、`stop` |
 | `menuBar` | `true` | |
 | `hideIconInBackground` | `false` | macOS：主視窗關著時不在 Dock 顯示 Claude Manager，只留選單列圖示（`docs/desktop.md`「視窗與生命週期」）；Windows 不用。`prefs.update` 打開它時一併打開 `menuBar`，關掉 `menuBar` 時一併關掉它（同一次兩個都要時以關掉為準） |
@@ -509,7 +509,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 - 切換時原來的磁碟不在，舊的那份就沒有標記。帳號再搬一次以前磁碟回來了，照常刪；再搬了一次，它就一直留著，因為已經分不出是誰的。
 - 留著的資料夾會擋住以後搬回那個位置的搬移（`copy`，`detail` 寫出是哪個資料夾），要由使用者移走。
 - 搬回原位置（`docs/instance.md`〈搬移帳號的磁碟〉）：切回以前先把新的那份記進 `disk_leftovers`；`switch_disk_back` 之後補一筆從原位置到新位置、還沒切換的搬移（`error` 是 `went_back`），再拿掉剛才記的。新的那份刪完才刪掉這筆搬移，所以在哪裡中斷都還有紀錄可以收。
-- 帳號又要搬，而上一次的還沒收完：`confirming` 時回 `disk_move_in_progress`，因為兩份都可能還要；其他的先收完。要收的磁碟不在時改記進 `disk_leftovers`，等它回來再刪。
+- 帳號又要搬，而上一次的還沒收完：`confirming` 時回 `disk_move_in_progress`，因為兩份都可能還要。上一次失敗或取消時，那個磁碟還沒有回應，放棄的那一步就還沒結束，之後仍可能動到那一份：結束以前也回 `disk_move_in_progress`，不論這次要搬到哪裡。磁碟接好或拔掉以後它就結束，重新啟動 daemon 也不再擋。其他的先收完。要收的磁碟不在時改記進 `disk_leftovers`，等它回來再刪。
 
 刪除任何資料夾之前都先核對：位置的 `location.json` 的 `id` 相同，它是資料夾而不是連結，而且不是資料庫現在指著的那一份；帳號有磁碟時，那一份要看得到、`disk.img` 與 `seed.img` 都在。一律先改名移進 `.trash/` 再刪，標記最後才刪，所以刪到一半斷電也不會留下看起來完整的殘骸，還認得出是哪次搬移的。只有這些可以刪：
 
@@ -643,7 +643,7 @@ Stopped ──start──▶ Starting{phase} ──▶ Running ──stop──�
 - 工作階段（`SessionInfo`：`id`、帳號、`claude` 或 `shell`、`cli` 或 `gui`、`cwd`、來源、開始時間）會讓帳號保持忙碌；最後一個工作階段結束後開始倒數 `idleStopMinutes`，期間有新的工作階段就取消。
   - 每個帳號只有一個閒置計時器：真正的 VM 由 `cm-instance` 計時（第一次安裝 Claude Code 期間也不算閒置），偏好設定一改就套用；模擬執行環境由帳號的 actor 計時（同樣不計算第一次安裝期間）。
   - 閒置計時用單調時鐘，Mac 睡眠的時間不算。
-  - 背景服務保管的對話分頁，工作階段跟著程式、不跟著 App 的連線：App 沒開時它們照樣讓帳號保持忙碌，直到依閒置規則結束（`docs/protocol.md`「保管中的對話分頁」）。所以沒人看的對話一輪結束後，約 2 × `idleStopMinutes` 帳號才停止。
+  - 背景服務保管的對話分頁，工作階段跟著程式、不跟著 App 的連線：App 沒開時它們照樣讓帳號保持忙碌，直到依閒置規則結束（`docs/protocol.md`「保管中的對話分頁」）。所以沒人看的對話一輪結束後，約 2 × `idleStopMinutes` 帳號才停止；插件開著、還歸插件的對話不依閒置規則，要等插件結束它或停下。
 - Mac 從睡眠中醒來時（整個 daemon 一個偵測器，每 5 秒比對牆上時鐘與單調時鐘），每個執行中的帳號都會重設 DNS、推送 Linux 時鐘、重新探測代理伺服器。
 - 資源（CPU、記憶體）在下一次開機時套用；磁碟加大時在下一次開機前擴大檔案，Linux 開機時自動擴大檔案系統。時區與語系一改就交給帳號的執行環境（`InstanceRuntime::set_environment`）：Linux 執行中立刻套用並留在它的磁碟上，停止時每次開機都會套用目前的設定；Linux 不認得的時區或語系會讓修改失敗，什麼都不存。跟隨代理的帳號由 daemon 自己改這兩個值，Linux 不認得出口的時區時改用那個國家的（[proxies.md](proxies.md)〈怎麼決定時區與語言〉）。
 - daemon 重新啟動後，所有帳號都是 `Stopped`。
@@ -679,7 +679,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 刪除帳號與移除所有資料都只刪帳號自己的那一份。兩台電腦可以共用同一個外接磁碟，帳號的 id 也可能相同（還原過備份），所以不掃描位置、不只憑資料夾的名稱刪除：
 
 1. 核對位置：專用資料夾在，`location.json` 的 `id` 與 `profile` 相同。磁碟還要是這台電腦建立的（`instances/<uuid>/` 裡有 `instance.json`，或 `.creating` 記著的就是這個位置），不是的留著，只記 log。
-2. 把 `<位置>/<帳號 id>/` 改名成同一個磁碟上的 `<位置>/.trash/<帳號 id>-<毫秒>`，再把 `instances/<uuid>` 移到 `trash/`，最後才改資料庫。移除所有資料時，停下所有帳號以後才讀每個帳號的位置，之前可能還有搬移在換位置。帳號還有沒收完的搬移時，它在另一個位置的那一份一起移走：切換後的舊磁碟（搬的時候還沒有磁碟的帳號，只收這台電腦在那裡做到一半的），或帳號沒有換過去的複本。複本可能叫 `.moving-<帳號 id>/`，也可能已經叫 `<帳號 id>/`（改名後中斷，或搬回了原位置），兩個名稱都找，有那一次搬移的標記（`.cm-move.json`）才移走。切換後的舊磁碟還要從搬移以後沒有被寫過（從標記寫下的時間算，沒有標記就從搬移開始算）：共用這個磁碟的另一台電腦可能接著在用，它寫的東西別處沒有，所以留著，只記 log。
+2. 把 `<位置>/<帳號 id>/` 改名成同一個磁碟上的 `<位置>/.trash/<帳號 id>-<毫秒>`，再把 `instances/<uuid>` 移到 `trash/`，最後才改資料庫。移除所有資料時，停下所有帳號以後才讀每個帳號的位置，之前可能還有搬移在換位置。帳號還有沒收完的搬移時，它在另一個位置的那一份一起移走：切換後的舊磁碟（搬的時候還沒有磁碟的帳號，只收這台電腦在那裡做到一半的），或帳號沒有換過去的複本。複本可能叫 `.moving-<帳號 id>/`，也可能已經叫 `<帳號 id>/`（改名後中斷，或搬回了原位置），兩個名稱都找，有那一次搬移的標記（`.cm-move.json`）才移走。切換後的舊磁碟還要從搬移以後沒有被寫過（從標記寫下的時間算，沒有標記就從搬移開始算）：共用這個磁碟的另一台電腦可能接著在用，它寫的東西別處沒有，所以留著，只記 log；先前已經核對出這樣（`oldDisk.isUsedElsewhere`）的，位置這時不在也不記進 `disk_leftovers`。
 3. 任何一步失敗，已經移走的都改名放回原處，帳號恢復為 `Stopped`。daemon 中途結束的，下次啟動時兩邊都放回去，位置不在的等接回來。資料庫改好以後，才在背景刪除 `.trash/` 裡的檔案；刪完之前都記在 `disk_leftovers`，中斷了下次啟動再接著刪。
 
 位置不在時（磁碟沒接上、讀不到，或 20 秒內沒有回應），帳號照樣刪除：資料資料夾裡的部分刪掉，留在那個位置的記進 `disk_leftovers`，並送出 `disk_leftover` 通知。之後每 5 秒看一次記著的位置（沒有回應的隔 10 分鐘），接回來時只動記下的那一個資料夾，而且四項都符合才移進 `.trash/` 刪除，再送出 `disk_leftover_removed`（清了哪些帳號、空出多少）：
@@ -687,7 +687,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 - `location.json` 還是同一個位置。
 - 記下時已確認是這台電腦建立的；複本與搬移後的舊磁碟，裡面的標記要是記下的那一次搬移（`move_id`），舊磁碟在標記寫下以後也沒有被寫過。沒來得及寫標記的舊磁碟分不清是誰的，留著。
 - 現在沒有帳號的磁碟在那裡，也沒有搬移用到它：還原備份會沿用帳號的 id，同名的資料夾可能已經是新的磁碟。
-- 資料夾裡沒有檔案在刪除帳號以後修改過（Finder 自己寫的 `.DS_Store` 不算）：磁碟可能在另一台電腦上接著用了。
+- 資料夾裡沒有檔案在刪除帳號以後修改過（Finder 自己寫的 `.DS_Store` 不算）：磁碟可能在另一台電腦上接著用了。還沒改成正式名稱的複本（`.moving-<帳號 id>`）不看這一項：沒有人會從它啟動，比較新的檔案是那次搬移自己寫的，磁碟卡住時會到刪除帳號以後才寫完。
 
 有一項不符就留著，只記 log：正被帳號或搬移使用的，等它不再使用時再看；其他的到 daemon 下次啟動才再看一次。資料夾已經不在時，刪掉那一列。
 

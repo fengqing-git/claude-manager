@@ -150,7 +150,9 @@
         "network": "The network is out of reach",
         "signed_out": "Signed out",
         "open_files": "Too many files open",
-        "records_not_mounted": "The conversations folder isn’t connected yet"
+        "records_not_mounted": "The conversations folder isn’t connected yet",
+        "disk_moving": "A sandbox it needs is being moved",
+        "disk_missing": "The disk with a sandbox it needs can’t be read"
       }
     },
     "question": {

@@ -361,7 +361,7 @@
             "path": "/Users/me/Claude Manager/Work/notes",
             "name": "notes",
             "hint": null,
-            "isThisComputer": true,
+            "isThisComputer": false,
             "isLinuxOnly": false,
             "roots": [
               "00000001-0000-4000-8000-000000000012"
@@ -460,9 +460,9 @@
             "automatic": "Words after a paste"
           },
           "00000001-0000-4000-8000-000000000012": {
-            "title": "THIS_COMPUTER",
+            "title": "notes",
             "isCustom": false,
-            "automatic": "THIS_COMPUTER"
+            "automatic": "notes"
           },
           "00000001-0000-4000-8000-000000000013": {
             "title": "Only given",

@@ -1,6 +1,7 @@
 //! A daemon with one account and a shared project folder, and the app's side of held chats:
 //! creating hosts, starting their roles and watching them again.
 
+use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -102,6 +103,27 @@ impl Held {
             origin: "test".into(),
             clipboard: false,
             sub_session: false,
+        }
+    }
+
+    /// From now on `claude` runs `script` here, whatever it is started with.
+    pub fn play_claude(&self, script: &str) {
+        let claude = self
+            .daemon
+            .paths
+            .data_dir()
+            .join(cm_daemon::SCRIPTED_CLAUDE);
+        std::fs::write(&claude, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// `claude`, taking `session` up.
+    pub fn resuming(&self, session: &str) -> AttachParams {
+        AttachParams {
+            program: Program::Claude {
+                args: vec!["--resume".into(), session.into()],
+            },
+            ..self.program(&[], Some((80, 24)))
         }
     }
 

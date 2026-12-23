@@ -3756,11 +3756,19 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"records-not-mounted"`
    * 
    * This computer's folder of conversations is not mounted in its account's Linux.
+   * ## `"disk-moving"`
+   * 
+   * The Linux disk of an account it needs, its member's or the one that makes its worktree, is
+   * being moved to another place. It can go on once the move is over.
+   * ## `"disk-missing"`
+   * 
+   * The Linux disk of an account it needs, its member's or the one that makes its worktree,
+   * can't be read: most often it is on an external disk that is not connected.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewStopCause = "open-elsewhere" | "org-settings" | "chats-full" | "context-full" | "disk-full" | "network" | "signed-out" | "open-files" | "records-not-mounted" | "unknown";
+  export type CrewStopCause = "open-elsewhere" | "org-settings" | "chats-full" | "context-full" | "disk-full" | "network" | "signed-out" | "open-files" | "records-not-mounted" | "disk-moving" | "disk-missing" | "unknown";
   /**
    * # Variants
    * 
@@ -5508,6 +5516,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * nothing. `false` once it has: they only wait to be deleted then.
      */
     canGoBack: boolean,
+    /**
+     * Another computer that has the account too used the disk there after the move, so they
+     * are that one's files now, which nobody deletes from here; going back means going on with
+     * them. Only present while true.
+     */
+    isUsedElsewhere?: boolean,
   }
   export interface OpenBrowser {
     account: AccountId,

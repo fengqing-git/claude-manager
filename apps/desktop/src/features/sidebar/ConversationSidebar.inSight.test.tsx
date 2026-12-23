@@ -3,6 +3,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { openSubSession } from '@/features/claudeChat/subSession/SessionRecord';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -21,6 +22,9 @@ const APP = '/Users/me/Developer/app';
 const WEBSITE = '/Users/me/Developer/website';
 const SPEED = '0192f7a0-0006-7000-8001-000000000005';
 const SITE = '0192f7a0-0006-7000-8001-000000000011';
+/** Sub-sessions the index has not seen. */
+const DOCS = '0192f7a0-0006-7000-8001-0000000000d1';
+const GUIDE = '0192f7a0-0006-7000-8001-0000000000d2';
 const work = sampleInstance('work');
 
 const store = () => useTerminalStore.getState();
@@ -122,6 +126,30 @@ describe('the row on screen', () => {
     unmount();
   });
 
+  it('comes into sight out of the conversations folded above it, opened from a card', async () => {
+    const under = (parent: string, resume: string) =>
+      store().openTab(1, 'claude', APP, { chat: true, parent, isBackground: true, resume });
+    const docs = under(openConversation(APP, SPEED), DOCS);
+    const guide = under(docs, GUIDE);
+    const { id } = work.instance;
+    useSidebarStore.setState({
+      projects: { [id]: { [APP]: false } },
+      folded: { [id]: { [SPEED]: true, [DOCS]: true } },
+    });
+    const { unmount } = render();
+    const tree = await list();
+    await within(tree).findByRole('row', { name: /^app，Developer，/ });
+    expect(tree.querySelector(`[data-key="${GUIDE}"]`)).toBeNull();
+    // Another way on screen leaves what the person folded.
+    act(() => store().activateTab(1, docs));
+    expect(tree.querySelector(`[data-key="${DOCS}"]`)).toBeNull();
+    act(() => openSubSession(guide));
+    await waitFor(() => expect(scrolled.at(-1)).toBe(GUIDE));
+    expect(tree.querySelector(`[data-key="${GUIDE}"]`)).toHaveAttribute('data-current', 'true');
+    expect(useSidebarStore.getState().folded[id]).toEqual({});
+    unmount();
+  });
+
   it('comes into sight when the one on screen closes, unless that was done in the list', async () => {
     const speed = openConversation(APP, SPEED);
     const site = openConversation(WEBSITE, SITE);
@@ -156,7 +184,7 @@ describe('searching', () => {
     const tree = await list();
     await user.type(search(), 'RSS');
     await waitFor(() => expect(within(tree).queryByText('首頁載入速度')).toBeNull());
-    await user.keyboard('{Enter}');
+    await user.keyboard('{ArrowDown}');
     expect(document.activeElement).toBe(
       within(tree).getByRole('row', { name: /^修正 RSS 的日期格式/ }),
     );

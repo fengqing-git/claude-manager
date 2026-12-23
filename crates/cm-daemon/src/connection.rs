@@ -36,14 +36,21 @@ const ALL_IN_FLIGHT: u32 = MAX_IN_FLIGHT as u32;
 type Outbox = mpsc::Sender<Frame>;
 
 /// Tells one client connection from another, for a request that only the connection which
-/// started what it finishes may make. Never reused while the daemon runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// started what it finishes may make. Never reused while the daemon runs, and a later one is
+/// greater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct ConnectionId(u64);
+
+static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 
 impl ConnectionId {
     pub(crate) fn next() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+        Self(NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// The last one given out; what happens now is heard by none after it.
+    pub(crate) fn last() -> Self {
+        Self(NEXT_CONNECTION.load(Ordering::Relaxed) - 1)
     }
 
     /// One no real connection gets.

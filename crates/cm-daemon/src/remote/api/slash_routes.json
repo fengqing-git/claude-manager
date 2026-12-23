@@ -9,9 +9,12 @@
   "terminalScreens": [
     "add-dir",
     "agents",
+    "auto-mode-setup",
+    "btw",
     "bug",
     "chrome",
     "config",
+    "copy",
     "doctor",
     "feedback",
     "help",
@@ -26,17 +29,34 @@
     "memory",
     "mobile",
     "output-style",
+    "passes",
     "permissions",
     "plugin",
+    "powerup",
+    "pro-trial-expired",
+    "rate-limit-options",
     "release-notes",
     "remote-env",
     "resume",
     "rewind",
+    "scroll-speed",
     "settings",
+    "setup-bedrock",
+    "setup-vertex",
     "skills",
     "status",
     "tasks",
     "theme",
-    "vim"
+    "vim",
+    "workflows"
+  ],
+  "terminalScreensAlone": [
+    "autocompact",
+    "autofix-pr",
+    "export",
+    "fast",
+    "goal",
+    "sandbox",
+    "teleport"
   ]
 }

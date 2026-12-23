@@ -15,6 +15,11 @@ vi.mock('@/features/claudeChat/worktree/worktreeActions', async (original) => ({
   showWorktreeList: vi.fn(),
 }));
 
+const tabsOf = (slot: number) => {
+  const { order, tabs } = useTerminalStore.getState();
+  return (order[slot] ?? []).flatMap((id) => tabs[id] ?? []);
+};
+
 afterEach(() => {
   useTerminalStore.getState().closeAll();
   useTerminalStore.setState({ recentFolders: [] });
@@ -23,7 +28,7 @@ afterEach(() => {
 });
 
 describe('choosing a folder for a tab', () => {
-  it('offers the enclosing shared folder instead of overlapping it', async () => {
+  it('offers the enclosing shared folder instead of overlapping it, then opens the tab', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     vi.spyOn(connection.host, 'pickFolder').mockResolvedValue(
       '/Users/me/Developer/app/packages/web',
@@ -49,6 +54,37 @@ describe('choosing a folder for a tab', () => {
         folder.path.endsWith('/packages/web'),
       ),
     ).toBe(false);
+    await waitFor(() =>
+      expect(tabsOf(4)).toMatchObject([
+        { kind: 'claude', cwd: '/Users/me/Developer/app/packages/web' },
+      ]),
+    );
+    unmount();
+  });
+
+  it('opens none when the sheet is put away, or the folder went to another account', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    vi.spyOn(connection.host, 'pickFolder').mockResolvedValue(
+      '/Users/me/Developer/app/packages/web',
+    );
+    const { user, unmount } = renderWithProviders(
+      <WorkspaceEmpty view={sampleInstance('research')} />,
+      { connection },
+    );
+    const choose = async () => {
+      await user.click(await screen.findByRole('button', { name: '選擇資料夾…' }));
+      return within(await screen.findByRole('dialog', {}, { timeout: 3000 }));
+    };
+    await user.click((await choose()).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Personal sees the whole of it already: there is nothing left to ask.
+    const sheet = await choose();
+    await user.click(sheet.getByRole('checkbox', { name: /Research/ }));
+    await user.click(sheet.getByRole('checkbox', { name: /Personal/ }));
+    await user.click(sheet.getByRole('button', { name: '共用' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(tabsOf(4)).toEqual([]);
     unmount();
   });
 });

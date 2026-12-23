@@ -184,7 +184,7 @@ fn store() -> Vec<Value> {
              submissions. With submission: {submission}. A submission's state goes uploading → \
              queued → fetched → reviewing → approved → published, or ends refused (problems lists \
              what to fix), rejected (review.reasons and review.findings say why) or failed (the \
-             build failed). Reviews are done by staff and can take a while.",
+             build failed). Reviews are done by AI and can take a while.",
             json!({
                 "type": "object",
                 "properties": {
@@ -487,8 +487,8 @@ fn apply() -> Vec<Value> {
             "Apply to be a developer",
             "Sends the member's application to be a developer at Claude Manager's store. \
              displayName (one line, 1–40 characters) is shown with their plugins; contact (one \
-             line, 1–200) only the store's staff see; portfolio (one line, up to 500) is \
-             optional; reason (1–2000) says what they want to make.",
+             line, 1–200) is seen during the review and never public; portfolio (one line, up to \
+             500) is optional; reason (1–2000) says what they want to make. AI reviews it.",
             json!({
                 "type": "object",
                 "properties": {
@@ -506,7 +506,7 @@ fn apply() -> Vec<Value> {
             DEVELOPER_APPLICATION,
             "My application",
             "The member's latest application to be a developer (pending, approved, or rejected \
-             with the staff's note) and, once approved, the developer they are.",
+             with the review's note) and, once approved, the developer they are.",
             empty(),
             true,
         ),

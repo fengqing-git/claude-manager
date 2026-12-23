@@ -3,14 +3,11 @@
 //! have brought it onto since.
 
 use std::collections::HashMap;
-use std::time::Duration;
 
 use cm_proto::TeamChangedFile;
 
 use super::{GoalGit, Site, is_object_id};
 use crate::team::git::failed;
-
-const LIMIT: Duration = Duration::from_secs(60);
 
 /// Where the work of a commit starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,7 +53,7 @@ pub(super) async fn find(
     }
     let mut args = vec!["merge-base", "--independent"];
     args.extend(found.iter().map(String::as_str));
-    let ran = site.here().run(&site.repository, &args, LIMIT).await?;
+    let ran = site.of_commits(&args).await?;
     if ran.code != Some(0) {
         return Err(failed("git merge-base", &ran));
     }
@@ -98,23 +95,21 @@ fn size(file: &TeamChangedFile) -> u64 {
 /// Whether `ancestor` is in the history of `head`; not when git does not know it.
 async fn leads_to(site: &Site<'_>, ancestor: &str, head: &str) -> Result<bool, String> {
     let ran = site
-        .here()
-        .run(
-            &site.repository,
-            &["merge-base", "--is-ancestor", ancestor, head],
-            LIMIT,
-        )
+        .of_commits(&["merge-base", "--is-ancestor", ancestor, head])
         .await?;
     Ok(ran.code == Some(0))
 }
 
 /// Where `head` meets branch `branch`; none when they share nothing or the branch is gone.
 async fn meet(site: &Site<'_>, branch: &str, head: &str) -> Result<Option<String>, String> {
-    let into = format!("refs/heads/{branch}");
-    let ran = site
-        .here()
-        .run(&site.repository, &["merge-base", &into, head], LIMIT)
-        .await?;
+    let name = format!("refs/heads/{branch}");
+    let tip = site.tip(branch).await;
+    let into = tip.as_deref().unwrap_or(&name);
+    let mut ran = site.of_commits(&["merge-base", into, head]).await?;
+    if tip.is_some() && !matches!(ran.code, Some(0 | 1)) {
+        // A sandbox may not see yet what was just committed elsewhere.
+        ran = site.of_commits(&["merge-base", &name, head]).await?;
+    }
     let found = ran.stdout.trim();
     Ok((ran.code == Some(0) && is_object_id(found)).then(|| found.to_owned()))
 }

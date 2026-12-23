@@ -152,17 +152,24 @@ pub enum ItemBody {
 pub mod notice {
     pub const HISTORY_FAILED: &str = "history_failed";
     pub const HISTORY_PARTIAL: &str = "history_partial";
-    /// The turn ended in an error; [`DETAIL`] holds the CLI's words.
+    /// The turn ended in an error; [`DETAIL`] holds the CLI's words. When a used-up limit ended
+    /// it, [`KIND`] is [`USAGE_LIMIT`], with its [`WINDOW`] and [`RESETS_AT`] where known.
     pub const TURN_ERROR: &str = "turn_error";
+    /// [`TASKS`] says how many tasks go on in the background, where any do.
     pub const TURN_STOPPED: &str = "turn_stopped";
     /// Cut short only so that the person's message is answered at once.
     pub const TURN_STOPPED_FOR_PERSON: &str = "turn_stopped_for_person";
+    /// The turn ended with what the conversation ran on, which was started again since.
+    pub const TURN_INTERRUPTED: &str = "turn_interrupted";
     /// Events from the bridge were lost; [`LOST`] says how many.
     pub const EVENTS_LOST: &str = "events_lost";
     pub const SUBMIT_FAILED: &str = "submit_failed";
     /// The terminal's box would not take a message; [`DETAIL`] is `draft` or `dialog`.
     pub const SUBMIT_BLOCKED: &str = "submit_blocked";
     pub const IMAGE_FAILED: &str = "image_failed";
+    /// A message entered into the terminal started no turn, and the CLI told nothing of it;
+    /// [`DETAIL`] is how it begins.
+    pub const TURN_NOT_STARTED: &str = "turn_not_started";
     /// An approved plan's mode could not be set; [`DETAIL`] is that mode.
     pub const PLAN_MODE_FAILED: &str = "plan_mode_failed";
     /// A new `claude` would not start in the mode asked for ([`DETAIL`]): the conversation goes
@@ -176,6 +183,12 @@ pub mod notice {
 
     pub const DETAIL: &str = "detail";
     pub const LOST: &str = "lost";
+    pub const TASKS: &str = "tasks";
+    pub const KIND: &str = "kind";
+    pub const USAGE_LIMIT: &str = "usage_limit";
+    /// Claude Code's name for a limit's window, such as `five_hour`.
+    pub const WINDOW: &str = "window";
+    pub const RESETS_AT: &str = "resetsAt";
     /// What [`HISTORY_PARTIAL`] left out of Claude Code's record: bytes before the part read,
     /// and lines too long to read.
     pub const SKIPPED_BYTES: &str = "skippedBytes";

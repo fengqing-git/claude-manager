@@ -243,6 +243,7 @@ impl Crew {
             task.live.transients = 0;
             task.live.failed_starts = 0;
             task.live.not_ready = 0;
+            task.live.busy_starts = 0;
         })
         .await?;
         // Only the lead's own call tells of them.

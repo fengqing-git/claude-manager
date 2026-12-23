@@ -26,6 +26,9 @@ pub(crate) enum JobError {
 pub(crate) enum JobState {
     Running,
     Exited(Exit),
+    /// Told to stop, it ended with this code, never 0: one that caught the signal, or any on
+    /// Windows, which has none.
+    Stopped(i32),
     /// A detached job that is gone; its exit status is not known.
     Ended,
 }

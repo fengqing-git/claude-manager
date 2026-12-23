@@ -49,6 +49,7 @@ pub(crate) fn live(mode: PermissionModeId) -> ChatState {
             cannot_resume: None,
             is_unseen: false,
             engine_block: None,
+            cannot_start: None,
         },
         controls: ChatControls {
             mode: Some(mode),

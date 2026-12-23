@@ -3,7 +3,7 @@
   bottom: calc(100% + 2px);
   left: 26px;
   z-index: 20;
-  width: 238px;
+  width: min(300px, calc(100% - 52px));
 }
 
 /* Twelve rows show; the rest scroll. SlashMenu.tsx counts on both heights. */
@@ -20,9 +20,11 @@
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   width: 100%;
   height: 24px;
+  overflow: hidden;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-chip);
@@ -40,27 +42,119 @@
   background: var(--cc-bg-hover);
 }
 
+/* As high as the row: what wraps under a long name is out of sight whole. */
 .name {
+  flex: 0 1 auto;
+  max-width: 100%;
   overflow: hidden;
+  line-height: 24px;
   text-overflow: ellipsis;
 }
 
-.tip {
+/* What the two keys do, on the row they are for; a long name keeps the room for itself. */
+.keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--cc-text-muted);
+  font-size: var(--text-caption);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--cc-text) 4%, transparent);
+  font: var(--weight-medium) var(--text-caption) / 1 var(--font-ui);
+}
+
+/* The next key's own words begin; two keys that do the same stand together. */
+span + .key {
+  margin-left: 4px;
+}
+
+/* Level with its row, but never under the menu's end, over the message box: it grows upwards. */
+.beside {
   position: absolute;
-  left: calc(100% - 6px);
+  top: 0;
+  bottom: 0;
+  left: calc(100% + 6px);
   z-index: 21;
-  width: max-content;
-  max-width: 240px;
-  margin-top: 4px;
-  padding: 8px 10px;
-  border-radius: var(--radius-item);
-  background: var(--cc-tooltip);
-  -webkit-backdrop-filter: var(--blur-floating);
-  backdrop-filter: var(--blur-floating);
-  box-shadow: 0 0 0 1px var(--cc-tooltip-edge);
-  color: #ffffff;
-  font-size: 13px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
   pointer-events: none;
+}
+
+.beside::before {
+  flex: 0 1 var(--row-top);
+  content: "";
+}
+
+.beside::after {
+  flex: 1 1 0;
+  content: "";
+}
+
+/* A piece of the menu: made as the list is, and no wider than the message box has room for. */
+.tip {
+  flex: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(240px, 100cqi - 336px);
+  padding: 7px 10px 8px;
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-elevated);
+  box-shadow: var(--cc-shadow-popover);
+  color: var(--color-text-secondary);
+  font: var(--weight-regular) var(--text-secondary) / var(--leading-secondary) var(--font-ui);
+}
+
+/* A skill's can fill a page: its start says enough here. */
+.description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+}
+
+/* Too little room beside the menu: above it, as wide. */
+@container composer (width < 520px) {
+  .beside {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 6px);
+    left: 0;
+    display: block;
+  }
+
+  .tip {
+    max-width: 100%;
+  }
+
+  .description {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  /* All that is left over twelve rows in the lowest window. */
+  @media (height < 580px) {
+    .description {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+  }
 }

@@ -67,6 +67,7 @@ impl Conversation {
             open_block: None,
             tasks,
             queue: std::mem::take(&mut self.queue),
+            limit: self.limit.take(),
             person: self.person,
             reach: std::mem::take(&mut self.reach),
             delivery: std::mem::take(&mut self.delivery),
@@ -123,6 +124,7 @@ impl Conversation {
                 unnamed.abandon_delivery();
                 unnamed.abandon_reach();
                 self.queue = unnamed.queue;
+                self.limit = unnamed.limit;
             }
             self.on_fact(fact);
             self.refresh();

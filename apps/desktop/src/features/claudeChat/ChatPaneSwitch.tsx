@@ -3,6 +3,8 @@ import './chatTheme.css';
 import { useEffect, useRef } from 'react';
 import { Radio, RadioGroup, SelectionIndicator } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useShownChat } from '@/features/terminal/shownChat';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { classNames } from '@/ui/classNames';
 import { Tooltip } from '@/ui/Tooltip';
 import styles from './ChatPaneSwitch.module.css';
@@ -84,10 +86,11 @@ export function PaneSwitch({
   );
 }
 
-/** Chat or terminal for one tab, once its chat is up. */
+/** Chat or terminal for one tab, once its chat is up, and as long as it is there to read. */
 export function ChatPaneSwitch({ tabId }: { tabId: string }) {
   const phase = useChatStore((state) => state.chats[tabId]?.phase);
   const pane = useChatStore((state) => state.chats[tabId]?.pane);
-  if (phase !== 'active' || pane === undefined) return null;
+  const { isOver, isShown } = useShownChat(useTerminalStore((state) => state.tabs[tabId] ?? null));
+  if (pane === undefined || !(phase === 'active' || isOver || isShown)) return null;
   return <PaneSwitch value={pane} onChange={(next) => showChatPane(tabId, next)} />;
 }

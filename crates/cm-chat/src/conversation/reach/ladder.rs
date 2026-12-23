@@ -29,7 +29,9 @@ fn is_backgroundable(tool: &str, input: Option<&serde_json::Value>) -> bool {
 impl Conversation {
     /// Something holds the terminal, or the CLI compacts: nothing is done to the turn.
     fn is_ladder_held(&self) -> bool {
-        self.reach.is_compacting || self.menu.is_some() || self.holder() != Holder::Turn
+        self.reach.compacting_since.is_some()
+            || self.menu.is_some()
+            || self.holder() != Holder::Turn
     }
 
     /// The clocks of what was handed stand still while the ladder is held.

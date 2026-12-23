@@ -99,6 +99,15 @@ describe('the way to the app', () => {
     expect(pressesOf(notice, SIGHT)).toEqual({ field: null, presses: ['open'] });
   });
 
+  it.each<DeskNoticeBody>([
+    { kind: 'diskMoved', to: '/Volumes/T7/Linux', freed: 0 },
+    { kind: 'diskNotMoved' },
+    { kind: 'diskNotStarted' },
+  ])('is there under a sandbox’s move: $kind', (body) => {
+    const notice = noticeOf('move', body, { group: 'finished', answer: undefined });
+    expect(pressesOf(notice, SIGHT)).toEqual({ field: null, presses: ['open'] });
+  });
+
   it('is there beside a reply', () => {
     expect(pressesOf(finished('f'), SIGHT)).toEqual({ field: 'reply', presses: ['open'] });
   });

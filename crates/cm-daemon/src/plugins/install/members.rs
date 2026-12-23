@@ -10,7 +10,7 @@ use cm_proto::PluginGrantEnd;
 use tokio::sync::watch;
 
 use super::ports::RunState;
-use super::service::Installer;
+use super::service::{Installer, guard};
 
 /// Who is signed in, as `Auth::signed_in_user` says: nobody, or someone the server may not have
 /// named yet.
@@ -95,6 +95,12 @@ impl Installer {
             }
         }
         self.changed();
+        // The sign-out ended the sessions these updates waited for.
+        if !guard(&self.held).is_empty()
+            && let Some(installer) = self.me()
+        {
+            tokio::spawn(async move { installer.update_all().await });
+        }
     }
 
     /// Nobody is signed in any more, or someone else is about to be: every plugin stops.

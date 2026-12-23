@@ -24,6 +24,8 @@ const CAPACITY_KEPT: Duration = Duration::from_secs(60);
 /// The longest a caller waits for a reading: Linux gets 5 seconds to answer, and a scheduling
 /// pass or `helpers` should not wait that long on it. The last reading stands meanwhile.
 const CAPACITY_BUDGET: Duration = Duration::from_secs(1);
+/// A Linux with this many programs wanting each of its processors is busy.
+const BUSY_LOAD: u32 = 2;
 
 /// An account's running Linux, as it last said.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +38,15 @@ pub(crate) struct LinuxCapacity {
     pub(crate) cpus: u32,
     /// Sessions open in it now: Claude Code runs (tasks, chat tabs, terminals) and shells.
     pub(crate) sessions: u32,
+    /// Programs that ran, or waited for a processor or a disk, on average over the last minute.
+    pub(crate) load: u32,
+}
+
+impl LinuxCapacity {
+    /// Whether it has so much to do that a program takes several times as long to start.
+    pub(crate) fn is_busy(&self) -> bool {
+        self.load >= self.cpus.max(1).saturating_mul(BUSY_LOAD)
+    }
 }
 
 /// The last reading of each account.
@@ -113,6 +124,7 @@ impl Meters {
                             memory_total: linux.memory_total,
                             cpus: machine.cpus,
                             sessions,
+                            load: linux.load.round() as u32,
                         },
                     )),
                     (Err(error), _) | (_, Err(error)) => {
@@ -141,6 +153,25 @@ impl Meters {
 mod tests {
     use super::*;
 
+    #[test]
+    fn it_is_busy_once_each_processor_has_several_programs_waiting() {
+        let is_busy = |cpus, load| {
+            let capacity = LinuxCapacity {
+                memory_available: 1 << 30,
+                memory_total: 4 << 30,
+                cpus,
+                sessions: 1,
+                load,
+            };
+            capacity.is_busy()
+        };
+        assert!(!is_busy(4, 0));
+        assert!(!is_busy(4, 7), "a build keeps every processor at work");
+        assert!(is_busy(4, 8));
+        assert!(is_busy(4, 60));
+        assert!(!is_busy(0, 1), "processors not known");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn a_slow_answer_leaves_the_last_reading_and_keeps_going() {
         let read = |available: u64| LinuxCapacity {
@@ -148,6 +179,7 @@ mod tests {
             memory_total: 4 << 30,
             cpus: 4,
             sessions: 1,
+            load: 0,
         };
         let quick = within_budget(async move { Some(read(2 << 30)) }, || None).await;
         assert_eq!(quick, Some(read(2 << 30)));
@@ -173,6 +205,7 @@ mod tests {
             memory_total: 4 << 30,
             cpus: 4,
             sessions: 6,
+            load: 0,
         };
         let answered = Instant::now();
         tokio::time::advance(CAPACITY_KEPT + Duration::from_secs(1)).await;
@@ -196,6 +229,7 @@ mod tests {
             memory_total: 4 << 30,
             cpus: 4,
             sessions: 2,
+            load: 0,
         };
         capacities.keep(id, Instant::now(), Some(read));
         assert_eq!(capacities.last(id, Instant::now()), Some(read));

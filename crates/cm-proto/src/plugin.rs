@@ -144,6 +144,11 @@ pub struct InstalledPlugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub failed_update: Option<PluginFailedUpdate>,
+    /// An install or update of it is under way, whoever started it; `plugin.progress` says how
+    /// far along.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub updating: bool,
     /// Set for a plugin loaded from a folder in developer mode (`plugin.devStatus` has the
     /// rest): its `slug` is one of its own, which the store never gives, and it has no store
     /// updates, reports or 7 days to restore it.

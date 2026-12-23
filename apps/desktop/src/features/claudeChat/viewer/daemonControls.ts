@@ -238,12 +238,26 @@ export async function reconnectMcp(tabId: string, server: string): Promise<null>
   if (key === null) throw new Error('the reconnect did not go');
   const { status } = await settledBy(tabId, key, () => false, RECONNECT_MS);
   if (status === 'done') return null;
-  // A turn may outlast the daemon's wait: the CLI still reconnects once it is over.
-  if (status === 'unconfirmed' && useChatStore.getState().chats[tabId]?.isRunning) {
-    await until(tabId, (chat) => !chat.isRunning, TURN_MS);
-    return null;
-  }
-  throw new Error(`the reconnect is ${status}`);
+  // A turn may outlast the daemon's wait: the CLI reconnects once it is over, and says so then.
+  const isHeldBack = status === 'unconfirmed' && isRunning(tabId);
+  if (isHeldBack && (await saidAfterTurns(tabId, key)) !== 'failed') return null;
+  throw new Error(`the reconnect is ${isHeldBack ? 'failed' : status}`);
+}
+
+const isRunning = (tabId: string) => useChatStore.getState().chats[tabId]?.isRunning === true;
+
+/** What the CLI said under `key` once no turn held it back any more; null when it did not. */
+async function saidAfterTurns(tabId: string, key: string): Promise<'done' | 'failed' | null> {
+  const said = () => {
+    const result = outcomeOf(daemonChatOf(tabId)?.viewer.desktop ?? null, key)?.result;
+    return result === 'done' || result === 'failed' ? result : null;
+  };
+  do {
+    await until(tabId, (chat) => !chat.isRunning || said() !== null, TURN_MS);
+    await until(tabId, () => said() !== null, RECONNECT_MS);
+    // One more turn may have come first: what was waiting to be sent goes at once.
+  } while (said() === null && isRunning(tabId));
+  return said();
 }
 
 export function refresh(tabId: string, what: DesktopRefresh): void {

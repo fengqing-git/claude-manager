@@ -74,6 +74,7 @@ impl LinuxRepos {
         task: &TaskGit,
         branch: &str,
     ) -> Result<Leftovers, String> {
+        let _turn = site.turn(worktree).await;
         self.on_its_branch(site, worktree, branch).await?;
         let git = site.git();
         // Pictures that came with messages are no work.
@@ -195,6 +196,7 @@ impl LinuxRepos {
         site: &Site<'_>,
         worktree: &Path,
     ) -> Result<Option<String>, String> {
+        let _turn = site.turn(worktree).await;
         let listed = site
             .git()
             .run_list(

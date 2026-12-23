@@ -2412,6 +2412,8 @@
         {"name":"signed-out","wire":"signed_out"},
         {"name":"open-files","wire":"open_files","docs":"Its account's Linux has as many files open in shared folders at once as it may."},
         {"name":"records-not-mounted","wire":"records_not_mounted","docs":"This computer's folder of conversations is not mounted in its account's Linux."},
+        {"name":"disk-moving","wire":"disk_moving","docs":"The Linux disk of an account it needs, its member's or the one that makes its worktree, is\nbeing moved to another place. It can go on once the move is over."},
+        {"name":"disk-missing","wire":"disk_missing","docs":"The Linux disk of an account it needs, its member's or the one that makes its worktree,\ncan't be read: most often it is on an external disk that is not connected."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
@@ -3693,7 +3695,8 @@
       "record": [
         {"name":"path","wire":"path","type":"string","docs":"The place they are in."},
         {"name":"bytes","wire":"bytes","type":"u64","docs":"What deleting them frees, as last measured."},
-        {"name":"can-go-back","wire":"canGoBack","type":"bool","docs":"The account has not started from where its disk is now, so going back to them loses\nnothing. `false` once it has: they only wait to be deleted then."}
+        {"name":"can-go-back","wire":"canGoBack","type":"bool","docs":"The account has not started from where its disk is now, so going back to them loses\nnothing. `false` once it has: they only wait to be deleted then."},
+        {"name":"is-used-elsewhere","wire":"isUsedElsewhere","type":{"option":"bool"},"optional":true,"docs":"Another computer that has the account too used the disk there after the move, so they\nare that one's files now, which nobody deletes from here; going back means going on with\nthem. Only present while true."}
       ],
       "docs": "The files a move left where the disk was. The daemon deletes them by itself once the account\nhas started from where its disk is now."
     },

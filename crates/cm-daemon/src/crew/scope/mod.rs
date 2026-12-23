@@ -11,7 +11,7 @@ use cm_proto::{CrewTaskState, CrewWorkspace, MAX_CREW_WARNINGS};
 
 use super::Crew;
 use super::board::Task;
-use super::git::TaskGit;
+use super::git::{TaskGit, Urgency};
 use super::news::News;
 
 /// Most tasks whose notes wait for the lead's answer.
@@ -48,7 +48,8 @@ impl Crew {
             return;
         };
         // What was recorded before stays when git cannot say now.
-        let Ok(files) = self.repos.files(goal, TaskGit::of(&task)).await else {
+        let files = self.repos.files(goal, TaskGit::of(&task), Urgency::Waited);
+        let Ok(files) = files.await else {
             return;
         };
         let changed: BTreeSet<String> = files

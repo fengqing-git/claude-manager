@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { PluginGrant } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { classNames } from '@/ui/classNames';
-import { namesOf, peerInQuotes } from './grantText';
+import { namesOf, peerInQuotes, sourceText } from './grantText';
 import styles from './SessionBar.module.css';
 import { SessionClock } from './SessionClock';
 
@@ -45,7 +45,7 @@ export function SessionBar({
   const { plugin } = namesOf(grant);
   const key = grant.connected ? 'grants.bar.active' : 'grants.bar.away';
   const [before = '', after = ''] = t(key, { peer: NAME }).split(NAME);
-  const source = t('grants.bar.source', { plugin });
+  const source = sourceText(plugin, t);
   const drag = { 'data-tauri-drag-region': isTitleBar || undefined };
   return (
     <section

@@ -79,7 +79,9 @@ export function rowTitles(tree: SidebarTree, inputs: RowTitleInputs): Map<string
     });
     const named = chooseTitle(sources, words.pasted);
     const automatic = chooseTitle({ ...sources, custom: null }, words.pasted);
-    const fallback = indexed ? place : words.newConversation;
+    // One a tab takes up was talked in, also while the list is still being read; a copy was not.
+    const isTakenUp = node.tab?.resume !== undefined && node.tab.fork !== true;
+    const fallback = indexed || isTakenUp ? place : words.newConversation;
     result.set(node.key, {
       title: named ?? fallback,
       isNamed: named !== null,

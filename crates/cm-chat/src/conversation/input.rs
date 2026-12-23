@@ -53,6 +53,8 @@ pub struct ViewerCommand {
     /// Who sends it, as the other viewers are told: a desktop window's place, or a phone.
     pub viewer: ViewerRef,
     pub kind: ViewerKind,
+    /// The person's own, not a plugin's or the daemon's.
+    pub is_persons: bool,
     /// What the daemon's `chat.hello` answer gave this viewer.
     pub capabilities: Vec<Capability>,
     pub command: ChatCommand,

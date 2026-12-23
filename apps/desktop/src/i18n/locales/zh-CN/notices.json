@@ -74,6 +74,11 @@
       "leadReplied": "回复你了",
       "goalFinished": "目标做完了",
       "chatFailed": "这段对话出错了",
+      "disk": {
+        "moved": "沙箱搬好了",
+        "notMoved": "沙箱没有搬过去",
+        "notStarted": "在新位置没能启动"
+      },
       "signIn": "需要重新登录 Claude",
       "filesLow": "打开的文件快到上限了",
       "quota": {
@@ -142,8 +147,23 @@
         "acceptEdits": "开始后，改文件不再问你",
         "auto": "开始后，多数操作不再问你"
       },
+      "disk": {
+        "at": "现在在 {path}",
+        "atDefault": "现在在默认位置",
+        "freed": "原位置空出 {size}",
+        "unchecked": "还没能启动确认，原来的文件会在下次成功启动后删除",
+        "stays": {
+          "mismatch": "副本和原来的不一致，账号还在原位置",
+          "targetLost": "要搬去的磁盘中途断开了，账号还在原位置",
+          "targetFull": "要搬去的磁盘满了，账号还在原位置",
+          "copy": "复制时读写出错，账号还在原位置",
+          "plain": "账号还在原位置"
+        },
+        "goBack": "原来的文件还在，可以搬回去"
+      },
       "signIn": "登录以后，停下来的对话可以接着做",
       "until": "{time} 恢复",
+      "unsent": "有 {count, plural, other {# 条}}消息先留着，还没有发送",
       "used": "已用 {percent}%",
       "holds": "恢复前先不开始新任务",
       "files": "已用 {percent}%（{open}/{limit}）",

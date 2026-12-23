@@ -30,28 +30,33 @@ pub(super) enum Refusal {
     Unreadable(io::Error),
 }
 
+/// The shared folder `path` is in, by its text alone.
+pub(super) fn folder_of<'a>(path: &Path, roots: &'a [PathBuf]) -> Option<&'a Path> {
+    roots
+        .iter()
+        .filter(|root| path.starts_with(root))
+        .max_by_key(|root| root.components().count())
+        .map(PathBuf::as_path)
+}
+
 /// Resolves `path`, a host path whose links are not yet resolved, against `roots`, the folders
 /// the account sees. A path outside them is refused before anything on disk is looked at, and
 /// only a path whose existing part is still inside one can be "missing", so the answer never
 /// tells whether something exists elsewhere. Blocking.
 pub(super) fn resolve(path: &Path, roots: &[PathBuf]) -> Result<Target, Refusal> {
     // Linux sees a shared folder at the daemon's path; anything else it names is its own file.
-    let folder = roots
-        .iter()
-        .filter(|root| path.starts_with(root))
-        .max_by_key(|root| root.components().count())
-        .ok_or(Refusal::NotShared)?;
+    let folder = folder_of(path, roots).ok_or(Refusal::NotShared)?;
     let refusal = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => Refusal::Missing,
         io::ErrorKind::PermissionDenied => Refusal::AccessDenied {
-            folder: folder.clone(),
+            folder: folder.to_owned(),
         },
         _ => Refusal::Unreadable(error),
     };
     let real_folder = fs::canonicalize(folder).map_err(refusal)?;
     let real_roots: Vec<PathBuf> = roots
         .iter()
-        .filter(|root| *root != folder)
+        .filter(|root| root.as_path() != folder)
         .filter_map(|root| fs::canonicalize(root).ok())
         .chain(std::iter::once(real_folder))
         .collect();

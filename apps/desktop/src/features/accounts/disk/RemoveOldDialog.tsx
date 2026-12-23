@@ -1,4 +1,4 @@
-import { Trash } from 'lucide-react';
+import { Trash, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
@@ -29,6 +29,22 @@ export function RemoveOldDialog({
     },
   });
   const failure = remove.error ? toApiError(remove.error) : null;
+  if (failure?.params?.reason === 'used_elsewhere') {
+    return (
+      <AlertDialog
+        {...props}
+        icon={<TriangleAlert />}
+        title={t('disks.old.failed.title')}
+        actions={(close) => (
+          <Button key="close" autoFocus onPress={close}>
+            {t('common.close')}
+          </Button>
+        )}
+      >
+        <p role="alert">{t('disks.old.failed.theirs')}</p>
+      </AlertDialog>
+    );
+  }
   return (
     <AlertDialog
       {...props}

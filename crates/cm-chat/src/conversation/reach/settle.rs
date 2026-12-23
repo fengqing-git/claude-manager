@@ -17,7 +17,7 @@ impl Conversation {
     pub(in crate::conversation) fn reach_turn_ended(&mut self, is_stopped: bool) {
         self.reach.interrupt = None;
         self.reach.is_backgrounding = false;
-        self.reach.is_compacting = false;
+        self.compaction_over();
         self.reach.due = None;
         self.timers.cancel(Purpose::Reach);
         self.reach.turn_steps = 0;
@@ -36,7 +36,7 @@ impl Conversation {
     pub(in crate::conversation) fn reach_turn_started(&mut self) {
         self.reach.turn_steps = 0;
         self.reach.is_stopped = false;
-        self.reach.is_compacting = false;
+        self.compaction_over();
         self.timers.cancel(Purpose::Settle);
         self.reach.settling = None;
         if std::mem::take(&mut self.reach.is_resubmitting) {

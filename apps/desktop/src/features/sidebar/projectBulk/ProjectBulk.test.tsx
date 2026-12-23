@@ -2,6 +2,7 @@
 // to what the person reads.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
@@ -87,7 +88,7 @@ describe('opening all of a folder’s conversations', () => {
       'aria-disabled',
       'true',
     );
-    expect(menu.getByText('沒有開著的對話')).toBeInTheDocument();
+    expect(menu.getByText('沒有開著分頁的對話')).toBeInTheDocument();
     await user.click(menu.getByRole('menuitem', { name: '開啟全部對話，共 2 段' }));
     await waitFor(() => expect(sessions()).toEqual([ENDPOINTS, PAGING]));
     expect(question()).toBeNull();
@@ -111,7 +112,10 @@ describe('opening all of a folder’s conversations', () => {
       );
     await openAll();
     const asked = await screen.findByRole('alertdialog', { name: /^要開啟 \d+ 段對話嗎？$/ });
-    expect(asked).toHaveTextContent('每段對話都會執行一個 Claude Code 程式，佔用一些記憶體。');
+    // Said with the title: the focus goes to a button.
+    expect(asked).toHaveAccessibleDescription(
+      /^每段對話都會執行一個 Claude Code 程式，佔用一些記憶體。/,
+    );
     expect(within(asked).getByRole('button', { name: '取消' })).toHaveFocus();
     await user.click(within(asked).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(question()).toBeNull());
@@ -122,11 +126,26 @@ describe('opening all of a folder’s conversations', () => {
     const again = await screen.findByRole('alertdialog', { name: /嗎？$/ });
     await user.click(within(again).getByRole('button', { name: /^開啟 \d+ 段$/ }));
     await waitFor(() => expect(order()).toHaveLength(2));
+    // As the list tells it from the other one of that name.
+    const progress = { name: '正在開啟「app · Developer」的對話' };
+    expect(screen.getByRole('progressbar', progress)).toBeInTheDocument();
     // From the same menu, or under the card, it stops with what has started.
     await user.click(screen.getByRole('button', { name: '停下' }));
     expect(await screen.findByText('已停下')).toBeInTheDocument();
     expect(screen.getByText(/^已開啟 2 段，還有 \d+ 段沒有開啟。$/)).toBeInTheDocument();
     expect(order()).toHaveLength(2);
+    unmount();
+  });
+
+  it('says why instead in an account that can’t start', async () => {
+    const { user, menuOf, unmount } = render(connect(), unplugged());
+    const menu = await menuOf(/^papers/);
+    await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
+    const dialog = await screen.findByRole('alertdialog', { name: '無法啟動「Research」' }, SLOW);
+    expect(dialog).toHaveTextContent('磁碟「T7」未連接');
+    await user.click(within(dialog).getByRole('button', { name: '關閉' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(terminal().order[4] ?? []).toEqual([]);
     unmount();
   });
 
@@ -158,7 +177,7 @@ describe('opening all of a folder’s conversations', () => {
   });
 
   it('names the ones that did not open, and leads to the first', async () => {
-    const { user, menuOf, unmount } = render();
+    const { user, menuOf, router, unmount } = render();
     const menu = await menuOf(/^legacy-api，/);
     await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
     await waitFor(() => expect(order()).toHaveLength(2));
@@ -171,8 +190,10 @@ describe('opening all of a folder’s conversations', () => {
     ).toBeInTheDocument();
     // It stays until it is closed: above the message box, not over 「送出」.
     expect(toastQueue.visibleToasts[0]?.content).toMatchObject({ leavesBoxFree: true });
+    act(() => router.history.push('/settings'));
     await user.click(screen.getByRole('button', { name: '查看' }));
     expect(terminal().active[1]).toBe(broken);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts/1'));
     unmount();
   });
 
@@ -217,7 +238,9 @@ describe('closing all of a folder’s conversations', () => {
     const menu = await menuOf(/^legacy-api，/);
     await user.click(menu.getByRole('menuitem', { name: /^關閉全部對話/ }));
     const asked = await screen.findByRole('alertdialog', { name: '要關閉 2 段對話嗎？' });
-    expect(asked).toHaveTextContent('其中 1 段還有事沒做完：');
+    expect(asked).toHaveAccessibleDescription(
+      /^其中 1 段還有事沒做完：\s*舊 API 的 v1 端點下線計畫\s*正在回覆/,
+    );
     expect(within(asked).getByText('舊 API 的 v1 端點下線計畫')).toBeInTheDocument();
     expect(within(asked).getByText('正在回覆')).toBeInTheDocument();
     expect(asked).toHaveTextContent('沒寫完的回覆會斷在那裡');
@@ -250,6 +273,27 @@ describe('closing all of a folder’s conversations', () => {
     expect(open()).toEqual(new Set([first, fresh]));
     unmount();
   });
+
+  it.each(['全部關閉（2）', '只關閒置的（1）'])(
+    'leaves open what opened while it was asked: %s',
+    async (answer) => {
+      const busy = openHere(ENDPOINTS, { isRunning: true });
+      openHere(PAGING);
+      const { user, menuOf, unmount } = render();
+      const menu = await menuOf(/^legacy-api，/);
+      await user.click(menu.getByRole('menuitem', { name: /^關閉全部對話/ }));
+      const asked = await screen.findByRole('alertdialog', { name: '要關閉 2 段對話嗎？' });
+      let since = '';
+      act(() => {
+        since = terminal().openTab(1, 'claude', LEGACY, { chat: true });
+      });
+      comesUp(since);
+      await user.click(within(asked).getByRole('button', { name: answer }));
+      const staying = answer.startsWith('只關') ? [busy, since] : [since];
+      await waitFor(() => expect(open()).toEqual(new Set(staying)));
+      unmount();
+    },
+  );
 
   it('closes none when that is answered no', async () => {
     const only = openHere(ENDPOINTS, { isRunning: true });

@@ -134,6 +134,9 @@ function questionSummary(ask: CardAsk, answer: Extract<CardAnswer, { kind: 'ques
 
 function summaryOf(ask: CardAsk, answer: CardAnswer, words: ProjectionWords): string {
   if (answer.kind === 'question') return questionSummary(ask, answer);
+  if (answer.kind === 'plan') {
+    return answer.decision.kind === 'keepPlanning' ? answer.decision.note.trim() : '';
+  }
   if (answer.kind !== 'permission' || answer.decision !== 'allow' || answer.option === undefined)
     return '';
   const offered = ask.kind === 'permission' ? ask.options : [];

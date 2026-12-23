@@ -70,6 +70,11 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
         let _ = (account, session, engine);
         Box::pin(std::future::ready(Crossing::Resume))
     }
+    /// How long Claude Code may take to get ready there once its terminal opened.
+    fn ready_wait(&self, account: InstanceId) -> BoxFuture<'static, Duration> {
+        let _ = account;
+        Box::pin(std::future::ready(launch::READY))
+    }
     /// How long Claude Code may take to begin a turn with what it was given.
     fn turn_wait(&self) -> Duration {
         TURN_WAIT
@@ -181,6 +186,16 @@ impl Accounts for DaemonAccounts {
                 last: None,
             };
             session_owner::crossing(&daemon, &session, taker, Some(account)).await
+        })
+    }
+
+    fn ready_wait(&self, account: InstanceId) -> BoxFuture<'static, Duration> {
+        let daemon = self.daemon.upgrade();
+        Box::pin(async move {
+            let Some(daemon) = daemon else {
+                return launch::READY;
+            };
+            launch::ready_wait(daemon.crew.linux.read_capacity(account).await)
         })
     }
 

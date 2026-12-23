@@ -6,6 +6,9 @@ const WINDOWS_HELPER_CONFLICT: &str = "windows_helper_conflict";
 const WINDOWS_HELPER_LOGON: &str = "windows_helper_logon";
 /// The folder an account's disk was moved to no longer keeps others out, or isn't that folder.
 const WINDOWS_DISK_LOCATION_REFUSED: &str = "windows_disk_location_refused";
+/// Windows lets this program read no drive letter, as when another program opened it with lowered
+/// rights. The disk itself is not at fault.
+const WINDOWS_DRIVES_HIDDEN: &str = "windows_drives_hidden";
 /// The path of the account's disk, or of the installed app, has characters that this computer's
 /// language for non-Unicode programs lacks.
 const WINDOWS_DISK_PATH_CHARACTERS: &str = "windows_disk_path_characters";
@@ -21,6 +24,7 @@ pub(super) fn failure(code: &str) -> VmError {
         "linux_token" => ("Linux security token verification", None),
         "linux_storage" => ("Linux storage preparation", None),
         "linux_storage_location" => ("Linux disk location", Some(WINDOWS_DISK_LOCATION_REFUSED)),
+        "linux_storage_drives" => ("Linux disk drive lookup", Some(WINDOWS_DRIVES_HIDDEN)),
         "linux_storage_characters" => (
             "Linux disk path characters",
             Some(WINDOWS_DISK_PATH_CHARACTERS),
@@ -66,6 +70,11 @@ mod tests {
                 "linux_storage_location",
                 "Linux disk location",
                 Some(WINDOWS_DISK_LOCATION_REFUSED),
+            ),
+            (
+                "linux_storage_drives",
+                "Linux disk drive lookup",
+                Some(WINDOWS_DRIVES_HIDDEN),
             ),
             (
                 "linux_storage_characters",

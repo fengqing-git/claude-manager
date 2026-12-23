@@ -68,7 +68,7 @@ pub use redact::{StreamRedaction, sees_desktop_fields};
 pub use request::{RequestError, ViewerRequest, parse_request};
 pub use rights::is_slash_command;
 pub use status::{
-    AttentionReason, CannotResume, CannotSend, ChatControls, ChatNeed, ChatStatus,
+    AttentionReason, CannotResume, CannotSend, CannotStart, ChatControls, ChatNeed, ChatStatus,
     ConversationState, ModelChoice, PermissionModeId, QueuedMessage, QueuedStage, Switching,
     TerminalOption, TerminalPrompt,
 };

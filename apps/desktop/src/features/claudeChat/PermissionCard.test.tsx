@@ -721,6 +721,22 @@ describe('what a settled request leaves', () => {
     expect(await screen.findByRole('button', { name: '計畫 · 繼續規劃' })).toBeInTheDocument();
   });
 
+  it('keeps what the person wants changed beside a plan sent back, and never beside a yes', async () => {
+    const plan = request({
+      request: 'plan',
+      tool: 'ExitPlanMode',
+      state: 'denied',
+      summary: 'split step 2',
+      input: { plan: '1. first step' },
+    });
+    const { unmount } = renderWithProviders(<SettledRequest item={plan} />);
+    expect(await screen.findByText('split step 2')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<SettledRequest item={{ ...plan, state: 'allowed', summary: 'Yes' }} />);
+    await screen.findByRole('button', { name: '計畫 · 已核准' });
+    expect(screen.queryByText('Yes')).toBeNull();
+  });
+
   it('keeps the plan under the line that says it went to the terminal', async () => {
     renderWithProviders(
       <SettledRequest

@@ -1,6 +1,6 @@
 // Everything the sidebar shows of one account, read from the daemon's index and the stores the
 // open tabs keep, and put together as a tree with a title for every row.
-import { useDeferredValue, useEffect, useMemo } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
@@ -16,18 +16,12 @@ import type {
   IndexedConversation,
   InstanceView,
 } from '@/ipc/types';
+import { useHeldOrder } from './heldOrder';
 import { type ProjectName, projectNames } from './projectPaths';
 import { type ChatFacts, type RowTitle, rowTitles } from './rowTitles';
-import { filterTree, firstFound, searchable } from './sidebarFilter';
+import { type SearchResult, searchTree } from './searchedTree';
 import { useShowHeadless, useSidebarStore } from './sidebarStore';
-import {
-  buildSidebarTree,
-  isTaskRow,
-  type OpenTab,
-  type ProjectGroup,
-  type SidebarNode,
-  type SidebarTree,
-} from './sidebarTree';
+import { buildSidebarTree, isTaskRow, type OpenTab, type SidebarTree } from './sidebarTree';
 import { useChatTaskRefs } from './useChatTaskRefs';
 
 /**
@@ -45,13 +39,15 @@ export function visibleConversations(
 }
 
 export interface SidebarData {
-  /** Everything, for actions and counts. */
+  /** Everything, for actions and counts, in the order the list has. */
   tree: SidebarTree;
+  /** That order waits for the person to leave the list: it has changed since. */
+  isHeld: boolean;
   /** What the search leaves. */
   shown: SidebarTree;
-  /** The first row the search found; null without one. */
-  found: string | null;
   query: string;
+  /** What the query finds as it is typed now, which `shown` may not have followed yet. */
+  search(): SearchResult;
   titles: ReadonlyMap<string, RowTitle>;
   names: ReadonlyMap<string, ProjectName>;
   labels: ReadonlyMap<string, ConversationLabel>;
@@ -136,7 +132,7 @@ export function useSidebarData(view: InstanceView): SidebarData {
     [labelList],
   );
 
-  const { tree, hiddenHeadless } = useMemo(() => {
+  const { latest, hiddenHeadless } = useMemo(() => {
     const open: OpenTab[] = tabs.map((tab, index) => ({
       tab,
       session: tab.kind === 'claude' ? (facts[index]?.session ?? null) : null,
@@ -144,7 +140,7 @@ export function useSidebarData(view: InstanceView): SidebarData {
     const linked = new Map(Object.entries(links).map(([child, link]) => [child, link.parent]));
     const all = index?.conversations ?? [];
     const conversations = visibleConversations(all, open, showHeadless);
-    const tree = buildSidebarTree({
+    const latest = buildSidebarTree({
       tabs: open,
       conversations,
       projects: index?.projects ?? [],
@@ -152,8 +148,9 @@ export function useSidebarData(view: InstanceView): SidebarData {
       pins: pinRanks(labelList),
       chatTasks,
     });
-    return { tree, hiddenHeadless: all.length - conversations.length };
+    return { latest, hiddenHeadless: all.length - conversations.length };
   }, [tabs, facts, links, index, labelList, showHeadless, chatTasks]);
+  const { tree, isHeld } = useHeldOrder(latest, index);
 
   const isHere = useMemo(() => (path: string) => isThisComputer(path, folders), [folders]);
 
@@ -183,30 +180,19 @@ export function useSidebarData(view: InstanceView): SidebarData {
     [tree.projects],
   );
 
+  const search = useCallback(
+    (wanted: string) =>
+      searchTree(tree, wanted, {
+        titles,
+        names,
+        isThisComputer: isHere,
+        thisComputer: t('tabs.thisComputer'),
+      }),
+    [tree, titles, names, isHere, t],
+  );
   // Typing stays quick: the list follows the query when it has the time.
   const searched = useDeferredValue(query);
-  const { shown, found } = useMemo(() => {
-    const wanted = searchable(searched.trim());
-    if (!wanted) return { shown: tree, found: null };
-    // A project is found by its name, or by its name with the folders that tell it apart.
-    const projectNames = (path: string): string[] => {
-      if (isHere(path)) return [t('tabs.thisComputer')];
-      const name = names.get(path);
-      if (!name) return [path];
-      return name.hint ? [name.name, `${name.name} ${name.hint}`] : [name.name];
-    };
-    const matches = (node: SidebarNode) => {
-      if (node.kind === 'chatTask') return searchable(node.task.title).includes(wanted);
-      if (node.kind === 'chatTasksMore') return false;
-      const title = titles.get(node.key);
-      const prompt = node.kind === 'conversation' ? (node.indexed?.prompt ?? '') : '';
-      return searchable(`${title?.title ?? ''}\n${prompt}\n${title?.place ?? ''}`).includes(wanted);
-    };
-    const projectMatches = (project: ProjectGroup) =>
-      projectNames(project.path).some((name) => searchable(name) === wanted);
-    const shown = filterTree(tree, matches, projectMatches);
-    return { shown, found: firstFound(shown, matches, projectMatches) };
-  }, [tree, searched, titles, names, isHere, t]);
+  const shown = useMemo(() => search(searched).shown, [search, searched]);
 
   const current = useMemo(() => {
     if (!active) return null;
@@ -218,9 +204,10 @@ export function useSidebarData(view: InstanceView): SidebarData {
 
   return {
     tree,
+    isHeld,
     shown,
-    found,
     query,
+    search: () => search(query),
     titles,
     names,
     labels,

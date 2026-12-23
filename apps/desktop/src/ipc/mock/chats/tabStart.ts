@@ -2,7 +2,7 @@
 // tab's host becomes the daemon's, the account starts if it must, and `claude` starts in the
 // host's terminal in the mode asked for, in the worktree asked for, taking up the conversation
 // asked for. It says hello a moment later; a `claude` the CLI would not start ends before that.
-import type { ChatRef, StartChat } from '@/gen/proto';
+import type { ApiError, ChatRef, StartChat } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatHosts } from '../chatHosts';
 import type { ClaudeLaunch } from '../claudeLaunch';
@@ -26,8 +26,8 @@ export interface StartDeps {
   worktrees: MockWorktrees;
   engines: MockEngines;
   models: MockClaudeModels;
-  /** Starts the account unless it runs; false when it did not come up. */
-  startAccount(instance: string): Promise<boolean>;
+  /** Starts the account unless it runs: why it did not come up, null when it did. */
+  startAccount(instance: string): Promise<ApiError | null>;
   /** The live conversation that runs `session`, if one does. */
   running(session: string): TabChat | null;
   /** `session` ended here without a word said in it: it has no past to take up. */
@@ -105,13 +105,12 @@ function accountOf(runtime: MockRuntime, entry: MockInstance) {
 
 /**
  * Takes the start: the conversation made, its host the daemon's. `ready` runs once its `claude`
- * said hello; `failed` once the account did not come up.
+ * said hello.
  */
 export function startTab(
   deps: StartDeps,
   start: StartChat,
   ready: (tab: TabChat) => void,
-  failed: (tab: TabChat) => void,
 ): TabChat {
   check(deps, start);
   const host = start.host as string;
@@ -150,10 +149,10 @@ export function startTab(
   }
   deps.hosts.adopt(host, chat);
   const size = start.size ?? { cols: COLUMNS, rows: ROWS };
-  void deps.startAccount(entry.instance.id).then((isUp) => {
+  void deps.startAccount(entry.instance.id).then((failure) => {
     if (tab.isOver) return;
-    if (!isUp) {
-      failed(tab);
+    if (failure) {
+      deps.hosts.endUnstarted(host, failure);
       return;
     }
     // Read again in Linux just before: a sign-in that is missing fails the terminal's role.

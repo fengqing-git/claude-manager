@@ -16,6 +16,7 @@ use crate::real_plugin::allow_full_access;
 use crate::resumed::{ends, host_of, resume, turn};
 use crate::setup::{Computer, PhoneLink};
 use crate::support::commands_until;
+use crate::terminal::typed_until;
 
 const FIRST: &str = "5a4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 const SECOND: &str = "6a4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
@@ -474,6 +475,9 @@ async fn a_running_conversation_goes_by_its_rows_title_wherever_a_phone_sees_it(
         command["type"] == "fill_prompt"
     })
     .await;
+    // Its turn comes of its Enter, a moment after the box is filled: heard of before that, the
+    // daemon would still wait for one.
+    typed_until(&computer, 1, b"\r").await;
     turn(&computer, &host.id, FIRST, "t1", "carry on", "Back at it.");
     let rows_title = format!("about {FIRST}");
     entry_told(&mut phone, stream, FIRST, |entry| {

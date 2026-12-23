@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ChatItem } from '@/gen/proto';
+import type { ChatControls, ChatItem } from '@/gen/proto';
 import { DaemonError } from '@/ipc/errors';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
+import { LIVES_ON_MS } from '../stopped/endConversation';
 import { linkOf } from './daemonLink';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, settle } from './daemonTestKit';
@@ -36,6 +37,7 @@ beforeEach(async () => {
     .answer('chat.command', () => ({ outcome: 'done' }));
   tabId = useTerminalStore.getState().openTab(5, 'claude', '/work', { chat: true });
   await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
+  useTerminalStore.getState().updateTab(tabId, { phase: 'ready' });
   log = new DaemonLog();
   log.add('user-1', userBody('first'));
   fake.watch.watching().push('opened', log.opened());
@@ -153,6 +155,55 @@ describe('the watch', () => {
     expect(texts()).toBe('fix the login page | Done. | carry on | Carried on.');
   });
 
+  describe('when the daemon started the conversation again', () => {
+    const notices = () => (chat()?.items ?? []).filter((item) => item.kind === 'notice');
+    /** The conversation goes on as the daemon has it now: in an epoch of its own. */
+    const goOn = (epoch: string, controls: Partial<ChatControls>, said: string[] = []) => {
+      const relaunched = new DaemonLog(chatRef(), epoch, 1);
+      relaunched.controls = { ...relaunched.controls, ...controls };
+      for (const [at, text] of said.entries()) relaunched.add(`user-${at}`, userBody(text));
+      fake.watch.push('opened', relaunched.opened());
+      return relaunched;
+    };
+
+    it('says that full access is off, where it happened', () => {
+      goOn('epoch2', { mode: 'bypass' });
+      expect(notices()).toEqual([]);
+      const relaunched = goOn('epoch3', { mode: 'default' });
+      expect(notices()).toMatchObject([{ code: 'full_access_ended', detail: 'default' }]);
+      relaunched.add('user-9', userBody('carry on'));
+      fake.watch.push('events', relaunched.batch());
+      expect(texts()).toMatch(/notice \| carry on$/);
+    });
+
+    it('says so once, at the newest start, however often that happens', () => {
+      goOn('epoch2', { mode: 'bypass' });
+      const relaunched = goOn('epoch3', { mode: 'default' });
+      relaunched.add('user-9', userBody('carry on'));
+      fake.watch.push('events', relaunched.batch());
+      const again = goOn('epoch4', { mode: 'default' }, ['carry on']);
+      expect(texts()).toBe('carry on | notice');
+      again.add('user-10', userBody('and on'));
+      fake.watch.push('events', again.batch());
+      expect(texts()).toBe('carry on | notice | and on');
+
+      goOn('epoch5', { mode: 'bypass' });
+      expect(notices()).toEqual([]);
+      goOn('epoch6', { mode: 'acceptEdits' });
+      expect(notices()).toMatchObject([{ detail: 'acceptEdits' }]);
+      // The person chose another mode since: this start changed nothing.
+      goOn('epoch7', { mode: 'plan' });
+      expect(notices()).toEqual([]);
+    });
+
+    it('says nothing where it stayed on, or the person was leaving it', () => {
+      goOn('epoch2', { mode: 'bypass' });
+      goOn('epoch3', { mode: 'bypass', switching: { mode: 'default' } });
+      goOn('epoch4', { mode: 'default' });
+      expect(notices()).toEqual([]);
+    });
+  });
+
   it('leaves the past to the person once the snapshot holds what they said', () => {
     fake.watch.push('opened', log.opened(200, 'hb.u-a'));
     expect(fake.sent('chat.items')).toEqual([]);
@@ -192,6 +243,7 @@ describe('the watch', () => {
   it('leaves the tab to its terminal when the engine fails, and offers the old way back', () => {
     log.ended('failed');
     fake.watch.push('events', log.batch());
+    vi.advanceTimersByTime(LIVES_ON_MS);
     expect(chat()).toMatchObject({
       phase: 'unavailable',
       reason: 'bridge_failed',

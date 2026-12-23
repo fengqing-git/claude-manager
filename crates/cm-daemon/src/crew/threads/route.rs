@@ -13,7 +13,7 @@ use tokio::time::Instant;
 
 use crate::crew::board::Task;
 use crate::crew::directory::validate::invalid;
-use crate::crew::git::TaskGit;
+use crate::crew::git::{TaskGit, Urgency};
 use crate::crew::scope::overlaps::is_one_work;
 use crate::crew::scope::paths::{self, is_within};
 use crate::crew::{Crew, State};
@@ -238,7 +238,7 @@ impl Crew {
             && found.worktree.is_some();
         let read = match self.goal_git(&found.goal) {
             Ok(goal) if has_own => {
-                let files = self.repos.files(goal, TaskGit::of(&found));
+                let files = self.repos.files(goal, TaskGit::of(&found), Urgency::Waited);
                 tokio::time::timeout(CHANGED_READ, files).await.ok()
             }
             _ => None,

@@ -72,7 +72,8 @@ export function usePluginActions() {
       const plugin = installed.find(target.slug, target.id);
       const isUnderWay =
         underWay.installing.has(target.slug) ||
-        (plugin !== undefined && underWay.updating.has(plugin.id));
+        // One the daemon started by itself has no mutation here.
+        (plugin !== undefined && (underWay.updating.has(plugin.id) || plugin.updating === true));
       return isUnderWay ? (progressShare(progress[target.slug]) ?? 0) : undefined;
     },
     get: (target: ActionTarget) => {

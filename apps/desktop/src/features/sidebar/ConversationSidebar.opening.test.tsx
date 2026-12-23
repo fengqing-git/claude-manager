@@ -1,5 +1,5 @@
 // Opening from the list: the conversation chosen last is the one on screen, however long another
-// took to check, and an ended one shows where it stopped before anything has to start.
+// took to check, and an ended one shows where it stopped before anything starts.
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useChatStore } from '@/features/claudeChat/chatStore';
@@ -123,7 +123,7 @@ describe('opening one, then another before it was checked', () => {
 });
 
 describe('an ended conversation of an account that is not running', () => {
-  it('shows where it stopped before the account is asked to start', async () => {
+  it('shows where it stopped, and goes on without asking once chosen again', async () => {
     const ended = store().openTab(4, 'claude', PAPERS, { chat: true, resume: CHART });
     store().updateTab(ended, { phase: 'exited', endedByStop: true });
     const other = store().openTab(4, 'claude', PAPERS, { chat: true });
@@ -135,8 +135,11 @@ describe('an ended conversation of an account that is not running', () => {
     const tree = await list();
     await user.click(await within(tree).findByText('第三章的圖表重畫'));
     expect(store().active[4]).toBe(ended);
-    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(tabs(4)).toHaveLength(2);
+    await user.click(within(tree).getByText('第三章的圖表重畫'));
+    await waitFor(() => expect(tabs(4)).not.toContain(ended));
+    expect(store().tabs[store().active[4] ?? '']).toMatchObject({ resume: CHART });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     unmount();
   });
 });

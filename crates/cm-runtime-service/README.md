@@ -165,8 +165,10 @@ SID, reads the DACLs back, and holds every handle without delete sharing until L
 exits; QEMU gets the volume paths of these handles. QEMU reads them in the computer's
 ANSI code page, so a path with a character that page lacks is refused: Windows would
 swap it for a similar one, and with it the folder. A refusal has the public code
-`linux_storage_location`, or `linux_storage_characters` for such a character. Requests
-without `storage` are byte for byte what they were, and get the same grants. The
+`linux_storage_location`, or `linux_storage_characters` for such a character. When Windows
+won't tell the requester what any drive letter stands for, the system drive's included, as
+after another program opened the app with lowered rights, it is `linux_storage_drives`.
+Requests without `storage` are byte for byte what they were, and get the same grants. The
 threats, and what this can't stop, are in `docs/security.md`.
 
 Wherever the files are, QEMU must open the very files the service holds

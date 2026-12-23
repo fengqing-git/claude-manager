@@ -43,8 +43,14 @@ fn is_replaced_whole_and_read_back_as_it_was() {
     save(dir.path(), &kept).unwrap();
     kept.chats.push(NEXT.into());
     kept.is_unseen = true;
+    kept.limit = Some(DesktopUsageLimit {
+        window: Some("five_hour".into()),
+        resets_at: Some(kept.updated_at),
+    });
     save(dir.path(), &kept).unwrap();
-    assert_eq!(load(dir.path()), Some(kept));
+    assert_eq!(load(dir.path()), Some(kept.clone()));
+    let config = kept.resume_config().unwrap();
+    assert_eq!((config.queue, config.limit), (kept.queue, kept.limit));
     let names: Vec<_> = std::fs::read_dir(dir.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -256,7 +262,7 @@ fn a_fork_keeps_neither_the_session_it_came_from_nor_a_stand_in() {
 }
 
 /// What a phone takes a conversation up in: the mode and model it last ran with, kept beside
-/// the start's own, which [繼續] still starts from; an older file has only the start's.
+/// the start's own, whose mode [繼續] still starts from; an older file has only the start's.
 #[test]
 fn keeps_the_mode_and_model_it_last_ran_with_apart_from_how_it_started() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -287,4 +293,21 @@ fn keeps_the_mode_and_model_it_last_ran_with_apart_from_how_it_started() {
         Some(PermissionModeId::Plan),
         "[繼續] as it started"
     );
+    assert_eq!(again.launch.model, None, "it named none: the session's own");
+}
+
+/// Such as one that moved to a worktree on the model picked where it began, and was switched since.
+#[test]
+fn goes_on_with_the_model_picked_last_where_its_start_named_one() {
+    let mut kept = saved();
+    kept.launch.model = Some("sonnet".into());
+    let model = |kept: &SavedConversation| kept.resume_config().unwrap().launch.model;
+    assert_eq!(model(&kept).as_deref(), Some("sonnet"));
+    kept.last = Some(LaunchChoice {
+        mode: Some(PermissionModeId::Plan),
+        ..LaunchChoice::default()
+    });
+    assert_eq!(model(&kept).as_deref(), Some("sonnet"));
+    kept.last.as_mut().unwrap().model = Some("opus".into());
+    assert_eq!(model(&kept).as_deref(), Some("opus"));
 }

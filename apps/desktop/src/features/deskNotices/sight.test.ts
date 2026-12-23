@@ -101,14 +101,18 @@ describe('協作’s page', () => {
 });
 
 describe('what the daemon is told', () => {
-  it('is the window’s label alone when it is not in front, or shows nothing of this', () => {
+  it('is the window’s label alone when it is not in front', () => {
     expect(sightOf('main', null)).toEqual({ window: 'main' });
-    expect(sightOf('main', { chats: [] })).toEqual({ window: 'main' });
+  });
+
+  it('is that it is in front, whatever page it shows', () => {
+    expect(sightOf('main', { chats: [] })).toEqual({ window: 'main', isFront: true });
   });
 
   it('names the conversations, the project and the goal', () => {
     expect(sightOf('main', { chats: [chat('a')], project: 'p1', goal: 'g1' })).toEqual({
       window: 'main',
+      isFront: true,
       chats: [chat('a')],
       project: 'p1',
       goal: 'g1',

@@ -563,6 +563,12 @@ pub enum CrewStopCause {
     OpenFiles,
     /// This computer's folder of conversations is not mounted in its account's Linux.
     RecordsNotMounted,
+    /// The Linux disk of an account it needs, its member's or the one that makes its worktree, is
+    /// being moved to another place. It can go on once the move is over.
+    DiskMoving,
+    /// The Linux disk of an account it needs, its member's or the one that makes its worktree,
+    /// can't be read: most often it is on an external disk that is not connected.
+    DiskMissing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

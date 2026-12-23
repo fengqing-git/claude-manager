@@ -13,7 +13,7 @@ use super::*;
 
 const DATA: &str = "/data";
 
-fn empty() -> DiskLocations {
+pub(super) fn empty() -> DiskLocations {
     let store = StoreHandle::new(Store::open_in_memory().unwrap());
     let paths = Paths::with_root(Profile::Dev, DATA.into());
     DiskLocations::new(&paths, store, Vec::new())
@@ -27,7 +27,7 @@ fn location(path: &str) -> DiskLocationRecord {
     }
 }
 
-async fn account(locations: &DiskLocations, place: Option<DiskLocationId>) -> Instance {
+pub(super) async fn account(locations: &DiskLocations, place: Option<DiskLocationId>) -> Instance {
     let record = NewInstanceRecord {
         id: InstanceId::generate(),
         name: InstanceName::parse("Work").unwrap(),

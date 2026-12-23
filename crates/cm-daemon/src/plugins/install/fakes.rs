@@ -297,6 +297,8 @@ pub(crate) struct FakeRunner {
     pub(crate) stops: Mutex<Vec<Option<PluginGrantEnd>>>,
     /// The plugins that host a session now, which ends when they stop.
     pub(crate) sessions: Mutex<HashSet<String>>,
+    /// The plugins whose session ends right after someone looked at it.
+    pub(crate) ending: Mutex<HashSet<String>>,
     pub(crate) session_changes: watch::Sender<u64>,
 }
 
@@ -381,7 +383,11 @@ impl Runner for FakeRunner {
     }
 
     fn hosts_session(&self, id: &str) -> bool {
-        guard(&self.sessions).contains(id)
+        let is_open = guard(&self.sessions).contains(id);
+        if guard(&self.ending).remove(id) {
+            self.set_session(id, false);
+        }
+        is_open
     }
 
     fn session_changes(&self) -> watch::Receiver<u64> {

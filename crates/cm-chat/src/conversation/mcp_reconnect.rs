@@ -1,7 +1,8 @@
 //! Reconnecting an MCP server from the desktop's panel or a phone: the plugin runs the CLI's own
 //! `/mcp reconnect` (`hooks/mcp.ts`) once the session is idle and answers with the CLI's words.
-//! Its outcome says whether the CLI ran it; how each server then stands comes with the panel's
-//! next reading of them.
+//! Its outcome says whether the servers asked for are connected now, by those words: the panel's
+//! next reading of them may still be the one from before, and never names a server the session
+//! does not know.
 
 use cm_chat_proto::ChatCommandResult;
 
@@ -22,6 +23,24 @@ pub(super) struct McpReconnecting {
     number: u32,
 }
 
+/// Whether the CLI's words say that every server asked for is connected. For one it says
+/// `Reconnected to x` (`Successfully reconnected to x` in older versions), for `all`
+/// `Reconnected 1 of 2 MCP servers (…)`. What went wrong has words too (`Couldn't reconnect to x`,
+/// `x needs sign-in. …`, `MCP server "x" not found`); there are none when the plugin did not name
+/// the server to the CLI.
+fn is_reconnected(text: &str) -> bool {
+    let text = text.trim();
+    let Some(rest) = text.strip_prefix("Reconnected ") else {
+        return text == "No MCP servers need reconnecting"
+            || text.starts_with("Successfully reconnected to ");
+    };
+    match *rest.split_whitespace().take(3).collect::<Vec<_>>() {
+        [count, "of", all] if count.parse::<u32>().is_ok() => count == all,
+        ["to", ..] => true,
+        _ => false,
+    }
+}
+
 impl Conversation {
     pub(super) fn reconnect_mcp(&mut self, key: &str, server: &str) -> CommandOutcome {
         let request_id = self.next_request_id("c");
@@ -40,8 +59,6 @@ impl Conversation {
         Ok(ChatCommandResult::Done)
     }
 
-    /// The plugin names to the CLI only a server the session knows: with no words of the CLI's,
-    /// nothing ran.
     pub(super) fn mcp_reconnect_answered(&mut self, request_id: &str, text: &str) {
         let Some(index) = self
             .switches
@@ -51,22 +68,24 @@ impl Conversation {
         else {
             return;
         };
-        let result = if text.trim().is_empty() {
-            SwitchResult::Failed { reason: None }
-        } else {
+        let result = if is_reconnected(text) {
             SwitchResult::Done
+        } else {
+            SwitchResult::Failed { reason: None }
         };
         self.end_reconnect(index, result);
     }
 
+    /// A turn may hold the reconnect back for longer than this: what the CLI says after it still
+    /// counts.
     pub(super) fn mcp_reconnect_timed_out(&mut self, number: u32) {
-        if let Some(index) = self
+        let late = self
             .switches
             .reconnects
             .iter()
-            .position(|reconnect| reconnect.number == number)
-        {
-            self.end_reconnect(index, SwitchResult::Unconfirmed);
+            .find(|reconnect| reconnect.number == number);
+        if let Some(key) = late.map(|reconnect| reconnect.key.clone()) {
+            self.note_outcome(key, DesktopSwitch::McpReconnect, SwitchResult::Unconfirmed);
         }
     }
 

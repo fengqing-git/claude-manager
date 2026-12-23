@@ -7,19 +7,25 @@ import { diskName } from '@/i18n/diskText';
 import { describeError } from '@/i18n/errorText';
 import { useDaemon, useDaemonEvents } from '@/ipc/DaemonProvider';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { DiskMoveEnded, InstanceView, Notice } from '@/ipc/types';
+import type { DiskMoveEnded, InstanceId, InstanceView, Notice } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { showToast } from '@/ui/Toast';
+import { followMoveEnd, forgetMoveEnd, type MoveTrouble, moveEnded, sayMoveEnd } from './moveEnds';
 import { isMoveSheetOpen } from './openMoveSheets';
 import { useDiskError } from './useDiskError';
 import { usePlaceText } from './usePlaceText';
 
 /** Long enough to read two sentences and decide. */
 const LASTING = { timeout: 15_000 };
+/** What went wrong stays until it is dealt with, put away or no longer so. */
+const STAYING = { timeout: 0 };
+/** A move takes minutes, and the person went on with something else meanwhile. */
+const LATE = { leavesBoxFree: true, waitsForSomebody: true };
 
 /**
  * How each sandbox's move ended, and what the daemon found out about old copies by itself. What
- * went wrong with a move whose sheet is open shows there instead.
+ * went wrong with a move whose sheet is open shows there instead. With the app out of sight the
+ * notice window tells of a move's end too.
  */
 export function useDiskMoveToasts(): void {
   const { t } = useTranslation();
@@ -36,9 +42,9 @@ export function useDiskMoveToasts(): void {
       .getQueryData<InstanceView[]>(queryKeys.instances)
       ?.find((view) => view.instance.id === instance);
 
-  const moveAgain = (instanceId: string) => ({
+  const moveAgain = (instanceId: InstanceId, trouble?: MoveTrouble) => ({
     label: t('disks.move.again'),
-    onAction: () => dialogs.open({ kind: 'moveDisk', instanceId }),
+    onAction: () => dialogs.open({ kind: 'moveDisk', instanceId, trouble }),
   });
 
   const ended = ({ instance, from, to, outcome }: DiskMoveEnded) => {
@@ -46,25 +52,33 @@ export function useDiskMoveToasts(): void {
     if (!view) return;
     const { name } = view.instance;
     const { oldDisk } = view.status;
+    moveEnded(instance, outcome, view.status);
     switch (outcome.kind) {
       case 'moved':
-        showToast({
-          title: places.done(name, to),
-          description:
-            outcome.freed > 0
-              ? t('disks.move.freed', {
-                  drive: diskName(from, t),
-                  size: format.bytes(outcome.freed),
-                })
-              : oldDisk
-                ? t('disks.move.kept')
-                : undefined,
-          tone: 'success',
-        });
+        sayMoveEnd(
+          instance,
+          {
+            ...LATE,
+            title: places.done(name, to),
+            description:
+              outcome.freed > 0
+                ? t('disks.move.freed', {
+                    drive: diskName(from, t),
+                    size: format.bytes(outcome.freed),
+                  })
+                : oldDisk
+                  ? t('disks.move.kept')
+                  : undefined,
+            tone: 'success',
+          },
+          LASTING,
+        );
         return;
       case 'notChecked':
-        showToast(
+        sayMoveEnd(
+          instance,
           {
+            ...LATE,
             title: places.done(name, to),
             description:
               oldDisk && t('disks.move.notChecked', { size: format.bytes(oldDisk.bytes) }),
@@ -74,8 +88,10 @@ export function useDiskMoveToasts(): void {
         return;
       case 'startFailed':
         if (isMoveSheetOpen(instance)) return;
-        showToast(
+        sayMoveEnd(
+          instance,
           {
+            ...LATE,
             title: t('disks.move.startFailed.title', { name }),
             description: t('disks.move.startFailed.hint'),
             tone: 'error',
@@ -90,25 +106,27 @@ export function useDiskMoveToasts(): void {
                   .catch((error: unknown) => showError(error, { instanceId: instance })),
             },
           },
-          LASTING,
+          STAYING,
         );
         return;
       case 'failed': {
         if (isMoveSheetOpen(instance)) return;
         const text = describeError(readError(outcome.error), currentLanguage());
-        showToast(
+        sayMoveEnd(
+          instance,
           {
+            ...LATE,
             title: text.title,
             description: text.hint,
             tone: 'error',
-            action: moveAgain(instance),
+            action: moveAgain(instance, outcome),
           },
-          LASTING,
+          STAYING,
         );
         return;
       }
       case 'cancelled':
-        showToast({ title: t('disks.move.cancelled', { name }) });
+        sayMoveEnd(instance, { title: t('disks.move.cancelled', { name }) });
         return;
     }
   };
@@ -125,6 +143,7 @@ export function useDiskMoveToasts(): void {
         const { id, name } = view.instance;
         showToast(
           {
+            ...LATE,
             title: t('disks.move.unfinished', { name }),
             description: t('disks.move.unfinishedHint'),
             tone: 'warn',
@@ -137,6 +156,7 @@ export function useDiskMoveToasts(): void {
       case 'disk_leftover':
         showToast(
           {
+            ...LATE,
             title: t('disks.leftover.kept', { names, drive }),
             description: t('disks.leftover.keptHint'),
           },
@@ -159,7 +179,29 @@ export function useDiskMoveToasts(): void {
   };
 
   useDaemonEvents((event) => {
-    if (event.event === 'instance.moveDisk.ended') ended(event.data);
-    else if (event.event === 'notice') told(event.data);
+    switch (event.event) {
+      case 'instance.moveDisk.ended':
+        ended(event.data);
+        return;
+      case 'notice':
+        told(event.data);
+        return;
+      case 'instance.status':
+        followMoveEnd(event.data.instance, event.data.status);
+        return;
+      case 'instance.changed':
+        followMoveEnd(event.data.instance.id, event.data.status);
+        return;
+      case 'instance.removed':
+        forgetMoveEnd(event.data.id);
+        return;
+      case 'snapshot':
+        for (const { instance, status } of event.data.instances) {
+          followMoveEnd(instance.id, status);
+        }
+        return;
+      default:
+        return;
+    }
   });
 }

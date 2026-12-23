@@ -5,6 +5,7 @@
     "row": {
       "running": "実行中",
       "notRunning": "未実行",
+      "ended": "終了（タブは開いたまま）",
       "startedBy": "{place} から",
       "close": "タブを閉じる",
       "worktree": "worktree {name}",
@@ -79,11 +80,8 @@
       "pinned": "ピン留め",
       "projects": "プロジェクト"
     },
-    "start": {
-      "title": "「{name}」を起動しますか？",
-      "body": "「{name}」のサンドボックスは実行されていません。「{title}」を続けるには先に起動する必要があり、少し時間がかかることがあります。",
-      "confirm": "起動して続ける",
-      "blockedTitle": "「{name}」を起動できません"
+    "cantStart": {
+      "title": "「{name}」を起動できません"
     },
     "filter": {
       "label": "会話の絞り込み",
@@ -118,7 +116,7 @@
       "why": {
         "allOpen": "すべて開いています",
         "cannotOpen": "開ける会話がありません",
-        "noneOpen": "開いている会話がありません",
+        "noneOpen": "タブで開いている会話がありません",
         "opening": "「{name}」の会話を開き終わるまでお待ちください"
       },
       "progress": {
@@ -151,6 +149,7 @@
         },
         "raise": "アカウント設定でメモリを増やせます。",
         "accountDown": "「{name}」のサンドボックスが停止しました",
+        "accountFailed": "「{name}」のサンドボックスを起動できませんでした",
         "tally": "{opened, plural, =0 {{left} 件とも開いていません。} other {# 件を開き、{left} 件は開いていません。}}",
         "rest": "残りの {count, plural, other {# 件}}は開いています。"
       },
@@ -162,6 +161,7 @@
         "kind": {
           "working": "返信中",
           "waiting": "回答待ち",
+          "unknown": "返信中の可能性",
           "tasks": "バックグラウンドタスク {count, plural, other {# 件}}が実行中",
           "queued": "送信待ちのメッセージ {count, plural, other {# 件}}",
           "draft": "未送信の下書き",

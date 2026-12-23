@@ -13,7 +13,12 @@ const stopped: ChatHostRecovery = {
   at: '2026-11-21T08:00:00Z',
 };
 const ended = { endedByStop: false, exitCode: 1 };
-const waiting = (id: string) => ({ id, text: id, images: [], state: 'waiting' as const });
+const waiting = (id: string, state: 'waiting' | 'failed' = 'waiting') => ({
+  id,
+  text: id,
+  images: [],
+  state,
+});
 
 afterEach(() => useChatStore.setState({ chats: {} }));
 
@@ -50,6 +55,31 @@ describe('the bar under an ended chat tab', () => {
       expect(await screen.findByRole('status')).not.toHaveTextContent('排隊的訊息');
       again.unmount();
     }
+  });
+
+  it('says that what a used-up limit keeps takes one press more', async () => {
+    showChat('tab', {
+      waiting: [waiting('one', 'failed'), waiting('two')],
+      usageLimit: { window: 'five_hour', resetsAt: null },
+    });
+    const held = { kind: 'ended', reason: 'instance_stopping' } as const;
+    const { unmount } = renderWithProviders(
+      <TabStatusBar tab={{ ...ended, id: 'tab', held }} onReopen={() => {}} onClose={() => {}} />,
+    );
+    const bar = await screen.findByRole('status');
+    expect(bar).toHaveTextContent('還有 2 則訊息先留著，繼續後按「立即送出」才會送出');
+    expect(bar).not.toHaveTextContent('繼續後會送出');
+    unmount();
+  });
+
+  it('says what else there is to say on a line of its own', async () => {
+    const { unmount } = renderWithProviders(
+      <TabStatusBar tab={ended} note="more" onReopen={() => {}} onClose={() => {}} />,
+    );
+    const said = (await screen.findByText('more')).parentElement;
+    expect(said).toHaveTextContent('工作階段已結束，離開碼 1');
+    expect(said).toHaveAttribute('data-wraps');
+    unmount();
   });
 
   it('keeps its own words while a rebuild is under way, or none was needed', async () => {

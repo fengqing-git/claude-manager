@@ -1515,6 +1515,8 @@ impl FromWire for t::CrewStopCause {
             "signed_out" => Self::SignedOut,
             "open_files" => Self::OpenFiles,
             "records_not_mounted" => Self::RecordsNotMounted,
+            "disk_moving" => Self::DiskMoving,
+            "disk_missing" => Self::DiskMissing,
             _ => Self::Unknown,
         })
     }
@@ -2483,6 +2485,7 @@ impl FromWire for t::OldDisk {
             path: w::field(object, "path", w::de::<String>)?,
             bytes: w::field(object, "bytes", w::de::<u64>)?,
             can_go_back: w::field(object, "canGoBack", w::de::<bool>)?,
+            is_used_elsewhere: w::field(object, "isUsedElsewhere", w::opt(w::de::<bool>))?,
         })
     }
 }

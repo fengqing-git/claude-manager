@@ -34,7 +34,7 @@
 - daemon 新增 `chat_host` 模組。每個 Claude 對話分頁一個 `ChatHost`：`id`（daemon 產生；分頁 id 存在 `record`，接回時沿用，以分頁 id 為鍵的 `subSessionStore` 等不必改）、帳號、`cwd`、App 的不透明資料 `record` 與 `revision`、`appVersion`，以及兩個角色各一個保管中的工作階段：`terminal`（`claude` 的 PTY）與 `bridge`（橋接的管線）。`ChatHost` 是程序的容器，不是對話：裡面的 CLI session id 會因 `/clear`、續接而換，第 2 階段的 `ChatRef` 以 session id 為鍵（`protocol.md` 待決定 3），掛在 host 上。
 - 啟動方式不變：App 照舊算參數、送橋接程式與 `init`，只在 `terminal.attach` 帶 `host: {id, role}`。daemon 把開好的工作階段交給 host 的保管工作，不再交給 `relay`。
 - 和現在唯一的差別：**用戶端斷線＝離開，程式繼續**；結束要送 `close` 或呼叫 `chatHost.end`。`ActivityGuard`、子對話名額（`daemon/streams/attach/mod.rs:46-48`）、帳號停止的 `ending` 都跟著工作階段，不跟著連線。
-- 角色狀態 `starting → running → exited | failed`；host 有角色在執行時是 `live`，否則 `ended`（`endedBy`：`exited`、`instance_stopping`、`idle`、`daemon_restarted`、`claude_desktop`）。`terminal` 結束、又沒有觀看者時，daemon 30 秒後關掉同一 host 的 `bridge`；有觀看者時照舊由 App 決定（worktree 移除要用它）。
+- 角色狀態 `starting → running → exited | failed`；host 有角色在執行時是 `live`，否則 `ended`（`endedBy`：`exited`、`instance_stopping`、`idle`、`daemon_restarted`、`claude_desktop`）。結束的原因寫進 host 的 `record.json`（`endedBy`），daemon 重新啟動後照說原本的；沒有寫的，就是 daemon 停下時還在執行。`terminal` 結束、又沒有觀看者時，daemon 30 秒後關掉同一 host 的 `bridge`；有觀看者時照舊由 App 決定（worktree 移除要用它）。
 
 ### daemon API
 
@@ -72,7 +72,7 @@
 
 - 能延續：結束 App、重新載入、關視窗、Mac 睡眠（推論）。不能延續：更新、daemon 重啟或當掉、帳號停止、登出與關機。
 - 不能延續時只用 CLI 公開的旗標：分頁以 `record` 裡的 CLI session id 走既有的 `reopenChat`（`--resume <id>`；fork 還沒有自己的檔時照舊加 `--fork-session`，`cc/reopenChat.ts:5-27`、`cc/bridgeSession.ts:161-168`）。歷史由橋接讀 CLI 的工作階段檔（現行 `read_session`）；進行中的那一輪中斷、未答的詢問消失，分頁說明原因。
-- daemon 啟動時讀 `chats/*/record.json`，每個 host 標成 `ended`／`daemon_restarted`、不開機；App 依此把分頁放回原位（之後怎麼續接見待決定 1）。
+- daemon 啟動時讀 `chats/*/record.json`，每個 host 標成 `ended`（停下時還在執行的是 `daemon_restarted`，先前就結束的照原本的原因）、不開機；App 依此把分頁放回原位（之後怎麼續接見待決定 1）。
 - 開啟 host 的 App 版本和現在不同時不接回，改走續接：橋接與外掛協定可能不合（`cc/bridgeSession.ts:295-299`）。更新本來就會讓程式結束，這只是保險。
 - 更新前（已決定 1，`apps/desktop/src/features/updates/`）：確認對話框列出進行中的對話並提供「這一輪結束後再更新」，文字與畫面見 `docs/ux/screens.md`「App 更新」。
   - 來源：App 的對話狀態（`cc/tabActivity.ts`，由 host 的橋接紀錄重建），分得出「Claude 工作中」與「在等你回答」。daemon 的 `daemon/chat_host/turns.rs` 只為閒置規則算一個「忙不忙」（含背景任務），沒有放進協定；所以協定與模擬背景服務都沒有改。
@@ -99,7 +99,7 @@
 
 ## 前端改動
 
-- **啟動**：連上 daemon 後叫 `chatHost.list`，依 `record` 以原本的分頁 id、順序、父子關係與選取放回分頁（`terminalStore` 仍不存，改由 daemon 重建，`term/terminalStore.ts:135-138` 的說明要改）。`live` 的接回：選取中的先接，其餘在背景依序接（同時最多 4 個），重建期間蓋上「正在接回…」；`ended` 的顯示已結束與［繼續］。
+- **啟動**：連上 daemon 後叫 `chatHost.list`，依 `record` 以原本的分頁 id、順序、父子關係與選取放回分頁（`terminalStore` 仍不存，改由 daemon 重建，`term/terminalStore.ts:135-138` 的說明要改）。`live` 的接回：選取中的先接，其餘在背景依序接（同時最多 4 個），重建期間蓋上「正在接回…」；`ended` 的顯示已結束與［繼續］；其中一句話都沒說過的新對話（`ChatHost.isBlank`）不放回，host 跟著結束。
 - **終端機**（`term/terminalRegistry.ts`）：新增接上保管中工作階段的路徑：`terminal.reset()`、重播（遇到尺寸變更先等前面寫完再 `resize`）、`live` 後 fit。關分頁改叫 `chatHost.end`；`reconnectTerminal` 先 `close` 舊的再開新的，仍在同一個 host。
 - **對話重建**（`cc/bridgeSession.ts` 加 `cc/rehydrate.ts`）：接上 `bridge` 角色，以 `record.seenSeq` 把重播分兩段：
   - `≤ seenSeq`：只更新狀態（`store.receive` 與純追蹤），不送指令、不交給等待中的請求、不開 `claude`、不開子對話，也不重送橋接程式與 `init`。
@@ -127,7 +127,7 @@
   4. 橋接行紀錄：跨資料塊切開的行完整、編號連續、`after`／`first`、換段、超長行。
   5. 接手與落後：舊觀看者收到 `taken_over`；停住的觀看者收到 `lagged`，寫個不停的程式被擋不超過上限。
   6. 帳號停止：工作階段結束、host 留著、`endedBy` 正確；`ActivityGuard` 與子對話名額在程式結束才放掉。
-  7. daemon 重啟（同一個 `CM_HOME`）：`record.json` 讀回、`run/chats` 清空、全部 `daemon_restarted`。
+  7. daemon 重啟（同一個 `CM_HOME`）：`record.json` 讀回、`run/chats` 清空，停下時還在執行的 `daemon_restarted`。
   8. `chatHost.end` 與刪帳號的清理；數量、`record`、圖片上限；revision 衝突；閒置規則。
 - 單元：終端機紀錄、vt100 包裝（移植 spike 的切塊與 UTF-8 測試）、行切分、`record.json` 原子寫入。前端（Vitest）：依 `chatHost.list` 還原分頁、`seenSeq` 兩段重播、`ready` 重播只接上、請求 id 字首、截過的紀錄、`record` 寫入時機。橋接：`guest/test_bridge_permission.py` 加 `answered`。
 - 模擬 App（`docs/checklists/chat-redesign.md` A）：模擬 daemon 實作 `chatHost.*`，開發用頁面加「模擬重新開啟 App」（丟掉前端狀態、留著模擬 daemon）。重跑 A1 關閉與保留（33–37）、A2 等待中的訊息（52–61）、權限卡與計畫（71–76）、倒回（80–83）、草稿（87–89）、A3 背景任務（119–121）、快速模式與輸出風格（125–129）、分頁上的狀態（133–134），每項中途「重新開啟」一次。
@@ -150,7 +150,7 @@
 下面五項由產品負責人定案；原本的選項留在後面供對照。
 
 1. 更新後：**A**。分頁放回原位，顯示「已中斷」與［繼續］，按了才開機續接；更新對話框列出進行中的對話，並提供「這一輪結束後再更新」。
-2. 閒置：`claude` 正在工作，或有未回答的權限詢問、提問、計畫核准時，一律不算閒置，帳號留著。一輪結束後沒有觀看者超過 `idleStopMinutes`，才結束 `claude`（之後可續接），帳號照常閒置停止。
+2. 閒置：`claude` 正在工作，或有未回答的權限詢問、提問、計畫核准時，一律不算閒置，帳號留著。一輪結束後沒有觀看者超過 `idleStopMinutes`，才結束 `claude`（之後可續接），帳號照常閒置停止。例外：插件開著、還歸插件的對話不算閒置（`docs/plugins.md`〈插件開的對話〉）。
 3. App 沒開時等待中的訊息：**A**，等 App 再開才送；結束對話框提示「有 N 則訊息等著送出」。
 4. 結束 App 的選項：**A**，「繼續執行」＝帳號與對話都留著。
 5. 範圍：**A**，只保管 Claude 對話分頁。

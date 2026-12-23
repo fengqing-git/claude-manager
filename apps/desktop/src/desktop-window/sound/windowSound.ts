@@ -58,6 +58,10 @@ export class WindowSound {
     this.button?.setTopInset(topInset);
   }
 
+  setFullscreen(isFullscreen: boolean): void {
+    this.button?.setFullscreen(isFullscreen);
+  }
+
   /** New pixels of the toplevel, which the button lies on. */
   see(frame: FrameHeader, rect: FrameRect, pixels: Uint8Array): void {
     if (!this.button) return;

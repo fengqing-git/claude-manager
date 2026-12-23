@@ -2,8 +2,15 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
+import { DaemonError } from '@/ipc/errors';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
-import type { ApiError, DiskLocations, DiskMoveOutcome, InstanceState } from '@/ipc/types';
+import type {
+  ApiError,
+  DiskLocations,
+  DiskMoveOutcome,
+  DiskMoveStage,
+  InstanceState,
+} from '@/ipc/types';
 import { daemonFeed } from '@/test/daemonFeed';
 import { type DiskStub, idleAccount, sampleDiskLocations, stubDisks, T7_CHECK } from '@/test/disks';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -187,6 +194,19 @@ describe('choosing where a sandbox goes', () => {
     unmount();
   });
 
+  it('says what to do about the disk of the last move while that does not answer', async () => {
+    const refused: ApiError = {
+      code: 'disk_move_in_progress',
+      message: 'the account’s Linux disk is being moved',
+      params: { account: 'Work' },
+    };
+    const { sheet, user, unmount } = await openSheet({ refused: { [instance]: refused } });
+    await sheet.findByRole('radio', { name: /新帳號的沙箱位置/ });
+    await user.click(sheet.getByRole('button', { name: '搬移' }));
+    expect(await sheet.findByText(/那個磁碟還沒有回應：把它接好或拔掉後再試一次。/)).toBeVisible();
+    unmount();
+  });
+
   it('names what was in the way under the details', async () => {
     const detail = `${T7}/0190a5b2 is in the way`;
     const failed = { ...broken, params: { ...broken.params, reason: 'copy', detail } };
@@ -290,9 +310,10 @@ describe('an account that would not start at its new place', () => {
   const error: ApiError = { code: 'vm_start_failed', message: 'no start' };
   const oldDisk = { path: home.default.path, bytes: 10 * GB, canGoBack: true };
 
-  async function failToStart() {
+  async function failToStart(stub: Partial<DiskStub> = {}) {
     const opened = await openSheet({
       accounts: [{ ...work, status: { ...work.status, state: copying } }],
+      ...stub,
     });
     opened.feed.status(work, { state: { kind: 'stopped' }, oldDisk });
     opened.ended({ kind: 'startFailed', error });
@@ -309,6 +330,35 @@ describe('an account that would not start at its new place', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     unmount();
   });
+
+  it.each(['state first', 'answer first'] as const)(
+    'says why it could not go back, %s',
+    async (order) => {
+      let refuse = (_: unknown) => {};
+      const back = () => new Promise<void>((_, reject) => (refuse = reject));
+      const { sheet, user, feed, unmount } = await failToStart({ back });
+      await user.click(sheet.getByRole('button', { name: '搬回原位置' }));
+      const stages: DiskMoveStage[] = ['switching'];
+      feed.status(work, {
+        state: { kind: 'moving', to: home.default.path, stage: 'switching', stages },
+        oldDisk,
+      });
+      expect(await sheet.findByRole('list', { name: '搬移步驟' })).toBeVisible();
+      const reason: ApiError = {
+        code: 'disk_missing',
+        message: 'away',
+        params: { account: 'claude1', path: T7, reason: 'not_connected' },
+      };
+      const steps = [
+        () => feed.status(work, { state: { kind: 'stopped' }, oldDisk }),
+        () => act(async () => refuse(new DaemonError(reason))),
+      ];
+      for (const step of order === 'state first' ? steps : steps.reverse()) await step();
+      expect(await sheet.findByText('磁碟「T7」未連接')).toBeVisible();
+      expect(sheet.getByRole('button', { name: '搬回原位置' })).toBeEnabled();
+      unmount();
+    },
+  );
 
   it('stays without asking the daemon anything', async () => {
     const { sheet, user, asked, unmount } = await failToStart();

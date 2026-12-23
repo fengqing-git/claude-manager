@@ -18,7 +18,7 @@ import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import type { Draft } from './branch/branchActions';
 import styles from './Composer.module.css';
-import { isBusy } from './chatModel';
+import { type ChatState, isBusy } from './chatModel';
 import { useChatStore } from './chatStore';
 import {
   imageExtension,
@@ -61,9 +61,11 @@ import { PlusMenu } from './PlusMenu';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
 import { useTabPlugin } from './pluginChat';
 import { usePromptHistory } from './promptHistory/usePromptHistory';
-import { trackTakeBack, WaitingList } from './queue/WaitingList';
+import { trackTakeBack } from './queue/takenBack';
+import { WaitingList } from './queue/WaitingList';
 import { discard, MAX_WAITING, sendNow, takeBack, takeBackAll } from './queue/waitingQueue';
 import { SendControls } from './SendControls';
+import { ShellNote } from './ShellNote';
 import { SlashMenu, useSlashMenu } from './SlashMenu';
 import { withCommandStart } from './slash/commandWord';
 import { panelFor } from './slashRoutes';
@@ -97,6 +99,15 @@ function waitingCount(tabId: string): number {
   return useChatStore.getState().chats[tabId]?.waiting.length ?? 0;
 }
 
+/**
+ * How many messages go on once Stop ended the turn: none before it began, as they come back to the
+ * box, and none behind one that did not go or that a used-up limit keeps.
+ */
+function goingOnAfterStop(chat: ChatState | undefined): number {
+  if (!chat || chat.awaitingTurn) return 0;
+  return chat.waiting.some((entry) => entry.state === 'failed') ? 0 : chat.waiting.length;
+}
+
 /** What a picker or a paste gave, each by its name. */
 function named(files: Iterable<File>): NamedFile[] {
   return Array.from(files, (file) => ({ name: file.name, file }));
@@ -113,6 +124,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));
   const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting.length ?? 0);
+  const goingOn = useChatStore((state) => goingOnAfterStop(state.chats[tabId]));
   const [isSending, setIsSending] = useState(false);
   const sendHold = useSendHold();
   // A message has left the box and is still on its way, its files going up.
@@ -459,7 +471,11 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     if (isComposing(event)) return;
     if (suggestion.onKeyDown(event)) return;
     if (mention.onKeyDown(event)) return;
-    if (slash.onKeyDown(event, typeAtCaret)) return;
+    const run = (command: string) => {
+      setText(command);
+      void send(event.metaKey || event.ctrlKey);
+    };
+    if (slash.onKeyDown(event, { put: typeAtCaret, run })) return;
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -506,6 +522,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   return (
     <div className={styles.frame}>
       <WorktreeNote tabId={tabId} />
+      <ShellNote tabId={tabId} text={text} />
       <div className={styles.box}>
         <WaitingList
           tabId={tabId}
@@ -606,6 +623,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
                 aria-label={t('chat.messageLabel')}
                 aria-describedby={suggestion.text === null ? undefined : suggestionHint}
                 {...mention.fieldProps}
+                {...slash.fieldProps}
                 onCompositionStart={() => {
                   isInComposition.current = true;
                   mention.fieldProps.onCompositionStart();
@@ -635,7 +653,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
               isWorking={isWorking}
               hasDraft={hasDraft}
               isHolding={sendHold.isHolding}
-              waiting={waiting}
+              waiting={goingOn}
               isFull={isFull}
               canSend={canSend}
               onSend={() => void send()}

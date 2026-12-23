@@ -8,7 +8,7 @@ use cm_model::{Appearance, LanguagePreference};
 use cm_proto::{ApiError, LinkedWindow, PluginImage};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::ipc::Invoke;
+use tauri::ipc::{Invoke, Request};
 use tauri::{AppHandle, Manager, Webview, Wry};
 
 use super::child::Closing;
@@ -76,6 +76,17 @@ fn clipboard_write(webview: Webview, app: AppHandle, text: String) -> Result<(),
     host::clipboard_write(app, text)
 }
 
+/// The person copied a picture in the window.
+#[tauri::command]
+async fn image_copy(
+    webview: Webview,
+    app: AppHandle,
+    request: Request<'_>,
+) -> Result<(), ApiError> {
+    trust::check_copy(&webview.window())?;
+    host::image_copy(app, request).await
+}
+
 /// Asks the page makes by itself about this app and this computer: nothing to tell, and nothing
 /// happens.
 macro_rules! quiet {
@@ -107,7 +118,7 @@ macro_rules! allowed {
     };
 }
 
-use crate::commands::{app, daemon, dropped, host, streams};
+use crate::commands::{app, daemon, dropped, host, menu_bar, streams};
 use crate::desktop::commands as desktop;
 use crate::desktop::elsewhere::commands as elsewhere;
 use crate::desktop::picker::commands as picker;
@@ -121,6 +132,7 @@ allowed![
     daemon::events_subscribe,
     daemon::connection_state,
     app::app_ready,
+    menu_bar::menu_can_reopen,
     streams::terminal_open,
     streams::terminal_write,
     streams::terminal_image,
@@ -158,6 +170,7 @@ allowed![
     picker::desktop_picker_answer,
     self::open_external,
     self::clipboard_write,
+    self::image_copy,
     self::window_show,
     self::attention_badge,
     self::attention_request,
@@ -221,6 +234,7 @@ mod tests {
         "account_archive_destination",
         "reveal_path",
         "open_in_editor",
+        "shared_image_read",
         "desktop_picker_list",
         "desktop_picker_make_folder",
         "desktop_picker_browse",

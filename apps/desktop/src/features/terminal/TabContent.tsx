@@ -13,6 +13,8 @@ import { endedSession } from '@/features/claudeChat/ownSession';
 import { useRecordRefusal } from '@/features/claudeChat/recovery/goneRecords';
 import { RecordAway } from '@/features/claudeChat/recovery/RecordAway';
 import { RecordGone } from '@/features/claudeChat/recovery/RecordGone';
+import { EndedPast } from '@/features/claudeChat/stopped/EndedPast';
+import { StoppedBar } from '@/features/claudeChat/stopped/StoppedBar';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
 import { useMarkSeen } from '@/features/claudeChat/useMarkSeen';
@@ -38,11 +40,12 @@ import { useIsClaudeComing } from './claudeComing';
 import { useHostRecovery } from './hostRecovery';
 import { useEngineRefusal } from './hostRefusal';
 import { isBrowsingConversations } from './listFocus';
+import { useShownChat } from './shownChat';
 import { useStartWait } from './startWait';
 import styles from './TabContent.module.css';
 import { TabStatusBar } from './TabStatusBar';
 import { TerminalView } from './TerminalView';
-import { closeTab, openTerminalTab } from './tabActions';
+import { closeTabByPerson as closeTab, openTerminalTab } from './tabActions';
 import { useTerminalCover } from './terminalCover';
 import { fitTerminal, focusTerminal, reconnectTerminal } from './terminalRegistry';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
@@ -82,7 +85,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const refusal = useEngineRefusal(tab);
   const recordRefusal = useRecordRefusal(tab);
   const startWait = useStartWait(tab.id);
-  const showsChat = pane === 'chat' && tab.phase === 'ready';
+  const { isOver, isShown: showsChat, isUnread } = useShownChat(tab);
   const isCurtainDown = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
   const isClaudeComing = useIsClaudeComing(tab.id);
   const isChatStarting = chatPhase === 'starting' || chatPhase === 'waiting';
@@ -235,6 +238,14 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     );
   }
 
+  const end = {
+    tab,
+    chatEnded: tab.chat ? hostEndedOf(tab.id) : null,
+    recovery: tab.chat ? recovery : null,
+    isChecking: back.isBusy,
+    onReopen: back.request,
+    onClose: () => closeTab(tab.id),
+  };
   const waiting = waitingFor(tab, view.status);
   // The conversation goes on in a new `claude`: the old one's screen is covered until it shows.
   const isRelaunching = tab.held?.kind === 'relaunching' && !showsChat && !isChatComing && !waiting;
@@ -262,7 +273,13 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       >
         <TerminalView tab={tab} view={view} />
       </div>
-      {showsChat && <ChatView tabId={tab.id} folder={tab.title} />}
+      {showsChat && (
+        <ChatView
+          tabId={tab.id}
+          folder={tab.title}
+          stopped={isOver ? <StoppedBar {...end} /> : null}
+        />
+      )}
       {isChatComing && !waiting && (
         <div className={styles.overlay}>
           <div className={styles.connecting} role="status">
@@ -296,15 +313,8 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           )}
         </div>
       )}
-      {tab.phase === 'exited' && (
-        <TabStatusBar
-          tab={tab}
-          chatEnded={tab.chat ? hostEndedOf(tab.id) : null}
-          recovery={tab.chat ? recovery : null}
-          isChecking={back.isBusy}
-          onReopen={back.request}
-          onClose={() => closeTab(tab.id)}
-        />
+      {tab.phase === 'exited' && !showsChat && (
+        <TabStatusBar {...end} note={isUnread ? <EndedPast tabId={tab.id} /> : null} />
       )}
       {inUse}
     </div>

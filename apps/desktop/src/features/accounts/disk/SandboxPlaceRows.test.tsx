@@ -140,13 +140,61 @@ describe('what a move left behind', () => {
     const dialog = within(await screen.findByRole('alertdialog', { name: /^要刪除/ }));
     await user.click(dialog.getByRole('button', { name: '現在刪除' }));
     expect(await dialog.findByText('原位置的檔案沒能刪除')).toBeVisible();
-    expect(dialog.getByText(/帳號不受影響，這些檔案先留在原位置。/)).toBeVisible();
+    expect(dialog.getByText(/帳號不受影響，這些檔案先留在原位置，之後會自動再試。$/)).toBeVisible();
     unmount();
+  });
+
+  it('says why it is not deleted when another computer turns out to have used the disk', async () => {
+    const waiting = { ...oldDisk, canGoBack: false };
+    const view = { ...work, status: { ...work.status, oldDisk: waiting } };
+    const { connection } = stubDisks({
+      locations: onT7,
+      accounts: [view],
+      kept: apiError('internal', 'could not delete the files a disk move left', {
+        reason: 'used_elsewhere',
+      }),
+    });
+    const feed = daemonFeed(connection);
+    const { user, unmount } = renderWithProviders(<Told />, { connection });
+    await act(() => feed.ready);
+    await user.click(await button('現在刪除'));
+    const asked = within(await screen.findByRole('alertdialog', { name: /^要刪除/ }));
+    await user.click(asked.getByRole('button', { name: '現在刪除' }));
+    const dialog = within(await screen.findByRole('alertdialog', { name: '原位置的檔案沒能刪除' }));
+    expect(
+      dialog.getByText(/^搬走以後，別的電腦用過原來的磁碟，.*所以留著不刪。帳號不受影響。$/),
+    ).toBeVisible();
+    expect(dialog.queryByRole('button', { name: '現在刪除' })).toBeNull();
+    const close = dialog.getByRole('button', { name: '關閉' });
+    await waitFor(() => expect(close).toHaveFocus());
+    // The account's status says so as well by then, and its button goes behind the dialog.
+    feed.status(work, { oldDisk: { ...waiting, isUsedElsewhere: true } });
+    await user.click(close);
+    expect(await screen.findByText(/別的電腦用過原來的磁碟，.*所以不會刪除。$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: '現在刪除' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: '搬移…' })).toHaveFocus());
+    unmount();
+  });
+
+  it('offers no way to delete what another computer has used, and says what going back means', async () => {
+    const theirs = { ...oldDisk, isUsedElsewhere: true };
+    const back = '如果搬回原位置，帳號會接著用那些檔案。';
+    const first = renderRows({ oldDisk: theirs }, onT7);
+    expect(await screen.findByText(/別的電腦用過原來的磁碟，.*所以不會刪除。$/)).toBeVisible();
+    expect(screen.getByText(back)).toBeVisible();
+    expect(await button('搬回原位置')).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '現在刪除' })).toBeNull();
+    first.unmount();
+    const second = renderRows({ oldDisk: { ...theirs, canGoBack: false } }, onT7);
+    expect(await screen.findByText(/別的電腦用過原來的磁碟，.*所以不會刪除。$/)).toBeVisible();
+    expect(screen.queryByText(back)).toBeNull();
+    expect(screen.queryByRole('button', { name: '搬回原位置' })).toBeNull();
+    second.unmount();
   });
 
   it('only waits to be deleted once the account has started at the new place', async () => {
     const { user, unmount } = renderRows({ oldDisk: { ...oldDisk, canGoBack: false } }, onT7);
-    expect(await screen.findByText(/^還沒能刪除。.*請不要自己去刪。$/)).toBeVisible();
+    expect(await screen.findByText('還沒能刪除，之後會自動再試。')).toBeVisible();
     expect(screen.queryByRole('button', { name: '搬回原位置' })).toBeNull();
     expect(await button('搬移…')).toBeEnabled();
     expect(screen.queryByText('在新位置啟動過後才能再搬')).toBeNull();

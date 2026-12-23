@@ -13,12 +13,14 @@ mod away;
 mod look;
 mod missing;
 mod places;
+mod ready;
 mod relocate;
 mod target;
 
 pub(crate) use away::Away;
 pub(crate) use missing::{follow, tell, tell_change, until_back};
 pub(crate) use places::list;
+pub(crate) use ready::check_ready;
 pub(crate) use relocate::relocate;
 pub(crate) use target::{check, check_room, choose};
 

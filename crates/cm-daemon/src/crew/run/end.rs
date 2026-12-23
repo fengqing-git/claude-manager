@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use crate::crew::Crew;
 use crate::crew::board::state::Event;
 use crate::crew::board::{Live, Stage, Task};
-use crate::crew::engine::{End, NOT_READY_DETAIL};
+use crate::crew::engine::{End, LINUX_BUSY_DETAIL, NOT_READY_DETAIL};
 use crate::crew::git::{Still, TaskGit};
 use crate::crew::workers::SignIn;
 
@@ -53,6 +53,7 @@ impl Crew {
             task.live.transients = 0;
             task.live.failed_starts = 0;
             task.live.not_ready = 0;
+            task.live.busy_starts = 0;
         });
         if let Some(sign_in) = self.task_sign_in(id) {
             self.worker_worked(&sign_in);
@@ -243,6 +244,20 @@ impl Crew {
             // From what was done, as the next try's first message.
             End::Anew { detail } => self.retry(id, Duration::ZERO, &detail).await,
             End::CannotStart { detail } => {
+                let wait = self.busy_wait(id, &detail).await;
+                // Linux may take seconds to say how it is: the task may be another's by then.
+                let is_as_it_was = self.edit(id, |task| {
+                    task.state == CrewTaskState::Working && task.live.run.is_none()
+                });
+                if is_as_it_was != Some(true) {
+                    return;
+                }
+                if let Some(wait) = wait {
+                    // Its own words first: phones know them by how they begin.
+                    let detail = format!("{detail}: {LINUX_BUSY_DETAIL}");
+                    self.retry(id, wait, &detail).await;
+                    return;
+                }
                 let failed = self.count(id, |live| &mut live.failed_starts);
                 // Not ready twice: it goes on in a new conversation, from what was done.
                 if detail == NOT_READY_DETAIL && self.count(id, |live| &mut live.not_ready) > 1 {
@@ -255,6 +270,7 @@ impl Crew {
                 if failed < STARTS {
                     self.retry(id, BACKOFF[failed as usize - 1], &detail).await;
                 } else {
+                    self.edit(id, |task| task.live.busy_starts = 0);
                     self.stopped(id, CrewStopReason::CannotStart, Some(shown(&detail)))
                         .await;
                 }
@@ -263,7 +279,7 @@ impl Crew {
     }
 
     /// Counts one more failure, from 1.
-    fn count(&self, id: &str, which: fn(&mut Live) -> &mut u32) -> u32 {
+    pub(super) fn count(&self, id: &str, which: fn(&mut Live) -> &mut u32) -> u32 {
         self.edit(id, |task| {
             let count = which(&mut task.live);
             *count += 1;

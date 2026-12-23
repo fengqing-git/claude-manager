@@ -1,0 +1,74 @@
+/*
+ * Drawn in the column's bottom padding (ChatTranscript.module.css), 4px under the turn's line: the
+ * margins take back its own height and the column's gap, so the conversation stays where it is when
+ * its tasks outlive the turn, and when they end.
+ */
+.wait {
+  flex: none;
+  display: flex;
+  height: 24px;
+  margin: -8px 0 -28px var(--tasks-wait-inset, 0);
+  animation: var(--motion-fade-in);
+}
+
+.wait[data-takes-room] {
+  margin-bottom: 0;
+}
+
+.line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-chip);
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+
+button.line {
+  transition: color var(--duration-micro) var(--ease-out);
+}
+
+button.line:hover {
+  color: var(--cc-text-secondary);
+}
+
+button.line:focus-visible {
+  box-shadow: var(--cc-focus-shadow);
+}
+
+.line > svg {
+  flex: none;
+  margin-left: -3px;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.line:hover > svg {
+  transform: translateX(1px);
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line > svg {
+    transition: none;
+  }
+
+  .line:hover > svg {
+    transform: none;
+  }
+}

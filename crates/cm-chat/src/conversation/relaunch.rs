@@ -29,7 +29,7 @@ pub(super) struct Relaunching {
     has_hello: bool,
     /// It goes back to `from` after the relaunch to `mode` failed: nothing follows it.
     is_fallback: bool,
-    /// The mode stays: what is under `claude` changes.
+    /// The mode stays: what is under `claude` changes, its sign-in.
     is_restart: bool,
 }
 
@@ -126,6 +126,7 @@ impl Conversation {
         }
         relaunch.has_hello = true;
         let mode = relaunch.mode;
+        let is_elsewhere = relaunch.is_restart && !relaunch.is_fallback;
         if relaunch.has_exited {
             self.relaunch = None;
             self.timers.cancel(Purpose::Relaunch);
@@ -139,6 +140,9 @@ impl Conversation {
             self.controls.model = model;
         }
         self.phase = Phase::Active;
+        if is_elsewhere {
+            self.limit_is_over();
+        }
     }
 
     pub(super) fn relaunch_timed_out(&mut self) {

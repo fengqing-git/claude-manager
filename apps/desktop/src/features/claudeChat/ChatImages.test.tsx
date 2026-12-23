@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatImages } from './ChatImages';
 import { send } from './chatRoute';
+import { useChatStore } from './chatStore';
+import { showChat } from './chatTestKit';
 import { receiveHistory } from './history/historyStore';
 import { imageUrl } from './kit/imageBlobs';
 
@@ -133,6 +135,29 @@ describe('ChatImages', () => {
     vi.mocked(send).mockClear();
     await userEvent.click(retry);
     await waitFor(() => expect(send).toHaveBeenCalled());
+  });
+
+  it('takes its room at once when its tab is back, so that nothing under it moves', async () => {
+    const url = imageUrl(new Blob(['x'], { type: 'image/png' }));
+    const draw = async () => {
+      const view = renderWithProviders(<ChatImages tabId={TAB} images={[url]} />);
+      const button = await screen.findByRole('button', { name: '放大圖片' });
+      return { image: button.querySelector('img') as HTMLImageElement, unmount: view.unmount };
+    };
+    const first = await draw();
+    expect(first.image).not.toHaveAttribute('width');
+    Object.defineProperty(first.image, 'naturalWidth', { value: 1600 });
+    Object.defineProperty(first.image, 'naturalHeight', { value: 1000 });
+    fireEvent.load(first.image);
+    first.unmount();
+    const again = await draw();
+    expect(again.image).toHaveAttribute('width', '1600');
+    expect(again.image).toHaveAttribute('height', '1000');
+    again.unmount();
+    // A closed tab's are forgotten with it.
+    showChat(TAB);
+    useChatStore.setState({ chats: {} });
+    expect((await draw()).image).not.toHaveAttribute('width');
   });
 
   it('shows nothing without images', async () => {

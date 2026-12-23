@@ -12,6 +12,7 @@ mod ends;
 mod follow;
 pub(crate) mod handlers;
 mod kept;
+mod moves;
 mod news;
 mod quiet;
 #[cfg(test)]

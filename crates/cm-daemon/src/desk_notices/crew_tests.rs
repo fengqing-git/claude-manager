@@ -445,6 +445,7 @@ fn what_is_in_sight_of_its_page_is_known() {
             session: Some("task-session".to_owned()),
             project: Some(PROJECT.to_owned()),
             goal: Some(GOAL.to_owned()),
+            ..About::default()
         }
     );
     let item = item("merge", "merge:o1a2b3", json!({}));

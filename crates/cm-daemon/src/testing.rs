@@ -18,7 +18,7 @@ mod plugins;
 
 pub use desktop_chats::{
     answer_in_linux, break_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux,
-    opened_in_linux, records_in_linux, start_for_plugin,
+    opened_in_linux, records_in_linux, slow_to_say_in_linux, start_for_plugin,
 };
 pub(crate) use list_reads::{ListRead, note as note_read};
 pub use list_reads::{ListReads, list_reads};
@@ -33,7 +33,8 @@ pub use crate::chat::probe::{
 
 pub use crate::crew::lead::testing::{CrewLeads, FakeCore, FakeGoal, start_crew_leads};
 pub use crate::disk_move::{
-    FlushFault, MoveGate, MovePoint, copy_in_full, fail_flushes_of, stop_moves_at,
+    FlushFault, Impatience, MoveGate, MovePoint, copy_in_full, fail_flushes_of, give_up_soon,
+    stop_moves_at,
 };
 
 static DAEMONS: Mutex<Vec<Weak<Daemon>>> = Mutex::new(Vec::new());
@@ -153,6 +154,12 @@ pub fn attachments(data: &Path, instance: InstanceId) -> Option<Vec<(String, Vec
 /// Leaves the disk of `instance`'s Linux with `bytes` free for attached files.
 pub fn set_free_space(data: &Path, instance: InstanceId, bytes: u64) -> Option<()> {
     simulated(data, instance)?.set_free_space(bytes);
+    Some(())
+}
+
+/// From now on every start of `instance` fails with `error`, once it is under way.
+pub fn refuse_starts(data: &Path, instance: InstanceId, error: cm_proto::ApiError) -> Option<()> {
+    simulated(data, instance)?.refuse_starts(error);
     Some(())
 }
 

@@ -1,14 +1,16 @@
-import { ChevronLeft, ChevronRight, Download, Maximize, Minus, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, Maximize, Minus, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Dialog, Modal, ModalOverlay } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useHost } from '@/ipc/DaemonProvider';
+import { toApiError } from '@/ipc/errors';
 import { isWindows, shortcutLabel } from '@/lib/platform';
 import { showToast } from '@/ui/Toast';
 import { ChatTooltip } from './ChatTooltip';
 import styles from './ImageViewer.module.css';
 import { ICON } from './icons';
 import { imageBlob, imageFileName } from './imageBlobs';
+import { pngBytes } from './imagePng';
 import {
   clampView,
   clampZoom,
@@ -59,6 +61,13 @@ function ToolButton({
   );
 }
 
+/** ⌘C (Ctrl+C) pressed once; with words selected it copies those, as everywhere. */
+function isCopyShortcut(event: KeyboardEvent): boolean {
+  const isPlain = !event.shiftKey && !event.altKey && !event.repeat;
+  const isC = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c';
+  return isPlain && isC && (window.getSelection()?.isCollapsed ?? true);
+}
+
 /** One image at any size: fits the window at first, then wheel or buttons to zoom, drag to look around. */
 export function ImageViewer({ images, captions, index, onIndexChange, onClose }: ImageViewerProps) {
   const { t } = useTranslation();
@@ -73,6 +82,7 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
   const [isEased, setIsEased] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
   const drag = useRef<{
     x: number;
     y: number;
@@ -169,6 +179,33 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
     };
   }, [natural, stageSize, view?.zoom, pointFromCenter]);
 
+  // Words still selected behind the picture are out of sight: ⌘C is not about those.
+  useEffect(() => window.getSelection()?.removeAllRanges(), []);
+
+  const copy = async () => {
+    if (isCopying) return;
+    const blob = imageBlob(url);
+    setIsCopying(true);
+    try {
+      if (!blob) throw new Error('no image data');
+      const png = await pngBytes(blob);
+      if (png) {
+        await host.copyImage(png);
+        showToast({ title: t('chat.image.copied'), tone: 'success' });
+      } else {
+        showToast({ title: t('chat.image.copyTooLarge'), tone: 'warn' });
+      }
+    } catch (error) {
+      const isTooLarge = toApiError(error).params?.reason === 'tooLarge';
+      showToast({
+        title: t(isTooLarge ? 'chat.image.copyTooLarge' : 'chat.image.copyFailed'),
+        tone: 'warn',
+      });
+    } finally {
+      setIsCopying(false);
+    }
+  };
+
   const save = async () => {
     const blob = imageBlob(url);
     setIsSaving(true);
@@ -201,6 +238,7 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
     const hasCommand = event.metaKey || event.ctrlKey;
     let isHandled = true;
     if (hasCommand && event.key.toLowerCase() === 's') void save();
+    else if (isCopyShortcut(event)) void copy();
     else if (hasCommand) isHandled = false;
     else if (event.key === '+' || event.key === '=') goTo(stepZoom(shown.zoom, 1));
     else if (event.key === '-') goTo(stepZoom(shown.zoom, -1));
@@ -372,6 +410,14 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
                 <Maximize {...ICON} />
               </ToolButton>
               <span className={styles.divider} />
+              <ToolButton
+                label={t('chat.image.copy')}
+                keys={shortcutLabel('⌘C')}
+                isDisabled={isCopying}
+                onPress={() => void copy()}
+              >
+                <Copy {...ICON} />
+              </ToolButton>
               <ToolButton
                 label={t('chat.image.download')}
                 keys={shortcutLabel('⌘S')}

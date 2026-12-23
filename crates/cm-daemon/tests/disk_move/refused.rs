@@ -1,10 +1,14 @@
 //! What has to wait while an account's disk moves, and accounts that go while a move has left
 //! something.
 
-use cm_daemon::testing::MovePoint;
+use std::sync::Arc;
+use std::time::Duration;
+
+use cm_daemon::testing::{MovePoint, open_desktop};
 use cm_proto::{
-    ApiError, CreateAccountArchive, DiskMoveStage, ErrorCode, InstancePatch, InstanceState,
-    RESET_CONFIRMATION, RelocateDisks, ResetParams, ResourcesPatch, UpdateInstance, method,
+    ApiError, CreateAccountArchive, DiskMoveOutcome, DiskMoveStage, ErrorCode, InstancePatch,
+    InstanceState, RESET_CONFIRMATION, RelocateDisks, ResetParams, ResourcesPatch, UpdateInstance,
+    method,
 };
 
 use super::files::names;
@@ -115,6 +119,54 @@ async fn an_account_that_runs_does_not_move() {
     assert_refused(world.ask(DATA).await, ErrorCode::InvalidRequest);
     assert_eq!(world.status().await.state, InstanceState::Stopped);
     assert_eq!(world.record(), None);
+    world.starts().await;
+}
+
+/// An app that was still opening as its account stopped has Linux start again by itself. The
+/// account counts as stopped all the while: only Linux itself can say that it uses the disk.
+#[tokio::test]
+async fn an_account_whose_linux_starts_by_itself_does_not_move() {
+    let mut world = World::new(DATA).await;
+    let before = world.stamps(DATA);
+    let hypervisor = Arc::clone(&world.daemon.hypervisor);
+    let launches = hypervisor.launches();
+    hypervisor.behavior.lock().unwrap().ssh_delay = Duration::from_secs(2);
+    let (data, id) = (world.paths.data_dir().to_owned(), world.id);
+    let opening = tokio::spawn(async move { open_desktop(&data, id).await });
+    until(|| hypervisor.launches() > launches).await;
+
+    assert_eq!(world.status().await.state, InstanceState::Stopped);
+    let outcome = world.moves(FIRST).await;
+    let DiskMoveOutcome::Failed { error } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(error.code, BUSY, "{error:?}");
+    assert_eq!(world.status().await.state, InstanceState::Stopped);
+    assert!(
+        opening.await.unwrap().is_some(),
+        "the app opens all the same"
+    );
+    assert_eq!(hypervisor.launches(), launches + 1);
+    assert_eq!(world.in_use(), DATA);
+    assert_eq!(world.record(), None);
+    assert_eq!(world.stamps(DATA), before);
+    world.settles().await;
+}
+
+/// The other way round: an app that opens while the disk moves does not have Linux start.
+#[tokio::test]
+async fn no_app_starts_the_linux_of_an_account_that_moves() {
+    let mut world = World::new(DATA).await;
+    let before = world.stamps(DATA);
+    let launches = world.daemon.hypervisor.launches();
+    let gate = world.stopped_at(FIRST, MovePoint::Copying).await;
+    let opened = open_desktop(world.paths.data_dir(), world.id).await;
+    assert!(opened.is_none());
+    assert_eq!(world.daemon.hypervisor.launches(), launches);
+    assert_eq!(world.stamps(DATA), before);
+    gate.go_on();
+    assert_moved(&world.outcome().await);
+    world.settles().await;
     world.starts().await;
 }
 

@@ -58,6 +58,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     let languages = daemon.preferences.subscribe();
     let sign_ins = daemon.auth.watch_changes();
     let signed_in = signed_in(daemon);
+    let stopping = daemon.shutdown.clone();
     let installer = Installer::new(Setup {
         data_dir: daemon.paths.data_dir().to_owned(),
         store: Arc::clone(&daemon.app_store) as Arc<dyn ports::Store>,
@@ -91,7 +92,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
         }
         tokio::spawn(Arc::clone(&installer).follow_blocklist());
         tokio::spawn(Arc::clone(&installer).follow_updates());
-        tokio::spawn(Arc::clone(&installer).follow_sessions());
+        tokio::spawn(Arc::clone(&installer).follow_sessions(stopping));
         tokio::spawn(Arc::clone(&installer).follow_purges());
         tokio::spawn(Arc::clone(&installer).follow_language(languages));
         if let (Some(changes), Some(auth)) = (

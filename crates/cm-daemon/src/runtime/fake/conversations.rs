@@ -1,6 +1,8 @@
 //! What Claude Code has open in a simulated account, and what its Linux answers the daemon's own
 //! small programs: nothing, unless a test says (`crate::testing`).
 
+use std::time::Duration;
+
 use cm_conversations::Registered;
 use cm_instance::StoppedConversation;
 
@@ -10,6 +12,8 @@ use crate::chat::Records;
 #[derive(Default)]
 pub(super) struct Told {
     open: Vec<Registered>,
+    /// How long it takes to say what is open.
+    takes: Duration,
     /// The words of a command line that gets the answer beside them; the newest that fits.
     answers: Vec<(Vec<String>, String)>,
     records: Records,
@@ -28,6 +32,25 @@ impl FakeAccount {
         lock(&self.runtime.conversations)
             .get(&self.id)
             .map_or_else(Vec::new, |told| told.open.clone())
+    }
+
+    /// From now on it takes `time` to say what is open.
+    pub(crate) fn set_slow_to_say(&self, time: Duration) {
+        lock(&self.runtime.conversations)
+            .entry(self.id)
+            .or_default()
+            .takes = time;
+    }
+
+    /// What the daemon is told is open, once Linux got to it.
+    pub(crate) async fn say_open_conversations(&self) -> Vec<Registered> {
+        let takes = lock(&self.runtime.conversations)
+            .get(&self.id)
+            .map_or(Duration::ZERO, |told| told.takes);
+        if !takes.is_zero() {
+            tokio::time::sleep(takes).await;
+        }
+        self.open_conversations()
     }
 
     pub(crate) fn end_conversation(

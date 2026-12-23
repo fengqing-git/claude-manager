@@ -23,6 +23,7 @@ const IMAGE_TYPES: ReadonlySet<string> = new Set([
 
 export interface SessionSummary {
   id: string;
+  /** Empty while nothing names it, as after a first message of only a picture. */
   title: string;
   /** The first thing the person wrote, for finding a session by more than its title. */
   prompt: string;
@@ -84,7 +85,7 @@ function parseSession(raw: unknown): SessionSummary | null {
   const id = parseSessionId(raw.id);
   const title = text(raw.title, MAX_TITLE_CHARS);
   const updatedAt = number(raw.updatedAt);
-  if (id === null || !title || updatedAt === null) return null;
+  if (id === null || title === null || updatedAt === null) return null;
   return {
     id,
     title,

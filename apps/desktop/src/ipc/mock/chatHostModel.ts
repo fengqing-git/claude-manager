@@ -1,6 +1,7 @@
 // One mock chat host as the background service keeps it, and how `chatHost.list` shows it.
 import type { ChatEngine } from '@/gen/proto';
 import type {
+  ApiError,
   ChatHost,
   ChatHostEndedBy,
   ChatHostPhone,
@@ -33,6 +34,10 @@ export interface MockHost {
   isRelaunching: boolean;
   /** The daemon's conversation in it is over, and was said to be. */
   isDaemonOver: boolean;
+  /** Why the daemon could not start its bridge, so nothing ran in it. */
+  bridgeFailure: ApiError | null;
+  /** That one was new, and ended with nothing said in it nor waiting there. */
+  isBlank: boolean;
   /** Phones with its terminal open, in the order they opened it. */
   phones: ChatHostPhone[];
 }
@@ -58,6 +63,8 @@ export function newHost(
     chat: null,
     isRelaunching: false,
     isDaemonOver: false,
+    bridgeFailure: null,
+    isBlank: false,
     phones: [],
   };
 }
@@ -81,7 +88,13 @@ export function hostView(host: MockHost): ChatHost {
     appVersion: host.appVersion,
     state: hostState(host),
     terminal: host.roles.terminal?.status() ?? null,
-    bridge: null,
+    bridge: host.bridgeFailure && {
+      state: { kind: 'failed', error: host.bridgeFailure },
+      first: 1,
+      next: 1,
+      size: null,
+      hasViewer: false,
+    },
     engine: host.engine,
     chat: host.chat,
     ...(host.recovery ? { recovery: host.recovery } : {}),

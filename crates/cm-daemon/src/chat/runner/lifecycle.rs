@@ -395,6 +395,15 @@ impl Runner {
             .and_then(|owned| owned.fallback_mode)
     }
 
+    /// A rebuilt conversation says that the turn its last `claude` was at goes no further.
+    pub(super) async fn note_interrupted(&mut self) {
+        let rebuild = self.config.rebuild.as_ref();
+        if rebuild.is_some_and(|rebuild| rebuild.was_answering) {
+            let effects = self.conversation.note_interrupted(Timestamp::now());
+            self.apply(effects).await;
+        }
+    }
+
     /// A queue a restart kept goes back to the engine, which sends it once it can, and so does
     /// a turn's end nobody saw.
     pub(super) async fn restore_queue(&mut self) {
@@ -402,16 +411,12 @@ impl Runner {
         for saved in std::mem::take(&mut self.config.queue) {
             self.images.adopt(&self.host, &saved.images);
             waiting.push(WaitingMessage {
-                key: saved.key.clone(),
-                text: saved.text.clone(),
-                images: saved
-                    .images
-                    .iter()
-                    .map(|image| image.image.clone())
-                    .collect(),
+                key: saved.key,
+                text: saved.text,
+                images: saved.images.into_iter().map(|image| image.image).collect(),
             });
-            self.texts.push_back(saved);
         }
+        let limit = self.config.limit.take();
         // Until now the status kept it unseen (`refresh_status`); from here the engine does.
         let is_unseen = std::mem::take(&mut self.config.is_unseen);
         if waiting.is_empty() && !is_unseen {
@@ -419,7 +424,7 @@ impl Runner {
         }
         let effects = self
             .conversation
-            .restore(Timestamp::now(), waiting, is_unseen);
+            .restore(Timestamp::now(), waiting, limit, is_unseen);
         self.apply(effects).await;
         self.drain().await;
     }

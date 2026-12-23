@@ -50,6 +50,21 @@
   overflow-wrap: anywhere;
 }
 
+/* The person's own words, as an answer's are, under the head's. */
+.note {
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px 0 26px;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* The plan as it was asked: the same inset surface the approval card gave it. */
 .body {
   justify-self: stretch;

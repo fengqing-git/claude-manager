@@ -388,6 +388,7 @@
         "copy-error": "下次搬移途中讀寫出錯",
         "old-left": "Research 還能回到原來的位置",
         "old-waits": "Research 的舊檔案還沒刪掉",
+        "old-theirs": "Research 原來的磁碟被別的電腦用過",
         "leftover": "已刪除帳號的沙箱留在沒連接的磁碟上，之後清掉",
         "unfinished": "上次搬移被中斷",
         "unencrypted": "下次選到沒有加密的磁碟",

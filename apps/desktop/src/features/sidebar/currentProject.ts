@@ -35,8 +35,8 @@ export function currentProjectKey(
 }
 
 /**
- * The project a conversation or shell just opened in unfolds, for its row to come into sight
- * (`useCurrentInSight`). Once only: folding the project again is up to the person.
+ * The project a conversation or shell just opened in unfolds, and what it is nested under, for its
+ * row to come into sight (`useCurrentInSight`). Once only: folding them again is up to the person.
  */
 export function useOpenedInSight({
   slot,
@@ -62,7 +62,11 @@ export function useOpenedInSight({
     const project = tree.projects.find(({ roots }) =>
       roots.some((root) => [root, ...descendants(root)].some((row) => row.key === current)),
     );
-    if (project) expansion.unfoldProject(project.key);
+    const above: string[] = [];
+    for (let at = tree.parentOf.get(current); at !== undefined; at = tree.parentOf.get(at)) {
+      above.push(at);
+    }
+    expansion.unfold(project?.key ?? null, above);
     forgetOpenedTab(slot);
   }, [isListed, current, slot]);
 }

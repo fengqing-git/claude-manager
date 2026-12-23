@@ -2,14 +2,14 @@ import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { Draft } from '../branch/branchActions';
 import { leaveHandover } from '../branch/handover';
-import { isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { engineOption } from '../engine/engineControl';
+import { isUnsaidTab } from '../unusedTab';
 import { modeAhead } from '../viewer/daemonControls';
 import { carryLaunchChoice } from '../worktree/worktreeLaunch';
 import { carryWorktreeStart } from '../worktree/worktreeStore';
 
-/** Nothing was said and nothing runs: the conversation has no place it belongs to yet. */
+/** Nothing was said, nothing runs and no message waits: it has no place it belongs to yet. */
 function isMovable(tabId: string): boolean {
   const tab = useTerminalStore.getState().tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
@@ -19,8 +19,7 @@ function isMovable(tabId: string): boolean {
     !tab.resume &&
     !tab.worktree &&
     chat.worktree === null &&
-    !isBusy(chat) &&
-    !chat.items.some((item) => item.kind === 'user')
+    isUnsaidTab(tabId)
   );
 }
 

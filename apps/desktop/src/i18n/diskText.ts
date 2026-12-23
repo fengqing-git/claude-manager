@@ -48,6 +48,7 @@ const REFUSALS = {
   unsafe_drive: 'unsafeDrive',
   drive_alias: 'driveAlias',
   unsupported_drive: 'unsupportedDrive',
+  drives_hidden: 'drivesHidden',
   removable: 'removable',
   not_writable: 'notWritable',
   read_only: 'readOnly',
@@ -76,6 +77,7 @@ const MOVE_FAILURES = {
 /** Windows: why a sandbox that is all there can't start from where it is. */
 const START_FAILURES = {
   windows_disk_location_refused: 'locationRefused',
+  windows_drives_hidden: 'drivesHidden',
   windows_runtime_service_outdated: 'serviceOutdated',
   windows_disk_path_characters: 'diskCharacters',
   windows_install_path_characters: 'installCharacters',

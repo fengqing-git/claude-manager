@@ -228,6 +228,7 @@ impl Supervisor {
             cause,
             delay: attempt.map_or(Duration::ZERO, |attempt| attempt.delay),
             stand_in: stand_in(&config, &previous),
+            was_answering: was_answering(&previous, &self.config),
             is_given_up: attempt.is_none(),
         });
         match attempt {
@@ -326,6 +327,16 @@ fn go_on_as(config: &mut RunnerConfig, previous: &RunnerStatus, before: &RunnerC
     config.owned.clone_from(&before.owned);
 }
 
+/// Whether a turn ran as it broke, or before an earlier break since which no `claude` got going.
+/// What becomes of a 駕駛員's or a member's turn is the crew's to say.
+fn was_answering(previous: &RunnerStatus, before: &RunnerConfig) -> bool {
+    let is_told_of = || {
+        let earlier = before.rebuild.as_ref();
+        !previous.is_linked && earlier.is_some_and(|rebuild| rebuild.was_answering)
+    };
+    before.owned.is_none() && (previous.status.turn_started_at.is_some() || is_told_of())
+}
+
 /// A fork that never said anything goes on under the name its viewers know.
 fn stand_in(config: &RunnerConfig, previous: &RunnerStatus) -> Option<String> {
     matches!(config.start, LaunchStart::Fork { .. }).then(|| previous.chat.session.clone())
@@ -360,6 +371,7 @@ mod tests {
                 cannot_resume: None,
                 is_unseen: false,
                 engine_block: None,
+                cannot_start: None,
             },
             title: String::new(),
             cwd: "/p".into(),
@@ -371,6 +383,7 @@ mod tests {
             ended: None,
             running,
             refused: None,
+            kept: None,
             tasks: Vec::new(),
             updated_at: cm_proto::chat::Timestamp::UNIX_EPOCH,
         }
@@ -409,6 +422,29 @@ mod tests {
         };
         go_on_as(&mut config, &status(running), &resumed(None));
         assert_eq!(config.launch.mode, Some(PermissionModeId::Default));
+    }
+
+    #[test]
+    fn a_turn_it_broke_in_is_told_of_once_a_claude_gets_going() {
+        let broke = |is_linked, had_turn: bool| {
+            let mut status = status(LaunchChoice::default());
+            status.is_linked = is_linked;
+            let started = had_turn.then_some(cm_proto::chat::Timestamp::UNIX_EPOCH);
+            status.status.turn_started_at = started;
+            status
+        };
+        let mut before = resumed(None);
+        assert!(was_answering(&broke(true, true), &before));
+        assert!(!was_answering(&broke(true, false), &before));
+        before.rebuild = Some(Rebuild {
+            cause: Breakage::ClaudeEnded,
+            delay: Duration::ZERO,
+            stand_in: None,
+            was_answering: true,
+            is_given_up: false,
+        });
+        assert!(was_answering(&broke(false, false), &before), "broke again");
+        assert!(!was_answering(&broke(true, false), &before), "idle since");
     }
 
     #[test]

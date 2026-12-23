@@ -75,7 +75,6 @@ function isLeadsOwn(row: Row): boolean {
     case 'tools':
     case 'tasks':
     case 'crewCard':
-    case 'crewSteps':
       return true;
     default:
       return false;

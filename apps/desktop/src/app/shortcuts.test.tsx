@@ -24,6 +24,7 @@ const TABLE: Record<Name, [mac: string, windows: string]> = {
   claudeTab: ['⌘T', 'Ctrl+Shift+T'],
   shellTab: ['⌥⌘T', 'Ctrl+Shift+`'],
   closeTab: ['⌘W', 'Ctrl+Shift+W'],
+  reopenTab: ['⇧⌘T', 'Ctrl+Shift+U'],
   previousTab: ['⇧⌘[', 'Ctrl+Shift+Tab'],
   nextTab: ['⇧⌘]', 'Ctrl+Tab'],
   find: ['⌘F', 'Ctrl+Shift+F'],
@@ -141,11 +142,13 @@ describe('the window’s keys', () => {
     pretendPlatform('mac');
     const close = vi.fn();
     const open = vi.fn();
+    const reopen = vi.fn();
     const next = vi.fn();
     function Tabs() {
       useShortcuts([
         { shortcut: SHORTCUTS.closeTab, run: close },
         { shortcut: SHORTCUTS.claudeTab, run: open },
+        { shortcut: SHORTCUTS.reopenTab, run: reopen },
         { shortcut: SHORTCUTS.nextTab, run: next },
       ]);
       return null;
@@ -165,9 +168,11 @@ describe('the window’s keys', () => {
     };
     hold('⌘W');
     hold('⌘T');
+    hold('⇧⌘T');
     hold('⇧⌘]');
     expect(close).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);
+    expect(reopen).toHaveBeenCalledTimes(1);
     expect(next).toHaveBeenCalledTimes(3);
     view.unmount();
   });

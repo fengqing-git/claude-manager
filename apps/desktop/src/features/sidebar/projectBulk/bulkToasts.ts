@@ -1,11 +1,12 @@
 // What came of opening or closing a folder's conversations, said once, when it is over. The page
 // that asked for it may be gone by then.
+import { describeAccountError } from '@/features/accounts/hiddenProxy';
+import { accountTabHolding, endedTabHolding } from '@/features/claudeChat/history/historyActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { currentLanguage, i18n, languageTag } from '@/i18n';
-import { describeError } from '@/i18n/errorText';
 import { formatList } from '@/lib/format';
 import { showToast } from '@/ui/Toast';
-import type { OpenEnd } from './openRun';
+import type { NotOpened, OpenEnd } from './openRun';
 import type { Stays } from './unfinished';
 
 const MAX_NAMES = 5;
@@ -33,9 +34,20 @@ export interface EndSubject {
   slot: number;
   /** The account's name. */
   account: string;
+  /** The company manages its proxy, which is never called what the daemon calls it. */
+  proxyHidden: boolean;
+  /** Goes to the account's page, wherever the person is by then. */
+  goToAccount(): void;
 }
 
-function headline({ stop, failed, opened }: OpenEnd, { account }: EndSubject): string {
+/** The tab one that did not open has by now: another once it was tried again there. */
+function tabOf(slot: number, { session, tabId }: NotOpened): string | null {
+  if (useTerminalStore.getState().tabs[tabId]) return tabId;
+  return accountTabHolding(slot, session) ?? endedTabHolding(slot, session);
+}
+
+function headline({ stop, failed, opened }: OpenEnd, subject: EndSubject): string {
+  const { account } = subject;
   switch (stop?.kind) {
     case 'person':
     case 'closing':
@@ -43,9 +55,10 @@ function headline({ stop, failed, opened }: OpenEnd, { account }: EndSubject): s
     case 'memory':
       return i18n.t(`sidebar.bulk.end.memory.${stop.of}`, { name: account });
     case 'refused':
-      return describeError(stop.error, currentLanguage()).title;
+      return describeAccountError(stop.error, subject, currentLanguage()).title;
     case 'accountDown':
-      return i18n.t('sidebar.bulk.end.accountDown', { name: account });
+    case 'accountFailed':
+      return i18n.t(`sidebar.bulk.end.${stop.kind}`, { name: account });
     default:
       return failed.length > 0
         ? i18n.t('sidebar.bulk.end.failed', { count: failed.length })
@@ -68,9 +81,9 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
   }
   if (stop?.kind === 'memory' && stop.of === 'account')
     words.push(i18n.t('sidebar.bulk.end.raise'));
-  if (stop?.kind === 'refused') words.push(describeError(stop.error, currentLanguage()).hint);
-  const { tabs, activateTab } = useTerminalStore.getState();
-  const first = failed.find(({ tabId }) => tabs[tabId]);
+  if (stop?.kind === 'refused')
+    words.push(describeAccountError(stop.error, subject, currentLanguage()).hint);
+  const first = failed.find((one) => tabOf(subject.slot, one));
   const isWell = failed.length === 0 && (stop === null || stop.kind === 'person');
   showToast(
     {
@@ -82,7 +95,11 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
         ? {
             action: {
               label: i18n.t('sidebar.bulk.end.show'),
-              onAction: () => activateTab(subject.slot, first.tabId),
+              onAction: () => {
+                const tab = tabOf(subject.slot, first);
+                if (tab) useTerminalStore.getState().activateTab(subject.slot, tab);
+                subject.goToAccount();
+              },
             },
           }
         : {}),

@@ -216,12 +216,8 @@ export function RowNotices({
         onShowLogs={onShowLogs}
       />,
     );
-  } else if (
-    sessionError &&
-    // Stopping it on purpose needs no word, and a newer version offered since is news.
-    sessionError.code !== 'cancelled' &&
-    (plugin.update === null || update.failedVersion === plugin.update.version)
-  ) {
+  } else if (sessionError && sessionError.code !== 'cancelled') {
+    // Stopping it on purpose needs no word.
     const reason = describeError(sessionError, toLanguage(i18n.language)).title;
     notices.push(
       <Notice

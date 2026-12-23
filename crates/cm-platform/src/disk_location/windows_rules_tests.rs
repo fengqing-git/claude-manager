@@ -15,6 +15,7 @@ fn fixed() -> Drive {
         file_system: "NTFS".to_owned(),
         flags: 0x03e7_2eff,
         available_bytes: 1 << 40,
+        is_hidden: false,
     }
 }
 
@@ -57,6 +58,16 @@ fn only_a_fixed_disk_that_keeps_permissions_and_sparse_files_will_do() {
         ),
         (|drive| drive.kind = 1, "disk_missing"),
         (|drive| drive.device = String::new(), "disk_missing"),
+        // Nothing is known of it then, and it is not called missing.
+        (
+            |drive| {
+                *drive = Drive {
+                    is_hidden: true,
+                    ..Drive::default()
+                };
+            },
+            "drives_hidden",
+        ),
         (|drive| drive.kind = 2, "removable"),
         (|drive| drive.kind = 4, "network"),
         (|drive| drive.kind = 5, "unsupported_drive"),
@@ -91,6 +102,23 @@ fn only_a_fixed_disk_that_keeps_permissions_and_sparse_files_will_do() {
             matches!(&refused, DiskFolderRefusal::FileSystem { file_system, .. } if file_system == name),
             "{refused:?}"
         );
+    }
+}
+
+#[test]
+fn letters_are_hidden_only_when_the_system_drive_is_refused_too() {
+    let hidden = |code, system_drive: Result<&str, i32>| {
+        are_letters_hidden(&io::Error::from_raw_os_error(code), || {
+            system_drive
+                .map(str::to_owned)
+                .map_err(io::Error::from_raw_os_error)
+        })
+    };
+    let volume = r"\Device\HarddiskVolume3";
+    assert!(hidden(5, Err(5)));
+    // One letter alone is refused, the system drive fails otherwise, a letter stands for nothing.
+    for (code, system_drive) in [(5, Ok(volume)), (5, Err(2)), (2, Err(5))] {
+        assert!(!hidden(code, system_drive), "{code} {system_drive:?}");
     }
 }
 

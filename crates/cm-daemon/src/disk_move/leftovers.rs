@@ -16,6 +16,7 @@ use cm_model::{DiskLocationId, Instance, InstanceId};
 use cm_proto::{ApiError, InstanceState, OldDisk};
 use cm_store::{DiskLeftoverRecord, DiskMoveRecord, DiskMoveStep};
 use jiff::Timestamp;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::gate::{Gates, MovePoint};
@@ -40,6 +41,9 @@ pub(super) const INTERRUPTED: &str = "interrupted";
 pub(super) enum Kept {
     /// The place with this id is away; it goes on once that is back.
     Away(DiskLocationId),
+    /// Work that the move gave up on may still change them; it goes on once that ends, when this
+    /// is cancelled.
+    InWork(CancellationToken),
     /// The next start of the daemon tries again.
     Failed(io::Error),
     /// The disk in this folder is not the one the move left, or was used since: another computer
@@ -62,6 +66,9 @@ impl Kept {
         match self {
             Self::Away(location) => {
                 tracing::info!(%instance, %location, "files of a disk move stay until their place is back");
+            }
+            Self::InWork(_) => {
+                tracing::info!(%instance, "files of a disk move stay until their disk answers");
             }
             Self::Failed(error) => {
                 tracing::warn!(%instance, error = %Chain(error), "files of a disk move stay");
@@ -346,6 +353,9 @@ async fn remove_copy(
     let Some(record) = record_of_move(&daemon.store, id, move_id).await? else {
         return Ok(());
     };
+    if let Some(ended) = daemon.disk_moves.late_work(id) {
+        return Err(Kept::InWork(ended));
+    }
     if record.step.is_switched() {
         // The switch was made after all, although it was reported as failed.
         follow_database(daemon, id).await;
@@ -429,21 +439,37 @@ fn keep_original(from: &Place, move_id: Uuid) -> io::Result<()> {
     Ok(())
 }
 
-/// Tries again whenever the place is back.
-fn remove_copy_later(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid, why: String, kept: Kept) {
-    let Kept::Away(mut location) = kept else {
-        return;
-    };
+/// Tries again whenever what kept the files is over.
+fn remove_copy_later(
+    daemon: &Arc<Daemon>,
+    id: InstanceId,
+    move_id: Uuid,
+    why: String,
+    mut kept: Kept,
+) {
     let owned = Arc::clone(daemon);
     daemon.disk_moves.spawn(async move {
-        while is_back(&owned, location).await {
+        while is_over(&owned, &kept).await {
             match remove_copy(&owned, id, move_id, &why).await {
-                Err(Kept::Away(again)) => location = again,
-                Err(kept) => return kept.log(id),
+                Err(again) => kept = again,
                 Ok(()) => return,
             }
+            kept.log(id);
         }
     });
+}
+
+/// Waits until nothing keeps the files any more; `false` when that is not worth waiting for, or
+/// once the daemon ends.
+async fn is_over(daemon: &Arc<Daemon>, kept: &Kept) -> bool {
+    match kept {
+        Kept::Away(location) => is_back(daemon, *location).await,
+        Kept::InWork(ended) => tokio::select! {
+            () = ended.cancelled() => true,
+            () = daemon.shutdown.cancelled() => false,
+        },
+        Kept::Failed(_) | Kept::NotOurs(_) | Kept::Shutdown => false,
+    }
 }
 
 /// Waits for a place that is away; `false` once the daemon ends or the place is forgotten.
@@ -468,7 +494,7 @@ pub(super) async fn keep_until_started(daemon: &Arc<Daemon>, id: InstanceId, mov
 }
 
 /// Tells clients what the account's last move left, and whether going back to it is possible.
-async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
+pub(super) async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
     let Ok(Some(record)) = record_of_move(&daemon.store, id, move_id).await else {
         return;
     };
@@ -481,12 +507,14 @@ async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
     };
     let from = Place::of(daemon, &instance, record.from);
     let path = from.shown();
+    let mut is_used_elsewhere = false;
     if answers(&from).await {
         let measured = blocking(move || {
-            let freed = files::freed_by_deleting(&from.home());
-            Ok::<_, io::Error>(freed)
+            let folder = from.home();
+            let is_as_left = !is_folder(&folder)? || is_original(&folder, &record)?;
+            Ok::<_, io::Error>((files::freed_by_deleting(&folder), !is_as_left))
         });
-        bytes = measured.await.unwrap_or(bytes);
+        (bytes, is_used_elsewhere) = measured.await.unwrap_or((bytes, false));
     }
     // Under the lock: whoever deletes it or goes back to it meanwhile says so afterwards.
     let lock = daemon.instance_update_lock(id);
@@ -499,6 +527,7 @@ async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
             path,
             bytes,
             can_go_back: record.step == DiskMoveStep::Confirming,
+            is_used_elsewhere,
         }));
     }
 }
@@ -536,7 +565,14 @@ async fn remove_once_started(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid
                     return;
                 }
             }
-            Err(kept) => return kept.log(id),
+            Err(kept) => {
+                kept.log(id);
+                // Its place may have been away when clients last heard of it.
+                if matches!(kept, Kept::NotOurs(_)) {
+                    show_original(daemon, id, move_id).await;
+                }
+                return;
+            }
             Ok(_) => return,
         }
     }
@@ -633,8 +669,9 @@ pub(super) async fn settle_earlier(
     let Some(record) = record_of(&daemon.store, instance.id).await? else {
         return Ok(());
     };
-    // Both copies may still be wanted.
-    if record.step == DiskMoveStep::Confirming {
+    // Both copies may still be wanted, or what the move began may still change the one.
+    if record.step == DiskMoveStep::Confirming || daemon.disk_moves.late_work(instance.id).is_some()
+    {
         return Err(in_progress(instance.name.as_str()));
     }
     let (from, to) = places(daemon, instance, &record);
@@ -684,7 +721,7 @@ pub(super) async fn settle_earlier(
             Vec::new()
         }
         Err(Kept::Failed(error)) => return Err(could_not_delete(&error)),
-        Err(Kept::Away(_) | Kept::Shutdown) => {
+        Err(Kept::Away(_) | Kept::InWork(_) | Kept::Shutdown) => {
             let error = io::ErrorKind::NotFound.into();
             return Err(away(instance, &here, error));
         }
@@ -764,6 +801,8 @@ fn resume(daemon: &Arc<Daemon>, instance: &Instance, record: DiskMoveRecord) {
             path: from.shown(),
             bytes,
             can_go_back: record.step == DiskMoveStep::Confirming,
+            // Told again once its disk has answered.
+            is_used_elsewhere: false,
         }));
     }
     let owned = Arc::clone(daemon);

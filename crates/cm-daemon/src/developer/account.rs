@@ -222,7 +222,7 @@ pub(crate) fn refused(refusal: &Refusal, about: Option<(&'static str, &str)>) ->
         ),
         "application_pending" => ApiError::new(
             ErrorCode::ApplicationPending,
-            "an application is still waiting for the store's staff",
+            "an application is still under review",
         ),
         "already_developer" => ApiError::new(
             ErrorCode::AlreadyDeveloper,

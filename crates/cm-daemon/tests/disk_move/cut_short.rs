@@ -72,6 +72,11 @@ async fn with_the_copy_compared() {
 }
 
 #[tokio::test]
+async fn about_to_name_the_copy() {
+    undone_both_ways(MovePoint::Naming).await;
+}
+
+#[tokio::test]
 async fn with_the_copy_named() {
     undone_both_ways(MovePoint::Renamed).await;
 }

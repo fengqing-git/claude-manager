@@ -4,13 +4,15 @@
 
 mod support;
 
-use cm_chat::conversation::{CommandRefused, Fact};
+use cm_chat::conversation::{CommandRefused, Config, Fact, PersonMessages};
 use cm_chat_proto::limits::MAX_QUEUE;
-use cm_chat_proto::{CannotSend, ChatCommandResult, ConversationState, ItemBody, ViewerKind};
+use cm_chat_proto::{
+    CannotSend, ChatCommandResult, ConversationState, ItemBody, ViewerKind, notice,
+};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use support::typing::{entered, enters, filled, queue_texts, queued, state};
-use support::{Harness, assert_matches, event, turn_end, turn_start, user};
+use support::{Harness, assert_matches, config, event, hello, ready, turn_end, turn_start, user};
 
 #[test]
 fn sends_at_once_while_idle_as_one_hand_over_that_keeps_it_busy_until_its_turn() {
@@ -218,9 +220,78 @@ fn counts_a_hand_over_that_starts_no_turn_in_20_s_as_ended_and_sends_what_waits(
     assert_eq!(enters(&harness), 2);
     harness.line(user("two"));
     assert_matches(
-        &harness.items()[0],
+        harness.items().last().expect("a row"),
         json!({ "body": { "text": "two", "fromQueue": true } }),
     );
+}
+
+/// What the notices say of messages that started no turn.
+fn not_started(harness: &Harness) -> Vec<String> {
+    harness
+        .items()
+        .into_iter()
+        .filter_map(|item| match item.body {
+            ItemBody::Notice { code, mut params } if code == notice::TURN_NOT_STARTED => {
+                Some(params.remove(notice::DETAIL).unwrap_or_default())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Nothing else holds the words by then but, where the Enter was lost, the terminal's box.
+#[test]
+fn says_which_message_started_no_turn_in_20_s() {
+    for is_stopped in [false, true] {
+        let mut harness = Harness::started();
+        harness.send("k1", "fix the login page").ok();
+        filled(&mut harness, None);
+        if is_stopped {
+            harness.command("s1", json!({ "kind": "stop" })).ok();
+        }
+        harness.advance(19_000);
+        assert!(not_started(&harness).is_empty());
+        harness.advance(1500);
+        assert_eq!(not_started(&harness), ["fix the login page"]);
+        assert_eq!(state(&harness), ConversationState::Idle);
+        // The next one is on its own.
+        harness.send("k2", "again").ok();
+        filled(&mut harness, None);
+        harness.lines(vec![
+            user("again"),
+            turn_start("t1"),
+            turn_end("t1", "answer"),
+        ]);
+        harness.advance(60_000);
+        assert_eq!(not_started(&harness).len(), 1);
+    }
+}
+
+#[test]
+fn says_nothing_of_a_message_the_cli_told_of() {
+    let told = [
+        user("one"),
+        turn_start("t1"),
+        event(json!({ "kind": "notice", "code": "submit_failed", "detail": "held" })),
+    ];
+    for line in told {
+        let mut harness = Harness::started();
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.line(line.clone());
+        harness.advance(60_000);
+        assert!(not_started(&harness).is_empty(), "{line}");
+    }
+    // A crew's goes again by itself.
+    let mut crew = Harness::with(Config {
+        person: PersonMessages::NextStep,
+        ..config()
+    });
+    crew.lines(vec![ready(), hello()]);
+    crew.send("k1", "one").ok();
+    filled(&mut crew, None);
+    crew.advance(60_000);
+    assert!(not_started(&crew).is_empty());
 }
 
 #[test]
@@ -273,6 +344,53 @@ fn takes_a_message_out_of_the_queue() {
         matches!(missing, Err(CommandRefused::NoEntry)),
         "{missing:?}"
     );
+}
+
+/// `one` turned away by a draft, with `two` behind it.
+fn refused_with_one_behind() -> Harness {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    harness.send("k2", "two").ok();
+    filled(&mut harness, Some("draft"));
+    assert_eq!(
+        queue_texts(&harness),
+        [("one".to_owned(), true), queued("two")]
+    );
+    harness
+}
+
+#[test]
+fn what_a_failed_message_kept_back_waits_for_the_person_once_that_is_taken_out() {
+    let mut harness = refused_with_one_behind();
+    harness
+        .command("u1", json!({ "kind": "unqueue", "entry": "k1" }))
+        .ok();
+    assert_eq!(queue_texts(&harness), [("two".to_owned(), true)]);
+    harness.command("r1", json!({ "kind": "retry" })).ok();
+    assert_eq!(entered(&harness), ["one", "two"]);
+    // While a turn runs its end sends it.
+    let mut working = refused_with_one_behind();
+    working.line(turn_start("t1"));
+    working
+        .command("u1", json!({ "kind": "unqueue", "entry": "k1" }))
+        .ok();
+    assert_eq!(queue_texts(&working), [queued("two")]);
+    working.line(turn_end("t1", "answer"));
+    assert_eq!(entered(&working), ["one", "two"]);
+}
+
+#[test]
+fn send_now_takes_a_message_the_box_turned_away_along() {
+    let mut harness = refused_with_one_behind();
+    harness.line(turn_start("t1"));
+    let now = json!({ "kind": "send", "text": "three", "images": [], "when": "now" });
+    assert_eq!(
+        harness.command("k3", now).ok(),
+        Some(ChatCommandResult::Queued { position: 3 })
+    );
+    assert_eq!(harness.sent("abort").len(), 1);
+    harness.line(turn_end("t1", "aborted"));
+    assert_eq!(entered(&harness), ["one", "one\n\ntwo\n\nthree"]);
 }
 
 #[test]
