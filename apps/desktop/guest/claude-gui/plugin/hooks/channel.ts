@@ -102,18 +102,20 @@ export function freshStreak(): Streak {
 }
 
 /**
- * Waits to try the bridge again after `error` failed one more call; false once it counts as gone:
- * after about a second of calls that reached no bridge, or about ten minutes of any failures.
+ * Waits to try the bridge again after `error` failed one more call, `mostMs` at most; false once it
+ * counts as gone: after about a second of calls that reached no bridge, or `MAX_FAILURES` of any
+ * kind, about ten minutes where `mostMs` cuts no wait short.
  */
 export async function retryAfter(
   $: EngineInterface,
   streak: Streak,
   error: unknown,
+  mostMs = MAX_RETRY_MS,
 ): Promise<boolean> {
   streak.failures += 1;
   streak.unreached = isUnreached(error) ? streak.unreached + 1 : 0;
   if (streak.failures >= MAX_FAILURES || streak.unreached >= MAX_UNREACHED) return false;
-  await $.clock.sleep(retryDelay(streak.failures));
+  await $.clock.sleep(Math.min(mostMs, retryDelay(streak.failures)));
   return true;
 }
 

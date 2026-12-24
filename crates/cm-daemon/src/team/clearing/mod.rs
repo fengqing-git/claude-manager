@@ -4,7 +4,8 @@
 //! folder, and the rest of that Linux's file requests do not wait behind it. One folder at a
 //! time per repository, in the background; what cannot be deleted yet stays for the
 //! repository's next clean-up. A folder this computer cannot reach is deleted in Linux, as
-//! before, and so is every one on Windows for now ([`DELETES_HERE`]).
+//! before, and so is every one on Windows for now ([`DELETES_HERE`]). One with another disk
+//! mounted in it is deleted by neither.
 
 mod line;
 mod remove;
@@ -104,16 +105,23 @@ impl Team {
         };
         let probed = {
             let (worktrees, target) = (worktrees.clone(), target.clone());
-            tokio::task::spawn_blocking(move || remove::probe::<Folder>(&worktrees, &target)).await
+            tokio::task::spawn_blocking(move || {
+                remove::probe::<Folder>(&worktrees, &target).map_err(|error| {
+                    let for_linux = remove::probe_for_linux::<Folder>(&worktrees, &target);
+                    (error, for_linux)
+                })
+            })
+            .await
         };
         match probed {
             Ok(Ok(())) => self.clearing.start(worktrees, target),
-            Ok(Err(error)) => {
+            Ok(Err((error, Ok(())))) => {
                 tracing::info!(%error, "files set aside are deleted in Linux: this computer cannot reach them");
                 if let Some(place) = cm_instance::guest_path(&worktrees.join(&target.name)) {
                     git.clear_in_linux(repository, &place).await;
                 }
             }
+            Ok(Err((_, Err(error)))) => report(&Outcome::Refused(error)),
             Err(_) => {}
         }
     }
@@ -129,7 +137,7 @@ fn report(outcome: &Outcome) {
             );
         }
         Outcome::Refused(error) => {
-            tracing::warn!(%error, "files a clean-up set aside were not deleted here");
+            tracing::warn!(%error, "files a clean-up set aside were not deleted");
         }
     }
 }

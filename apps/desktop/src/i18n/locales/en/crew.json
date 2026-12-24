@@ -148,7 +148,8 @@
       },
       "paused": "All work is paused",
       "pausedByPlugin": "Plugin “{name}” paused all work",
-      "plain": "Waiting for a pilot",
+      "plain": "Stopped until you let it go on",
+      "stopped": "Press Continue, or say something to the pilot, and it goes on.",
       "lineup": "Open the lineup",
       "folders": "Project folders",
       "anew": "A new conversation takes over with the goal, what is still open and the handbook, plus this one’s last summary if it can be read. This record is kept, but the goal won’t come back to it.",
@@ -214,7 +215,9 @@
       "anew": {
         "record_too_large": "The record grew large; {to} went on in a new conversation · {time}",
         "started_anew": "As you asked, {to} went on in a new conversation · {time}",
-        "record_missing": "The earlier record is gone; {to} went on in a new conversation · {time}"
+        "record_missing": "The earlier record is gone; {to} went on in a new conversation · {time}",
+        "sign_in": "The current Claude sign-in can’t continue the earlier conversation; {to} went on in a new one from a brief · {time}",
+        "other": "{to} {cause}; it went on in a new conversation from a brief · {time}"
       },
       "ahead": {
         "title": "{to} is now the pilot of “{title}”",
@@ -429,6 +432,9 @@
         "commandBare": "Running a command",
         "tool": "Working on {text}",
         "toolBare": "Using a tool",
+        "asking": "Asking a question",
+        "board": "Using the board",
+        "job": "Handling a background job",
         "retrying": "Hit an error, trying again",
         "sandboxBusy": "The sandbox is busy, trying again later",
         "pausing": "Pausing after this step",
@@ -813,7 +819,8 @@
         "from": "{from} {cause}; another pilot is taking over…",
         "plain": "Another pilot is taking over…"
       },
-      "anew": "Starting a new conversation to take over…"
+      "anew": "Starting a new conversation to take over…",
+      "goesOnAt": "Something went wrong; it goes on by itself at {time}"
     },
     "unreadable": {
       "title": "Collaboration couldn’t read its data this time",
@@ -1113,7 +1120,8 @@
         "gone": "Couldn’t read this thread",
         "posts": "{count, plural, one {# post} other {# posts}}",
         "decided": "Decided; the decision is pinned on top of the goal",
-        "closed": "This thread is put away"
+        "closed": "This thread is put away",
+        "off": "The board is off, so you can’t reply. To reply, set “{board}” to “{on}” in “{settings}”."
       },
       "actions": {
         "reply": "Answer",
@@ -1361,7 +1369,7 @@
         "exact": "Covers this very command, spaces around it aside.",
         "prefix": "Covers commands that start with this. One with {symbols}, a backquote or a new line isn’t covered and is still asked.",
         "read": "Covers reading this folder’s files with programs that only read, and copying them into the task’s own folder.",
-        "tool": "Covers running the program at this path."
+        "tool": "Covers commands that run the program at this path, with any arguments. One joined to another command, or with quotes or wildcards in it, isn’t covered and is still asked."
       },
       "note": "Once you confirm it, this goal’s members run what it covers without asking. You can revoke it any time.",
       "hidden": "It holds characters you can’t see; they are marked. Read it closely.",

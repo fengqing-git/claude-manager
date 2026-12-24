@@ -5,6 +5,7 @@ import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
 import { TasksWait } from '@/features/claudeChat/tasks/TasksWait';
+import { openTasksPanel } from '@/features/claudeChat/tasks/tasksActions';
 import { useKeptRows } from '@/features/claudeChat/transcript/keptRows';
 import type { Row } from '@/features/claudeChat/transcript/rows';
 import { showEarlier } from '@/features/claudeChat/viewer/daemonWatch';
@@ -13,7 +14,7 @@ import type { CrewTask } from '@/ipc/types';
 import { PeerCard } from '../board/PeerCard';
 import { TranscriptSkeleton } from '../chat/ConversationSkeleton';
 import { LeadQueue } from '../chat/LeadQueue';
-import { useChatRun } from '../chat/LeadTranscript';
+import { useChatRun, WithTasksPanel } from '../chat/LeadTranscript';
 import { MessageRow } from '../live/MessageRow';
 import { framedWords } from './frames';
 import styles from './TaskBody.module.css';
@@ -26,11 +27,14 @@ const NO_ITEMS: readonly ChatItem[] = [];
  */
 export function TaskChat({
   task,
+  folder,
   chatKey,
   onShowTerminal,
   onFocusBox,
 }: {
   task: CrewTask;
+  /** The goal's, where a task without a work folder of its own is done. */
+  folder?: string | undefined;
   chatKey: string;
   onShowTerminal: () => void;
   onFocusBox: () => void;
@@ -78,34 +82,37 @@ export function TaskChat({
     return <p className={styles.quiet}>{t('crew.task.noRecord', { name: task.workerName })}</p>;
   }
   return (
-    <div className={styles.chat}>
-      <TranscriptFrame
-        tabId={chatKey}
-        rows={rows}
-        isRunning={isLive && isRunning}
-        isLive={isLive}
-        onShowTerminal={onShowTerminal}
-        renderRow={renderRow}
-        hasEarlier={hasEarlier}
-        onEarlier={hasEarlier ? () => showEarlier(chatKey) : undefined}
-        label={t('crew.task.transcript', { title: task.title })}
-        footer={
-          isLive && (
-            <>
-              {isRunning && (
-                <StatusLine
-                  startedAt={turnStartedAt}
-                  tokens={tokens}
-                  isAwaiting={isAwaiting}
-                  isHidden={false}
-                />
-              )}
-              <LeadQueue chatKey={chatKey} onEmpty={onFocusBox} />
-              <TasksWait tabId={chatKey} />
-            </>
-          )
-        }
-      />
-    </div>
+    <WithTasksPanel chatKey={chatKey} onFocusBox={onFocusBox}>
+      <div className={styles.chat}>
+        <TranscriptFrame
+          tabId={chatKey}
+          folder={task.worktree ?? folder}
+          rows={rows}
+          isRunning={isLive && isRunning}
+          isLive={isLive}
+          onShowTerminal={onShowTerminal}
+          renderRow={renderRow}
+          hasEarlier={hasEarlier}
+          onEarlier={hasEarlier ? () => showEarlier(chatKey) : undefined}
+          label={t('crew.task.transcript', { title: task.title })}
+          footer={
+            isLive && (
+              <>
+                {isRunning && (
+                  <StatusLine
+                    startedAt={turnStartedAt}
+                    tokens={tokens}
+                    isAwaiting={isAwaiting}
+                    isHidden={false}
+                  />
+                )}
+                <LeadQueue chatKey={chatKey} onEmpty={onFocusBox} />
+                <TasksWait tabId={chatKey} onOpen={() => openTasksPanel(chatKey)} />
+              </>
+            )
+          }
+        />
+      </div>
+    </WithTasksPanel>
   );
 }

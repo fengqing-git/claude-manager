@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+use cm_platform::folder_events::Handler;
 use cm_platform::folder_events::{
     KERNEL_DROPPED, MUST_SCAN_SUBDIRS, ROOT_CHANGED, RawEvent, Stream, USER_DROPPED,
 };
@@ -32,6 +34,9 @@ pub(super) struct FolderChanges {
     streams: AtomicU64,
     #[cfg(test)]
     is_refusing: bool,
+    /// Every event told so far, by its path and flags; one in here is counted.
+    #[cfg(test)]
+    told: Arc<Mutex<Vec<(PathBuf, u32)>>>,
 }
 
 struct Watched {
@@ -127,6 +132,8 @@ impl FolderChanges {
                 counted.changes.fetch_add(1, Ordering::Release);
             }
         });
+        #[cfg(test)]
+        let handler = self.noting(handler);
         match Stream::start(&resolved, LATENCY, handler) {
             Ok(stream) => {
                 self.refused
@@ -154,6 +161,14 @@ impl FolderChanges {
         }
     }
 
+    /// Counts a change in every watched folder: the daemon made one itself, and the system may
+    /// tell of it late.
+    pub(super) fn count_own(&self) {
+        for known in self.lock().values() {
+            known.seen.changes.fetch_add(1, Ordering::Release);
+        }
+    }
+
     /// Stops watching folders no list used in the last `unused`.
     pub(super) fn forget_unused(&self, unused: Duration, now: Instant) {
         self.lock()
@@ -169,8 +184,31 @@ impl FolderChanges {
     }
 
     #[cfg(test)]
-    fn is_watching(&self, folder: &Path) -> bool {
+    pub(super) fn is_watching(&self, folder: &Path) -> bool {
         self.lock().contains_key(folder)
+    }
+
+    #[cfg(test)]
+    pub(super) fn told(&self) -> Vec<(PathBuf, u32)> {
+        self.told
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// `handler`, with what it is given kept in `told`: locked while it counts, so a test sees
+    /// an event and its count together.
+    #[cfg(test)]
+    fn noting(&self, handler: Handler) -> Handler {
+        let told = Arc::clone(&self.told);
+        Box::new(move |events: &[RawEvent<'_>]| {
+            let mut told = told.lock().unwrap_or_else(PoisonError::into_inner);
+            handler(events);
+            told.extend(events.iter().map(|event| {
+                let path = String::from_utf8_lossy(event.path).into_owned();
+                (PathBuf::from(path), event.flags)
+            }));
+        })
     }
 }
 

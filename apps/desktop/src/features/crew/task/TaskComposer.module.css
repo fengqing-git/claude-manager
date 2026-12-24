@@ -35,6 +35,7 @@
 /* Under the box, in line with ＋: when what is written will be read, then what happened to it. */
 .hint {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   min-height: var(--leading-secondary);

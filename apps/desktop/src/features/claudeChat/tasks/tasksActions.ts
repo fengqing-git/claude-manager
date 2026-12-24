@@ -6,7 +6,7 @@ import { withView } from '../viewer/daemonState';
 import { changeDaemonChat } from '../viewer/daemonStore';
 import { type ChatViewState, clearViewTasks, revealViewTasks } from '../viewer/viewState';
 import { isFinished } from './taskModel';
-import { openTasksInTerminal, type StopResult, stopTask } from './taskStop';
+import { isOverHere, openTasksInTerminal, type StopResult, stopTask } from './taskStop';
 import { closeTasksPanel, updateTasksPanel, useTasksPanelStore } from './tasksPanelStore';
 
 const STOP_REASON_CHARS = 300;
@@ -69,7 +69,8 @@ export function pendingStop(tabId: string, taskId: string): Promise<StopResult> 
 
 /**
  * Stops a background task from its row. When the CLI says no, or says nothing, a toast tells why
- * and offers `/tasks` in the terminal, once however often the row asked.
+ * and offers `/tasks` in the terminal, once however often the row asked. A conversation that is
+ * over by then has no terminal here to go to.
  */
 export function stopFromPanel(tabId: string, taskId: string, t: TFunction): Promise<StopResult> {
   const key = stopKey(tabId, taskId);
@@ -82,14 +83,17 @@ export function stopFromPanel(tabId: string, taskId: string, t: TFunction): Prom
       if (result.status !== 'done') {
         const reason =
           result.status === 'failed' ? result.reason.trim().slice(0, STOP_REASON_CHARS) : '';
+        const isOver = isOverHere(tabId);
         showToast({
           title: t('chat.tasks.stopFailed'),
-          description: reason || t('chat.tasks.stopFailedLead'),
+          description: reason || (isOver ? undefined : t('chat.tasks.stopFailedLead')),
           tone: 'warn',
-          action: {
-            label: t('chat.tasks.stopInTerminal'),
-            onAction: () => void openTasksInTerminal(tabId),
-          },
+          action: isOver
+            ? undefined
+            : {
+                label: t('chat.tasks.stopInTerminal'),
+                onAction: () => void openTasksInTerminal(tabId),
+              },
         });
       }
       return result;

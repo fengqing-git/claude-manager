@@ -17,6 +17,7 @@ import { showToast } from '@/ui/Toast';
 import { noteTabWent, saysItWent } from './goneToDesktop';
 import { startMove } from './moveFlow';
 import { isStripShown, type MoveSubject } from './moves';
+import { forgetPhone } from './phoneSince';
 import { problemText } from './problems';
 
 export interface ContinueInDesktop {
@@ -29,6 +30,7 @@ export interface ContinueInDesktop {
 
 /** The tab it was in says so itself, where that one is on screen. */
 async function sayItWent({ instance, slot, session, title }: MoveSubject): Promise<void> {
+  forgetPhone(session);
   const tab = endedTabHolding(slot, session);
   if (tab !== null && !(await saysItWent(tab))) noteTabWent(tab);
   const isOnScreen =

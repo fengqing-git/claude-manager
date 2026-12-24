@@ -24,7 +24,7 @@ impl Conversation {
             self.log = Log::new(self.log.epoch().to_owned());
             self.tasks.keep_running();
             self.desktop.cleared();
-            self.turn.is_running = false;
+            self.turn.cleared();
             self.title.clear();
             self.out.events.clear();
             self.announce();
@@ -38,7 +38,7 @@ impl Conversation {
         let mut desktop = std::mem::take(&mut self.desktop);
         desktop.cleared();
         let mut turn = std::mem::take(&mut self.turn);
-        turn.is_running = false;
+        turn.cleared();
         let mut successor = Conversation {
             chat: ChatRef {
                 instance: self.chat.instance,
@@ -102,33 +102,36 @@ impl Conversation {
         };
         successor.announce();
         successor.out.events.clear();
+        // What was taken back went nowhere, whichever of the two is asked.
+        successor.take_up_withdrawn(self.now, self.keys.withdrawn(self.now));
         self.successor = Some(Box::new(successor));
     }
 
     /// Hands an input to the successor; this log ends once the successor knows its name.
     pub(super) fn forward(&mut self, input: Input) -> Effects {
         let now = self.now;
-        let ending = match &input {
-            Input::Fact(
-                fact @ (Fact::BridgeExited | Fact::ProgramExited { .. } | Fact::AccountStopping),
-            ) => Some(fact.clone()),
+        let fact = match &input {
+            Input::Fact(fact) => Some(fact.clone()),
             _ => None,
         };
         let Some(successor) = self.successor.as_mut() else {
             return self.take_effects();
         };
         let theirs = successor.handle(now, input);
-        if let Some(fact) = ending {
+        // An exit may be a relaunch's, which goes on in the next `claude`.
+        if matches!(successor.phase, Phase::Ended(_)) {
             // It never got a name: this conversation is the one the viewers know, and what still
-            // waited is its again.
+            // waited is its again, as are what was taken back and a turn cut off.
             if let Some(mut unnamed) = self.successor.take() {
                 unnamed.abandon_delivery();
                 unnamed.abandon_reach();
+                self.take_up_withdrawn(now, unnamed.withdrawn(now));
                 self.queue = unnamed.queue;
                 self.limit = unnamed.limit;
                 self.wanted = unnamed.wanted;
+                self.turn.was_cut_off = unnamed.turn.was_cut_off;
             }
-            self.on_fact(fact);
+            self.on_fact(fact.unwrap_or(Fact::ProgramExited { is_failure: true }));
             self.refresh();
             return self.take_effects();
         }

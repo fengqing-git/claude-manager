@@ -7,7 +7,7 @@ use cm_desktop_wire::{ToGuest, WindowAction, WindowId};
 use cm_proto::ApiError;
 use tokio::time::Instant;
 
-use super::{Effect, Engine, Native, NativeState, PageMessage};
+use super::{Effect, Engine, Native, NativeState, PageMessage, Toplevel};
 use crate::desktop::frame_stats::PageTiming;
 use crate::desktop::input::PageInput;
 
@@ -280,6 +280,26 @@ impl Engine {
         }
         self.chooser_window_gone(toplevel);
         self.native(toplevel, Native::Destroy);
+    }
+
+    /// The person asked for the app while all that is left of it was closed here alone: those
+    /// windows open again, the one last used in front, and Linux draws them anew. False without
+    /// any, when Linux is to show one.
+    pub(in crate::desktop) fn bring_back(&mut self, now: Instant) -> bool {
+        let is_abandoned = |state: &Toplevel| state.is_abandoned;
+        if self.toplevels.is_empty() || !self.toplevels.values().all(is_abandoned) {
+            return false;
+        }
+        self.is_given_up = false;
+        let mut toplevels: Vec<WindowId> = self.toplevels.keys().copied().collect();
+        toplevels.sort_by_key(|id| self.last_focused == Some(*id));
+        for toplevel in toplevels {
+            if let Some(state) = self.toplevels.get_mut(&toplevel) {
+                *state = state.anew();
+            }
+            self.create(toplevel, true, now);
+        }
+        true
     }
 
     pub(in crate::desktop) fn minimize(&mut self, toplevel: WindowId) {

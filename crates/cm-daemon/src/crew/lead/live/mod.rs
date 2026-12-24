@@ -101,6 +101,8 @@ struct Follow<'a> {
     is_person_heard: bool,
     /// What an answer waits for, as last told.
     delay: Option<CrewGoalDelayReason>,
+    /// When its lead goes on by itself, as last told.
+    goes_on_at: Option<Timestamp>,
     /// When its start is looked at next.
     look_at: Instant,
     /// Since when its start was seen to wait for conversations not in place yet.
@@ -164,6 +166,7 @@ pub(super) async fn follow(
         entered.note(sent);
     }
     let began = started.began;
+    let (again, unanswered) = again::taken_over(&started);
     let mut follow = Follow {
         leads,
         slot: Arc::clone(slot),
@@ -173,16 +176,17 @@ pub(super) async fn follow(
         is_turn_on: false,
         turns_ended: 0,
         last_error: None,
-        again: again::Again::default(),
+        again,
         last_activity: Instant::now(),
         close_after_turn: false,
         leave_after_turn: None,
         anew_after_turn: None,
         is_cleared: false,
         entered,
-        unanswered: Vec::new(),
+        unanswered,
         is_person_heard: false,
         delay: None,
+        goes_on_at: None,
         look_at: began + SLOW_START,
         awaits_records: None,
         sent,
@@ -208,7 +212,13 @@ pub(super) async fn follow(
     }
     loop {
         let next = tokio::select! {
-            command = commands.recv() => follow.command(command).await,
+            command = commands.recv() => match command {
+                Some(Command::Interrupt(reply)) if follow.is_starting() => {
+                    settled.push(reply);
+                    Some(follow.leave_start().await)
+                }
+                command => follow.command(command).await,
+            },
             changed = status.changed() => {
                 if changed.is_err() {
                     return follow.ended_by_itself().await;
@@ -230,6 +240,7 @@ pub(super) async fn follow(
         if let Some(next) = next {
             return next;
         }
+        follow.tell_goes_on().await;
     }
 }
 
@@ -344,7 +355,8 @@ impl Follow<'_> {
 
     async fn interrupt(&mut self) {
         self.is_person_heard = false;
-        self.again.owes_answer = false;
+        self.forget_cut_short();
+        self.forget_heard();
         let Some(daemon) = self.daemon() else {
             return;
         };
@@ -440,6 +452,10 @@ impl Follow<'_> {
             return;
         }
         self.is_cleared = is_cleared;
+        if is_cleared {
+            self.forget_cut_short();
+            self.forget_heard();
+        }
         self.leads
             .change_pending(&self.slot.goal, move |pending| {
                 if is_cleared {
@@ -546,7 +562,9 @@ impl Follow<'_> {
             }
             ItemBody::TurnEnd { reason, .. } => {
                 let was_heard = std::mem::take(&mut self.is_person_heard) || self.again.owes_answer;
-                if was_heard && *reason == TurnEndReason::Done {
+                // The lead's note answers nobody.
+                let is_note = self.is_writing_note() && *reason != TurnEndReason::Stopped;
+                if was_heard && *reason == TurnEndReason::Done && !is_note {
                     self.leads.core.answered(&self.slot.goal);
                 }
                 let error = self.last_error.take();
@@ -557,7 +575,11 @@ impl Follow<'_> {
                     self.settle_begun().await;
                     return Some(self.ran_into(trouble, error.as_deref()).await);
                 }
-                self.plan_to_go_on(*reason, error.as_deref(), was_heard);
+                if is_note {
+                    self.go_on_after_note(was_heard);
+                } else {
+                    self.plan_to_go_on(*reason, error.as_deref(), was_heard);
+                }
                 if *reason == TurnEndReason::Stopped {
                     self.stopped().await;
                 }
@@ -567,7 +589,6 @@ impl Follow<'_> {
                         .await;
                 }
                 self.turns_ended = self.turns_ended.wrapping_add(1);
-                self.unanswered.clear();
                 self.settle_begun().await;
                 self.note_turn_ended(*reason == TurnEndReason::Done);
                 // What waited for the turn's end happens now: the next turn may follow before
@@ -597,9 +618,15 @@ impl Follow<'_> {
                     let row = entered::Row {
                         text,
                         is_cut: text_total.is_some(),
-                        has_images: !images.is_empty(),
+                        images: images.len(),
                     };
                     self.saw(&row, event.at).await;
+                }
+                None
+            }
+            ItemBody::Assistant { .. } | ItemBody::Thinking { .. } | ItemBody::Tool(_) => {
+                if self.turns.answers(event.at) {
+                    self.deliver().await;
                 }
                 None
             }

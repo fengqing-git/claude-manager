@@ -3,4 +3,9 @@
 /**
  * Parameters of `chatHost.list`: every account's hosts unless `instance` names one.
  */
-export type ChatHostQuery = { instance?: string, };
+export type ChatHostQuery = { instance?: string, 
+/**
+ * What an answer said as `next`: gives the hosts it left out. Only ever sent after such an
+ * answer: older daemons say none, and refuse this.
+ */
+after?: string, };

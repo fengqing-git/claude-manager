@@ -29,6 +29,7 @@ impl View {
             session: _,
             lead,
             delay,
+            goes_on_at: _,
             waiting_messages,
             news_waits,
             chat: _,

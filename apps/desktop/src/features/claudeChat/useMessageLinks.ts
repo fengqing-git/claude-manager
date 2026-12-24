@@ -1,21 +1,24 @@
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
+import { useLinkAccount, useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { openAccountBrowser } from '@/ipc/browser';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
-import { useInstanceBySlot } from '@/ipc/queries';
+import { useInstanceById, useInstanceBySlot } from '@/ipc/queries';
 import { showToast } from '@/ui/Toast';
 import { useChatStore } from './chatStore';
 import { type FileTarget, guestPath, sessionFolder } from './fileLinks';
+import { useFileElsewhere } from './useFileElsewhere';
 
 /**
  * What a tab's messages do with a link: a web page opens in the account's own browser, a file
- * in this computer's editor when it sits in a folder shared with the account.
+ * in this computer's editor when it sits in a folder shared with the account. Where the window
+ * shows another computer, a file only says that it is there. A conversation that is no tab (協作)
+ * is the account's around it, and runs in `folder`.
  */
-export function useMessageLinks(tabId: string) {
+export function useMessageLinks(tabId: string, folder?: string) {
   const { t } = useTranslation();
   const client = useDaemon();
   const host = useHost();
@@ -25,29 +28,38 @@ export function useMessageLinks(tabId: string) {
   const showError = useRef(errorToast);
   showError.current = errorToast;
   const tab = useTerminalStore((state) => state.tabs[tabId]);
-  const view = useInstanceBySlot(tab?.slot ?? -1);
+  const ofTab = useInstanceBySlot(tab?.slot ?? -1);
+  const around = useInstanceById(useLinkAccount());
+  const view = tab ? ofTab : around;
   const instance = view?.instance.id;
   const name = view?.instance.name ?? '';
   const worktree = useChatStore((state) => state.chats[tabId]?.worktree?.path ?? null);
-  const cwd = tab && sessionFolder(tab.cwd, worktree);
-  // A conversation that is no tab (協作) opens as the account around it says.
+  const place = tab?.cwd ?? folder;
+  const cwd = place === undefined ? undefined : sessionFolder(place, worktree);
+  // A web page of a conversation that is no tab opens as the account around it says.
   const openElsewhere = useOpenWebLink();
+  const tabAccount = ofTab?.instance.id;
 
   const openLink = useCallback(
     (url: string) => {
-      if (!instance) {
+      if (!tabAccount) {
         openElsewhere(url);
         return;
       }
-      openAccountBrowser(client, instance, url).catch((error: unknown) =>
-        showError.current(error, { instanceId: instance }),
+      openAccountBrowser(client, tabAccount, url).catch((error: unknown) =>
+        showError.current(error, { instanceId: tabAccount }),
       );
     },
-    [client, openElsewhere, instance],
+    [client, openElsewhere, tabAccount],
   );
 
+  const sayElsewhere = useFileElsewhere();
   const openPath = useCallback(
     (target: FileTarget) => {
+      if (sayElsewhere) {
+        sayElsewhere();
+        return;
+      }
       if (!instance || cwd === undefined) return;
       const notShared = () =>
         showToast({
@@ -75,7 +87,7 @@ export function useMessageLinks(tabId: string) {
         }
       });
     },
-    [host, instance, cwd, name, t],
+    [host, instance, cwd, name, sayElsewhere, t],
   );
 
   return { openLink, openPath };

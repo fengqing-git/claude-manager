@@ -297,6 +297,22 @@
       "parts": []
     },
     {
+      "name": "stopped_disk_moving",
+      "text": "後端 stopped on “API 限流” (t00006): it could not start, three times.\n<data 0123456789ab>\nthe account's Linux disk is being moved\n</data 0123456789ab>\nNext: nothing, it goes on by itself once the move is over; if it cannot wait, move it to another member.",
+      "said": {
+        "kind": "stopped",
+        "reason": "cannot_start",
+        "member": "後端",
+        "title": "API 限流"
+      },
+      "parts": [
+        {
+          "label": "detail",
+          "text": "the account's Linux disk is being moved"
+        }
+      ]
+    },
+    {
       "name": "stopped_by_you",
       "text": "後端 stopped on “API 限流” (t00006): the person stopped it.\nNext: send it a message to go on, move it to another member, or close it.",
       "said": {

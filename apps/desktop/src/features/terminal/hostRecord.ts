@@ -2,6 +2,7 @@ import { toApiError } from '@/ipc/errors';
 import type { ChatHost, ChatRecord, PluginActor } from '@/ipc/types';
 import {
   chatHostOf,
+  everyHost,
   type HostClient,
   holdChatHost,
   hostClientOf,
@@ -268,7 +269,7 @@ async function writeRecord(tabId: string, host: ChatHost, client: HostClient): P
 
 async function reread(client: HostClient, host: ChatHost): Promise<ChatHost | null> {
   try {
-    const hosts = await client.call('chatHost.list', { instance: host.instance });
+    const hosts = await everyHost(client, host.instance);
     return hosts.find((other) => other.id === host.id) ?? null;
   } catch {
     return null;

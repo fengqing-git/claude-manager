@@ -89,14 +89,15 @@ impl Leads {
         self.update(goal, update).await;
     }
 
-    /// The goal waits as `waiting` says; told only when that changed.
+    /// The goal waits as `waiting` says, without one for the person, who stopped it; told only
+    /// when that changed.
     pub(super) async fn wait_for_lead(
         &self,
         slot: &Slot,
         handover: Option<&Handover>,
-        waiting: CrewGoalWaiting,
+        waiting: Option<CrewGoalWaiting>,
     ) -> TakeUp {
-        let until = waiting.until;
+        let until = waiting.as_ref().and_then(|waiting| waiting.until);
         slot.set_running(None);
         {
             let mut told = lock(&slot.waiting);
@@ -105,13 +106,14 @@ impl Leads {
             }
             *told = Some(waiting.clone());
         }
-        tracing::info!(goal = slot.goal, reason = ?waiting.reason, "a goal waits for a lead");
+        let reason = waiting.as_ref().map(|waiting| waiting.reason);
+        tracing::info!(goal = slot.goal, ?reason, "a goal waits for a lead");
         self.keep_stood(&slot.goal, Stood::Waiting, handover.cloned())
             .await;
         self.tell_waiting(&slot.goal, &[]).await;
         let update = LeadUpdate {
             state: Some(CrewGoalState::Waiting),
-            waiting: Some(Some(waiting)),
+            waiting: Some(waiting),
             ..not_running()
         };
         self.update(&slot.goal, update).await;
@@ -217,7 +219,15 @@ impl Leads {
             short: None,
             wider: None,
         };
-        self.wait_for_lead(slot, None, waiting).await;
+        self.wait_for_lead(slot, None, Some(waiting)).await;
+    }
+
+    /// The person stopped the goal, which nothing runs: no lead takes it up until they say
+    /// something to it, open it or start something in it. What waits for it stays.
+    pub(super) async fn wait_stopped(&self, slot: &Slot, handover: Option<&Handover>) -> TakeUp {
+        slot.persons_is_over();
+        self.tell_news_waits(&slot.goal).await;
+        self.wait_for_lead(slot, handover, None).await
     }
 
     /// All 協作 work is paused: no lead takes the goal up.
@@ -232,7 +242,7 @@ impl Leads {
             wider: None,
         };
         // A pause ends when the person says so: nothing to look at before.
-        self.wait_for_lead(slot, handover, waiting).await;
+        self.wait_for_lead(slot, handover, Some(waiting)).await;
         TakeUp::Waiting(None::<Timestamp>)
     }
 }

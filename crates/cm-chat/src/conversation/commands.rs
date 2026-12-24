@@ -186,9 +186,7 @@ impl Conversation {
         if is_command && self.terminal_need().is_some() {
             return Err(CommandRefused::Busy(CannotSend::InTerminal));
         }
-        if is_command && wanted::is_choice(text) {
-            self.chosen_here();
-        }
+        let is_choice = is_command && wanted::is_choice(text);
         let is_now = when == SendWhen::Now;
         let is_busy = self.is_busy();
         // Where what a command goes past begins.
@@ -207,14 +205,22 @@ impl Conversation {
             is_busy || !self.queue.is_empty()
         };
         // Whatever starts the next turn waits for a switch that goes before it.
-        let must_wait = must_wait || (self.is_switch_first() && self.terminal_need().is_none());
-        if must_wait || self.phase != Phase::Active {
-            if self.queue.len() >= MAX_QUEUE {
-                if is_now && lets_go {
-                    self.send_now();
-                }
-                return Err(CommandRefused::Busy(CannotSend::QueueFull));
+        let is_after_switch = self.goes_after_switch(is_choice) && self.terminal_need().is_none();
+        let must_wait = must_wait || is_after_switch || self.phase != Phase::Active;
+        if must_wait && self.queue.len() >= MAX_QUEUE {
+            if is_now && lets_go {
+                self.send_now();
             }
+            return Err(CommandRefused::Busy(CannotSend::QueueFull));
+        }
+        if !must_wait && self.terminal_need().is_some() {
+            return Err(CommandRefused::Busy(CannotSend::InTerminal));
+        }
+        // Not before it is taken: one turned away leaves the switch as it was.
+        if is_choice {
+            self.chosen_here();
+        }
+        if must_wait {
             let entry = self.next_step_entry(key, text, images, from.is_next_step);
             let goes_in = entry.is_next_step;
             if entry.is_person {
@@ -233,9 +239,6 @@ impl Conversation {
                 self.pump();
             }
             return Ok(ChatCommandResult::Queued { position });
-        }
-        if self.terminal_need().is_some() {
-            return Err(CommandRefused::Busy(CannotSend::InTerminal));
         }
         let entry = self.next_step_entry(key, text, images, from.is_next_step);
         self.start_delivery(Outgoing::from(entry));

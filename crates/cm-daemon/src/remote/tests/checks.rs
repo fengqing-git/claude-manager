@@ -264,3 +264,35 @@ async fn a_new_conversation_starts_in_the_default_mode_it_was_checked_in() {
         forbidden(PhoneCapability::Answer)
     );
 }
+
+/// Where Claude does not ask (`dontAsk`) it does less than in `default`: a phone needs no more
+/// switches there. No phone knows the mode, and each would take it for one that needs full
+/// access, so it hears `default`; the computer's own checks go by the mode itself.
+#[tokio::test(start_paused = true)]
+async fn where_claude_does_not_ask_a_phone_is_served_as_in_the_default_mode() {
+    let mut api = connected().await;
+    api.switches(false, false).await;
+    api.chats.set(chat(), live(PermissionModeId::DontAsk));
+    let send = command("s1", json!({"kind": "send", "text": "go on"}));
+    api.call("chat.command", send).await.unwrap();
+    assert_eq!(
+        api.chats.checked().pop().map(|checked| checked.mode),
+        Some(Some(PermissionModeId::DontAsk)),
+        "checked as it is"
+    );
+
+    api.machine
+        .set_default_mode(Some(PermissionModeId::DontAsk));
+    let options = api
+        .call("account.options", json!({"account": account()}))
+        .await
+        .unwrap();
+    assert_eq!(options["mode"], "default");
+    let start = json!({"account": account(), "folder": "f-app", "key": "n1", "text": "hi"});
+    api.call("chat.start", start).await.unwrap();
+    assert_eq!(
+        api.chats.starts().pop().map(|start| start.mode),
+        Some(Some(PermissionModeId::DontAsk)),
+        "started as the account's settings say"
+    );
+}

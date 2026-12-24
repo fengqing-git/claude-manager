@@ -1,0 +1,9 @@
+{"type":"user","uuid":"u1","parentUuid":null,"message":{"role":"user","content":"fix the build"}}
+{"type":"assistant","uuid":"a1","parentUuid":"u1","message":{"id":"m-a1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}}]}}
+{"type":"user","uuid":"u2","parentUuid":"a1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}
+{"type":"attachment","uuid":"n1","parentUuid":"u2","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"and the docs","origin":{"kind":"human"}}}
+{"type":"attachment","uuid":"n2","parentUuid":"n1","attachment":{"type":"queued_command","commandMode":"prompt","prompt":"from another conversation","origin":{"kind":"peer"}}}
+{"type":"attachment","uuid":"n3","parentUuid":"n2","attachment":{"type":"todo_reminder","content":[],"itemCount":0}}
+{"type":"assistant","uuid":"a2","parentUuid":"n3","message":{"id":"m-a2","role":"assistant","content":[{"type":"text","text":"Both, then."},{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/w/README.md"}}]}}
+{"type":"user","uuid":"u3","parentUuid":"a2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"# Notes"}]}}
+{"type":"attachment","uuid":"b0000000-0000-4000-8000-000000000009","parentUuid":"u3","attachment":{"type":"queued_command","commandMode":"prompt","prompt":[{"type":"text","text":"like this [Image #1]"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAWLS3QwAAAABJRU5ErkJggg=="}}],"origin":{"kind":"human"}}}

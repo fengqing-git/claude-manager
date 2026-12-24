@@ -6,9 +6,11 @@ use cm_proto::{
 use jiff::SignedDuration;
 
 use super::super::card::account;
-use super::super::samples::{chat, instance};
+use super::super::news;
+use super::super::samples::{alert, chat, instance, limit_ended};
 use super::super::sight::About;
 use super::*;
+use crate::remote::accounts::AlertEvent;
 
 const ONE: ConnectionId = ConnectionId::for_tests(1);
 
@@ -114,6 +116,24 @@ fn files_low() -> Card {
         },
         DeskNoticePlace::App,
     )
+}
+
+/// The account's `window` is back, for which each of `sessions` kept a message.
+fn restored(window: &str, sessions: &[&str], minute: i64) -> Card {
+    let kept: Vec<_> = sessions.iter().map(|session| (chat(session), 1)).collect();
+    let alert = alert(window, AlertEvent::Restored);
+    news::quota(&alert, &kept, at_minute(minute))
+}
+
+fn used_up(window: &str, minute: i64) -> Card {
+    let until = at_minute(minute + 300);
+    let alert = alert(window, AlertEvent::Reached { until });
+    news::quota(&alert, &[], at_minute(minute))
+}
+
+/// The second sign-in's five hours are back, for which `session` kept messages.
+fn restored_there(session: &str, minute: i64) -> Card {
+    news::limit_over(&limit_ended(session), "Fix login", at_minute(minute))
 }
 
 fn owner(session: &str) -> Owner {
@@ -529,8 +549,9 @@ fn only_ends_lead_somewhere_to_be_seen() {
     let end = Owner::ChatEnd("t".to_owned());
     stack.set(&end, vec![finished("t", 1)], over, clock.at().now);
     stack.tell(files_low(), clock.at().now);
+    stack.tell(restored("five_hour", &["u"], 2), clock.at().now);
     stack.update(clock.at());
-    let all = ["a", "finished:t", "files:1", "unknown"].map(str::to_owned);
+    let all = ["a", "finished:t", "files:1", "quota:2", "unknown"].map(str::to_owned);
     let seen = stack.dismiss(&all, clock.at().wall);
     assert_eq!(seen, [DeskNoticePlace::Chat { chat: chat("t") }]);
     let list = stack.update(clock.at()).unwrap();
@@ -541,6 +562,7 @@ fn only_ends_lead_somewhere_to_be_seen() {
             .all(|left| left.why == DeskNoticeEnd::PutAway)
     );
     assert!(stack.has(&owner("s")) && !stack.has(&end));
+    assert!(!stack.has(&Owner::News));
 }
 
 #[test]
@@ -561,6 +583,101 @@ fn news_nobody_took_goes_after_a_while() {
     assert!(list.notices.is_empty());
     assert_eq!(list.left[0].why, DeskNoticeEnd::Over);
     assert_eq!(stack.next_deadline(clock.at()), None);
+}
+
+#[test]
+fn messages_kept_for_a_limit_stay_told_until_their_conversation_was_seen() {
+    for card in [
+        restored("five_hour", &["s", "t"], 0),
+        restored_there("s", 0),
+    ] {
+        let mut clock = Clock::new();
+        let mut stack = stack();
+        stack.tell(card, clock.at().now);
+        assert_eq!(ids(&stack.update(clock.at()).unwrap()), ["quota:1"]);
+        assert_eq!(stack.next_deadline(clock.at()), None, "no time ends it");
+        assert_eq!(stack.update(clock.pass(12 * 3600)), None);
+        stack.see(ONE, sight(Some("t")));
+        assert_eq!(stack.update(clock.at()), None, "it leads elsewhere");
+
+        stack.see(ONE, sight(Some("s")));
+        let list = stack.update(clock.at()).unwrap();
+        assert_eq!(left(&list), [("quota:1", DeskNoticeEnd::Seen)]);
+        stack.see(ONE, sight(None));
+        assert_eq!(stack.update(clock.pass(60)), None, "it was seen");
+    }
+}
+
+#[test]
+fn messages_kept_for_a_limit_are_told_after_quiet_and_after_nobody_was_signed_in() {
+    let mut clock = Clock::new();
+    let mut stack = stack();
+    let quiet = NoticePreferences {
+        quiet_until: Some(clock.at().wall + SignedDuration::from_mins(60)),
+        ..NoticePreferences::default()
+    };
+    stack.follow(quiet, Language::En);
+    stack.tell(restored("five_hour", &["s"], 0), clock.at().now);
+    assert_eq!(stack.update(clock.at()), None);
+    let list = stack.update(clock.pass(3600)).unwrap();
+    assert_eq!(ids(&list), ["quota:1"]);
+
+    stack.set_signed_out(true);
+    assert!(stack.update(clock.at()).unwrap().notices.is_empty());
+    stack.set_signed_out(false);
+    let list = stack.update(clock.pass(3600)).unwrap();
+    assert_eq!(ids(&list), ["quota:1"]);
+}
+
+/// The list once `older` was told and `newer` after it.
+fn told_after(older: Card, newer: Card) -> DeskNotices {
+    let clock = Clock::new();
+    let mut stack = stack();
+    stack.tell(older, clock.at().now);
+    stack.update(clock.at());
+    stack.tell(newer, clock.at().now);
+    stack.update(clock.at()).unwrap()
+}
+
+#[test]
+fn of_a_limit_and_of_what_a_conversation_kept_only_the_newest_word_stands() {
+    for newer in [
+        restored("five_hour", &["s"], 1),
+        restored("five_hour", &["t", "s"], 1),
+        restored("five_hour", &[], 1),
+        used_up("five_hour", 1),
+        // Of another limit, but it leads to the same conversation.
+        restored("seven_day", &["s"], 1),
+        restored_there("s", 1),
+    ] {
+        let said = newer.notice.body.clone();
+        let list = told_after(restored("five_hour", &["s"], 0), newer);
+        assert_eq!(ids(&list), ["quota:2"], "{said:?}");
+        assert_eq!(list.notices[0].body, said);
+        assert_eq!(left(&list), [("quota:1", DeskNoticeEnd::Over)]);
+    }
+    let list = told_after(used_up("five_hour", 0), restored("five_hour", &[], 1));
+    assert_eq!(ids(&list), ["quota:2"]);
+}
+
+#[test]
+fn what_other_limits_kept_stays_told() {
+    let mut elsewhere = alert("five_hour", AlertEvent::Restored);
+    elsewhere.account = InstanceId::generate();
+    let own = || restored("five_hour", &["s"], 0);
+    for (older, newer) in [
+        (own(), news::quota(&elsewhere, &[], at_minute(1))),
+        (own(), restored_there("t", 1)),
+        (restored_there("s", 0), restored_there("t", 1)),
+        (restored_there("s", 0), used_up("five_hour", 1)),
+        (own(), restored("seven_day", &["t"], 1)),
+        (own(), restored("seven_day", &[], 1)),
+        (own(), used_up("seven_day", 1)),
+    ] {
+        let said = newer.notice.body.clone();
+        let list = told_after(older, newer);
+        assert_eq!(ids(&list), ["quota:1", "quota:2"], "{said:?}");
+    }
 }
 
 #[test]

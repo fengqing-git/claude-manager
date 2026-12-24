@@ -12,8 +12,10 @@
 //! own settings, MCP servers and hooks among them, which would run commands with no answer asked:
 //! so choosing it, starting in it and keeping it going need the switch to answer as well as to
 //! send. The modes that need full access leave no permission request to answer either, so they
-//! need the switch to answer too. Every match here names each kind, so that one the chat contract
-//! adds does not slip through as harmless: nothing builds until someone decides what it needs.
+//! need the switch to answer too. `dontAsk` leaves none because it refuses instead, which is
+//! stricter than `default`: it needs no more than that. Every match here names each kind, so that
+//! one the chat contract adds does not slip through as harmless: nothing builds until someone
+//! decides what it needs.
 //!
 //! What changes a conversation beyond a message needs all four switches wherever it stands: a
 //! slash command, the effort, and starting a sub-session Claude asked for (`remote.md`, 第二期
@@ -37,10 +39,13 @@ use super::error::ApiError;
 /// access, and the switch to answer ([`mode_needs_answer`]), may choose it, or keep Claude going
 /// in it. A mode this version does not know counts as one. `acceptEdits` does not: Claude changes
 /// files without asking there, but asks before any other command; it needs the switch to answer
-/// only.
+/// only. Nor does `dontAsk`, which refuses what `default` asks about.
 pub fn mode_needs_full_access(mode: PermissionModeId) -> bool {
     match mode {
-        PermissionModeId::Default | PermissionModeId::Plan | PermissionModeId::AcceptEdits => false,
+        PermissionModeId::Default
+        | PermissionModeId::Plan
+        | PermissionModeId::AcceptEdits
+        | PermissionModeId::DontAsk => false,
         PermissionModeId::Auto | PermissionModeId::Bypass | PermissionModeId::Unknown => true,
     }
 }
@@ -49,14 +54,14 @@ pub fn mode_needs_full_access(mode: PermissionModeId) -> bool {
 /// (`acceptEdits`), so that what guards the commands they could start (settings, hooks) is no
 /// answer at all, or it runs commands without asking (the modes that need full access), so that
 /// no permission request is left to answer. Only a phone that may answer may choose it, or keep
-/// Claude going in it.
+/// Claude going in it. In `dontAsk` it does not go on: what `default` asks about is refused.
 pub fn mode_needs_answer(mode: PermissionModeId) -> bool {
     match mode {
         PermissionModeId::AcceptEdits
         | PermissionModeId::Auto
         | PermissionModeId::Bypass
         | PermissionModeId::Unknown => true,
-        PermissionModeId::Default | PermissionModeId::Plan => false,
+        PermissionModeId::Default | PermissionModeId::Plan | PermissionModeId::DontAsk => false,
     }
 }
 

@@ -1,9 +1,12 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
-import { INITIAL_CHAT } from '../chatModel';
+import { INITIAL_CHAT, type ToolItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { addItems } from '../chatTestKit';
+import { ReadOnlyContext } from '../stopped/readOnly';
 import { TaskCard } from './TaskCard';
 import type { BackgroundTask } from './taskModel';
 import { openTasksInTerminal, type StopResult, stopTask } from './taskStop';
@@ -49,18 +52,20 @@ function task(over: Partial<BackgroundTask> = {}): BackgroundTask {
   };
 }
 
-function card(shown: BackgroundTask, isExpanded: boolean) {
+function card(shown: BackgroundTask, isExpanded: boolean, isReadOnly = false) {
   return renderWithProviders(
-    <ul>
-      <TaskCard
-        tabId={TAB}
-        task={shown}
-        now={13_000}
-        isExpanded={isExpanded}
-        focusSerial={null}
-        onToggle={() => {}}
-      />
-    </ul>,
+    <ReadOnlyContext.Provider value={isReadOnly}>
+      <ul>
+        <TaskCard
+          tabId={TAB}
+          task={shown}
+          now={13_000}
+          isExpanded={isExpanded}
+          focusSerial={null}
+          onToggle={() => {}}
+        />
+      </ul>
+    </ReadOnlyContext.Provider>,
   );
 }
 
@@ -70,6 +75,7 @@ beforeEach(() => {
 
 afterEach(() => {
   toastQueue.clear();
+  useTerminalStore.setState({ tabs: {} });
   vi.mocked(stopTask).mockReset();
   vi.mocked(openTasksInTerminal).mockClear();
 });
@@ -178,6 +184,13 @@ describe('stopping a background task', () => {
     }
   });
 
+  it('offers none where the conversation is only read, and keeps no room for it', async () => {
+    card(task({ ...RUNNING, kind: 'shell', title: 'npm test' }), false, true);
+    const head = await screen.findByRole('button', { name: /^進行中npm test/ });
+    expect(screen.queryByRole('button', { name: /^停止/ })).toBeNull();
+    expect(head.parentElement).not.toHaveAttribute('data-stoppable');
+  });
+
   it('asks the CLI at once, waits with a spinner, and goes when the task has stopped', async () => {
     const answer = heldStop();
     const { user } = seedLive({ ...RUNNING, kind: 'shell', title: 'npm test' });
@@ -221,6 +234,36 @@ describe('stopping a background task', () => {
     expect(screen.getByRole('button', { name: '到終端機' })).toBeInTheDocument();
   });
 
+  it('points to no terminal when another window has the conversation by then', async () => {
+    const answer = heldStop();
+    const { user } = seedLive({ ...RUNNING, kind: 'shell', title: 'npm test' });
+    await user.click(await screen.findByRole('button', { name: '停止「npm test」' }));
+    act(() => {
+      addItems(TAB, { kind: 'user', id: 'user-1', text: 'run the tests', images: [] });
+      useTerminalStore.setState({
+        tabs: {
+          [TAB]: {
+            id: TAB,
+            slot: 1,
+            kind: 'claude',
+            cwd: '/work',
+            chat: true,
+            title: 'app',
+            phase: 'exited',
+            exitCode: null,
+            endedByStop: false,
+            error: null,
+            held: { kind: 'takenOver' },
+          },
+        },
+      });
+    });
+    await answer({ status: 'unanswered' });
+    expect(await screen.findByText('無法停止這個任務')).toBeInTheDocument();
+    expect(screen.queryByText('可以到終端機用 /tasks 停止它。')).toBeNull();
+    expect(screen.queryByRole('button', { name: '到終端機' })).toBeNull();
+  });
+
   it('cuts a long refusal short', async () => {
     const answer = heldStop();
     const { user } = seedLive({ ...RUNNING, kind: 'shell', title: 'npm test' });
@@ -241,6 +284,54 @@ describe('stopping a background task', () => {
     // One toast for one stop, however many rows waited on it.
     expect(await screen.findAllByText('無法停止這個任務')).toHaveLength(1);
     expect(screen.getByRole('button', { name: '停止「npm test」' })).toBeInTheDocument();
+  });
+});
+
+const HOST_RUN: ToolItem = {
+  kind: 'tool',
+  id: 'c1',
+  tool: 'mcp__host__run',
+  input: {},
+  state: 'done',
+  output: '',
+};
+
+describe('a command on the computer that the CLI moved to the background', () => {
+  const ended = (state: BackgroundTask['state'], result: string, word = 'completed.') => {
+    const summary = `MCP task k1 (host/run) ${word}`;
+    return task({ kind: 'shell', title: 'cargo build', detail: '', state, result, summary });
+  };
+
+  it('is told by the code it left with, not by the CLI’s word that it is completed', async () => {
+    const failed = card(ended('failed', 'exit code 101 · 190.00 s'), true);
+    expect(await screen.findByText('結束代碼 101')).toBeInTheDocument();
+    expect(failed.container).not.toHaveTextContent('MCP task');
+    failed.unmount();
+    const cut = card(ended('failed', 'killed by signal 9 · 3.00 s'), true);
+    expect(await screen.findByText(/killed by signal 9/)).toBeInTheDocument();
+    expect(cut.container).not.toHaveTextContent('MCP task');
+  });
+
+  it('goes by the name its line in the conversation has, and has all it runs', async () => {
+    const command = 'export CI=1\ncd /w/app && cargo test --workspace && cargo clippy';
+    const output = 'MCP tool "host/run" was moved to the background as task k1.';
+    addItems(TAB, { ...HOST_RUN, input: { command }, output });
+    const first = { title: 'export CI=1', cliId: 'k1' };
+    const running = task({ ...RUNNING, ...first, kind: 'other', detail: 'MCP task' });
+    const { container, unmount } = card(running, true);
+    const name = 'cargo test && cargo clippy';
+    expect(await screen.findByRole('button', { name: `停止「${name}」` })).toBeInTheDocument();
+    expect(container.querySelector('pre')).toHaveTextContent('cargo test --workspace');
+    expect(container).not.toHaveTextContent('MCP task');
+    unmount();
+    // Neither is another one, nor one whose call is not here.
+    card(task({ ...first, kind: 'shell', detail: '', cliId: 'k2' }), false);
+    expect(await screen.findByRole('button', { name: /^export CI=1/ })).toBeInTheDocument();
+  });
+
+  it('keeps the CLI’s own reason where the command never got to run', async () => {
+    card(ended('failed', '', 'failed: the server went away'), true);
+    expect(await screen.findByText(/the server went away/)).toBeInTheDocument();
   });
 });
 

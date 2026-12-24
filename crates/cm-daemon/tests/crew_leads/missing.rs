@@ -22,6 +22,7 @@ use crate::support::{
     Crew, GOAL, LIMIT, OTHER, Setup, WORK_CARD, attached, entered, event, failed_end, filled,
     hello, picture, settle, took, turn_end, until_closed, user,
 };
+use crate::waiting::{only_the_other_goes_on, stop_waiting};
 
 const NEXT: &str = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d";
 const ELSEWHERE: &str = "3eaf9c51-b04d-4f6e-8182-4d5e6f708192";
@@ -358,6 +359,34 @@ async fn goes_on_once_in_place(records: Records) {
     again.lines(hello());
     entered(&again, "How far is it?").await;
     assert!(crew.goal(GOAL).lead_changes.is_empty());
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_stopped_while_it_waits_for_them_waits_for_the_person() {
+    let crew = joined(Setup::default()).await;
+    let old = ran(&crew).await;
+    crew.record(&old);
+    let (goal, work) = crew.answered(OTHER).await;
+    crew.record(goal.session.as_deref().unwrap());
+    work.account_stopping();
+    crew.until_idle(OTHER).await;
+    finds(&crew, crew.work, Records::Apart);
+    for goal in [GOAL, OTHER] {
+        crew.leads.open(goal).await.unwrap();
+        let waiting = crew.until_waiting(goal).await.waiting.unwrap();
+        assert_eq!(waiting.why, Some(CrewGoalWaitWhy::RecordsNotMounted));
+    }
+    stop_waiting(&crew).await;
+
+    finds(&crew, crew.work, Records::Joined);
+    only_the_other_goes_on(&crew, crew.work).await;
+
+    crew.leads.say(GOAL, "k1", "How far is it?").await.unwrap();
+    let again = now(&crew).await;
+    assert_eq!(again.started_with()["session"], old);
+    again.lines(hello());
+    entered(&again, "How far is it?").await;
     crew.stop().await;
 }
 

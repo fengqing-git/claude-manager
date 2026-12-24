@@ -80,6 +80,14 @@
   line-height: 16px;
 }
 
+/* In the place of the checkbox, for a yes that is for this once whatever is chosen. */
+.once {
+  margin: 0;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .decide {
   display: flex;
   flex-wrap: wrap;

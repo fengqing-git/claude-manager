@@ -15,6 +15,7 @@ use super::chats::{BranchWay, BranchedDraft, ModeFor, PhoneBranch};
 use super::deferred::{audited, starting};
 use super::gate::{self, Action};
 use super::session::{Session, allowed_now};
+use super::shown;
 use super::work::Job;
 use crate::remote::service::Answer;
 
@@ -102,10 +103,11 @@ impl Session {
                     .branch(request, mode_for)
                     .await
                     .map_err(|error| open_or_phone(&error, chat.instance))?;
+                let (mode, previous_mode) = shown::mode_and_previous(branched.mode, branched.last);
                 let mut answer = ChatBranched {
                     chat: branched.chat,
-                    mode: branched.mode,
-                    previous_mode: branched.last.filter(|last| *last != branched.mode),
+                    mode,
+                    previous_mode,
                     draft: branched.draft.map(draft_of),
                 };
                 fitted(&mut answer);

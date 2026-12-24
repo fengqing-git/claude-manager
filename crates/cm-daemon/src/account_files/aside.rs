@@ -341,15 +341,10 @@ async fn parts(
 /// Whether `folder` is still as the move `record` left it. Blocking. Another computer that has the
 /// account too may have gone on with it, and what that one wrote is nowhere else.
 fn is_as_left(folder: &Path, record: &DiskMoveRecord) -> io::Result<bool> {
-    let is_as_left = if record.step.is_switched() {
+    if record.step.is_switched() {
         disk_move::is_original(folder, record)
     } else {
-        disk_move::is_copy_of(folder, record.move_id)
-    };
-    match is_as_left {
-        // Something is in there that no account's Linux has.
-        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(false),
-        is_as_left => is_as_left,
+        disk_move::is_unused_copy(folder, record)
     }
 }
 

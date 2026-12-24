@@ -71,9 +71,11 @@ import { withCommandStart } from './slash/commandWord';
 import { panelFor } from './slashRoutes';
 import { isCut, SuggestionGhost } from './suggestion/SuggestionGhost';
 import { useSuggestion } from './suggestion/useSuggestion';
+import { useComposition } from './useComposition';
 import { useFieldLayout } from './useFieldLayout';
 import { useSendHold } from './useSendHold';
 import { useUltracodeFlash } from './useUltracodeFlash';
+import { sayQueueFull } from './viewer/daemonQueue';
 import { WorktreeNote } from './worktree/WorktreeNote';
 import { dismissLaunchError, focusWorktreeName } from './worktree/worktreeActions';
 import { launchInWorktree, waitForPrompt, worktreeToStart } from './worktree/worktreeLaunch';
@@ -121,6 +123,7 @@ function named(files: Iterable<File>): NamedFile[] {
 export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<ComposerHandle> }) {
   const { t } = useTranslation();
   const { text, images, files } = useDraft(tabId);
+  const hasAttachments = images.length > 0 || files.length > 0;
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));
   const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting.length ?? 0);
@@ -143,7 +146,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   // What the box held when entries were taken back: their text comes once the daemon lets them go.
   const backOver = useRef<string | null>(null);
   // An input method holds the field's text until it is done with it.
-  const isInComposition = useRef(false);
+  const composition = useComposition(tabId, text);
   const history = usePromptHistory(tabId, field, text);
   const isFlashing = useUltracodeFlash(tabId);
   // A conversation a plugin opened keeps its mode: Shift+Tab says so rather than trying.
@@ -167,7 +170,12 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     onInsert: insertText,
   });
   // A prompt ↑ brought back is not being typed: no command menu opens over it.
-  const slash = useSlashMenu(tabId, isHeld || history.isRecalled ? '' : text, mention.caret);
+  const slash = useSlashMenu(
+    tabId,
+    isHeld || history.isRecalled ? '' : text,
+    mention.caret,
+    hasAttachments,
+  );
   /** Puts `next` in the box, the caret where it says. */
   const typeAtCaret = (next: TextAt) => {
     mention.note(next);
@@ -214,7 +222,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     return forget;
   }, [tabId]);
 
-  const isTall = useFieldLayout(field, text);
+  const isTall = useFieldLayout(field, composition.shown);
 
   useLayoutEffect(() => {
     const before = backOver.current;
@@ -225,8 +233,9 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     }
     const at = caret.current;
     caret.current = null;
-    if (at !== null) field.current?.setSelectionRange(at, at);
-  }, [text]);
+    // Moved while an input method has letters there, it would break them off.
+    if (at !== null && !composition.isOpen) field.current?.setSelectionRange(at, at);
+  }, [text, composition.isOpen]);
 
   /** The images among `blobs` the box can take, each with a preview. */
   const accept = (blobs: readonly Blob[]): PendingImage[] => {
@@ -322,7 +331,6 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   });
 
   const trimmed = text.trim();
-  const hasAttachments = images.length > 0 || files.length > 0;
   const hasContent = trimmed.length > 0 || hasAttachments;
   // A command waits with the messages; only one the view answers itself goes past a full list.
   const isFull = waiting >= MAX_WAITING && panelFor(trimmed, hasAttachments) === null;
@@ -365,7 +373,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     const outcome = await sendTabDraft(tabId, now ? { now } : undefined);
     const count = waitingCount(tabId);
     if (outcome === 'queued' && count > 0) announce(t('chat.queue.queued', { count }));
-    if (outcome === 'full') showToast({ title: t('chat.queue.full'), tone: 'warn' });
+    if (outcome === 'full') sayQueueFull();
     return outcome;
   };
 
@@ -452,16 +460,19 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     focusField();
   };
 
-  /** Takes up what the field holds, an input method's `／` or `＠` as the `/` or `@` it stands for. */
-  const takeTyped = (element: HTMLTextAreaElement) => {
+  /**
+   * Takes up what the field holds and, once no input method has letters in it (`isDone`), its `／`
+   * or `＠` as the `/` or `@` it stands for.
+   */
+  const takeTyped = (element: HTMLTextAreaElement, isDone: boolean) => {
     const { value, selectionStart, selectionEnd } = element;
-    const typed = isInComposition.current ? value : withHalfWidthStart(value, selectionEnd);
+    const typed = isDone ? withHalfWidthStart(value, selectionEnd) : value;
     if (typed !== value) {
       // Changed in the field itself, so the caret stays where it is.
       element.value = typed;
       element.setSelectionRange(selectionStart, selectionEnd);
     }
-    setText(typed);
+    composition.take(element, isDone);
     suggestion.onTyped(typed);
     mention.track();
   };
@@ -608,7 +619,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
                 className={styles.field}
                 rows={1}
                 maxLength={MAX_PROMPT_CHARS}
-                value={text}
+                value={composition.shown}
                 readOnly={isHeld}
                 // Prompts carry commands and paths: macOS must not capitalize or correct them.
                 spellCheck={false}
@@ -624,17 +635,16 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
                 aria-describedby={suggestion.text === null ? undefined : suggestionHint}
                 {...mention.fieldProps}
                 {...slash.fieldProps}
-                onCompositionStart={() => {
-                  isInComposition.current = true;
+                onCompositionStart={(event) => {
+                  composition.begin(event.currentTarget);
                   mention.fieldProps.onCompositionStart();
                   suggestion.dismiss();
                 }}
                 onCompositionEnd={(event) => {
-                  isInComposition.current = false;
                   mention.fieldProps.onCompositionEnd();
-                  takeTyped(event.currentTarget);
+                  takeTyped(event.currentTarget, true);
                 }}
-                onChange={(event) => takeTyped(event.target)}
+                onChange={(event) => takeTyped(event.target, !composition.isOpen)}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
               />

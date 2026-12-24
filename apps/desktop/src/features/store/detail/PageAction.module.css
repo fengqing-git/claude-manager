@@ -1,3 +1,8 @@
+/* Follows the keyboard only: the button in it stays an item of what holds it. */
+.main {
+  display: contents;
+}
+
 .action[data-size="large"] {
   min-width: 116px;
 }

@@ -95,6 +95,11 @@ pub struct ProxyCheck {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_split: bool,
+    /// The address other sites see, when Claude sees another one of the same way out. A person's
+    /// correction of either address counts for this exit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub others_ip: Option<String>,
 }
 
 /// Approximate metadata for the independently confirmed public exit address.
@@ -154,10 +159,18 @@ mod tests {
             latency_ms: 812,
             location: None,
             is_split: false,
+            others_ip: None,
         };
         let shown =
             json!({"exitIp": "203.0.113.7", "country": "JP", "latencyMs": 812, "location": null});
         assert_eq!(serde_json::to_value(&check).unwrap(), shown);
+        let beside = ProxyCheck {
+            others_ip: Some("203.0.113.8".into()),
+            ..check.clone()
+        };
+        let mut shown_beside = shown;
+        shown_beside["othersIp"] = "203.0.113.8".into();
+        assert_eq!(serde_json::to_value(&beside).unwrap(), shown_beside);
         let split = ProxyCheck {
             is_split: true,
             ..check
@@ -176,6 +189,7 @@ mod tests {
         .unwrap();
         assert!(check.location.is_none());
         assert!(!check.is_split);
+        assert!(check.others_ip.is_none());
         let check = ProxyCheck {
             location: Some(ProxyLocation {
                 country: "United States".into(),
@@ -185,6 +199,7 @@ mod tests {
                 timezone: Some("America/Chicago".into()),
                 source: "ipwho.is".into(),
             }),
+            others_ip: Some("203.0.113.8".into()),
             ..check
         };
         let value = serde_json::to_value(&check).unwrap();

@@ -12,6 +12,9 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 const FAILED: &str = "exit code 101 · 190.00 s\nstderr:\nerror[E0308]: mismatched types";
+/// What the CLI says in place of an answer that costs too much to read.
+const NOT_GIVEN: &str = "Error: result (48,038 characters across 1,511 lines) exceeds maximum \
+    allowed tokens. Output has been saved to /home/me/a.txt.";
 
 fn told(names: &str, status: &str, more: &str) -> String {
     format!("<task-notification>\n{names}\n<status>{status}</status>\n{more}\n</task-notification>")
@@ -48,7 +51,11 @@ fn moved(call: &str, task: &str) -> Value {
 
 /// A command that is moved to the background, and what Claude goes on to do meanwhile.
 fn begun() -> Vec<Value> {
-    let build = tool_use("t1", "mcp__host__run", json!({"command": "cargo build"}));
+    begun_with(json!({"command": "cargo build"}))
+}
+
+fn begun_with(input: Value) -> Vec<Value> {
+    let build = tool_use("t1", "mcp__host__run", input);
     vec![
         user("u1", None, json!("build it")),
         assistant("a1", Some("u1"), json!([build])),
@@ -135,6 +142,10 @@ fn a_command_on_the_computer_says_itself_how_it_left() {
             "timed out after 600 s; it and what it started were stopped · 600.10 s",
             TaskEnd::Failed,
         ),
+        // It is over, and nobody says more than that.
+        ("Done in 3 s", TaskEnd::Unknown),
+        (NOT_GIVEN, TaskEnd::Unknown),
+        ("", TaskEnd::Unknown),
     ] {
         let mut records = begun();
         records.push(put_in("n1", "u3", &completed("k1", answer)));
@@ -145,21 +156,78 @@ fn a_command_on_the_computer_says_itself_how_it_left() {
             Some(answer)
         );
     }
-    // Where it does not, nothing is known of it but that it began.
-    let plain = read_of(&begun());
-    for unsaid in [
-        completed("k1", "Done in 3 s"),
-        completed("k1", ""),
-        completed("k1", FAILED).replace(" (host/run)", ""),
-        told(
-            "<task-id>k1</task-id>",
-            "completed",
-            "<summary>MCP task k1 (host/run) completed.</summary>",
+    let mut unanswered = begun();
+    let names = "<task-id>k1</task-id>";
+    let summary = "<summary>MCP task k1 (host/run) completed.</summary>";
+    unanswered.push(put_in("n1", "u3", &told(names, "completed", summary)));
+    assert_eq!(ends(&read_of(&unanswered).items)[0].3, TaskEnd::Unknown);
+
+    // Where the CLI does not say what ended, nothing is known of it but that it began.
+    let mut unnamed = begun();
+    let end = completed("k1", FAILED).replace(" (host/run)", "");
+    unnamed.push(put_in("n1", "u3", &end));
+    assert_eq!(read_of(&unnamed).items, read_of(&begun()).items);
+}
+
+#[test]
+fn a_look_that_found_nothing_is_done_wherever_the_reading_begins() {
+    let end_of = |input: Value, answer: &str| {
+        let mut records = begun_with(input);
+        records.push(put_in("n1", "u3", &completed("k1", answer)));
+        ends(&read_of(&records).items)[0].3
+    };
+    let long = format!("cd /w && ls {} && grep -rn nothing src", "a ".repeat(400));
+    for (command, code, state) in [
+        ("cat log | grep nothing", 1, TaskEnd::Done),
+        (&long, 1, TaskEnd::Done),
+        ("cat log | grep nothing", 2, TaskEnd::Failed),
+        ("cargo build", 1, TaskEnd::Failed),
+        ("pnpm test && grep nothing log", 1, TaskEnd::Unknown),
+    ] {
+        let answer = format!("exit code {code} · 130.00 s");
+        let end = end_of(json!({"command": command}), &answer);
+        assert_eq!(end, state, "{command}");
+    }
+    assert_eq!(end_of(json!({}), "exit code 1 · 130.00 s"), TaskEnd::Failed);
+
+    // The page it was told on need not hold the call.
+    let mut records = begun_with(json!({"command": "cat log | grep nothing"}));
+    records.push(put_in(
+        "n1",
+        "u3",
+        &completed("k1", "exit code 1 · 130.00 s"),
+    ));
+    let scratch = scratch();
+    write(scratch.path(), &dated(&records), b"");
+    let page = open(scratch.path()).page(None, Some(1)).unwrap();
+    assert_eq!(kinds(&page.items), ["task"]);
+    assert_eq!(ends(&page.items)[0].3, TaskEnd::Done);
+}
+
+#[test]
+fn a_command_on_the_computer_is_judged_the_same_when_its_end_names_its_call() {
+    let named = |end: String, call: &str| {
+        end.replace(
+            "<status>",
+            &format!("<tool-use-id>{call}</tool-use-id>\n<status>"),
+        )
+    };
+    for (end, state) in [
+        (named(completed("k1", FAILED), "t1"), TaskEnd::Failed),
+        (named(completed("k1", NOT_GIVEN), "t1"), TaskEnd::Unknown),
+        // Of a call that is not in the record, there is no telling what the 1 means.
+        (
+            named(completed("k9", "exit code 1 · 1.00 s"), "t9"),
+            TaskEnd::Failed,
+        ),
+        (
+            named(answered("k1", "docs/search", FAILED), "t1"),
+            TaskEnd::Done,
         ),
     ] {
         let mut records = begun();
-        records.push(put_in("n1", "u3", &unsaid));
-        assert_eq!(read_of(&records).items, plain.items, "{unsaid}");
+        records.push(put_in("n1", "u3", &end));
+        assert_eq!(ends(&read_of(&records).items)[0].3, state, "{end}");
     }
 }
 

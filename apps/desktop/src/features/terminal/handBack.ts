@@ -2,7 +2,7 @@
 // it when the tab that took it up closes: the host gets the record it was made with again.
 import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRecord } from '@/ipc/types';
-import { type HostClient, tabOfHost } from './chatHosts';
+import { everyHost, type HostClient, tabOfHost } from './chatHosts';
 
 /**
  * Gives the host back with `record`, once more over a revision another window wrote meanwhile.
@@ -28,9 +28,7 @@ export async function giveBack(
         refused?.(failed);
         return false;
       }
-      const hosts = await client
-        .call('chatHost.list', { instance: host.instance })
-        .catch(() => [] as ChatHost[]);
+      const hosts = await everyHost(client, host.instance).catch(() => [] as ChatHost[]);
       const now = hosts.find((other) => other.id === host.id);
       if (!now || isHeldAgain()) return false;
       revision = now.revision;

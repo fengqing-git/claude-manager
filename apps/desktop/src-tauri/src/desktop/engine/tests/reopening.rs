@@ -2,9 +2,10 @@
 
 use std::time::Duration;
 
+use cm_desktop_wire::Role;
 use cm_model::DesktopApp;
 
-use super::{Linux, screen};
+use super::{Linux, screen, window};
 use crate::desktop::engine::*;
 
 /// Google Chrome with the window 1.
@@ -12,6 +13,12 @@ fn chrome() -> Linux {
     let mut linux = Linux {
         engine: Engine::for_app(DesktopApp::Chrome),
     };
+    greet(&mut linux);
+    linux.open(1);
+    linux
+}
+
+fn greet(linux: &mut Linux) {
     linux.engine.hello(screen(2, None), false);
     linux
         .send(&ToHost::Hello {
@@ -20,8 +27,27 @@ fn chrome() -> Linux {
             sound: false,
         })
         .unwrap();
-    linux.open(1);
-    linux
+}
+
+/// What Linux is told after the greeting in the next session of `app`, which opens for `links`,
+/// until its first window is there.
+fn next_session(app: DesktopApp, links: Vec<Link>) -> Vec<ToGuest> {
+    let mut linux = Linux {
+        engine: Engine::for_app(app),
+    };
+    for Link { url, from_guest } in links {
+        let is_taken = if from_guest {
+            linux.engine.guest_link(url, Instant::now())
+        } else {
+            linux.engine.link(url, false, Instant::now())
+        };
+        assert!(is_taken);
+    }
+    greet(&mut linux);
+    linux.send(&window(1, Role::Toplevel, None, 0, 0)).unwrap();
+    let mut told = linux.guest();
+    assert!(matches!(told.remove(0), ToGuest::Hello { .. }));
+    told
 }
 
 fn goes(linux: &mut Linux, id: WindowId) {
@@ -113,6 +139,8 @@ async fn links_that_showed_no_window_are_for_the_next_session() {
         ]
     );
     assert!(wanted.is_persons());
+    let pages = ["a", "b"].map(|name| ToGuest::OpenPage { url: page(name) });
+    assert_eq!(next_session(DesktopApp::Chrome, wanted.links), pages);
 
     // One that opened in the window there was, which the person closed later.
     let mut linux = chrome();
@@ -137,6 +165,11 @@ async fn a_conversation_goes_with_claude_desktop_to_its_next_session() {
     let wanted = exits(&mut linux);
     assert_eq!(wanted.links.len(), 1);
     assert_eq!(wanted.links[0].url, conversation);
+    let url = conversation.to_owned();
+    assert_eq!(
+        next_session(DesktopApp::Claude, wanted.links),
+        [ToGuest::OpenUri { url }]
+    );
 }
 
 #[tokio::test(start_paused = true)]

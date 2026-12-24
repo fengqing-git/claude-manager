@@ -13,12 +13,13 @@ use serde_json::{Value, json};
 
 use crate::real_plugin::allow_full_access;
 use crate::resumed::{host_of, phone_starts};
+use crate::rewound::{labels, name, pin};
 use crate::served::eventually;
 use crate::setup::{Computer, PhoneLink};
 use crate::support::{event, file_until};
 
 const REF: &str = "00000000-0000-4000-8000-0000000000a1";
-const COPY: &str = "0bad0000-1111-4222-8333-444455556666";
+pub const COPY: &str = "0bad0000-1111-4222-8333-444455556666";
 
 /// The phone asks for all the second contract version lets it do in a conversation.
 pub async fn declare(phone: &mut PhoneLink) {
@@ -38,7 +39,7 @@ pub async fn declare(phone: &mut PhoneLink) {
 
 /// The person's message `text` in `chat` gets its record id, as the plugin says once Claude
 /// Code wrote it; the computer's own view of the conversation shows it.
-async fn recorded(computer: &Computer, host: &str, chat: &Value, text: &str) {
+pub async fn recorded(computer: &Computer, host: &str, chat: &Value, text: &str) {
     computer.served.run.say(
         host,
         &[event(json!({"kind": "user_ref", "ref": REF, "text": text}))],
@@ -84,17 +85,17 @@ async fn item_id(phone: &mut PhoneLink, chat: &Value, kind: &str, text: &str) ->
 }
 
 /// The id of the person's message `text` as the phone reads it.
-async fn message_id(phone: &mut PhoneLink, chat: &Value, text: &str) -> String {
+pub async fn message_id(phone: &mut PhoneLink, chat: &Value, text: &str) -> String {
     item_id(phone, chat, "user", text).await
 }
 
 /// Answers the bridge of `host` its first question of `kind` with `answer`, given its id.
-async fn answer_bridge(computer: &Computer, host: &str, kind: &str, answer: Value) -> Value {
+pub async fn answer_bridge(computer: &Computer, host: &str, kind: &str, answer: Value) -> Value {
     answer_nth(computer, host, kind, 1, answer).await
 }
 
 /// Answers the bridge of `host` its `nth` question of `kind`, once it is asked.
-async fn answer_nth(
+pub async fn answer_nth(
     computer: &Computer,
     host: &str,
     kind: &str,
@@ -224,6 +225,9 @@ async fn where_the_computer_has_it_open_going_back_is_refused_and_copies_go_besi
     );
     recorded(&computer, &host, &chat, "fix the login page").await;
     let from = message_id(&mut phone, &chat, "fix the login page").await;
+    name(&computer, &session, "The login page").await;
+    pin(&computer, &session).await;
+    let before = labels(&computer).await;
 
     assert_eq!(
         phone
@@ -282,6 +286,11 @@ async fn where_the_computer_has_it_open_going_back_is_refused_and_copies_go_besi
     assert!(
         hosts(&computer).await.contains(&host),
         "the conversation open on the computer is not touched"
+    );
+    assert_eq!(
+        labels(&computer).await,
+        before,
+        "nor is its name or its pin, and the copies beside it get neither"
     );
     computer.served.stop().await;
 }

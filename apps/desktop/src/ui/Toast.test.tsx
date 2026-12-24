@@ -9,6 +9,7 @@ afterEach(() => {
   dispose();
   dispose = () => {};
   toastQueue.clear();
+  vi.useRealTimers();
 });
 
 describe('showToast', () => {
@@ -156,6 +157,44 @@ describe('a toast that asks something', () => {
     expect(toastQueue.visibleToasts[0]?.timer).toBeUndefined();
     // Read out when a screen reader is done with what it says.
     expect(within(toast).getByRole('alert')).toHaveAttribute('aria-live', 'polite');
+  });
+
+  describe('while others come', () => {
+    const isShown = (name: string) => screen.queryByRole('alertdialog', { name }) !== null;
+    const tell = (...titles: string[]) => {
+      for (const title of titles) {
+        act(() => {
+          showToast({ title });
+        });
+      }
+    };
+
+    it('stays in sight, beside the two newest', async () => {
+      const { user, heard, toast, button } = await ask();
+      tell('已複製', '已改名', '已移除');
+      expect(toast).toBeInTheDocument();
+      expect(isShown('已改名')).toBe(true);
+      expect(isShown('已移除')).toBe(true);
+      await user.click(button('好'));
+      expect(heard.yes).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves each of them its time', async () => {
+      const { toast } = await ask();
+      vi.useFakeTimers();
+      const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+      tell('已複製', '已改名', '已移除');
+      expect(isShown('已複製')).toBe(false);
+      // The two newer ones are gone, and it is back for as long as any other.
+      pass(5000);
+      expect(isShown('已移除')).toBe(false);
+      expect(isShown('已複製')).toBe(true);
+      pass(4900);
+      expect(isShown('已複製')).toBe(true);
+      pass(200);
+      expect(isShown('已複製')).toBe(false);
+      expect(toast).toBeInTheDocument();
+    });
   });
 
   it.each([

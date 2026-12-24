@@ -103,7 +103,8 @@ async fn failed_switch(live: &Live) -> Option<String> {
     Some(said(&failed, None, &runs.controls.models))
 }
 
-/// A sub-session's turn ended: its parent hears of it, once it can take a message.
+/// A sub-session's turn ended, or the sub-session itself did: its parent hears of it, once it can
+/// take a message.
 pub(super) async fn report_turn(
     rules: &SubSessions,
     live: &Arc<Live>,

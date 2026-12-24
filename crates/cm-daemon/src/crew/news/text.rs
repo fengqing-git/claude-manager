@@ -10,6 +10,7 @@ pub(in crate::crew) use self::script::{SCRIPT_LABELS, SCRIPT_MORE};
 use super::kinds::Held;
 use super::{KeptWhy, MergedTask, News};
 use crate::crew::engine::CLOSE_MENU;
+use crate::disk_move::IN_PROGRESS;
 
 /// Most characters told of a report without a conclusion; `read` has the whole.
 pub(super) const MAX_REPORT_CHARS: usize = 600;
@@ -22,6 +23,9 @@ const MAX_NAMED: usize = 40;
 const MAX_CONVERTED: usize = 5 * 1024;
 /// Most characters of one telling, so that a conversation takes it whole; the rest comes after.
 pub(super) const MAX_TEXT_CHARS: usize = 60_000;
+/// Most characters of the warnings merged tasks never read, ten of the longest: past
+/// [`MAX_TEXT_CHARS`] the end of the data and what to do next would be cut off.
+const MAX_UNREAD_CHARS: usize = 24_000;
 
 /// The first of `news`, as many as one telling holds (at least one); how many those are.
 pub(super) fn worded<'a>(
@@ -263,8 +267,13 @@ fn entry(news: &News, boundary: &str) -> String {
                 ("by_plugin", Some(plugin)) => format!("{plugin} stopped it"),
                 _ => stop_words(reason).to_owned(),
             };
+            let next = if detail.contains(IN_PROGRESS) {
+                "nothing, it goes on by itself once the move is over; if it cannot wait, move it to another member."
+            } else {
+                "send it a message to go on, move it to another member, or close it."
+            };
             format!(
-                "{member} stopped on {} ({task}): {why}.{detail}\nNext: send it a message to go on, move it to another member, or close it.",
+                "{member} stopped on {} ({task}): {why}.{detail}\nNext: {next}",
                 quoted(title),
             )
         }
@@ -684,9 +693,16 @@ fn entry(news: &News, boundary: &str) -> String {
                 )
             };
             let lines: Vec<String> = tasks.iter().map(merge_line).collect();
+            let unread = unread_lines(tasks);
+            let look = if unread.is_empty() {
+                ""
+            } else {
+                "look whether the board warnings above matter for what was merged. "
+            };
+            let went = cut(&lines.join("\n"), MAX_WORDS_CHARS);
             format!(
-                "{head}\n{}\nNext: {next}",
-                data(&cut(&lines.join("\n"), MAX_WORDS_CHARS))
+                "{head}\n{}\nNext: {look}{next}",
+                data(&format!("{went}{unread}"))
             )
         }
         News::RuleDecided {
@@ -712,11 +728,6 @@ fn entry(news: &News, boundary: &str) -> String {
 
 /// One task of a merge: its id and title, how it went and why.
 fn merge_line(task: &MergedTask) -> String {
-    let title = task
-        .title
-        .as_deref()
-        .map(|title| format!(" {}", quoted(title)))
-        .unwrap_or_default();
     let how = match task.result {
         CrewMergeResult::Merged => match &task.commit {
             Some(commit) => format!("merged as {}", crate::team::stream::clean(commit, 64)),
@@ -737,7 +748,30 @@ fn merge_line(task: &MergedTask) -> String {
         Some(reason) => format!("; {reason}"),
         None => String::new(),
     };
-    format!("{}{title}: {how}{why}", task.task)
+    format!("{}: {how}{why}", merged_name(task))
+}
+
+fn merged_name(task: &MergedTask) -> String {
+    match &task.title {
+        Some(title) => format!("{} {}", task.task, quoted(title)),
+        None => task.task.clone(),
+    }
+}
+
+/// The board warnings merged tasks never read, on lines of their own; nothing without any.
+fn unread_lines(tasks: &[MergedTask]) -> String {
+    let told: String = tasks
+        .iter()
+        .filter(|task| !task.unread.is_empty())
+        .map(|task| {
+            format!(
+                "\n{} never read these board warnings:\n- {}",
+                merged_name(task),
+                task.unread.join("\n- ")
+            )
+        })
+        .collect();
+    cut(&told, MAX_UNREAD_CHARS)
 }
 
 /// What a done task's report says of it; only a failure says it could not be done.

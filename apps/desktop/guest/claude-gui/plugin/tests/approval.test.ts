@@ -247,6 +247,38 @@ test('a permission allowed in the view stays blocked when the layer beneath bloc
   await view.close();
 });
 
+test('a permission whose poll fails once is still answered in the view', async ($, on) => {
+  const view = bridge(on);
+  on('classic.PermissionRequest', () => ({}));
+
+  await view.open($);
+  view.refusePolls(1);
+  const asked = $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'ls' } });
+  await view.answer({ decision: 'allow' });
+  const result = await asked;
+
+  expect(result.decision?.behavior).toBe('allow');
+  expect(view.cancelled()).toEqual([]);
+  await view.close();
+});
+
+test('an answer no poll could bring still counts as the card is handed over', async ($, on) => {
+  const view = bridge(on);
+  on('classic.PermissionRequest', () => ({}));
+
+  await view.open($);
+  view.refusePolls(Number.POSITIVE_INFINITY);
+  const asked = $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'ls' } });
+  await view.answer({ decision: 'allow' });
+  // The hook's patience with a bridge that is there and only fails: a little over four minutes.
+  await view.clock.advance(5 * 60_000);
+  const result = await asked;
+
+  expect(view.cancelled()).toEqual([{ id: 'p1', reason: 'terminal' }]);
+  expect(result.decision?.behavior).toBe('allow');
+  await view.close();
+});
+
 test('a permission denied in the view is denied without asking beneath', async ($, on) => {
   const view = bridge(on, { answer: { decision: 'deny', message: 'Not now.' } });
   let wasAsked = false;

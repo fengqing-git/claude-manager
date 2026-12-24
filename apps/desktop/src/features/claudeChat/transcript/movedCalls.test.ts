@@ -145,8 +145,51 @@ describe('a command on the computer that went on in the background', () => {
     }
     const scan = ended('k2', { title: 'MCP task k2 (files/scan) completed.' });
     expect(endsOf(groupRows([scan]))).toMatchObject([{ title: 'files · scan', state: 'done' }]);
-    const agent = ended('k3', { title: '整理測試', taskKind: 'agent' });
+    const agent = ended('k3', {
+      title: '整理測試',
+      summary: 'Agent "整理測試" completed',
+      taskKind: 'agent',
+    });
     expect(endsOf(groupRows([agent]))[0]).toBe(agent);
+  });
+
+  it('is told by what it ran, and as the computer judged it, where only that knows the command', () => {
+    const command = (title: string, over: Partial<TaskResultItem> = {}) =>
+      endsOf(groupRows([ended('k1', { title, ...over })]));
+    expect(command('cargo build --release', { state: 'failed' })).toMatchObject([
+      { title: 'cargo build', taskKind: 'shell', state: 'failed' },
+    ]);
+    // Found nothing: the computer read the whole command, and says it is done.
+    const none = { output: 'exit code 1 · 130.00 s' };
+    expect(command('grep -rn token src', none)).toMatchObject([{ state: 'done', exitCode: 1 }]);
+    expect(command('grep -rn token src')).toMatchObject([{ taskKind: 'shell', state: 'done' }]);
+    // Another computer's older version says done of one that failed.
+    const failed = { output: 'exit code 2 · 130.00 s' };
+    expect(command('cargo build', failed)).toMatchObject([{ state: 'failed', exitCode: 2 }]);
+  });
+
+  it('is told by no half of a word where only the start of what it ran is known', () => {
+    const named = (title: string) => endsOf(groupRows([ended('k1', { title })]))[0]?.title;
+    const cut = (command: string) => command.slice(0, 200);
+    expect(named('cd /w/app && cargo test --workspace')).toBe('cargo test');
+    const long = `-p ${'crate '.repeat(40)}`;
+    expect(named(cut(`cd /w/app && cargo test ${long}`))).toBe('cargo test…');
+    // Nothing yet of what it does, or no more than a look around before it.
+    for (const start of ['export CI=1; L=', 'uptime; L=']) {
+      const line = cut(`${start}/w/${'logs/'.repeat(60)}a.log; ./check.sh web`);
+      expect(named(line)).toBe(`${line}…`);
+    }
+  });
+
+  it('has no row where nobody can say how it ended', () => {
+    expect(endsOf(groupRows([ended('k1', { title: 'cargo build', isUntold: true })]))).toEqual([]);
+    const both = 'pnpm test && grep x log';
+    const output = 'exit code 1 · 130.00 s';
+    const rows = groupRows([host('c1', both, 'k1'), ended('k1', { output, isUntold: true })]);
+    const [call] = callsOf(rows);
+    expect(call && callEnd(call)).toBe('ended');
+    expect(call).toMatchObject({ output });
+    expect(endsOf(rows)).toEqual([]);
   });
 
   it('that only waited its turn has no row either where the call is not here', () => {
@@ -189,7 +232,21 @@ describe('a command on the computer, read from the record', () => {
     ]);
   });
 
-  it('failed in the record as nothing was found, and is no failure where the command is here', () => {
+  it('is told so with the line breaks the record has around its answer', () => {
+    for (const [answer, end] of [
+      ['exit code 0 · 190.00 s', 'done'],
+      ['exit code 101 · 190.00 s\nstderr:\nerror: no', 'failed'],
+      [NOT_GIVEN, 'ended'],
+    ] as const) {
+      const rows = groupRows([call(`\n${answer}\n\n`), words, ended('t1')]);
+      const [build] = callsOf(rows);
+      expect(build && callEnd(build)).toBe(end);
+      expect(build?.output).toBe(answer);
+      expect(endsOf(rows)).toHaveLength(end === 'ended' ? 0 : 1);
+    }
+  });
+
+  it('that found nothing is no failure, whatever the record makes of it', () => {
     const search = { ...call('exit code 1 · 130.00 s'), input: { command: 'grep -rn token src' } };
     const rows = groupRows([search, words, ended('t1', { state: 'failed' })]);
     const [found] = callsOf(rows);
@@ -237,6 +294,47 @@ describe('a command in the account’s own Linux, read from the record', () => {
   });
 });
 
+describe('a command of a past session, which has the word on its end with the call', () => {
+  const past = (tool: string, output: string, status: string, summary = ''): ToolItem => ({
+    kind: 'tool',
+    id: 'history-1',
+    tool,
+    input: { command: 'pnpm test' },
+    state: 'done',
+    output,
+    ended: { status, summary },
+  });
+  const shown = (call: ToolItem) => callsOf(groupRows([call, words]))[0];
+
+  it('says how it went, as the same conversation does once it is taken up', () => {
+    const answered = past(
+      'mcp__host__run',
+      '\nexit code 101 · 3.00 s\nstdout:\nboom\n',
+      'completed',
+    );
+    const failed = shown(answered);
+    expect(failed).toMatchObject({ output: 'exit code 101 · 3.00 s\nstdout:\nboom', isBack: true });
+    expect(failed && isFailed(failed)).toBe(true);
+    const lost = shown(past('mcp__host__run', NOT_GIVEN, 'completed'));
+    expect(lost && callEnd(lost)).toBe('ended');
+    const summary = 'Background command "pnpm test" failed with exit code 2';
+    const left =
+      'Command running in background with ID: b1. Output is being written to: /tmp/b1.output';
+    expect(shown(past('Bash', left, 'failed', summary))).toMatchObject({
+      state: 'error',
+      output: summary,
+    });
+    expect(shown(past('Bash', left, 'killed'))).toMatchObject({ state: 'stopped', output: '' });
+    const begun = past('mcp__host__job_start', '\nstarted job j2 (pid 9)\n', 'completed');
+    expect(shown(begun)).toMatchObject({ state: 'done', output: 'started job j2 (pid 9)' });
+  });
+
+  it('leaves any other call as it is', () => {
+    const agent = past('Agent', 'the report', 'completed');
+    expect(shown(agent)).toBe(agent);
+  });
+});
+
 describe('what the desktop has of a task that ended', () => {
   const body = { kind: 'taskResult', task: 'k1', title: 'host/run', state: 'done', summary: '' };
   const at = '2026-03-02T10:00:00Z';
@@ -248,6 +346,19 @@ describe('what the desktop has of a task that ended', () => {
   };
   const items = (tasks: ReadonlyMap<string, DesktopTask>) =>
     toChatItems([entry], { words: {} as never, tasks, cards: new Map(), imageUrl: () => null });
+
+  it('says apart that nobody can tell how it ended', () => {
+    const untold = { ...entry, item: { ...entry.item, body: { ...body, state: 'unknown' } } };
+    const context = {
+      words: {} as never,
+      tasks: new Map(),
+      cards: new Map(),
+      imageUrl: () => null,
+    };
+    const [item] = toChatItems([untold as typeof entry], context);
+    expect(item).toMatchObject({ kind: 'task_result', state: 'done', isUntold: true });
+    expect(items(new Map())[0]).not.toHaveProperty('isUntold');
+  });
 
   it('comes with its row: what it gave back, and when it was over', () => {
     const task = { id: 'k1', state: 'done', result: 'exit code 3 · 1 s', endedAt: at };

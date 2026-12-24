@@ -216,3 +216,76 @@ async fn a_script_stays_approved_in_its_goal_while_it_is_the_same() {
     asked(&fixture, &second, "./scripts/missing.sh").await;
     drop(run);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_lead_that_approves_with_always_hears_when_it_is_for_this_once_only() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Codex").await;
+    for (command, is_once_only) in [
+        ("cd scripts && ./check.sh", true),
+        ("cd scripts && cargo test", false),
+        ("cd app && ./check.sh", true),
+    ] {
+        let question = asked(&fixture, &task, command).await;
+        run.turn_ended("Asked.").await;
+        let decision = json!({"task": task, "approve": true, "question": question, "always": true});
+        // Alone, and among several at once.
+        let said = if command.contains("app") {
+            let said = fixture
+                .lead("answer", json!({"decisions": [decision]}))
+                .await
+                .unwrap();
+            assert_eq!(said["results"][0]["result"], "approved", "{said}");
+            said["results"][0].clone()
+        } else {
+            fixture.lead("answer", decision).await.unwrap()
+        };
+        assert_eq!(said["once_only"].is_string(), is_once_only, "{said}");
+        run.message().await;
+        fixture.until(&task, CrewTaskState::Working).await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_whose_script_was_not_read_says_an_approval_is_for_this_once_only() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Codex").await;
+    let folder = folder_of(&fixture, &task).await;
+    std::fs::write(folder.join("scripts/check.sh"), "#!/bin/sh\ncargo test\n").unwrap();
+    for (command, is_once_only) in [
+        ("cd scripts && ./check.sh", true),
+        ("./scripts/missing.sh", true),
+        ("cd scripts && cargo test", false),
+        ("bash scripts/check.sh", false),
+    ] {
+        let question = asked(&fixture, &task, command).await;
+        let shown = fixture.view(&task).await.question.unwrap();
+        assert_eq!(shown.is_once_only, is_once_only, "{command}");
+        run.turn_ended("Asked.").await;
+        fixture
+            .crew
+            .approve(approving(&task, &question, true), CrewSpeaker::You)
+            .await
+            .unwrap();
+        let (_, text, _) = run.message().await;
+        assert_eq!(
+            text.contains("approves it once only"),
+            is_once_only,
+            "{text}"
+        );
+        fixture.until(&task, CrewTaskState::Working).await;
+
+        // It is asked about again just where the question said so.
+        let again = fixture.member(&task, "ask", ask(command)).await.unwrap();
+        assert_eq!(again["asked"], is_once_only, "{again}");
+        if is_once_only {
+            let view = fixture.until(&task, CrewTaskState::Asking).await;
+            run.turn_ended("Asked.").await;
+            let question = view.question.unwrap().id;
+            let denied = json!({"task": task, "approve": false, "question": question});
+            fixture.lead("answer", denied).await.unwrap();
+            run.message().await;
+            fixture.until(&task, CrewTaskState::Working).await;
+        }
+    }
+}

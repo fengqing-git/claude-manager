@@ -181,6 +181,7 @@ mod tests {
                 passed_on: None,
                 reminded: None,
                 script: None,
+                is_once_only: false,
             });
             task.view(about).next
         };

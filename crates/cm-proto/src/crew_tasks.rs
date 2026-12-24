@@ -80,15 +80,27 @@ pub struct CrewTask {
     /// Whose move it is, and what.
     pub next: CrewNext,
     /// With `working`: what it does now.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub activity: Option<CrewActivity>,
     /// With `waiting`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub wait: Option<CrewWait>,
     /// With `asking`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub question: Option<CrewQuestion>,
     /// With `stopped`.
@@ -100,7 +112,11 @@ pub struct CrewTask {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub stop: Option<CrewStop>,
     /// With `done`, and kept once closed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub outcome: Option<CrewOutcome>,
     /// The first sentences of its report, or of its latest progress note.
@@ -108,7 +124,11 @@ pub struct CrewTask {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub summary: Option<String>,
     /// With `closed`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub closed: Option<CrewClosed>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -182,19 +202,35 @@ pub struct CrewTask {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub forked_from: Option<String>,
     /// It reviews another task.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub review: Option<CrewReview>,
     /// Where its latest report said the work stands.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub standing: Option<CrewStanding>,
     /// Handed to the project's merge queue.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub hand_in: Option<CrewHandIn>,
     /// What its work came to, once it is done.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub result: Option<CrewTaskResult>,
     /// With `working`: the last tool it called.
@@ -218,11 +254,19 @@ pub struct CrewTask {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub board: Option<CrewTaskBoard>,
     /// Who verifies its work and how far that is (`docs/crew-board.md`〈驗證員〉).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub verification: Option<CrewVerification>,
     /// The subagents its program started in its current run; none when it started none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub agents: Option<CrewAgents>,
     /// Since when Claude Code's terminal holds its conversation (a menu of its own, or what only
@@ -316,11 +360,19 @@ pub struct CrewWait {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub until: Option<Timestamp>,
     /// `resting`: what keeps its worker from working, when that is no usage limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub problem: Option<CrewProblem>,
     /// `memory`: what is short.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub short: Option<CrewShortage>,
     /// `folder`: what the person would have to give its worker.
@@ -347,7 +399,11 @@ pub struct CrewWait {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub order: Option<u32>,
     /// `condition`: what it waits for (`until` is the deadline), and its watch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub condition: Option<CrewCondition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -450,7 +506,11 @@ pub struct CrewQuestion {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub command: Option<String>,
     /// Claude Manager's own question, to be worded by the app; absent: the member's words.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub kind: Option<CrewQuestionKind>,
     /// `kind` `command`: the member's plain words on it, in the person's language: what it
@@ -468,9 +528,18 @@ pub struct CrewQuestion {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub reminded: Option<CrewQuestionReminder>,
     /// `kind` `command` that runs a script of the project: the script as it was read when asked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub script: Option<CrewScript>,
+    /// `kind` `command` that runs a script Claude Manager did not read (one of several parts,
+    /// say): an approval is for this once only, `always` or not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_once_only: bool,
 }
 
 /// A reminder of a question only the person answers, after it waited `minutes`.
@@ -1007,6 +1076,22 @@ mod tests {
             serde_json::to_value(&sent).unwrap(),
             json!({"task": "t4k2az", "text": "hi"})
         );
+    }
+
+    #[test]
+    fn a_question_says_so_only_where_an_approval_is_for_once() {
+        let mut asked = json!({
+            "id": "q1", "text": "May I?", "to": "you", "at": "2026-12-23T06:00:00Z",
+            "command": "cd scripts && ./check.sh", "kind": "command",
+        });
+        let question: CrewQuestion = serde_json::from_value(asked.clone()).unwrap();
+        assert!(!question.is_once_only);
+        assert_eq!(serde_json::to_value(&question).unwrap(), asked);
+
+        asked["isOnceOnly"] = json!(true);
+        let question: CrewQuestion = serde_json::from_value(asked.clone()).unwrap();
+        assert!(question.is_once_only);
+        assert_eq!(serde_json::to_value(&question).unwrap(), asked);
     }
 
     #[test]

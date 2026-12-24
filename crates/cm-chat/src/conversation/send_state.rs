@@ -15,6 +15,9 @@ pub enum SendState {
     Taken,
     /// A viewer took it back out of the queue, and it went nowhere.
     Withdrawn,
+    /// It was entered, and the conversation said that no turn came of it: sent again under its
+    /// key, it goes.
+    Unstarted,
 }
 
 impl Conversation {
@@ -33,6 +36,7 @@ impl Conversation {
         match self.keys.is_withdrawn(key, now) {
             None => SendState::Unknown,
             Some(true) => SendState::Withdrawn,
+            Some(false) if self.keys.is_unstarted(key) => SendState::Unstarted,
             Some(false) => SendState::Taken,
         }
     }

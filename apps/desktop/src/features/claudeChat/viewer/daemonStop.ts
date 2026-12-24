@@ -13,8 +13,9 @@ import { readDraft, restoreDraft } from '../draft/draftStore';
 import { trackTakeBack } from '../queue/takenBack';
 import { sayImagesLost } from './backInBox';
 import { stop } from './daemonCommands';
-import { bringAllBack, imagesOf, isOthersWords } from './daemonQueue';
+import { bringAllBack, isOthersWords } from './daemonQueue';
 import { daemonChatOf } from './daemonStore';
+import { imagesOf } from './unqueue';
 import { whileUnderWay } from './wordsUnderWay';
 
 type UserBody = Extract<ItemBody, { kind: 'user' }>;

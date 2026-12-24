@@ -5,7 +5,7 @@
 mod support;
 
 use cm_chat::conversation::{
-    CommandRefused, DialogOption, Input, Observation, Request, TerminalDialog,
+    CommandRefused, DialogOption, Fact, Input, Observation, Request, TerminalDialog,
 };
 use cm_chat_proto::{
     AttentionReason, CannotSend, ChatCommandResult, ChatNeed, ModelChoice, PermissionModeId,
@@ -110,6 +110,48 @@ fn a_footer_that_never_shows_a_mode_is_taken_for_the_default() {
     assert_eq!(mode(&harness), Some(PermissionModeId::Default));
     footer(&mut harness, PermissionModeId::Auto);
     assert_eq!(mode(&harness), Some(PermissionModeId::Auto));
+}
+
+/// The account's settings start it so: what was not allowed beforehand is refused, not asked about.
+#[test]
+fn says_that_claude_does_not_ask_and_offers_no_way_into_it() {
+    let mut config = support::config();
+    config.mode = None;
+    let mut harness = Harness::with(config);
+    harness.lines(vec![support::ready(), support::hello()]);
+    footer(&mut harness, PermissionModeId::DontAsk);
+    harness.advance(10_000);
+    let controls = harness.viewer().controls.expect("controls");
+    assert_eq!(controls.mode, Some(PermissionModeId::DontAsk));
+    assert!(!controls.modes.contains(&PermissionModeId::DontAsk));
+    let refused = harness.raw_command(
+        ViewerKind::Desktop,
+        "k1",
+        json!({ "kind": "setMode", "mode": "dontAsk" }),
+    );
+    assert!(
+        matches!(refused, Err(CommandRefused::Invalid(_))),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn another_sign_in_goes_on_without_asking_as_before() {
+    let mut harness = Harness::started();
+    footer(&mut harness, PermissionModeId::DontAsk);
+    harness.input(Input::Restart);
+    assert!(matches!(
+        harness.requests.last(),
+        Some(Request::Relaunch {
+            mode: PermissionModeId::DontAsk
+        })
+    ));
+    harness.fact(Fact::ProgramExited { is_failure: false });
+    harness.line(support::hello());
+    assert_eq!(
+        (mode(&harness), switching(&harness)),
+        (Some(PermissionModeId::DontAsk), None)
+    );
 }
 
 #[test]
@@ -221,6 +263,51 @@ fn stops_where_the_cli_passes_over_the_mode_asked_for() {
     assert_eq!(
         (mode(&harness), switching(&harness), presses(&harness)),
         (Some(PermissionModeId::Default), None, 1)
+    );
+}
+
+/// The first key leads onto the cycle, and none leads back.
+#[test]
+fn walks_out_of_the_mode_that_does_not_ask() {
+    let cycle = [
+        PermissionModeId::Default,
+        PermissionModeId::AcceptEdits,
+        PermissionModeId::Plan,
+        PermissionModeId::Bypass,
+        PermissionModeId::Auto,
+    ];
+    for (target, keys) in [("default", 1), ("plan", 3), ("auto", 5)] {
+        let mut harness = Harness::started();
+        footer(&mut harness, PermissionModeId::DontAsk);
+        assert_eq!(
+            set_mode(&mut harness, "k1", target).ok(),
+            Some(ChatCommandResult::Done)
+        );
+        for shown in &cycle[..keys] {
+            assert!(switching(&harness).is_some(), "{target}");
+            footer(&mut harness, *shown);
+        }
+        assert_eq!(
+            (mode(&harness), switching(&harness), presses(&harness)),
+            (Some(cycle[keys - 1]), None, keys),
+            "{target}"
+        );
+    }
+    // Without auto mode the walk ends where the CLI passed it over.
+    let mut harness = Harness::started();
+    footer(&mut harness, PermissionModeId::DontAsk);
+    set_mode(&mut harness, "k1", "auto").ok();
+    for shown in [
+        PermissionModeId::Default,
+        PermissionModeId::AcceptEdits,
+        PermissionModeId::Plan,
+        PermissionModeId::Default,
+    ] {
+        footer(&mut harness, shown);
+    }
+    assert_eq!(
+        (mode(&harness), switching(&harness), presses(&harness)),
+        (Some(PermissionModeId::Default), None, 4)
     );
 }
 
@@ -337,6 +424,30 @@ fn takes_a_model_named_otherwise_for_a_refusal_and_waits_no_longer_than_its_answ
             .as_deref(),
         Some("claude-haiku-5-5")
     );
+}
+
+/// The next `claude` of the conversation starts on it.
+#[test]
+fn goes_on_with_the_model_chosen_in_the_terminal_and_never_with_the_clis_own_move() {
+    let mut harness = Harness::started();
+    let pick = json!({ "kind": "setModel", "model": "opus" });
+    assert!(harness.command("k1", pick.clone()).is_ok());
+    answer_model(&mut harness, Some("claude-opus-5-5"), false);
+    let moved = |harness: &mut Harness, model: &str, is_auto: bool| {
+        harness.line(event(json!({ "kind": "model", "requestId": null, "model": model, "text": "", "isAuto": is_auto })));
+        harness.viewer().controls.expect("controls")
+    };
+    let shown = moved(&mut harness, "claude-haiku-5-5", false);
+    let haiku = Some("claude-haiku-5-5");
+    assert_eq!((shown.model.as_deref(), shown.picked_model), (haiku, None));
+    assert_eq!(harness.conversation.picked_model(), haiku);
+    let shown = moved(&mut harness, "claude-sonnet-5-5", true);
+    assert_eq!(shown.model.as_deref(), Some("claude-sonnet-5-5"));
+    assert_eq!(harness.conversation.picked_model(), haiku);
+    // What a viewer picks after that counts again.
+    assert!(harness.command("k2", pick).is_ok());
+    answer_model(&mut harness, Some("claude-opus-5-5"), false);
+    assert_eq!(harness.conversation.picked_model(), Some("opus"));
 }
 
 /// `default`, `best` and `opusplan` may stand for the model that runs already.

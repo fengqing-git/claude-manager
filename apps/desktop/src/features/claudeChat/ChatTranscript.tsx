@@ -14,6 +14,7 @@ import { useHost } from '@/ipc/DaemonProvider';
 import styles from './ChatTranscript.module.css';
 import type { ChatItem } from './chatModel';
 import { useChatStore } from './chatStore';
+import type { FileTarget } from './fileLinks';
 import { FindRevealContext } from './find/findReveal';
 import { useFindHighlights } from './find/useFindHighlights';
 import { useTranscriptFind } from './find/useTranscriptFind';
@@ -72,6 +73,10 @@ export interface ChatTranscriptProps {
 
 export interface TranscriptFrameProps {
   tabId: string;
+  /** Where the conversation runs, when no tab says so: the files it names are read from there. */
+  folder?: string | undefined;
+  /** Opens a file it names, where no account runs it (協作's agents). */
+  onOpenPath?: ((target: FileTarget) => void) | undefined;
   rows: readonly Row[];
   isRunning: boolean;
   /** A running conversation is announced as it grows; a saved one is simply there to read. */
@@ -123,6 +128,8 @@ function itemElement(log: HTMLElement | null, item: string): Element | null {
  */
 export function TranscriptFrame({
   tabId,
+  folder,
+  onOpenPath,
   rows,
   isRunning,
   isLive,
@@ -179,7 +186,9 @@ export function TranscriptFrame({
   const lastRow = rows[rows.length - 1];
   const isWhole = !hasEarlier && !isCut;
   const opening = useMemo(() => openingPromptId(rows, !isWhole), [rows, isWhole]);
-  const { openLink, openPath } = useMessageLinks(tabId);
+  const links = useMessageLinks(tabId, folder);
+  const { openLink } = links;
+  const openPath = onOpenPath ?? links.openPath;
   const copy = useCallback((text: string) => void host.copyText(text), [host]);
   const streamingId = isRunning ? (lastRow?.id ?? null) : null;
   const rowContext = useMemo<RowContext>(

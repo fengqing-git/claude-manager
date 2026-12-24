@@ -2,11 +2,12 @@ import { CircleAlert } from 'lucide-react';
 import { type ReactNode, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TranscriptFrame } from '@/features/claudeChat/ChatTranscript';
+import type { FileTarget } from '@/features/claudeChat/fileLinks';
 import { DotsSpinner } from '@/features/claudeChat/kit/DotsSpinner';
 import { ICON_SM } from '@/features/claudeChat/kit/icons';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
 import { firstItemOf, type Row } from '@/features/claudeChat/transcript/rows';
-import type { CrewTask, TeamJobEvent } from '@/ipc/types';
+import type { CrewProject, CrewTask, TeamJobEvent } from '@/ipc/types';
 import { TranscriptSkeleton } from '../chat/ConversationSkeleton';
 import { LivePlan } from '../live/LivePlan';
 import { LiveRowView } from '../live/LiveRowView';
@@ -15,7 +16,9 @@ import { isLiveRow } from '../live/liveModel';
 import { MAX_EVENTS } from '../live/transcriptStore';
 import { useLiveView } from '../live/useLiveView';
 import { useRowArrivals } from '../live/useRowArrivals';
+import { resolveFile } from './reportFiles';
 import styles from './TaskBody.module.css';
+import { useOpenFile } from './useOpenFile';
 import { useTaskTranscript } from './useTaskTranscript';
 
 const NO_EVENTS: readonly TeamJobEvent[] = [];
@@ -29,7 +32,16 @@ function Placeholder({ children }: { children: ReactNode }) {
  * What an agent on this computer does and says on a task, drawn as the chat draws a conversation
  * and kept current while it works. Assistive technology hears a short summary now and then.
  */
-export function AgentTranscript({ task }: { task: CrewTask }) {
+export function AgentTranscript({
+  task,
+  project,
+  folder,
+}: {
+  task: CrewTask;
+  project: CrewProject;
+  /** The goal's, where a task without a work folder of its own is done. */
+  folder: string | undefined;
+}) {
   const { t } = useTranslation();
   const { state, loadEarlier, retry } = useTaskTranscript(task.id);
   const isRunning = task.state === 'working';
@@ -41,6 +53,16 @@ export function AgentTranscript({ task }: { task: CrewTask }) {
     (row: Row) =>
       isLiveRow(row) ? <LiveRowView row={row} name={name} project={task.project} /> : undefined,
     [name, task.project],
+  );
+  const { open } = useOpenFile(task, project, folder);
+  // It is another one each time the project or the accounts are told anew: the rows keep theirs.
+  const latest = useRef(open);
+  latest.current = open;
+  const base = task.worktree ?? folder;
+  const openPath = useCallback(
+    ({ path, line }: FileTarget) =>
+      latest.current(resolveFile(path, [], base, folder)?.path ?? path, line),
+    [base, folder],
   );
   const isLoading = !state || (state.status === 'loading' && events.length === 0);
   const box = useRef<HTMLDivElement>(null);
@@ -80,6 +102,7 @@ export function AgentTranscript({ task }: { task: CrewTask }) {
     body = (
       <TranscriptFrame
         tabId={`crew-live-${task.id}`}
+        onOpenPath={openPath}
         rows={view.rows}
         isRunning={isRunning}
         isLive={false}

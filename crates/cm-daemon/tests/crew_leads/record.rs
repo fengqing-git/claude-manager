@@ -75,7 +75,9 @@ pub fn changed_for(goal: &FakeGoal, cause: TeamHandoverCause) {
 async fn resumed(crew: &Crew, work: &ScriptedConversation) -> ScriptedConversation {
     until_closed(work).await;
     crew.leads.open(GOAL).await.unwrap();
-    let chat = crew.goal(GOAL).chat.unwrap();
+    // Opening waits only so long for the lead to start.
+    let opened = crew.until_on(GOAL, crew.work).await;
+    let chat = opened.chat.unwrap();
     loop {
         let found = crew.conversation(&chat).await;
         if !found.is_closed() {
@@ -222,11 +224,13 @@ async fn a_lead_not_ready_says_how_large_and_the_person_starts_anew() {
     let crew = Crew::start(Setup::default()).await;
     let (goal, work) = crew.answered(GOAL).await;
     let old = goal.session.unwrap();
-    grow(&crew, &old, LARGE);
+    crew.record(&old);
     work.ended();
     crew.until_idle(GOAL).await;
     let again = resumed(&crew, &work).await;
 
+    // A build without optimizations is slow to look through so large a one before it starts.
+    grow(&crew, &old, LARGE);
     again.claude_stuck();
     let waiting = crew.until_waiting(GOAL).await;
     assert_eq!(

@@ -595,7 +595,7 @@ impl Account {
     ) -> Result<Vec<cm_conversations::Registered>, ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(account) => Ok(account.open_conversations()),
+            Self::Fake(account) => Ok(account.say_open_conversations().await),
             Self::Real(account) => account.checked_open_conversations().await,
         }
     }

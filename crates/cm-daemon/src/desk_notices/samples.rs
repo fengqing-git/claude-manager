@@ -1,4 +1,5 @@
-//! What the notices' tests stand on: a conversation and a project of 協作 as they are read.
+//! What the notices' tests stand on: a conversation, the limits of its account and a project of
+//! 協作 as they are read.
 
 use std::collections::HashMap;
 
@@ -16,6 +17,8 @@ use serde_json::{Value, json};
 
 use crate::chat::Glance;
 use crate::chat::current::WaitingCard;
+use crate::chat::limit_over::LimitOver;
+use crate::remote::accounts::{AlertEvent, QuotaAlert};
 
 pub(super) const PROJECT: &str = "g1a2b3";
 pub(super) const GOAL: &str = "o1a2b3";
@@ -109,6 +112,28 @@ pub(super) fn wants(card: &str, tool: &str, detail: &str) -> WaitingCard {
             "kind": "permission", "tool": tool, "subject": "one line", "detail": detail,
         }),
     )
+}
+
+/// The account's own `window` is used up, or back.
+pub(super) fn alert(window: &str, event: AlertEvent) -> QuotaAlert {
+    QuotaAlert {
+        account: instance(),
+        name: "Work".to_owned(),
+        kind: window.to_owned(),
+        event,
+    }
+}
+
+/// The second sign-in's five hours are back, for which `session` kept two messages.
+pub(super) fn limit_ended(session: &str) -> LimitOver {
+    LimitOver {
+        entry: read(json!({
+            "chat": chat(session), "title": session, "project": "/work", "updatedAt": AT,
+            "state": "failed",
+        })),
+        window: "five_hour".to_owned(),
+        waiting: 2,
+    }
 }
 
 /// A project with a 駕駛員 and a member, both the same account's.

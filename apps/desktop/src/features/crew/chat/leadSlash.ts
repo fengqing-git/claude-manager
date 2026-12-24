@@ -17,10 +17,13 @@ export function isCommand(text: string): boolean {
 
 export function leadSlashOf(text: string): LeadSlash {
   const typed = text.trim();
+  // With words after it `/usage` opens a screen in the terminal, which would hold it all the same.
+  const [command = ''] = typed.split(/\s/, 1);
+  const own = slashRoute(command);
+  if (own === 'usage' || own === 'context') return 'panel';
   const route = slashRoute(typed);
   if (route === null || route === 'pass') return 'send';
   const hasArguments = /^\/\S+\s+\S/.test(typed);
-  if (route === 'usage' || route === 'context') return 'panel';
   if (typed.startsWith('/mcp')) return hasArguments ? 'send' : 'panel';
   // `/model sonnet` switches outright; `/model` alone opens its picker.
   if (route === 'model') return hasArguments ? 'send' : 'terminal';

@@ -3,8 +3,8 @@
 
 mod support;
 
-use cm_chat::conversation::{Fact, Observation};
-use cm_chat_proto::{ItemBody, ViewerKind, notice};
+use cm_chat::conversation::{Fact, Observation, SendState};
+use cm_chat_proto::{ChatItem, ItemBody, ViewerKind, notice};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use support::typing::{entered, enters, filled, queue_texts, queued};
@@ -161,13 +161,110 @@ fn behind_another_turn_it_is_held_until_it_is_read() {
     }
 }
 
-/// A hook may turn it away, which nobody says.
+/// The person's own hooks may take longer than that, or turn it away, which nobody says: nothing
+/// else holds the words.
 #[test]
-fn is_let_go_when_nothing_came_of_it_in_20_s() {
+fn comes_back_also_when_nothing_came_of_it_in_20_s() {
+    for is_told in [false, true] {
+        let mut harness = entered_with_one_behind();
+        harness
+            .command("x", json!({ "kind": "unqueue", "entry": "k2" }))
+            .ok();
+        if is_told {
+            harness.line(user("one"));
+        }
+        harness.advance(90_000);
+        assert_eq!(says_it_started_no_turn(&harness), !is_told);
+        assert!(queue_texts(&harness).is_empty(), "it may still begin");
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert_eq!(queue_texts(&harness), [unsent("one")], "told: {is_told}");
+    }
+}
+
+#[test]
+fn a_late_one_is_let_go_with_the_next_turn() {
+    let next = [
+        vec![user("one"), recorded("one"), turn_start("t1")],
+        vec![user("one"), turn_start("t1")],
+        vec![turn_start("task")],
+    ];
+    for lines in next {
+        let mut harness = Harness::started();
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.advance(20_500);
+        assert!(says_it_started_no_turn(&harness));
+        harness.lines(lines.clone());
+        harness.fact(Fact::BridgeExited);
+        assert!(queue_texts(&harness).is_empty(), "{lines:?}");
+    }
+}
+
+#[test]
+fn the_words_of_a_late_one_sent_again_are_the_newer_ones() {
     let mut harness = Harness::started();
     harness.send("k1", "one").ok();
     filled(&mut harness, None);
+    harness.advance(20_500);
+    let said = harness.items();
+    harness.send("k2", "one").ok();
+    filled(&mut harness, None);
+    harness.lines(vec![user("one"), turn_start("t1")]);
+    harness.line(turn_end("t1", "answer"));
+    harness.advance(60_000);
+    let is_late = |item: &&ChatItem| matches!(&item.body, ItemBody::Notice { code, .. } if code == notice::TURN_NOT_STARTED);
+    let items = harness.items();
+    assert_eq!(items.iter().filter(is_late).count(), said.len());
+    harness.fact(Fact::BridgeExited);
+    assert!(queue_texts(&harness).is_empty());
+}
+
+/// A window whose connection dropped before the answer asks what became of its message.
+fn state_of(harness: &mut Harness, key: &str) -> SendState {
+    let now = at(harness.now);
+    harness.conversation.send_state(now, key)
+}
+
+#[test]
+fn a_late_one_goes_when_its_send_is_repeated() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    filled(&mut harness, None);
+    harness.advance(19_000);
+    assert_eq!(state_of(&mut harness, "k1"), SendState::Taken);
+    harness.advance(1_500);
+    assert_eq!(state_of(&mut harness, "k1"), SendState::Unstarted);
+    for goes in [true, false] {
+        let before = entered(&harness).len();
+        assert!(harness.send("k1", "one").is_ok());
+        assert_eq!(entered(&harness).len(), before + usize::from(goes));
+        assert_eq!(state_of(&mut harness, "k1"), SendState::Taken);
+        if goes {
+            filled(&mut harness, None);
+            harness.lines(vec![user("one"), turn_start("t1")]);
+        }
+    }
+}
+
+#[test]
+fn a_late_one_the_cli_takes_after_all_does_not_go_twice() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    filled(&mut harness, None);
+    harness.advance(20_500);
     harness.line(user("one"));
+    assert_eq!(state_of(&mut harness, "k1"), SendState::Taken);
+    assert!(harness.send("k1", "one").is_ok());
+    assert_eq!(entered(&harness), ["one"]);
+}
+
+/// Its whole turn may be among the events that were lost.
+#[test]
+fn what_may_have_had_its_turn_does_not_come_back_that_late() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    filled(&mut harness, None);
+    harness.line(event(json!({ "kind": "gap", "lost": 3 })));
     harness.advance(20_500);
     assert!(!says_it_started_no_turn(&harness));
     harness.fact(Fact::BridgeExited);

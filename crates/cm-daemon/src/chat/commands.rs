@@ -58,6 +58,10 @@ impl ChatService {
         let instance = command.chat.instance;
         command.chat = self.resolve(&command.chat);
         let live = self.live(&command.chat)?;
+        // A window ended its `claude`: a message would go with it.
+        if matches!(command.action, ChatAction::Send { .. }) && live.host.is_closed() {
+            return Err(super::service::ended());
+        }
         if let Some(plugin) = viewer.as_plugin() {
             super::plugin_chats::check_owner(plugin, &live)?;
         }
@@ -146,7 +150,8 @@ impl ChatService {
         let live = self.live(&self.resolve(chat))?;
         let (state, epoch) = live.runner.send_state(key).await.map_err(gone)?;
         let state = match state {
-            SendState::Unknown => cm_proto::SendState::Unknown,
+            // The window takes that, of the very log it sent to, for one that never came.
+            SendState::Unknown | SendState::Unstarted => cm_proto::SendState::Unknown,
             SendState::Waiting => cm_proto::SendState::Waiting,
             SendState::Taken => cm_proto::SendState::Taken,
             SendState::Withdrawn => cm_proto::SendState::Withdrawn,

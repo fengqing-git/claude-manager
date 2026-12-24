@@ -1,9 +1,11 @@
 """Checks history.py on session files shaped like the CLI's. Run: python3 -I test_history.py"""
 
 import ast
+import base64
 import io
 import json
 import os
+import struct
 import sys
 import tempfile
 import time
@@ -41,6 +43,41 @@ def command(uuid, parent, name, typed="", **extra):
     """What Claude Code writes down for a slash command."""
     tags = (("command-message", name), ("command-name", f"/{name}"), ("command-args", typed))
     return user(uuid, parent, "\n".join(f"<{tag}>{text}</{tag}>" for tag, text in tags), **extra)
+
+
+# Pictures as far as their size is read: the parts ahead of the pixels.
+def png_of(width, height, *chunks):
+    parts = ((b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)), *chunks, (b"IDAT", b"pixels"))
+    return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(body)) + kind + body + b"sum." for kind, body in parts)
+
+
+def jpeg_of(width, height, *before, frame=0xC0, after=()):
+    parts = (*before, (frame, struct.pack(">BHHB", 8, height, width, 3)), *after, (0xDA, b"pixels"))
+    return b"\xff\xd8" + b"".join(struct.pack(">BBH", 0xFF, kind, len(body) + 2) + body for kind, body in parts)
+
+
+def gif_of(width, height, frame=None):
+    start = b"GIF89a" + struct.pack("<HHBBB", width, height, 0x81, 0, 0) + bytes(12)
+    loop = b"!\xff\x0bNETSCAPE2.0\x03\x01\0\0\0" + b"!\xf9\x04\0\0\0\0\0"
+    return start + loop + b"," + struct.pack("<HHHH", 0, 0, *(frame or (width, height)))
+
+
+def webp_of(kind, body):
+    return b"RIFF" + struct.pack("<I", len(body) + 12) + b"WEBP" + kind + struct.pack("<I", len(body)) + body
+
+
+def wide_webp_of(width, height, flags):
+    return webp_of(b"VP8X", struct.pack("<I", flags) + b"".join((side - 1).to_bytes(3, "little") for side in (width, height)))
+
+
+def exif_of(orientation, order=">", kind=3):
+    made = struct.pack(order + "HHI", 0x010F, 2, 4) + b"cam\0"
+    held = struct.pack(order + "HHIHH", 0x0112, kind, 1, orientation, 0)
+    return (b"MM\0*" if order == ">" else b"II*\0") + struct.pack(order + "IH", 8, 2) + made + held
+
+
+def size_of(picture):
+    return image_size(base64.b64encode(picture).decode())
 
 
 def top_level_names(path):
@@ -260,6 +297,24 @@ class HistoryTest(unittest.TestCase):
                     self.write(KEY, records)
                     self.assertEqual([row["title"] for row in list_sessions(self.folder)[0]], titles)
 
+    def test_a_name_a_person_gave_lists_a_session_nobody_wrote_in(self):
+        done = user("n", "a", "<task-notification>Done</task-notification>", origin={"kind": "task-notification"})
+        cleared = [command("a", None, "clear"), done, assistant("y", "n", [text_block("The build is green.")])]
+        login = [command("a", None, "login"), user("o", "a", "<local-command-stdout>Done</local-command-stdout>")]
+        named = {"type": "custom-title", "customTitle": "Nightly  build"}
+        made_up = [{"type": "ai-title", "aiTitle": "Green build"}, {"type": "summary", "summary": "Green build"}]
+        row = {"id": KEY, "title": "Nightly build", "prompt": "", "updatedAt": 2000 * 1000}
+        for records in ([*cleared, named], [*cleared, named, *made_up], [named, *login], [named]):
+            with self.subTest(records=records):
+                self.write(KEY, records, mtime=2000)
+                self.assertEqual(list_sessions(self.folder), ([row], False))
+        # A title Claude Code made up is nobody's word, and an empty name is none.
+        nameless = {"type": "custom-title", "customTitle": " "}
+        for records in (cleared, [*cleared, *made_up], [*cleared, nameless], login, [*login, *made_up]):
+            with self.subTest(records=records):
+                self.write(KEY, records)
+                self.assertEqual(list_sessions(self.folder), ([], False))
+
     def summarize_counted(self):
         """The session's row, and how many bytes of its file were read for it."""
         read = []
@@ -348,6 +403,12 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([session["prompt"] for session in sessions], ["newer", "older"])
         self.assertEqual(sessions[0]["updatedAt"], 2000 * 1000)
         self.assertFalse(is_partial)
+
+    def test_a_sessions_time_is_never_rounded_up(self):
+        self.write(KEY, [user("a", None, "hi")])
+        os.utime(os.path.join(self.folder, f"{KEY}.jsonl"), ns=(0, 1_798_041_607_551_999_999))
+        sessions, _ = list_sessions(self.folder)
+        self.assertEqual([row["updatedAt"] for row in sessions], [1_798_041_607_551])
 
     def test_marks_a_session_that_only_ever_ran_headless(self):
         sdk = {"entrypoint": "sdk-cli"}
@@ -443,6 +504,46 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(tool["output"], "see <status>not this</status>")
         self.assertEqual([item["k"] for item in items], ["user", "tool"])
 
+    def test_a_call_that_went_on_in_the_background_has_the_answer_that_came_later(self):
+        def call(key):
+            return {"type": "tool_use", "id": key, "name": "mcp__host__run", "input": {"command": "make"}}
+
+        def left(key, task):
+            said = f'MCP tool "host/run" is still running after 120s. It was moved to the background as task {task} and'
+            return {"type": "tool_result", "tool_use_id": key, "content": f"{said} keeps running."}
+
+        def told(task):
+            answer = f"\nexit code 3 · 191.00 s\nstdout:\n{task}\n"
+            return (
+                f"<task-notification>\n<task-id>{task}</task-id>\n<status>completed</status>\n"
+                f"<summary>MCP task {task} (host/run) completed.</summary>\n<result>{answer}</result>\n</task-notification>"
+            )
+
+        cli, person = {"kind": "task-notification"}, {"kind": "human"}
+        put_in = {"type": "queued_command", "commandMode": "task-notification"}
+        self.write(
+            KEY,
+            [
+                user("u1", None, "go"),
+                assistant("a1", "u1", [call("t1"), call("t2"), call("t3"), call("t4")]),
+                user("u2", "a1", [left("t1", "k1"), left("t2", "k2"), left("t3", "k3"), left("t4", "k4")]),
+                # Told while Claude was working, and when it had nothing to do.
+                {"type": "attachment", "uuid": "n1", "parentUuid": "u2", "attachment": {**put_in, "prompt": told("k1"), "origin": cli}},
+                user("n2", "n1", told("k2"), origin=cli),
+                # Nobody but Claude Code says how one went.
+                {"type": "attachment", "uuid": "n3", "parentUuid": "n2", "attachment": {**put_in, "prompt": told("k3"), "origin": person}},
+                assistant("a2", "n3", [text_block("Done.")]),
+            ],
+        )
+        items, _ = read_session(self.folder, KEY)
+        self.assertEqual([item["k"] for item in items], ["user", "tool", "tool", "tool", "tool", "text"])
+        for item, task in zip(items[1:3], ("k1", "k2")):
+            self.assertEqual(item["output"], f"\nexit code 3 · 191.00 s\nstdout:\n{task}\n")
+            self.assertEqual(item["ended"], {"status": "completed", "summary": f"MCP task {task} (host/run) completed."})
+        for item in items[3:5]:
+            self.assertTrue(item["output"].startswith('MCP tool "host/run"'))
+            self.assertNotIn("ended", item)
+
     def test_a_subagent_that_handed_back_shows_its_report_not_the_pointer(self):
         call = {"type": "tool_use", "id": "toolu_2", "name": "Agent", "input": {"description": "look"}}
         pointer = {"type": "tool_result", "tool_use_id": "toolu_2", "content": "Read it there; it is not repeated here."}
@@ -479,6 +580,41 @@ class HistoryTest(unittest.TestCase):
         items, _ = read_session(self.folder, KEY)
         self.assertEqual([item.get("text") for item in items], ["real"])
 
+    def test_what_a_person_said_while_claude_worked_is_shown_where_claude_read_it(self):
+        def put_in(uuid, parent, prompt, **extra):
+            said = {"type": "queued_command", "commandMode": "prompt", "prompt": prompt, **extra}
+            return {"type": "attachment", "uuid": uuid, "parentUuid": parent, "attachment": said}
+
+        ref = "a1b2c3d4-0000-4000-8000-000000000000"
+        source = {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png_of(300, 100)).decode()}
+        picture = [text_block("like this [Image #1]"), {"type": "image", "source": source}]
+        human, app = {"origin": {"kind": "human"}}, {"origin": {"kind": "plugin", "asUser": True}}
+        records = [
+            user("u1", None, "fix the build"),
+            assistant("a1", "u1", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "make"}}]),
+            user("u2", "a1", [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+            put_in("n1", "u2", "and the docs", **human),
+            put_in("n2", "n1", "the tests too", **app),
+            put_in("n3", "n2", "from a peer", origin={"kind": "peer"}),
+            put_in("n4", "n3", "go on", isMeta=True, **human),
+            # An older Claude Code does not say whose it is.
+            put_in("n5", "n4", "who said this"),
+            {"type": "attachment", "uuid": "n6", "parentUuid": "n5", "attachment": {"type": "file"}},
+            assistant("a2", "n6", [text_block("All of it, then.")]),
+            put_in(ref, "a2", picture, **human),
+        ]
+        self.write(KEY, records)
+        items, _ = read_session(self.folder, KEY)
+        self.assertEqual([item["k"] for item in items], ["user", "tool", "user", "user", "text", "user"])
+        self.assertEqual([item["text"] for item in items[2:4]], ["and the docs", "the tests too"])
+        # The last one Claude has said nothing after.
+        self.assertEqual(items[-1], {"k": "user", "text": "like this", "images": 1, "ref": ref, "sizes": [(300, 100)]})
+        self.assertEqual(read_image(self.folder, KEY, ref, 0), ("image/png", source["data"]))
+        # On a line that a rewind left it is not shown, though it came last.
+        self.write(KEY, [*records[:4], user("u4", "a1", "leave it"), put_in("n2", "n1", "hurry", **human)])
+        items, _ = read_session(self.folder, KEY)
+        self.assertEqual([item["text"] for item in items if item["k"] == "user"], ["fix the build", "leave it"])
+
     def test_counts_images_and_drops_their_markers_and_bytes(self):
         content = [text_block("look [Image #1]"), {"type": "image", "source": {"data": "QUJD"}}]
         self.write(KEY, [user("a", None, content)])
@@ -489,6 +625,105 @@ class HistoryTest(unittest.TestCase):
         self.write(KEY, [user("a1b2c3d4-0000-4000-8000-000000000000", None, [{"type": "image", "source": {}}])])
         items, _ = read_session(self.folder, KEY)
         self.assertEqual(items[0]["ref"], "a1b2c3d4-0000-4000-8000-000000000000")
+
+    def test_an_image_says_its_size_at_its_start(self):
+        cases = [
+            png_of(300, 100),
+            png_of(300, 100, (b"iCCP", bytes(5000))),
+            jpeg_of(300, 100),
+            jpeg_of(300, 100, (0xE0, b"JFIF\0"), (0xE2, bytes(60000)), (0xDB, bytes(65)), frame=0xC2, after=[(0xC4, bytes(30))]),
+            gif_of(300, 100),
+            webp_of(b"VP8 ", b"\x30\x01\0\x9d\x01\x2a" + struct.pack("<HH", 300 | 1 << 14, 100 | 2 << 14)),
+            webp_of(b"VP8L", b"\x2f" + struct.pack("<I", 299 | 99 << 14 | 1 << 28)),
+            wide_webp_of(300, 100, 0x10),
+        ]
+        for picture in cases:
+            with self.subTest(picture=picture[:40]):
+                self.assertEqual(size_of(picture), (300, 100))
+
+    def test_a_photo_kept_on_its_side_has_the_size_it_is_drawn_at(self):
+        for orientation in range(1, 9):
+            drawn = (300, 100) if orientation < 5 else (100, 300)
+            for order in "<>":
+                with self.subTest(orientation=orientation, order=order):
+                    exif = exif_of(orientation, order)
+                    self.assertEqual(size_of(jpeg_of(300, 100, (0xE0, b"JFIF\0"), (0xE1, b"Exif\0\0" + exif))), drawn)
+                    self.assertEqual(size_of(png_of(300, 100, (b"eXIf", exif))), drawn)
+        turned, upright = (0xE1, b"Exif\0\0" + exif_of(6)), (0xE1, b"Exif\0\0" + exif_of(1))
+        self.assertEqual(size_of(jpeg_of(300, 100, after=[turned])), (100, 300))
+        self.assertEqual(size_of(jpeg_of(300, 100, turned, upright)), (100, 300), "the first counts")
+        self.assertEqual(size_of(jpeg_of(300, 100, upright, turned)), (300, 100), "the first counts")
+        unsaid = b"MM\0*" + struct.pack(">IHHHI", 8, 1, 0x010F, 2, 4) + b"cam\0"
+        self.assertEqual(size_of(jpeg_of(300, 100, (0xE1, b"Exif\0\0" + unsaid))), (300, 100))
+
+    def test_an_image_whose_size_is_not_sure_has_none(self):
+        def photo(exif):
+            return jpeg_of(300, 100, (0xE1, exif))
+
+        cases = {
+            "nothing": b"",
+            "words": b"<svg width='300' height='100'/>",
+            "no pixels": png_of(300, 100)[:33],
+            "an empty side": png_of(0, 100),
+            "a side past any picture's": png_of(300, 65536),
+            "a cut photo": jpeg_of(300, 100)[:12],
+            "a height told later": jpeg_of(300, 0),
+            "no frame": jpeg_of(300, 100, frame=0xC4),
+            "junk between parts": jpeg_of(300, 100).replace(b"\xff\xda", b"\0\xff\xda"),
+            "more parts than are read": jpeg_of(300, 100, *[(0xFE, b"")] * MAX_IMAGE_PARTS),
+            "no such orientation": photo(b"Exif\0\0" + exif_of(9)),
+            "an orientation of another kind": photo(b"Exif\0\0" + exif_of(6, kind=4)),
+            "a cut Exif": photo(b"Exif\0\0" + exif_of(6)[:25]),
+            "an Exif that is none": photo(b"Exif\0\0nothing to read"),
+            "an Exif marked otherwise": photo(b"Exif\0\xff" + exif_of(6)),
+            "a frame unlike its screen": gif_of(300, 100, (30, 10)),
+            "no frame yet": gif_of(300, 100)[:-9],
+            "a WebP with Exif": wide_webp_of(300, 100, 0x08),
+            "a WebP that is none": webp_of(b"VP8 ", bytes(10)),
+        }
+        for name, picture in cases.items():
+            with self.subTest(picture=name):
+                self.assertIsNone(size_of(picture))
+        self.assertIsNone(image_size("not base64!" * 9))
+        self.assertIsNone(image_size("\u5716" * 40))
+
+    def test_an_images_size_takes_little_of_it(self):
+        profile = [(0xE2, bytes(65000))] * 20
+        pictures = [png_of(300, 100, (b"iCCP", bytes(900000))), jpeg_of(300, 100, *profile), gif_of(300, 100)]
+        decode, decoded = base64.b64decode, []
+
+        def counted(data, **options):
+            decoded.append(len(data))
+            return decode(data, **options)
+
+        for picture in pictures:
+            with self.subTest(picture=picture[:8]):
+                decoded.clear()
+                data = base64.b64encode(picture + bytes(3000000)).decode()
+                with mock.patch.object(base64, "b64decode", counted):
+                    self.assertEqual(image_size(data), (300, 100))
+                self.assertLess(sum(decoded), 1024)
+
+    def test_a_message_says_how_large_its_images_are(self):
+        def block(picture):
+            source = {"type": "base64", "media_type": "image/png", "data": base64.b64encode(picture).decode()}
+            return {"type": "image", "source": source}
+
+        def sizes(*content):
+            self.write(KEY, [user("a", None, list(content))])
+            (item,), _ = read_session(self.folder, KEY)
+            return item["images"], item.get("sizes")
+
+        wide, tall, broken = block(png_of(300, 100)), block(jpeg_of(100, 300)), block(b"nothing")
+        linked = {"type": "image", "source": {"type": "url", "url": "https://example.com/a.png"}}
+        self.assertEqual(sizes(wide, text_block("and"), tall), (2, [(300, 100), (100, 300)]))
+        self.assertEqual(sizes(broken, linked, tall), (3, [None, None, (100, 300)]))
+        self.assertEqual(sizes({"type": "image"}, {"type": "image", "source": {"data": 7}}, wide), (3, [None, None, (300, 100)]))
+        # None at all is as if it had never been asked.
+        self.assertEqual(sizes(broken, linked), (2, None))
+        self.assertEqual(sizes(text_block("words")), (0, None))
+        # No more than can be asked for.
+        self.assertEqual(sizes(*[wide] * (MAX_IMAGE_INDEX + 5)), (MAX_IMAGE_INDEX + 5, [(300, 100)] * MAX_IMAGE_INDEX))
 
     def image_message(self, media="image/png", data="QUJD", kind="base64"):
         ref = "a1b2c3d4-0000-4000-8000-000000000000"

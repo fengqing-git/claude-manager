@@ -33,6 +33,8 @@ export class GoalDelays {
    * `?leadRecord`: 「登入頁改版」's record is large; `?leadStuck`: its lead could not get ready;
    * `?leadStuck=busy`: in a sandbox with too much to do, and is tried again by itself.
    * `?leadDelay=linux`, `claude`, `handover`, `compacting`: 「登入頁改版」 as it waits for that.
+   * `?leadAgain`: its lead's last turn failed, and it goes on by itself in a few minutes;
+   * `?leadStopped`: the person stopped it while it waited for a lead.
    */
   fromUrl(goals: readonly CrewGoal[], tasks: readonly CrewTask[]): void {
     if (typeof window === 'undefined') return;
@@ -62,6 +64,13 @@ export class GoalDelays {
     }
     const reason = DELAYS.find((each) => each === params.get('leadDelay'));
     if (signIn && reason) this.begin(signIn, reason);
+    if (signIn && params.has('leadAgain')) {
+      signIn.goesOnAt = new Date(this.runtime.now() + 4 * 60_000).toISOString();
+    }
+    if (signIn && params.has('leadStopped')) {
+      this.wait(signIn);
+      delete signIn.waiting;
+    }
   }
 
   /** `goal` waits for that from now on. */
@@ -108,6 +117,11 @@ export class GoalDelays {
       until: new Date(this.runtime.now() + 100 * 60_000).toISOString(),
     };
     delete goal.chat;
+  }
+
+  /** The person stopped `goal` while it waited for a lead: it waits for them. */
+  isStopped(goal: CrewGoal): boolean {
+    return goal.state === 'waiting' && goal.waiting === undefined;
   }
 
   /** `goal` waits for room to start its lead in. */

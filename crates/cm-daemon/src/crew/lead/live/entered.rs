@@ -23,7 +23,21 @@ pub(super) struct Row<'a> {
     pub(super) text: &'a str,
     /// It is only the row's start.
     pub(super) is_cut: bool,
-    pub(super) has_images: bool,
+    /// The pictures known to have come with it.
+    pub(super) images: usize,
+}
+
+impl Row<'_> {
+    /// How many pictures came with it: of those typed in the terminal only its marks tell,
+    /// `[Image #1]`.
+    pub(super) fn pictures(&self) -> usize {
+        let marks = self.text.split("[Image #").skip(1).filter(|rest| {
+            rest.split_once(']').is_some_and(|(number, _)| {
+                !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        });
+        self.images.max(marks.count())
+    }
 }
 
 /// The person's words in a row.
@@ -125,7 +139,7 @@ impl Entered {
             // Pictures alone.
             let at = self.said.iter().position(|(words, _)| words.is_empty());
             let sent = at.and_then(|at| self.said.remove(at)).map(|(_, at)| at);
-            return row.has_images.then(|| Persons {
+            return (row.images > 0).then(|| Persons {
                 words: String::new(),
                 at: sent.unwrap_or(now),
             });
@@ -253,7 +267,7 @@ mod tests {
         Row {
             text,
             is_cut: false,
-            has_images: false,
+            images: 0,
         }
     }
 
@@ -365,11 +379,27 @@ mod tests {
         let said = Sending::Kept(What::Said("k2".into()));
         entered.note(&sent(said, "", 40));
         let pictures = Row {
-            has_images: true,
+            images: 1,
             ..row("")
         };
         assert_eq!(entered.persons_in(&pictures, now()).unwrap().at, at(40));
         assert_eq!(entered.persons_in(&pictures, now()).unwrap().at, now());
         assert_eq!(entered.persons_in(&row(""), now()), None);
+    }
+
+    #[test]
+    fn a_row_tells_how_many_pictures_came_with_it() {
+        for (text, images, pictures) in [
+            ("Like this", 2, 2),
+            ("", 1, 1),
+            ("[Image #1] Like [Image #12] this", 0, 2),
+            ("[Image #x] [Image #] [Image #3", 0, 0),
+        ] {
+            let row = Row {
+                images,
+                ..row(text)
+            };
+            assert_eq!(row.pictures(), pictures, "{text}");
+        }
     }
 }

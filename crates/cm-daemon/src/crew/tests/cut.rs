@@ -3,12 +3,14 @@
 
 use std::time::Duration;
 
-use cm_proto::{CrewClosedHow, CrewLandingState, CrewTaskState};
+use cm_proto::{CrewClosedHow, CrewLandingState, CrewSpeaker, CrewTaskState, PluginActor};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::{Fixture, fixture};
+use crate::crew::actions::By;
+use crate::crew::asks::notice::Held;
 use crate::crew::engine::{End, Output, Start};
 use crate::crew::git::Landed;
 use crate::mcp::{GuestPipe, ToGuest};
@@ -391,6 +393,7 @@ async fn a_message_that_comes_while_a_task_is_closed_keeps_it_open() {
 /// As when its run ends just then: what is being written is the task from before.
 #[tokio::test(start_paused = true)]
 async fn a_task_closed_or_merged_while_it_is_written_stays_closed() {
+    let mut found = Vec::new();
     for tool in ["close", "merge"] {
         let mut fixture = fixture().await;
         // Else a merge writes the goal first, and waits for what is being written.
@@ -410,12 +413,109 @@ async fn a_task_closed_or_merged_while_it_is_written_stays_closed() {
         fixture.until(&task, CrewTaskState::Closed).await;
         writing.await;
         closing.await.unwrap().unwrap();
-        let stored = fixture.crew.closed_task(&task).await.unwrap();
-        assert_eq!(stored.state, CrewTaskState::Closed, "{tool}");
-        fixture.restart().await;
-        let again = fixture.crew.open_view(&task);
-        assert!(again.is_none(), "{tool}: it comes back");
+        found.push((tool, stands(&mut fixture, &task).await));
     }
+    let closed = (CrewTaskState::Closed, false);
+    assert_eq!(found, [("close", closed), ("merge", closed)]);
+}
+
+/// How `task` is kept, and whether it is back once the daemon started again.
+async fn stands(fixture: &mut Fixture, task: &str) -> (CrewTaskState, bool) {
+    let stored = fixture.crew.closed_task(task).await.unwrap();
+    fixture.restart().await;
+    (stored.state, fixture.crew.open_view(task).is_some())
+}
+
+/// Its closing is still to be written, and waits for something else that is.
+#[tokio::test(start_paused = true)]
+async fn what_comes_for_a_task_that_was_closed_just_now_leaves_it_closed() {
+    let mut found = Vec::new();
+    for comes in ["left for later", "a plugin's", "refused"] {
+        let mut fixture = fixture().await;
+        let task = done(&fixture).await;
+        // Its run is over by then, and nothing else goes on.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let writing = fixture.crew.saving.lock().await;
+        let closing = calls(&fixture, "close", json!({"task": task, "how": "kept"}));
+        fixture.until(&task, CrewTaskState::Closed).await;
+        match comes {
+            "refused" => {
+                let moved = json!({"task": task, "member": "Front"});
+                fixture.lead("move", moved).await.unwrap_err();
+            }
+            "a plugin's" => {
+                let tidy = By::Plugin(std::sync::Arc::new(PluginActor {
+                    id: "p-tidy".into(),
+                    slug: "tidy".into(),
+                    name: "Tidy".into(),
+                }));
+                let sent = fixture.crew.send(&task, &tidy, "The docs too.", &[], false);
+                let sent = tokio::time::timeout(Duration::from_secs(5), sent).await;
+                sent.expect("nothing of the task is written for it")
+                    .unwrap();
+            }
+            _ => {
+                let left = By::Lead;
+                let sent = fixture.crew.leave_message(&task, &left, "The docs too.");
+                sent.await.unwrap();
+            }
+        }
+        drop(writing);
+        closing.await.unwrap().unwrap();
+        found.push((comes, stands(&mut fixture, &task).await));
+    }
+    let closed = (CrewTaskState::Closed, false);
+    assert_eq!(
+        found,
+        [
+            ("left for later", closed),
+            ("a plugin's", closed),
+            ("refused", closed),
+        ]
+    );
+}
+
+/// The same moment, and words that wake it: it goes on as one closed long ago does.
+#[tokio::test(start_paused = true)]
+async fn a_message_for_a_task_that_was_closed_just_now_has_it_go_on() {
+    let fixture = fixture().await;
+    let task = done(&fixture).await;
+    let (goal, by) = (fixture.goal.clone(), CrewSpeaker::You);
+    fixture
+        .crew
+        .remember_approval(&goal, &task, "make", None, by, Held::Task)
+        .await;
+    // Its run is over by then, and nothing else goes on.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let writing = fixture.crew.saving.lock().await;
+    let closing = calls(&fixture, "close", json!({"task": task, "how": "kept"}));
+    fixture.until(&task, CrewTaskState::Closed).await;
+    let message = json!({"task": task, "text": "One more thing."});
+    let sending = calls(&fixture, "send", message);
+    fixture.until(&task, CrewTaskState::Waiting).await;
+    // Nothing starts before what was kept is looked at.
+    let held = fixture.crew.hold_passes();
+    drop(writing);
+    closing.await.unwrap().unwrap();
+    let sent = sending.await.unwrap().unwrap();
+    assert_eq!(sent["sent"], "with_start", "{sent}");
+    let kept = fixture.crew.closed_task(&task).await.unwrap();
+    assert_eq!(kept.state, CrewTaskState::Waiting);
+    let allowed = fixture.store.call(|store| store.crew_task_allowed()).await;
+    assert_eq!(allowed.unwrap(), [], "it ended with the task");
+
+    drop(held);
+    fixture.crew.kick();
+    let run = fixture.engines.next().await;
+    assert_eq!(run.spec.task, task);
+    let Start::Resume {
+        message: Some(message),
+        ..
+    } = &run.spec.start
+    else {
+        panic!("{:?}", run.spec.start);
+    };
+    assert_eq!(message.text, "One more thing.");
 }
 
 #[tokio::test(start_paused = true)]

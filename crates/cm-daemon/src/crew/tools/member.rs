@@ -15,6 +15,7 @@ use super::member_schema::MAX_OPTIONS;
 use super::{card, invalid_arguments, unknown_tool};
 use crate::crew::Crew;
 use crate::crew::allow::Allowed;
+use crate::crew::asks::held_always;
 use crate::crew::asks::notice::Held;
 use crate::crew::board::Reported;
 use crate::crew::board::record::json as to_json;
@@ -177,6 +178,9 @@ impl Crew {
             None => (None, None),
         };
         let lacks_summary = command.is_some() && summary.is_none();
+        let is_once_only = command
+            .as_deref()
+            .is_some_and(|command| held_always(command, script.as_ref()) == Held::Unchecked);
         let asked = CrewQuestion {
             id: crate::team::live::token("q"),
             text: text.clone(),
@@ -189,6 +193,7 @@ impl Crew {
             passed_on: None,
             reminded: None,
             script,
+            is_once_only,
         };
         self.apply_with(id, Event::Ask(Box::new(asked)), |task| {
             task.live.reported = None;

@@ -113,7 +113,8 @@ impl Opening<'_> {
                 "title": "Claude Manager",
                 "version": cm_proto::VERSION,
             },
-            "capabilities": {"experimentalApi": false, "requestAttestation": false},
+            // Without it Codex refuses to end the commands of an interrupted turn.
+            "capabilities": {"experimentalApi": true, "requestAttestation": false},
         });
         let asked = rpc.ask("initialize", hello).await;
         self.answer(rpc, asked, INITIALIZE_WAIT)

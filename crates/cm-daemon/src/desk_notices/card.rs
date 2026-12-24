@@ -45,6 +45,15 @@ pub(super) enum Lasts {
     Passing,
 }
 
+/// What news tells of, where only the newest word on it counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Matter {
+    /// A usage limit of an account's own sign-in, by Claude Code's name for its window.
+    Limit(InstanceId, String),
+    /// The messages a conversation kept for a limit, by its session.
+    Kept(String),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Card {
     /// All it says; its `brief` is worded, and its account named, when it shows.
@@ -53,6 +62,8 @@ pub(super) struct Card {
     pub(super) lasts: Lasts,
     /// It shows this long after it came, if it still stands then.
     pub(super) after: Duration,
+    /// As news it takes the place of what told of any of these. None: it stands beside the rest.
+    pub(super) matters: Vec<Matter>,
 }
 
 impl Card {
@@ -86,6 +97,7 @@ impl Card {
             about: About::default(),
             lasts: Lasts::Standing,
             after: NEEDS_YOU_AFTER,
+            matters: Vec::new(),
         }
     }
 

@@ -31,7 +31,7 @@ use cm_chat_proto::{Capability, CardAsk, ChatItem, ItemBody};
 
 use super::chats::PhoneViewer;
 
-pub(crate) use controls::controls;
+pub(crate) use controls::{controls, mode, mode_and_previous};
 pub(crate) use items::{
     command_result, item, not_crews, page, queue, tool_lines, without_tool_detail,
 };

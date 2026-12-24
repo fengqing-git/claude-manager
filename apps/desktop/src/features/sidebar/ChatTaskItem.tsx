@@ -8,6 +8,7 @@ import type { BackgroundTask, TaskKind } from '@/features/claudeChat/tasks/taskM
 import { latestStep } from '@/features/claudeChat/tasks/taskNesting';
 import { useTaskRun } from '@/features/claudeChat/tasks/useTaskRun';
 import { TASK_KIND_KEYS } from '@/features/claudeChat/tasks/useTaskWords';
+import { useToldTask } from '@/features/claudeChat/tasks/useToldTask';
 import { toolTitle } from '@/features/claudeChat/toolActivity';
 import { isQuietTool } from '@/features/claudeChat/toolSummary';
 import {
@@ -78,9 +79,10 @@ function useLiveTask(
 ): { view: ChatTaskView; latest: ToolChild | null } | null {
   const { source, task } = node;
   const tab = source.kind === 'tab' ? source.tab : null;
-  const ofTab = useChatStore((state) =>
+  const inTab = useChatStore((state) =>
     tab === null ? null : (state.chats[tab]?.tasks.find((each) => each.id === task.id) ?? null),
   );
+  const ofTab = useToldTask(tab, inTab);
   const ofDaemon = useDaemonTask(
     account,
     source.kind === 'daemon' ? source.session : null,

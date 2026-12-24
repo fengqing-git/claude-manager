@@ -103,7 +103,7 @@ function PluginPageContent({ slug }: { slug: string }) {
     return (
       <LocalPluginPage
         installed={local}
-        error={isNotOpen ? null : query.error}
+        error={isNotOpen ? status.refusal : query.error}
         onRetry={() => void query.refetch()}
         backHref={backHref}
         actions={actions}
@@ -111,7 +111,8 @@ function PluginPageContent({ slug }: { slug: string }) {
     );
   }
 
-  const problem = isClosed ? CLOSED : query.isError && !page ? query.error : null;
+  const failure = query.isError && !page ? query.error : null;
+  const problem = isClosed ? CLOSED : (status.refusal ?? failure);
   if (problem && (!isClosed || actions.installed.isLoaded)) {
     return (
       <PageLayout

@@ -87,13 +87,13 @@ pub(crate) fn task_body(
     call: String,
     word: Notification,
 ) -> Result<ItemBody, HistoryError> {
-    let title = reader
-        .target_of(&call)?
-        .unwrap_or_else(|| one_line(&word.summary, limits::MAX_LINE_CHARS));
+    let (target, command) = reader.given_to(&call)?;
+    let state = word.end(command.as_deref()).ok_or(HistoryError::Changed)?;
+    let title = target.unwrap_or_else(|| one_line(&word.summary, limits::MAX_LINE_CHARS));
     Ok(ItemBody::TaskResult {
         task: call,
         title,
-        state: word.end.ok_or(HistoryError::Changed)?,
+        state,
         summary: word.summary,
     })
 }

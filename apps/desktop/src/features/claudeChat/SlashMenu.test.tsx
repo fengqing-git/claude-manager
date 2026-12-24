@@ -14,9 +14,17 @@ const named = (names: readonly string[]) =>
   names.map((name) => ({ name, description: `about ${name}` }));
 
 /** A box holding `initial`, the caret at its end by default; `taken` hears if a key was taken. */
-function Box({ initial, caret }: { initial: string; caret?: number }) {
+function Box({
+  initial,
+  caret,
+  hasAttachments = false,
+}: {
+  initial: string;
+  caret?: number;
+  hasAttachments?: boolean;
+}) {
   const [text, setText] = useState(initial);
-  const slash = useSlashMenu(TAB, text, caret ?? text.length);
+  const slash = useSlashMenu(TAB, text, caret ?? text.length, hasAttachments);
   return (
     <>
       <textarea
@@ -71,16 +79,27 @@ describe('SlashMenu', () => {
     expect(taken).toHaveBeenLastCalledWith(true);
   });
 
-  it('completes on Enter too a command that is nothing without words after it', async () => {
-    await mount('/bt', 'btw', 'compact');
+  it.each([
+    ['/bt', 'btw'],
+    ['/c', 'cd'],
+  ])('completes %s on Enter too, as /%s is nothing without words after it', async (typed, name) => {
+    await mount(typed, name, 'compact');
     expect(keys()).toBe('↵Tab補全');
     press('Enter');
-    expect(put).toHaveBeenLastCalledWith({ text: '/btw ', caret: 5 });
+    expect(put).toHaveBeenLastCalledWith({ text: `/${name} `, caret: name.length + 2 });
     // Typed whole, it waits for them all the same.
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/btw' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: `/${name}` } });
     press('Enter');
     expect(put).toHaveBeenCalledTimes(2);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('runs on one Enter a command that opens a screen when nothing follows it', async () => {
+    await mount('/goal', 'goal', 'compact');
+    expect(keys()).toBe('↵執行Tab補全');
+    press('Enter');
+    expect(run).toHaveBeenCalledExactlyOnceWith('/goal');
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('gives words typed before the `/` to no command on Enter until one is named or chosen', async () => {
@@ -121,6 +140,27 @@ describe('SlashMenu', () => {
       expect(put).not.toHaveBeenCalled();
     },
   );
+
+  it('gives what is attached to no command on Enter until one is named or chosen', async () => {
+    act(() => patchChat(TAB, { commands: named(['compact', 'review']) }));
+    renderWithProviders(<Box initial="/" hasAttachments />);
+    await screen.findByRole('textbox');
+    expect(keys()).toBe('↵Tab補全');
+    press('Enter');
+    press('Enter', { metaKey: true });
+    const completed = { text: '/compact ', caret: 9 };
+    expect(put.mock.calls).toEqual([[completed], [completed]]);
+    expect(run).not.toHaveBeenCalled();
+    press('ArrowDown');
+    expect(keys()).toBe('↵執行Tab補全');
+    press('Enter');
+    expect(run).toHaveBeenLastCalledWith('/review');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/c' } });
+    expect(keys()).toBe('↵執行Tab補全');
+    press('Enter');
+    expect(run).toHaveBeenLastCalledWith('/compact');
+    expect(put).toHaveBeenCalledTimes(2);
+  });
 
   it('runs the first command on Enter behind a `/` alone', async () => {
     await mount('/', 'compact', 'review');

@@ -6,6 +6,7 @@ use cm_chat_proto::{ChatControls, ModelChoice, PermissionModeId, Switching};
 use super::input::TerminalDialog;
 use super::wanted::WantedSwitch;
 
+/// What a viewer may pick: never `dontAsk`, which no switch leads to.
 pub(super) const MODES: [PermissionModeId; 5] = [
     PermissionModeId::Default,
     PermissionModeId::AcceptEdits,
@@ -95,6 +96,8 @@ pub(super) struct Controls {
     /// The model as this conversation named it to the CLI, in that spelling; none when the CLI
     /// picked it or it moved some other way since.
     pub(super) picked_model: Option<String>,
+    /// The model the person went over to in the terminal since, by the CLI's own name for it.
+    pub(super) terminal_model: Option<String>,
     /// What the CLI's own model menu lists.
     pub(super) model_options: Vec<String>,
     /// What the account's Claude Code offers, as the daemon read it; empty when unknown.
@@ -118,6 +121,7 @@ impl Controls {
             model: None,
             effort: None,
             picked_model: None,
+            terminal_model: None,
             model_options: Vec::new(),
             offered,
             dialog: None,

@@ -6,7 +6,8 @@ import { toastQueue } from '@/ui/Toast';
 import { answerQuestion, answerRequest, answerWithOption, stopTurn } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
-import { sendDraft } from '../composerSend';
+import { MAX_PROMPT_CHARS } from '../composerFiles';
+import { sendDraft, sendMessage } from '../composerSend';
 import { readDraft, setDraftText } from '../draft/draftStore';
 import { switchEffort } from '../effortSwitch';
 import { cycleMode } from '../ModePicker';
@@ -21,6 +22,7 @@ import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, HELLO, settle } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE, iso, START_MS } from './fixtures/daemonLog';
 import { DESKTOP } from './fixtures/desktopFrame';
+import { MAX_QUEUE_PREVIEW_CHARS } from './limits';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   terminalSizeOf: () => null,
@@ -100,6 +102,17 @@ describe('sending', () => {
     setDraftText(tabId, 'one too many');
     expect(await sendDraft(tabId)).toBe('full');
     expect(readDraft(tabId).text).toBe('one too many');
+  });
+
+  it('says that the queue is full for a button too, not for what is sent on another’s behalf', async () => {
+    const said = () => toastQueue.visibleToasts.map(({ content }) => content);
+    const full = { code: 'busy', message: 'full', params: { reason: 'queueFull' } };
+    replies = [full, full];
+    expect(await sendMessage(tabId, 'go on', [], { isRelayed: true })).toBe(false);
+    expect(said()).toEqual([]);
+    expect(await sendMessage(tabId, 'go on', [])).toBe(false);
+    expect(said()).toEqual([{ title: '等待中的訊息最多 20 則', tone: 'warn' }]);
+    expect(chat()?.items).toEqual([]);
   });
 
   it('shows the terminal for a command that opens a screen there, once it went in', async () => {
@@ -218,6 +231,26 @@ describe('the waiting list', () => {
     log.setQueue(queued.slice(1));
     push();
     expect(chat()?.waiting.map((entry) => entry.id)).toEqual(['q2']);
+  });
+
+  it('takes a long entry back whole, though both are more than one message may hold', async () => {
+    const text = 'a'.repeat(3_000);
+    const typed = 'x'.repeat(MAX_PROMPT_CHARS - 1);
+    const listed = { key: 'phone-1', text: text.slice(0, MAX_QUEUE_PREVIEW_CHARS), images: [] };
+    log.setQueue([{ id: 'q1', isFailed: false, ...listed }]);
+    push();
+    setDraftText(tabId, typed);
+    replies = [{ outcome: 'withdrawn', text, images: [] }];
+    expect(takeBack(tabId, 'q1')).toBe(true);
+    const isWhole = () => readDraft(tabId).text === `${text}\n${typed}`;
+    await vi.waitFor(() => expect(isWhole()).toBe(true));
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(isWhole()).toBe(true);
+    expect(actions().map(({ kind }) => kind)).toEqual(['unqueue']);
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'message_too_long' });
+    setDraftText(tabId, text);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(actions().at(-1)).toMatchObject({ kind: 'send', text });
   });
 
   it('keeps its tab while an entry is on its way back to the box', async () => {
@@ -619,9 +652,9 @@ describe('switches', () => {
     const REFUSED = { status: 'failed', refusal: null };
 
     /** On Opus 5.5 while `opus` stands for 5.6: asks for `model`, which the daemon takes up. */
-    async function ask(model: string) {
+    async function ask(model: string, controls: Partial<ChatControls> = {}) {
       const models = [{ id: 'opus', label: 'Opus 5.6', model: 'claude-opus-5-6' }];
-      log.setControls({ model: 'claude-opus-5-5', models });
+      log.setControls({ model: 'claude-opus-5-5', models, ...controls });
       push();
       const answered = vi.fn();
       const result = switchModel(tabId, model);
@@ -667,10 +700,33 @@ describe('switches', () => {
     });
 
     it('takes a word for the model it brought, whatever that is called', async () => {
-      const result = ask('opusplan');
+      const result = ask('best');
       await settle(40);
       answer({ model: 'claude-sonnet-5-6' });
       expect(await result).toEqual({ status: 'done' });
+    });
+
+    describe('goes for `opusplan` by whether the CLI took it', () => {
+      /** The CLI lists it by the one it stands for while nothing is planned. */
+      const models = [{ id: 'opusplan', label: 'Opus Plan Mode', model: 'claude-sonnet-5-6' }];
+
+      it('though in plan mode Opus goes on', async () => {
+        const result = ask('opusplan', { mode: 'plan', models });
+        await settle(40);
+        answer({ pickedModel: 'opusplan' });
+        expect(await result).toEqual({ status: 'done' });
+        expect(chat()?.model).toBe('claude-opus-5-5');
+      });
+
+      it.each(['claude-sonnet-5-6', 'claude-opus-5-5'])(
+        'and not by the model that runs, when it was not taken: %s',
+        async (model) => {
+          const result = ask('opusplan', { model, models });
+          await settle(40);
+          answer({ model: 'claude-sonnet-5-6' });
+          expect(await result).toEqual(REFUSED);
+        },
+      );
     });
 
     it('takes a word for the model that runs already, once the daemon holds it for the pick', async () => {
@@ -728,6 +784,30 @@ describe('switches', () => {
     expect(await mode).toBe('done');
     expect(chat()).toMatchObject({ mode: 'bypass', switchingMode: null });
     expect(actions()).toEqual([{ kind: 'setMode', mode: 'bypass', confirmDangerous: true }]);
+  });
+
+  it('is not told that leaving full access failed while the daemon still waits to start it', async () => {
+    log.setControls({ mode: 'bypass' });
+    push();
+    await settle();
+    vi.useFakeTimers();
+    try {
+      let told: unknown = 'nothing yet';
+      const pressed = cycleMode(tabId).then((problem) => (told = problem));
+      await vi.advanceTimersByTimeAsync(0);
+      log.setControls({ switching: { mode: 'default' } });
+      push();
+      // The account's conversations are still being moved to this computer.
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(told).toBe('nothing yet');
+      expect(chat()?.switchingMode).toBe('default');
+      log.setControls({ mode: 'default', switching: undefined });
+      push();
+      await pressed;
+      expect(told).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says a relaunch failed once the daemon went back to the mode before', async () => {

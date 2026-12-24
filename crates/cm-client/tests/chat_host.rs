@@ -288,6 +288,7 @@ async fn chat_host_calls_travel_as_typed_requests() {
         recovery: None,
         phone_terminals: Vec::new(),
         terminal_fit: None,
+        next: None,
     };
     let listed = serde_json::to_value(vec![host.clone()]).unwrap();
     let daemon = tokio::spawn(async move {
@@ -306,6 +307,7 @@ async fn chat_host_calls_travel_as_typed_requests() {
     let client = Client::connect(&options).await.unwrap();
     let query = ChatHostQuery {
         instance: Some("work".into()),
+        ..ChatHostQuery::default()
     };
     assert_eq!(
         client.call::<ChatHostList>(query).await.unwrap(),

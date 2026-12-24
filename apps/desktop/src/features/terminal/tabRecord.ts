@@ -32,6 +32,7 @@ const MODES: Record<ChatMode, true> = {
   plan: true,
   auto: true,
   bypass: true,
+  dontAsk: true,
 };
 const BASES: Record<WorktreeBase, true> = { fresh: true, head: true };
 const PANES: Record<ChatPane, true> = { chat: true, terminal: true };

@@ -1,5 +1,14 @@
-import { AlarmClock, CircleCheck, Gavel, RotateCcw, Send, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlarmClock, CircleCheck, Gavel, MessageSquareOff, RotateCcw, Send, X } from 'lucide-react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useCrewThread } from '@/ipc/crewBoardQueries';
@@ -25,13 +34,55 @@ import { type ComposeMode, ThreadComposer } from './ThreadComposer';
 import styles from './ThreadView.module.css';
 import { useBoardActions } from './useBoardActions';
 
+/**
+ * Something that is there only while the project's board is on, or only while it is off. When it
+ * goes with the keyboard in it, what comes in the same step takes the keyboard.
+ */
+function InTurn({
+  passed,
+  takes,
+  children,
+}: {
+  /** Whether something that went had the keyboard. */
+  passed: RefObject<boolean>;
+  /** What takes it here; nothing when absent. */
+  takes?: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  const own = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (passed.current && takes?.current) {
+      passed.current = false;
+      takes.current.focus({ preventScroll: true });
+    }
+    return () => {
+      if (!own.current?.contains(document.activeElement)) return;
+      passed.current = true;
+      // Only what comes in this same step takes it: nothing later pulls the keyboard away.
+      queueMicrotask(() => {
+        passed.current = false;
+      });
+    };
+  }, [passed, takes]);
+  return (
+    <div ref={own} className={styles.turn}>
+      {children}
+    </div>
+  );
+}
+
 /** What the person can do about a thread, in one row under what it is. */
 function Actions({
   thread,
+  isOff,
+  passed,
   actions,
   onDecide,
 }: {
   thread: CrewThread;
+  /** The project's board is off: the daemon takes no decision then, but still all the rest. */
+  isOff: boolean;
+  passed: RefObject<boolean>;
   actions: ReturnType<typeof useBoardActions>;
   onDecide: () => void;
 }) {
@@ -57,15 +108,19 @@ function Actions({
   const isWithLead = thread.state === 'with_lead';
   return (
     <div className={styles.actions}>
-      <TalkButton
-        size="small"
-        variant={thread.isForYou ? 'primary' : 'card'}
-        icon={<Gavel size={14} strokeWidth={2} aria-hidden="true" />}
-        isDisabled={isBusy}
-        onPress={onDecide}
-      >
-        {t('crew.board.actions.decide')}
-      </TalkButton>
+      {!isOff && (
+        <InTurn passed={passed}>
+          <TalkButton
+            size="small"
+            variant={thread.isForYou ? 'primary' : 'card'}
+            icon={<Gavel size={14} strokeWidth={2} aria-hidden="true" />}
+            isDisabled={isBusy}
+            onPress={onDecide}
+          >
+            {t('crew.board.actions.decide')}
+          </TalkButton>
+        </InTurn>
+      )}
       {!isWithLead && (
         <TalkButton
           size="small"
@@ -96,8 +151,9 @@ function Actions({
 
 /**
  * One thread at the side, as a task opens there: what it is and how it stands, every post as a
- * card, and under them the box to reply, ask one task, or decide. A question to a task that is
- * done or stopped offers to wake it to answer.
+ * card, and under them the box to reply, ask one task, or decide. While the project's board is off
+ * nobody posts, so a line in the box's place says where it is turned on. A question to a task that
+ * is done or stopped offers to wake it to answer.
  */
 export function ThreadView({
   project,
@@ -120,8 +176,11 @@ export function ThreadView({
   const { data: tasks } = useCrewOpenTasks(project.id);
   const actions = useBoardActions();
   const field = useRef<HTMLTextAreaElement>(null);
+  const offLine = useRef<HTMLOutputElement>(null);
+  const passed = useRef(false);
   const posts = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<ComposeMode | null>(null);
+  const isOff = project.board === 'off';
   const byId = useMemo(() => new Map((tasks ?? []).map((task) => [task.id, task])), [tasks]);
   const taskOf = useCallback((task: string) => byId.get(task), [byId]);
   const askable = useMemo(
@@ -227,6 +286,8 @@ export function ThreadView({
             </div>
             <Actions
               thread={thread}
+              isOff={isOff}
+              passed={passed}
               actions={actions}
               onDecide={() => {
                 setMode({ kind: 'decide' });
@@ -283,17 +344,30 @@ export function ThreadView({
                       : 'crew.board.thread.closed',
                   )}
                 </output>
+              ) : isOff ? (
+                <InTurn key="off" passed={passed} takes={offLine}>
+                  <output ref={offLine} className={styles.settled} tabIndex={-1}>
+                    <MessageSquareOff size={14} strokeWidth={1.9} aria-hidden="true" />
+                    {t('crew.board.thread.off', {
+                      settings: t('crew.project.settings'),
+                      board: t('crew.board.setting.title'),
+                      on: t('crew.board.mode.on'),
+                    })}
+                  </output>
+                </InTurn>
               ) : (
-                <ThreadComposer
-                  key={thread.id}
-                  thread={thread}
-                  tasks={askable}
-                  chosen={mode}
-                  fieldRef={field}
-                  actions={actions}
-                  onMode={setMode}
-                  onSent={focusBox}
-                />
+                <InTurn key="box" passed={passed} takes={field}>
+                  <ThreadComposer
+                    key={thread.id}
+                    thread={thread}
+                    tasks={askable}
+                    chosen={mode}
+                    fieldRef={field}
+                    actions={actions}
+                    onMode={setMode}
+                    onSent={focusBox}
+                  />
+                </InTurn>
               )}
             </div>
           )}

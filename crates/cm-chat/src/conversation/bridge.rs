@@ -191,6 +191,7 @@ impl Conversation {
                 self.start_timer(Purpose::Ready, READY_WAIT_MS);
             }
             Fact::BridgeExited => {
+                self.turn.cut_off();
                 let reason = if self.phase == Phase::Starting {
                     ChatEndReason::Failed
                 } else {
@@ -202,6 +203,7 @@ impl Conversation {
             Fact::ProgramExited { .. } if self.relaunch_exited() => {}
             Fact::ProgramExited { is_failure } => {
                 let reason = if is_failure {
+                    self.turn.cut_off();
                     ChatEndReason::Failed
                 } else {
                     ChatEndReason::Exited
@@ -210,8 +212,10 @@ impl Conversation {
                 self.request(Request::CloseBridge);
             }
             Fact::AccountStopping => {
+                self.turn.cut_off();
                 self.fall_back(ChatEndReason::Exited, CardState::Cancelled);
             }
+            Fact::AwaitsRecords { is_waiting } => self.relaunch_awaits(is_waiting),
             Fact::Title(title) => self.title = title,
             Fact::Worktree(worktree) => self.worktree = worktree,
             Fact::StartedInWorktree {

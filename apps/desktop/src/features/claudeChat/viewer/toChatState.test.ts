@@ -46,6 +46,12 @@ describe('the permission mode', () => {
     log.setControls({ mode: 'auto' });
     expect(shown(log)).toMatchObject({ mode: 'auto', isModeKnown: true });
   });
+
+  it('is not shown as manual approval where Claude does not ask', () => {
+    const log = new DaemonLog();
+    log.setControls({ mode: 'dontAsk' });
+    expect(shown(log)).toMatchObject({ mode: 'dontAsk', isModeKnown: true });
+  });
 });
 
 describe('the rows', () => {

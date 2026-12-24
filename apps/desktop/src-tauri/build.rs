@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "chat_watch_close",
     "app_ready",
     "app_quit",
+    "app_quit_heard",
     "window_show",
     "attention_badge",
     "attention_request",

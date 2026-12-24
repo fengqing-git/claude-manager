@@ -235,7 +235,11 @@ fn start_remote(
         parts.events.subscribe(),
         parts.shutdown.child_token(),
     );
-    let chats: Arc<dyn Chats> = Arc::new(ServiceChats::new(Arc::clone(chat), conditions));
+    let chats: Arc<dyn Chats> = Arc::new(ServiceChats::new(
+        Arc::clone(chat),
+        Arc::clone(&machine),
+        conditions,
+    ));
     let lists = Arc::new(crate::remote::list::daemon::DaemonLists::new(
         parts.mcp.home().to_owned(),
     ));

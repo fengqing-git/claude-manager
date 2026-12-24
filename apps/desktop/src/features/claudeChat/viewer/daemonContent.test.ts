@@ -288,6 +288,28 @@ describe('pictures', () => {
     expect(readDraft(tabId)).toMatchObject({ text: 'look', images: [{ ext: 'png' }] });
   });
 
+  it('brings back its own though the daemon let go of them, and says how many are lost', async () => {
+    fake
+      .answer('chat.addImage', () => ({ id: 'own', image: inQueue('own') }))
+      .answer('chat.command', (params) =>
+        (params as { action: { kind: string } }).action.kind === 'send'
+          ? { outcome: 'queued', position: 1 }
+          : { outcome: 'withdrawn', text: 'look', images: [] },
+      );
+    fake.watch.push('opened', log.opened());
+    addDraftImages(tabId, [inBox('a')]);
+    setDraftText(tabId, 'look');
+    expect(await sendDraft(tabId)).toBe('queued');
+    log.setQueue([waiting('q1', ['own', 'from-the-phone'])]);
+    fake.watch.push('events', log.batch());
+    expect(takeBack(tabId, 'q1')).toBe(true);
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledTimes(1));
+    expect(readDraft(tabId)).toMatchObject({ text: 'look', images: [{ file: png }] });
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: i18n.t('chat.queue.imagesLost', { count: 1 }) }),
+    );
+  });
+
   describe('of messages still on their way back', () => {
     const queued = [waiting('q1', ['a', 'b', 'c']), waiting('q2', ['d', 'e', 'f'])];
     const words = [waiting('w1', []), waiting('w2', [])];

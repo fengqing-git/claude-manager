@@ -72,6 +72,20 @@ fn reads_an_image_of_a_saved_message() {
 }
 
 #[test]
+fn reads_an_image_of_what_was_said_while_claude_worked() {
+    let mut history = open(&fixture("said_while_working"));
+    let page = history.page(None, None).unwrap();
+    let Some(ItemBody::User { images, .. }) = page.items.last().map(|item| &item.body) else {
+        panic!("a message");
+    };
+    assert_eq!(images.len(), 1);
+    assert_eq!(
+        whole(&mut history, &images[0].id).unwrap(),
+        (ImageType::Png, PNG.to_owned())
+    );
+}
+
+#[test]
 fn refuses_images_it_should_not_pass_on() {
     let scratch = scratch();
     for (media, data, kind) in [

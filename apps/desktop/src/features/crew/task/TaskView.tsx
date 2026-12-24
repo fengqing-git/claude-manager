@@ -166,10 +166,17 @@ export function TaskView({
   let body: ReactNode;
   if (hasChat) {
     body = (
-      <TaskChat task={task} chatKey={chatKey} onShowTerminal={showTerminal} onFocusBox={focusBox} />
+      <TaskChat
+        task={task}
+        folder={goal?.folder}
+        chatKey={chatKey}
+        onShowTerminal={showTerminal}
+        onFocusBox={focusBox}
+      />
     );
-  } else if (task.hasTranscript) body = <AgentTranscript task={task} />;
-  else body = <Brief task={task} />;
+  } else if (task.hasTranscript) {
+    body = <AgentTranscript task={task} project={project} folder={goal?.folder} />;
+  } else body = <Brief task={task} />;
 
   return (
     <LinkAccountProvider value={linkAccount}>
@@ -217,7 +224,10 @@ export function TaskView({
             inert={showsTerminal || showsChanges}
           >
             <div className={conversation.conversation}>{body}</div>
-            <div ref={keepsToastsAbove} className={styles.foot}>
+            <div
+              ref={showsTerminal || showsChanges ? undefined : keepsToastsAbove}
+              className={styles.foot}
+            >
               <div ref={cardEdges} className={styles.cards}>
                 {actions.problem && (
                   <section className={styles.problem} role="alert">

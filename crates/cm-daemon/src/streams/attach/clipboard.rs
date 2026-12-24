@@ -4,9 +4,10 @@
 //! - A client that did not attach with `clipboard`, or the `copyFromLinux` preference being
 //!   off, gets the bytes in the output, as if nothing had looked at them.
 //! - Otherwise the text goes to the client only within [`INPUT_WINDOW`] of the client's own
-//!   input to this session (keys, pastes and mouse reports alike), at most [`BURST`] in a row
-//!   and one per [`REFILL`] after that. Anything else is dropped: a copy the person did not
-//!   just ask for reaches neither the clipboard nor the terminal.
+//!   input to this session (keys, pastes, mouse and focus reports alike, but not what its
+//!   terminal answers a program by itself), at most [`BURST`] in a row and one per [`REFILL`]
+//!   after that. Anything else is dropped: a copy the person did not just ask for reaches
+//!   neither the clipboard nor the terminal.
 //! - What was copied is never logged, only its length.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -18,6 +19,8 @@ use cm_model::Preferences;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+use super::answers::is_only_answers;
+
 /// How long after the person's last input a copy, or a sign-in page, is still theirs.
 const INPUT_WINDOW: Duration = Duration::from_secs(10);
 /// Copies in a row before the rate limit applies.
@@ -27,11 +30,19 @@ const REFILL: Duration = Duration::from_millis(500);
 /// The limit cm-guest applies (1 MiB), checked again here.
 const MAX_TEXT: usize = cm_instance::MAX_CLIPBOARD_TEXT;
 
-/// When the client last sent input to the session; shared with the task reading it.
+/// When the person last did something in the session; shared with the task reading the input.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct LastInput(Arc<Mutex<Option<Instant>>>);
 
 impl LastInput {
+    /// The client sent `input`: the person's doing, unless it is only what their terminal
+    /// answered a program.
+    pub(crate) fn note(&self, input: &[u8]) {
+        if !is_only_answers(input) {
+            self.touch();
+        }
+    }
+
     pub(crate) fn touch(&self) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
     }
@@ -178,6 +189,48 @@ mod tests {
         assert_eq!(gate.decide(write("too late")), Decision::Drop);
         gate.input().touch();
         assert_eq!(gate.decide(write("again")), Decision::Copy("again".into()));
+    }
+
+    /// Any program can have the terminal answer it, whoever is there.
+    #[tokio::test(start_paused = true)]
+    async fn what_the_terminal_answers_by_itself_lets_no_copy_through() {
+        let (mut gate, _preferences) = gate(true);
+        let input = gate.input();
+        for answer in [
+            "\x1b[24;80R",
+            "\x1b[?1;2c",
+            "\x1b[?2026;2$y",
+            "\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\",
+            "\x1bP>|XTerm(390)\x1b\\",
+        ] {
+            input.note(answer.as_bytes());
+            assert_eq!(gate.decide(write("a")), Decision::Drop, "{answer:?}");
+        }
+        input.note(b"\x1b[?1;2cy");
+        assert_eq!(gate.decide(write("typed")), Decision::Copy("typed".into()));
+    }
+
+    /// They update the time as before: text picked with the mouse is copied when the button is
+    /// let go, with no key pressed.
+    #[tokio::test(start_paused = true)]
+    async fn mouse_reports_still_count_as_input() {
+        for report in ["\x1b[<0;10;5M", "\x1b[<0;10;5m", "\x1b[M #!"] {
+            let (mut gate, _preferences) = gate(true);
+            gate.input().note(report.as_bytes());
+            let decision = gate.decide(write("picked"));
+            assert_eq!(decision, Decision::Copy("picked".into()), "{report:?}");
+        }
+    }
+
+    /// They update the time as before: the person came to the terminal, or left it.
+    #[tokio::test(start_paused = true)]
+    async fn focus_reports_still_count_as_input() {
+        for report in ["\x1b[I", "\x1b[O"] {
+            let (mut gate, _preferences) = gate(true);
+            gate.input().note(report.as_bytes());
+            let decision = gate.decide(write("a"));
+            assert_eq!(decision, Decision::Copy("a".into()), "{report:?}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

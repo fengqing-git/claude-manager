@@ -152,6 +152,10 @@ pub enum BridgeEvent {
         usage: Option<TurnUsage>,
         #[serde(skip_serializing_if = "Option::is_none")]
         cost_usd: Option<f64>,
+        /// Claude Code cut it short by itself, for a prompt that came in before its answer began,
+        /// and goes on with both: nobody stopped it.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        is_cut: bool,
     },
     /// Allowed in the view, and the hooks beneath the plugin decided otherwise.
     PermissionSettled {

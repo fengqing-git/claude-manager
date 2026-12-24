@@ -112,17 +112,13 @@ pub fn terminate(recorded: &ProcessIdentity, grace: Duration) -> io::Result<Term
     Ok(Termination::Killed)
 }
 
-/// The live (not yet exited) children of `parent`.
+/// The live (not yet exited) children of `parent`. One that may not be looked at, as those that
+/// run as root (`top`, `sudo`), is left out.
 pub fn child_processes(parent: u32) -> io::Result<Vec<ProcessIdentity>> {
-    let pids = child_pids(parent)?;
-    let mut children = Vec::with_capacity(pids.len());
-    for pid in pids {
-        // A child that exited in the meantime simply has no identity any more.
-        if let Some(identity) = ProcessIdentity::of(pid)? {
-            children.push(identity);
-        }
-    }
-    Ok(children)
+    Ok(child_pids(parent)?
+        .into_iter()
+        .filter_map(|pid| ProcessIdentity::of(pid).ok().flatten())
+        .collect())
 }
 
 /// The numbers of the children of `parent`, those not yet reaped included.
@@ -215,7 +211,7 @@ fn executable_path(pid: libc::c_int) -> io::Result<Option<PathBuf>> {
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
+    use std::process::{Command, Stdio};
 
     use super::*;
     use crate::spawn_std_child;
@@ -251,6 +247,29 @@ mod tests {
         assert!(children.iter().any(|found| found.pid == second.id()));
         second.kill().unwrap();
         second.wait().unwrap();
+    }
+
+    #[test]
+    fn a_child_that_may_not_be_looked_at_hides_no_other() {
+        let mut as_root = Command::new("/usr/bin/top");
+        as_root
+            .args(["-l", "0", "-s", "3600"])
+            .stdout(Stdio::null());
+        let mut as_root = spawn_std_child(&mut as_root).unwrap();
+        let mut plain = sleeper();
+        let is_refused = ProcessIdentity::of(as_root.id()).is_err();
+        let children = child_processes(std::process::id());
+        for child in [&mut as_root, &mut plain] {
+            child.kill().unwrap();
+            child.wait().unwrap();
+        }
+        assert!(is_refused, "top runs as root");
+        assert!(
+            children
+                .unwrap()
+                .iter()
+                .any(|found| found.pid == plain.id())
+        );
     }
 
     #[test]

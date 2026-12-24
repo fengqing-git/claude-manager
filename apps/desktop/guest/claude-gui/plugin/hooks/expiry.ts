@@ -5,10 +5,11 @@
 // hook hands the call to Claude Code's dialog. From `UNBOUNDED_FROM` on, nothing limits a
 // permission request's hook, and a question's or a plan's hook waits through the plugin's own
 // wait tool, whose time Claude Code does not count: their cards stay up until the person answers.
-// A hook skipped all the same has its card taken back by its `.catch`. Nothing here ever answers
-// for the person.
+// A poll that fails is made again, and gets the answer it may have lost: the bridge keeps it for a
+// while. A hook skipped all the same has its card taken back by its `.catch`. Nothing here ever
+// answers for the person.
 import type { EngineInterface } from 'claude-code';
-import { call } from './channel.ts';
+import { call, freshStreak, retryAfter, type Streak } from './channel.ts';
 
 /**
  * What is left of a hook's time when its card is taken back, at most: one poll may hold 20 s at
@@ -30,6 +31,16 @@ export const HOOK_LIMIT_MS = 1_200_000;
 export const UNBOUNDED_FROM = '2.1.347';
 /** The longest one poll of the bridge holds (`POLL_S` there). */
 export const POLL_MS = 20_000;
+/** The failed calls of the wait tool in a row after which its hook goes on without it. */
+const MAX_TOOL_FAILURES = 3;
+/**
+ * How long the hook polls the bridge itself after such a call, before the next one. That brings the
+ * answer the call may have lost, and costs nothing: a sleep would be the hook's own time, of which
+ * Claude Code allows it a few seconds for as long as the card is up.
+ */
+const BETWEEN_MS = 1_500;
+/** The longest pause after a poll of the bridge itself failed: a stop waits for it to end. */
+const MAX_PAUSE_MS = 2_000;
 /** The tool a question's or a plan's hook waits through, as the model would call it. */
 export const WAIT_TOOL = 'mcp__cm__wait_for_view';
 type McpTool = `mcp__${string}`;
@@ -72,6 +83,10 @@ export interface Wait {
   limitMs: number | null;
   /** Each poll goes through the wait tool, which Claude Code does not count against the hook. */
   isThroughTool: boolean;
+  /** Calls of the wait tool that failed in a row while the bridge itself answered. */
+  toolFailures: number;
+  /** Polls of the bridge itself that failed in a row. */
+  streak: Streak;
   /** The bridge's id for the card, once it gave one. */
   id: string | null;
   /** Claude Code went on without the hook: nothing the hook does counts any more. */
@@ -109,9 +124,14 @@ export function noteCli(version: unknown) {
   cli = typeof version === 'string' ? version : null;
 }
 
+/** Whether the session's Claude Code is `least` or later. */
+export function runsAtLeast(least: string): boolean {
+  return isAtLeast(cli, least);
+}
+
 /** Whether these hooks may wait on the person past the limit on this Claude Code. */
 export function waitsUnbounded(): boolean {
-  return isAtLeast(cli, UNBOUNDED_FROM);
+  return runsAtLeast(UNBOUNDED_FROM);
 }
 
 /**
@@ -181,9 +201,47 @@ async function pollThroughTool($: EngineInterface, id: string, holdMs: number) {
 }
 
 /**
- * Asks the bridge about a card, holding at most `holdMs`. A wait through the tool that finds it
- * gone (its registration dropped, a rule or a host refusing it) polls the bridge itself from then
- * on, and its limit runs from there: what it spent through the tool counted against no one.
+ * Waits to ask the bridge about a card again after a poll that failed: no time at first, as the
+ * pause may be the hook's own time, then with the channel's patience. False once the bridge counts
+ * as gone.
+ */
+export function pollsAgainAfter(
+  $: EngineInterface,
+  streak: Streak,
+  error: unknown,
+): Promise<boolean> {
+  return retryAfter($, streak, error, streak.failures === 0 ? 0 : MAX_PAUSE_MS);
+}
+
+/**
+ * One poll of the bridge itself. One that failed says `pending`, so another follows; throws once
+ * the bridge counts as gone.
+ */
+async function pollBridge(
+  $: EngineInterface,
+  wait: Wait,
+  id: string,
+  holdMs: number,
+  signal: AbortSignal,
+): Promise<Answer> {
+  try {
+    const answer: Answer = await call($, 'GET', `/permission/${id}?wait=${holdMs}`);
+    wait.streak = freshStreak();
+    return answer;
+  } catch (error) {
+    if (signal.aborted || wait.isAbandoned) return { decision: 'pending' };
+    // A bridge that does not answer fails the wait tool's calls too: they say nothing of the tool.
+    wait.toolFailures = 0;
+    if (!(await pollsAgainAfter($, wait.streak, error))) throw error;
+    return { decision: 'pending' };
+  }
+}
+
+/**
+ * Asks the bridge about a card, holding at most `holdMs`. A wait through the tool outlasts a call
+ * or two that fail. One that finds the tool gone (its registration dropped, a rule or a host
+ * refusing it) polls the bridge itself from then on, and its limit runs from there: what it spent
+ * through the tool counted against no one.
  */
 export async function poll(
   $: EngineInterface,
@@ -192,16 +250,22 @@ export async function poll(
   holdMs: number,
   signal: AbortSignal,
 ): Promise<Answer> {
-  if (wait.isThroughTool) {
-    const answer = await pollThroughTool($, id, holdMs);
-    if (answer !== null) return answer;
-    if (signal.aborted) return { decision: 'pending' };
-    wait.isThroughTool = false;
-    wait.limitMs = HOOK_LIMIT_MS;
-    wait.startedAt = await $.clock.now();
-    return { decision: 'pending' };
+  if (!wait.isThroughTool) return await pollBridge($, wait, id, holdMs, signal);
+  const answer = await pollThroughTool($, id, holdMs);
+  if (answer !== null) {
+    wait.toolFailures = 0;
+    wait.streak = freshStreak();
+    return answer;
   }
-  return await call($, 'GET', `/permission/${id}?wait=${holdMs}`);
+  if (signal.aborted || wait.isAbandoned) return { decision: 'pending' };
+  wait.toolFailures += 1;
+  if (waitTool !== null && wait.toolFailures < MAX_TOOL_FAILURES) {
+    return await pollBridge($, wait, id, Math.min(holdMs, BETWEEN_MS), signal);
+  }
+  wait.isThroughTool = false;
+  wait.limitMs = HOOK_LIMIT_MS;
+  wait.startedAt = await $.clock.now();
+  return { decision: 'pending' };
 }
 
 /**
@@ -253,6 +317,8 @@ export function beginWait(kind: PromptKind, event: object, startedAt: number): W
     startedAt,
     limitMs: isUnbounded ? null : HOOK_LIMIT_MS,
     isThroughTool: isUnbounded && kind !== 'permission',
+    toolFailures: 0,
+    streak: freshStreak(),
     id: null,
     isAbandoned: false,
   };
@@ -276,18 +342,24 @@ function waitOf(kind: PromptKind, event: unknown): Wait | undefined {
   );
 }
 
-/**
- * Takes a card back as expired. The answer the bridge took just before, which no poll read yet,
- * comes back instead; null when there was none.
- */
-export async function takeBack($: EngineInterface, id: string): Promise<Answer | null> {
-  const left: unknown = await call($, 'POST', `/permission/${id}/cancel`, { reason: 'expired' });
+/** Withdraws a card. An answer the bridge has comes back instead; null when there is none. */
+async function withdraw(
+  $: EngineInterface,
+  id: string,
+  reason: 'expired' | 'terminal',
+): Promise<Answer | null> {
+  const left: unknown = await call($, 'POST', `/permission/${id}/cancel`, { reason });
   return isAnswer(left) ? left : null;
 }
 
-/** Hands a card to the terminal when its hook fails, rather than leave it up. */
-export async function handOver($: EngineInterface, id: string) {
-  await call($, 'POST', `/permission/${id}/cancel`, { reason: 'terminal' });
+/** Takes a card back as expired; the answer that came just before, if one did. */
+export function takeBack($: EngineInterface, id: string): Promise<Answer | null> {
+  return withdraw($, id, 'expired');
+}
+
+/** Hands a card to the terminal as its hook fails; the answer no poll brought, if there is one. */
+export function handOver($: EngineInterface, id: string): Promise<Answer | null> {
+  return withdraw($, id, 'terminal');
 }
 
 /** A `.catch` handler's `next`: what lies beneath, and what went wrong in the hook. */

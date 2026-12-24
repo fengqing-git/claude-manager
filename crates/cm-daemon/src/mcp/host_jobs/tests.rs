@@ -85,6 +85,15 @@ async fn until<T>(mut check: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// A shell that ended, and what it left running in its group.
+async fn ended_shell(dir: &Path) -> (u32, u32) {
+    let marker = dir.join("member");
+    let leader = shell(&format!("sleep 30 & echo $! > '{}'", marker.display()));
+    let member = pid_in(&marker).await;
+    until(|| is_gone(leader).then_some(())).await;
+    (leader, member)
+}
+
 fn folder_of(connection: &JobsConnection) -> PathBuf {
     PathBuf::from(&connection.arguments()[1])
 }
@@ -95,6 +104,62 @@ fn closed_folder(dir: &Path) -> PathBuf {
         .join("hostctl")
         .join("jobs")
         .join(uuid::Uuid::now_v7().to_string())
+}
+
+fn key_of(folder: &Path, name: &str) -> HostJobKey {
+    HostJobKey {
+        connection: folder.file_name().unwrap().to_str().unwrap().to_owned(),
+        name: name.to_owned(),
+    }
+}
+
+/// How a command ended: with a code, else by a signal.
+type How = (Option<i32>, Option<i32>);
+
+const DONE: How = (Some(0), None);
+const FAILED: How = (Some(1), None);
+const KILLED: How = (None, Some(9));
+
+/// What a record is of, by its name.
+fn kind_of(name: &str) -> RecordKind {
+    match name.as_bytes().first() {
+        Some(b'd') => RecordKind::Detached,
+        Some(b'r') => RecordKind::Run,
+        _ => RecordKind::Job,
+    }
+}
+
+/// Writes the record of a command that ended; a detached one's shell wrote how beside its log.
+fn write_ended(folder: &Path, name: &str, pid: u32, ended_ms: u64, (code, signal): How) {
+    let mut job = record(kind_of(name), name, pid);
+    if job.kind == RecordKind::Detached {
+        let logs = folder.parent().unwrap().parent().unwrap().join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        let log = logs.join(format!("{name}.log"));
+        let exit = log.with_extension("exit");
+        fs::write(&exit, format!("{}\n", code.unwrap())).unwrap();
+        written_at(&exit, ended_ms);
+        job.log = Some(log);
+    } else {
+        job.end = Some(End {
+            ended_ms,
+            code,
+            signal,
+            by_connection: false,
+        });
+    }
+    write(folder, name, &job);
+}
+
+fn mark_stopped(folder: &Path, name: &str, stopped_ms: u64) {
+    set_marker(folder, name, Marker::Stopped).unwrap();
+    written_at(&folder.join(format!("{name}.stopped")), stopped_ms);
+}
+
+fn written_at(path: &Path, at_ms: u64) {
+    let file = OpenOptions::new().write(true).open(path).unwrap();
+    let at = UNIX_EPOCH + Duration::from_millis(at_ms);
+    file.set_modified(at).unwrap();
 }
 
 #[test]
@@ -224,10 +289,7 @@ async fn stopping_a_detached_job_is_noted_beside_its_log() {
     fs::create_dir_all(&logs).unwrap();
     let jobs = registry(dir.path());
     // It failed by itself; its group keeps the sleep.
-    let marker = dir.path().join("member");
-    let failed = shell(&format!("sleep 30 & echo $! > '{}'", marker.display()));
-    let left = pid_in(&marker).await;
-    until(|| is_gone(failed).then_some(())).await;
+    let (failed, left) = ended_shell(dir.path()).await;
     fs::write(logs.join("4-5-6.exit"), "1\n").unwrap();
     for (name, pid, log, is_noted) in [
         ("d1", shell("sleep 30"), logs.join("1-2-3.log"), true),
@@ -237,65 +299,135 @@ async fn stopping_a_detached_job_is_noted_beside_its_log() {
         let mut detached = record(RecordKind::Detached, name, pid);
         detached.log = Some(log.clone());
         write(&folder, name, &detached);
-        let key = HostJobKey {
-            connection: folder.file_name().unwrap().to_str().unwrap().to_owned(),
-            name: name.to_owned(),
-        };
-        let stopped = jobs.stop(&key).await.unwrap();
-        assert_eq!(stopped.cause, Some(EndCause::Stopped));
+        let stopped = jobs.stop(&key_of(&folder, name)).await.unwrap();
+        // Of the one that failed only what it left running was stopped.
+        let cause = (pid != failed).then_some(EndCause::Stopped);
+        assert_eq!(stopped.cause, cause, "{name}");
         assert_eq!(log.with_extension("stop").exists(), is_noted, "{name}");
     }
     until(|| is_gone(left).then_some(())).await;
 }
 
+/// Why a command that was stopped ten minutes ago is said to have ended. It ended so many
+/// milliseconds from then, and how; `None`: it never said.
+async fn cause_of(name: &str, ended: Option<(i64, How)>) -> Option<EndCause> {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = closed_folder(dir.path());
+    let stopped_ms = now_ms() - 600_000;
+    // No process has this number.
+    let pid = 999_999;
+    if let Some((after, how)) = ended {
+        let ended_ms = stopped_ms.checked_add_signed(after).unwrap();
+        write_ended(&folder, name, pid, ended_ms, how);
+    } else {
+        write(&folder, name, &record(kind_of(name), name, pid));
+    }
+    mark_stopped(&folder, name, stopped_ms);
+    let key = key_of(&folder, name);
+    let job = registry(dir.path()).job(&key).await.unwrap();
+    assert_eq!(job.state, HostJobState::Exited);
+    job.cause
+}
+
 /// Such as another user's: it goes on after it was told, and ends minutes later.
 #[tokio::test]
 async fn a_job_that_could_not_be_stopped_ends_in_its_own_way() {
-    let dir = tempfile::tempdir().unwrap();
-    let folder = closed_folder(dir.path());
-    let logs = folder.parent().unwrap().parent().unwrap().join("logs");
-    fs::create_dir_all(&logs).unwrap();
-    let stopped = SystemTime::now() - Duration::from_secs(600);
-    let written = |path: &Path, at| {
-        let file = OpenOptions::new().write(true).open(path).unwrap();
-        file.set_modified(at).unwrap();
-    };
-    let (failed, killed) = ((Some(1), None), (None, Some(9)));
-    for (name, after, (code, signal), cause) in [
-        ("j1", 2, failed, Some(EndCause::Stopped)),
-        ("j2", 60, failed, None),
-        ("j3", 60, killed, Some(EndCause::Stopped)),
-        ("d1", 2, failed, Some(EndCause::Stopped)),
-        ("d2", 60, failed, None),
+    for (name, after, how, cause) in [
+        ("j1", 2_000, FAILED, Some(EndCause::Stopped)),
+        ("j2", 60_000, FAILED, None),
+        ("j3", 60_000, KILLED, Some(EndCause::Stopped)),
+        ("d1", 2_000, FAILED, Some(EndCause::Stopped)),
+        ("d2", 60_000, FAILED, None),
     ] {
-        let ended = stopped + Duration::from_secs(after);
-        let is_detached = name.starts_with('d');
-        let mut job = record(RecordKind::Job, name, 999_999);
-        if is_detached {
-            job.kind = RecordKind::Detached;
-            job.log = Some(logs.join(format!("{name}.log")));
-            let exit = logs.join(format!("{name}.exit"));
-            fs::write(&exit, "1\n").unwrap();
-            written(&exit, ended);
-        } else {
-            let ended_ms = ended.duration_since(UNIX_EPOCH).unwrap().as_millis();
-            job.end = Some(End {
-                ended_ms: u64::try_from(ended_ms).unwrap(),
-                code,
-                signal,
-                by_connection: false,
-            });
-        }
-        write(&folder, name, &job);
-        set_marker(&folder, name, Marker::Stopped).unwrap();
-        written(&folder.join(format!("{name}.stopped")), stopped);
-        let key = HostJobKey {
-            connection: folder.file_name().unwrap().to_str().unwrap().to_owned(),
-            name: name.to_owned(),
-        };
-        let job = registry(dir.path()).job(&key).await.unwrap();
-        assert_eq!(job.state, HostJobState::Exited);
-        assert_eq!(job.cause, cause, "{name}");
+        let found = cause_of(name, Some((after, how))).await;
+        assert_eq!(found, cause, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_ended_within_thirty_seconds_of_being_stopped_counts_as_stopped() {
+    for name in ["j1", "d1"] {
+        let last = cause_of(name, Some((30_000, FAILED))).await;
+        assert_eq!(last, Some(EndCause::Stopped), "{name}");
+        let late = cause_of(name, Some((30_001, FAILED))).await;
+        assert_eq!(late, None, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_job_that_ended_the_moment_it_was_stopped_counts_as_stopped() {
+    for (name, how) in [("j1", FAILED), ("j2", KILLED), ("d1", FAILED)] {
+        let cause = cause_of(name, Some((0, how))).await;
+        assert_eq!(cause, Some(EndCause::Stopped), "{name}");
+    }
+}
+
+/// Only what it left running was stopped then. A clock set back in between reads the same.
+#[tokio::test]
+async fn a_job_that_ended_before_it_was_stopped_ended_in_its_own_way() {
+    for (name, before, how) in [
+        ("j1", 1, FAILED),
+        ("j2", 3_600_000, FAILED),
+        ("j3", 1, KILLED),
+        ("d1", 1, FAILED),
+        ("d2", 3_600_000, FAILED),
+    ] {
+        let cause = cause_of(name, Some((-before, how))).await;
+        assert_eq!(cause, None, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_stopped_job_that_never_said_how_it_ended_counts_as_stopped() {
+    for name in ["j1", "d1"] {
+        let cause = cause_of(name, None).await;
+        assert_eq!(cause, Some(EndCause::Stopped), "{name}");
+    }
+}
+
+/// A command that ended ten seconds ago, after it was stopped itself or not, once what it left
+/// running is stopped.
+async fn with_the_rest_stopped(name: &str, how: How, was_stopped: bool) -> HostJob {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = registry(dir.path());
+    let connection = jobs.open(InstanceId::generate(), None).await.unwrap();
+    let folder = folder_of(&connection);
+    let (leader, left) = ended_shell(dir.path()).await;
+    let ended_ms = now_ms() - 10_000;
+    write_ended(&folder, name, leader, ended_ms, how);
+    if was_stopped {
+        mark_stopped(&folder, name, ended_ms - 5);
+    }
+    let key = key_of(&folder, name);
+    assert!(jobs.job(&key).await.unwrap().is_lingering, "{name}");
+    let job = jobs.stop(&key).await.unwrap();
+    until(|| is_gone(left).then_some(())).await;
+    job
+}
+
+#[tokio::test]
+async fn a_job_that_ended_by_itself_keeps_how_once_what_it_left_is_stopped() {
+    for (name, how) in [("j1", FAILED), ("j2", KILLED), ("j3", DONE), ("d1", DONE)] {
+        let job = with_the_rest_stopped(name, how, false).await;
+        assert_eq!((job.exit_code, job.signal), how, "{name}");
+        assert_eq!(job.cause, None, "{name}");
+    }
+}
+
+/// As when what it left did not end at the first try.
+#[tokio::test]
+async fn a_stopped_job_stays_stopped_once_what_it_left_is_stopped_later() {
+    for name in ["j1", "d1"] {
+        let job = with_the_rest_stopped(name, (Some(143), None), true).await;
+        assert_eq!(job.cause, Some(EndCause::Stopped), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn what_a_run_left_running_counts_as_stopped_however_the_run_ended() {
+    for how in [DONE, FAILED, KILLED] {
+        let job = with_the_rest_stopped("r1", how, false).await;
+        assert_eq!(job.cause, Some(EndCause::Stopped), "{how:?}");
     }
 }
 
@@ -329,11 +461,7 @@ async fn after_a_restart_ends_only_what_is_still_the_recorded_process() {
 async fn leaves_a_group_alone_once_it_was_seen_empty() {
     let dir = tempfile::tempdir().unwrap();
     let jobs = registry(dir.path());
-    let marker = dir.path().join("member");
-    // The leader ends at once; its group keeps the sleep.
-    let leader = shell(&format!("sleep 30 & echo $! > '{}'", marker.display()));
-    let member = pid_in(&marker).await;
-    until(|| is_gone(leader).then_some(())).await;
+    let (leader, member) = ended_shell(dir.path()).await;
     let mut ended = record(RecordKind::Job, "j1", leader);
     ended.end = Some(End {
         ended_ms: now_ms(),

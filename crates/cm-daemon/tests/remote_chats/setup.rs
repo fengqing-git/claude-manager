@@ -13,7 +13,7 @@ use cm_daemon::auth::fake::FakeAccountServer;
 use cm_daemon::testing::BridgeProgram;
 use cm_platform::MemoryStore;
 use cm_proto::ClientKind;
-use cm_remote::{PushKey, PushMessage};
+use cm_remote::{PushKey, PushMessage, PushMessageKind};
 use tempfile::TempDir;
 
 use crate::common::membership::{self, EMAIL};
@@ -26,6 +26,8 @@ use crate::support::Run;
 
 const KEPT: Duration = Duration::from_millis(400);
 const TICK: Duration = Duration::from_millis(100);
+/// How long a busy computer may take to notify a phone of a card, due five seconds after it came.
+const NOTIFIED_WITHIN: Duration = Duration::from_secs(60);
 
 pub struct Computer {
     pub server: FakeAccountServer,
@@ -217,5 +219,27 @@ impl Computer {
     /// What the front was asked to push to the phone, opened as the phone opens it.
     pub fn pushes(&self, key: &PushKey) -> Vec<PushMessage> {
         crate::link::pushes(&self.front, key)
+    }
+
+    /// The notification of a card that `is_it` takes, waited for.
+    pub async fn approval(
+        &self,
+        phone: &mut PhoneLink,
+        is_it: impl Fn(&PushMessage) -> bool,
+    ) -> PushMessage {
+        let deadline = tokio::time::Instant::now() + NOTIFIED_WITHIN;
+        loop {
+            let mut pushed = self.pushes(&phone.push_key).into_iter();
+            if let Some(message) =
+                pushed.find(|message| message.kind == PushMessageKind::Approval && is_it(message))
+            {
+                return message;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "no needs-you notification"
+            );
+            phone.idle(Duration::from_millis(200)).await;
+        }
     }
 }

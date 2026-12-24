@@ -373,6 +373,13 @@ impl Host {
             .await;
     }
 
+    /// The `claude` of terminal session `generation` left, for a test that plays no program.
+    #[cfg(test)]
+    pub(crate) fn claude_left(&self, generation: u64) {
+        let exited = Outcome::Exited(ExitStatus::Code(0));
+        self.session_ended(ChatHostRole::Terminal, generation, exited, None);
+    }
+
     /// Its conversation went on in the account's Claude Desktop: a host that ended says so.
     pub(crate) fn went_to_desktop(&self) {
         let mut state = self.lock();

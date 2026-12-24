@@ -114,6 +114,7 @@ fn run_session(
         // helpers.
         App::new(
             kind,
+            buttons,
             env.iter()
                 .cloned()
                 .chain(code_tab)
@@ -254,8 +255,7 @@ fn finish(event_loop: &mut EventLoop<'static, State>, state: &mut State) -> Exit
     let spec = state.app.kind.spec();
     let app = match ending {
         Ending::AppExited => AppState::Exited,
-        Ending::Windowless => AppState::Windowless,
-        Ending::HostGone | Ending::Failed => AppState::Running,
+        Ending::Windowless | Ending::HostGone | Ending::Failed => AppState::Running,
     };
     stopping::stop(&mut Finishing { event_loop, state }, spec, app);
     state.transfers.remove_all();

@@ -1,7 +1,7 @@
 //! The window's lifecycle: its first paint, showing it, and quitting.
 
 use cm_proto::ApiError;
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Runtime, WebviewWindow};
 
 use crate::{lifecycle, window};
 
@@ -18,6 +18,15 @@ pub(crate) fn app_ready(app: AppHandle, window: WebviewWindow) {
 #[tauri::command]
 pub(crate) async fn app_quit(app: AppHandle, stop_all: bool) -> Result<(), ApiError> {
     lifecycle::quit(&app, stop_all).await
+}
+
+/// The main window's page heard the request to quit `number`, and says so before it asks or
+/// saves anything: one that says nothing counts as stuck (`lifecycle::request_quit`).
+#[tauri::command]
+pub(crate) fn app_quit_heard<R: Runtime>(app: AppHandle<R>, window: WebviewWindow<R>, number: u32) {
+    if window.label() == window::MAIN {
+        lifecycle::quit_heard(&app, number);
+    }
 }
 
 #[tauri::command]

@@ -306,30 +306,37 @@ impl ChatHosts {
         }
     }
 
-    /// Every host, or one account's, oldest first; hosts whose account is gone are removed.
+    /// Every host, or one account's, oldest first; hosts whose account is gone are removed. All
+    /// of them, however much they come to: an answer to a client gives a batch (`batches`).
     pub(crate) async fn list(
         &self,
         instance: Option<InstanceId>,
         accounts: impl Fn(InstanceId) -> bool,
     ) -> Vec<ChatHost> {
+        let hosts = self.listed(instance, accounts).await;
+        hosts.iter().map(|host| listed_view(host)).collect()
+    }
+
+    /// The hosts [`Self::list`] tells of, themselves.
+    pub(super) async fn listed(
+        &self,
+        instance: Option<InstanceId>,
+        accounts: impl Fn(InstanceId) -> bool,
+    ) -> Vec<Arc<Host>> {
         self.ready().await;
         let hosts: Vec<Arc<Host>> = self.map().values().cloned().collect();
-        let mut views = Vec::new();
+        let mut listed = Vec::new();
         for host in hosts {
             if !accounts(host.instance) {
                 self.remove(&host).await;
             } else if instance.is_none_or(|instance| instance == host.instance)
                 && !super::team_owned::is_teams(&host.lock().record)
             {
-                let view = ChatHost {
-                    is_blank: host.is_blank(),
-                    ..host.view()
-                };
-                views.push((host.created_at, view));
+                listed.push(host);
             }
         }
-        views.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
-        views.into_iter().map(|(_, view)| view).collect()
+        listed.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        listed
     }
 
     /// A new live host, saved before it is shown.
@@ -500,6 +507,14 @@ impl ChatHosts {
                     .sum::<u64>()
             })
             .sum()
+    }
+}
+
+/// `host` as `chatHost.list` tells it.
+pub(super) fn listed_view(host: &Host) -> ChatHost {
+    ChatHost {
+        is_blank: host.is_blank(),
+        ..host.view()
     }
 }
 

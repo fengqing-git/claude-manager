@@ -6,36 +6,43 @@ import { closeUp, tightenPunctuation } from '@/lib/quotes';
 import type { ToolItem } from '../chatModel';
 import { crewToolOf, leavesMessage, tasksOfCall } from '../crew/crewTools';
 import type { TitleOfTask } from '../crew/crewWords';
-import { memberBoardPhrases, memberBoardTitle } from '../crew/memberBoard';
+import { memberCallPhrases, memberCallTitle } from '../crew/memberCalls';
 import type { DiffStats } from '../lineDiff';
 import { isSwitchCall } from '../subSession/switchCall';
 import { switchNote } from '../subSession/switchWords';
 import { inputDiff, isFailed, toolTitle } from '../toolActivity';
 import { toolLabel, toolTarget } from '../toolSummary';
-import { toolFileDiff } from '../tools/diffModel';
+import { type FileDiff, toolFileDiff } from '../tools/diffModel';
+import { hostJobState, isAnswerLost, isCommand } from '../tools/hostCommand';
+import { hostJobGiven, hostJobTitle } from '../tools/hostJobCalls';
 import {
-  hostJobState,
-  isCommand,
-  isEndUntold,
-  isLeftRunning,
-  isOnHost,
-} from '../tools/hostCommand';
+  subSessionCallPhrases,
+  subSessionCallTitle,
+  subSessionMessage,
+} from '../tools/subSessionCalls';
 import type { CallKind } from './callKinds';
-import { aboutSentence, commandSentence, commandTitle, field, shellOf } from './commandWords';
+import {
+  aboutSentence,
+  commandSentence,
+  commandTitle,
+  field,
+  shellOf,
+  stageOf,
+} from './commandWords';
 import { crewPhrases, crewTitle, editPhrases, kindsOf, lookPhrases, phrased } from './phrases';
 import { lastLine, resultLine } from './resultLine';
-import { isJobGoing, type Stretch } from './stretches';
+import { isJobGoing, type JobNames, type Stretch } from './stretches';
 import { unique } from './unique';
 
 const MAX_NAMES = 6;
 const MAX_COMMANDS = 3;
 const MAX_GIVEN_CHARS = 200;
+/** No more is kept of a text a tool is given, and a new file is known by nothing else. */
+const MAX_KEPT_BYTES = 16 * 1024;
+const encoder = new TextEncoder();
 
 /** `git push --force`, `-f`, `+main`: it takes the place of what others may have. */
 const FORCED = /\s(?:--force\S*|-[a-zA-Z]*f[a-zA-Z]*|\+\S+)(?=\s|$)/;
-
-/** The call only says that its command began. */
-const isBegun = (tool: ToolItem) => tool.tool === 'mcp__host__job_start' || isLeftRunning(tool);
 
 /** What a call acts on, in one short line: a file's name, a search, a command's own work. */
 const targetOf = (tool: ToolItem) =>
@@ -43,17 +50,23 @@ const targetOf = (tool: ToolItem) =>
 
 /** What a tool was given, in a few words: what it acts on, else the first thing said to it. */
 function givenTo(tool: ToolItem): string {
+  const said = subSessionMessage(tool) ?? hostJobGiven(tool);
+  if (said !== null) return said;
   const target = targetOf(tool);
   if (target) return target;
   const { input } = tool;
   const values: unknown[] = typeof input === 'object' && input !== null ? Object.values(input) : [];
-  const said = values.find((value) => typeof value === 'number' || typeof value === 'string');
+  const first = values.find((value) => typeof value === 'number' || typeof value === 'string');
   return (
-    String(said ?? '')
+    String(first ?? '')
       .trim()
       .split('\n')[0] ?? ''
   ).slice(0, MAX_GIVEN_CHARS);
 }
+
+/** A member's own call, or one for a sub-session, in plain words; null for any other. */
+const plainTitle = (tool: ToolItem, isLive: boolean, t: TFunction) =>
+  memberCallTitle(tool, isLive, t) ?? subSessionCallTitle(tool, isLive, t);
 
 function listTitle(tools: readonly ToolItem[], t: TFunction): string {
   const isQueue = tools.every((tool) => tool.tool.endsWith('build_queue'));
@@ -92,13 +105,11 @@ export function callTitle(
   kind: CallKind,
   t: TFunction,
   titleOf?: TitleOfTask,
+  jobs?: JobNames,
 ): string {
   const isLive = tool.state === 'running';
   if (kind.family === 'crew' || crewToolOf(tool.tool)) return crewTitle(tool, isLive, t, titleOf);
-  const onHost = isOnHost(tool);
-  const isTold = onHost || (isBegun(tool) && !field(tool.input, 'description'));
-  const stage = isLive ? 'running' : isBegun(tool) ? 'started' : 'ran';
-  return (isTold && commandTitle(tool, stage, onHost, t)) || toolTitle(tool, isLive, t);
+  return hostJobTitle(tool, isLive, t, jobs) ?? toolTitle(tool, isLive, t);
 }
 
 /** What the whole line did; the same words however many calls it holds. */
@@ -128,13 +139,13 @@ export function stretchTitle(
     case 'crew':
       return tightenPunctuation(phrased(crewPhrases(tools, t, titleOf), t));
     case 'tool': {
-      const onBoard = memberBoardPhrases(tools, t);
-      if (onBoard) return tightenPunctuation(phrased(onBoard, t));
+      const plain = memberCallPhrases(tools, t) ?? subSessionCallPhrases(tools, t);
+      if (plain) return tightenPunctuation(phrased(plain, t));
       return t('chat.done.use', { name: toolLabel(kind.name) });
     }
     case 'alone':
     case 'refused':
-      return callTitle(tool, kind, t, titleOf);
+      return callTitle(tool, kind, t, titleOf, stretch.jobs);
   }
 }
 
@@ -177,13 +188,14 @@ const coded = (text: string, isBad = false): Detail => ({ text, isCode: true, is
 const listed = (names: readonly string[], t: TFunction) =>
   names.slice(0, MAX_NAMES).join(t('chat.tools.join'));
 
-/** The files it changed, but for the one its words name already. */
+/** But for the ones its words name already. */
+const unsaid = (names: readonly string[], title: string) =>
+  names.filter((name) => !title.includes(name));
+
+/** The files it changed that its words do not name. */
 function editedNames(stretch: Stretch, title: string, t: TFunction): string {
   const names = unique(kindsOf(stretch.kinds, 'edit').flatMap((kind) => kind.paths.map(baseName)));
-  return listed(
-    names.filter((name) => !title.includes(name)),
-    t,
-  );
+  return listed(unsaid(names, title), t);
 }
 
 /** What it looked at: files and sites by name, else what it searched for or asked git. */
@@ -195,14 +207,14 @@ function lookedAt(stretch: Stretch, t: TFunction): Detail {
     });
   const files = kindsOf(stretch.kinds, 'look').flatMap((kind) => kind.files.map(baseName));
   const pages = targets((kind) => kind.family === 'look' && kind.look === 'page');
-  const names = unique([...files, ...pages]);
-  if (names.length > 1 || (names.length === 1 && !isOnlyRead(stretch))) {
-    return named(listed(names, t));
-  }
+  const seen = unique([...files, ...pages]);
+  const names = unsaid(seen, phrased(lookPhrases(stretch, t), t));
+  if (names.length > 0) return named(listed(names, t));
   const [query] = targets(
     (kind, tool) => kind.family === 'look' && (kind.look === 'web' || tool.tool === 'Grep'),
   );
   if (query) return named(query);
+  if (seen.length > 0 && !isOnlyRead(stretch)) return NO_DETAIL;
   const commands = targets((_, tool) => isCommand(tool));
   return coded(unique(commands).slice(0, MAX_COMMANDS).join(' · '));
 }
@@ -210,7 +222,7 @@ function lookedAt(stretch: Stretch, t: TFunction): Detail {
 /** How far a background command has come: the last thing it wrote, or how it ended. */
 function followed({ tools }: Stretch): Detail {
   const heard = tools.filter((tool) =>
-    tool.isBack ? !isEndUntold(tool) : hostJobState(tool) !== null,
+    tool.isBack ? !isAnswerLost(tool) : hostJobState(tool) !== null,
   );
   const last = heard.at(-1);
   const isGoing = last !== undefined && hostJobState(last) === 'running';
@@ -227,8 +239,8 @@ function followed({ tools }: Stretch): Detail {
 
 /** What the call that runs now is at: only what sets it apart from the ones before it. */
 function doing(stretch: Stretch, tool: ToolItem, t: TFunction, titleOf?: TitleOfTask): Detail {
-  const onBoard = memberBoardTitle(tool, true, t);
-  if (onBoard) return named(onBoard);
+  const plain = plainTitle(tool, true, t);
+  if (plain) return named(plain);
   const kind = stretch.kinds[stretch.tools.indexOf(tool)];
   switch (kind?.family) {
     case 'command': {
@@ -286,6 +298,8 @@ export function stretchDetail(stretch: Stretch, t: TFunction, titleOf?: TitleOfT
       return kind.about ? named(kind.about) : coded(kind.rest);
     }
     case 'tool':
+      // What these answer is for Claude, ids and all; their words say it to the person.
+      if (!isBad && subSessionCallTitle(last, false, t)) return NO_DETAIL;
       return coded(resultLine(last.output, isBad), isBad);
     default:
       return NO_DETAIL;
@@ -356,7 +370,7 @@ export function innerTitle(
     }
     case 'follow':
       if (kind.starts) {
-        return commandTitle(tool, isBegun(tool) ? 'started' : 'ran', false, t);
+        return commandTitle(tool, stageOf(tool, false), false, t);
       }
       if (tool.state === 'running') return t('chat.runs.looking');
       if (kind.job === null) return listTitle([tool], t);
@@ -369,21 +383,35 @@ export function innerTitle(
       return isOneFile ? line : t('chat.runs.inFile', { name, line });
     }
     case 'tool': {
-      const onBoard = memberBoardTitle(tool, tool.state === 'running', t);
-      return onBoard ?? (givenTo(tool) || toolLabel(kind.name));
+      const plain = plainTitle(tool, tool.state === 'running', t);
+      return plain ?? (givenTo(tool) || toolLabel(kind.name));
     }
     default:
       return callTitle(tool, kind, t, titleOf);
   }
 }
 
-/** All the changes of a line, when it changed files. */
+/** Whether a diff has every line of its change: a long patch is cut, and so is a long new file. */
+function isWhole({ input, detail }: ToolItem, { cutLines }: FileDiff): boolean {
+  if (cutLines > 0) return false;
+  if (detail?.kind === 'patch' && detail.hunks.length > 0) return true;
+  // It is cut before a character that would not fit whole, so up to three bytes early.
+  return encoder.encode(field(input, 'content')).length < MAX_KEPT_BYTES - 3;
+}
+
+/** All the changes of a line that changed files; null where one of them does not tell its own. */
 export function stretchStats({ family, tools }: Stretch): DiffStats | null {
   if (family !== 'edit') return null;
-  const all = tools.flatMap((tool) =>
-    tool.state === 'done' || tool.state === 'running' ? (toolFileDiff(tool)?.stats ?? []) : [],
-  );
-  const added = all.reduce((sum, stats) => sum + stats.added, 0);
-  const removed = all.reduce((sum, stats) => sum + stats.removed, 0);
+  let added = 0;
+  let removed = 0;
+  for (const tool of tools) {
+    if (isFailed(tool)) continue;
+    const diff = toolFileDiff(tool);
+    // `sed -i`, a notebook: what the others changed would pass for all of it.
+    if (!diff || !isWhole(tool, diff)) return null;
+    if (tool.state === 'stopped') continue;
+    added += diff.stats.added;
+    removed += diff.stats.removed;
+  }
   return added + removed > 0 ? { added, removed } : null;
 }

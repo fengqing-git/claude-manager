@@ -19,7 +19,7 @@ use super::missing::Record;
 use super::pending::{Anew, Handover, Queued, Stood};
 use super::pick::{Choice, Lead, Order, Wanted, named};
 use super::plan::Plan;
-use super::run::handover_delay;
+use super::run::{handover_delay, starting};
 use super::sending::Sent;
 use super::{Leads, Slot, account, lock, prompt, share};
 use crate::chat::runners::{LaunchChoice, OwnServer, OwnedLaunch, RunnerConfig};
@@ -90,6 +90,9 @@ impl Leads {
         if self.core.is_paused() {
             return self.wait_paused(slot, handover).await;
         }
+        if self.guard.is_held(&goal.id) {
+            return self.wait_stopped(slot, handover).await;
+        }
         let cards = self.core.leads(&goal.project);
         // A folder the project no longer has is given to nobody.
         let folders = self.core.folders(&goal.project);
@@ -114,7 +117,7 @@ impl Leads {
                             wider: waiting.wider,
                         };
                     }
-                    return self.wait_for_lead(slot, handover, waiting).await;
+                    return self.wait_for_lead(slot, handover, Some(waiting)).await;
                 }
             };
             let short = self.waits_for_memory(daemon, slot, &lead, handover).await;
@@ -140,15 +143,7 @@ impl Leads {
                     return self.wait_for_record(slot, handover, awaited).await;
                 }
             }
-            self.update(
-                &goal.id,
-                LeadUpdate {
-                    state: Some(CrewGoalState::Starting),
-                    waiting: Some(None),
-                    ..LeadUpdate::default()
-                },
-            )
-            .await;
+            self.update(&goal.id, starting()).await;
             let failed = match self
                 .launch(daemon, slot, &wanted, &cards, &lead, handover)
                 .await
@@ -261,6 +256,7 @@ impl Leads {
                 host: Some(Some(live.host.id.clone())),
                 menu_since: Some(None),
                 delay: Some(handover.map(handover_delay)),
+                goes_on_at: Some(None),
                 // A new conversation's record starts small.
                 record: is_new.then_some(None),
                 title: None,

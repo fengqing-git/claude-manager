@@ -10,18 +10,29 @@ mod common;
 use std::path::Path;
 
 use bytes::Bytes;
-use cm_client::{Session, SessionEvent, attach};
+use cm_client::{
+    ConnectOptions, HeldEvent, HeldSession, Session, SessionEvent, attach, start_held,
+};
 use cm_proto::method;
-use cm_proto::{AttachParams, PreferencesPatch, Program, TerminalEnv, TtyRequest};
+use cm_proto::{
+    AttachParams, ChatHostRole, ChatHostSlot, ChatRecord, ClientKind, NewChatHost,
+    PreferencesPatch, Program, TerminalEnv, TtyRequest,
+};
 use common::login::running;
 use common::real::RealDaemon;
+use serde_json::json;
 
 const TEXT: &str = "第一行\nsecond line";
 /// `TEXT` as Claude Code writes it.
 const SEQUENCE: &str = "\x1b]52;c;56ys5LiA6KGMCnNlY29uZCBsaW5l\x07";
 
 async fn open(daemon: &RealDaemon, project: &Path, argv: &[&str], clipboard: bool) -> Session {
-    let params = AttachParams {
+    let params = program(project, argv, clipboard);
+    attach(&daemon.daemon.options(), params).await.unwrap()
+}
+
+fn program(project: &Path, argv: &[&str], clipboard: bool) -> AttachParams {
+    AttachParams {
         instance: "Work".into(),
         program: Program::Shell {
             argv: Some(argv.iter().map(|arg| (*arg).to_owned()).collect()),
@@ -36,8 +47,7 @@ async fn open(daemon: &RealDaemon, project: &Path, argv: &[&str], clipboard: boo
         origin: "test".into(),
         clipboard,
         sub_session: false,
-    };
-    attach(&daemon.daemon.options(), params).await.unwrap()
+    }
 }
 
 /// Output and copies until the output contains `needle`, or the session ends.
@@ -65,6 +75,25 @@ async fn until(session: &mut Session, needle: &str) -> (String, Vec<String>) {
     (String::from_utf8(output).unwrap(), copies)
 }
 
+/// Copies until the output of a terminal the daemon holds contains `needle`.
+async fn held_until(session: &mut HeldSession, needle: &str) -> Vec<String> {
+    let mut output: Vec<u8> = Vec::new();
+    let mut copies = Vec::new();
+    tokio::time::timeout(common::WAIT, async {
+        while !String::from_utf8_lossy(&output).contains(needle) {
+            match session.next_event().await {
+                Some(HeldEvent::Stdout(bytes)) => output.extend_from_slice(&bytes),
+                Some(HeldEvent::Clipboard(text)) => copies.push(text),
+                Some(HeldEvent::Progress(_) | HeldEvent::Ready | HeldEvent::Resize(_)) => {}
+                other => panic!("the terminal ended: {other:?}"),
+            }
+        }
+    })
+    .await
+    .unwrap();
+    copies
+}
+
 #[tokio::test]
 async fn copies_reach_the_client_only_right_after_its_input() {
     let daemon = RealDaemon::start().await;
@@ -87,6 +116,60 @@ async fn copies_reach_the_client_only_right_after_its_input() {
     let (output, copies) = until(&mut session, "done").await;
     assert_eq!(output, "done");
     assert!(copies.is_empty());
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn answers_of_the_clients_terminal_let_no_copy_through() {
+    let daemon = RealDaemon::start().await;
+    let (_client, _, project) = running(&daemon).await;
+
+    let mut session = open(&daemon, project.path(), &["copy", TEXT], true).await;
+    until(&mut session, "ready").await;
+    // Which terminal it is, and where its cursor is: nobody typed that.
+    let answers = Bytes::from_static(b"\x1b[?1;2c\x1b[24;80R");
+    session.control().send_input(answers).await.unwrap();
+    let (output, copies) = until(&mut session, "copied").await;
+    assert!(output.contains("copied") && copies.is_empty());
+    assert!(!output.contains("\x1b]52"), "{output:?}");
+
+    let key = Bytes::from_static(b"y");
+    session.control().send_input(key).await.unwrap();
+    let (_, copies) = until(&mut session, "copied").await;
+    assert_eq!(copies, [TEXT]);
+    session.control().close().await.unwrap();
+    daemon.stop().await;
+}
+
+/// The terminal of a chat, which the daemon holds for the app.
+#[tokio::test]
+async fn answers_let_no_copy_through_in_a_held_terminal_either() {
+    let daemon = RealDaemon::start().await;
+    let (client, _, project) = running(&daemon).await;
+    let host = client
+        .call::<method::ChatHostCreate>(NewChatHost {
+            instance: "Work".into(),
+            cwd: project.path().to_str().unwrap().into(),
+            record: ChatRecord(json!({"v": 1})),
+        })
+        .await
+        .unwrap();
+    let slot = ChatHostSlot {
+        id: host.id,
+        role: ChatHostRole::Terminal,
+    };
+    let app = ConnectOptions::existing(ClientKind::Gui, daemon.daemon.paths.socket());
+    let params = program(project.path(), &["copy", TEXT], true);
+    let mut session = start_held(&app, params, slot).await.unwrap();
+    held_until(&mut session, "ready").await;
+
+    let answers = Bytes::from_static(b"\x1b[?1;2c\x1b[24;80R");
+    session.control().send_input(answers).await.unwrap();
+    assert!(held_until(&mut session, "copied").await.is_empty());
+    let key = Bytes::from_static(b"y");
+    session.control().send_input(key).await.unwrap();
+    assert_eq!(held_until(&mut session, "copied").await, [TEXT]);
+    session.control().close().await.unwrap();
     daemon.stop().await;
 }
 

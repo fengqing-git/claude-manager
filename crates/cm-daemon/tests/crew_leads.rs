@@ -18,6 +18,8 @@ mod again;
 mod at_once;
 #[path = "crew_leads/code_mode.rs"]
 mod code_mode;
+#[path = "crew_leads/compacted.rs"]
+mod compacted;
 #[path = "crew_leads/endings.rs"]
 mod endings;
 #[path = "crew_leads/first.rs"]

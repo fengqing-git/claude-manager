@@ -16,6 +16,9 @@ use crate::translate::turn_ended;
 use crate::wire::BridgeEvent;
 
 const EDIT_TOOLS: [&str; 4] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
+/// What is said of a turn that Claude Code cut short when none followed: like an answer that
+/// broke off, it may well go on in a while.
+const NOT_GONE_ON: &str = "Claude Code cut the turn short by itself and did not go on";
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Turn {
@@ -30,6 +33,30 @@ pub(super) struct Turn {
     pub(super) has_unseen_end: bool,
     /// The last turn ended in an error.
     pub(super) has_failed: bool,
+    /// What the conversation ran on ended under the last turn, not by the person's leaving, and
+    /// none began since.
+    pub(super) was_cut_off: bool,
+    /// How a turn that Claude Code cut short is told to have ended, should no other follow it.
+    cut_short: Option<Box<BridgeEvent>>,
+}
+
+impl Turn {
+    /// It runs, or was cut short and the one that goes on with it did not start yet.
+    pub(super) fn is_unfinished(&self) -> bool {
+        self.is_running || self.cut_short.is_some()
+    }
+
+    /// What the conversation runs on ended: a turn that runs goes no further.
+    pub(super) fn cut_off(&mut self) {
+        self.was_cut_off |= self.is_unfinished();
+    }
+
+    /// `/clear`: the conversation that goes on has none behind it.
+    pub(super) fn cleared(&mut self) {
+        self.is_running = false;
+        self.was_cut_off = false;
+        self.cut_short = None;
+    }
 }
 
 pub(super) fn millis_between(from: Timestamp, to: Timestamp) -> u64 {
@@ -76,6 +103,8 @@ impl Conversation {
         self.turn.tokens = 0;
         self.turn.has_unseen_end = false;
         self.turn.has_failed = false;
+        self.turn.was_cut_off = false;
+        self.turn.cut_short = None;
         self.desktop_mut().turn_started();
         self.reach_turn_started();
     }
@@ -222,6 +251,34 @@ impl Conversation {
         is_stopped
     }
 
+    /// Claude Code cut the turn short by itself: the next one, which follows at once, answers what
+    /// this one was to. Until it starts the conversation is busy, and no end is told.
+    pub(super) fn turn_cut_short(&mut self, event: &BridgeEvent) {
+        self.close_block();
+        let now = self.now;
+        self.tasks_mut().settle_foreground(TaskState::Stopped, now);
+        self.settle_open_items(ToolState::Stopped, &CardState::Cancelled);
+        self.turn.is_running = false;
+        self.turn.is_queued_handover = false;
+        self.turn.started_at = None;
+        self.note_handover();
+        let mut end = event.clone();
+        if let BridgeEvent::TurnEnd { reason, detail, .. } = &mut end {
+            "error".clone_into(reason);
+            NOT_GONE_ON.clone_into(detail);
+        }
+        self.turn.cut_short = Some(Box::new(end));
+    }
+
+    /// No turn followed one that was cut short, and nothing is on its way that starts one.
+    pub(super) fn settle_cut_short(&mut self) {
+        if !self.is_busy()
+            && let Some(end) = self.turn.cut_short.take()
+        {
+            self.end_turn(&end);
+        }
+    }
+
     /// The conversation can no longer be followed: what was open is settled, cards as `cards`.
     pub(super) fn fall_back(&mut self, reason: ChatEndReason, cards: CardState) {
         if self.is_ended() {
@@ -233,6 +290,7 @@ impl Conversation {
         self.tasks_mut().settle_all(now);
         self.turn = super::turn::Turn {
             has_failed: self.turn.has_failed,
+            was_cut_off: self.turn.was_cut_off,
             ..Turn::default()
         };
         self.set_attention(None);

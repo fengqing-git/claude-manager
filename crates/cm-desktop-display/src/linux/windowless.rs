@@ -2,28 +2,44 @@
 //! window shows again or the session ends (`closing`).
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use calloop::timer::{TimeoutAction, Timer};
-use cm_desktop_wire::ToHost;
+use cm_desktop_wire::{ToHost, WindowId};
 
 use crate::answering;
 use crate::app_spec::AppKind;
-use crate::closing::{Seen, Verdict};
+use crate::closing::{LOOK_EVERY, Seen, Verdict};
 use crate::linux::reaper;
 use crate::linux::state::{Ending, State};
-
-const LOOK_EVERY: Duration = Duration::from_millis(250);
+use crate::linux::window::WindowKey;
 
 impl State {
-    /// A window appeared or went away.
-    pub fn windows_changed(&mut self) {
+    /// A press or release of a pointer button in the window `id`, before the app hears of it.
+    pub fn note_close_click(&mut self, (id, key): (WindowId, WindowKey), button: (u32, bool)) {
+        if self
+            .window(key)
+            .and_then(|window| window.toplevel())
+            .is_none()
+        {
+            return;
+        }
+        let Some(geometry) = self.geometry(key) else {
+            return;
+        };
+        if self.close_button.is_clicked(id, geometry.width, button) {
+            self.closing.close_clicked(id, Instant::now());
+        }
+    }
+
+    /// A window appeared, or `gone` went away.
+    pub fn windows_changed(&mut self, gone: Option<WindowId>) {
         if self.windows.has_toplevel() {
             self.closing.window_shown();
             return;
         }
         let mains = self.app_mains();
-        if self.closing.windows_gone(mains, Instant::now()) {
+        if self.closing.windows_gone(gone, mains, Instant::now()) {
             self.watch_windowless();
         }
     }
@@ -57,7 +73,7 @@ impl State {
         };
         let ending = match self.closing.look(&seen, Instant::now()) {
             Verdict::Settled => return TimeoutAction::Drop,
-            Verdict::LookAgain => return TimeoutAction::ToDuration(LOOK_EVERY),
+            Verdict::LookAgain(after) => return TimeoutAction::ToDuration(after),
             Verdict::HasQuit => Ending::AppExited,
             Verdict::Windowless => Ending::Windowless,
         };

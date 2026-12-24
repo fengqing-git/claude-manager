@@ -128,6 +128,7 @@ fn asking(id: &str, to: CrewQuestionTo, command: Option<&str>) -> Task {
         passed_on: None,
         reminded: None,
         script: None,
+        is_once_only: false,
     });
     task
 }

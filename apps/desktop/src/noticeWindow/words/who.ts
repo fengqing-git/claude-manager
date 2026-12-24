@@ -11,9 +11,38 @@ const MOST_WHAT = 80;
 
 export type Tone = 'ask' | 'ok' | 'danger' | 'warn' | 'quiet';
 
-export function nameOf({ source, brief }: DeskNotice): string {
-  const name = source.member?.name ?? source.account?.name ?? source.plugin?.name ?? brief.who;
-  return plainLine(name, MOST_NAME);
+/**
+ * Whose usage limit it tells of, for an account can have two sign-ins. With the content hidden
+ * only the daemon's own line still tells them apart.
+ */
+function signInOf({ group, body, brief }: DeskNotice): string | undefined {
+  if (body.kind === 'quotaNearlyFull') return body.name;
+  return group === 'computer' && body.kind === 'hidden' ? brief.who : undefined;
+}
+
+/** A name with what the daemon puts behind it to say which sign-in: ` (Claude Desktop)`. */
+const WITH_SIGN_IN = /^(.+) (\([^()]{1,18}\))$/u;
+
+export interface NameParts {
+  own: string;
+  /** Which of its sign-ins, on a card about a usage limit; only the name before it is ever cut. */
+  which: string;
+}
+
+export function namePartsOf(notice: DeskNotice): NameParts {
+  const { member, account, plugin } = notice.source;
+  const signIn = member?.name ? undefined : signInOf(notice);
+  const name = plainLine(
+    member?.name || signIn || account?.name || plugin?.name || notice.brief.who,
+    MOST_PLACE,
+  );
+  const [, own = name, which = ''] = (signIn && WITH_SIGN_IN.exec(name)) || [];
+  return { own: plainLine(own, MOST_NAME - (which && ` ${which}`).length), which };
+}
+
+export function nameOf(notice: DeskNotice): string {
+  const { own, which } = namePartsOf(notice);
+  return which ? `${own} ${which}` : own;
 }
 
 /** The name as a screen reader says it: a plugin may call itself anything, so it says it is one. */

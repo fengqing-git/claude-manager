@@ -1,6 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CrewGoal, CrewProject } from '@/ipc/types';
+import { apiError, DaemonError } from '@/ipc/errors';
+import type { CrewBoardMode, CrewGoal, CrewProject } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { crewMock } from '../crewTestKit';
 import { resetReplies } from '../rail/inbox/useReplies';
@@ -14,7 +16,8 @@ afterEach(() => {
   resetReplies();
 });
 
-function open(thread: string) {
+/** A thread of the sample board; `turn` changes the project's board as its settings do. */
+function open(thread: string, board: CrewBoardMode = 'on') {
   const { connection, crew } = crewMock();
   dispose = connection.dispose;
   const { calls } = withBoard(connection);
@@ -26,18 +29,24 @@ function open(thread: string) {
     (one) => one.id === GOAL,
   );
   const onOpenTask = vi.fn();
-  const rendered = renderWithProviders(
-    <ThreadView
-      project={project}
-      goal={goal}
-      thread={thread}
-      backTo="討論"
-      onBack={() => {}}
-      onOpenTask={onOpenTask}
-    />,
-    { connection },
-  );
-  return { ...rendered, calls, onOpenTask };
+  let turnTo: (board: CrewBoardMode) => void = () => {};
+  function Side() {
+    const [mode, setMode] = useState(board);
+    turnTo = setMode;
+    return (
+      <ThreadView
+        project={{ ...project, board: mode }}
+        goal={goal}
+        thread={thread}
+        backTo="討論"
+        onBack={() => {}}
+        onOpenTask={onOpenTask}
+      />
+    );
+  }
+  const rendered = renderWithProviders(<Side />, { connection });
+  const turn = (to: CrewBoardMode) => act(() => turnTo(to));
+  return { ...rendered, connection, calls, onOpenTask, turn };
 }
 
 const view = () => screen.findByRole('region', { name: /^討論：/ });
@@ -198,6 +207,105 @@ describe('a thread at the side', () => {
     expect(await within(closed).findByText('這串已收起')).toBeInTheDocument();
     expect(within(closed).queryByRole('textbox')).toBeNull();
     expect(within(closed).getByRole('button', { name: '重開' })).toBeInTheDocument();
+  });
+});
+
+describe('a thread while the project’s board is off', () => {
+  const OFF = '討論板已關，不能回覆。到「專案設定」把「討論板」改成「開」就能回覆。';
+  const REPLY = { name: '回答這串的問題' };
+  const DECIDE = { name: '我來決定' };
+
+  it('says where it is turned on instead of taking words, and keeps what still works', async () => {
+    const { user, calls } = open('h1ask', 'off');
+    const thread = await view();
+    const line = await within(thread).findByText(OFF);
+    expect(within(thread).getAllByRole('status')).toContain(line);
+    expect(within(thread).queryByRole('textbox')).toBeNull();
+    expect(within(thread).queryByRole('button', DECIDE)).toBeNull();
+    expect(within(thread).getByRole('button', { name: '收起' })).toBeInTheDocument();
+    await user.click(within(thread).getByRole('button', { name: '交給駕駛員' }));
+    await waitFor(() =>
+      expect(last(calls, 'crew.boardSettle')?.params).toEqual({ thread: 'h1ask', to: 'lead' }),
+    );
+  });
+
+  it('still wakes a done task to answer', async () => {
+    const { user, calls } = open('h3wake', 'off');
+    const thread = await view();
+    await user.click(await within(thread).findByRole('button', { name: '叫醒它回答' }));
+    await waitFor(() =>
+      expect(last(calls, 'crew.boardWake')?.params).toEqual({ thread: 'h3wake' }),
+    );
+    expect(within(thread).getByText(OFF)).toBeInTheDocument();
+  });
+
+  it('leaves a thread put away its own line', async () => {
+    open('h7closed', 'off');
+    const thread = await view();
+    expect(await within(thread).findByText('這串已收起')).toBeInTheDocument();
+    expect(within(thread).queryByText(OFF)).toBeNull();
+    expect(within(thread).getByRole('button', { name: '重開' })).toBeInTheDocument();
+  });
+
+  it('takes the person’s words where members reach 駕駛員 only', async () => {
+    open('h1ask', 'lead_only');
+    const thread = await view();
+    expect(await within(thread).findByRole('textbox', REPLY)).toBeInTheDocument();
+    expect(within(thread).getByRole('button', DECIDE)).toBeInTheDocument();
+    expect(within(thread).queryByText(OFF)).toBeNull();
+  });
+
+  it('gives the box back once it is on, with the words and the keyboard it had', async () => {
+    const { user, turn } = open('h1ask');
+    const thread = await view();
+    await user.click(await within(thread).findByRole('textbox', REPLY));
+    await user.keyboard('沿用 401');
+    turn('off');
+    expect(within(thread).queryByRole('textbox')).toBeNull();
+    expect(within(thread).getByText(OFF)).toHaveFocus();
+    turn('on');
+    const box = within(thread).getByRole('textbox', REPLY);
+    expect(box).toHaveValue('沿用 401');
+    expect(box).toHaveFocus();
+  });
+
+  it('takes the keyboard from a button that goes, and from nothing else', async () => {
+    const { turn } = open('h1ask');
+    const thread = await view();
+    const close = await within(thread).findByRole('button', { name: '收起' });
+    act(() => close.focus());
+    turn('off');
+    expect(close).toHaveFocus();
+    turn('on');
+    expect(close).toHaveFocus();
+    act(() => within(thread).getByRole('button', DECIDE).focus());
+    turn('off');
+    expect(within(thread).getByText(OFF)).toHaveFocus();
+  });
+
+  it('keeps words that were on their way as it was turned off', async () => {
+    const { user, connection, turn } = open('h1ask');
+    const thread = await view();
+    const call = connection.client.call.bind(connection.client);
+    let refuse = () => {};
+    const asked = vi.spyOn(connection.client, 'call');
+    asked.mockImplementation((method, ...params) => {
+      if (method !== 'crew.boardPost') return call(method, ...params);
+      return new Promise<never>((_answer, reject) => {
+        const error = apiError('invalid_request', 'the board is off', { reason: 'not_now' });
+        refuse = () => reject(new DaemonError(error));
+      });
+    });
+    await user.click(await within(thread).findByRole('textbox', REPLY));
+    await user.keyboard('沿用 401{Enter}');
+    await waitFor(() => expect(asked).toHaveBeenCalledWith('crew.boardPost', expect.anything()));
+    turn('off');
+    expect(within(thread).getByText(OFF)).toBeInTheDocument();
+    await act(async () => refuse());
+    turn('on');
+    const box = within(thread).getByRole('textbox', REPLY);
+    expect(box).toHaveValue('沿用 401');
+    await waitFor(() => expect(box).not.toHaveAttribute('readonly'));
   });
 });
 

@@ -44,7 +44,7 @@
       "body": "設定のあるプラグインを入れると、ここに表示されます。"
     },
     "panelTabs": "右パネル",
-    "crewTab": "タスク",
+    "crewTab": "コラボレーション",
     "toolbarButton": "{page}（{plugin}）",
     "disconnected": {
       "title": "バックグラウンドサービスとの接続が切れました",

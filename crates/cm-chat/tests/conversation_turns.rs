@@ -3,6 +3,7 @@
 
 mod support;
 
+use cm_chat::conversation::Fact;
 use cm_chat_proto::limits::KEPT_ITEMS;
 use cm_chat_proto::{
     ChatEventBody, ChatItemsQuery, ConversationState, FileChange, ItemBody, TurnTokens, Usd,
@@ -376,8 +377,95 @@ fn marks_the_end_unseen_and_a_new_turn_or_the_end_of_the_session_clears_it() {
     harness.line(turn_start("t2"));
     assert!(!harness.conversation.has_unseen_end());
     harness.line(turn_end("t2", "answer"));
-    harness.fact(cm_chat::conversation::Fact::BridgeExited);
+    harness.fact(Fact::BridgeExited);
     assert!(!harness.conversation.has_unseen_end());
+}
+
+fn answering() -> Harness {
+    let mut harness = Harness::started();
+    assert!(!harness.conversation.is_turn_unfinished());
+    harness.line(turn_start("t"));
+    assert!(harness.conversation.is_turn_unfinished());
+    harness
+}
+
+#[test]
+fn a_turn_did_not_finish_when_what_it_ran_on_ended_first() {
+    for (end, is_cut_off) in [
+        (Fact::BridgeExited, true),
+        (Fact::AccountStopping, true),
+        (Fact::ProgramExited { is_failure: true }, true),
+        // The person left, or closed its window.
+        (Fact::ProgramExited { is_failure: false }, false),
+    ] {
+        let mut harness = answering();
+        harness.fact(end.clone());
+        assert!(harness.conversation.is_ended());
+        let is_unfinished = harness.conversation.is_turn_unfinished();
+        assert_eq!(is_unfinished, is_cut_off, "{end:?}");
+    }
+    for reason in ["answer", "error", "aborted"] {
+        let mut harness = answering();
+        harness.line(turn_end("t", reason));
+        assert!(!harness.conversation.is_turn_unfinished(), "{reason}");
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert!(!harness.conversation.is_turn_unfinished(), "{reason}");
+    }
+}
+
+/// The old `claude` may end only once the new one is at a turn.
+#[test]
+fn the_exit_a_relaunch_asked_for_cuts_no_turn_off() {
+    let mut harness = Harness::started();
+    let bypass = json!({ "kind": "setMode", "mode": "bypass", "confirmDangerous": true });
+    harness.command("k1", bypass).ok();
+    harness.lines(vec![support::hello(), turn_start("t")]);
+    harness.fact(Fact::ProgramExited { is_failure: true });
+    assert!(!harness.conversation.is_ended());
+    harness.line(turn_end("t", "answer"));
+    assert!(!harness.conversation.is_turn_unfinished());
+}
+
+/// A conversation taken up again whose last turn was cut off.
+fn interrupted() -> Harness {
+    let mut harness = Harness::new();
+    let now = support::at(harness.now);
+    let effects = harness.conversation.note_interrupted(now);
+    harness.events.extend(effects.events);
+    harness.lines(vec![support::ready(), support::hello()]);
+    assert_matches(
+        &harness.items()[0],
+        json!({ "body": { "kind": "notice", "code": "turn_interrupted" } }),
+    );
+    assert!(harness.conversation.is_turn_unfinished());
+    harness
+}
+
+#[test]
+fn a_turn_told_of_as_interrupted_did_not_finish_until_another_starts() {
+    // Left as it was taken up, it stops at the same place again.
+    let mut left = interrupted();
+    left.fact(Fact::ProgramExited { is_failure: false });
+    assert!(left.conversation.is_turn_unfinished());
+
+    let mut went_on = interrupted();
+    went_on.lines(vec![turn_start("t"), turn_end("t", "answer")]);
+    assert!(!went_on.conversation.is_turn_unfinished());
+}
+
+#[test]
+fn after_clear_only_a_turn_of_the_conversation_that_goes_on_counts() {
+    let cleared = json!({ "kind": "command_output", "name": "clear", "args": "", "text": "" });
+    let mut harness = interrupted();
+    harness.line(event(cleared));
+    assert!(harness.conversation.is_clearing());
+    assert!(!harness.conversation.is_turn_unfinished());
+    harness.line(turn_start("t"));
+    assert!(harness.conversation.is_turn_unfinished());
+    // It never got a name: the conversation the viewers know is the one to be taken up.
+    harness.fact(Fact::BridgeExited);
+    assert!(!harness.conversation.is_clearing());
+    assert!(harness.conversation.is_turn_unfinished());
 }
 
 #[test]

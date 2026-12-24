@@ -1,5 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { i18n, LANGUAGES } from '@/i18n';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { QueuedPrompt } from '../chatModel';
 import { patchChat, showChat } from '../chatTestKit';
@@ -19,6 +20,7 @@ const entry = (id: string, state: QueuedPrompt['state'] = 'waiting'): QueuedProm
   state,
 });
 const KEPT = [entry('a', 'failed'), entry('b')];
+const UNSENT = '2 則訊息還沒送出，再送一則時會一起送出。不要的先收回或刪除。';
 
 async function list() {
   const onSendNow = vi.fn();
@@ -83,16 +85,37 @@ describe('messages kept by a used-up limit', () => {
     expect(within(region).queryByText('現在可以送出了')).toBeNull();
     act(() => vi.advanceTimersByTime(30_000));
     expect(within(region).getByText('現在可以送出了')).toBeVisible();
-    expect(within(region).getByText('2 則訊息還沒送出')).toBeVisible();
+    expect(within(region).getByText(UNSENT)).toBeVisible();
     expect(within(region).getByRole('button', { name: '立即送出' })).toHaveAttribute(
       'data-primary',
       'true',
     );
-    expect(announce).toHaveBeenCalledExactlyOnceWith('現在可以送出了 2 則訊息還沒送出');
+    expect(announce).toHaveBeenCalledExactlyOnceWith(`現在可以送出了 ${UNSENT}`);
     expect(onSendNow).not.toHaveBeenCalled();
     // Said once: no clock goes on after that.
     act(() => vi.advanceTimersByTime(HOUR_MS));
     expect(announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('say that the next message takes them along, but only once there is room again', async () => {
+    const resetsAt = NOW + 60_000;
+    patchChat(TAB, { waiting: KEPT, usageLimit: { window: 'five_hour', resetsAt } });
+    const { region } = await list();
+    expect(region).not.toHaveTextContent('一起送出');
+    act(() => vi.advanceTimersByTime(75_000));
+    expect(region).toHaveTextContent('再送一則時會一起送出');
+    // Each has both ways out that the words name.
+    for (const row of within(region).getAllByRole('listitem')) {
+      expect(within(row).getByRole('button', { name: '收回' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: '刪除' })).toBeInTheDocument();
+    }
+  });
+
+  it.each(LANGUAGES)('name the ways out as their buttons do in %s', (language) => {
+    const t = i18n.getFixedT(language);
+    const words = t('chat.limit.unsent', { count: 2 }).toLowerCase();
+    expect(words).toContain(t('chat.queue.takeBack').toLowerCase());
+    expect(words).toContain(t('chat.queue.discard').toLowerCase());
   });
 
   it('are told of as the turn ends, before the desktop’s frame says so too', async () => {

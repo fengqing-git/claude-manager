@@ -20,7 +20,7 @@ export interface Went {
   key: string;
   /** Its words as they went, the files it names included. */
   sent: string;
-  /** When it went (epoch milliseconds). */
+  /** From when on the conversation may show it (epoch milliseconds): about when it went. */
   at: number;
   /** The log it went to (`ChatViewer.epoch`), which alone knows its key; null for none known. */
   epoch: string | null;
@@ -70,10 +70,15 @@ export function readDraft(tabId: string): ComposerDraft {
   return useDraftStore.getState().drafts[tabId] ?? EMPTY_DRAFT;
 }
 
-/** Cut at `MAX_PROMPT_CHARS`, as the box itself cuts. */
+/**
+ * Cut at `MAX_PROMPT_CHARS`, as the box itself cuts. Words put back past that only get fewer: cut
+ * for what an input method writes among them, they would lose their end.
+ */
 export function setDraftText(tabId: string, text: string): void {
   const current = readDraft(tabId);
-  const next = text.slice(0, MAX_PROMPT_CHARS);
+  const isLonger = current.text.length > MAX_PROMPT_CHARS;
+  if (isLonger && text.length > current.text.length) return;
+  const next = isLonger ? text : text.slice(0, MAX_PROMPT_CHARS);
   if (next !== current.text) write(tabId, { ...current, text: next });
 }
 
@@ -128,8 +133,8 @@ export function takeDraft(tabId: string): ComposerDraft {
 /**
  * Puts text, images and files back ahead of whatever the box holds now: the text before it,
  * joined by `separator`, the images and files before its own. Images past the limit are released;
- * returns how many. Files all stay, past their limit too, so none goes unseen: the box does not
- * send more than the limit.
+ * returns how many. Text and files all stay, past their limits too, so nothing goes unseen: the
+ * box does not send more than the limits.
  */
 export function restoreDraft(tabId: string, draft: ComposerDraft, separator = '\n'): number {
   const current = readDraft(tabId);
@@ -138,7 +143,7 @@ export function restoreDraft(tabId: string, draft: ComposerDraft, separator = '\
   const unsure = draft.unsure ?? current.unsure;
   release(images.slice(MAX_IMAGES));
   write(tabId, {
-    text: text.slice(0, MAX_PROMPT_CHARS),
+    text,
     images: images.slice(0, MAX_IMAGES),
     files: [...draft.files, ...current.files],
     ...(unsure ? { unsure } : {}),

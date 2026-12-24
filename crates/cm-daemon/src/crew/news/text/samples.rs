@@ -271,6 +271,7 @@ fn merged(
         files: Vec::new(),
         reason: None,
         commit: None,
+        unread: Vec::new(),
     };
     fill(&mut merged);
     merged
@@ -337,6 +338,10 @@ fn samples() -> Vec<(&'static str, News)> {
         ("stopped_exited", stopped("exited", None)),
         ("stopped_refused", stopped("refused", None)),
         ("stopped_cannot_start", stopped("cannot_start", None)),
+        (
+            "stopped_disk_moving",
+            stopped("cannot_start", Some(IN_PROGRESS)),
+        ),
         ("stopped_by_you", stopped("by_you", None)),
         ("stopped_update", stopped("update", None)),
         ("stopped_other", stopped("by_lead", None)),

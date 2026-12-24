@@ -59,6 +59,7 @@ async fn an_account_goes_by_the_exit_that_claude_sees() {
     let found = tested(&client, proxy).await;
     assert!(found.is_split);
     assert_eq!(found.exit_ip, CHICAGO.ip);
+    assert_eq!(found.others_ip, None, "the exit of another way");
     assert_eq!(found.country.as_deref(), Some("US"));
     assert_eq!(asks(&socks), 2);
     daemon.stop().await;
@@ -82,6 +83,7 @@ async fn an_account_starts_while_claudes_site_says_nothing() {
     let found = rechecked(&client, proxy).await;
     assert!(!found.is_split);
     assert_eq!(found.exit_ip, TOKYO.ip);
+    assert_eq!(found.others_ip, None);
     assert_eq!(asks(&socks), TRIES);
     daemon.stop().await;
 }
@@ -115,6 +117,7 @@ async fn only_a_persons_test_asks_claudes_site_every_time() {
     for times in 1..=3 {
         let found = rechecked(&client, proxy).await;
         assert_eq!(found.exit_ip, TOKYO.ip);
+        assert_eq!(found.others_ip, None, "one address for all sites");
         assert_eq!((checks(&socks), asks(&socks)), (times, 1));
     }
     for times in 1..=2 {
@@ -301,13 +304,21 @@ async fn a_correction_holds_when_claude_sees_another_address_of_the_same_way_out
     update(&client, id, patch).await;
     until_saved(&daemon, id, BERLIN.environment()).await;
 
+    // Whoever asks is told both addresses, and so can tell that the correction counts here.
     claude_sees(&socks, &TOKYO_TOO);
-    let found = tested(&client, proxy).await;
-    assert!(!found.is_split);
-    assert_eq!(found.exit_ip, TOKYO_TOO.ip);
+    for found in [
+        tested(&client, proxy).await,
+        rechecked(&client, proxy).await,
+    ] {
+        assert!(!found.is_split);
+        assert_eq!(found.exit_ip, TOKYO_TOO.ip);
+        assert_eq!(found.others_ip.as_deref(), Some(TOKYO.ip));
+    }
     let before = checks(&socks);
     eventually(|| async { checks(&socks) >= before + 2 }).await;
     let account = view(&client, id).await.instance;
     assert_eq!(account.environment, BERLIN.environment());
+    let correction = account.proxy_location_override.unwrap();
+    assert_eq!(correction.exit_ip, TOKYO.ip, "as the person made it");
     daemon.stop().await;
 }

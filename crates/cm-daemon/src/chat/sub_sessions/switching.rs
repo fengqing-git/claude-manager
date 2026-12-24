@@ -219,11 +219,6 @@ async fn check(rules: &SubSessions, live: &Live, input: Option<&Value>) -> Resul
     })
 }
 
-/// A team's conversation starts none and has none.
-pub(super) async fn refuse_teams(live: &Live, bridge: &str) {
-    deny(live, bridge, NONE_OPEN).await;
-}
-
 /// Claude asks to switch sub-sessions: they are asked in the request's turn, so that the later of
 /// two counts, and Claude hears how each came out once all have.
 pub(super) async fn take(
@@ -253,8 +248,7 @@ pub(super) async fn take(
     });
 }
 
-/// How each came out, in words, and what of them the plugin has more to say of: that some wait,
-/// and that Claude Code keeps what it was switched to as its default.
+/// How each came out, in words, and whether some wait, of which the plugin has more to say.
 fn answers(switched: &[Switched], menu: &[ModelChoice]) -> Map<String, Value> {
     let rows = switched.iter().map(|Switched { target, report }| {
         let words = match (report, &target.child) {
@@ -270,20 +264,13 @@ fn answers(switched: &[Switched], menu: &[ModelChoice]) -> Map<String, Value> {
             ("said".to_owned(), words.into()),
         ]))
     });
-    let standings = || {
-        let reports = switched
-            .iter()
-            .filter_map(|switched| switched.report.as_ref());
-        reports
-            .flat_map(SwitchReport::parts)
-            .map(|part| &part.standing)
-    };
-    let is_waiting = standings().any(SwitchStanding::is_open);
-    let is_changed = is_waiting || standings().any(|standing| *standing == SwitchStanding::Done);
+    let mut reports = switched
+        .iter()
+        .filter_map(|switched| switched.report.as_ref());
+    let is_waiting = reports.any(SwitchReport::is_open);
     Map::from_iter([
         ("sessions".to_owned(), Value::Array(rows.collect())),
         ("isWaiting".to_owned(), is_waiting.into()),
-        ("isChanged".to_owned(), is_changed.into()),
     ])
 }
 

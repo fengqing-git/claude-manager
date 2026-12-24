@@ -8,9 +8,13 @@ export type PlanFollowMode = 'auto' | 'acceptEdits' | 'default';
 
 export const PLAN_FOLLOW_MODES: readonly PlanFollowMode[] = ['auto', 'acceptEdits', 'default'];
 
-/** The mode the tab was in before plan mode when it is one of the three, else accept edits. */
+/**
+ * The mode the tab was in before plan mode when it is one of the three, else accept edits. No
+ * switch leads back to `dontAsk`: manual approval is the one that loosens it least.
+ */
 export function defaultPlanFollowMode(tabId: string): PlanFollowMode {
   const before = useChatStore.getState().chats[tabId]?.modeBeforePlan;
+  if (before === 'dontAsk') return 'default';
   return PLAN_FOLLOW_MODES.find((mode) => mode === before) ?? 'acceptEdits';
 }
 

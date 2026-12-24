@@ -244,17 +244,19 @@ impl Images {
         back
     }
 
-    /// The bytes of an image a message took, for `chat.image`.
+    /// The bytes of an image a message took, for `chat.image`: those of one it gave back too,
+    /// for the box that message went back to.
     pub(crate) fn delivered_bytes(
         &self,
         instance: InstanceId,
         id: &str,
     ) -> Option<(ImageType, Arc<Vec<u8>>)> {
         let state = self.lock();
-        state
-            .delivered
-            .iter()
-            .find(|(kept, held)| kept == id && held.instance == instance)
-            .map(|(_, held)| (held.media_type, Arc::clone(&held.bytes)))
+        let delivered = state.delivered.iter().find(|(kept, _)| kept == id);
+        delivered
+            .map(|(_, held)| held)
+            .or_else(|| state.waiting.get(id))
+            .filter(|held| held.instance == instance)
+            .map(|held| (held.media_type, Arc::clone(&held.bytes)))
     }
 }

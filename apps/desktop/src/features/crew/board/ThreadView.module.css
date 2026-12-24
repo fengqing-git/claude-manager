@@ -224,7 +224,12 @@
   line-height: 1.5;
 }
 
-/* In the box's place once it is settled. */
+/* Around what comes and goes with the board's setting: its content stands as if alone. */
+.turn {
+  display: contents;
+}
+
+/* In the box's place once it is settled, and while the project's board is off. */
 .settled {
   display: flex;
   align-items: center;
@@ -237,6 +242,11 @@
   color: var(--crew-text-3);
   font-size: 12.5px;
   line-height: 1.5;
+  text-align: center;
+}
+
+.settled :global(.lucide) {
+  flex: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

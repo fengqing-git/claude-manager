@@ -86,7 +86,8 @@
       "tryAgain": "再试一次",
       "endsSession": {
         "title": "现在更新“{name}”？",
-        "message": "更新会结束正在进行的远程服务。"
+        "message": "更新会结束正在进行的远程服务。",
+        "unsure": "不确定有没有远程服务正在进行；有的话，更新会结束它。"
       }
     },
     "maintenance": {

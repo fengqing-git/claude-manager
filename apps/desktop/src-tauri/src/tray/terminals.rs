@@ -82,7 +82,7 @@ pub(crate) fn ask_hosts_once<R: Runtime>(app: &AppHandle<R>, snapshot: u64) {
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         match link
-            .call_typed::<ChatHostList>(ChatHostQuery { instance: None })
+            .call_typed::<ChatHostList>(ChatHostQuery::default())
             .await
         {
             Ok(hosts) => crate::native::take_chat_hosts(&handle, &hosts),

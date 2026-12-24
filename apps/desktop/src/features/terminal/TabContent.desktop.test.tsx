@@ -66,6 +66,9 @@ function sayNoPlaces(
   { client }: MockConnection,
   answer: () => Promise<unknown> = () => Promise.reject(apiError('guest_unreachable', 'no answer')),
 ) {
+  // A spy that is there already would call itself for ever.
+  const call: unknown = client.call;
+  if (vi.isMockFunction(call)) call.mockRestore();
   const real = client.call.bind(client);
   vi.spyOn(client, 'call').mockImplementation(((method, params) =>
     method === 'conversations.inUse' ? answer() : real(method, params)) as DaemonClient['call']);
@@ -200,7 +203,7 @@ describe('a tab whose conversation is in Claude Desktop', () => {
     sayNoPlaces(connection);
     await user.click(await screen.findByRole('button', { name: '在這裡繼續' }));
     expect(
-      await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ }),
+      await screen.findByRole('alertdialog', { name: '還不能確定這段對話有沒有開在別處' }),
     ).toBeInTheDocument();
     expect(restartTab).not.toHaveBeenCalled();
     unmount();
@@ -416,7 +419,7 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
 
   it('says so when it is looked at later, and asks once the person tries again', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
-    // Nobody can say so a second time: where it was found counts.
+    // Nobody can say so a second time: it may be there still.
     sayNoPlaces(connection);
     const id = failedTab(openInDesktop);
     const { user, unmount } = renderWithProviders(<Shown id={id} />, { connection });
@@ -424,7 +427,7 @@ describe('a tab that could not start a conversation Claude Desktop has', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await user.click((await screen.findAllByRole('button', { name: '重試' }))[0] as HTMLElement);
     expect(
-      await screen.findByRole('alertdialog', { name: /Work 的桌面版.*使用中/ }),
+      await screen.findByRole('alertdialog', { name: '還不能確定這段對話有沒有開在別處' }),
     ).toBeInTheDocument();
     expect(restartTab).not.toHaveBeenCalled();
     unmount();

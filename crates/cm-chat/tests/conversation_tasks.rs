@@ -275,6 +275,70 @@ fn adds_a_row_when_a_background_task_ends_and_updates_it_in_place() {
     );
 }
 
+/// A command on the computer that the CLI moved to the background as `k1`.
+fn moved(tool: &str, command: &str) -> Vec<Value> {
+    let said = format!(
+        "MCP tool \"host/{tool}\" is still running after 120s. It was moved to the background as \
+        task k1 and keeps running; you'll receive a notification with the result."
+    );
+    let name = format!("mcp__host__{tool}");
+    vec![
+        tool_start("c1", &name, json!({ "command": command })),
+        tool_end("c1", json!({ "text": said })),
+    ]
+}
+
+#[test]
+fn a_command_on_the_computer_ends_as_its_answer_says_not_as_the_cli_calls_it() {
+    let completed = "MCP task k1 (host/run) completed.";
+    for (command, answer, end) in [
+        ("cargo build", "exit code 101 · 190.00 s", TaskEnd::Failed),
+        ("cargo build", "exit code 0 · 190.00 s", TaskEnd::Done),
+        ("cat log | grep x", "exit code 1 · 130.00 s", TaskEnd::Done),
+        ("cargo build", "Error: result exceeds", TaskEnd::Unknown),
+    ] {
+        let mut harness = Harness::started();
+        harness.lines(moved("run", command));
+        harness.line(task_end("k1", None, "completed", completed, answer));
+        let row = ItemBody::TaskResult {
+            task: "k1".to_owned(),
+            title: command.to_owned(),
+            state: end,
+            summary: completed.to_owned(),
+        };
+        assert_eq!(results(&harness), [("task-result-k1".to_owned(), row)]);
+    }
+}
+
+#[test]
+fn a_command_that_only_began_has_no_row_and_its_call_says_so() {
+    let completed = "MCP task k1 (host/job_start) completed.";
+    let started = "started job j1 (pid 42); read its output with job_read";
+    let mut harness = Harness::started();
+    harness.lines(moved("job_start", "cargo test"));
+    harness.line(task_end("k1", None, "completed", completed, started));
+    assert!(results(&harness).is_empty());
+    assert!(tasks(&harness).is_empty());
+    let output = |harness: &Harness| {
+        harness
+            .items()
+            .into_iter()
+            .find_map(|item| match item.body {
+                ItemBody::Tool(call) => call.output,
+                _ => None,
+            })
+    };
+    assert_eq!(output(&harness).as_deref(), Some(started));
+    // It never did: that is an end, and a row.
+    let mut refused = Harness::started();
+    refused.lines(moved("job_start", "cargo test"));
+    refused.line(task_end("k1", None, "failed", "", "two builds are running"));
+    assert!(matches!(
+        &results(&refused)[..],
+        [(_, ItemBody::TaskResult { state: TaskEnd::Failed, title, .. })] if title == "cargo test"
+    ));
+}
+
 #[test]
 fn stops_a_task_at_once_when_a_stop_worked_and_the_clis_word_only_updates_it() {
     let mut harness = Harness::started();

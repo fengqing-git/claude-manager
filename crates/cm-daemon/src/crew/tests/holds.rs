@@ -1,20 +1,34 @@
 //! What holds work up, and who is told: members that go, work that was discarded, the person
-//! stopping a goal, retries that wait for room, what only the person may do.
+//! stopping a goal, retries that wait for room, disks on their way, what only the person may do.
 
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use cm_model::InstanceId;
 use cm_proto::{
-    CrewClosedHow, CrewGoalState, CrewMemberTarget, CrewTaskState, CrewWaitReason, SendCrewGoal,
-    UpdateCrewProject,
+    CrewClosedHow, CrewEventKind, CrewGoalState, CrewMemberTarget, CrewStopCause, CrewStopReason,
+    CrewTaskState, CrewWaitReason, DiskMoveStage, Event, InstanceState, InstanceStatus, Program,
+    SendCrewGoal, StatusChanged, TeamMemberRef, UpdateCrewGoal, UpdateCrewProject,
 };
+use futures::future::BoxFuture;
+use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
+use super::play::Played;
 use super::{Fixture, fixture};
 use crate::crew::actions::By;
 use crate::crew::engine::{End, Input, Start};
 use crate::crew::git::Landed;
 use crate::crew::lead_port::CrewForLead;
+use crate::crew::{Crew, Repos, Setup};
+use crate::disk_locations::Away;
+use crate::disk_move::IN_PROGRESS;
+use crate::events::EventBus;
+use crate::team::Linux;
+use crate::team::integration::tests::local::LocalLinux;
+use crate::team::linux::{FolderShare, LinuxCapacity, Process};
 
 #[tokio::test(start_paused = true)]
 async fn a_task_whose_member_goes_is_told_of_once() {
@@ -578,4 +592,329 @@ async fn a_member_gets_only_the_projects_folder_and_the_person_gives_a_wider_one
         .unwrap();
     fixture.crew.kick();
     assert_eq!(fixture.engines.next().await.spec.task, task);
+}
+
+/// The test's Linux, with the disks of some accounts on their way to another place.
+pub(super) struct MovingLinux {
+    linux: Arc<LocalLinux>,
+    events: EventBus,
+    moving: Mutex<Vec<InstanceId>>,
+}
+
+impl MovingLinux {
+    /// The crew goes on with it.
+    pub(super) async fn of(fixture: &mut Fixture) -> Arc<Self> {
+        let moving = Arc::new(Self {
+            linux: Arc::clone(&fixture.linux),
+            events: fixture.events.clone(),
+            moving: Mutex::default(),
+        });
+        let setup = Setup {
+            linux: Arc::clone(&moving) as Arc<dyn Linux>,
+            ..super::setup(
+                &fixture.root,
+                &fixture.store,
+                &fixture.events,
+                &fixture.linux,
+            )
+        };
+        let repos = Arc::clone(&fixture.places) as Arc<dyn Repos>;
+        fixture.go_on(Crew::with_repos(setup, repos)).await;
+        moving
+    }
+
+    pub(super) fn begins(&self, account: InstanceId) {
+        self.moving.lock().unwrap().push(account);
+        self.tell(account);
+    }
+
+    fn ends(&self, account: InstanceId) {
+        let mut moving = self.moving.lock().unwrap();
+        moving.retain(|other| *other != account);
+        drop(moving);
+        self.tell(account);
+    }
+
+    fn tell(&self, account: InstanceId) {
+        let mut status = InstanceStatus::stopped(Timestamp::UNIX_EPOCH);
+        status.state = self.state(account);
+        let change = StatusChanged {
+            instance: account,
+            status,
+        };
+        self.events.publish(Event::InstanceStatus(Box::new(change)));
+    }
+}
+
+impl Linux for MovingLinux {
+    fn prepare(&self, account: InstanceId) -> BoxFuture<'static, Result<(), String>> {
+        self.linux.prepare(account)
+    }
+
+    fn open(
+        &self,
+        account: InstanceId,
+        program: Program,
+        cwd: PathBuf,
+        env: Vec<(String, String)>,
+        origin: String,
+        tools: Option<String>,
+    ) -> BoxFuture<'static, Result<Process, String>> {
+        self.linux.open(account, program, cwd, env, origin, tools)
+    }
+
+    fn state(&self, account: InstanceId) -> InstanceState {
+        if self.moving.lock().unwrap().contains(&account) {
+            return InstanceState::Moving {
+                to: "/Volumes/Disk".into(),
+                stage: DiskMoveStage::Copying,
+                stages: vec![DiskMoveStage::Copying],
+            };
+        }
+        self.linux.state(account)
+    }
+
+    fn is_sign_in_ended(&self, account: InstanceId) -> bool {
+        self.linux.is_sign_in_ended(account)
+    }
+
+    fn mcp_connections(&self, account: InstanceId) -> usize {
+        self.linux.mcp_connections(account)
+    }
+
+    fn recheck_sign_in(&self, account: InstanceId) {
+        self.linux.recheck_sign_in(account);
+    }
+
+    fn running_since(&self, account: InstanceId) -> Option<Timestamp> {
+        self.linux.running_since(account)
+    }
+
+    fn read_usage(&self, account: InstanceId) -> BoxFuture<'static, Result<Vec<u8>, String>> {
+        self.linux.read_usage(account)
+    }
+
+    fn share_folder(&self, share: FolderShare) -> BoxFuture<'static, Result<(), String>> {
+        self.linux.share_folder(share)
+    }
+
+    fn read_capacity(&self, account: InstanceId) -> BoxFuture<'static, Option<LinuxCapacity>> {
+        self.linux.read_capacity(account)
+    }
+}
+
+/// The run cannot start for `why`, nor can the two after it.
+async fn never_starts(fixture: &Fixture, mut run: Played, why: &str) {
+    let ends = || End::CannotStart { detail: why.into() };
+    for _ in 0..2 {
+        run.end(ends());
+        run = fixture.engines.next().await;
+    }
+    run.end(ends());
+}
+
+/// A task of `member`, who works in Lucky's Linux, that stopped as its disk is on its way.
+async fn stopped_for_a_move(fixture: &Fixture, linux: &MovingLinux, member: &str) -> String {
+    let (task, run) = fixture.playing(member).await;
+    linux.begins(fixture.other);
+    never_starts(fixture, run, IN_PROGRESS).await;
+    let view = fixture.until(&task, CrewTaskState::Stopped).await;
+    assert_eq!(view.stop.unwrap().cause, Some(CrewStopCause::DiskMoving));
+    // The lead has heard of it, and the store has it.
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    task
+}
+
+async fn times_tried_again(fixture: &Fixture, task: &str) -> usize {
+    let history = fixture.crew.task_detail(task).await.unwrap().history;
+    history
+        .iter()
+        .filter(|event| event.what == CrewEventKind::Retried)
+        .count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_that_stopped_for_a_move_goes_on_in_its_conversation_once_it_is_over() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    let task = stopped_for_a_move(&fixture, &linux, "Front").await;
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert!(fixture.engines.is_idle().await, "the disk is on its way");
+    // Nobody is asked to send it a message for that.
+    let told = fixture.read_news().await;
+    assert!(
+        told.contains("Next: nothing, it goes on by itself"),
+        "{told}"
+    );
+    let read = fixture.lead("read", json!({"task": task})).await.unwrap();
+    let next = read["next"].as_str().unwrap();
+    assert!(next.starts_with("Nothing: it goes on by itself"), "{next}");
+    let listed = fixture.lead("tasks", json!({})).await.unwrap();
+    let next = listed["next"].as_str().unwrap();
+    assert!(!next.contains("Send what stopped"), "{next}");
+    let woken = fixture.leads.woken.lock().unwrap().len();
+
+    linux.ends(fixture.other);
+    let run = fixture.engines.next().await;
+    assert_eq!(run.spec.task, task);
+    let Start::Resume { session, .. } = &run.spec.start else {
+        panic!("{:?}", run.spec.start);
+    };
+    assert_eq!(session, "s-1");
+    run.started("s-1").await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    let news = fixture.news();
+    assert!(
+        news.contains("(Front) can work again.") && news.contains(&task),
+        "{news}"
+    );
+    let woken_since = fixture.leads.woken.lock().unwrap().len() - woken;
+    assert_eq!(woken_since, 0, "it hears of it when it next speaks");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_whose_place_waits_for_a_move_goes_on_once_it_is_over() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    // Codex works on this computer; Boss's Linux makes its worktrees.
+    *fixture.places.account.lock().unwrap() = Some(fixture.account);
+    *fixture.places.fails.lock().unwrap() = Some(IN_PROGRESS.into());
+    linux.begins(fixture.account);
+    let task = fixture.start("Codex").await;
+    // Its tries are 10 and 60 seconds apart.
+    tokio::time::sleep(Duration::from_secs(71)).await;
+    let view = fixture.until(&task, CrewTaskState::Stopped).await;
+    assert_eq!(view.stop.unwrap().cause, Some(CrewStopCause::DiskMoving));
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    let tried = times_tried_again(&fixture, &task).await;
+    assert_eq!(tried, 2, "the disk is on its way");
+
+    *fixture.places.fails.lock().unwrap() = None;
+    linux.ends(fixture.account);
+    assert_eq!(fixture.engines.next().await.spec.task, task);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_task_goes_on_once_for_each_move() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    let task = stopped_for_a_move(&fixture, &linux, "Front").await;
+    linux.ends(fixture.other);
+    let run = fixture.engines.next().await;
+    never_starts(&fixture, run, IN_PROGRESS).await;
+    fixture.until(&task, CrewTaskState::Stopped).await;
+    // Any other news of the account is no move that ended.
+    linux.tell(fixture.other);
+    fixture.crew.kick();
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert!(fixture.engines.is_idle().await, "it went on once for it");
+
+    linux.begins(fixture.other);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    linux.ends(fixture.other);
+    assert_eq!(fixture.engines.next().await.spec.task, task);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_that_ended_while_the_daemon_was_away_lets_its_tasks_go_on() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    let task = stopped_for_a_move(&fixture, &linux, "Front").await;
+    // The next daemon finds the account as any other.
+    fixture.restart().await;
+    assert_eq!(fixture.engines.next().await.spec.task, task);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_lets_nothing_go_on_that_someone_stopped_or_put_away() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    let closed = stopped_for_a_move(&fixture, &linux, "Front").await;
+    fixture
+        .crew
+        .close_task_by(&closed, CrewClosedHow::Discarded, false, By::You)
+        .await
+        .unwrap();
+    let given = stopped_for_a_move(&fixture, &linux, "Front").await;
+    fixture
+        .lead("move", json!({"task": given, "member": "Codex"}))
+        .await
+        .unwrap();
+    let codex = fixture.engines.next().await;
+    assert_eq!(codex.spec.task, given);
+    codex.started("s-2").await;
+    let mut stopped = Vec::new();
+    for by in [By::You, By::Lead] {
+        let (task, run) = fixture.playing("Front").await;
+        run.end(End::CannotStart {
+            detail: IN_PROGRESS.into(),
+        });
+        // Its next try is 10 seconds away.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        fixture.crew.stop_task_by(&task, by).await.unwrap();
+        stopped.push(task);
+    }
+    let (missing, run) = fixture.playing("Front").await;
+    never_starts(&fixture, run, Away::WORDS).await;
+    let view = fixture.until(&missing, CrewTaskState::Stopped).await;
+    assert_eq!(view.stop.unwrap().cause, Some(CrewStopCause::DiskMissing));
+    stopped.push(missing);
+    let lucky = TeamMemberRef::Account(fixture.other);
+    let side = fixture.add("Side", lucky, 1).await;
+    stopped.push(stopped_for_a_move(&fixture, &linux, "Side").await);
+    let gone = CrewMemberTarget {
+        project: fixture.project.clone(),
+        member: side,
+    };
+    fixture.crew.remove_member(gone).await.unwrap();
+
+    linux.ends(fixture.other);
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert!(fixture.engines.is_idle().await, "none goes on");
+    assert_eq!(fixture.view(&closed).await.state, CrewTaskState::Closed);
+    assert_eq!(fixture.view(&given).await.state, CrewTaskState::Working);
+
+    stopped.push(stopped_for_a_move(&fixture, &linux, "Front").await);
+    let archive = UpdateCrewGoal {
+        goal: fixture.goal.clone(),
+        title: None,
+        is_archived: Some(true),
+        base: None,
+    };
+    fixture.crew.update_goal(archive).await.unwrap();
+    linux.ends(fixture.other);
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert!(fixture.engines.is_idle().await, "its goal was put away");
+    for task in &stopped {
+        let state = fixture.view(task).await.state;
+        assert_eq!(state, CrewTaskState::Stopped, "{task}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_goes_on_after_a_move_waits_for_a_pause() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    let task = stopped_for_a_move(&fixture, &linux, "Front").await;
+    fixture.crew.pause_all().await.unwrap();
+    linux.ends(fixture.other);
+    let view = fixture.until_that(&task, |view| view.wait.is_some()).await;
+    assert_eq!(view.wait.unwrap().reason, CrewWaitReason::Paused);
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert!(fixture.engines.is_idle().await, "all work is paused");
+    fixture.crew.resume_all().await.unwrap();
+    assert_eq!(fixture.engines.next().await.spec.task, task);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_goal_stopped_while_a_disk_moves_stays_stopped() {
+    let mut fixture = fixture().await;
+    let linux = MovingLinux::of(&mut fixture).await;
+    let task = stopped_for_a_move(&fixture, &linux, "Front").await;
+    fixture.crew.stop_goal(&fixture.goal).await.unwrap();
+    let stop = fixture.view(&task).await.stop.unwrap();
+    assert_eq!((stop.reason, stop.cause), (CrewStopReason::ByYou, None));
+    linux.ends(fixture.other);
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    assert!(fixture.engines.is_idle().await, "the person stopped it");
 }

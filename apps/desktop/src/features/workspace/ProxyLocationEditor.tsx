@@ -95,12 +95,15 @@ export function ProxyLocationEditor({
               isPending={update.isPending}
               onPress={() => {
                 if (!report?.exitIp) return;
+                // The address other sites see is known more often than the one Claude sees: a
+                // correction made for it stays with it.
+                const exitIp = override?.exitIp ?? report.exitIp;
                 void update
                   .applyAsync({
                     proxyLocationOverride: {
                       kind: 'set',
                       value: {
-                        exitIp: report.exitIp,
+                        exitIp,
                         country: country.trim(),
                         countryCode: countryCode.trim().toUpperCase() || null,
                         region: region.trim() || null,

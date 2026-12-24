@@ -18,6 +18,7 @@ import { isForPerson } from './approval';
 import { handInWords, takeInProblem } from './handIn';
 import { pluginName } from './plugins';
 import { isTrouble } from './rail';
+import { stepWords } from './stepWords';
 import { conditionWords, holderWords, queueParts } from './waitDetails';
 import { heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
 
@@ -46,6 +47,12 @@ export function oneLine(text: string | undefined): string {
   return (text ?? '').replace(/\s+/g, ' ').trim();
 }
 
+/** What it called last, for a line of its own; '' for nothing worth one. */
+export function lastStep(task: CrewTask, t: TFunction): string {
+  const text = oneLine(task.lastTool?.text);
+  return stepWords(text, t) ?? text;
+}
+
 function working(task: CrewTask, context: WordContext, t: TFunction): string {
   if (context.isPaused) return t('crew.line.working.pausing');
   const activity = task.activity;
@@ -57,8 +64,11 @@ function working(task: CrewTask, context: WordContext, t: TFunction): string {
       return text || t('crew.line.working.thinking');
     case 'command':
       return text ? t('crew.line.working.command', { text }) : t('crew.line.working.commandBare');
-    case 'tool':
-      return text ? t('crew.line.working.tool', { text }) : t('crew.line.working.toolBare');
+    case 'tool': {
+      const words = stepWords(text, t);
+      if (words === null) return t('crew.line.working.tool', { text });
+      return words || t('crew.line.working.toolBare');
+    }
     case 'retrying':
       return text.includes(SANDBOX_BUSY)
         ? t('crew.line.working.sandboxBusy')

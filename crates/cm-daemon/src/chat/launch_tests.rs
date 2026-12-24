@@ -184,6 +184,35 @@ fn starts_with_any_level_but_never_with_another_commands_word() {
 }
 
 #[test]
+fn names_the_mode_that_does_not_ask_as_the_cli_does() {
+    let ready = Ready {
+        plugin_dir: None,
+        plugin_dirs: Vec::new(),
+        rendezvous: "/r.json".into(),
+        cli: None,
+        marketplace: None,
+        claimed: false,
+    };
+    let start = LaunchStart::New {
+        session: "33333333-2222-4333-8444-555555555555".into(),
+    };
+    let given = |mode: PermissionModeId, fallback: Option<PermissionModeId>, flag: &str| {
+        let choice = LaunchChoice {
+            mode: Some(mode),
+            ..LaunchChoice::default()
+        };
+        let args = claude_args(&ready, &start, &choice, fallback);
+        let at = args.iter().position(|arg| arg == flag).unwrap();
+        args[at + 1].clone()
+    };
+    let does_not_ask = PermissionModeId::DontAsk;
+    assert_eq!(given(does_not_ask, None, "--permission-mode"), "dontAsk");
+    let settings = given(PermissionModeId::Bypass, Some(does_not_ask), "--settings");
+    let settings: Value = serde_json::from_str(&settings).unwrap();
+    assert_eq!(settings["permissions"]["defaultMode"], "dontAsk");
+}
+
+#[test]
 fn makes_tokens_of_random_hex() {
     let token = random_hex(32);
     assert_eq!(token.len(), 64);

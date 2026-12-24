@@ -9,6 +9,7 @@ mod index;
 mod labels;
 mod projects;
 mod removal;
+mod rewound;
 mod status;
 
 pub(crate) use delete::delete;
@@ -19,6 +20,7 @@ pub(crate) use index::{
 };
 pub(crate) use labels::{labels, pin, rename};
 pub(crate) use projects::ProjectCounts;
+pub(crate) use rewound::settle_rewind;
 pub(crate) use status::status;
 
 use std::collections::{HashMap, HashSet};
@@ -36,12 +38,13 @@ use cm_store::{Store, StoreError};
 use futures::future::join_all;
 use tokio::time::Instant;
 
+use crate::crew::asker::{Asker, asker};
 use crate::daemon::Daemon;
 
 /// How long one account may take to say what it has open.
 const ASK_LIMIT: Duration = Duration::from_secs(5);
-/// `conversations.inUse` answers with what is known by then: the window that asks goes on after
-/// 4 s as if the conversation were open nowhere (`CHECK_TIMEOUT_MS` in `useContinueSession.ts`).
+/// `conversations.inUse` answers with what is known by then: the window that asks waits 4 s for it
+/// (`CHECK_TIMEOUT_MS` in `useContinueSession.ts`).
 const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 /// How long a conversation whose tab was closed a moment ago is given to end before its account
 /// is asked; one still there then is open there.
@@ -74,7 +77,8 @@ pub(crate) fn upgrade(store: &mut Store) -> Result<(), StoreError> {
     store.save_preferences(&preferences)
 }
 
-/// `conversations.inUse`.
+/// `conversations.inUse`. An error when nobody is known to have it open and a place could not
+/// say, so that the window asks the person first ([`told`]).
 pub(crate) async fn in_use(
     daemon: &Daemon,
     target: ConversationTarget,
@@ -94,10 +98,7 @@ pub(crate) async fn in_use(
         let home = daemon.mcp.home().to_owned();
         let read = tokio::task::spawn_blocking(move || open_here(&home, &session));
         let read = tokio::time::timeout_at(deadline, read).await;
-        read.ok()
-            .and_then(Result::ok)
-            .and_then(Result::ok)
-            .unwrap_or_default()
+        read.ok().and_then(Result::ok).and_then(Result::ok)
     };
     let asks = daemon
         .instances
@@ -107,34 +108,47 @@ pub(crate) async fn in_use(
             let session = session.clone();
             let leaving = daemon.chat_hosts.leaving(id, &session);
             async move {
-                let account = handle.account()?;
+                let Some(account) = handle.account() else {
+                    return Ok(None);
+                };
                 let ended = leaving.iter().map(|host| host.until_claude_ended());
                 let _ = tokio::time::timeout(LEAVE_WAIT, join_all(ended)).await;
-                let open = tokio::time::timeout_at(deadline, account.open_conversations())
-                    .await
-                    .ok()?;
+                let asked = account.checked_open_conversations();
+                let Ok(Ok(open)) = tokio::time::timeout_at(deadline, asked).await else {
+                    return Err(id);
+                };
                 let found: Vec<(bool, bool)> = open
                     .iter()
                     .filter(|open| open.session == session)
                     .map(|open| (open.busy, open.desktop))
                     .collect();
-                (!found.is_empty()).then(|| OpenConversation {
+                Ok((!found.is_empty()).then(|| OpenConversation {
                     instance: Some(id),
                     busy: found.iter().any(|(busy, _)| *busy),
                     desktop: found.iter().any(|(_, desktop)| *desktop),
-                })
+                }))
             }
         });
     let (here, there) = tokio::join!(here, join_all(asks));
+    let mut unsure = here.is_none().then(|| delete::unsure("thisComputer", None));
     let mut places: Vec<OpenConversation> = here
         .into_iter()
+        .flatten()
         .map(|busy| OpenConversation {
             instance: None,
             busy,
             desktop: false,
         })
-        .chain(there.into_iter().flatten())
         .collect();
+    for answer in there {
+        match answer {
+            Ok(place) => places.extend(place),
+            Err(id) => {
+                tracing::debug!(instance = %id, "an account could not say whether a conversation is open");
+                unsure.get_or_insert_with(|| delete::unsure("account", None));
+            }
+        }
+    }
     for id in taking {
         match places.iter_mut().find(|place| place.instance == Some(id)) {
             Some(place) => place.desktop = true,
@@ -145,7 +159,21 @@ pub(crate) async fn in_use(
             }),
         }
     }
-    Ok(places)
+    told(places, unsure, matches!(asker(), Ok(Asker::Person)))
+}
+
+/// What whoever asks is told of `places`, which are all that is known when `unsure` says why some
+/// place could not say. With none of them the person hears that instead; a plugin always gets
+/// what is known.
+fn told(
+    places: Vec<OpenConversation>,
+    unsure: Option<ApiError>,
+    is_person: bool,
+) -> Result<Vec<OpenConversation>, ApiError> {
+    match unsure {
+        Some(unsure) if is_person && places.is_empty() => Err(unsure),
+        _ => Ok(places),
+    }
 }
 
 /// Whether this computer's own Claude Code has the conversation open, once per live process;

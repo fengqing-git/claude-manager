@@ -1,8 +1,8 @@
 //! The fake guest: a russh server that recognises the scripts cm-instance
-//! sends (assets, mounts, clock, time zone and locale, cloud-init,
-//! provisioning, local SSH keys, poweroff, the export worker's copier), the
-//! Claude Code installer and a few session commands. Nothing is ever executed
-//! on the host.
+//! sends (the new disk's identity, assets, mounts, clock, time zone and locale,
+//! cloud-init, provisioning, local SSH keys, poweroff, the export worker's
+//! copier), the Claude Code installer and a few session commands. Nothing is
+//! ever executed on the host.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -30,6 +30,8 @@ const CHROME_SESSION: &str = "/usr/local/libexec/cm/cm-chrome-session";
 pub struct GuestOs {
     /// Explicit loopback fixtures exposed through SSH direct-tcpip in tests.
     pub tcp_services: HashMap<u16, std::net::SocketAddr>,
+    /// The next N disk initializers fail, as when one of Linux's tools refuses the new disk.
+    pub disk_identity_failures: u32,
     pub assets_installed: bool,
     pub provisioned: bool,
     /// The next N package installations from Debian fail.

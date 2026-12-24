@@ -7,13 +7,16 @@
 //! up their message and are told as `done`. A key itself is let go only by age or count.
 //!
 //! A message taken back out of the queue leaves its key marked: sent again by itself under it, it
-//! still goes nowhere, and whoever asks is told ([`Keys::is_withdrawn`]).
+//! still goes nowhere, and whoever asks is told ([`Keys::is_withdrawn`]). One entered that no turn
+//! came of is marked too, and sent again under its key it goes ([`Keys::unstarted`]).
 
 use std::collections::VecDeque;
 
 use cm_chat_proto::ChatCommandResult;
 use cm_chat_proto::Timestamp;
 use cm_chat_proto::limits::{KEPT_KEY_BYTES, KEPT_KEYS, KEY_LIFETIME_SECONDS, encoded_len};
+
+use super::WithdrawnKey;
 
 /// Room for a key's record beside its key and its result.
 const KEY_ROOM: usize = 64;
@@ -53,6 +56,8 @@ struct Taken {
     kept: Kept,
     /// What was sent under it left the queue again, and went nowhere.
     is_withdrawn: bool,
+    /// What was sent under it was entered, and the conversation said that no turn came of it.
+    is_unstarted: bool,
 }
 
 impl Taken {
@@ -95,12 +100,17 @@ impl Keys {
         self.forget_old(now);
         self.taken
             .iter()
-            .find(|taken| taken.key == key)
+            .find(|taken| taken.key == key && !taken.is_unstarted)
             .map(|taken| taken.kept.clone())
     }
 
     pub(crate) fn remember(&mut self, key: &str, now: Timestamp, result: &ChatCommandResult) {
         self.forget_old(now);
+        if let Some(at) = self.taken.iter().position(|taken| taken.key == key)
+            && let Some(before) = self.taken.remove(at)
+        {
+            self.bytes -= before.bytes();
+        }
         if self.taken.len() >= KEPT_KEYS {
             self.pop_oldest();
         }
@@ -109,6 +119,7 @@ impl Keys {
             at: now,
             kept: Kept::of(result),
             is_withdrawn: false,
+            is_unstarted: false,
         };
         self.bytes += taken.bytes();
         self.taken.push_back(taken);
@@ -126,6 +137,20 @@ impl Keys {
         }
     }
 
+    /// Whether no turn came of the message sent under `key`; one may yet, where hooks of the
+    /// person's take long.
+    pub(crate) fn unstarted(&mut self, key: &str, is_unstarted: bool) {
+        if let Some(taken) = self.taken.iter_mut().find(|taken| taken.key == key) {
+            taken.is_unstarted = is_unstarted;
+        }
+    }
+
+    pub(crate) fn is_unstarted(&self, key: &str) -> bool {
+        self.taken
+            .iter()
+            .any(|taken| taken.key == key && taken.is_unstarted)
+    }
+
     /// Whether what was sent under `key` was taken back; nothing for a key not known.
     pub(crate) fn is_withdrawn(&mut self, key: &str, now: Timestamp) -> Option<bool> {
         self.forget_old(now);
@@ -133,6 +158,19 @@ impl Keys {
             .iter()
             .find(|taken| taken.key == key)
             .map(|taken| taken.is_withdrawn)
+    }
+
+    /// The keys whose message was taken back, oldest first.
+    pub(crate) fn withdrawn(&mut self, now: Timestamp) -> Vec<WithdrawnKey> {
+        self.forget_old(now);
+        self.taken
+            .iter()
+            .filter(|taken| taken.is_withdrawn)
+            .map(|taken| WithdrawnKey {
+                key: taken.key.clone(),
+                at: taken.at,
+            })
+            .collect()
     }
 
     /// The oldest messages given back go first, then, should that not do, the oldest keys.

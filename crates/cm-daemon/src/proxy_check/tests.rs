@@ -101,7 +101,7 @@ async fn where_claude_sees_the_exit_counts_and_is_located() {
     assert_eq!(found.check.country.as_deref(), Some("US"));
     let timezone = found.check.location.unwrap().timezone;
     assert_eq!(timezone.as_deref(), Some("America/Chicago"));
-    assert_eq!(found.others_ip, None, "the exit of another way");
+    assert_eq!(found.check.others_ip, None, "the exit of another way");
     assert!(!found.awaits_claude);
 }
 
@@ -121,8 +121,31 @@ async fn the_exit_other_sites_see_counts_while_claudes_does_not_answer() {
         .unwrap();
     assert_eq!(found.check.exit_ip, "203.0.113.7");
     assert!(!found.check.is_split);
-    assert_eq!(found.others_ip, None);
+    assert_eq!(found.check.others_ip, None);
     assert!(found.awaits_claude);
+}
+
+#[tokio::test]
+async fn what_other_sites_see_is_told_only_where_claude_sees_another_address() {
+    for (claude, others) in [("203.0.113.8", Some("203.0.113.7")), ("203.0.113.7", None)] {
+        let socks = MockSocks::start().await;
+        socks.reply(CLAUDE_HOST, 80, trace(claude, "JP"));
+        socks.reply("trace.cm-test.invalid", 80, trace("203.0.113.7", "JP"));
+        let (exit, geolocation) = services();
+        let endpoint = Endpoint {
+            config: socks.proxy(),
+            lease: None,
+        };
+        let exits = ExitWatch::new(Duration::MAX);
+        let question = Question::test("account proxy", &exits);
+        let found = check_through(&endpoint, &exit, &geolocation, question)
+            .await
+            .unwrap();
+        assert!(!found.check.is_split);
+        assert_eq!(found.check.exit_ip, claude);
+        assert_eq!(found.check.others_ip.as_deref(), others);
+        assert!(!found.awaits_claude);
+    }
 }
 
 #[tokio::test]
@@ -139,7 +162,7 @@ async fn a_hidden_proxy_shows_neither_of_its_addresses() {
         .unwrap();
     let token = |ip: [u8; 4]| crate::hidden_proxy::exit_token(&config, ip.into());
     assert_eq!(found.check.exit_ip, token([203, 0, 113, 8]));
-    assert_eq!(found.others_ip, Some(token([203, 0, 113, 7])));
+    assert_eq!(found.check.others_ip, Some(token([203, 0, 113, 7])));
     assert!(!format!("{found:?}").contains("203.0.113."));
 }
 

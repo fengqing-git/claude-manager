@@ -1,8 +1,26 @@
+/*
+ * The header's one line. In a narrow window the search gives way first, then the count beside the
+ * title, which goes whole, and the title last.
+ */
+.storeHeader > :last-child {
+  flex: 1;
+  max-width: max-content;
+}
+
+/* A count that no longer fits beside the title wraps onto a line that is clipped away. */
+.storeHeader > :first-child {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: var(--leading-page-title);
+  overflow: clip;
+}
+
 .actions {
-  display: flex;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(112px, 220px) max-content;
   align-items: center;
   gap: 8px;
-  min-width: 0;
 }
 
 .tabLabel {

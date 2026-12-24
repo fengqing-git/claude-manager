@@ -65,6 +65,45 @@ pub(crate) struct OpenedSession {
     pub(crate) terminate_on_drop: DropGuard,
 }
 
+#[cfg(test)]
+impl OpenedSession {
+    /// One whose account said `why` it stops and whose program then ended, both before anyone
+    /// looked.
+    pub(crate) fn ended_with_its_account(instance: InstanceId, why: NoticeCode) -> Self {
+        let (input, _) = mpsc::channel(1);
+        let (printed, output) = mpsc::channel(1);
+        let exit = crate::runtime::SessionOutput::Exit(cm_proto::ExitStatus::Code(0));
+        assert!(printed.try_send(exit).is_ok());
+        let (told, ending) = oneshot::channel();
+        assert!(told.send(why).is_ok());
+        let terminate = CancellationToken::new();
+        let id = SessionId::generate();
+        Self {
+            info: SessionInfo {
+                id,
+                instance,
+                kind: SessionKind::Claude,
+                client: ClientKind::Gui,
+                cwd: "/Users/someone/app".into(),
+                origin: "app".into(),
+                started_at: Timestamp::now(),
+            },
+            io: SessionIo {
+                input,
+                output,
+                terminate: terminate.clone(),
+                ready: None,
+            },
+            ending,
+            activity: ActivityGuard::new(
+                super::activity::Activity::Session(id),
+                mpsc::unbounded_channel().0,
+            ),
+            terminate_on_drop: terminate.drop_guard(),
+        }
+    }
+}
+
 /// Talks to one account's actor.
 #[derive(Clone)]
 pub(crate) struct InstanceHandle {

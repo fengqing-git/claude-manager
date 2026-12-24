@@ -304,8 +304,9 @@ pub struct Registered {
     pub session: String,
     /// Answering right now rather than waiting for the person.
     pub busy: bool,
-    /// Ending it would cut something off: a turn, a question in it to the person (`waiting`), or
-    /// a command in the background (`shell`). Whatever it does not call `idle` counts.
+    /// Ending it may cut something off, so the person is asked first: a turn, a question in it to
+    /// them (`waiting`), or a command in the background (`shell`). Whatever it does not call
+    /// `idle` counts, and one that says nothing, as older Claude Codes do, may be at anything.
     #[serde(default)]
     pub at_work: bool,
     /// The Claude Code of Claude Desktop's Code tab (桌面版) in an account's Linux, as the
@@ -331,7 +332,7 @@ pub fn registered(json: &[u8]) -> Option<Registered> {
         pid,
         session: session.to_owned(),
         busy: status == Some("busy"),
-        at_work: status.is_some_and(|status| status != "idle"),
+        at_work: status != Some("idle"),
         desktop: value.get(DESKTOP_KEY).and_then(serde_json::Value::as_bool) == Some(true),
     })
 }

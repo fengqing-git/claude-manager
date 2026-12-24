@@ -4,8 +4,8 @@ mod common;
 
 use cm_chat_proto::{
     AddChatImage, Capability, ChatAction, ChatCommand, ChatHello, ChatImageQuery, ChatItemsQuery,
-    ChatListQuery, CloseChat, ItemTextQuery, MarkChatSeen, OpenChat, RequestError, StartChat,
-    ViewerRequest, limits, parse_request,
+    ChatListQuery, CloseChat, ItemTextQuery, MarkChatSeen, OpenChat, PermissionModeId,
+    RequestError, StartChat, ViewerRequest, limits, parse_request,
 };
 use common::{INSTANCE, SESSION, chat_json};
 use serde_json::{Value, json};
@@ -90,7 +90,7 @@ fn refuses_kinds_and_values_it_does_not_know() {
     ] {
         assert!(matches!(refused(value), RequestError::Malformed(_)));
     }
-    let unknown_mode = refused(command(json!({ "kind": "setMode", "mode": "dontAsk" })));
+    let unknown_mode = refused(command(json!({ "kind": "setMode", "mode": "turbo" })));
     assert!(matches!(unknown_mode, RequestError::Unsupported("mode")));
     assert_eq!(unknown_mode.reason(), Some("unsupported"));
     let unknown_decision = refused(command(
@@ -465,6 +465,25 @@ fn takes_full_access_at_the_start_only_confirmed_and_from_a_viewer_given_it() {
     assert!(matches!(
         parse::<StartChat>(&start(json!({ "mode": "turbo", "confirmDangerous": true }))),
         Err(RequestError::Unsupported("mode"))
+    ));
+}
+
+/// Claude Code's settings or a launch start a session in it; from another mode no key leads there.
+#[test]
+fn takes_dont_ask_at_the_start_and_never_as_a_mode_to_go_over_to() {
+    let started: StartChat = parse(&start(json!({ "mode": "dontAsk" }))).expect("a start in it");
+    assert_eq!(started.mode, Some(PermissionModeId::DontAsk));
+    assert!(started.check_rights(&[]).is_ok());
+    assert!(matches!(
+        refused(command(json!({ "kind": "setMode", "mode": "dontAsk" }))),
+        RequestError::Unsupported("mode")
+    ));
+    let approve = json!({ "kind": "plan", "decision": { "kind": "approve", "then": "dontAsk" } });
+    assert!(matches!(
+        refused(command(
+            json!({ "kind": "answer", "card": "c", "answer": approve })
+        )),
+        RequestError::Unsupported("answer.then")
     ));
 }
 

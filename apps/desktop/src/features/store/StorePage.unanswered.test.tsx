@@ -1,5 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { storeKeys } from './data/storeKeys';
@@ -98,6 +99,28 @@ describe('before the store has said whether it is open, as right after signing i
     answers(store, false);
     await act(() => vi.advanceTimersByTimeAsync(180_000));
     expect(looks()).toBe(2);
+    store.unmount();
+  });
+
+  it('a look lost with the connection is made up for, and the store opens', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const call = connection.client.call.bind(connection.client);
+    let isLost = true;
+    connection.client.call = (async (method: string, params: unknown) => {
+      if (isLost && method === 'store.status') {
+        throw new DaemonError(apiError('disconnected', 'the connection to the daemon was lost'));
+      }
+      return call(method as never, params as never);
+    }) as typeof connection.client.call;
+    const store = renderStore(connection);
+    expect(await screen.findByText(ON_ITS_WAY)).toBeInTheDocument();
+    await settled(store);
+    expect(screen.getByText(ON_ITS_WAY)).toBeInTheDocument();
+
+    isLost = false;
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(await screen.findByRole('searchbox')).toBeInTheDocument();
     store.unmount();
   });
 });

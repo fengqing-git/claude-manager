@@ -150,4 +150,44 @@ describe('proxy region selection', () => {
       'America/Los_Angeles',
     );
   });
+
+  describe('when other sites see another address than Claude', () => {
+    const others = '198.51.100.139';
+    const twofold: ProxyReport = { ...report, othersIp: others };
+    const correctedAt = (exitIp: string) => {
+      const view = structuredClone(sampleInstance('work'));
+      view.instance.proxyLocationOverride = {
+        exitIp,
+        country: 'Germany',
+        countryCode: 'DE',
+        region: null,
+        city: 'Berlin',
+        timezone: 'Europe/Berlin',
+      };
+      return view;
+    };
+    const germany = { timezone: 'Europe/Berlin', locale: 'de_DE.UTF-8' };
+    const california = { timezone: 'America/Los_Angeles', locale: 'en_US.UTF-8' };
+
+    it.each([
+      ['Claude sees', '198.51.100.138'],
+      ['other sites see', others],
+    ])('honors a correction of the address %s', (_, exitIp) => {
+      const view = correctedAt(exitIp);
+      expect(matchingLocationOverride(view.instance, twofold)?.city).toBe('Berlin');
+      expect(environmentForProxy(view, twofold)).toEqual(germany);
+    });
+
+    it('leaves out a correction of neither address', () => {
+      const view = correctedAt('203.0.113.1');
+      expect(matchingLocationOverride(view.instance, twofold)).toBeNull();
+      expect(environmentForProxy(view, twofold)).toEqual(california);
+    });
+
+    it('goes by the one address that an older background service tells', () => {
+      const known = correctedAt('198.51.100.138');
+      expect(matchingLocationOverride(known.instance, report)?.city).toBe('Berlin');
+      expect(matchingLocationOverride(correctedAt(others).instance, report)).toBeNull();
+    });
+  });
 });

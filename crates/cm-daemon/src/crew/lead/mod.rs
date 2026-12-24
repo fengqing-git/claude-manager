@@ -127,8 +127,8 @@ pub(super) struct Slot {
     project: String,
     /// The lead whose Claude Code runs it, while one does.
     running: Mutex<Option<Lead>>,
-    /// Why it waits, as last told.
-    waiting: Mutex<Option<CrewGoalWaiting>>,
+    /// Why it waits, as last told; without a reason for the person, who stopped it.
+    waiting: Mutex<Option<Option<CrewGoalWaiting>>>,
     /// The goal says that a menu holds its terminal.
     is_menu_told: Mutex<bool>,
     /// The person waits for it to be taken up.

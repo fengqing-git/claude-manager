@@ -43,8 +43,8 @@ pub(crate) struct Surroundings {
 /// What changed, for `chat.listChanged`, notifications and whatever keeps the computer awake.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ChatChange {
-    /// A live conversation's entry: at once when it comes to need the person, else at most once
-    /// a second for each conversation.
+    /// A live conversation's entry: at once when it comes to need the person or is unseen no
+    /// more, else at most once a second for each conversation.
     Listed(Box<ChatListEntry>),
     /// The conversation is no longer live.
     Gone(ChatRef),
@@ -79,6 +79,21 @@ impl Live {
 
     pub(crate) fn chat(&self) -> ChatRef {
         self.runner.status().borrow().chat.clone()
+    }
+
+    /// Whether it is on its way out: its host ending, its `claude` ended by a window and yet to
+    /// go, or all over with its runner yet to say so. A tab that says it closes is taken at its
+    /// word, but once `is_late` only while a question waits at its bridge, as the removal of its
+    /// worktree does: the app may have gone meanwhile.
+    pub(super) fn is_leaving(&self, is_late: bool) -> bool {
+        let has_ended = self.runner.status().borrow().ended.is_some();
+        let is_asked = self.asks.available_permits() < cm_proto::MAX_ASKS_PER_CHAT;
+        let host = self.host.lock();
+        let is_over = host.is_closed || !host.is_live();
+        host.is_leaving()
+            || host.is_claude_closing()
+            || (!has_ended && is_over)
+            || (host.is_tab_closing() && (!is_late || is_asked))
     }
 
     /// Whether `chat` is a fork's stand-in, not yet its own session.
@@ -299,9 +314,12 @@ impl ChatService {
     }
 
     /// The live conversation `chat`, for a command. One a tab runs on the app's own engine
-    /// takes none from here: it is in use there.
+    /// takes none from here: it is in use there. One whose host is on its way out takes none
+    /// either, as what it took would go with it; a tab that only closes still asks through it
+    /// for its worktree's removal.
     pub(crate) fn live(&self, chat: &ChatRef) -> Result<Arc<Live>, ApiError> {
         match self.find(chat) {
+            Found::Live(live) if live.host.lock().is_leaving() => Err(ended()),
             Found::Live(live) => Ok(live),
             Found::Ended { .. } => Err(ended()),
             Found::Closed if self.runs_on_app(chat) => Err(in_use()),

@@ -9,6 +9,7 @@ use std::path::{Component, Path};
 
 use nix::errno::Errno;
 use nix::fcntl::{AtFlags, OFlag, openat};
+use nix::libc::dev_t;
 use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
 
@@ -21,6 +22,7 @@ const FOLDER: OFlag = OFlag::O_RDONLY
 
 pub(super) struct Folder {
     fd: OwnedFd,
+    disk: dev_t,
 }
 
 fn is_folder(about: &FileStat) -> bool {
@@ -29,6 +31,7 @@ fn is_folder(about: &FileStat) -> bool {
 
 impl remove::Folder for Folder {
     type Other = ();
+    type Disk = dev_t;
 
     fn open(path: &Path) -> io::Result<Self> {
         if !path.is_absolute() {
@@ -50,7 +53,12 @@ impl remove::Folder for Folder {
                 }
             }
         }
-        Ok(Self { fd })
+        let disk = fstat(&fd)?.st_dev;
+        Ok(Self { fd, disk })
+    }
+
+    fn disk(&self) -> dev_t {
+        self.disk
     }
 
     fn names(&self) -> io::Result<Vec<OsString>> {
@@ -88,7 +96,10 @@ impl remove::Folder for Folder {
         if (opened.st_dev, opened.st_ino) != (about.st_dev, about.st_ino) {
             return Err(io::Error::other("another folder took its place"));
         }
-        Ok(Entry::Folder(Self { fd }))
+        Ok(Entry::Folder(Self {
+            fd,
+            disk: opened.st_dev,
+        }))
     }
 
     fn remove(&self, name: &OsStr, entry: Entry<Self>) -> io::Result<()> {

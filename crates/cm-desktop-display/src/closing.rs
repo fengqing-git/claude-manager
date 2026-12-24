@@ -5,14 +5,26 @@
 
 use std::time::{Duration, Instant};
 
+use cm_desktop_wire::WindowId;
+
+/// How often the app's processes are looked at while it has no window.
+pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(250);
+/// The same while it answers, which may take hours: each look reads every process there is.
+const LOOK_WHILE_ANSWERING: Duration = Duration::from_millis(1500);
 /// How long the person's closing counts. Google Chrome may ask "Leave site?" first; once they
 /// stayed, a restart much later is no close.
 const CLOSE_COUNTS: Duration = Duration::from_secs(45);
+/// The same for a click where the app draws the button that closes (`close_button`): its window
+/// goes right away, even on a busy computer. Later, the app took it away for another reason.
+const CLICK_COUNTS: Duration = Duration::from_secs(3);
 /// A window on its way that is not there by then does not come.
 const COMING_PATIENCE: Duration = Duration::from_secs(60);
 /// From the person's closing to the end, for an app that keeps running without a window: long
 /// enough to see a restart begin.
 const CLOSE_SETTLE: Duration = Duration::from_millis(600);
+/// The same after such a click. It may have been for the button beside it, just as the app
+/// replaced the window by itself: long enough to see the new one.
+const CLICK_SETTLE: Duration = Duration::from_secs(2);
 /// No main process for this long: it quit, and is not between two of them.
 const QUIT_SETTLE: Duration = Duration::from_millis(500);
 /// The same while a window is on its way: what was to show it quit, as an app that is quitting
@@ -36,7 +48,8 @@ pub(crate) struct Seen {
 pub(crate) enum Verdict {
     /// A window is there, or none was ever shown: nothing to look for.
     Settled,
-    LookAgain,
+    /// Look again after this long.
+    LookAgain(Duration),
     /// It quit by itself.
     HasQuit,
     /// It runs on without a window: it is to be asked to quit.
@@ -54,6 +67,16 @@ enum Phase {
     Gone(Instant),
 }
 
+/// A window the person closed; it may still be there.
+#[derive(Debug, Clone, Copy)]
+struct Closed {
+    window: WindowId,
+    /// It counts until then.
+    until: Instant,
+    /// From its going to the end.
+    settle: Duration,
+}
+
 #[derive(Debug)]
 pub(crate) struct Closing {
     /// How long the app may run without a window the person did not close.
@@ -61,10 +84,9 @@ pub(crate) struct Closing {
     /// Whether the app ends itself with its last window, given `grace` to do so.
     quits_itself: bool,
     phase: Phase,
-    /// The person last closed a window.
-    closed_at: Option<Instant>,
-    /// The last window went because of it.
-    is_closed: bool,
+    closed: Vec<Closed>,
+    /// The last window went because the person closed it: how long from then to the end.
+    settle: Option<Duration>,
     /// The main processes as the last window went.
     mains: Vec<Main>,
     without_main_since: Option<Instant>,
@@ -76,16 +98,30 @@ impl Closing {
             grace,
             quits_itself,
             phase: Phase::Starting,
-            closed_at: None,
-            is_closed: false,
+            closed: Vec::new(),
+            settle: None,
             mains: Vec::new(),
             without_main_since: None,
         }
     }
 
-    /// The person closed a window; the app may still ask them whether to.
-    pub fn close_asked(&mut self, now: Instant) {
-        self.closed_at = Some(now);
+    /// The person closed `window`; the app may still ask them whether to.
+    pub fn close_asked(&mut self, window: WindowId, now: Instant) {
+        self.close(window, now + CLOSE_COUNTS, CLOSE_SETTLE, now);
+    }
+
+    /// The person clicked where the app draws the button that closes `window`.
+    pub fn close_clicked(&mut self, window: WindowId, now: Instant) {
+        self.close(window, now + CLICK_COUNTS, CLICK_SETTLE, now);
+    }
+
+    fn close(&mut self, window: WindowId, until: Instant, settle: Duration, now: Instant) {
+        self.closed.retain(|closed| closed.until >= now);
+        self.closed.push(Closed {
+            window,
+            until,
+            settle,
+        });
     }
 
     /// This computer asks the app for a window.
@@ -100,16 +136,18 @@ impl Closing {
         self.without_main_since = None;
     }
 
-    /// The last window went away while `mains` ran; false when there was none.
-    pub fn windows_gone(&mut self, mains: Vec<Main>, now: Instant) -> bool {
+    /// The last window, `gone`, went away while `mains` ran; false when there was none.
+    pub fn windows_gone(&mut self, gone: Option<WindowId>, mains: Vec<Main>, now: Instant) -> bool {
         if self.phase != Phase::Shown {
             return false;
         }
         self.phase = Phase::Gone(now);
-        self.is_closed = self
-            .closed_at
-            .take()
-            .is_some_and(|at| now.saturating_duration_since(at) <= CLOSE_COUNTS);
+        self.settle = self
+            .closed
+            .drain(..)
+            .filter(|closed| Some(closed.window) == gone && closed.until >= now)
+            .map(|closed| closed.settle)
+            .min();
         self.mains = mains;
         true
     }
@@ -125,34 +163,30 @@ impl Closing {
                 if now.saturating_duration_since(since) >= COMING_PATIENCE {
                     self.gone_again(seen, now);
                 }
-                return Verdict::LookAgain;
+                return Verdict::LookAgain(LOOK_EVERY);
             }
             Phase::Gone(since) => since,
         };
         let is_new = |main: &Main| !self.mains.contains(main);
         if seen.is_restarting || seen.mains.iter().any(is_new) {
             self.coming(now);
-            return Verdict::LookAgain;
+            return Verdict::LookAgain(LOOK_EVERY);
         }
         if self.has_quit(seen, QUIT_SETTLE, now) {
             return Verdict::HasQuit;
         }
         if seen.mains.is_empty() {
-            return Verdict::LookAgain;
+            return Verdict::LookAgain(LOOK_EVERY);
         }
         if seen.is_answering {
             self.gone_again(seen, now);
-            return Verdict::LookAgain;
+            return Verdict::LookAgain(LOOK_WHILE_ANSWERING);
         }
-        let patience = if self.is_closed && !self.quits_itself {
-            CLOSE_SETTLE
-        } else {
-            self.grace
-        };
-        if now.saturating_duration_since(since) >= patience {
+        let settle = self.settle.filter(|_| !self.quits_itself);
+        if now.saturating_duration_since(since) >= settle.unwrap_or(self.grace) {
             Verdict::Windowless
         } else {
-            Verdict::LookAgain
+            Verdict::LookAgain(LOOK_EVERY)
         }
     }
 
@@ -174,7 +208,7 @@ impl Closing {
     /// Still no window, for a reason that is over: the whole grace runs again.
     fn gone_again(&mut self, seen: &Seen, now: Instant) {
         self.phase = Phase::Gone(now);
-        self.is_closed = false;
+        self.settle = None;
         self.mains.clone_from(&seen.mains);
         self.without_main_since = None;
     }

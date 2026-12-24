@@ -20,6 +20,7 @@ use super::command::Commander;
 use super::errors::{to_phone, to_phone_of};
 use super::gate::{self, Action};
 use super::session::{Allowed, Given, allowed_now, given_now, viewer_of};
+use super::shown;
 use super::text::defuse_mentions;
 use crate::remote::audit;
 use crate::remote::secrets::PhoneId;
@@ -175,10 +176,11 @@ pub(super) async fn resume(
             sent,
         } => {
             let (sent, unsent) = split(sent.map_err(|error| to_phone_of(&error, account)));
+            let (mode, previous_mode) = shown::mode_and_previous(mode, last);
             ChatResumed {
                 chat,
                 mode,
-                previous_mode: last.filter(|last| *last != mode),
+                previous_mode,
                 is_joined: false,
                 sent,
                 unsent,
@@ -193,7 +195,7 @@ pub(super) async fn resume(
             let (sent, unsent) = split(commander.carry_out(command).await);
             ChatResumed {
                 chat,
-                mode: mode.unwrap_or(PermissionModeId::Unknown),
+                mode: mode.map_or(PermissionModeId::Unknown, shown::mode),
                 previous_mode: None,
                 is_joined: true,
                 sent,

@@ -1,10 +1,10 @@
 //! `tasks/taskModel.test.ts` of the desktop, against the list's functions.
 
-use cm_chat_proto::Timestamp;
-use cm_chat_proto::ToolState;
+use cm_chat_proto::limits::MAX_TOOL_STRING_BYTES;
+use cm_chat_proto::{TaskEnd, Timestamp, ToolState};
 use serde_json::{Value, json};
 
-use super::{CallSeen, Step, Task, TaskKind, TaskState, Tasks, task_kind_of};
+use super::{CallSeen, Step, Task, TaskKind, TaskState, Tasks, result_of, task_kind_of};
 use crate::wire::{InFlightTask, LaunchedTask};
 
 fn at(ms: i64) -> Timestamp {
@@ -277,6 +277,162 @@ fn keeps_what_a_task_left_when_its_last_word_brings_nothing_new() {
     tasks.set_output("shell-1", "kept");
     tasks.end_task((Some("shell-1"), None), "completed", "", "", at(5));
     assert_eq!(first(&tasks).result, "kept");
+}
+
+/// The CLI's word that it waits for a command on the computer no longer.
+fn moved(tool: &str, command: &str, task: &str) -> Tasks {
+    let said = format!(
+        "MCP tool \"host/{tool}\" is still running after 120s. It was moved to the background as \
+        task {task} and keeps running; you'll receive a notification with the result."
+    );
+    let started = call(
+        &format!("mcp__host__{tool}"),
+        json!({ "command": command }),
+        1000,
+    );
+    let mut tasks = Tasks::default();
+    tasks.end_call("t1", Some(&started), (false, &said), None, at(121_000));
+    tasks
+}
+
+/// How the CLI's word on `k1` reads in the conversation, that being completed to it whatever the
+/// answer is.
+fn told(tasks: &mut Tasks, tool: &str, answer: &str) -> Option<TaskEnd> {
+    let summary = format!("MCP task k1 ({tool}) completed.");
+    tasks.end_task(
+        (Some("k1"), None),
+        "completed",
+        &summary,
+        answer,
+        at(191_000),
+    )?;
+    result_of(first(tasks)).map(|(state, _)| state)
+}
+
+#[test]
+fn goes_by_what_a_command_on_the_computer_says_of_how_it_left() {
+    for (answer, end) in [
+        ("exit code 0 · 1.00 s\nstdout:\nexit code 2", TaskEnd::Done),
+        ("exit code 101 · 190.00 s", TaskEnd::Failed),
+        ("exit code 1 · 1.00 s", TaskEnd::Failed),
+        ("killed by signal 9 · 3.00 s", TaskEnd::Failed),
+        ("timed out after 600 s; it was stopped", TaskEnd::Failed),
+        ("Done in 3 s", TaskEnd::Unknown),
+        ("", TaskEnd::Unknown),
+        (
+            "Error: result (48,038 characters) exceeds maximum allowed tokens.",
+            TaskEnd::Unknown,
+        ),
+    ] {
+        let mut unheard = Tasks::default();
+        assert_eq!(
+            told(&mut unheard, "host/run", answer),
+            Some(end),
+            "{answer}"
+        );
+        let mut known = moved("run", "cargo build", "k1");
+        assert_eq!(told(&mut known, "host/run", answer), Some(end), "{answer}");
+        // Any other server's answer says nothing of how the call went.
+        let mut other = Tasks::default();
+        let said = told(&mut other, "docs/search", answer);
+        assert_eq!(said, Some(TaskEnd::Done), "{answer}");
+    }
+}
+
+#[test]
+fn takes_a_look_that_found_nothing_for_done_where_it_knows_what_ran() {
+    for (command, end) in [
+        ("cat log | grep nothing", TaskEnd::Done),
+        ("pnpm test && grep nothing log", TaskEnd::Unknown),
+        ("cargo build", TaskEnd::Failed),
+    ] {
+        let mut tasks = moved("run", command, "k1");
+        let answer = "exit code 1 · 130.00 s";
+        assert_eq!(told(&mut tasks, "host/run", answer), Some(end), "{command}");
+    }
+    // As long as the contract lets one be, it may have been cut, and end in anything.
+    let cut = format!("echo {} | grep a", "a".repeat(MAX_TOOL_STRING_BYTES - 14));
+    let end = told(
+        &mut moved("run", &cut, "k1"),
+        "host/run",
+        "exit code 1 · 130.00 s",
+    );
+    assert_eq!(end, Some(TaskEnd::Failed));
+}
+
+#[test]
+fn names_a_command_on_the_computer_as_its_call_did() {
+    let named = |tasks: &Tasks| {
+        let task = first(tasks);
+        (task.title.clone(), task.kind, task.started_at)
+    };
+    let ran = ("cargo build".to_owned(), TaskKind::Shell, Some(at(1000)));
+    let mut tasks = moved("run", "cargo build\ncargo test", "k1");
+    told(&mut tasks, "host/run", "exit code 0 · 1.00 s");
+    assert_eq!(named(&tasks), ran);
+    // The same for one the list of what is in flight brought in before.
+    let mut listed = moved("run", "cargo build\ncargo test", "k1");
+    let in_flight = InFlightTask {
+        id: "k1".to_owned(),
+        task_type: "MCP task".to_owned(),
+        description: "host/run".to_owned(),
+        command: String::new(),
+        detail: String::new(),
+    };
+    listed.match_in_flight(&[in_flight], at(130_000));
+    assert_eq!(first(&listed).title, "cargo build");
+    told(&mut listed, "host/run", "exit code 0 · 1.00 s");
+    assert_eq!((listed.list().len(), named(&listed)), (1, ran));
+    // Moved before this conversation was listening, it has the CLI's line for a name.
+    let mut unheard = Tasks::default();
+    told(&mut unheard, "host/run", "exit code 0 · 1.00 s");
+    let line = "MCP task k1 (host/run) completed.".to_owned();
+    assert_eq!(named(&unheard), (line, TaskKind::Other, None));
+}
+
+#[test]
+fn has_no_end_for_a_command_that_only_began() {
+    let mut tasks = moved("job_start", "cargo test", "k1");
+    let in_flight = InFlightTask {
+        id: "k1".to_owned(),
+        task_type: "MCP task".to_owned(),
+        description: "host/job_start".to_owned(),
+        command: String::new(),
+        detail: String::new(),
+    };
+    tasks.match_in_flight(&[in_flight], at(130_000));
+    assert_eq!(tasks.running_count(), 1);
+    assert_eq!(told(&mut tasks, "host/job_start", "started job j1"), None);
+    assert!(tasks.list().is_empty());
+    assert_eq!(tasks.call_moved_as(Some("k1")), Some("t1"));
+    assert_eq!(tasks.call_moved_as(Some("k2")), None);
+    // It never did: that is an end.
+    let summary = "MCP task k1 (host/job_start) failed.";
+    let ended = tasks.end_task((Some("k1"), None), "failed", summary, "no room", at(9));
+    assert_eq!(ended.as_deref(), Some("k1"));
+    assert_eq!(first(&tasks).state, TaskState::Failed);
+}
+
+#[test]
+fn remembers_the_newest_commands_that_were_moved_and_no_other_call() {
+    let said =
+        |task: usize| format!("MCP tool \"host/run\" was moved to the background as task k{task}");
+    let run = call("mcp__host__run", json!({ "command": "make" }), 0);
+    let mut tasks = Tasks::default();
+    for task in 0..100 {
+        tasks.end_call("t", Some(&run), (false, &said(task)), None, at(1));
+    }
+    assert_eq!(tasks.moved.len(), 64);
+    assert_eq!(tasks.call_moved_as(Some("k35")), None);
+    assert_eq!(tasks.call_moved_as(Some("k36")), Some("t"));
+    // An answer that only quotes those words, a call that failed, and any other tool's.
+    let mut others = Tasks::default();
+    let quoted = format!("exit code 0\n{}", said(1));
+    let read = call("mcp__docs__run", json!({ "command": "make" }), 0);
+    others.end_call("a", Some(&run), (false, &quoted), None, at(1));
+    others.end_call("b", Some(&run), (true, &said(1)), None, at(1));
+    others.end_call("c", Some(&read), (false, &said(1)), None, at(1));
+    assert!(others.moved.is_empty());
 }
 
 #[test]

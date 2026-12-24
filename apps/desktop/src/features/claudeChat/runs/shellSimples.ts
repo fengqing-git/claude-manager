@@ -1,7 +1,7 @@
 // The programs a shell line runs, one after another, as far as its words alone tell: what only
 // leads to a command (`FOO=1`, `do`, `timeout 30`, `npx`) is taken off it, and a script handed to a
 // shell is read as part of the line.
-import { loopsOf, spelled } from './shellLoops';
+import { namesOf, spelled } from './shellLoops';
 import { type Given, type Piece, SUBSTITUTED, takeApart } from './shellWords';
 
 export interface Simple {
@@ -19,6 +19,8 @@ export interface Simple {
   input: string | null;
   /** What it starts elsewhere or for each file it finds: `ssh`, `docker exec`, `find -exec`. */
   runs: readonly Simple[];
+  /** One of its words, once for each file a loop puts there; a `*` is what the line leaves open. */
+  spelled(word: string): readonly string[];
 }
 
 export interface ShellLine {
@@ -29,8 +31,6 @@ export interface ShellLine {
   from: number;
   /** The command that stands there. */
   first: Simple | null;
-  /** A word of one of them, once for each file a loop puts there. */
-  spelled(simple: Simple, word: string): readonly string[];
 }
 
 /** Programs whose next word says what they do. */
@@ -112,6 +112,7 @@ const UNREAD: Simple = {
   writes: [],
   input: null,
   runs: [],
+  spelled: (word) => [word],
 };
 export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish', 'pwsh', 'powershell', 'cmd']);
 /** Behind their flag for it, all there is on the line is the script. */
@@ -226,7 +227,7 @@ function simpleOf({ words: all, writes, input }: Given, level: number): Simple |
   const from = launched(program, own, level);
   if (from) return { ...from, writes, input };
   const runs = runsOf(id, own, level);
-  return { path, program, id, words: own, launcher: '', writes, input, runs };
+  return { ...UNREAD, path, program, id, words: own, writes, input, runs };
 }
 
 function pastOptions(words: readonly string[], from: number, withValue: RegExp): number {
@@ -337,15 +338,16 @@ export function readShell(command: string, level = 0): ShellLine {
     found.map((piece) => ({ piece, simple: simpleOf(piece, level) }));
   const whole = (found: ReturnType<typeof readAll>) =>
     found.flatMap(({ simple }) => (simple ? expanded(simple, level) : []));
-  const own = readAll(pieces);
+  const names = namesOf(command, pieces);
+  const own = readAll(pieces).map(({ piece, simple }, at) => ({
+    piece,
+    simple: simple && { ...simple, spelled: (word: string) => spelled(word, at, names) },
+  }));
   const work = workOf(command, pieces);
-  const loops = loopsOf(command, pieces);
-  const places = new Map(own.map(({ simple }, at) => [simple, at]));
   return {
     simples: whole(own),
     inner: [...whole(readAll(inner)), ...(isWhole ? [] : [UNREAD])],
     from: work > 0 ? (pieces[work]?.from ?? 0) : 0,
     first: own[work]?.simple ?? null,
-    spelled: (simple, word) => spelled(word, places.get(simple) ?? -1, loops),
   };
 }

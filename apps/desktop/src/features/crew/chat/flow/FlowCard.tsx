@@ -1,18 +1,30 @@
 import { ChevronDown, CircleCheck, Hourglass, TriangleAlert } from 'lucide-react';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCrewFlow } from '@/ipc/crewOpsQueries';
 import type { CrewBranchHealth, CrewFlow, CrewGoal, CrewProject } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useFormat, useNow } from '@/lib/useFormat';
+import { useMediaQuery } from '@/lib/useMediaQuery';
+import { classNames } from '@/ui/classNames';
 import { IconButton } from '@/ui/IconButton';
+import { useScrollEdges } from '../../ui/scrollEdges';
 import { TalkButton } from '../../ui/TalkButton';
 import { useWhen } from '../../useWhen';
+import conversation from '../Conversation.module.css';
 import styles from './FlowCard.module.css';
 import { FlowDecisions } from './FlowDecisions';
 import { FlowQuota } from './FlowQuota';
 import { isStale, stuckStage, waitingSince } from './flowModel';
 import { useFlowFold } from './useFlowFold';
+
+/** Windows with no room for the whole card and what is under it. */
+const SHORT = {
+  /** What the goal waits for on the person, whole as well. */
+  wait: '(max-height: 800px)',
+  /** The list of its background tasks, some rows of it. */
+  tasks: '(max-height: 920px)',
+};
 
 /** A goal none of whose tasks has started yet has nothing flowing. */
 function hasWork(goal: CrewGoal): boolean {
@@ -196,16 +208,31 @@ function Stuck({
   );
 }
 
-function Card({ project, goal }: { project: CrewProject; goal: CrewGoal }) {
+interface FlowCardProps {
+  project: CrewProject;
+  goal: CrewGoal;
+  /** What needs the room under the card, which gives way to it. */
+  makesRoomFor?: keyof typeof SHORT;
+}
+
+function Card({ project, goal, makesRoomFor }: FlowCardProps) {
   const { t } = useTranslation();
   const now = useNow(30_000);
   const labelId = useId();
   const restId = useId();
-  const [isFolded, setFolded] = useFlowFold();
+  const isCrowded = useMediaQuery(SHORT[makesRoomFor ?? 'wait']) && makesRoomFor !== undefined;
+  const [isFolded, setFolded] = useFlowFold(isCrowded);
+  const [scrolls, setScrolls] = useState(false);
+  const edges = useScrollEdges('y', setScrolls);
   const { data: flow, error, refetch } = useCrewFlow(project.id, goal.id);
   const canReport = project.handIn?.status !== undefined;
   return (
-    <section className={styles.card} aria-labelledby={labelId}>
+    <section
+      className={styles.card}
+      data-fold={isFolded ? 'folded' : 'open'}
+      data-crowded={isCrowded || undefined}
+      aria-labelledby={labelId}
+    >
       <h3 id={labelId} className="visually-hidden">
         {t('crewPanels.flow.label')}
       </h3>
@@ -222,8 +249,15 @@ function Card({ project, goal }: { project: CrewProject; goal: CrewGoal }) {
           onPress={() => setFolded(!isFolded)}
         />
       </div>
-      <div id={restId}>
-        <Collapse isOpen={!isFolded}>
+      <div
+        ref={edges}
+        id={restId}
+        className={classNames(styles.details, conversation.givesWay)}
+        // Scrolling, it takes the keyboard as well (WebKit gives a scroller no focus of its own).
+        {...(scrolls && { role: 'group', 'aria-labelledby': labelId, tabIndex: 0 })}
+      >
+        {/* For want of room it folds and comes back at once; only a press is animated. */}
+        <Collapse key={isCrowded ? 'crowded' : 'free'} isOpen={!isFolded}>
           <div className={styles.rest}>
             <Stuck flow={flow} now={now} isUnread={error !== null} onRetry={() => void refetch()} />
             <FlowQuota project={project} now={now} />
@@ -239,13 +273,15 @@ function Card({ project, goal }: { project: CrewProject; goal: CrewGoal }) {
  * 「流動」(docs/crew.md〈流動〉): at the top of a goal, how its work flows into the work branch.
  * Today's merges there largest; then what waits for the branch, how long on average and the
  * branch's light; the one most stuck stage; each account's week; and the few things the person
- * decides here. Every figure keeps its place, so a glance finds it where it was.
+ * decides here. Every figure keeps its place, so a glance finds it where it was. While the goal
+ * waits for the person, or its background tasks are listed, in a short window, it is one line
+ * until they open it.
  */
-export function FlowCard({ project, goal }: { project: CrewProject; goal: CrewGoal }) {
-  const isShown = hasWork(goal);
+export function FlowCard(props: FlowCardProps) {
+  const isShown = hasWork(props.goal);
   return (
     <Collapse isOpen={isShown} className={styles.frame}>
-      {isShown && <Card project={project} goal={goal} />}
+      {isShown && <Card {...props} />}
     </Collapse>
   );
 }

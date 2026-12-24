@@ -5,6 +5,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getUiPreferences } from '@/app/uiPreferences';
+import { isSettingUp } from '@/features/accounts/accountStatus';
 import { desktopStatusesOf } from '@/features/accounts/desktop/desktopStatuses';
 import { isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { hasChosenBoth, rememberBothChosen } from '@/features/accounts/startChoice/startMemory';
@@ -145,6 +146,14 @@ export function useProjectBulk(
 
   const tools: OpenTools = {
     shortOf: (growing) => shortOfMemory(client, instance, growing),
+    isSettingUp: () => {
+      const views = queries.getQueryData<InstanceView[]>(queryKeys.instances);
+      return isSettingUp(views?.find((one) => one.instance.id === instance)?.status.setup);
+    },
+    onAccountChange: (listener) =>
+      queries.getQueryCache().subscribe(({ query }) => {
+        if (query.queryKey[0] === queryKeys.instances[0]) listener();
+      }),
     accountState: () => {
       const views = queries.getQueryData<InstanceView[]>(queryKeys.instances);
       if (!views) return 'unknown';

@@ -17,6 +17,7 @@ pub enum ChatMode {
     Plan,
     Auto,
     Bypass,
+    DontAsk,
 }
 
 // JS `/i` without `u` folds ASCII only, as `(?i-u:)` does.
@@ -26,6 +27,8 @@ static FOOTERS: LazyLock<Vec<(Regex, ChatMode)>> = LazyLock::new(|| {
         (r"(?i-u:plan mode on)", ChatMode::Plan),
         (r"(?i-u:auto mode on)", ChatMode::Auto),
         (r"(?i-u:bypass permissions on)", ChatMode::Bypass),
+        // Only a class outside `(?-u:)` may hold the curly apostrophe.
+        (r"(?i-u:don)['’](?i-u:t ask on)", ChatMode::DontAsk),
         (r"(?i-u:manual mode on)", ChatMode::Default),
         (r"(?i-u:\? for shortcuts)", ChatMode::Default),
     ]
@@ -86,6 +89,13 @@ mod tests {
                 "  ⏵⏵ bypass permissions on (shift+tab to cycle)",
                 ChatMode::Bypass,
             ),
+            ("  ⏵⏵ don't ask on (shift+tab to cycle)", ChatMode::DontAsk),
+            (
+                "  ⏵⏵ don't ask on (shift+tab to cycle) · esc to interrupt · ← for agents",
+                ChatMode::DontAsk,
+            ),
+            ("  ⏵⏵ don't ask on · esc to interrupt …", ChatMode::DontAsk),
+            ("  ⏵⏵ don’t ask on (shift+tab to cycle)", ChatMode::DontAsk),
             ("  ⏸ manual mode on · ? for shortcuts", ChatMode::Default),
             ("  ? for shortcuts", ChatMode::Default),
         ] {
@@ -111,6 +121,14 @@ mod tests {
             parse_mode(&screen("  /model   Choose a model", "hello")),
             None
         );
+        // Asked at a start, in the footer's place.
+        let offer = [
+            "  ❯ Yes, set auto mode as my default permission mode",
+            "    No, keep don't ask",
+            "",
+            "  enter to confirm · esc to decline",
+        ];
+        assert_eq!(parse_mode(&screen(&offer.join("\n"), "")), None);
     }
 
     #[test]

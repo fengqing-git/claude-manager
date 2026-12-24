@@ -161,6 +161,39 @@ fn a_marker_that_came_late_hides_nothing() {
     assert!(!Left::of_move(move_id, "left", 60).is_as_left(), "original");
 }
 
+/// Another computer had the disk after the move ended and before the account was deleted, and
+/// started from the copy.
+#[test]
+fn a_copy_that_was_used_before_the_deletion_stays() {
+    let move_id = Uuid::new_v4();
+    for name in ["disk.img", "console.log", "helper.log"] {
+        let left = Left::of_move(move_id, "current", -40);
+        left.written(name, -30);
+        assert!(!left.is_as_left(), "{name}");
+        left.written(name, -40);
+        assert!(left.is_as_left(), "{name}");
+    }
+    // Its content comes after that marker, and is what the move wrote.
+    let left = Left::of_move(move_id, "copying", -40);
+    left.written("disk.img", -30);
+    assert!(left.is_as_left());
+}
+
+/// The account was started from the copy here, and went back.
+#[test]
+fn a_copy_that_only_this_computer_used_goes() {
+    let left = Left::of_move(Uuid::new_v4(), "current", -40);
+    let marker = left.folder.join(".cm-move.json");
+    let said = fs::read_to_string(&marker).unwrap();
+    fs::write(&marker, said.replace('}', r#","started":true}"#)).unwrap();
+    left.written(".cm-move.json", -40);
+    left.written("disk.img", -30);
+    assert!(left.is_as_left());
+    // Whoever did that, it was not the account that was deleted.
+    left.written("disk.img", 1);
+    assert!(!left.is_as_left());
+}
+
 #[test]
 fn a_marker_in_the_account_s_own_disk_counts_as_a_change() {
     let mut left = Left::of_move(Uuid::new_v4(), "current", 60);

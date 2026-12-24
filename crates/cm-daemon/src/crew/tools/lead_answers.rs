@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use cm_proto::{
     AgentTier, CrewAskKind, CrewDecision, CrewDelivery, CrewGoal, CrewJob, CrewLandingProblem,
     CrewLandingState, CrewMerge, CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard,
-    CrewSent, CrewShortage, CrewTask, CrewTaskDetail, CrewTaskState, CrewWaitReason, CrewWorker,
-    CrewWorkerState, TeamQuotaReading, TeamQuotaWindow,
+    CrewSent, CrewShortage, CrewStopCause, CrewTask, CrewTaskDetail, CrewTaskState, CrewWaitReason,
+    CrewWorker, CrewWorkerState, TeamQuotaReading, TeamQuotaWindow,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -442,11 +442,18 @@ pub(super) fn after_list(tasks: &[CrewTask]) -> &'static str {
     }
     if tasks
         .iter()
-        .any(|task| task.state == CrewTaskState::Stopped)
+        .any(|task| task.state == CrewTaskState::Stopped && !goes_on_after_move(task))
     {
         return "Send what stopped a message to go on, move it, or close it.";
     }
     WAIT
+}
+
+/// Whether a stopped task goes on by itself once the disk of a Linux it needs has moved.
+fn goes_on_after_move(task: &CrewTask) -> bool {
+    task.stop
+        .as_ref()
+        .is_some_and(|stop| stop.cause == Some(CrewStopCause::DiskMoving))
 }
 
 /// The report card, member's words marked.
@@ -492,6 +499,10 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<Stri
         CrewTaskState::Asking => "Answer it with answer.".to_owned(),
         CrewTaskState::Done => {
             done.unwrap_or_else(|| "Merge it, send it more, or close it.".to_owned())
+        }
+        CrewTaskState::Stopped if goes_on_after_move(&detail.task) => {
+            "Nothing: it goes on by itself once the move is over. If it cannot wait, move it."
+                .to_owned()
         }
         CrewTaskState::Stopped => "Send it a message to go on, move it, or close it.".to_owned(),
         CrewTaskState::Waiting if detail.task.member.is_none() => {

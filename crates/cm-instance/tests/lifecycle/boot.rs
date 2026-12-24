@@ -304,27 +304,32 @@ async fn linux_gets_its_shared_folders_once_it_has_shown_its_host_key() {
     assert_eq!(commands, Some(0), "before anything mounts them");
 }
 
+/// An account of the kind made now, whose new disk gets an identity of its own.
+fn with_disk_identity() -> Fixture {
+    Fixture::with(|spec| {
+        spec.hardware = cm_model::HardwareProfile::generate_new(
+            cm_model::HardwareArch::host(),
+            [7; 32],
+            &[],
+            2048,
+        )
+        .unwrap();
+    })
+}
+
 /// A new disk gets its identity from a Linux of its own, which finds it among its folders.
 #[tokio::test]
 async fn the_worker_for_a_new_disk_gets_it_once_it_has_shown_its_host_key() {
-    let with_identity = || {
-        Fixture::with(|spec| {
-            spec.hardware = cm_model::HardwareProfile::generate_new(
-                cm_model::HardwareArch::host(),
-                [7; 32],
-                &[],
-                2048,
-            )
-            .unwrap();
-        })
-    };
-    let fixture = with_identity();
-    // The fake Linux has no tools to give a disk an identity with.
-    assert!(fixture.runtime.create().await.is_err());
+    let fixture = with_disk_identity().created().await;
     let worker = fixture.hypervisor.last_vm();
     assert_eq!(*worker.admitted_after.lock().unwrap(), Some(0));
+    assert!(worker.is_stopped(), "it ends before the account is there");
+    fixture.runtime.ensure_ready().await.unwrap();
+    assert_eq!(fixture.hypervisor.launches(), 2);
+    let entries = std::fs::read_dir(fixture.root.join("instances")).unwrap();
+    assert_eq!(entries.count(), 1, "nothing of the worker's is left");
 
-    let fixture = with_identity();
+    let fixture = with_disk_identity();
     fixture.hypervisor.behavior.lock().unwrap().foreign_host_key = true;
     tokio::select! {
         result = fixture.runtime.create() => panic!("{result:?}"),
@@ -332,6 +337,31 @@ async fn the_worker_for_a_new_disk_gets_it_once_it_has_shown_its_host_key() {
             assert_eq!(*worker.admitted_after.lock().unwrap(), None);
         }
     }
+}
+
+#[tokio::test]
+async fn a_new_disk_that_got_no_identity_is_not_kept_and_the_next_try_makes_another() {
+    let fixture = with_disk_identity();
+    fixture.hypervisor.os.lock().unwrap().disk_identity_failures = 1;
+    let error = fixture.runtime.create().await.unwrap_err().to_string();
+    assert!(
+        error.ends_with("filesystem_tool_failed (tune2fs)"),
+        "{error}"
+    );
+    assert!(fixture.hypervisor.last_vm().is_stopped());
+    let instances = fixture.root.join("instances");
+    for entry in std::fs::read_dir(&instances).unwrap() {
+        let account = entry.unwrap().path();
+        assert_eq!(
+            account,
+            fixture.instance_dir(),
+            "the worker's folder is left"
+        );
+        assert_eq!(std::fs::read_dir(account).unwrap().count(), 0);
+    }
+
+    fixture.runtime.create().await.unwrap();
+    fixture.runtime.ensure_ready().await.unwrap();
 }
 
 #[tokio::test]

@@ -69,7 +69,7 @@ impl Leads {
             short: Some(short),
             wider: None,
         };
-        self.wait_for_lead(slot, handover, waiting).await;
+        self.wait_for_lead(slot, handover, Some(waiting)).await;
         let again = SignedDuration::try_from(again).unwrap_or(SignedDuration::from_secs(15));
         TakeUp::Waiting(Timestamp::now().saturating_add(again).ok())
     }

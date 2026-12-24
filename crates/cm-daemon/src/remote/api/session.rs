@@ -36,6 +36,7 @@ use super::errors::to_phone;
 use super::gate::{self, Action};
 use super::reads;
 use super::served;
+use super::shown;
 use super::work::{Job, Work};
 use crate::remote::audit;
 use crate::remote::secrets::PhoneId;
@@ -584,7 +585,9 @@ impl Computer for Session {
                 what: Missing::Account,
             });
         }
-        Ok(self.shared.machine.options(request.account))
+        let mut options = self.shared.machine.options(request.account);
+        options.mode = options.mode.map(shown::mode);
+        Ok(options)
     }
 
     fn accounts_overview(&mut self) -> Result<AccountsOverview, ApiError> {

@@ -1,8 +1,8 @@
 //! The system's verification dialog that the daemon asks for before a QR code to add a phone
-//! shows, phone remote control goes on, or a phone's switch goes on. On Windows it comes up in
-//! front only if the daemon may take the foreground, which a background program may not; the
-//! app, in front while the person presses its button, lets the daemon do so once
-//! (`AllowSetForegroundWindow`), just for those requests. The verification itself stays the
+//! shows, phone remote control goes on, a phone's switch goes on, or developer mode does. On
+//! Windows it comes up in front only if the daemon may take the foreground, which a background
+//! program may not; the app, in front while the person presses its button, lets the daemon do so
+//! once (`AllowSetForegroundWindow`), just for those requests. The verification itself stays the
 //! daemon's: this only decides where it shows.
 
 use serde_json::Value;
@@ -12,9 +12,12 @@ pub(crate) fn asks_for_presence(method: &str, params: &Value) -> bool {
     let is_on = |field: &str| params.get(field) == Some(&Value::Bool(true));
     match method {
         "remote.pairBegin" => true,
-        "remote.setEnabled" => is_on("enabled"),
+        "remote.setEnabled" | "plugin.devSetEnabled" => is_on("enabled"),
         "remote.pairAnswer" => is_on("allow") && is_on("canUseFullAccess"),
-        "remote.phoneSet" => is_on("canSend") || is_on("canAnswer") || is_on("canUseFullAccess"),
+        // Whatever is true or false in it is one of the phone's switches.
+        "remote.phoneSet" => params
+            .as_object()
+            .is_some_and(|set| set.values().any(|value| *value == Value::Bool(true))),
         _ => false,
     }
 }
@@ -45,6 +48,7 @@ mod tests {
         for (method, params) in [
             ("remote.pairBegin", Value::Null),
             ("remote.setEnabled", json!({"enabled": true})),
+            ("plugin.devSetEnabled", json!({"enabled": true})),
             (
                 "remote.pairAnswer",
                 json!({"allow": true, "canUseFullAccess": true}),
@@ -54,6 +58,18 @@ mod tests {
             (
                 "remote.phoneSet",
                 json!({"phone": "p1", "canUseFullAccess": true}),
+            ),
+            (
+                "remote.phoneSet",
+                json!({"phone": "p1", "canStartStop": true}),
+            ),
+            (
+                "remote.phoneSet",
+                json!({"phone": "p1", "canUseTerminal": true}),
+            ),
+            (
+                "remote.phoneSet",
+                json!({"phone": "p1", "canSend": false, "canUseTerminal": true}),
             ),
         ] {
             assert!(asks_for_presence(method, &params), "{method} {params}");
@@ -65,9 +81,29 @@ mod tests {
                 "remote.phoneSet",
                 json!({"phone": "p1", "canUseFullAccess": false, "canSend": false}),
             ),
+            (
+                "remote.phoneSet",
+                json!({"phone": "p1", "canStartStop": false}),
+            ),
+            (
+                "remote.phoneSet",
+                json!({"phone": "p1", "canUseTerminal": false}),
+            ),
+            (
+                "remote.phoneSet",
+                json!({
+                    "phone": "p1",
+                    "canSend": false,
+                    "canAnswer": false,
+                    "canUseFullAccess": false,
+                    "canStartStop": false,
+                    "canUseTerminal": false,
+                }),
+            ),
             ("remote.phoneSet", json!({"phone": "p1", "name": "Work"})),
             ("remote.phoneRemove", json!({"phone": "p1"})),
             ("remote.setEnabled", json!({"enabled": false})),
+            ("plugin.devSetEnabled", json!({"enabled": false})),
             ("remote.pairCancel", Value::Null),
         ] {
             assert!(!asks_for_presence(method, &params), "{method} {params}");

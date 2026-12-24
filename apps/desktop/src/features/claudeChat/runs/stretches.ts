@@ -5,6 +5,7 @@ import type { ChatItem, ToolItem } from '../chatModel';
 import { isFailed } from '../toolActivity';
 import { hostJobState, isLeftRunning, wasMoved } from '../tools/hostCommand';
 import { type CallEnd, type CallKind, callEnd, callKind } from './callKinds';
+import { stageOf } from './commandWords';
 
 export type ThinkingEntry = Extract<ChatItem, { kind: 'thinking' }>;
 export type ToolEntry = ToolItem | ThinkingEntry;
@@ -171,8 +172,11 @@ export function timeSpent(tools: readonly ToolItem[], now: number): number | nul
 export function timeFollowed(stretch: Stretch, now: number, isGoing: boolean): number | null {
   const start = stretch.tools[0]?.startedAt;
   if (start === undefined) return null;
-  // Of several started side by side the first may be the last one over.
-  const ends = stretch.tools.flatMap((tool) => tool.endedAt ?? []);
+  // Of several started side by side the first may be the last one over. A call that only says that
+  // its command began may have waited for that, or for as long as the CLI does: it is no end of it.
+  const ends = stretch.tools.flatMap((tool) =>
+    stageOf(tool, false) === 'started' ? [] : (tool.endedAt ?? []),
+  );
   if (!isGoing && ends.length === 0) return null;
   return Math.max(0, (isGoing ? now : Math.max(...ends)) - start);
 }

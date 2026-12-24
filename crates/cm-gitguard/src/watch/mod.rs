@@ -161,26 +161,23 @@ impl Pending {
 /// Paths outside git folders that matter (included files and custom hooks folders), and the
 /// folders above them in the shared folder: a link in place of one sends git elsewhere.
 #[derive(Debug, Default)]
-pub(crate) struct Extras {
+struct Extras {
     paths: HashSet<PathBuf>,
     above: HashSet<PathBuf>,
 }
 
 impl Extras {
-    pub(crate) fn new(root: &Path, paths: HashSet<PathBuf>) -> Self {
-        let mut above = HashSet::new();
-        for path in &paths {
-            let mut current = path.parent();
-            while let Some(dir) =
-                current.filter(|dir| below(dir, root).is_some_and(|parts| !parts.is_empty()))
-            {
-                if !above.insert(dir.to_owned()) {
-                    break;
-                }
-                current = dir.parent();
+    fn add(&mut self, root: &Path, path: &Path) {
+        self.paths.insert(path.to_owned());
+        let mut current = path.parent();
+        while let Some(dir) =
+            current.filter(|dir| below(dir, root).is_some_and(|parts| !parts.is_empty()))
+        {
+            if !self.above.insert(dir.to_owned()) {
+                break;
             }
+            current = dir.parent();
         }
-        Self { paths, above }
     }
 
     fn contains(&self, path: &Path) -> bool {
@@ -228,9 +225,12 @@ impl Inbox {
         self.peak.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn set_extras(&self, extras: HashSet<PathBuf>) {
-        let extras = Extras::new(&self.root, extras);
-        *self.extras.write().unwrap_or_else(PoisonError::into_inner) = extras;
+    /// From now on changes to `path` matter too.
+    pub(crate) fn add_extra(&self, path: &Path) {
+        self.extras
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .add(&self.root, path);
     }
 
     fn receive(&self, events: &[RawEvent<'_>]) {
@@ -353,13 +353,10 @@ mod tests {
 
     fn work(path: &str, flags: u32) -> Option<Work> {
         let root = Path::new("/Users/me/Dev");
-        let extras = Extras::new(
-            root,
-            HashSet::from([
-                PathBuf::from("/Users/me/Dev/app/tools/hooks"),
-                PathBuf::from("/Users/me/Dev/app/.git/.githooks"),
-            ]),
-        );
+        let mut extras = Extras::default();
+        for path in ["app/tools/hooks", "app/.git/.githooks"] {
+            extras.add(root, &root.join(path));
+        }
         let event = RawEvent {
             path: path.as_bytes(),
             flags,

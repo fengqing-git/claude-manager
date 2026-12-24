@@ -2,6 +2,7 @@
 // would stop at the same place, else beside it (docs/crew.md, 駕駛員).
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@/i18n';
 import { goalIds } from '@/ipc/mock/crew';
 import type { CrewGoal, CrewGoalWaiting } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -115,6 +116,20 @@ describe('a goal that waits', () => {
     expect(buttons).toEqual([[AGAIN, 'card']]);
 
     await user.click(within(panel).getByRole('button', { name: AGAIN }));
+    expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn });
+  });
+
+  it('goes on only when the person says so after they stopped it', async () => {
+    const { call, user, panel, buttons } = await open(
+      { reason: 'unavailable' },
+      { waiting: undefined, record: LARGE },
+    );
+    expect(panel).toHaveAttribute('data-wait', 'stopped');
+    expect(panel).toHaveTextContent(i18n.t('crew.goalWait.stopped'));
+    // Nothing is wrong with its lead or its conversation: no lineup, no new conversation.
+    expect(buttons).toEqual([['繼續', 'primary']]);
+
+    await user.click(within(panel).getByRole('button', { name: '繼續' }));
     expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn });
   });
 

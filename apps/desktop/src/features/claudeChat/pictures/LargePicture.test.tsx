@@ -120,7 +120,7 @@ describe('a picture too large to come along', () => {
     ],
     [
       apiError('invalid_request', 'held', { reason: 'unreadable' }),
-      '讀不到這張圖片。可能有別的程式正在使用它，或是沒有讀取這個檔案的權限。',
+      '讀不到這張圖片。它可能還沒從 iCloud 下載完，或正被別的程式使用，也可能沒有讀取權限。',
       null,
     ],
     [

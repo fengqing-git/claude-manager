@@ -4,10 +4,10 @@
 //! 1. Google Chrome is asked to quit as its Exit menu item quits it (SIGINT to its main
 //!    process), and gets [`QUIT_GRACE`] to do so: it closes its windows, keeps them for the
 //!    next start and writes its cookies.
-//! 2. An app that ends its helpers itself has its main process alone stopped (SIGTERM), and so
-//!    has one without a window ([`AppState::Windowless`]).
-//! 3. Everything else the session started gets SIGTERM, then SIGKILL after [`STOP_GRACE`]
-//!    from step 2.
+//! 2. An app that ends its helpers itself has its main process alone stopped (SIGTERM). It gets
+//!    [`STOP_GRACE`] but for the last [`REST_GRACE`] of it.
+//! 3. Everything else the session started gets SIGTERM, then SIGKILL [`STOP_GRACE`] after step 2
+//!    began: work under an app that hangs, such as Claude Code's, has a moment to save itself.
 //!
 //! The session serves the app's connections all the while.
 
@@ -18,6 +18,8 @@ use crate::app_spec::AppSpec;
 /// A normal quit takes Google Chrome a second or two.
 pub(crate) const QUIT_GRACE: Duration = Duration::from_secs(5);
 pub(crate) const STOP_GRACE: Duration = Duration::from_secs(5);
+/// What is left of [`STOP_GRACE`] for the rest, however long the main process takes.
+const REST_GRACE: Duration = Duration::from_secs(1);
 /// Once the app quit by itself, only what it left behind is stopped.
 const EXITED_GRACE: Duration = Duration::from_secs(1);
 
@@ -33,10 +35,8 @@ pub(crate) enum Ask {
 /// The app as its session ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AppState {
+    /// With a window or without one.
     Running,
-    /// It runs on without a window, perhaps because it is quitting: a signal to all of its
-    /// processes would take away those it is saving with.
-    Windowless,
     /// Its main process quit by itself.
     Exited,
 }
@@ -62,16 +62,16 @@ pub(crate) fn stop(session: &mut impl Stopping, spec: &AppSpec, app: AppState) {
         let deadline = session.now() + QUIT_GRACE;
         wait(session, deadline, |session| session.is_main_running());
     }
-    let grace = if app == AppState::Exited {
-        EXITED_GRACE
+    let (grace, kept_for_rest) = if app == AppState::Exited {
+        (EXITED_GRACE, Duration::ZERO)
     } else {
-        STOP_GRACE
+        (STOP_GRACE, REST_GRACE)
     };
     let deadline = session.now() + grace;
-    let is_main_first = spec.stops_main_first || app == AppState::Windowless;
-    if is_main_first && session.is_main_running() {
+    if spec.stops_main_first && session.is_main_running() {
         session.ask_main(Ask::Stop);
-        wait(session, deadline, |session| session.is_main_running());
+        let its_deadline = deadline - kept_for_rest;
+        wait(session, its_deadline, |session| session.is_main_running());
     }
     if session.terminate_rest() {
         wait(session, deadline, |session| session.has_rest());
@@ -104,6 +104,8 @@ mod tests {
         rest_ends_after: Option<Duration>,
         rest_ends_at: Option<Instant>,
         has_rest: bool,
+        /// The rest had not ended by itself when it was killed.
+        has_rest_at_kill: bool,
         done: Vec<(Duration, String)>,
     }
 
@@ -120,6 +122,7 @@ mod tests {
                 rest_ends_after: Some(Duration::from_millis(200)),
                 rest_ends_at: None,
                 has_rest: true,
+                has_rest_at_kill: false,
                 done: Vec::new(),
             }
         }
@@ -176,6 +179,7 @@ mod tests {
 
         fn kill_rest(&mut self) {
             self.note("kill");
+            self.has_rest_at_kill = self.has_rest;
             self.has_rest = false;
             self.is_main_running = false;
         }
@@ -226,12 +230,29 @@ mod tests {
     #[test]
     fn claude_desktop_is_left_its_helpers_while_it_quits() {
         let quits = Duration::from_millis(1500);
-        for app in [AppState::Running, AppState::Windowless] {
-            let mut session = Session::new(None, Some(quits));
-            stop(&mut session, AppKind::Claude.spec(), app);
-            assert_eq!(session.steps(), ["Stop", "terminate", "kill"], "{app:?}");
-            assert!(session.at("terminate") >= quits, "{app:?}");
-            assert!(session.at("kill") < Duration::from_secs(2), "{app:?}");
+        let mut session = Session::new(None, Some(quits));
+        stop(&mut session, AppKind::Claude.spec(), AppState::Running);
+        assert_eq!(session.steps(), ["Stop", "terminate", "kill"]);
+        assert!(session.at("terminate") >= quits);
+        assert!(session.at("kill") < Duration::from_secs(2));
+        assert!(!session.has_rest_at_kill);
+    }
+
+    #[test]
+    fn what_an_app_that_hangs_was_running_still_gets_a_moment_to_end() {
+        for kind in [AppKind::Claude, AppKind::Chrome] {
+            let mut session = Session::new(None, None);
+            session.rest_ends_after = Some(Duration::from_millis(800));
+            stop(&mut session, kind.spec(), AppState::Running);
+            let asked = session.at("Stop");
+            let told = session.at("terminate") - asked;
+            let left_it = STOP_GRACE - REST_GRACE;
+            assert!(
+                (left_it..left_it + STEP * 2).contains(&told),
+                "{kind:?} {told:?}"
+            );
+            assert!(!session.has_rest_at_kill, "{kind:?}");
+            assert!(session.at("kill") - asked < STOP_GRACE, "{kind:?}");
         }
     }
 

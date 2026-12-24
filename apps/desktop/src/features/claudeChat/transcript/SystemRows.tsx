@@ -14,7 +14,14 @@ import { ResumedMark } from './ResumedMark';
 import { TurnErrorRow } from './TurnErrorRow';
 import { turnErrorKind } from './turnErrors';
 
-const MODE_NAMES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
+const MODE_NAMES: readonly ChatMode[] = [
+  'default',
+  'acceptEdits',
+  'plan',
+  'auto',
+  'bypass',
+  'dontAsk',
+];
 
 const FOLDED_LINES = 3;
 

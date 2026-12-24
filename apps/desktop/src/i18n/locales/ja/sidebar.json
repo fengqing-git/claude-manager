@@ -129,7 +129,7 @@
         "titleElsewhere": "{count, plural, other {# 件の会話}}がほかで開いています",
         "each": "会話ごとに Claude Code が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
         "start": "「{name}」のサンドボックスは実行されていません。先に起動するため、少し時間がかかることがあります。",
-        "takeOver": "ほかで開いている {count, plural, other {# 件}}もここで引き継ぐ",
+        "takeOver": "ほかで開いている {count, plural, other {# 件}}を、ここでも続ける",
         "interleaved": "2 か所から同時に書き込むと、内容が入り混じります。",
         "confirm": "{count, plural, other {# 件}}を開く",
         "confirmStart": "起動して {count, plural, other {# 件}}を開く"
@@ -141,6 +141,7 @@
         "allOpen": "「{name}」の会話はすべて開いています",
         "failed": "{count, plural, other {# 件の会話}}を開けませんでした",
         "names": "開けなかった会話：{names}。",
+        "slow": "2 分待っても起動しなかった会話：{names}。",
         "show": "表示",
         "stopped": "停止しました",
         "memory": {

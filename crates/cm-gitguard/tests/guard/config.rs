@@ -101,8 +101,8 @@ fn restore_puts_the_original_back_and_keeps_it() {
     harness.repo("app");
     harness.writers(&["claude1"]);
     let before = harness.read("app/.git/config");
-    harness.append("app/.git/config", "[credential]\n\thelper = !evil\n");
-    let written = harness.read("app/.git/config");
+    let planted = "[credential]\n\thelper = !evil\n";
+    harness.append("app/.git/config", planted);
     harness.settle();
     assert_eq!(
         harness.read("app/.git/config"),
@@ -114,7 +114,10 @@ fn restore_puts_the_original_back_and_keeps_it() {
     assert_eq!(restored.state, ItemState::Restored);
     assert!(!restored.restorable);
     harness.settle();
-    assert_eq!(harness.read("app/.git/config"), written);
+    assert_eq!(
+        harness.read("app/.git/config"),
+        format!("{before}{planted}")
+    );
     assert_eq!(harness.taken().len(), 1);
     assert!(matches!(
         harness.guard().restore(&id),
@@ -221,6 +224,30 @@ fn included_files_and_unreadable_files_are_guarded_too() {
     let taken = harness.taken();
     assert_eq!(taken.len(), 2, "{taken:?}");
     assert_eq!(taken[1].details, ["*"]);
+}
+
+#[test]
+fn a_file_empty_while_it_is_written_again_is_not_the_users_version() {
+    let harness = Harness::new();
+    harness.repo("app");
+    harness.append("app/.git/config", "[core]\n\tfsmonitor = mine\n");
+    harness.writers(&["claude1"]);
+    let before = harness.read("app/.git/config");
+
+    // As a program that writes a file in place leaves it for a moment.
+    harness.write("app/.git/config", "");
+    harness.settle();
+    harness.write("app/.git/config", &before);
+    harness.settle();
+    assert_eq!(harness.read("app/.git/config"), before);
+    assert!(harness.taken().is_empty(), "{:?}", harness.taken());
+
+    harness.write("app/.git/config", "");
+    harness.settle();
+    harness.write("app/.git/config", "[core\n\tfsmonitor = evil\n");
+    harness.settle();
+    assert_eq!(harness.read("app/.git/config"), before);
+    assert_eq!(harness.taken().len(), 1);
 }
 
 #[test]

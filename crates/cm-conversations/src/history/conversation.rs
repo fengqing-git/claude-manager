@@ -18,9 +18,9 @@ use super::item::{Built, Reader, entry_of};
 use super::let_go::Places;
 use super::lines::Bytes;
 use super::page::{Limits, collect, fallback_at};
+use super::record;
 use super::storage::{Stat, Storage};
 use super::{MAX_REACH, MAX_WINDOW};
-use crate::prompt::person_message;
 use crate::transcript::one_line;
 use crate::{MAX_TITLE, prompt_title};
 
@@ -419,7 +419,7 @@ impl History {
                 return Err(HistoryError::NoImage);
             }
             let record = reader.record(at)?;
-            let message = person_message(&record).ok_or(HistoryError::Changed)?;
+            let message = record::message(&record).ok_or(HistoryError::Changed)?;
             let block = message.images.get(number).ok_or(HistoryError::NoImage)?;
             image::chunk(&image::usable(block)?, offset)
         })

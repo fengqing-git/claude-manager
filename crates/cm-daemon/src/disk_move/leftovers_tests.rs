@@ -55,6 +55,28 @@ impl Computer {
         Marker::new(self.data.account(), move_id, state)
     }
 
+    /// The move `move_id` to the other disk, which did not switch and ended for `error`.
+    fn unswitched(&self, move_id: Uuid, error: &str) -> DiskMoveRecord {
+        DiskMoveRecord {
+            instance: self.data.account(),
+            move_id,
+            from: self.data.id(),
+            to: self.there.id(),
+            step: DiskMoveStep::Copying,
+            started_at: Timestamp::now(),
+            total_bytes: Some(8),
+            error: Some(error.to_owned()),
+        }
+    }
+
+    fn take_copy(&self, move_id: Uuid) -> Result<Vec<PathBuf>, Kept> {
+        take_copy(
+            &self.there,
+            &self.unswitched(move_id, INTERRUPTED),
+            &Permit::default(),
+        )
+    }
+
     fn take_original(&self) -> Result<Option<PathBuf>, Kept> {
         self.take_original_of(&self.data, &self.there, Some(8))
     }
@@ -86,7 +108,7 @@ impl Computer {
             total_bytes: bytes,
             error: None,
         };
-        take_original(self.paths.data_dir(), &record, from, to)
+        take_original(self.paths.data_dir(), &record, from, to, &Permit::default())
     }
 }
 
@@ -134,7 +156,7 @@ fn only_the_copy_of_this_very_move_is_taken() {
         for folder in &folders {
             put(folder, "other", marker);
         }
-        assert_eq!(take_copy(there, move_id).unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(computer.take_copy(move_id).unwrap(), Vec::<PathBuf>::new());
         for folder in &folders {
             assert!(holds(folder, "other"), "{marker:?}");
             fs::remove_dir_all(folder).unwrap();
@@ -144,15 +166,98 @@ fn only_the_copy_of_this_very_move_is_taken() {
         for folder in &folders {
             put(folder, "copy", Some(computer.marker(move_id, state)));
         }
-        let trashed = take_copy(there, move_id).unwrap();
+        let trashed = computer.take_copy(move_id).unwrap();
         assert_eq!(trashed.len(), 2);
         for folder in &trashed {
             assert_eq!(folder.parent().unwrap(), there.parent().join(".trash"));
             assert!(holds(folder, "copy"));
         }
         assert!(folders.iter().all(|folder| !folder.exists()));
-        assert!(take_copy(there, move_id).unwrap().is_empty());
+        assert!(computer.take_copy(move_id).unwrap().is_empty());
     }
+}
+
+/// Two computers can use one disk and know the same account. One of them started from the copy of
+/// a move that the other gave up on.
+#[test]
+fn a_copy_that_another_computer_used_stays() {
+    let computer = Computer::new();
+    let (there, move_id) = (&computer.there, Uuid::new_v4());
+    let current = computer.marker(move_id, State::Current);
+    let (before, later) = (
+        SystemTime::UNIX_EPOCH,
+        SystemTime::now() + Duration::from_secs(3600),
+    );
+    // One that notes its starts may have a clock that is wrong.
+    for (is_noted, time) in [(false, later), (true, later), (true, before)] {
+        put(&there.home(), "used", Some(current));
+        if is_noted {
+            marker::note_start(&there.home(), there.account(), None).unwrap();
+        }
+        written_at(&there.home(), time);
+        // What was still being copied is of no use to anyone.
+        let copying = computer.marker(move_id, State::Copying);
+        put(&there.staging(), "copy", Some(copying));
+        written_at(&there.staging(), later);
+        let trashed = computer.take_copy(move_id).unwrap();
+        assert_eq!(trashed.len(), 1);
+        assert!(holds(&trashed[0], "copy"));
+        assert!(holds(&there.home(), "used"), "{is_noted}");
+        fs::remove_dir_all(there.home()).unwrap();
+        fs::remove_dir_all(&trashed[0]).unwrap();
+    }
+    put(&there.home(), "copy", Some(current));
+    written_at(&there.home(), before);
+    assert_eq!(computer.take_copy(move_id).unwrap().len(), 1);
+}
+
+/// Linux wrote to the copy here before the account went back, or before a power cut took the
+/// switch back.
+#[test]
+fn a_copy_that_only_this_computer_used_goes() {
+    let computer = Computer::new();
+    let (data, there) = (&computer.data, &computer.there);
+    let move_id = Uuid::new_v4();
+    let current = computer.marker(move_id, State::Current);
+    let later = SystemTime::now() + Duration::from_secs(3600);
+    let copy = |place: &Place| {
+        put(&place.home(), "copy", Some(current));
+        written_at(&place.home(), later);
+    };
+
+    copy(there);
+    let went_back = computer.unswitched(move_id, WENT_BACK);
+    assert_eq!(
+        take_copy(there, &went_back, &Permit::default())
+            .unwrap()
+            .len(),
+        1
+    );
+
+    copy(there);
+    marker::note_start(&there.home(), there.account(), Some(move_id)).unwrap();
+    written_at(&there.home(), later);
+    assert_eq!(computer.take_copy(move_id).unwrap().len(), 1);
+
+    // Nobody else uses the data folder.
+    copy(data);
+    let interrupted = computer.unswitched(move_id, INTERRUPTED);
+    assert_eq!(
+        take_copy(data, &interrupted, &Permit::default())
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Even then only the copy of that move.
+    copy(there);
+    let other = computer.unswitched(Uuid::new_v4(), WENT_BACK);
+    assert!(
+        take_copy(there, &other, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(holds(&there.home(), "copy"));
 }
 
 #[test]
@@ -168,7 +273,7 @@ fn a_folder_with_half_a_marker_goes_only_when_nothing_else_is_in_it() {
             put(&folder, "whose", None);
             fs::write(folder.join(name), text).unwrap();
         }
-        assert!(take_copy(there, move_id).unwrap().is_empty(), "{text}");
+        assert!(computer.take_copy(move_id).unwrap().is_empty(), "{text}");
         assert!(holds(&there.staging(), "whose"));
         assert!(holds(&there.home(), "whose"));
 
@@ -177,7 +282,7 @@ fn a_folder_with_half_a_marker_goes_only_when_nothing_else_is_in_it() {
                 fs::remove_file(folder.join(name)).unwrap();
             }
         }
-        assert_eq!(take_copy(there, move_id).unwrap().len(), 1, "{text}");
+        assert_eq!(computer.take_copy(move_id).unwrap().len(), 1, "{text}");
         assert!(!there.staging().exists());
         assert!(there.home().exists());
     }
@@ -195,7 +300,7 @@ fn nothing_is_taken_through_a_link() {
     put(&elsewhere, "mine", marker);
     for link in [there.staging(), there.home()] {
         symlink(&elsewhere, &link).unwrap();
-        let taken = take_copy(there, move_id);
+        let taken = computer.take_copy(move_id);
         assert!(matches!(taken, Err(Kept::Failed(_))), "{taken:?}");
         assert!(holds(&elsewhere, "mine"));
         fs::remove_file(link).unwrap();
@@ -205,7 +310,7 @@ fn nothing_is_taken_through_a_link() {
     fs::create_dir(&other).unwrap();
     symlink(&other, there.parent().join(".trash")).unwrap();
     put(&there.staging(), "copy", marker);
-    let taken = take_copy(there, move_id);
+    let taken = computer.take_copy(move_id);
     assert!(matches!(taken, Err(Kept::Failed(_))), "{taken:?}");
     assert!(holds(&there.staging(), "copy"));
     assert_eq!(fs::read_dir(&other).unwrap().count(), 0);
@@ -375,15 +480,49 @@ fn an_original_that_was_used_since_stays() {
     }
 }
 
+/// The other computer notes that it started from there. Its clock was wrong, so all it wrote
+/// seems older than the move.
+#[test]
+fn an_original_that_another_computer_started_from_stays() {
+    let computer = Computer::new();
+    let (data, there) = (&computer.data, &computer.there);
+    put(&data.home(), "original and more", None);
+    let left = computer.marker(computer.move_id, State::Left);
+    put(&there.home(), "original", Some(left));
+    marker::note_start(&there.home(), there.account(), None).unwrap();
+    for name in ["disk.img", "seed.img", marker::NAME] {
+        let file = fs::File::options()
+            .write(true)
+            .open(there.home().join(name));
+        file.unwrap().set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    }
+    let taken = computer.take_original_of(there, data, Some(8));
+    assert!(matches!(taken, Err(Kept::NotOurs(_))), "{taken:?}");
+    assert!(holds(&there.home(), "original"));
+}
+
+/// A person put a folder into it, or another program did.
+#[test]
+fn an_original_with_something_else_in_it_stays() {
+    let computer = Computer::moved();
+    let home = computer.data.home();
+    fs::create_dir(home.join("snapshots")).unwrap();
+    for _ in 0..2 {
+        let taken = computer.take_original();
+        assert!(matches!(taken, Err(Kept::NotOurs(_))), "{taken:?}");
+        assert!(holds(&home, "original") && home.join("snapshots").exists());
+    }
+}
+
 /// A power cut took back the switch after which the original was marked.
 #[test]
 fn an_original_that_is_the_disk_again_loses_its_marker() {
     let computer = Computer::moved();
     let data = &computer.data;
-    keep_original(data, Uuid::new_v4()).unwrap();
+    keep_original(data, Uuid::new_v4(), &Permit::default()).unwrap();
     assert!(marker_in(&data.home()).unwrap().is_some());
     for _ in 0..2 {
-        keep_original(data, computer.move_id).unwrap();
+        keep_original(data, computer.move_id, &Permit::default()).unwrap();
         assert_eq!(marker_in(&data.home()).unwrap(), None);
     }
     assert!(holds(&data.home(), "original"));
@@ -408,14 +547,14 @@ fn a_copy_that_started_is_simply_the_disk() {
     };
     let folder = computer.paths.data_dir();
     let away = DiskLocationId::generate();
-    let taken = take_left(folder, &record, data, there, Some(away));
+    let taken = take_left(folder, &record, data, there, Some(away), &Permit::default());
     assert!(
         matches!(taken, Err(Kept::Away(location)) if location == away),
         "{taken:?}"
     );
     assert_eq!(marker_in(&there.home()).unwrap(), None);
     assert!(holds(&data.home(), "original"));
-    let taken = take_left(folder, &record, data, there, None);
+    let taken = take_left(folder, &record, data, there, None, &Permit::default());
     assert!(holds(&taken.unwrap().unwrap(), "original"));
     assert!(holds(&there.home(), "original and more"));
 }
@@ -458,7 +597,7 @@ fn a_switch_whose_new_name_was_lost_is_completed() {
     put(&there.staging(), "copy", Some(copying));
     // Again and again, as when the computer loses power meanwhile.
     for _ in 0..3 {
-        complete_switch(there, move_id).unwrap();
+        complete_switch(there, move_id, &Permit::default()).unwrap();
         assert!(!there.staging().exists());
         assert!(holds(&there.home(), "copy"));
         let marker = marker_in(&there.home()).unwrap();
@@ -475,11 +614,11 @@ fn the_copy_of_another_move_never_becomes_the_disk() {
     let (there, move_id) = (&computer.there, Uuid::new_v4());
     let other = computer.marker(Uuid::new_v4(), State::Copying);
     put(&there.staging(), "other", Some(other));
-    complete_switch(there, move_id).unwrap();
+    complete_switch(there, move_id, &Permit::default()).unwrap();
     assert!(!there.home().exists());
 
     put(&there.home(), "disk", None);
-    complete_switch(there, move_id).unwrap();
+    complete_switch(there, move_id, &Permit::default()).unwrap();
     assert!(holds(&there.home(), "disk"));
     assert_eq!(marker_in(&there.home()).unwrap(), None);
     assert!(holds(&there.staging(), "other"));
@@ -494,21 +633,34 @@ fn the_data_folder_is_tidied_when_the_disk_is_elsewhere() {
     put(&data.home(), "original", Some(left));
     put(&data.staging(), "copy", Some(copying));
     // Not before the account's own disk is seen.
-    assert!(take_unrecorded(data, there).is_err());
-    assert!(clear_data_folder(data, there).is_err());
+    assert!(take_unrecorded(data, there, &Permit::default()).is_err());
+    assert!(clear_data_folder(data, there, &Permit::default()).is_err());
     assert!(holds(&data.home(), "original"));
     assert!(holds(&data.staging(), "copy"));
 
     put(&there.home(), "disk", None);
-    assert_eq!(take_unrecorded(data, there).unwrap().len(), 2);
+    assert_eq!(
+        take_unrecorded(data, there, &Permit::default())
+            .unwrap()
+            .len(),
+        2
+    );
     assert!(!data.home().exists());
     assert!(!data.staging().exists());
     assert!(holds(&there.home(), "disk"));
 
     // Without a sign that a move left it, it may be anything.
     put(&data.home(), "unknown", None);
-    assert!(take_unrecorded(data, there).unwrap().is_empty());
-    assert!(clear_data_folder(data, there).unwrap().is_empty());
+    assert!(
+        take_unrecorded(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        clear_data_folder(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
     assert!(holds(&data.home(), "unknown"));
 }
 
@@ -520,25 +672,50 @@ fn the_data_folder_keeps_a_disk_that_may_be_the_newest() {
     put(&there.home(), "disk", None);
     put(&data.home(), "original", Some(left));
     written_at(&data.home(), SystemTime::now() + Duration::from_secs(3600));
-    assert!(take_unrecorded(data, there).unwrap().is_empty());
-    assert!(clear_data_folder(data, there).unwrap().is_empty());
+    assert!(
+        take_unrecorded(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        clear_data_folder(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
     assert!(holds(&data.home(), "original"));
 
     // The disk the database names was left by a move, so it is not the last one.
     written_at(&data.home(), SystemTime::UNIX_EPOCH);
     marker::write(&there.home(), &left).unwrap();
-    assert!(take_unrecorded(data, there).unwrap().is_empty());
-    assert!(clear_data_folder(data, there).unwrap().is_empty());
+    assert!(
+        take_unrecorded(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        clear_data_folder(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
     assert!(holds(&data.home(), "original"));
 
     marker::remove(&there.home()).unwrap();
     // Nor is anything certain about an account without a record.
     let record = data.parent().join("instance.json");
     fs::remove_file(&record).unwrap();
-    assert!(clear_data_folder(data, there).unwrap().is_empty());
+    assert!(
+        clear_data_folder(data, there, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
     assert!(holds(&data.home(), "original"));
     fs::write(&record, "{}").unwrap();
-    assert_eq!(clear_data_folder(data, there).unwrap().len(), 1);
+    assert_eq!(
+        clear_data_folder(data, there, &Permit::default())
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -552,7 +729,7 @@ fn the_disk_in_the_data_folder_only_loses_its_marker() {
         "copy",
         Some(computer.marker(Uuid::new_v4(), State::Copying)),
     );
-    let trashed = take_unrecorded(data, data).unwrap();
+    let trashed = take_unrecorded(data, data, &Permit::default()).unwrap();
     assert_eq!(trashed.len(), 1);
     assert!(holds(&trashed[0], "copy"));
     assert!(holds(&data.home(), "disk"));
@@ -573,8 +750,16 @@ fn what_no_record_speaks_of_stays_on_another_disk() {
         let marker = computer.marker(Uuid::new_v4(), *state);
         put(folder, "other", Some(marker));
     }
-    assert!(take_unrecorded(data, data).unwrap().is_empty());
-    assert!(clear_data_folder(there, data).unwrap().is_empty());
+    assert!(
+        take_unrecorded(data, data, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        clear_data_folder(there, data, &Permit::default())
+            .unwrap()
+            .is_empty()
+    );
     for (folder, _) in &folders {
         assert!(holds(folder, "other"));
     }
@@ -586,6 +771,6 @@ fn an_account_that_never_started_has_a_data_folder_all_the_same() {
     fs::remove_dir_all(computer.data.parent()).unwrap();
     computer.data.check().unwrap();
     assert!(!computer.data.is_created().unwrap());
-    let taken = clear_data_folder(&computer.data, &computer.there).unwrap();
+    let taken = clear_data_folder(&computer.data, &computer.there, &Permit::default()).unwrap();
     assert!(taken.is_empty());
 }

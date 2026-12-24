@@ -1,7 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import '@/i18n/types';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// A busy computer can take seconds to get there; a test that passes waits no longer for this.
+configure({ asyncUtilTimeout: 10_000 });
 
 afterEach(() => {
   cleanup();

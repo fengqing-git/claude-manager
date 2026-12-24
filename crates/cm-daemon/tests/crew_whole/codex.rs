@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::common::WAIT;
+use crate::common::{WAIT, patience};
 
 /// Each run is `runs/<task>-<n>`: `thread` (how it opened), `asked` (every request), and what
 /// the test writes: `say` (the turn ends with these words), `limit` (it ends at the usage
@@ -143,7 +143,7 @@ impl Codex {
     /// Run `n` (from 1) of `task`, once its thread is open and its first turn runs.
     pub async fn run(&self, task: &str, n: u32) -> CodexRun {
         let dir = self.lab.join("runs").join(format!("{task}-{n}"));
-        let found = tokio::time::timeout(WAIT, async {
+        let found = tokio::time::timeout(patience(), async {
             loop {
                 let opened = std::fs::read_to_string(dir.join("thread")).ok();
                 if let Some(opened) = opened.filter(|_| dir.join("asked").exists()) {

@@ -122,7 +122,7 @@ pub async fn ends(computer: &Computer, phone: &mut PhoneLink, stream: u64, run: 
 }
 
 /// The `run`th `claude`'s arguments.
-async fn args_of(computer: &Computer, run: u32) -> Vec<String> {
+pub async fn args_of(computer: &Computer, run: u32) -> Vec<String> {
     let bytes = file_until(
         &computer.served.run.ctl_file(&format!("claude-{run}.args")),
         |bytes| !bytes.is_empty(),
@@ -131,7 +131,7 @@ async fn args_of(computer: &Computer, run: u32) -> Vec<String> {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-fn flag(args: &[String], name: &str) -> Option<String> {
+pub fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|arg| arg == name)
         .and_then(|at| args.get(at + 1).cloned())
@@ -397,6 +397,44 @@ async fn a_tab_of_the_new_engine_goes_on_in_a_mode_the_phone_may_use_also_after_
             .any(|listed| listed.id == host.id)
     })
     .await;
+    computer.served.stop().await;
+}
+
+/// Taken up by a phone too, Claude goes on without asking, and the phone hears `default`, the
+/// mode it knows: to it nothing changed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_conversation_that_does_not_ask_goes_on_so_and_is_told_as_the_default() {
+    let mut computer = Computer::start().await;
+    let mut phone = computer.pair().await;
+    let (tab_host, started) = computer.served.start_chat(json!({"mode": "dontAsk"})).await;
+    let session = started.chat.session.clone();
+    computer.served.hello(&tab_host, 1, &session).await;
+    let chat = serde_json::to_value(&started.chat).unwrap();
+    let opened = phone
+        .call("chat.open", json!({"chat": chat}))
+        .await
+        .unwrap();
+    let stream = opened["subscription"].as_u64().unwrap();
+    turn(
+        &computer,
+        &tab_host,
+        &session,
+        "t0",
+        "from the tab",
+        "Done.",
+    );
+    phone.until(stream, is_added("turnEnd")).await;
+    ends(&computer, &mut phone, stream, 1).await;
+
+    let resumed = phone
+        .call("chat.resume", resume(&chat, "p-quiet", "go on"))
+        .await
+        .unwrap();
+    assert_eq!(resumed["mode"], "default", "{resumed}");
+    assert!(resumed.get("previousMode").is_none(), "{resumed}");
+    let args = args_of(&computer, 2).await;
+    assert_eq!(flag(&args, "--resume").as_deref(), Some(session.as_str()));
+    assert_eq!(flag(&args, "--permission-mode").as_deref(), Some("dontAsk"));
     computer.served.stop().await;
 }
 

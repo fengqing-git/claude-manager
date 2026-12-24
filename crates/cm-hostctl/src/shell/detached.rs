@@ -248,7 +248,7 @@ mod tests {
         let store = DetachedStore::new(state.path().to_owned());
         let entry = store
             .start(
-                "echo first; sleep 1; echo second",
+                "echo first; until [ -e go ]; do sleep 0.05; done; echo second",
                 state.path(),
                 &[],
                 Priority::Normal,
@@ -258,22 +258,28 @@ mod tests {
         assert_eq!(again.find(entry.pid), Some(entry.clone()));
         assert!(entry.is_running());
         assert_eq!(entry.exit_code(), None);
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        std::fs::write(state.path().join("go"), "").unwrap();
+        assert_eq!(ended(&entry).await, Some(0));
         let chunk = read_log(&entry.log, 0, 1024).unwrap();
         assert_eq!(chunk.text, "first\nsecond\n");
         let rest = read_log(&entry.log, chunk.next, 1024).unwrap();
         assert_eq!(rest.text, "");
         assert!(!entry.is_running());
-        assert_eq!(entry.exit_code(), Some(0));
     }
 
-    async fn ended(entry: &Detached) -> Option<i32> {
-        for _ in 0..300 {
-            if !entry.is_running() {
-                break;
+    /// Waits up to a minute, as long as a busy computer may take.
+    async fn until(is_so: impl Fn() -> bool) {
+        for _ in 0..3000 {
+            if is_so() {
+                return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+        panic!("not in time");
+    }
+
+    async fn ended(entry: &Detached) -> Option<i32> {
+        until(|| !entry.is_running()).await;
         entry.exit_code()
     }
 
@@ -286,12 +292,18 @@ mod tests {
             .unwrap();
         assert_eq!(ended(&failing).await, Some(7));
         let stopped = store
-            .start("sleep 30; echo late", state.path(), &[], Priority::Normal)
+            .start(
+                "echo up; sleep 300; echo late",
+                state.path(),
+                &[],
+                Priority::Normal,
+            )
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        let said = || read_log(&stopped.log, 0, 1024).unwrap().text;
+        until(|| said() == "up\n").await;
         crate::shell::command::kill_tree(stopped.pid, false);
         assert_eq!(ended(&stopped).await, Some(128 + 15));
-        assert_eq!(read_log(&stopped.log, 0, 1024).unwrap().text, "");
+        assert_eq!(said(), "up\n");
         assert_ne!(failing.log, stopped.log);
     }
 }

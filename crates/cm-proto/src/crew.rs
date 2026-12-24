@@ -370,19 +370,35 @@ pub struct CrewGoal {
     pub folder: String,
     pub state: CrewGoalState,
     /// With `waiting`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub waiting: Option<CrewGoalWaiting>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub session: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub lead: Option<TeamMemberName>,
     /// What an answer of its lead waits for just now, while it starts or runs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub delay: Option<CrewGoalDelay>,
+    /// When its lead goes on by itself with a turn that a passing failure cut short.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub goes_on_at: Option<Timestamp>,
     /// What the person said to it that is in no conversation yet, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewWaitingMessage>>"))]
@@ -403,7 +419,11 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub menu_since: Option<Timestamp>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::lenient::known"
+    )]
     #[cfg_attr(
         feature = "ts",
         ts(optional, as = "Option<Vec<crate::TeamLeadChange>>")
@@ -418,15 +438,27 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub work_branch: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub landing: Option<CrewLanding>,
     /// What it asks the person, without blocking its lead.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::lenient::known"
+    )]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewAsk>>"))]
     pub asks: Vec<CrewAsk>,
     /// Its rules that are proposed or active, oldest first.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::lenient::known"
+    )]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewRule>>"))]
     pub rules: Vec<CrewRule>,
     /// A question card has waited in its lead's chat since.
@@ -461,7 +493,11 @@ pub enum CrewGoalState {
 #[serde(rename_all = "camelCase")]
 pub struct CrewGoalWaiting {
     pub reason: CrewGoalWaitReason,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub worker: Option<TeamMemberName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -472,11 +508,19 @@ pub struct CrewGoalWaiting {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub detail: Option<String>,
     /// What `detail` says, when it is Claude Manager's own words, to be worded for the person.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub why: Option<CrewGoalWaitWhy>,
     /// `memory`: what is short.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub short: Option<CrewShortage>,
     /// What the person would have to give a lead that could take it then, whatever it waits for.
@@ -568,7 +612,11 @@ pub struct CrewGoalDelay {
     pub reason: CrewGoalDelayReason,
     pub since: Timestamp,
     /// Whose it is: the lead that starts, or with `handover` the one it leaves.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub worker: Option<TeamMemberName>,
     /// With `handover`: why.
@@ -624,18 +672,30 @@ pub struct CrewLanding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub at: Option<Timestamp>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub by: Option<TeamActor>,
     /// With `blocked`: why, and the files in the way (at most 20).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub problem: Option<CrewLandingProblem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub files: Vec<String>,
     /// The person set aside what blocks it: while `blocked`, nothing brings it up to them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub dismissed: Option<CrewLandingDismissed>,
 }

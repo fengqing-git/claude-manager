@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use cm_remote::{PushMessageDetail, PushMessageKind};
+use cm_remote::PushMessageDetail;
 use serde_json::json;
 
 use crate::setup::Computer;
@@ -64,12 +64,7 @@ async fn the_pairing_the_preferences_and_the_conversation_come_back_after_a_rest
                 "input": {"command": "make test"}, "canRemember": false}),
         ],
     );
-    phone.idle(Duration::from_secs(7)).await;
-    let pushed = computer.pushes(&phone.push_key);
-    let approval = pushed
-        .iter()
-        .find(|message| message.kind == PushMessageKind::Approval)
-        .expect("a needs-you notification");
+    let approval = computer.approval(&mut phone, |_| true).await;
     assert!(
         matches!(&approval.detail,
             Some(PushMessageDetail::Command { command, .. }) if command.text == "make test"),

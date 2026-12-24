@@ -15,7 +15,9 @@ import {
   Wrench,
 } from 'lucide-react';
 import { isCrewCall } from '../crew/isCrewCall';
-import { SWITCH_TOOL } from '../subSession/switchCall';
+import { isMemberCall } from '../crew/memberCalls';
+import { isSwitchCall } from '../subSession/switchCall';
+import { isSubSessionCall } from './subSessionCalls';
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   Bash: SquareTerminal,
@@ -32,11 +34,11 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   Agent: Bot,
   Task: Bot,
   Skill: Sparkles,
-  [SWITCH_TOOL]: CornerDownRight,
 };
 
 /** The small picture at the head of a call's row. */
 export function toolIcon(tool: string): LucideIcon {
-  if (isCrewCall(tool)) return Handshake;
+  if (isCrewCall(tool) || isMemberCall(tool)) return Handshake;
+  if (isSubSessionCall(tool) || isSwitchCall(tool)) return CornerDownRight;
   return ICONS[tool] ?? (tool.startsWith('mcp__') ? Plug : Wrench);
 }

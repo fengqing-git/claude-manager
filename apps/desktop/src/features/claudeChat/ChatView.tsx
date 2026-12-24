@@ -231,7 +231,9 @@ export function ChatView({
             </div>
           </div>
         </div>
-        <TasksPanel tabId={tabId} onClosed={returnFocus} />
+        <ReadOnlyContext.Provider value={isOver}>
+          <TasksPanel tabId={tabId} onClosed={returnFocus} />
+        </ReadOnlyContext.Provider>
       </section>
     </LinkAccountProvider>
   );

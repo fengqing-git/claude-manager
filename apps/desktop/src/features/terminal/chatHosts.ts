@@ -96,6 +96,32 @@ export function withoutClosed(client: HostClient, hosts: readonly ChatHost[]): C
   });
 }
 
+/** Where an answer says to go on, having left hosts out. */
+const nextOf = (hosts: readonly ChatHost[]) => hosts.find((host) => host.next)?.next;
+
+/**
+ * Every host the service holds, or one account's, roughly oldest first. The first answer has all
+ * that run, which is enough for who looks for those alone. Once ended ones are too many for it, it
+ * leaves the oldest out: they are asked for until none is left, and only of a service that said
+ * so, as an older one refuses `after`. When one answer fails the whole does: a host that nobody
+ * was given is not gone.
+ */
+export async function everyHost(client: HostClient, instance?: string): Promise<ChatHost[]> {
+  const query = instance === undefined ? {} : { instance };
+  let hosts = await client.call('chatHost.list', query);
+  const asked = new Set<string>();
+  let after = nextOf(hosts);
+  while (after && !asked.has(after)) {
+    asked.add(after);
+    const older = await client.call('chatHost.list', { ...query, after });
+    // One that ended meanwhile comes again, as it is now.
+    const again = new Set(older.map((host) => host.id));
+    hosts = [...older, ...hosts.filter((host) => !again.has(host.id))];
+    after = nextOf(older);
+  }
+  return hosts;
+}
+
 /** Hears every newer state of a host a tab holds: its record and revision as well. */
 export function onHeldHostChange(listener: (tabId: string, host: ChatHost) => void): () => void {
   changeListeners.add(listener);

@@ -1,7 +1,7 @@
 import type { DaemonClient } from '@/ipc/client';
 import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRecord } from '@/ipc/types';
-import { chatHostOf, holdChatHost, isHostUsable, releaseChatHost } from './chatHosts';
+import { chatHostOf, everyHost, holdChatHost, isHostUsable, releaseChatHost } from './chatHosts';
 import { forgetHostRecord, noteRecordSaved, recordForNewHost, recordSeq } from './hostRecord';
 import { endLeftHost, leaveHost } from './leftHosts';
 import { currentTabRecord } from './tabRecord';
@@ -47,7 +47,7 @@ async function latest(
   host: ChatHost,
 ): Promise<ChatHost | null | undefined> {
   try {
-    const hosts = await client.call('chatHost.list', { instance: host.instance });
+    const hosts = await everyHost(client, host.instance);
     return hosts.find((other) => other.id === host.id) ?? null;
   } catch {
     return undefined;

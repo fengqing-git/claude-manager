@@ -253,18 +253,20 @@ pub(crate) async fn link(daemon: &Daemon, params: LinkConversation) -> Result<()
     Ok(())
 }
 
-/// Forgets a conversation that was deleted: its links, and its place in the last list Linux
-/// gave, so neither that list nor a listing begun before the delete brings it back. Whether
-/// the list changed.
+/// Forgets a conversation that was deleted: its links, its place in the last list Linux gave,
+/// so neither that list nor a listing begun before the delete brings it back, and the lists
+/// read on this computer before. Whether the list changed.
 pub(crate) async fn forget(
     daemon: &Daemon,
     id: InstanceId,
     session: &str,
 ) -> Result<bool, ApiError> {
     let guest = Arc::clone(&daemon.conversation_index.account(id).guest);
+    let folders = Arc::clone(&daemon.conversation_index.folders);
     let folder = daemon.paths.instance_dir(id);
     let gone = session.to_owned();
     let unlisted = tokio::task::spawn_blocking(move || {
+        folders.count_own();
         let is_listed = guest.forget(&gone, &folder);
         if let Err(error) = guest.keep(&folder) {
             tracing::warn!(error = %Chain(&error), "could not keep the conversation list Linux gave");
@@ -444,7 +446,7 @@ async fn read_host(
     let read_at = Timestamp::now();
     let (scan, started) = tokio::task::spawn_blocking(move || {
         let now = Instant::now();
-        let scan = host::scan_if_changed(&layout, &mut memo, &folders, now + READ_BUDGET, now);
+        let scan = host::scan_if_changed(&layout, &mut memo, &folders, READ_BUDGET, now);
         let started = origins
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

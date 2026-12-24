@@ -5,13 +5,12 @@
 //! own switches go ([`super::switch`]). What is chosen in this conversation itself meanwhile
 //! counts, and what had yet to go of the switch is void.
 
-use cm_chat_proto::{ChatCommandResult, Timestamp};
+use cm_chat_proto::ChatCommandResult;
 use serde::{Deserialize, Serialize};
 
 use super::Conversation;
 use super::effects::{CommandOutcome, CommandRefused};
 use super::timers::Purpose;
-use super::turn::millis_between;
 
 /// After a turn the CLI first takes what was typed into its own queue meanwhile: a `/model` of the
 /// person's among it is heard of within this long.
@@ -132,8 +131,9 @@ pub(super) struct Wanted {
     /// The full name the model goes by next: to this `claude`, older than the list of models, the
     /// alias asked for still stands for an earlier one.
     full_name: Option<String>,
-    /// The turn that ended last: what the CLI queued itself goes first after it.
-    rests_since: Option<Timestamp>,
+    /// What the CLI queued itself goes first after a turn, until the rest's timer goes off: by
+    /// the computer's clock, which may be set back, it could last for hours.
+    is_resting: bool,
     /// Whoever asked knows how it ended.
     is_told: bool,
 }
@@ -186,11 +186,6 @@ impl Wanted {
         self.report
             .parts()
             .any(|part| part.standing == SwitchStanding::Asked)
-    }
-
-    fn is_resting(&self, now: Timestamp) -> bool {
-        self.rests_since
-            .is_some_and(|since| millis_between(since, now) < REST_MS)
     }
 
     /// The part that waits for the answer to `request`, or did when its time ran out.
@@ -418,6 +413,12 @@ impl Conversation {
         self.wanted.is_open() && !self.turn.is_running
     }
 
+    /// Whether what is sent now goes after the switch. A choice does so only where the CLI has
+    /// the switch already: what had yet to go of it is void once the choice is taken.
+    pub(super) fn goes_after_switch(&self, is_choice: bool) -> bool {
+        self.is_switch_first() && (!is_choice || self.wanted.is_asked())
+    }
+
     /// Something was chosen here: what of the switch had yet to go is void.
     pub(super) fn chosen_here(&mut self) {
         self.wanted.overridden();
@@ -476,7 +477,7 @@ impl Conversation {
 
     /// Goes on with the switch where nothing is in its way any more; after every input.
     pub(super) fn go_on_switching(&mut self) {
-        if !self.wanted.is_open() || self.wanted.is_resting(self.now) || !self.is_free_to_switch() {
+        if !self.wanted.is_open() || self.wanted.is_resting || !self.is_free_to_switch() {
             return;
         }
         self.judge_switch();
@@ -569,9 +570,14 @@ impl Conversation {
             // It was asked as the turn began, and the CLI only now comes to it.
             self.wait_for_switch_again();
         } else if self.wanted.is_open() {
-            self.wanted.rests_since = Some(self.now);
+            self.wanted.is_resting = true;
             self.start_timer(Purpose::SwitchRest, REST_MS);
         }
+    }
+
+    /// The CLI's own queue had its moment. The switch goes on after every input, this one too.
+    pub(super) fn switch_rested(&mut self) {
+        self.wanted.is_resting = false;
     }
 }
 

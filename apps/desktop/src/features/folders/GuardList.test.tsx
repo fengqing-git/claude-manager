@@ -1,13 +1,18 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { useNoticeToasts } from '@/app/useNoticeToasts';
+import { createMockConnection } from '@/ipc/mock';
+import { daemonFeed } from '@/test/daemonFeed';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
 import { GuardList } from './GuardList';
 
 function GuardWithToasts() {
   useNoticeToasts();
   return <GuardList />;
 }
+
+afterEach(() => toastQueue.clear());
 
 describe('the git guard', () => {
   it('lists what it took out and puts it back on request', async () => {
@@ -43,6 +48,37 @@ describe('the git guard', () => {
       const items = await connection.client.call('guard.list', null);
       expect(items[0]?.state).toBe('restored');
     });
+    unmount();
+  });
+});
+
+describe('a risky change the git guard couldn’t undo', () => {
+  const TODO = '檢查「~/Developer/app/.git/config」之前，請不要在這個儲存庫執行 git。';
+
+  async function notUndone(why: Record<string, string>) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const feed = daemonFeed(connection);
+    const { unmount } = renderWithProviders(<GuardWithToasts />, { connection });
+    await act(() => feed.ready);
+    const repo = '/Users/me/Developer/app';
+    const params = { folder: repo, repo, path: `${repo}/.git/config`, account: 'claude2', ...why };
+    feed.send({ event: 'notice', data: { code: 'git_guard_failed', instance: null, params } });
+    const toasts = await screen.findByRole('region', { name: '通知' });
+    await within(toasts).findByText('無法撤銷「app」裡的一項危險變更');
+    return { toasts, unmount };
+  }
+
+  it('says what to do, then why in the background service’s own words', async () => {
+    const { toasts, unmount } = await notUndone({ detail: 'Permission denied (os error 13)' });
+    expect(
+      within(toasts).getByText(`${TODO}詳細資訊：Permission denied (os error 13)`),
+    ).toBeInTheDocument();
+    unmount();
+  });
+
+  it('says only what to do when no reason came with it', async () => {
+    const { toasts, unmount } = await notUndone({});
+    expect(within(toasts).getByText(TODO)).toBeInTheDocument();
     unmount();
   });
 });

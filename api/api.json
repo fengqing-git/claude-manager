@@ -1799,6 +1799,7 @@
         {"name":"session","wire":"session","type":{"option":"string"},"optional":true},
         {"name":"lead","wire":"lead","type":{"option":{"ref":"team-member-name"}},"optional":true},
         {"name":"delay","wire":"delay","type":{"option":{"ref":"crew-goal-delay"}},"optional":true,"docs":"What an answer of its lead waits for just now, while it starts or runs."},
+        {"name":"goes-on-at","wire":"goesOnAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"When its lead goes on by itself with a turn that a passing failure cut short."},
         {"name":"waiting-messages","wire":"waitingMessages","type":{"option":{"list":{"ref":"crew-waiting-message"}}},"optional":true,"docs":"What the person said to it that is in no conversation yet, oldest first."},
         {"name":"news-waits","wire":"newsWaits","type":{"option":"bool"},"optional":true,"docs":"The person stopped it, and news of its tasks waits: until they speak, open it or start\nsomething in it."},
         {"name":"chat","wire":"chat","type":{"option":{"ref":"chat-ref"}},"optional":true,"docs":"Its conversation, while it runs."},
@@ -2235,7 +2236,8 @@
         {"name":"summary","wire":"summary","type":{"option":"string"},"optional":true,"docs":"`kind` `command`: the member's plain words on it, in the person's language: what it\nreads, what it writes and how risky it is."},
         {"name":"passed-on","wire":"passedOn","type":{"option":{"ref":"crew-passed-on"}},"optional":true,"docs":"`kind` `command` put to 駕駛員 that waits for the person too."},
         {"name":"reminded","wire":"reminded","type":{"option":{"ref":"crew-question-reminder"}},"optional":true,"docs":"`kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while\nit went unanswered."},
-        {"name":"script","wire":"script","type":{"option":{"ref":"crew-script"}},"optional":true,"docs":"`kind` `command` that runs a script of the project: the script as it was read when asked."}
+        {"name":"script","wire":"script","type":{"option":{"ref":"crew-script"}},"optional":true,"docs":"`kind` `command` that runs a script of the project: the script as it was read when asked."},
+        {"name":"is-once-only","wire":"isOnceOnly","type":{"option":"bool"},"optional":true,"docs":"`kind` `command` that runs a script Claude Manager did not read (one of several parts,\nsay): an approval is for this once only, `always` or not."}
       ]
     },
     "crew-question-kind": {
@@ -3776,6 +3778,7 @@
         {"name":"plan","wire":"plan"},
         {"name":"auto","wire":"auto"},
         {"name":"bypass","wire":"bypass"},
+        {"name":"dont-ask","wire":"dontAsk","docs":"Whatever was not allowed beforehand is refused, never asked about. Only the CLI's settings\nor a launch start a session in it: no viewer switches to it."},
         {"name":"unknown","wire":"unknown"}
       ],
       "docs": "The CLI's permission modes, and full access (`bypass`). A viewer never sends `Unknown`."
@@ -3960,7 +3963,8 @@
         {"name":"country","wire":"country","type":{"option":"string"},"docs":"ISO 3166-1 alpha-2 code of the exit address, when the service reports one."},
         {"name":"latency-ms","wire":"latencyMs","type":"u32","docs":"How long the whole request through the proxy took."},
         {"name":"location","wire":"location","type":{"option":{"ref":"proxy-location"}}},
-        {"name":"is-split","wire":"isSplit","type":{"option":"bool"},"optional":true,"docs":"The proxy sends sites different ways: other sites see it in another country than Claude."}
+        {"name":"is-split","wire":"isSplit","type":{"option":"bool"},"optional":true,"docs":"The proxy sends sites different ways: other sites see it in another country than Claude."},
+        {"name":"others-ip","wire":"othersIp","type":{"option":"string"},"optional":true,"docs":"The address other sites see, when Claude sees another one of the same way out. A person's\ncorrection of either address counts for this exit."}
       ],
       "docs": "What a proxy check found: the address Claude sees, asked through the proxy, or the one other\nsites see while Claude's own site does not say."
     },
@@ -5381,6 +5385,6 @@
     {"api":"sshServers.changed","event":"sshServer.changed","scope":"ssh","payload":{"list":{"ref":"ssh-server"}},"docs":"A registered SSH server was added, changed or removed; carries the whole list."},
     {"api":"delivery.changed","event":"delivery.changed","scope":"accounts.read","payload":{"ref":"delivery-update"},"docs":"An account copy the company delivered is downloading, importing, imported or failed."},
     {"api":"sharePages.changed","event":"sharePage.changed","scope":"sharePages","payload":null,"docs":"An account's Claude published, changed or removed a share page; the list is read again\nwith `sharePages.list`."},
-    {"api":"chats.listChanged","event":"chat.listChanged","scope":"chat.read","payload":{"ref":"chat-list-changed"},"docs":"An open conversation's list entry, whole: at once when it comes to need the person,\nelse at most once a second for each conversation (`docs/daemon-chat/stage2.md`)."}
+    {"api":"chats.listChanged","event":"chat.listChanged","scope":"chat.read","payload":{"ref":"chat-list-changed"},"docs":"An open conversation's list entry, whole: at once when it comes to need the person or is\nunseen no more, else at most once a second for each conversation\n(`docs/daemon-chat/stage2.md`)."}
   ]
 }

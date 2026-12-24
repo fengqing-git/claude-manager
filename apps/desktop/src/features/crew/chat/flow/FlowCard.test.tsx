@@ -1,16 +1,23 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatItem } from '@/features/claudeChat/chatModel';
+import { useChatStore } from '@/features/claudeChat/chatStore';
+import { addItems, patchChat } from '@/features/claudeChat/chatTestKit';
+import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { useCrewGoals } from '@/ipc/crewQueries';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
 import { crewIds, goalIds } from '@/ipc/mock/crew/samples';
 import { ids } from '@/ipc/mock/fixtures';
-import type { CrewFlow } from '@/ipc/types';
+import type { CrewFlow, CrewGoal } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { CrewPage } from '../../CrewPage';
+import { crewMock, findLead } from '../../crewTestKit';
 import { resetCrew, useSampleProject } from '../../lineup/testKit';
 import { trayOf } from '../../model/inbox';
 import { resetReplies } from '../../rail/inbox/useReplies';
+import { leadChatKey } from '../watchedChat';
 import { FlowCard } from './FlowCard';
 import { goalOfEntry } from './flowModel';
 
@@ -19,11 +26,39 @@ const FOLDED = 'cm:crew-flow-folded';
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE).toISOString();
 
+/** A command that goes on in the background. */
+const SERVER: BackgroundTask = {
+  id: 'dev',
+  kind: 'shell',
+  title: '開發伺服器',
+  detail: '',
+  command: 'pnpm dev',
+  state: 'running',
+  isBackground: true,
+  startedAt: null,
+  endedAt: null,
+  cliId: 'dev',
+  steps: [],
+  summary: '',
+  result: '',
+  isHandedBack: false,
+  isCleared: false,
+  model: null,
+  effort: null,
+  branch: null,
+};
+
 function Live({ goal }: { goal: string }) {
   const project = useSampleProject();
   const { data: goals } = useCrewGoals(crewIds.app);
   const found = goals?.find((each) => each.id === goal);
-  return project && found ? <FlowCard project={project} goal={found} /> : null;
+  return project && found ? (
+    <FlowCard
+      project={project}
+      goal={found}
+      makesRoomFor={found.state === 'waiting' ? 'wait' : undefined}
+    />
+  ) : null;
 }
 
 /** A flow with something in every place. */
@@ -191,6 +226,22 @@ describe('the flow card', () => {
     again.unmount();
   });
 
+  it('takes the keyboard where its rest does not all fit, to scroll it', async () => {
+    const height = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(300);
+    const view = await open({ answer: () => flowOf() });
+    const rest = await within(await findCard()).findByRole('group', { name: '流動' });
+    expect(rest).toHaveAttribute('tabindex', '0');
+    expect(rest).toHaveTextContent('最卡');
+    view.unmount();
+
+    height.mockReturnValue(0);
+    const roomy = await open({ answer: () => flowOf() });
+    const card = await findCard();
+    await waitFor(() => expect(card).toHaveTextContent('最卡'));
+    expect(within(card).queryByRole('group')).toBeNull();
+    roomy.unmount();
+  });
+
   it('stays away from a goal none of whose tasks has started', async () => {
     const view = await open({ goal: goalIds.scroll });
     await waitFor(() => expect(view.call).toHaveBeenCalledWith('crew.goals', expect.anything()));
@@ -280,4 +331,187 @@ describe('the flow card', () => {
     );
     view.unmount();
   });
+});
+
+describe('the flow card in a short window', () => {
+  const waits = (crew: MockCrew) => {
+    crew.changeGoal(goalIds.signIn, { state: 'waiting' });
+  };
+  const fold = (card: HTMLElement) => within(card).getByRole('button', { name: /細節$/ });
+
+  /** A window that tall, as a media query sees it; what it returns makes it another height. */
+  function windowOf(height: number): (next: number) => void {
+    let now = height;
+    const listeners = new Set<() => void>();
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const limit = /\(max-height: (\d+)px\)/.exec(query)?.[1];
+      return {
+        media: query,
+        matches: limit !== undefined && now <= Number(limit),
+        addEventListener: (_type: string, listener: () => void) => {
+          if (limit !== undefined) listeners.add(listener);
+        },
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+      } as unknown as MediaQueryList;
+    });
+    return (next) =>
+      act(() => {
+        now = next;
+        for (const listener of [...listeners]) listener();
+      });
+  }
+
+  it('is one line in a short window, and as it was once the goal goes on', async () => {
+    windowOf(760);
+    const view = await open({ isShowcase: true, answer: () => flowOf(), prepare: waits });
+    const card = await findCard();
+    await waitFor(() => expect(card).toHaveTextContent('今天有 4 件合入工作分支，昨天 2 件'));
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'false');
+    // What does not show is out of the keyboard's reach too.
+    expect(within(card).getAllByRole('button')).toEqual([fold(card)]);
+    expect(within(card).queryByRole('region')).toBeNull();
+
+    act(() => {
+      theCrew().changeGoal(goalIds.signIn, { state: 'running' });
+    });
+    expect(await within(card).findByRole('region', { name: /^等你決定/ })).toBeInTheDocument();
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem(FOLDED)).toBeNull();
+    view.unmount();
+  });
+
+  it.each([
+    ['open', null],
+    ['folded', '1'],
+  ] as const)('opens when asked, and with room is as the person left it: %s', async (_, kept) => {
+    if (kept !== null) localStorage.setItem(FOLDED, kept);
+    const resize = windowOf(760);
+    const view = await open({ answer: () => flowOf(), prepare: waits });
+    const card = await findCard();
+    await view.user.click(within(card).getByRole('button', { name: '展開細節' }));
+    await waitFor(() => expect(card).toHaveTextContent('最卡'));
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem(FOLDED)).toBe(kept);
+
+    resize(900);
+    expect(fold(card)).toHaveAttribute('aria-expanded', String(kept === null));
+    // Opened for want of room, it was opened for that time only.
+    resize(760);
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'false');
+    expect(localStorage.getItem(FOLDED)).toBe(kept);
+    view.unmount();
+  });
+
+  it.each([
+    ['there is room for both', 900, waits],
+    ['nothing waits for the person', 760, undefined],
+  ] as const)('stays open, and folds for good when asked, while %s', async (_, height, prepare) => {
+    windowOf(height);
+    const view = await open({ answer: () => flowOf(), prepare });
+    const card = await findCard();
+    await waitFor(() => expect(card).toHaveTextContent('最卡'));
+    await view.user.click(within(card).getByRole('button', { name: '收起細節' }));
+    await waitFor(() => expect(card).not.toHaveTextContent('最卡'));
+    expect(localStorage.getItem(FOLDED)).toBe('1');
+    view.unmount();
+  });
+
+  /** The goal's page, in a short window unless `height` says another. */
+  async function openPage(patch: Partial<CrewGoal> = {}, height = 760) {
+    windowOf(height);
+    const { connection, crew } = crewMock();
+    crew.changeGoal(goalIds.signIn, patch);
+    const view = renderWithProviders(<CrewPage />, {
+      connection,
+      path: `/team?goal=${goalIds.signIn}`,
+      route: '/team',
+    });
+    const close = () => {
+      view.unmount();
+      connection.dispose();
+    };
+    return { lead: await findLead(), card: await findCard(), close, user: view.user };
+  }
+
+  it.each<[string, 'place' | 'box', () => Partial<CrewGoal>]>([
+    [
+      'a lead',
+      'place',
+      () => ({ state: 'waiting', chat: undefined, waiting: { reason: 'no_lead' } }),
+    ],
+    ['their word to go on', 'place', () => ({ state: 'waiting', chat: undefined })],
+    ['a menu in its terminal to close', 'box', () => ({ menuSince: ago(4) })],
+    [
+      'their answer to 駕駛員',
+      'box',
+      () => ({
+        asks: [
+          {
+            id: 'k00009',
+            goal: goalIds.signIn,
+            kind: 'question',
+            text: '忘記密碼的信要不要附上登入裝置的資訊？',
+            at: ago(50),
+          },
+        ],
+      }),
+    ],
+  ])('is one line on the page while the goal waits for %s', async (_, where, patch) => {
+    const { lead, card, close } = await openPage(patch());
+    expect(lead).toHaveAttribute('data-waits', where);
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'false');
+    close();
+  });
+
+  it('is one line on the page only as long as a card asks the person', async () => {
+    const { lead, card, close } = await openPage();
+    const key = leadChatKey(goalIds.signIn);
+    await within(lead).findByRole('log');
+    await waitFor(() => expect(useChatStore.getState().chats[key]?.isRunning).toBe(false));
+    expect(lead).not.toHaveAttribute('data-waits');
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'true');
+
+    const items = useChatStore.getState().chats[key]?.items ?? [];
+    const ask: ChatItem = {
+      kind: 'request',
+      id: 'request-1',
+      request: 'permission',
+      tool: 'Bash',
+      input: { command: 'npm test' },
+      canRemember: false,
+      state: 'pending',
+      summary: '',
+      suggestions: [],
+    };
+    act(() => addItems(key, ask));
+    expect(lead).toHaveAttribute('data-waits', 'box');
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'false');
+
+    act(() => patchChat(key, { items }));
+    expect(lead).not.toHaveAttribute('data-waits');
+    expect(fold(card)).toHaveAttribute('aria-expanded', 'true');
+    close();
+  });
+
+  it.each([
+    [900, 'false'],
+    [960, 'true'],
+  ] as const)(
+    'gives a window of %i its room while the background tasks are listed',
+    async (height, isOpen) => {
+      const { lead, card, close, user } = await openPage({}, height);
+      const key = leadChatKey(goalIds.signIn);
+      await within(lead).findByRole('log');
+      await waitFor(() => expect(useChatStore.getState().chats[key]?.isRunning).toBe(false));
+      act(() => patchChat(key, { tasks: [SERVER] }));
+      expect(fold(card)).toHaveAttribute('aria-expanded', 'true');
+
+      await user.click(within(lead).getByRole('button', { name: '在等 1 個背景任務' }));
+      expect(fold(card)).toHaveAttribute('aria-expanded', isOpen);
+      await user.keyboard('{Escape}');
+      expect(fold(card)).toHaveAttribute('aria-expanded', 'true');
+      expect(localStorage.getItem(FOLDED)).toBeNull();
+      close();
+    },
+  );
 });

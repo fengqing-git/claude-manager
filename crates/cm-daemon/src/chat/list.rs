@@ -1,14 +1,13 @@
 //! `chat.list` (stage2.md, 列表與歷史): every live conversation as its runner says it stands,
 //! never paged, and a page of the recent ones from their records. `chat.listChanged` sends a
-//! live conversation's entry at once when it comes to need the person, and otherwise at most
-//! once a second for each conversation, the latest one.
+//! live conversation's entry at once when it comes to need the person or is unseen no more, and
+//! otherwise at most once a second for each conversation, the latest one.
 //!
 //! A session is listed once, under one account (`owners.rs`): a live one only as live, under
 //! the account whose runner runs it; a recent one under the account that runs it, ran it last,
 //! or started it. Listed for one account, a conversation another account runs is left out.
 
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::time::Duration;
 
 use cm_proto::ApiError;
@@ -22,7 +21,8 @@ use super::handlers::check;
 use super::runners::RunnerStatus;
 use super::service::{ChatService, Live};
 
-/// A conversation's entry is told at most this often, unless it comes to need the person.
+/// A conversation's entry is told at most this often, unless it comes to need the person or is
+/// unseen no more.
 pub(crate) const LIST_EVERY: Duration = Duration::from_secs(1);
 /// Pages of records one page of the list reads at most, to fill it when some of what one read
 /// was left out.
@@ -112,27 +112,6 @@ impl ChatService {
         live
     }
 
-    /// The account's conversations with messages kept for its `window`, used up until now, and
-    /// how many each has. Those on its second sign-in keep theirs for limits of that one's.
-    pub(crate) fn kept_for_window(
-        &self,
-        instance: cm_proto::chat::InstanceId,
-        window: &str,
-    ) -> Vec<(ChatRef, u32)> {
-        let kept_by = |live: &Arc<Live>| {
-            if live.host.is_second_sign_in() {
-                return None;
-            }
-            let status = live.runner.status();
-            let status = status.borrow();
-            let kept = status.kept.as_ref()?;
-            let is_of_it = kept.window.as_deref().is_none_or(|named| named == window);
-            (is_of_it && status.chat.instance == instance)
-                .then(|| (status.chat.clone(), kept.count))
-        };
-        self.lives().iter().filter_map(kept_by).collect()
-    }
-
     /// The live conversations, one entry each.
     fn live_entries(&self, wanted: Option<cm_proto::chat::InstanceId>) -> Vec<ChatListEntry> {
         let mut entries: Vec<ChatListEntry> = self
@@ -211,10 +190,13 @@ impl Throttle {
                 .told
                 .as_ref()
                 .is_none_or(|told| told.need != entry.need);
+        // The person's look, or a turn's start: left out, a turn over within the second would
+        // read as the end before it (`remote::push::policy`).
+        let comes_seen = !entry.is_unseen && self.told.as_ref().is_some_and(|told| told.is_unseen);
         let is_due = self
             .told_at
             .is_none_or(|at| now.saturating_duration_since(at) >= LIST_EVERY);
-        if comes_to_need || is_due {
+        if comes_to_need || comes_seen || is_due {
             return Some(self.tell(entry, now));
         }
         self.waiting = Some(entry);
@@ -293,6 +275,24 @@ mod tests {
         );
         assert!(throttle.offer(idle.clone(), start).is_none());
         assert_eq!(throttle.take_due(start + LIST_EVERY), Some(idle));
+    }
+
+    #[test]
+    fn a_quick_turn_after_an_unseen_end_is_told_from_its_start() {
+        let start = Instant::now();
+        let mut throttle = Throttle::default();
+        let replying = entry(ConversationState::Replying, None);
+        let ended = ChatListEntry {
+            is_unseen: true,
+            ..entry(ConversationState::Idle, None)
+        };
+        assert!(throttle.offer(ended.clone(), start).is_some());
+        assert_eq!(throttle.offer(replying.clone(), start), Some(replying));
+        assert!(
+            throttle.offer(ended.clone(), start).is_none(),
+            "coming unseen waits its second"
+        );
+        assert_eq!(throttle.take_due(start + LIST_EVERY), Some(ended));
     }
 
     #[test]

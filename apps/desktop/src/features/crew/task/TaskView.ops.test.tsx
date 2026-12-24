@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError } from '@/ipc/errors';
 import type { MockCrew } from '@/ipc/mock/crew';
+import { onceOnlyQuestion } from '@/ipc/mock/crew/approvalSamples';
 import { FOLDER } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -211,6 +212,25 @@ describe('a command that runs a script', () => {
     expect(
       await screen.findByText('已核准，前端會執行；這個目標裡腳本內容不變就不再問'),
     ).toBeInTheDocument();
+  });
+
+  it('is approved for this once where the script was not read, and says so', async () => {
+    const { user, call } = open('th0014', {
+      prepare: (crew) => {
+        const task = crew.task('th0014');
+        task.question = onceOnlyQuestion(new Date(crew.runtime.now()).toISOString());
+      },
+    });
+    const card = await region(await findTask('登入頁檢查腳本'), '要執行這個指令嗎？');
+    expect(card).toHaveTextContent('只核准這一次：這條指令會執行腳本，下次再跑還會問你。');
+    expect(within(card).queryByRole('checkbox')).toBeNull();
+    await user.click(within(card).getByRole('button', { name: '核准執行' }));
+    expect(call).toHaveBeenCalledWith('crew.approve', {
+      task: 'th0014',
+      question: 'q4',
+      approve: true,
+    });
+    expect(await screen.findByText('已核准，前端會執行')).toBeInTheDocument();
   });
 });
 
@@ -535,7 +555,7 @@ describe('what a stopped or waiting task needs', () => {
     open('t00004');
     const view = await findTask('第三方登入');
     expect(await within(view).findByText(/寫入權限受限/)).toBeInTheDocument();
-    expect(view).toHaveTextContent('沒有新動靜，最後在做：讀取 oauth.rs');
+    expect(view).toHaveTextContent('沒有新動靜，最後一步：正在讀取 oauth.rs');
   });
 
   it('starts another try of it by the way the person says', async () => {

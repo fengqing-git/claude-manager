@@ -33,7 +33,7 @@ struct NewApplication {
     reason: String,
 }
 
-/// An application that waits for the staff, unless the member is a developer or waits already.
+/// An application that waits for its review, unless the member is a developer or waits already.
 pub(super) fn apply(state: &mut State, user_id: &str, call: &Call) -> Result<Reply, Failure> {
     let conflict =
         |code: &str, message: &str| Failure::new(code, message).with_status(StatusCode::CONFLICT);
@@ -47,7 +47,7 @@ pub(super) fn apply(state: &mut State, user_id: &str, call: &Call) -> Result<Rep
     if waits {
         return Err(conflict(
             "application_pending",
-            "your application waits for the staff",
+            "your application waits for its review",
         ));
     }
     let new: NewApplication = call.json()?;
@@ -66,7 +66,7 @@ pub(super) fn apply(state: &mut State, user_id: &str, call: &Call) -> Result<Rep
     self::application(state, user_id)
 }
 
-/// The staff make the member a developer shown as `name`, approving what they applied with.
+/// Makes the member a developer shown as `name`, approving what they applied with.
 pub(super) fn approve(state: &mut State, user_id: String, name: &str) {
     let now = state.now().to_string();
     if let Some(application) = state.applications.get_mut(&user_id) {

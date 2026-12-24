@@ -41,8 +41,8 @@ impl Runner {
         }
         self.questions.route(&message);
         self.notice(&message);
-        // A team's conversation keeps no card for a sub-session it asks for: nobody answers
-        // one there (`chat::sub_sessions` leaves teams alone), as before the rules moved.
+        // A team's conversation keeps no card for a sub-session it asks for: it starts none, and
+        // hears so at once (`chat::sub_sessions`).
         if self.config.owned.is_some()
             && matches!(&message, BridgeMessage::Permission(request) if request.kind == RequestKind::Session)
         {
@@ -500,6 +500,7 @@ mod tests {
             duration_ms: None,
             usage: None,
             cost_usd: None,
+            is_cut: false,
         }
     }
 

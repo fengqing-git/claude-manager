@@ -30,6 +30,7 @@ fn mode_id(mode: ChatMode) -> PermissionModeId {
         ChatMode::Plan => PermissionModeId::Plan,
         ChatMode::Auto => PermissionModeId::Auto,
         ChatMode::Bypass => PermissionModeId::Bypass,
+        ChatMode::DontAsk => PermissionModeId::DontAsk,
     }
 }
 

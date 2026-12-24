@@ -4,6 +4,7 @@
  */
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
   padding: 7px 7px 7px 12px;
@@ -31,9 +32,12 @@
   color: var(--cc-warn-glyph);
 }
 
-/* The first line sits level with the button beside it. */
+/*
+ * The first line sits level with the button beside it. Where the row is too narrow for both, the
+ * buttons go below; the words always stay beside the glyph.
+ */
 .words {
-  flex: 1;
+  flex: 1 1 min(200px, calc(100% - 24px));
   display: grid;
   justify-items: start;
   min-width: 0;
@@ -68,4 +72,12 @@
   font-size: 12px;
   line-height: 18px;
   white-space: pre-wrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }

@@ -1,18 +1,21 @@
-//! Whether a Claude sign-in takes a conversation up without Claude Code asking whose it is
-//! ("This session belongs to another account"): in a conversation the daemon starts by itself
-//! nobody answers that, and it waits there.
+//! Whether Claude Code takes a conversation up without asking whose it is ("This session belongs
+//! to another account"): in a conversation the daemon starts by itself nobody answers that, and
+//! it waits there.
 //!
-//! Claude Code writes in the record the claude.ai account and organization it runs as
-//! (`{"type":"session-owner","accountUuid":…,"organizationUuid":…}`), and asks when it takes the
-//! conversation up as another one. A record without that line (an API key, a gateway) is
-//! nobody's. With conversation sync every account reads the one library
+//! Claude Code writes in the record whom it runs as: the claude.ai account and organization
+//! (`{"type":"session-owner","accountUuid":…,"organizationUuid":…}`), or, working with an API
+//! key, through a gateway too, `"accountUuid":"ANTHROPIC_API_KEY"` alone, whichever key it is.
+//! It asks when another account takes the conversation up, and when a key takes up an account's
+//! or an account a key's; from one key to another it does not. A record without that line (an
+//! older Claude Code's) is nobody's. With conversation sync every account reads the one library
 //! (`docs/conversation-sync.md`), so an account comes to records others wrote. [`judge`] decides:
 //!
-//! - The same sign-in, or nobody's record: the same session goes on.
+//! - The same sign-in, a key where a key was, or nobody's record: the same session goes on.
 //! - Another sign-in of the same organization, whose conversations the person agreed may go on
 //!   so ([`Consent`]): the same session goes on, and what Claude Code asks is answered for them.
-//! - Otherwise a new conversation, from a brief; so too when the record or the sign-in cannot be
-//!   read, except under the account that ran it last, which goes on as ever then.
+//! - Otherwise a new conversation, from a brief: between a key and a sign-in even under the
+//!   account that ran it last. So too when the record or whom Claude Code runs as cannot be read,
+//!   except under that account, which goes on as ever then.
 //!
 //! Other lines that say whose the history is count as well: one that withholds it from other
 //! sign-ins (`history-suppression`), and one that names another organization. The record is never
@@ -27,6 +30,7 @@ use cm_instance::EnginePlace;
 use cm_model::{ClaudeEngineSetting, InstanceId};
 use cm_proto::chat::is_session_id;
 use cm_proto::{ClaudeEngine, InstanceState};
+use futures::future::join_all;
 use memchr::memmem;
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -41,6 +45,8 @@ use crate::runtime::Account;
 const PROBE: &str = include_str!("session_owner.py");
 const PROBE_TIME: Duration = Duration::from_secs(20);
 const MAX_PROBE_OUTPUT: usize = 1024;
+/// How long each account may take to say whom it runs as while a phone waits.
+const SAYS_WITHIN: Duration = Duration::from_secs(5);
 /// How long a Linux that does not run is waited for, to read whom it runs as.
 const START_TIME: Duration = Duration::from_mins(5);
 const CHUNK: u64 = 4 * 1024 * 1024;
@@ -57,6 +63,8 @@ const MARKS: [&[u8]; 5] = [
 ];
 /// Keys whose values name organizations parts of the history came from.
 const ORGANIZATION_KEYS: [&str; 2] = ["credential_org", "preCompactOrganizations"];
+/// What an owner line names in place of an account while Claude Code works with an API key.
+const KEY_OWNER: &str = "ANTHROPIC_API_KEY";
 
 /// A Claude sign-in as Claude Code tells conversations apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,11 +73,36 @@ pub(crate) struct Login {
     pub(crate) organization: Uuid,
 }
 
+/// Whom a `claude` runs as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunsAs {
+    SignIn(Login),
+    /// An API key, whichever: Claude Code does not tell one from another.
+    Key,
+}
+
+impl RunsAs {
+    fn name(self) -> &'static str {
+        match self {
+            Self::SignIn(_) => "sign-in",
+            Self::Key => "key",
+        }
+    }
+}
+
+impl From<Login> for RunsAs {
+    fn from(login: Login) -> Self {
+        Self::SignIn(login)
+    }
+}
+
 /// What a record says of whose it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Owners {
     /// The sign-ins its owner lines name, each once, in the order first named.
     pub(crate) logins: Vec<Login>,
+    /// An owner line names an API key.
+    pub(crate) names_key: bool,
     /// The organizations other lines say parts of its history came from.
     pub(crate) organizations: Vec<Uuid>,
     /// A line withholds its history from other sign-ins.
@@ -81,10 +114,20 @@ pub(crate) struct Owners {
 impl Owners {
     /// Nothing in it says whose it is: Claude Code asks nobody.
     pub(crate) fn is_nobodys(&self) -> bool {
-        self.logins.is_empty()
+        !self.names_somebody()
             && self.organizations.is_empty()
             && !self.is_withheld
             && !self.is_unreadable
+    }
+
+    fn names_somebody(&self) -> bool {
+        self.names_key || !self.logins.is_empty()
+    }
+
+    /// Whoever takes it up takes up another one's too: a line withholds it, or its owner lines
+    /// name both a key and a sign-in, as a copied conversation's may.
+    fn is_foreign_to_all(&self) -> bool {
+        self.is_withheld || (self.names_key && !self.logins.is_empty())
     }
 
     fn unreadable() -> Self {
@@ -101,6 +144,7 @@ impl Owners {
         for organization in other.organizations {
             self.add_organization(organization);
         }
+        self.names_key |= other.names_key;
         self.is_withheld |= other.is_withheld;
         self.is_unreadable |= other.is_unreadable;
     }
@@ -125,8 +169,9 @@ impl Owners {
         };
         let kind = record.get("type").and_then(Value::as_str);
         match kind {
-            Some("session-owner") => match login_of(&record) {
-                Some(login) => self.add_login(login),
+            Some("session-owner") => match owner_of(&record) {
+                Some(RunsAs::SignIn(login)) => self.add_login(login),
+                Some(RunsAs::Key) => self.names_key = true,
                 None => self.is_unreadable = true,
             },
             Some("history-suppression") => self.is_withheld = true,
@@ -143,12 +188,18 @@ impl Owners {
     }
 }
 
-fn login_of(record: &Map<String, Value>) -> Option<Login> {
-    let id = |key: &str| Uuid::parse_str(record.get(key)?.as_str()?).ok();
-    Some(Login {
-        account: id("accountUuid")?,
-        organization: id("organizationUuid")?,
-    })
+/// Whom an owner line names; `None` when it cannot be read. So too for a key's line that names an
+/// organization: a Claude Code that writes one may tell keys apart by it.
+fn owner_of(record: &Map<String, Value>) -> Option<RunsAs> {
+    let account = record.get("accountUuid")?.as_str()?;
+    let organization = record.get("organizationUuid").filter(|id| !id.is_null());
+    if account == KEY_OWNER {
+        return organization.is_none().then_some(RunsAs::Key);
+    }
+    Some(RunsAs::SignIn(Login {
+        account: Uuid::parse_str(account).ok()?,
+        organization: Uuid::parse_str(organization?.as_str()?).ok()?,
+    }))
 }
 
 /// The ids under [`ORGANIZATION_KEYS`] anywhere in `record`.
@@ -324,9 +375,17 @@ pub(crate) struct Taker {
     pub(crate) last: Option<ClaudeEngine>,
 }
 
+/// The sign-in `taker`'s `claude` would run as, as [`runs_as`] tells it; `None` for a key too.
+pub(crate) async fn login(daemon: &Daemon, taker: Taker, may_start: bool) -> Option<Login> {
+    match runs_as(daemon, taker, may_start).await? {
+        RunsAs::SignIn(login) => Some(login),
+        RunsAs::Key => None,
+    }
+}
+
 /// Whom `taker`'s `claude` would run as; `None` when that cannot be told. With `may_start` its
 /// Linux is started for it, and waited for a while; else one that does not run says nothing.
-pub(crate) async fn login(daemon: &Daemon, taker: Taker, may_start: bool) -> Option<Login> {
+async fn runs_as(daemon: &Daemon, taker: Taker, may_start: bool) -> Option<RunsAs> {
     if may_start {
         let prepared = crate::team::linux::prepare(daemon, taker.account);
         tokio::time::timeout(START_TIME, prepared)
@@ -340,21 +399,7 @@ pub(crate) async fn login(daemon: &Daemon, taker: Taker, may_start: bool) -> Opt
     }
     let linux = handle.account()?.clone();
     let place = place(&handle, &linux, taker).await?;
-    login_in(daemon, taker.account, place).await
-}
-
-/// Whom Claude Code runs as in `place` of `account`'s Linux while that runs.
-pub(crate) async fn login_in(
-    daemon: &Daemon,
-    account: InstanceId,
-    place: EnginePlace,
-) -> Option<Login> {
-    let handle = daemon.instances.get(account)?;
-    if !is_running(&handle) {
-        return None;
-    }
-    let linux = handle.account()?.clone();
-    read_login(&linux, place).await
+    ask(&linux, place).await
 }
 
 fn is_running(handle: &InstanceHandle) -> bool {
@@ -380,7 +425,8 @@ async fn place(handle: &InstanceHandle, linux: &Account, taker: Taker) -> Option
     })
 }
 
-async fn read_login(linux: &Account, place: EnginePlace) -> Option<Login> {
+/// Whom Claude Code runs as in `place`, as its Linux says.
+async fn ask(linux: &Account, place: EnginePlace) -> Option<RunsAs> {
     let output = linux
         .service_output(probe_argv(place), MAX_PROBE_OUTPUT, PROBE_TIME)
         .await
@@ -388,7 +434,7 @@ async fn read_login(linux: &Account, place: EnginePlace) -> Option<Login> {
             |error| tracing::debug!(%error, "could not ask Linux whom Claude Code runs as"),
         )
         .ok()?;
-    parse_login(&output)
+    parse_answer(&output)
 }
 
 fn probe_argv(place: EnginePlace) -> Vec<String> {
@@ -402,17 +448,22 @@ fn probe_argv(place: EnginePlace) -> Vec<String> {
         .collect()
 }
 
-fn parse_login(output: &[u8]) -> Option<Login> {
+fn parse_answer(output: &[u8]) -> Option<RunsAs> {
     #[derive(Deserialize)]
-    struct Found {
-        account: String,
-        organization: String,
+    struct Answer {
+        #[serde(default)]
+        key: bool,
+        account: Option<String>,
+        organization: Option<String>,
     }
-    let found: Found = serde_json::from_slice(output).ok()?;
-    Some(Login {
-        account: Uuid::parse_str(&found.account).ok()?,
-        organization: Uuid::parse_str(&found.organization).ok()?,
-    })
+    let answer: Answer = serde_json::from_slice(output).ok()?;
+    if answer.key {
+        return Some(RunsAs::Key);
+    }
+    Some(RunsAs::SignIn(Login {
+        account: Uuid::parse_str(&answer.account?).ok()?,
+        organization: Uuid::parse_str(&answer.organization?).ok()?,
+    }))
 }
 
 /// The person's agreement that conversations go on under another sign-in of the same
@@ -440,7 +491,7 @@ fn consent(daemon: &Daemon) -> &dyn Consent {
     }
 }
 
-/// How a sign-in comes to a conversation.
+/// How whoever takes a conversation up comes to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Crossing {
     /// The same session goes on (`--resume`).
@@ -476,26 +527,43 @@ enum Verdict {
         from: Login,
         to: Login,
     },
-    /// Several others', another organization's, or withheld from others.
+    /// Several others', another organization's, a key's for a sign-in or a sign-in's for a key, or
+    /// withheld from others.
     Foreign,
     Unknown,
 }
 
-fn compare(owners: &Owners, login: Option<Login>) -> Verdict {
-    if owners.is_withheld {
+fn compare(owners: &Owners, runs_as: Option<RunsAs>) -> Verdict {
+    if owners.is_foreign_to_all() {
         return Verdict::Foreign;
     }
     if owners.is_nobodys() {
         return Verdict::Nobodys;
     }
-    let Some(login) = login else {
-        return Verdict::Unknown;
-    };
-    if owners
+    match runs_as {
+        None => Verdict::Unknown,
+        Some(RunsAs::Key) => compare_with_key(owners),
+        Some(RunsAs::SignIn(login)) => compare_with_login(owners, login),
+    }
+}
+
+fn compare_with_key(owners: &Owners) -> Verdict {
+    if !owners.logins.is_empty() {
+        Verdict::Foreign
+    } else if owners.is_unreadable || !owners.organizations.is_empty() {
+        // Which organization a key is of cannot be told.
+        Verdict::Unknown
+    } else {
+        Verdict::Same
+    }
+}
+
+fn compare_with_login(owners: &Owners, login: Login) -> Verdict {
+    let is_of_another = owners
         .organizations
         .iter()
-        .any(|organization| *organization != login.organization)
-    {
+        .any(|organization| *organization != login.organization);
+    if owners.names_key || is_of_another {
         return Verdict::Foreign;
     }
     let others: Vec<Login> = owners
@@ -515,16 +583,16 @@ fn compare(owners: &Owners, login: Option<Login>) -> Verdict {
     }
 }
 
-/// How the sign-in `login` comes to a conversation whose record says `owners`: the one rule.
-/// `login` is `None` when it cannot be read; `is_own`: the account that ran it last takes it up
-/// again, and goes on as ever with what cannot be read.
+/// How a `claude` that runs as `runs_as` comes to a conversation whose record says `owners`: the
+/// one rule. `runs_as` is `None` when it cannot be read; `is_own`: the account that ran it last
+/// takes it up again, and goes on as ever with what cannot be read.
 pub(crate) fn judge(
     owners: &Owners,
-    login: Option<Login>,
+    runs_as: Option<impl Into<RunsAs>>,
     is_own: bool,
     consent: &dyn Consent,
 ) -> Crossing {
-    match compare(owners, login) {
+    match compare(owners, runs_as.map(Into::into)) {
         Verdict::Nobodys | Verdict::Same => Crossing::Resume,
         Verdict::Unknown if is_own => Crossing::Resume,
         Verdict::Other { from, to }
@@ -556,16 +624,16 @@ pub(crate) async fn crossing(
     if owners.is_nobodys() {
         return Crossing::Resume;
     }
-    let signed_in = if owners.is_withheld {
+    let taken_up_as = if owners.is_foreign_to_all() {
         None
     } else {
-        login(daemon, taker, true).await
+        runs_as(daemon, taker, true).await
     };
-    let crossing = judge(&owners, signed_in, is_own, consent(daemon));
+    let crossing = judge(&owners, taken_up_as, is_own, consent(daemon));
     tracing::info!(
         instance = %taker.account,
         own = is_own,
-        signed_in = signed_in.is_some(),
+        runs_as = taken_up_as.map_or("unknown", RunsAs::name),
         crossing = crossing.name(),
         "the record of a conversation to take up names whose it is"
     );
@@ -580,31 +648,41 @@ pub(crate) async fn signed_in_as_owner(
     session: &str,
     takers: &[Taker],
 ) -> Vec<InstanceId> {
-    let mut found = Vec::new();
-    let mut owners: Option<Owners> = None;
-    for taker in takers {
-        let is_up = daemon
-            .instances
-            .get(taker.account)
-            .is_some_and(|handle| is_running(&handle));
-        if !is_up {
-            continue;
-        }
-        if owners.is_none() {
-            owners = owners_here(daemon, taker.account, session).await;
-        }
-        let Some(read) = &owners else {
-            continue;
-        };
-        if read.logins.is_empty() {
+    let is_up = |taker: &Taker| {
+        let handle = daemon.instances.get(taker.account);
+        handle.is_some_and(|handle| is_running(&handle))
+    };
+    let takers: Vec<Taker> = takers.iter().copied().filter(is_up).collect();
+    let mut read = None;
+    for taker in &takers {
+        read = owners_here(daemon, taker.account, session).await;
+        if read.is_some() {
             break;
         }
-        let signed_in = login(daemon, *taker, false).await;
-        if compare(read, signed_in) == Verdict::Same {
-            found.push(taker.account);
-        }
     }
-    found
+    let owners = match read {
+        Some(read) if read.names_somebody() && !read.is_foreign_to_all() => read,
+        _ => return Vec::new(),
+    };
+    let asked: Vec<_> = takers
+        .into_iter()
+        .map(|taker| (taker.account, runs_as(daemon, taker, false)))
+        .collect();
+    those_of_its_owner(&owners, asked).await
+}
+
+/// Those of `asked` that say they run as whom `owners` names, in the order given. All are asked
+/// at once: one whose Linux hangs holds up the others no longer than [`SAYS_WITHIN`], and counts
+/// as one that cannot tell.
+async fn those_of_its_owner(
+    owners: &Owners,
+    asked: Vec<(InstanceId, impl Future<Output = Option<RunsAs>>)>,
+) -> Vec<InstanceId> {
+    let answers = asked.into_iter().map(|(account, says)| async move {
+        let runs_as = tokio::time::timeout(SAYS_WITHIN, says).await.ok().flatten();
+        (compare(owners, runs_as) == Verdict::Same).then_some(account)
+    });
+    join_all(answers).await.into_iter().flatten().collect()
 }
 
 #[cfg(test)]

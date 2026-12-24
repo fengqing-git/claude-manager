@@ -2,9 +2,10 @@
 // output style, a background task's stop, an MCP server's reconnect and the refreshes. The daemon
 // drives the terminal for each; a switch counts as done once what the daemon sends shows it.
 import type { DesktopRefresh } from '@/gen/proto';
-import type { ChatMode, ChatState } from '../chatModel';
+import { type ChatMode, type ChatState, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import type { SwitchResult } from '../modeControl';
+import { plainId } from '../modelCatalog';
 import { isModelOf, listedModel } from '../modelSwitch';
 import type { ModeSwitchResult } from '../sessionModes';
 import type { StopResult } from '../tasks/taskStop';
@@ -22,6 +23,8 @@ const CONFIRM_MS = 28_000;
 const STOP_MS = 10_000;
 /** A relaunch and the one back to the mode before, which the daemon gives a minute each. */
 const RELAUNCH_MS = 150_000;
+/** Each may first wait ten minutes for the account's conversations, still moved to this computer. */
+const RECORDS_MS = 2 * 600_000;
 /** Past the 60 s the daemon gives the CLI's answer (`ANSWER_WAIT_MS` of `mcp_reconnect.rs`). */
 const RECONNECT_MS = 75_000;
 /** A turn that holds a reconnect back is waited for this long at most. */
@@ -116,16 +119,16 @@ export async function switchMode(tabId: string, target: ChatMode): Promise<Switc
     return REFUSALS[refusal.params?.reason ?? ''] ?? 'failed';
   }
   let isUnderway = false;
-  const isOver = await until(
-    tabId,
-    (now) => {
-      // A later request took the walk over: it says how it went.
-      if (asked.get(tabId) !== mine) return true;
-      if (now.switchingMode === target) isUnderway = true;
-      return now.switchingMode === null && (now.mode === target || isUnderway);
-    },
-    RELAUNCH_MS,
-  );
+  const isSettled = (now: ChatState) => {
+    // A later request took the walk over: it says how it went.
+    if (asked.get(tabId) !== mine) return true;
+    if (now.switchingMode === target) isUnderway = true;
+    return now.switchingMode === null && (now.mode === target || isUnderway);
+  };
+  const isOver =
+    (await until(tabId, isSettled, RELAUNCH_MS)) ||
+    // The daemon still shows it: what holds it back is not over.
+    (isUnderway && (await until(tabId, isSettled, RECORDS_MS)));
   if (asked.get(tabId) !== mine) return 'done';
   asked.delete(tabId);
   return isOver && useChatStore.getState().chats[tabId]?.mode === target ? 'done' : 'failed';
@@ -152,23 +155,26 @@ async function answered(
   return isOver ? 'over' : 'unconfirmed';
 }
 
+/** Opus while it plans and Sonnet otherwise: which of the two runs does not say it was taken. */
+const PLAN_ALIAS = 'opusplan';
+
 /**
- * Switches the model. A word may stand for a model no list names (`default`, `best`, `opusplan`),
- * the one that runs already too: it was taken when the switch brought another model, or the daemon
- * then holds it for the pick. One that did neither was refused, as an id `/model` does not know.
- * One the list explains is held in vain while its model does not run: a Claude Code older than
- * the list takes the word for an earlier model.
+ * Switches the model. A word may stand for a model no list names (`default`, `best`), the one that
+ * runs already too: it was taken when the switch brought another model, or the daemon then holds
+ * it for the pick. One that did neither was refused, as an id `/model` does not know. One the list
+ * explains is held in vain while its model does not run: a Claude Code older than the list takes
+ * the word for an earlier model. For `opusplan` only the pick counts.
  */
 export async function switchModel(tabId: string, value: string): Promise<ModeSwitchResult> {
   const before = useChatStore.getState().chats[tabId];
   if (before?.switchingModel) return { status: 'busy' };
   if (!(await setModel(tabId, value))) return refused;
-  const end = await answered(
-    tabId,
-    (chat) => chat.model !== null && isModelOf(chat.model, value, chat.modelChoices),
-    (chat) => chat.switchingModel,
-  );
+  const isPlanAlias = plainId(value) === PLAN_ALIAS;
+  const isInForce = ({ model, modelChoices, pickedModel }: ChatState) =>
+    isPlanAlias ? pickedModel === value : model !== null && isModelOf(model, value, modelChoices);
+  const end = await answered(tabId, isInForce, (chat) => chat.switchingModel);
   if (end !== 'over') return { status: end };
+  if (isPlanAlias) return refused;
   const now = useChatStore.getState().chats[tabId];
   const isAnother = Boolean(now?.model) && now?.model !== before?.model;
   const isHeld = now?.pickedModel === value && !listedModel(value, now.modelChoices);
@@ -230,15 +236,24 @@ export async function stopTask(tabId: string, id: string): Promise<StopResult> {
 }
 
 /**
- * Has the CLI reconnect `server` once the session is idle; rejects when it did not. How the
- * server then stands comes with the desktop's next frame.
+ * Has the CLI reconnect `server` once the session is idle; rejects when it did not: where nothing
+ * ran that held it back, one wait without an answer says so. How the server then stands comes with
+ * the desktop's next frame.
  */
 export async function reconnectMcp(tabId: string, server: string): Promise<null> {
+  const ended = lastTurnEnd(tabId);
+  let hasWorked = isBusy(useChatStore.getState().chats[tabId]);
   const key = await sendDesktop(tabId, 'mcp', { kind: 'reconnectMcp', server });
   if (key === null) throw new Error('the reconnect did not go');
-  const { status } = await settledBy(tabId, key, () => false, RECONNECT_MS);
+  const noteWork = (chat: ChatState) => {
+    hasWorked ||= isBusy(chat);
+    return false;
+  };
+  const { status } = await settledBy(tabId, key, noteWork, RECONNECT_MS);
   if (status === 'done') return null;
-  if (status === 'unconfirmed') {
+  // A turn that ran while the connection was away shows by its end alone.
+  hasWorked ||= lastTurnEnd(tabId) !== ended;
+  if (status === 'unconfirmed' && hasWorked) {
     // A turn may outlast the daemon's wait, or end so late in it that the CLI, which reconnects
     // only then, is still at it: what it says of it comes after.
     const isHeldBack = isRunning(tabId);
@@ -249,6 +264,9 @@ export async function reconnectMcp(tabId: string, server: string): Promise<null>
 }
 
 const isRunning = (tabId: string) => useChatStore.getState().chats[tabId]?.isRunning === true;
+
+const lastTurnEnd = (tabId: string) =>
+  daemonChatOf(tabId)?.viewer.entries.findLast(({ item }) => item.body.kind === 'turnEnd')?.item.id;
 
 /** What the CLI said under `key` once no turn held it back any more; null when it did not. */
 async function saidAfterTurns(tabId: string, key: string): Promise<'done' | 'failed' | null> {

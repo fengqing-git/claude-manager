@@ -1,11 +1,15 @@
 // Which folder the files a message names are in: the tab's own, or the worktree its session went
-// into, where the same file reads differently.
+// into, where the same file reads differently. In a window that shows another computer they are
+// all on that one.
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { useInstanceBySlot } from '@/ipc/queries';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
 import { useChatStore } from './chatStore';
 import { patchChat, showChat } from './chatTestKit';
 import { Markdown } from './Markdown';
@@ -33,7 +37,7 @@ function Message({ text }: { text: string }) {
   return isKnown ? <Markdown text={text} onLink={openLink} onPath={openPath} /> : null;
 }
 
-async function message(text: string, worktree: SessionWorktree | null) {
+async function message(text: string, worktree: SessionWorktree | null, isLinked = false) {
   useTerminalStore.setState({
     tabs: {
       [TAB]: {
@@ -51,13 +55,18 @@ async function message(text: string, worktree: SessionWorktree | null) {
     },
   });
   showChat(TAB, { worktree });
-  const { user, connection } = renderWithProviders(<Message text={text} />);
+  const { user, connection } = renderWithProviders(
+    <LinkedWindowProvider value={isLinked ? mockLinkedWindow('Ada') : null}>
+      <Message text={text} />
+    </LinkedWindowProvider>,
+  );
   const openInEditor = vi.spyOn(connection.host, 'openInEditor').mockResolvedValue();
   const file = await screen.findByRole('button');
   return { user, openInEditor, file };
 }
 
 afterEach(() => {
+  toastQueue.clear();
   useTerminalStore.setState({ tabs: {} });
   useChatStore.setState({ chats: {} });
 });
@@ -77,5 +86,13 @@ describe('a file a message names', () => {
     const { user, openInEditor, file } = await message(`Read ${FOLDER}/docs/a.md`, WORKTREE);
     await user.click(file);
     expect(openInEditor).toHaveBeenCalledWith(ACCOUNT.id, `${FOLDER}/docs/a.md`, undefined);
+  });
+
+  it('is said to be on the other computer in a window that shows one', async () => {
+    const { user, openInEditor, file } = await message('Changed `src/login.ts:42`', null, true);
+    await user.click(file);
+    expect(await screen.findByText('這個檔案在「Ada」的電腦上')).toBeInTheDocument();
+    expect(screen.getByText('請到那台電腦上開啟。')).toBeInTheDocument();
+    expect(openInEditor).not.toHaveBeenCalled();
   });
 });

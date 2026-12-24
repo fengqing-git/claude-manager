@@ -89,6 +89,12 @@ pub struct ChatHost {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub terminal_fit: Option<ChatHostFit>,
+    /// Said by `chatHost.list` alone, on one host of an answer that left some out: asking again
+    /// with this as `after` gives those. Absent when none is left, everywhere else, and from
+    /// older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub next: Option<String>,
 }
 
 /// The phone whose size a chat host's terminal has, and that size.
@@ -312,6 +318,11 @@ pub struct ChatHostQuery {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub instance: Option<String>,
+    /// What an answer said as `next`: gives the hosts it left out. Only ever sent after such an
+    /// answer: older daemons say none, and refuse this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub after: Option<String>,
 }
 
 /// Parameters of `chatHost.create`, when a chat tab opens.
@@ -467,6 +478,7 @@ mod tests {
             recovery: None,
             phone_terminals: Vec::new(),
             terminal_fit: None,
+            next: None,
         }
     }
 
@@ -578,6 +590,26 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_that_left_hosts_out_says_where_to_go_on() {
+        let mut last = host();
+        last.next = Some("where the rest starts".into());
+        let wire = serde_json::to_value(&last).unwrap();
+        assert_eq!(wire["next"], "where the rest starts");
+        assert_eq!(serde_json::from_value::<ChatHost>(wire).unwrap(), last);
+        let plain = serde_json::to_value(host()).unwrap();
+        assert!(plain.get("next").is_none(), "absent when none is left");
+
+        let query: ChatHostQuery =
+            serde_json::from_value(json!({"instance": "work", "after": last.next})).unwrap();
+        assert_eq!(query.instance.as_deref(), Some("work"));
+        assert_eq!(query.after, last.next);
+        assert_eq!(
+            serde_json::to_value(&query).unwrap(),
+            json!({"instance": "work", "after": "where the rest starts"})
+        );
+    }
+
+    #[test]
     fn a_rebuild_is_told_only_while_there_is_one_and_unknown_words_still_read() {
         let mut rebuilt = host();
         rebuilt.recovery = Some(ChatHostRecovery {
@@ -665,7 +697,7 @@ mod tests {
     #[test]
     fn requests_refuse_unknown_fields() {
         let query: ChatHostQuery = serde_json::from_value(json!({})).unwrap();
-        assert_eq!(query.instance, None);
+        assert_eq!(query, ChatHostQuery::default());
         assert_eq!(serde_json::to_value(&query).unwrap(), json!({}));
         let update: UpdateChatHost =
             serde_json::from_value(json!({"host": "h1", "record": {"v": 1}, "revision": 4}))

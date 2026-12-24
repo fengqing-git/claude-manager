@@ -30,6 +30,17 @@ fn costs(source: u64, source_clones: bool, base: u64, base_clones: bool) -> Cost
     }
 }
 
+/// Blocks. Bytes that have to be free on the disk of `folder` for an export of the Linux disk at
+/// `source` to work in it, besides what its worker takes on the accounts' disk.
+pub fn export_space_needed(source: &Path, folder: &Path) -> Result<u64> {
+    let bytes = cm_vm::disk::allocated_bytes(&super::files::open(source)?)
+        .map_err(InstanceError::io("measuring the Linux disk"))?;
+    let clones = cm_vm::disk::clones_for_free(source, folder);
+    Ok(costs(bytes, clones, 0, true)
+        .workspace
+        .saturating_add(RESERVE))
+}
+
 /// A disk the export writes to: a folder on it, where it is mounted, and the bytes free there
 /// before the export and those the export puts there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,6 +297,24 @@ mod tests {
             (Some(worker), Some(worker - 1))
         );
         assert!(room(workspace - 1, worker, false, costs).check().is_err());
+    }
+
+    #[test]
+    fn a_folder_needs_what_the_export_in_it_is_held_to() {
+        let directory = tempfile::tempdir().unwrap();
+        cm_platform::create_private_dir(directory.path()).unwrap();
+        let source = directory.path().join("disk.img");
+        std::fs::write(&source, vec![1u8; 4 << 20]).unwrap();
+        let bytes = cm_vm::disk::allocated_bytes(&File::open(&source).unwrap()).unwrap();
+        let clones = cm_vm::disk::clones_for_free(&source, directory.path());
+        let costs = costs(bytes, clones, GIB, false);
+
+        let needed = export_space_needed(&source, directory.path()).unwrap();
+
+        assert!(needed >= bytes + RESERVE);
+        assert!(room(needed, 9 * GIB, false, costs).check().is_ok());
+        assert!(room(needed - 1, 9 * GIB, false, costs).check().is_err());
+        assert!(export_space_needed(&directory.path().join("missing"), directory.path()).is_err());
     }
 
     #[test]

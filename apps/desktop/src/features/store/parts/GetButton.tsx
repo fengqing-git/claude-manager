@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { classNames } from '@/ui/classNames';
+import { useSettledPress } from '@/ui/useSettledPress';
 import { isOffered } from '../data/pluginState';
 import type { OfferState } from '../types';
 import styles from './GetButton.module.css';
@@ -39,6 +40,12 @@ export function GetButton({
   className,
 }: GetButtonProps) {
   const { t } = useTranslation();
+  const isRunning = progress !== undefined;
+  // 「取得」 opens the install panel first, so a second press never finds the ring in its place.
+  const press = useSettledPress(
+    isRunning && state === 'update',
+    isRunning ? onStop : state === 'update' ? onUpdate : onGet,
+  );
   if (progress !== undefined) {
     const percent = Math.round(progress * 100);
     return (
@@ -47,9 +54,9 @@ export function GetButton({
         data-size={size}
         aria-label={t(state === 'update' ? 'store.get.stopUpdate' : 'store.get.stop', { name })}
         aria-describedby={describedBy}
-        onPress={onStop}
         isDisabled={!onStop}
         style={{ '--_share': progress } as CSSProperties}
+        {...press}
       >
         <span className={styles.track} aria-hidden="true" />
         <span className={styles.stop} aria-hidden="true" />
@@ -75,7 +82,7 @@ export function GetButton({
       isDisabled={!offered}
       aria-label={t('store.get.named', { action: label, name })}
       aria-describedby={describedBy}
-      onPress={state === 'update' ? onUpdate : onGet}
+      {...press}
     >
       {label}
     </Button>

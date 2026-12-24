@@ -11,6 +11,9 @@ use serde::Deserialize;
 
 const TABLE: &str = include_str!("slash_routes.json");
 
+/// A view answers this one alone; with words after it Claude Code opens a screen of its own.
+const SCREEN_WITH_WORDS: &str = "usage";
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Table {
@@ -60,7 +63,12 @@ pub(crate) fn route_of_text(text: &str) -> Option<SlashRoute> {
     }
     let is_alone = rest[name.len()..].trim().is_empty();
     let name = name.to_ascii_lowercase();
-    if is_alone && opens_alone(&name) {
+    let opens_screen = if is_alone {
+        opens_alone(&name)
+    } else {
+        name == SCREEN_WITH_WORDS
+    };
+    if opens_screen {
         return Some(SlashRoute::Terminal);
     }
     Some(route_of(&name))
@@ -108,7 +116,8 @@ mod tests {
         assert_eq!(route_of_text("/context"), Some(SlashRoute::Context));
         assert_eq!(route_of_text("/model"), Some(SlashRoute::Model));
         assert_eq!(route_of_text("/cost"), Some(SlashRoute::Cost));
-        assert_eq!(route_of_text("/usage"), Some(SlashRoute::Usage));
+        assert_eq!(route_of_text("/usage "), Some(SlashRoute::Usage));
+        assert_eq!(route_of_text("/Usage week"), Some(SlashRoute::Terminal));
         assert_eq!(
             route_of_text("/compact keep the plan"),
             Some(SlashRoute::Conversation)

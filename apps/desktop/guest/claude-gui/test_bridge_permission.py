@@ -308,8 +308,8 @@ class AnswerTest(unittest.TestCase):
         self.bridge.answer(key, "deny", None, "not now")
         denied = {"decision": "deny", "answers": None, "message": "not now", "suggestion": None}
         self.assertEqual(self.bridge.route("GET", f"/permission/{key}", None), denied)
-        # Once read, the answer is gone.
-        self.assertEqual(self.bridge.route("GET", f"/permission/{key}", None), {"decision": "terminal"})
+        # Read again, it is the same: the reply before may have been lost on its way.
+        self.assertEqual(self.bridge.route("GET", f"/permission/{key}", None), denied)
 
     def test_only_the_first_answer_to_an_open_request_counts(self):
         key = self.open(suggestions=GOOD)
@@ -500,6 +500,20 @@ class SessionTest(unittest.TestCase):
             self.assertEqual(out.next(), {"type": "answered", "id": "1", "decision": "allow", "label": label})
             answered = {"decision": "allow", "answers": {"Which?": label}, "message": None, "suggestion": None}
             self.assertEqual(ask(ready, "GET", "/permission/1"), answered)
+
+    def test_an_answer_whose_reply_was_lost_reaches_the_plugin_when_it_asks_again(self):
+        with self.session() as (ready, out):
+            opened = ask(ready, "POST", "/permission", {**REQUEST, "suggestions": GOOD})
+            self.assertEqual(opened, {"id": "1", "decision": "pending"})
+            out.next()
+            self.say({"type": "answer", "id": "1", "decision": "allow", "suggestion": 3})
+            self.assertEqual(out.next(), {"type": "answered", "id": "1", "decision": "allow"})
+            chosen = {"decision": "allow", "answers": None, "message": None, "suggestion": 3}
+            for _ in range(2):
+                self.assertEqual(ask(ready, "GET", "/permission/1"), chosen)
+            self.assertEqual(ask(ready, "POST", "/permission/1/cancel", {"reason": "terminal"}), chosen)
+            # The app was told once, and nothing takes the card away again.
+            self.assertTrue(out.written.empty())
 
 
 if __name__ == "__main__":

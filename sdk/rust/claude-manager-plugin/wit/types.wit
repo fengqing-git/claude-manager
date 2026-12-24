@@ -1921,6 +1921,8 @@ interface types {
     lead: option<team-member-name>,
     /// What an answer of its lead waits for just now, while it starts or runs.
     delay: option<crew-goal-delay>,
+    /// When its lead goes on by itself with a turn that a passing failure cut short.
+    goes-on-at: option<timestamp>,
     /// What the person said to it that is in no conversation yet, oldest first.
     waiting-messages: option<list<crew-waiting-message>>,
     /// The person stopped it, and news of its tasks waits: until they speak, open it or start
@@ -2507,6 +2509,9 @@ interface types {
     reminded: option<crew-question-reminder>,
     /// `kind` `command` that runs a script of the project: the script as it was read when asked.
     script: option<crew-script>,
+    /// `kind` `command` that runs a script Claude Manager did not read (one of several parts,
+    /// say): an approval is for this once only, `always` or not.
+    is-once-only: option<bool>,
   }
 
   enum crew-question-kind {
@@ -4406,6 +4411,9 @@ interface types {
     plan,
     auto,
     bypass,
+    /// Whatever was not allowed beforehand is refused, never asked about. Only the CLI's settings
+    /// or a launch start a session in it: no viewer switches to it.
+    dont-ask,
     unknown,
   }
 
@@ -4619,6 +4627,9 @@ interface types {
     location: option<proxy-location>,
     /// The proxy sends sites different ways: other sites see it in another country than Claude.
     is-split: option<bool>,
+    /// The address other sites see, when Claude sees another one of the same way out. A person's
+    /// correction of either address counts for this exit.
+    others-ip: option<string>,
   }
 
   /// How an account's connections through its proxy are going.

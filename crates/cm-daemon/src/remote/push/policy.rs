@@ -3,9 +3,9 @@
 //!
 //! - needs you: it comes to wait for an approval, an answer, a plan review or something in the
 //!   terminal, and still does five seconds later (handled meanwhile, nothing goes out);
-//! - finished: a turn ended normally and nobody has seen it yet. The list tells of a
-//!   conversation at most once a second, so a turn quicker than that may never show working:
-//!   its end coming unseen while idle counts too;
+//! - finished: a turn ended normally and nobody has seen it yet, once for each end. An unseen
+//!   end not told of before is what counts, not that it showed working: a quick turn may never
+//!   do so in the list, and `/compact` does without being a turn;
 //! - failed: a turn failed, or `claude` or the bridge ended abnormally;
 //! - settled: what it waited for was handled anywhere, or it was seen: take down what went out.
 //!
@@ -31,6 +31,8 @@ struct Seen {
     state: ConversationState,
     need: Option<ChatNeed>,
     is_unseen: bool,
+    /// The end nobody has seen was told of, or was there when it was first heard of.
+    is_told: bool,
 }
 
 impl Seen {
@@ -58,10 +60,19 @@ pub(crate) struct Policy {
 impl Policy {
     /// What `entry` tells of its conversation since the last one.
     pub(crate) fn observe(&mut self, entry: &ChatListEntry, now: Instant) -> Vec<Happened> {
+        // Only a turn's end makes a conversation unseen, and the next turn's start makes it seen
+        // again: as long as it stays unseen that is one end, whatever shows it working meanwhile
+        // (`/compact`, another command, a message going in).
+        let was_told = self.seen.get(&entry.chat).is_some_and(|seen| seen.is_told);
+        let is_at_rest = matches!(
+            entry.state,
+            ConversationState::Idle | ConversationState::Failed
+        );
         let next = Seen {
             state: entry.state,
             need: entry.need.clone(),
             is_unseen: entry.is_unseen,
+            is_told: entry.is_unseen && (was_told || is_at_rest),
         };
         let mut happened = Vec::new();
         let previous = self.seen.insert(entry.chat.clone(), next);
@@ -84,12 +95,8 @@ impl Policy {
         let Some(previous) = previous else {
             return happened;
         };
-        let was_working = previous.state == ConversationState::Replying || previous.needs();
-        // Only a turn's end makes a conversation unseen, and the next turn's start makes it seen
-        // again: an end that stays unseen is never counted twice.
-        let comes_unseen = !previous.is_unseen;
         let is_end = next.state == ConversationState::Idle && next.is_unseen;
-        if is_end && (was_working || comes_unseen) {
+        if is_end && !previous.is_told {
             happened.push(Happened::Finished);
         }
         if next.state == ConversationState::Failed && previous.state != ConversationState::Failed {
@@ -284,6 +291,57 @@ mod tests {
                 .is_empty()
         );
         // Rebuilt after it failed: the engine starts over idle, the end still unseen.
+        assert!(
+            policy
+                .observe(&entry(ConversationState::Idle, true), start)
+                .is_empty()
+        );
+    }
+
+    /// `/compact` shows as replying, starts no turn and leaves the last end unseen.
+    #[test]
+    fn work_that_is_no_turn_does_not_finish_the_last_one_again() {
+        let start = Instant::now();
+        let mut policy = Policy::default();
+        policy.observe(&entry(ConversationState::Replying, false), start);
+        assert_eq!(
+            policy.observe(&entry(ConversationState::Idle, true), start),
+            vec![Happened::Finished]
+        );
+        // So does a background agent that asks for something while the conversation rests.
+        for state in [
+            ConversationState::Replying,
+            ConversationState::NeedsApproval,
+        ] {
+            policy.observe(&entry(state, true), start);
+            let over = policy.observe(&entry(ConversationState::Idle, true), start);
+            assert!(!over.contains(&Happened::Finished), "{state:?}");
+        }
+        policy.observe(&entry(ConversationState::Replying, true), start);
+        policy.observe(&entry(ConversationState::Replying, false), start);
+        assert_eq!(
+            policy.observe(&entry(ConversationState::Idle, true), start),
+            vec![Happened::Finished],
+            "the next turn"
+        );
+    }
+
+    /// `/compact` sent during a turn goes in as that ends: the conversation rests only after it.
+    #[test]
+    fn an_end_that_work_follows_at_once_is_finished_after_that_work() {
+        let start = Instant::now();
+        let mut policy = Policy::default();
+        policy.observe(&entry(ConversationState::Replying, false), start);
+        assert!(
+            policy
+                .observe(&entry(ConversationState::Replying, true), start)
+                .is_empty()
+        );
+        assert_eq!(
+            policy.observe(&entry(ConversationState::Idle, true), start),
+            vec![Happened::Finished]
+        );
+        policy.observe(&entry(ConversationState::Replying, true), start);
         assert!(
             policy
                 .observe(&entry(ConversationState::Idle, true), start)

@@ -52,7 +52,7 @@
   white-space: nowrap;
 }
 
-/* Two short lines, whole: what keeps the messages, then what becomes of them. */
+/* Whole, however many lines it takes: what keeps the messages, then what becomes of them. */
 .kept {
   flex: 1;
   display: grid;
@@ -84,6 +84,7 @@
 .keptNote {
   grid-column: 2;
   color: var(--cc-text-muted);
+  text-wrap: pretty;
 }
 
 .alert {

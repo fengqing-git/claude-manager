@@ -12,14 +12,13 @@ use cm_client::ChatWatchItem;
 use cm_daemon::testing::{ChatFault, RebuildTiming};
 use cm_proto::chat::{ChatCommandResult, ChatOpened, ConversationState};
 use cm_proto::{
-    ChatHostState, ChatRecoveryCause, ChatRecoveryState, ChatSendQuery, SendState, ViewerPlace,
-    method,
+    ChatHostState, ChatRecoveryCause, ChatRecoveryState, SendState, ViewerPlace, method,
 };
 use serde_json::{Value, json};
 
 use crate::recovery_support::{
     QUICK, add_image, fills, hello_again, host_of, is_ended, is_listed, notices, queue_after,
-    queue_keys, rebuilt, running, send, start_turn, until_recovery,
+    queue_keys, rebuilt, running, send, send_state, start_turn, until_recovery,
 };
 use crate::served::{Served, events, eventually, has, next, until};
 use crate::support::{SESSION, commands_until, contains, event, file_until, parse_lines};
@@ -107,12 +106,7 @@ async fn a_runner_that_stops_by_itself_is_rebuilt() {
     // What the runner before took is known to have gone; of any other key this log can only say
     // that it is another than it went to.
     for (key, state) in [("k0", SendState::Taken), ("k9", SendState::Unknown)] {
-        let query = ChatSendQuery {
-            chat: chat.clone(),
-            key: key.into(),
-        };
-        let asked = served.app.call::<method::ChatSendStateGet>(query);
-        let told = asked.await.unwrap();
+        let told = send_state(&served, &chat, key).await;
         assert_eq!((told.state, &told.epoch), (state, &snapshot.epoch), "{key}");
     }
     until_recovery(
@@ -134,6 +128,40 @@ async fn a_runner_that_stops_by_itself_is_rebuilt() {
         command["type"] == "fill_prompt" && command["text"] == "after it "
     })
     .await;
+    served.stop().await;
+}
+
+/// From another window or a phone, while the one that sent it was away.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_message_taken_back_went_nowhere_after_a_rebuild_and_a_restart_too() {
+    let served = Served::start().await;
+    served.rebuild_within(QUICK);
+    let mut running = running(&served, 1).await;
+    let chat = running.chat.clone();
+    start_turn(&served, &mut running).await;
+    for key in ["k0", "k1"] {
+        send(&served, &chat, key, "later", &[]).await;
+    }
+    let back = json!({"kind": "unqueue", "entry": "k0"});
+    served.command(&chat, "u0", back, None).await.unwrap();
+
+    cm_daemon::testing::break_chat(served.run.daemon.paths.data_dir(), &chat, ChatFault::Panic)
+        .await
+        .unwrap()
+        .unwrap();
+    let (_, snapshot) = rebuilt(&mut running.tab, &running.epoch).await;
+    for (key, state) in [("k0", SendState::Withdrawn), ("k1", SendState::Waiting)] {
+        let told = send_state(&served, &chat, key).await;
+        assert_eq!((told.state, &told.epoch), (state, &snapshot.epoch), "{key}");
+    }
+
+    // [繼續] in a new tab: sent again under its key, it goes nowhere there either.
+    let served = served.restart().await;
+    let resume = json!({"resume": {"session": SESSION, "isFork": false}});
+    let (_, again) = served.start_chat(resume).await;
+    send(&served, &again.chat, "k0", "later", &[]).await;
+    let told = send_state(&served, &again.chat, "k0").await;
+    assert_eq!(told.state, SendState::Withdrawn);
     served.stop().await;
 }
 
@@ -438,7 +466,7 @@ async fn breaking_too_often_stops_it_ended_until_it_is_continued() {
     assert_eq!(host_of(&served, host).await.recovery.unwrap().attempt, 2);
     assert!(!served.run.ctl_file("claude-4.args").exists());
 
-    // [繼續] in a new tab takes the session up, its queue with it.
+    // [繼續] in a new tab takes the session up, its queue with it, and says where it stopped.
     let resume = json!({"resume": {"session": SESSION, "isFork": false}});
     let (_, again) = served.start_chat(resume).await;
     assert_eq!(again.chat, chat);
@@ -446,6 +474,7 @@ async fn breaking_too_often_stops_it_ended_until_it_is_continued() {
     let ChatWatchItem::Opened(ChatOpened::Snapshot(snapshot)) = next(&mut tab).await else {
         panic!("a snapshot");
     };
+    assert_eq!(notices(&snapshot), ["turn_interrupted"]);
     queue_after(&mut tab, &snapshot, &["k0"]).await;
     served.stop().await;
 }

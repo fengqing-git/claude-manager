@@ -10,7 +10,7 @@ use cm_remote::api::ApiError;
 use cm_remote::{Message, PushKey, PushKeyRing, PushMessage, Received};
 use serde_json::Value;
 
-use crate::common::WAIT;
+use crate::common::{WAIT, patience};
 use crate::front::Front;
 use crate::phone::{Phone, Relay};
 
@@ -146,7 +146,7 @@ impl PhoneLink {
     /// The next message of the session, pongs sent on the way.
     async fn receive(&mut self) -> Message {
         loop {
-            let payload = tokio::time::timeout(WAIT, self.relay.next_data())
+            let payload = tokio::time::timeout(patience(), self.relay.next_data())
                 .await
                 .expect("the computer says something in time");
             let received = self.phone.receive(&payload);

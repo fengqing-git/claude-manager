@@ -15,6 +15,7 @@ mod answer;
 use std::sync::Arc;
 use std::time::Duration;
 
+use cm_chat::conversation::WaitingMessage;
 use cm_conversations::Registered;
 use cm_model::InstanceId;
 use cm_proto::chat::ConversationState;
@@ -232,14 +233,14 @@ async fn places(
 }
 
 /// Whether ending the conversation in the account's Linux would cut something off: a turn, a
-/// question to the person, or a task in the background.
+/// question to the person, a task in the background, or a message about to go in.
 async fn is_at_work(
     account: &Account,
     session: &str,
     ours: &Ours,
     looks: u32,
 ) -> Result<bool, ApiError> {
-    if ours.is_at_work() {
+    if ours.is_at_work().await {
         return Ok(true);
     }
     for look in 0..looks {
@@ -249,7 +250,7 @@ async fn is_at_work(
         let open = holders(account, session).await?;
         if !open.iter().any(|open| open.at_work && !open.desktop) {
             // A message may have reached it while Linux was asked.
-            return Ok(ours.is_at_work());
+            return Ok(ours.is_at_work().await);
         }
         if ours.hosts.is_empty() {
             break;
@@ -259,13 +260,40 @@ async fn is_at_work(
 }
 
 impl Ours {
-    fn is_at_work(&self) -> bool {
+    async fn is_at_work(&self) -> bool {
         let is_busy_on_app = self.hosts.iter().any(|host| {
             let state = host.lock();
             !state.is_daemons() && state.turns.is_busy()
         });
-        is_busy_on_app || self.live.as_deref().is_some_and(works)
+        let Some(live) = self.live.as_deref() else {
+            return is_busy_on_app;
+        };
+        // In this order: a message that goes in meanwhile shows as work.
+        is_busy_on_app || sends_once_it_starts(live).await || works(live)
     }
+}
+
+/// Whether its `claude` is still to come and a message goes in as soon as it does.
+async fn sends_once_it_starts(live: &Live) -> bool {
+    if !is_starting(live) {
+        return false;
+    }
+    match tokio::time::timeout(ASK_LIMIT, live.runner.waiting()).await {
+        Ok(waiting) => waiting.is_ok_and(|waiting| goes_by_itself(&waiting)),
+        // Not known: the person is asked.
+        Err(_) => true,
+    }
+}
+
+fn is_starting(live: &Live) -> bool {
+    let status = live.runner.status();
+    let now = status.borrow();
+    now.ended.is_none() && !now.is_linked
+}
+
+/// A message kept for the person to send again holds back all behind it.
+fn goes_by_itself(waiting: &[WaitingMessage]) -> bool {
+    waiting.first().is_some_and(|first| !first.is_held)
 }
 
 fn works(live: &Live) -> bool {
@@ -303,5 +331,20 @@ mod tests {
             "claude://resume?session=0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f"
         );
         assert!(cm_desktop_wire::is_claude_link(&link));
+    }
+
+    #[test]
+    fn a_message_goes_by_itself_unless_the_person_has_to_send_it_again() {
+        let message = |text: &str, is_held| WaitingMessage {
+            key: text.to_owned(),
+            text: text.to_owned(),
+            images: Vec::new(),
+            is_held,
+        };
+        let (words, held) = (message("and then", false), message("go on", true));
+        assert!(!goes_by_itself(&[]));
+        assert!(goes_by_itself(&[words.clone(), held.clone()]));
+        // As one kept for a used-up limit.
+        assert!(!goes_by_itself(&[held, words]));
     }
 }

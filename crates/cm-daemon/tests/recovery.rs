@@ -5,38 +5,56 @@
 
 mod common;
 
+use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cm_client::{Client, ConnectOptions, Replace};
 use cm_model::Profile;
-use cm_platform::{Paths, ProcessIdentity};
+use cm_platform::{
+    Paths, ProcessIdentity, ProcessMark, ProcessTree, child_processes, std_child_output,
+};
 use cm_proto::method;
 use cm_proto::{ClientKind, ShutdownParams};
-use common::{TestDaemon, eventually, fast_timing};
+use common::{TestDaemon, WAIT, eventually, fast_timing};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 use tempfile::TempDir;
 
+/// Connect options that start the real daemon binary with its data in a temporary folder. When
+/// dropped, however the test went, it ends every daemon it started.
 struct Launcher {
-    _dir: TempDir,
+    dir: TempDir,
+    script: PathBuf,
     paths: Paths,
     options: ConnectOptions,
 }
 
-/// Connect options that start the real daemon binary with its data in a temporary folder.
 fn launcher() -> Launcher {
     let dir = TempDir::new().unwrap();
     let home = dir.path().join("home");
     let script = dir.path().join("launch-daemon");
+    // The daemon answers for itself to macOS, which keeps a program that touches the person's
+    // Documents waiting until they allow it. The checkout may be in there, so the daemon gets a
+    // copy of the program, a home and a folder to start in elsewhere.
+    let program = dir.path().join("cm-daemon");
+    let user_home = dir.path().join("user");
+    std::fs::copy(env!("CARGO_BIN_EXE_cm-daemon"), &program).unwrap();
+    std::fs::create_dir(&user_home).unwrap();
+    std::env::set_current_dir(std::env::temp_dir()).unwrap();
+    // macOS checks a new program when it first runs; for a debug build that takes about as long
+    // as a daemon may take to start. Without arguments it only says how it is used.
+    let usage = std_child_output(&mut Command::new(&program)).unwrap();
+    assert_eq!(usage.status.code(), Some(2), "{usage:?}");
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\nCM_HOME='{}' CM_PROFILE=dev CM_RUNTIME=fake CM_SECRETS=memory exec '{}' \"$@\"\n",
+            "#!/bin/sh\nCM_HOME='{}' CM_USER_HOME='{}' CM_PROFILE=dev CM_RUNTIME=fake CM_SECRETS=memory exec '{}' \"$@\"\n",
             home.display(),
-            env!("CARGO_BIN_EXE_cm-daemon")
+            user_home.display(),
+            program.display()
         ),
     )
     .unwrap();
@@ -45,24 +63,119 @@ fn launcher() -> Launcher {
     let options = ConnectOptions {
         client: ClientKind::Cli,
         socket: paths.socket(),
-        daemon_program: Some(script),
+        daemon_program: Some(script.clone()),
         start_timeout: Duration::from_secs(10),
         replace: Replace::WhenIdle,
     };
     Launcher {
-        _dir: dir,
+        dir,
+        script,
         paths,
         options,
     }
 }
 
-async fn wait_until_gone(socket: &Path) {
-    let socket = socket.to_owned();
-    eventually(|| {
-        let socket = socket.clone();
-        async move { tokio::net::UnixStream::connect(&socket).await.is_err() }
-    })
-    .await;
+impl Launcher {
+    /// The daemons it started that still run, the script's shell before them included: the
+    /// children of this process whose command line names the launcher's own folder.
+    fn daemons(&self) -> io::Result<Vec<ProcessMark>> {
+        let children = child_processes(std::process::id())?;
+        let mut pgrep = Command::new("/usr/bin/pgrep");
+        pgrep
+            .args(["-P", &std::process::id().to_string(), "-f"])
+            .arg(self.dir.path());
+        let found = std_child_output(&mut pgrep)?;
+        // 1 is for none found.
+        if !matches!(found.status.code(), Some(0 | 1)) {
+            return Err(io::Error::other(format!("{found:?}")));
+        }
+        let found = String::from_utf8_lossy(&found.stdout);
+        Ok(children
+            .iter()
+            .filter(|child| found.lines().any(|pid| pid == child.pid.to_string()))
+            .map(mark)
+            // The same before and after `pgrep` looked: a number alone is reused.
+            .filter(|child| child.is_running())
+            .collect())
+    }
+
+    /// The programs a daemon noted as its own, which one that was killed left running.
+    fn recorded(&self) -> Vec<ProcessMark> {
+        let records = std::fs::read_dir(self.paths.pids_dir());
+        records
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|record| std::fs::read(record.path()).ok())
+            .filter_map(|record| serde_json::from_slice::<ProcessIdentity>(&record).ok())
+            .map(|recorded| mark(&recorded))
+            .collect()
+    }
+
+    /// Asks every daemon to end and waits; what still runs after [`WAIT`], and all it started,
+    /// is killed. Fails with what even that did not end.
+    fn end_all(&self) -> Result<(), String> {
+        // Nothing starts another one from here on.
+        let _ = std::fs::remove_file(&self.script);
+        let begun = Instant::now();
+        let mut asked: Vec<ProcessMark> = Vec::new();
+        let mut tree = ProcessTree::default();
+        loop {
+            let daemons = self.daemons();
+            let mut known = self.recorded();
+            known.extend(daemons.iter().flatten());
+            known.extend(tree.marks());
+            tree = ProcessTree::noted(None, known);
+            tree.follow();
+            if daemons.is_ok() && tree.marks().is_empty() {
+                return Ok(());
+            }
+            let waited = begun.elapsed();
+            if waited > 2 * WAIT {
+                return Err(format!(
+                    "the test's daemons still run: {:?}, {daemons:?}",
+                    tree.marks()
+                ));
+            }
+            if waited > WAIT {
+                tree.kill();
+            } else {
+                for daemon in daemons.iter().flatten() {
+                    // Once: at a second signal it gives up on ending in order.
+                    if !asked.contains(daemon) {
+                        let _ = kill(Pid::from_raw(daemon.pid as i32), Signal::SIGTERM);
+                        asked.push(*daemon);
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Launcher {
+    fn drop(&mut self) {
+        let Err(left) = self.end_all() else {
+            return;
+        };
+        // The test failed already, and a second panic would end the other tests with it.
+        if std::thread::panicking() {
+            eprintln!("{left}");
+        } else {
+            panic!("{left}");
+        }
+    }
+}
+
+fn mark(process: &ProcessIdentity) -> ProcessMark {
+    ProcessMark {
+        pid: process.pid,
+        start_us: process.start_time_us,
+    }
+}
+
+async fn wait_until_ended(pid: u32) {
+    eventually(|| async { ProcessIdentity::of(pid).unwrap().is_none() }).await;
 }
 
 #[tokio::test]
@@ -81,7 +194,7 @@ async fn concurrent_clients_start_exactly_one_daemon() {
         .call::<method::SystemShutdown>(ShutdownParams { force: true })
         .await
         .unwrap();
-    wait_until_gone(&launcher.paths.socket()).await;
+    wait_until_ended(pids[0]).await;
 }
 
 #[tokio::test]
@@ -93,10 +206,11 @@ async fn a_killed_daemon_is_restarted_and_reports_the_crash() {
     assert!(!status.recovered_from_crash);
 
     kill(Pid::from_raw(first_pid as i32), Signal::SIGKILL).unwrap();
-    eventually(|| async { ProcessIdentity::of(first_pid).unwrap().is_none() }).await;
+    wait_until_ended(first_pid).await;
 
     let client = Client::connect(&launcher.options).await.unwrap();
-    assert_ne!(client.welcome().pid, first_pid);
+    let second_pid = client.welcome().pid;
+    assert_ne!(second_pid, first_pid);
     let status = client.call::<method::SystemStatus>(()).await.unwrap();
     assert!(status.recovered_from_crash);
 
@@ -104,7 +218,7 @@ async fn a_killed_daemon_is_restarted_and_reports_the_crash() {
         .call::<method::SystemShutdown>(ShutdownParams { force: true })
         .await
         .unwrap();
-    wait_until_gone(&launcher.paths.socket()).await;
+    wait_until_ended(second_pid).await;
 }
 
 fn prepared_data_dir() -> (TempDir, PathBuf) {

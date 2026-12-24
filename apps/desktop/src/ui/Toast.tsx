@@ -85,7 +85,20 @@ export class LeavingToastQueue<T> extends ToastQueue<T> {
   }
 }
 
-export const toastQueue = new LeavingToastQueue<ToastMessage>({ maxVisibleToasts: 3 });
+/** The three newest. A question keeps a place among them, however many come while it waits. */
+function inSight(toasts: QueuedToast<ToastMessage>[]): QueuedToast<ToastMessage>[] {
+  const newest = toasts.slice(0, 3);
+  const question = toasts.slice(3).find((toast) => toast.content.decline);
+  return question ? [...newest.slice(0, 2), question] : newest;
+}
+
+export const toastQueue: LeavingToastQueue<ToastMessage> = new LeavingToastQueue<ToastMessage>({
+  // With no maximum set, all there are count as visible until this has chosen.
+  wrapUpdate: (tell) => {
+    toastQueue.visibleToasts = inSight(toastQueue.visibleToasts);
+    tell();
+  },
+});
 
 /** What toasts say by now, by their key, where that is not what they were shown with. */
 const amended = new Map<string, ToastMessage>();

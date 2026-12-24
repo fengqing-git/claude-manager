@@ -46,6 +46,13 @@ pub fn tool_result(id: &str, content: Value) -> Value {
     json!({"type": "tool_result", "tool_use_id": id, "content": content})
 }
 
+/// A person's words while Claude was working, as the CLI puts them in.
+pub fn said_meanwhile(uuid: &str, parent: &str, words: &str) -> Value {
+    json!({"type": "attachment", "uuid": uuid, "parentUuid": parent,
+        "attachment": {"type": "queued_command", "commandMode": "prompt", "prompt": words,
+            "origin": {"kind": "human"}}})
+}
+
 pub fn lines(records: &[Value]) -> Vec<u8> {
     let mut bytes = Vec::new();
     for record in records {

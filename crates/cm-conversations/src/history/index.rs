@@ -296,6 +296,7 @@ impl Index {
             return;
         }
         if self.first_prompt.is_none()
+            && is_message
             && let Some(Draft::User { text, .. }) = shown.first()
         {
             self.first_prompt = Some(text.chars().take(MAX_TITLE_SCAN).collect());

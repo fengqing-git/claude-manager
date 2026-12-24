@@ -541,12 +541,12 @@ fn folder_rules(home: PathBuf, protected: &[PathBuf]) -> FolderRules {
     FolderRules::new(home, protected.iter().cloned().chain(canonical))
 }
 
-/// `cm-daemon run [--foreground]`.
 /// `cm-daemon presence-check`: the system's verification dialog once, changing nothing.
 pub fn presence_check(args: &[String]) -> ExitCode {
     remote::presence::check::run(args)
 }
 
+/// `cm-daemon run [--foreground]`.
 pub fn run(foreground: bool) -> ExitCode {
     // Started elevated, the daemon's folders would belong to the Administrators group.
     #[cfg(windows)]

@@ -18,6 +18,7 @@ mod offered;
 mod opener;
 mod plugin_start;
 mod questions;
+mod records;
 mod side;
 mod spawn;
 mod timers;
@@ -109,7 +110,8 @@ pub(crate) struct Runner {
     pub(crate) is_switching: bool,
     /// Who waits to hear what came of the switch of the model or the effort they asked for.
     pub(crate) switch_waiters: Vec<oneshot::Sender<SwitchReport>>,
-    /// The mode and the model a viewer named that `claude` runs with now, as the log last said.
+    /// The mode `claude` runs in and the model chosen for it, by a viewer or in the terminal, as
+    /// the log last said.
     pub(crate) mode: Option<PermissionModeId>,
     pub(crate) picked_model: Option<String>,
     pub(crate) effort: Option<String>,

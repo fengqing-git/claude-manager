@@ -38,10 +38,16 @@ pub enum MovePoint {
     Confirmed,
     /// The original stays for now, and clients are about to hear how much it takes.
     Measuring,
+    /// A folder that nothing needs is about to get another name, if somebody still waits for that.
+    Discarding,
+    /// It has another name, and nobody heard of that yet.
+    Discarded,
     /// The original has another name and waits to be erased.
     Trashed,
     /// One file of a folder nothing needs is erased.
     Erasing,
+    /// Going back: the original is about to lose its marker, if somebody still waits for that.
+    BackMarking,
     /// Going back: the original has no marker any more, and the account's disk is still the copy.
     BackMarked,
     /// Going back: the account's disk is the original again. Fails like [`Self::Switched`].
@@ -50,7 +56,7 @@ pub enum MovePoint {
     BackRecorded,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Gates {
     #[cfg_attr(
         not(all(feature = "fake", unix)),
@@ -201,7 +207,7 @@ mod closed {
         let at = closed
             .iter()
             .position(|(folder, at, _)| folder == data && *at == point)?;
-        Some(closed.swap_remove(at).2)
+        Some(closed.remove(at).2)
     }
 
     /// From now on moves of the daemon whose data folder is `data` copy every byte, as from one

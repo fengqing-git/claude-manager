@@ -254,13 +254,21 @@ export function answerWent(item: ToolChild): AnswerWent {
   return asked.approve ? 'approved' : 'denied';
 }
 
-/** A yes that stands: the same command, asked again by the task, is approved at once. */
-function isStanding(fields: Fields | null): boolean {
-  return fields?.always === true && fields.approve === true && fields.to_person !== true;
+/**
+ * A yes that stands: the same command, asked again by the task, is approved at once. The answer
+ * says so where it is for once all the same.
+ */
+function isStanding(fields: Fields | null, answer: Fields | null): boolean {
+  return (
+    fields?.always === true &&
+    fields.approve === true &&
+    fields.to_person !== true &&
+    answer?.once_only === undefined
+  );
 }
 
 export function approvesAlways(item: ToolChild): boolean {
-  return isStanding(record(item.input));
+  return isStanding(record(item.input), item.output ? answerOf(item.output) : null);
 }
 
 /** What 駕駛員 advised of a command it passed on; null where it said neither way. */
@@ -293,7 +301,7 @@ export function decisionsOf(item: ToolChild): Decision[] | null {
       title: '',
       result: null,
       reason: '',
-      isStanding: isStanding(fields),
+      isStanding: isStanding(fields, null),
     }));
   }
   return answers.map((answer, at) => {
@@ -311,7 +319,7 @@ export function decisionsOf(item: ToolChild): Decision[] | null {
       title: text(record(answer.task)?.title) || text(answer.title),
       result: DECIDED.find((one) => one === answer.result) ?? null,
       reason: text(answer.reason),
-      isStanding: answer.result === 'approved' && isStanding(fields),
+      isStanding: answer.result === 'approved' && isStanding(fields, answer),
     };
   });
 }

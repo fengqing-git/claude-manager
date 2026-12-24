@@ -15,7 +15,7 @@ import { imageExtension } from '../composerFiles';
 import { modelRows } from '../modelCatalog';
 import type { ChatViewer } from './chatViewer';
 import { millis } from './decode';
-import { MAX_QUEUE_PREVIEW_CHARS } from './limits';
+import { isQueuePreview } from './limits';
 import type { ProjectionWords } from './toCard';
 import { type ItemContext, toChatItems } from './toChatItems';
 import {
@@ -31,7 +31,7 @@ import type { ChatViewState, SentImage } from './viewState';
 
 export type { ProjectionWords } from './toCard';
 
-const MODES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
+const MODES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass', 'dontAsk'];
 /** A queued image's file, which the daemon holds: this window has none of its own. */
 const NO_FILE = new Blob([]);
 /** The ids the engine counts, as `chatModel` counts its own. */
@@ -122,7 +122,7 @@ function waitingOf(queue: readonly QueuedMessage[], view: ChatViewState): Queued
   return queue.map((entry) => ({
     id: entry.id,
     // A long one comes as its start only.
-    text: withoutAttachmentNote(entry.text, [...entry.text].length >= MAX_QUEUE_PREVIEW_CHARS),
+    text: withoutAttachmentNote(entry.text, isQueuePreview(entry.text)),
     images: entry.images.map((image) => {
       const sent = view.sentImages[image.id];
       return {

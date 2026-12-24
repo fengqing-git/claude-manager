@@ -16,7 +16,7 @@ import type { CrewProject, CrewTask } from '@/ipc/types';
 import { tightenPunctuation } from '@/lib/quotes';
 import { useNow } from '@/lib/useFormat';
 import { QUIET_AFTER_MS } from '../model/flags';
-import { oneLine } from '../model/taskWords';
+import { lastStep } from '../model/taskWords';
 import { TalkButton } from '../ui/TalkButton';
 import { useWhen } from '../useWhen';
 import { useWordContext } from '../useWordContext';
@@ -81,7 +81,7 @@ export function TaskNotes({
     !context.isPaused &&
     since !== undefined &&
     now - Date.parse(since) >= QUIET_AFTER_MS;
-  const step = oneLine(task.lastTool?.text);
+  const step = lastStep(task, t);
   const isCodex =
     !isOver && task.startedAt !== undefined && context.workerOf(task)?.kind === 'codex';
   const place = task.buildQueue ?? 0;

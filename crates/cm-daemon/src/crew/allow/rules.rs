@@ -70,8 +70,9 @@ pub(super) fn checked_command(kind: CrewRuleKind, value: &str) -> Result<String,
         return Err(invalid(
             FIELD,
             "script",
-            "it runs a script of the project: approve it with always instead, which holds in \
-             the goal while the script stays the same",
+            "it runs a script of the project, which no rule covers. Asked for alone, in plain \
+             words (bash, sh or python3 and the file, or ./file), it can be approved with always: \
+             that holds in the goal while the script stays the same",
         ));
     }
     if kind == CrewRuleKind::Prefix {

@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::values::{
     Object, array, clamp_count, is_js_space, is_true, js_trim, long_text, name, number, object,
-    session_id, text, text_or_empty,
+    session_id, text, text_or_empty, whole,
 };
 
 const MAX_TITLE_UNITS: usize = 200;
@@ -15,6 +15,7 @@ const MAX_SESSIONS: usize = 200;
 const MAX_CHUNK_ITEMS: usize = 2000;
 const MAX_OUTPUT_UNITS: usize = 16 * 1024;
 const MAX_IMAGES: u32 = 100;
+const MAX_IMAGE_SIDE: u64 = 65_535;
 const MAX_IMAGE_CHUNK_UNITS: usize = 1024 * 1024;
 const IMAGE_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
 
@@ -92,6 +93,9 @@ pub enum HistoryItem {
         images: u32,
         #[serde(rename = "ref")]
         reference: Option<String>,
+        /// Width and height of each image as it is drawn, null for one that does not say.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sizes: Option<Vec<Option<[u32; 2]>>>,
     },
     Text {
         text: String,
@@ -130,6 +134,22 @@ fn images(value: Option<&Value>) -> u32 {
     clamp_count(number(value).unwrap_or_default(), MAX_IMAGES)
 }
 
+fn size(value: &Value) -> Option<[u32; 2]> {
+    let [width, height] = value.as_array()?.as_slice() else {
+        return None;
+    };
+    let side = |value| {
+        let length = u32::try_from(whole(Some(value), MAX_IMAGE_SIDE)?).ok()?;
+        (length > 0).then_some(length)
+    };
+    Some([side(width)?, side(height)?])
+}
+
+fn sizes(value: Option<&Value>) -> Option<Vec<Option<[u32; 2]>>> {
+    let sizes = array(value).filter(|sizes| sizes.len() <= MAX_IMAGES as usize)?;
+    Some(sizes.iter().map(size).collect())
+}
+
 fn parse_session(raw: &Value) -> Option<SessionSummary> {
     let raw = raw.as_object()?;
     let title = text(raw.get("title"), MAX_TITLE_UNITS).filter(|title| !title.is_empty())?;
@@ -150,6 +170,7 @@ fn parse_item(raw: &Value) -> Option<HistoryItem> {
             text: long_text(raw.get("text")).unwrap_or_default(),
             images: images(raw.get("images")),
             reference: session_id(raw.get("ref")),
+            sizes: sizes(raw.get("sizes")),
         },
         "text" => HistoryItem::Text {
             text: filled("text")?,

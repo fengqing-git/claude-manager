@@ -10,19 +10,22 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use super::config::{self, MAX_CONFIG};
-use super::{Env, MAX_INCLUDE_DEPTH, Owner, bases, hooks, is_include, links, reach};
+use super::config::MAX_CONFIG;
+use super::{
+    Env, MAX_INCLUDE_DEPTH, Owner, bases, check_config_for, check_hooks_for, is_include, links,
+    reach,
+};
 use crate::config::parse::{Entry, parse};
 use crate::config::value::expand_path;
 use crate::fsops::{self, Contents, Meta};
 use crate::paths;
 use crate::repo::{self, MAX_POINTER};
-use crate::rules::Context;
 
-/// Files read behind one pointer at most; git has no such limit, so more counts as
-/// unreadable.
-const MAX_FILES: usize = 64;
+/// Files read behind one pointer or git folder at most; git has no such limit, so more counts
+/// as unreadable.
+pub(crate) const MAX_FILES: usize = 64;
 
 /// What was at a path: what is there, if anything, or why it could not be looked at.
 pub(crate) type Stamp = Result<Option<Meta>, io::ErrorKind>;
@@ -72,65 +75,111 @@ impl Route {
     }
 }
 
-/// Where a pointer leading out of a folder sends git back into shared folders.
+/// What was looked at to find out where git goes: a change to any of it means looking again.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Outside {
-    /// The working tree, for items and notices.
-    pub(crate) repo: PathBuf,
-    pub(crate) hooks_dirs: BTreeSet<PathBuf>,
-    pub(crate) config_files: BTreeSet<PathBuf>,
-    /// Every file read or looked for, as it was then: a change means reading again.
+pub(crate) struct Looked {
+    /// Every file read or looked for, as it was then.
     pub(crate) files: Vec<(PathBuf, Stamp)>,
-    /// The paths that led to them: leading elsewhere means reading again.
+    /// The paths that led to them.
     pub(crate) routes: Vec<Route>,
 }
 
-impl Outside {
-    /// Whether what git reads through the pointer may have changed since it was read;
-    /// `shared` are the guarded folders.
+impl Looked {
+    /// Whether git may be sent elsewhere now; `shared` are the guarded folders.
     pub(crate) fn is_stale(&self, shared: &[PathBuf]) -> bool {
         self.files.iter().any(|(path, seen)| stamp(path) != *seen)
             || self.routes.iter().any(|route| !route.is_current(shared))
     }
-}
 
-/// Pointers leading out of guarded folders, by folder and pointer.
-pub(crate) type Registry = BTreeMap<(PathBuf, PathBuf), Outside>;
-
-/// One reading of the configuration behind a pointer.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Reading {
-    pub(crate) hooks_dirs: BTreeSet<PathBuf>,
-    pub(crate) config_files: BTreeSet<PathBuf>,
-    pub(crate) files: Vec<(PathBuf, Stamp)>,
-    pub(crate) routes: Vec<Route>,
-    /// The first file git would read that the guard could not, and why.
-    pub(crate) problem: Option<(PathBuf, String)>,
-}
-
-impl Reading {
-    fn saw(&mut self, path: &Path, meta: Option<Meta>) {
-        self.files.push((path.to_owned(), Ok(meta)));
-    }
-
-    fn saw_now(&mut self, path: &Path) {
-        self.files.push((path.to_owned(), stamp(path)));
-    }
-
-    fn went(&mut self, route: Route) -> PathBuf {
+    /// Notes `route` and returns where it led.
+    pub(crate) fn went(&mut self, route: Route) -> PathBuf {
         let leads_to = route.leads_to.clone();
         if !self.routes.contains(&route) {
             self.routes.push(route);
         }
         leads_to
     }
+}
 
-    /// Where `named` leads once links outside shared folders are followed.
-    fn follow(&mut self, named: PathBuf, shared: &[PathBuf]) -> PathBuf {
-        self.went(Route::outside(named, shared))
+/// What in a guarded folder sends git out of it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Source {
+    /// A `.git` file or link leading to a git folder elsewhere.
+    Pointer(PathBuf),
+    /// A git folder whose own configuration names files or hooks folders elsewhere.
+    GitDir(PathBuf),
+}
+
+impl Source {
+    pub(crate) fn path(&self) -> &Path {
+        match self {
+            Self::Pointer(path) | Self::GitDir(path) => path,
+        }
+    }
+}
+
+/// Where something in a folder sends git, among it back into shared folders.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Outside {
+    /// The working tree, for items and notices.
+    pub(crate) repo: PathBuf,
+    pub(crate) hooks_dirs: BTreeSet<PathBuf>,
+    pub(crate) config_files: BTreeSet<PathBuf>,
+    pub(crate) looked: Arc<Looked>,
+}
+
+impl Outside {
+    /// Whether any of it is in `folder`.
+    pub(crate) fn reaches(&self, folder: &Path) -> bool {
+        self.hooks_dirs
+            .iter()
+            .chain(&self.config_files)
+            .any(|path| paths::is_inside(path, folder))
     }
 
-    fn fail(&mut self, path: &Path, reason: impl Into<String>) {
+    /// When not everything could be read, what was found before may still hold.
+    pub(crate) fn keep_from(&mut self, before: &Self) {
+        self.hooks_dirs.extend(before.hooks_dirs.iter().cloned());
+        self.config_files
+            .extend(before.config_files.iter().cloned());
+    }
+
+    fn leads_elsewhere_than(&self, before: &Self) -> bool {
+        self.hooks_dirs != before.hooks_dirs || self.config_files != before.config_files
+    }
+}
+
+/// The guarded folder, and what in it sends git elsewhere.
+pub(crate) type Key = (PathBuf, Source);
+
+/// Everything in guarded folders that sends git out of them.
+pub(crate) type Registry = BTreeMap<Key, Outside>;
+
+/// One reading of configuration outside a folder.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Reading {
+    pub(crate) hooks_dirs: BTreeSet<PathBuf>,
+    pub(crate) config_files: BTreeSet<PathBuf>,
+    pub(crate) looked: Looked,
+    /// The first file git would read that the guard could not, and why.
+    pub(crate) problem: Option<(PathBuf, String)>,
+}
+
+impl Reading {
+    fn saw(&mut self, path: &Path, meta: Option<Meta>) {
+        self.looked.files.push((path.to_owned(), Ok(meta)));
+    }
+
+    pub(crate) fn saw_now(&mut self, path: &Path) {
+        self.looked.files.push((path.to_owned(), stamp(path)));
+    }
+
+    /// Where `named` leads once links outside shared folders are followed.
+    pub(crate) fn follow(&mut self, named: PathBuf, shared: &[PathBuf]) -> PathBuf {
+        self.looked.went(Route::outside(named, shared))
+    }
+
+    pub(crate) fn fail(&mut self, path: &Path, reason: impl Into<String>) {
         if self.problem.is_none() {
             self.problem = Some((path.to_owned(), reason.into()));
         }
@@ -148,7 +197,7 @@ pub(crate) fn read(
     global_hooks: &[(Vec<u8>, PathBuf)],
 ) -> Reading {
     let mut reading = Reading::default();
-    reading.routes.push(route.clone());
+    reading.looked.routes.push(route.clone());
     let gitdir = route.leads_to.as_path();
     match std::fs::metadata(gitdir) {
         Ok(meta) if meta.is_dir() => {}
@@ -200,7 +249,7 @@ pub(crate) fn read(
             );
             break;
         }
-        let file = reading.went(route);
+        let file = reading.looked.went(route);
         let Some(entries) = read_config(&file, &mut reading) else {
             continue;
         };
@@ -271,7 +320,7 @@ fn common_dir(gitdir: &Path, reading: &mut Reading, shared: &[PathBuf]) -> Optio
             };
             let route = Route::followed(named);
             let common = route.leads_to.clone();
-            reading.routes.push(route);
+            reading.looked.routes.push(route);
             Some(common)
         }
         Ok(other) => {
@@ -289,7 +338,7 @@ fn common_dir(gitdir: &Path, reading: &mut Reading, shared: &[PathBuf]) -> Optio
 
 /// A configuration file's entries as git reads them; `None` when it is missing (git reads
 /// nothing then) or cannot be read as git would.
-fn read_config(file: &Path, reading: &mut Reading) -> Option<Vec<Entry>> {
+pub(crate) fn read_config(file: &Path, reading: &mut Reading) -> Option<Vec<Entry>> {
     match fsops::read(file, MAX_CONFIG) {
         Ok(Contents::Missing) => {
             reading.saw(file, None);
@@ -342,24 +391,25 @@ fn describe(contents: &Contents) -> &'static str {
 /// whose configuration cannot be read as git reads it is taken out.
 pub(super) fn follow(env: &mut Env<'_>, pointer: &Path, repo: &Path, route: &Route) {
     let reading = read(pointer, route, env.home, env.shared, env.global_hooks);
-    let key = (env.folder.to_owned(), pointer.to_owned());
+    let source = Source::Pointer(pointer.to_owned());
+    let key = (env.folder.to_owned(), source.clone());
     let mut outside = Outside {
         repo: repo.to_owned(),
         hooks_dirs: reading.hooks_dirs,
         config_files: reading.config_files,
-        files: reading.files,
-        routes: reading.routes,
+        looked: Arc::new(reading.looked),
     };
+    let before = env.outside.get(&key);
     if reading.problem.is_some()
-        && let Some(before) = env.outside.get(&key)
+        && let Some(before) = before
     {
         // What cannot be read now may still say what it said before.
-        outside.hooks_dirs.extend(before.hooks_dirs.iter().cloned());
-        outside
-            .config_files
-            .extend(before.config_files.iter().cloned());
+        outside.keep_from(before);
     }
-    guard_inside(env, pointer, &outside);
+    if before.is_none_or(|before| outside.leads_elsewhere_than(before)) {
+        env.redirected.push(key.clone());
+    }
+    guard_inside(env, &source, &outside);
     env.outside.insert(key, outside);
     let Some((path, reason)) = reading.problem else {
         return;
@@ -376,43 +426,43 @@ pub(super) fn follow(env: &mut Env<'_>, pointer: &Path, repo: &Path, route: &Rou
     env.failed(repo, &path, &detail);
 }
 
-/// Forgets what a pointer sent git to, once it no longer leads out of the folder.
-pub(super) fn forget(env: &mut Env<'_>, pointer: &Path) {
-    env.outside
-        .remove(&(env.folder.to_owned(), pointer.to_owned()));
+/// Forgets where `source`, which no longer leads out of the folder, sent git.
+pub(super) fn forget(env: &mut Env<'_>, source: Source) {
+    env.outside.remove(&(env.folder.to_owned(), source));
 }
 
-/// Guards what pointers leading out of any folder send git back to in this one.
+/// Guards what anything in any folder sends git to in this one.
 pub(crate) fn check_outside(env: &mut Env<'_>) {
-    let found: Vec<(PathBuf, Outside)> = env
+    let found: Vec<(Key, Outside)> = env
         .outside
         .iter()
-        .map(|((_, pointer), outside)| (pointer.clone(), outside.clone()))
+        .filter(|(_, outside)| outside.reaches(env.folder))
+        .map(|(key, outside)| (key.clone(), outside.clone()))
         .collect();
-    for (pointer, outside) in found {
-        guard_inside(env, &pointer, &outside);
+    for (key, outside) in found {
+        let led_out = guard_inside(env, &key.1, &outside);
+        if led_out.iter().any(|dir| !outside.hooks_dirs.contains(dir)) {
+            env.redirected.push(key);
+        }
     }
 }
 
-fn guard_inside(env: &mut Env<'_>, pointer: &Path, outside: &Outside) {
-    let context = Context {
-        gitdir: None,
-        folder: env.folder,
-        home: env.home,
-    };
-    let owner = Owner::Repo(pointer.to_owned());
+/// Guards what `source`, in whichever folder, sends git to in this one. Returns the hooks
+/// folders elsewhere that the user's own links here lead to.
+pub(crate) fn guard_inside(env: &mut Env<'_>, source: &Source, outside: &Outside) -> Vec<PathBuf> {
+    let owner = Owner::Repo(source.path().to_owned());
     for file in &outside.config_files {
         if paths::is_inside(file, env.folder) {
-            env.add_extra(file, &owner);
-            config::check(env, file, &outside.repo, &context, &owner);
+            check_config_for(env, file, &outside.repo, &owner);
         }
     }
+    env.led_out.clear();
     for dir in &outside.hooks_dirs {
         if paths::is_inside(dir, env.folder) {
-            env.add_extra(dir, &owner);
-            hooks::check(env, dir, &outside.repo, &owner);
+            check_hooks_for(env, dir, &outside.repo, &owner);
         }
     }
+    std::mem::take(&mut env.led_out)
 }
 
 #[cfg(all(test, unix))]
@@ -457,8 +507,7 @@ mod tests {
 
     fn registered(reading: Reading) -> Outside {
         Outside {
-            files: reading.files,
-            routes: reading.routes,
+            looked: Arc::new(reading.looked),
             ..Outside::default()
         }
     }
@@ -501,7 +550,7 @@ mod tests {
                 PathBuf::from("/shared/team.gitconfig"),
             ])
         );
-        let read: Vec<&PathBuf> = reading.files.iter().map(|(path, _)| path).collect();
+        let read: Vec<&PathBuf> = reading.looked.files.iter().map(|(path, _)| path).collect();
         assert!(read.contains(&&tree.root.join("ext/repo.git/commondir")));
         assert!(read.contains(&&tree.root.join("ext/repo.git/config.worktree")));
     }
@@ -595,7 +644,7 @@ mod tests {
             let missing = read_at(&pointer, &gone, &tree.root);
             assert_eq!(missing.problem, None);
             assert!(missing.hooks_dirs.is_empty());
-            assert_eq!(missing.files, vec![(gone, Ok(None))]);
+            assert_eq!(missing.looked.files, vec![(gone, Ok(None))]);
         }
     }
 
@@ -608,11 +657,11 @@ mod tests {
         let reading = read_at(&pointer, &gitdir, &tree.root);
         assert_eq!(reading.problem, None);
         let outside = registered(reading);
-        assert!(!outside.is_stale(&[]));
+        assert!(!outside.looked.is_stale(&[]));
 
         std::fs::remove_file(&gitdir).unwrap();
         tree.write("main/.git/worktrees/wt/commondir", "../..\n");
-        assert!(outside.is_stale(&[]));
+        assert!(outside.looked.is_stale(&[]));
     }
 
     #[test]
@@ -626,11 +675,11 @@ mod tests {
         std::os::unix::fs::symlink("wt", worktrees.join("link")).unwrap();
 
         let outside = registered(read_at(&pointer, &worktrees.join("link"), &tree.root));
-        assert!(!outside.is_stale(&[]));
+        assert!(!outside.looked.is_stale(&[]));
 
         std::fs::remove_file(worktrees.join("link")).unwrap();
         std::os::unix::fs::symlink("../../other/.git", worktrees.join("link")).unwrap();
-        assert!(outside.is_stale(&[]));
+        assert!(outside.looked.is_stale(&[]));
     }
 
     #[test]
@@ -643,10 +692,10 @@ mod tests {
 
         for shared in [vec![], vec![tree.root.clone()]] {
             let outside = registered(read_in(&pointer, &gitdir, &tree.root, &shared));
-            assert!(!outside.is_stale(&shared));
+            assert!(!outside.looked.is_stale(&shared));
 
             std::os::unix::fs::symlink(tree.root.join("elsewhere"), gitdir.join("sub")).unwrap();
-            assert!(outside.is_stale(&shared));
+            assert!(outside.looked.is_stale(&shared));
             std::fs::remove_file(gitdir.join("sub")).unwrap();
         }
     }
@@ -699,10 +748,10 @@ mod tests {
         );
 
         let outside = registered(reading);
-        assert!(!outside.is_stale(&shared));
+        assert!(!outside.looked.is_stale(&shared));
         std::fs::remove_file(home.join("hooks")).unwrap();
         link("../elsewhere", "home/hooks");
-        assert!(outside.is_stale(&shared));
+        assert!(outside.looked.is_stale(&shared));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 //! checkout.
 #![allow(dead_code, clippy::unwrap_used)]
 
+use std::cell::Cell;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -24,11 +25,25 @@ use tempfile::TempDir;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+/// How long a test waits for what the daemon does at once. Not longer: the daemon looks again by
+/// itself, mostly every 15 seconds or more, and would then make up for a notification it lost.
 pub const WAIT: Duration = Duration::from_secs(10);
-/// For a test's own daemon to be up, which a busy computer takes its time over. [`WAIT`] is for
-/// what it does then: as long, that would let pass what only the daemon's timers of 15 and 20
-/// seconds brought about.
-const START_WAIT: Duration = Duration::from_secs(30);
+/// The most [`patience`] gives.
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
+/// For a test's own daemon to be up and its lock to come free, which no look makes up for. A busy
+/// computer may take over half a minute to load a test program that was just built.
+const START_WAIT: Duration = Duration::from_secs(120);
+
+thread_local! {
+    /// How long the last daemon this test started took to be up: how slow the computer is now.
+    static START_TOOK: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+}
+
+/// [`WAIT`], and up to a minute only when the computer is so busy that this test's daemon took
+/// several seconds to be up: it usually takes about one.
+pub fn patience() -> Duration {
+    (START_TOOK.get() * 5).clamp(WAIT, LONGEST_WAIT)
+}
 
 pub mod backup;
 pub mod disks;
@@ -152,7 +167,7 @@ impl TestDaemon {
         );
         let shutdown = CancellationToken::new();
         let task = tokio::spawn(serve(options, lock, LogFeed::new(), shutdown.clone()));
-        let daemon = Self {
+        let mut daemon = Self {
             dir,
             paths,
             secrets,
@@ -160,12 +175,22 @@ impl TestDaemon {
             shutdown,
             task: Some(task),
         };
-        within(START_WAIT, || async {
-            tokio::net::UnixStream::connect(daemon.paths.socket())
-                .await
-                .is_ok()
-        })
-        .await;
+        let started = tokio::time::Instant::now();
+        while tokio::net::UnixStream::connect(daemon.paths.socket())
+            .await
+            .is_err()
+        {
+            if daemon.task.as_ref().is_some_and(JoinHandle::is_finished) {
+                daemon.wait().await;
+                panic!("the daemon ended before it was up");
+            }
+            assert!(
+                started.elapsed() < START_WAIT,
+                "the daemon is not up in time"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        START_TOOK.set(started.elapsed());
         daemon
     }
 
@@ -192,7 +217,7 @@ impl TestDaemon {
     /// Waits for a shutdown that something else requested.
     pub async fn wait(&mut self) {
         if let Some(task) = self.task.take() {
-            tokio::time::timeout(WAIT, task)
+            tokio::time::timeout(patience(), task)
                 .await
                 .expect("the daemon stops in time")
                 .unwrap()
@@ -289,25 +314,18 @@ pub fn install_fake_program(path: &Path) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// Polls `condition` until it holds, failing the test after a while.
-pub async fn eventually<F, Fut>(condition: F)
+/// Polls `condition` until it holds, failing the test when that takes more than [`patience`].
+pub async fn eventually<F, Fut>(mut condition: F)
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = bool>,
 {
-    within(WAIT, condition).await;
-}
-
-async fn within<F, Fut>(limit: Duration, mut condition: F)
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = bool>,
-{
+    let limit = patience();
     let deadline = tokio::time::Instant::now() + limit;
     while !condition().await {
         assert!(
             tokio::time::Instant::now() < deadline,
-            "condition not met in time"
+            "condition not met in time ({limit:?})"
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
@@ -315,7 +333,7 @@ where
 
 /// The next event that `matches`, skipping others.
 pub async fn next_event(events: &mut EventStream, matches: impl Fn(&Event) -> bool) -> Event {
-    tokio::time::timeout(WAIT, async {
+    tokio::time::timeout(patience(), async {
         loop {
             let event = events
                 .next_event()

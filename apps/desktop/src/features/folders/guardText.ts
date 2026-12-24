@@ -87,9 +87,13 @@ export function guardNoticeText(
     return { ...describe(kind, repo, details ?? '', params.account ?? '', t), id: params.id };
   }
   if (notice.code === 'git_guard_failed') {
+    const { detail } = params;
+    const path = tildePath(params.path ?? repo);
     return {
       title: t('guard.failed.title', { repo: baseName(repo) }),
-      description: t('guard.failed.description', { path: tildePath(params.path ?? repo) }),
+      description: detail
+        ? t('guard.failed.descriptionWithDetail', { path, detail })
+        : t('guard.failed.description', { path }),
       reveal: params.path ?? repo,
     };
   }

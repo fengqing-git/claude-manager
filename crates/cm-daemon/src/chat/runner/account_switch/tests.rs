@@ -4,10 +4,11 @@ use super::*;
 
 const ACME: Uuid = Uuid::from_u128(0x1111_1111_1111_4111_8111_1111_1111_1111);
 const BOB: &str = "bob@example.com (Acme)";
+const SESSION: &str = "11111111-2222-4333-8444-555555555555";
 
 fn resumed(answers: bool) -> AccountSwitch {
     let start = LaunchStart::Resume {
-        session: "722104d3-79fe-4539-bbec-4f7d7833b295".to_owned(),
+        session: SESSION.to_owned(),
     };
     AccountSwitch::for_start(&start, answers).unwrap()
 }
@@ -314,7 +315,7 @@ fn the_notice_goes_once_the_person_answered() {
 
 #[test]
 fn only_a_resumed_conversation_is_watched_and_only_until_it_gets_going() {
-    let session = "722104d3-79fe-4539-bbec-4f7d7833b295".to_owned();
+    let session = SESSION.to_owned();
     let new = LaunchStart::New {
         session: session.clone(),
     };

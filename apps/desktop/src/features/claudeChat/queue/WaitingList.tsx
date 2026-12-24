@@ -178,7 +178,10 @@ export function WaitingList({
   );
 }
 
-/** In place of when they go: which limit keeps them and until when, then that there is room again. */
+/**
+ * In place of when they go: which limit keeps them and until when, then that there is room again
+ * and the person's next message takes them along.
+ */
 function KeptTitle({
   limit,
   hasReset,

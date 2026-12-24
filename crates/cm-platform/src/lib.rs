@@ -45,6 +45,7 @@ mod lock;
 mod login_session;
 #[cfg_attr(windows, path = "windows/machine.rs")]
 mod machine;
+mod mounted_disk;
 #[cfg_attr(windows, path = "windows/open_files.rs")]
 mod open_files;
 mod os_version;
@@ -135,6 +136,7 @@ pub use machine::{
 };
 #[cfg(windows)]
 pub use machine::{whpx_irqchip_features, whpx_memory_features};
+pub use mounted_disk::mounted_disk;
 pub use open_files::{OpenFileCount, OpenFileHolder, open_file_count, open_file_holders};
 pub use os_version::os_version;
 pub use overrides::{

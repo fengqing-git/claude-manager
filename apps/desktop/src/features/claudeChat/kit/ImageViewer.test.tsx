@@ -2,8 +2,10 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import { apiError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
+import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { ImageViewer } from './ImageViewer';
@@ -130,5 +132,35 @@ describe('copying the picture in view', () => {
     // It may be tried again.
     await user.click(copy);
     expect(await screen.findByText('圖片已複製')).toBeInTheDocument();
+  });
+});
+
+describe('a picture downloaded', () => {
+  const SHOW = { name: '在 Finder 中顯示' };
+
+  async function download(isLinked: boolean) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    vi.spyOn(connection.host, 'saveImage').mockResolvedValue('/Users/me/Downloads/picture.png');
+    const revealInFinder = vi.spyOn(connection.host, 'revealInFinder').mockResolvedValue();
+    const { user } = renderWithProviders(
+      <LinkedWindowProvider value={isLinked ? mockLinkedWindow('Ada') : null}>
+        <ImageViewer images={[url]} index={0} onIndexChange={() => {}} onClose={() => {}} />
+      </LinkedWindowProvider>,
+      { connection },
+    );
+    await user.click(await screen.findByRole('button', { name: '下載' }));
+    expect(await screen.findByText('圖片已儲存')).toBeInTheDocument();
+    return { user, revealInFinder };
+  }
+
+  it('can be shown where it was saved', async () => {
+    const { user, revealInFinder } = await download(false);
+    await user.click(screen.getByRole('button', SHOW));
+    expect(revealInFinder.mock.calls).toEqual([['/Users/me/Downloads/picture.png']]);
+  });
+
+  it('offers no button that does nothing in a window that shows another computer', async () => {
+    await download(true);
+    expect(screen.queryByRole('button', SHOW)).toBeNull();
   });
 });

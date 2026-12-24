@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
-import type { ChatHost, NewChatHost } from '@/ipc/types';
+import type { ChatHost, ChatHostQuery, NewChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { resetHostRecords } from './hostRecord';
@@ -10,11 +10,14 @@ import { useTerminalStore } from './terminalStore';
 
 const CWD = '/Users/me/Developer/app';
 
-/** A background service with `kept` hosts that makes new ones as asked, or refuses to. */
-function service(kept: ChatHost[], refuse = false) {
+/**
+ * A background service with `kept` hosts that makes new ones as asked, or refuses to. One of them
+ * says `next` when it gives `older` for that.
+ */
+function service(kept: ChatHost[], refuse = false, older: ChatHost[] = []) {
   const created: NewChatHost[] = [];
   const fake = fakeClient((method, params) => {
-    if (method === 'chatHost.list') return kept;
+    if (method === 'chatHost.list') return (params as ChatHostQuery).after ? older : kept;
     if (method !== 'chatHost.create') return null;
     if (refuse) throw new DaemonError(apiError('invalid_request', 'unknown method'));
     created.push(params as NewChatHost);
@@ -139,6 +142,22 @@ describe('the host a chat tab starts in', () => {
     const { client, target } = service([ended]);
     expect((await prepareChatHost(tabId, target))?.id).toBe('made-1');
     expect(hostErrorOf(tabId)).toBeNull();
+    releaseLeftHosts(tabId);
+    await expect.poll(() => methods(client)).toContain('chatHost.end');
+    expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: ended.id });
+  });
+
+  it('is not gone when only a later answer of the service has it', async () => {
+    const tabId = useTerminalStore.getState().openTab(1, 'claude', CWD, { chat: true });
+    const over = { state: { kind: 'ended', endedBy: 'daemon_restarted' } } as const;
+    const ended = liveHost({ id: tabId }, over);
+    const newer = liveHost({ id: 'newer' }, { ...over, next: 'p1' });
+    const full = service([newer], true, [ended]);
+    holdChatHost(tabId, ended, full.client);
+    expect(await prepareChatHost(tabId, full.target)).toBeNull();
+    expect(chatHostOf(tabId)?.id).toBe(ended.id);
+    const { client, target } = service([newer], false, [ended]);
+    expect((await prepareChatHost(tabId, target))?.id).toBe('made-1');
     releaseLeftHosts(tabId);
     await expect.poll(() => methods(client)).toContain('chatHost.end');
     expect(client.call).toHaveBeenLastCalledWith('chatHost.end', { host: ended.id });

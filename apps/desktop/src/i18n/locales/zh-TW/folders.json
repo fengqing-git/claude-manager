@@ -143,7 +143,8 @@
     },
     "failed": {
       "title": "無法撤銷「{repo}」裡的一項危險變更",
-      "description": "檢查「{path}」之前，請不要在這個儲存庫執行 git。"
+      "description": "檢查「{path}」之前，請不要在這個儲存庫執行 git。",
+      "descriptionWithDetail": "檢查「{path}」之前，請不要在這個儲存庫執行 git。詳細資訊：{detail}"
     },
     "throttled": {
       "title": "又處理了共用儲存庫裡的 {count} 項變更",

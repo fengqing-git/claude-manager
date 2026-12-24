@@ -86,6 +86,7 @@ pub use account_copy::{preserve_copied_network_identity, recorded_network_mac};
 pub use activity::{ActivityCounts, ActivityGuard};
 pub use archive_export::{
     ExportGate, ExportPhase, ExportProgress, ExportedDisk, export_found_damaged_disk,
+    export_space_needed,
 };
 pub use attachments::{FOLDER as ATTACHMENTS_FOLDER, space_needed as attachment_space_needed};
 pub use builds::{SHELL_PREFIX as BUILD_SHELL_PREFIX, session_settings as build_guard_settings};

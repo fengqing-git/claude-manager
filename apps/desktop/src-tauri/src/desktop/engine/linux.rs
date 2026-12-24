@@ -6,7 +6,7 @@ use cm_desktop_wire::{MAX_BUFFER_SIDE, Role, ToHost, VERSION, WindowAction, Wind
 use tokio::time::Instant;
 
 use super::effects::{Chooser, Listing, Size};
-use super::{DEFAULT_SIZE, Effect, Engine, Native, PageMessage, Toplevel};
+use super::{Effect, Engine, Native, PageMessage, Toplevel};
 use crate::desktop::sound::Piece;
 use crate::desktop::surfaces::{Change, Geometry, MAX_OFFSET};
 use crate::desktop::violation::Violation;
@@ -57,7 +57,9 @@ impl Engine {
             )?,
             ToHost::Title { id, title } => {
                 if let Some(state) = self.toplevels.get_mut(&id) {
-                    state.throttle.title(clean_title(&title));
+                    let title = clean_title(&title);
+                    state.title = Some(title.clone());
+                    state.throttle.title(title);
                 }
             }
             ToHost::Limits {
@@ -69,6 +71,7 @@ impl Engine {
             } => {
                 if let Some(state) = self.toplevels.get_mut(&id) {
                     let (min, max) = limits(min_width, min_height, max_width, max_height);
+                    state.limits = Some((min, max));
                     state.throttle.limits(min, max);
                 }
             }
@@ -234,23 +237,9 @@ impl Engine {
         match self.surfaces.update(id, role, parent, geometry)? {
             Change::NewToplevel => {
                 self.toplevels.insert(id, Toplevel::default());
-                let (width, height) = if geometry.width == 0 || geometry.height == 0 {
-                    DEFAULT_SIZE
-                } else {
-                    (geometry.width, geometry.height)
-                };
-                let focus = self.intent.allows_focus(now, self.focused.is_some());
                 let awaited = std::mem::take(&mut self.is_awaited);
                 self.reopening.shown();
-                self.native(
-                    id,
-                    Native::Create {
-                        width,
-                        height,
-                        focus,
-                        awaited,
-                    },
-                );
+                self.create(id, awaited, now);
                 if !self.has_run {
                     self.has_run = true;
                     self.effects.push(Effect::Running);

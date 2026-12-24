@@ -111,6 +111,7 @@
 | `linked_window_info` | — | `{plugin, icon, title, bannerLabel, appearance, language}` 或 `null` | 這個視窗是外接視窗時：誰的電腦、哪個插件開的、這台電腦的外觀與語言。主程式裡一律 `null` |
 | `linked_window_end` | — | — | 使用者在橫幅按了「中斷連線」並確認：關掉這個外接視窗 |
 | `app_quit` | `stopAll` | 只在失敗時回傳 | 結束 App；`stopAll` 時先停止所有帳號與背景服務 |
+| `app_quit_heard` | `number` | — | 介面一收到 `cm://quit` 就回報聽到了第幾次結束要求；3 秒內沒有回報，殼就當介面卡住（見下方〈結束〉） |
 | `update_install` | — | 只在失敗時回傳 | 安裝已就緒的 App 更新並重新開啟。macOS：先檢查新版本，通過後停止所有帳號與背景服務，交給 helper，結束 App；新版本檢查不過時回 `update_invalid`／`update_failed`，App 所在的位置不能寫入時回 `update_location_read_only`，都是什麼都沒變；停止背景服務之後才失敗時，殼重新連線（背景服務隨之重新啟動，停掉的帳號不會自動再開）。Windows：先啟動安裝程式（系統管理員提示），拒絕時回 `update_failed`（`reason: elevation_declined`），什麼都沒停；之後才停止帳號與背景服務並結束，過程以 `cm://update-install` 事件（`{stage}`：`preparing`、`elevating`、`stopping`）告訴主視窗。介面要先問過使用者（會停止幾個執行中的帳號）。只有主視窗能呼叫，見 `docs/release.md` |
 | `update_outcome` | — | `{kind: "updated", version}`、`{kind: "failed", version, stage, changed, detail}` 或 `null` | Windows：上一次更新的結果，每個結果只在一次啟動裡回傳（重複呼叫回同一個值）；其他平台一律 `null` |
 | `app_location` | — | `{path, isTranslocated, isWritable, applications, settle}` 或 `null` | macOS：App 在磁碟上的位置（被 translocate 時是原位置）、執行的位置能不能寫入（translocate 時一律不能；不探測原位置，以免在「下載項目」裡就觸發 macOS 的存取詢問）、移到 `/Applications` 會放在哪裡或改開哪一份（已在那裡、那裡不能寫入或有同名的其他 App 時為 `null`），`settle` 同 `app_launch_blocked`；Windows 一律 `null` |
@@ -163,7 +164,7 @@
 聊天訊息裡點到的檔案路徑經 `open_in_editor` 開啟。路徑來自 Linux（Claude 寫的），共用資料夾的內容也可能是 Linux 寫的，所以殼不相信介面傳來的任何資料夾資訊，也絕不交給檔案類型的預設程式。
 
 - **介面認得的連結**（`features/claudeChat/fileLinks.ts`）：http(s) 網址（`[文字](https://…)` 或直接寫出，句尾標點不算），點了用該帳號自己的瀏覽器開（`browser.open` 帶 `url`，背景服務只接受 http(s)、不帶帳密的網址；開不了時提示與帳號選單的「開啟 Chrome」相同）。檔案路徑：程式碼標記裡的路徑（`README.md`、`src/auth.rs:42`、`src/`）、一般文字裡含資料夾與副檔名的路徑（`docs/setup.md`）、連結的目標（`[說明](docs/guide.md#L7)`）。相對路徑以分頁的資料夾為準，`.`／`..` 在介面先算好；`~/…` 是 Linux 的家目錄，這台電腦看不到，直接提示。`and/or`、`TCP/IP`、日期、`user.name`、`Node.js` 等不算檔案。
-- **介面的提示**：`folder_not_shared` 說明檔案只在帳號的 Linux 裡、可以把它所在的資料夾共用；`not_found` 說找不到檔案；其他照一般錯誤提示。
+- **介面的提示**：`folder_not_shared` 說明檔案只在帳號的 Linux 裡、可以把它所在的資料夾共用；`not_found` 說找不到檔案；其他照一般錯誤提示。顯示另一台電腦的外接視窗裡不呼叫殼，直接說「這個檔案在「Ada」的電腦上」「請到那台電腦上開啟。」（`claudeChat/useFileElsewhere.ts`）；協作頁的［打開］與［在 Finder 中顯示］也一樣。
 
 - **檢查**：只有主視窗能呼叫。`instance` 必須是連字號形式的 UUID；`path` 最多 4096 位元組，經 `cm_model::host_path` 換成本機路徑（Mac 相同，Windows 是 `/mnt/cm-host/<磁碟>/…`），含 `.`、`..`、空段、控制字元時回 `invalid_request`；Windows 上不在 `/mnt/cm-host` 底下的正常路徑是 Linux 自己的檔案，回 `folder_not_shared`（和 Mac 一樣）；`line` 為 1～10,000,000。
 - **資料夾**：殼自己呼叫 `folder.list`，只看 `instances` 含這個帳號、`state` 為 `ok` 的資料夾。路徑必須先在字面上位於其中一個資料夾裡（Linux 看到的共用資料夾就在那個路徑），否則直接回 `folder_not_shared`，不碰磁碟。
@@ -233,7 +234,7 @@ Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_imag
   - **串流**（`daemonWatch.ts`）：第一則快照後才顯示對話；跳號、換 `epoch` 由檢視者要求以 `after` 重開（先關舊的再開，同一個視窗位置只有一條）；`disconnected` 等連線回來、`busy` 隔 2 秒再開，連續 5 次沒收到東西就當引擎失敗；`not_found`、`instance_not_running` 照程式結束處理；`unsupported` 與其他錯誤退回終端機並在終端機窗格上方給［重新開啟對話］（結束這個 host，開新的 host 以 `--resume` 在 daemon 的引擎上續接；0.1.56 以前是［以舊方式重新開啟］）。`followed` 之後的命令都對接班的對話。
   - **長內容與圖片**（`daemonContent.ts`）：結束串流的回答、跑完的工具輸出、計畫與權限的 detail 被截時，一次一項以 `chat.itemText` 補齊（全文最多 8 MiB）。自己送出的圖片先 `chat.addImage`，之後以本機預覽顯示；別處來的圖片沒有縮圖時以 `chat.image` 取原圖；收回到輸入框的等待訊息，圖片也從本機副本或 `chat.image` 拿回。
   - **紀錄 v2**（`daemonRecord.ts`、`daemonHandover.ts`、`daemonRestore.ts`）：chat 部分是 `{v: 2, pane, draft, cards, rewind, outbox}`，佇列、卡片與看過與否由 daemon 保存。v1 的紀錄（0.1.56 以前 App 自己的引擎寫的）只讀不寫：那種分頁放回時已隨更新結束，草稿與等著送出的訊息（圖片以 `chatHost.image` 讀回）放回輸入框、子對話待送的回報放回待送區（`hosting/restoreChat.ts`），［繼續］在 daemon 的引擎上接續同一段，之後寫的是 v2。放回分頁時先還原草稿、子對話待送的回報，第一則快照到了再還原窗格與倒回的一半。
-  - **終端機窗格**（`terminal/daemonTerminal.ts`）：daemon 自己開 `claude`，分頁等 host 的 `terminal` 角色出現才 `chatHost.attach`（最多等 180 秒）。尺寸只在終端機窗格顯示時才送，150 ms 去抖；聊天窗格時扣住，切回終端機時補送（`stage2.md`〈畫面信任〉）。窗格上方的提示條蓋在終端機上，不改它的尺寸。
+  - **終端機窗格**（`terminal/daemonTerminal.ts`）：daemon 自己開 `claude`，分頁等 host 的 `terminal` 角色出現才 `chatHost.attach`（最多等 180 秒，從 `bridge` 角色跑起來算起：帳號還在啟動、對話還在搬到這台電腦時不算）。尺寸只在終端機窗格顯示時才送，150 ms 去抖；聊天窗格時扣住，切回終端機時補送（`stage2.md`〈畫面信任〉）。窗格上方的提示條蓋在終端機上，不改它的尺寸。
   - **合約補上的欄位**（合約 2026-11-21 的補充欄位，`docs/daemon-chat/protocol.md`〈桌面不退步的補充欄位〉）：前端直接讀產生的型別，沒有自己假設的欄位名。
     - 人說的話的 `ref`、`ChatDesktop.cli`：有了才能倒回、分岔、編輯重送；daemon 的第一份桌面資料到之前（`cli` 還不知道）這三個按鈕停用並說明「這段對話還不能回到這則訊息」。
     - 權限卡的原始輸入在 `ChatDesktop.cards`（以卡片 id 對），常常比卡片晚一份桌面資料才到：到之前、以及卡片答過之後，照卡片的 `subject`／`description`／`detail` 重組輸入（Edit、MultiEdit、Write 的卡片那時以文字顯示改動，不是對照圖）；到了就照原始輸入畫，和舊方式一樣有對照圖。`canRemember` 也從這裡讀。
@@ -294,12 +295,12 @@ Linux 裡的 Claude Code 要求登入時（`login.requested`），背景服務�
 - **網頁怎麼知道沒人看得到它**（`lib/pageVisibility.ts`；沒人看得到時無限動畫與計時會停，見 `docs/ux/visual-style.md`〈動態〉）：macOS 的網頁自己會變成 hidden。Windows 的不會：WebView2 是視窗裡的子視窗，外面的視窗縮小或藏起來時它收不到通知。微軟的建議是這時把 WebView 也設成不可見；wry 與 Tauri 都這樣做過又收回，Tauri 是因為視窗出現時會先閃一下白色。所以殼只告訴網頁（`page_sight.rs`）：每個視窗顯示、隱藏、縮小或還原時，以及網頁載入完時，寫入 `window.__cmWindowShown` 並發出 `cm-window-shown`；網頁把 `false` 當作看不到。只是失去焦點、放在旁邊的螢幕上或被別的視窗蓋住，都算看得到；在另一個虛擬桌面上的也算，因為 Windows 不會為此通知視窗。
 - **視窗位置**：記住大小、位置與是否放大。有 `CM_HOME` 時存在 `<CM_HOME>/window-state.json`，否則存在 App 的支援資料夾。
 - **結束**：
-  - ⌘Q（`結束 Claude Manager`）與選單列圖示的「結束」送出 `cm://quit {stopAll: false}`；⌥⌘Q（`全部停止並結束`）送出 `{stopAll: true}`。結束對話框依偏好決定：直接結束、詢問，或停止全部後結束。
+  - ⌘Q（`結束 Claude Manager`）與選單列圖示的「結束」送出 `cm://quit {number, stopAll: false}`；⌥⌘Q（`全部停止並結束`）送出 `{number, stopAll: true}`，`number` 是第幾次要求。結束對話框依偏好決定：直接結束、詢問，或停止全部後結束。
   - 「繼續執行」：`app_quit {stopAll: false}`，只結束 App，帳號與背景服務留著，Claude 對話分頁也繼續（見下方「對話分頁怎麼撐過結束」）。
   - 「全部停止並結束」：`app_quit {stopAll: true}`。背景服務先回應 `system.shutdown {force: true}`，再停止所有帳號（每個帳號 15 秒後強制停止，桌面版開著的 25 秒後，強制停止最多再 5 秒）；期間對話框顯示剩下幾個帳號，背景服務關閉連線後 App 才結束，最多等 45 秒。失敗時對話框以錯誤通知說明，App 不會結束。
   - 兩者之前，介面都先把每個對話分頁的紀錄（草稿、卡片上的選擇、子對話待送的回報）立刻寫給背景服務（`saveHeldChats`，最多等一下就照樣結束）。
   - 對話框的說明依分頁而定：有對話分頁時是「結束後仍可在終端機使用，對話也會繼續。」，還有其他分頁時加上「這個視窗的其他分頁會關閉。」；等著送出的訊息不另外說：佇列在 daemon，一輪結束就送，App 開不開都一樣（0.1.56 以前 App 自己的引擎的分頁另起一行「有 N 則訊息等著送出。」）。文字在 `src/i18n/locales/*/system.json` 的 `quit`。
-  - 介面沒有回應（例如還沒載入完成）時，結束要求直接結束 App，帳號留著。
+  - 介面還沒載入完成時，結束要求直接結束 App，帳號留著。載入後，介面一收到要求就先回報聽到了（`app_quit_heard`），才決定要不要問；3 秒內沒有回報就當它卡住，殼自己結束 App，帳號留著（⌥⌘Q 仍先停止所有帳號）。回報之後不再計時：問題開著多久，App 都不會自己結束。聽到較晚的一次，較早的也算聽到；反過來不算。
   - 最後一個視窗被銷毀時（正常情況不會發生）視同 ⌘Q。
 - **系統直接結束 App**（Dock 選單的「結束」、登出）：AppKit 不經過殼的選單就結束 App，結果和「繼續執行」相同（不會先寫對話分頁的紀錄；`pagehide` 時介面仍會寫一次，來不來得及看系統給多少時間）。登出與關機也會結束背景服務，對話就像背景服務重新啟動一樣中斷。
 
@@ -417,6 +418,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 共用筆記資料夾：一組對話（最上層對話與底下所有子對話）在帳號 Linux 裡共用 `~/.local/share/claude-manager/session-notes/<最上層對話的 id>`，由橋接程式建立（`notes_folder`），任何一個成員的工作階段檔還在就保留（`notes_member`），全部刪掉又 2 天沒有變動才清掉。
   - 分頁的［重新開啟］／［重試］接回子對話自己的工作階段（`--resume`），不會變成空白的新對話。
   - 換子對話的模型與強度（2026-12-23）：模型選單的「子對話也用這個」（`models/SubSessionsRow.tsx`）只問背景服務有幾段不同、請它一次換完，不自己逐段送指令；規則見 `remote.md`〈子對話（P3）〉。Claude 換的（`mcp__cm__set_session_model`）在對話裡是一列白話，讀法在 `subSession/switchCall.ts`，和背景服務、外掛共用 `crates/cm-daemon/tests/fixtures/sub_session_switch.json` 這份樣本。
+  - Claude 開子對話、傳話、看進度：進行中的對話由開始的卡說；從紀錄打開的對話各是一列白話，帶名字、不顯示編號，沒等到回答時只說「要求…」（`claudeChat/tools/subSessionCalls.ts`）。
   - Claude 拿到的子對話 id 是它的工作階段 id（從頭開時以 `--session-id` 指定），不是分頁 id：換到新分頁接續、App 重新啟動後再打開、倒回成複本都還是同一個 id（`subSessionIds.ts`）。
 - 協作（`docs/crew.md`）：
   - 「協作」頁（`features/crew`，網址 `/team`）：專案切換、「對話｜陣容」（⌘1／⌘2）、全部暫停（⇧⌘P）。改版前的網址（`team`、`job`、`terminal`、舊分頁名）由 `crewSearch.ts` 對到現在的位置。
@@ -441,12 +443,12 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 專案順序先改畫面再存（`conversations.arrangeProjects`），被拒絕時只退回那一次並以錯誤通知說明；只有分頁才有的資料夾不在索引裡，放下的位置記在視窗裡，到 App 結束為止；拖曳用指標事件，不用 HTML 拖放（Windows 上殼的檔案拖放會攔下）。
   - 存在 `localStorage`（`cm:sidebar`）：每個帳號收合的專案與對話、打開的已完成任務列、看過每段對話的時間（看過就記在每個帳號上，只留最近看的 4,000 筆；索引暫時沒列出的也留著）、是否顯示背景對話。讀回時只取格式正確的項目。
   - 背景對話：索引的 `isHeadless` 為真、又沒有分頁開著的對話，在建樹前濾掉（`visibleConversations`），除非帳號開了「顯示背景對話」（`ListFilterMenu`）；新對話畫面的「最近的對話」以 guest `history.py` 的 `headless` 欄位照同一個設定篩選。
-  - 接續沒在執行的對話：先問 `conversations.inUse`（4 秒內沒答案就照常接續；這段時間人換到別的對話時，開在背景），帳號沒在執行時不先問，開分頁就會啟動它；現在開不了（`useCantStart`）時改用對話框說明原因，不開分頁。
+  - 接續沒在執行的對話：先問 `conversations.inUse`（列表與分頁 4 秒內沒答案就照常接續，歷史與 Worktree 清單先問人；這段時間人換到別的對話時，開在背景），帳號沒在執行時不先問，開分頁就會啟動它；現在開不了（`useCantStart`）時改用對話框說明原因，不開分頁。
   - 分頁關掉時還沒送出的草稿以工作階段 id 留著（`claudeChat/draft/keptDrafts.ts`），再開那段對話的分頁時放回輸入框；用 ↑ 翻出來、沒改過的舊訊息不算草稿，留的是翻之前寫的；從背景服務放回的分頁用它自己記錄裡的草稿。
   - 關掉的分頁，背景服務要是沒收到（斷線），`chatHosts.ts` 記著它的 host，連回來讀到清單時結束它，不放回。
   - 一次開啟或關閉很多段（`projectBulk/`）：
     - 專案選單的「開啟全部對話」「關閉全部對話」算整個專案，收合的、「顯示更多」後面的、搜尋沒列出的都在內；Shell 與列在「置頂」的不算。哪些會開、哪些會關、什麼時候先問都在 `bulkRules.ts`。
-    - 開啟：要問的（超過 5 段、沙箱沒在執行、桌面版開著、有幾段正開在別處）合成一個詢問框。`openRun.ts` 同時最多起兩段，都開在看不見的地方，正在看的那段不動；每段之前先看記憶體（`room.ts`，和協作排任務同一套算法），不夠、到了同時進行的上限、帳號停了就停下，沒開成的最後合成一則通知。起分頁的 `BackgroundSessions` 只在這個帳號的頁面上，離開時先停在原地，回來再接著開。
+    - 開啟：要問的（超過 5 段、沙箱沒在執行、桌面版開著、有幾段正開在別處）合成一個詢問框。`openRun.ts` 同時最多起兩段，都開在看不見的地方，正在看的那段不動；每段之前先看記憶體（`room.ts`，和協作排任務同一套算法），不夠、到了同時進行的上限、帳號停了就停下，沒開成的最後合成一則通知。`tabStart.ts` 每段最多等兩分鐘；帳號還在啟動或安裝 Claude Code、對話還在搬過來、分頁還沒人去起時不計時，之後從頭算。啟動被取消時分頁比帳號先聽到，所以帳號還寫著啟動中時先等它的下一個狀態（最多兩秒），這段時間不開下一段。起分頁的 `BackgroundSessions` 只在這個帳號的頁面上，離開時先停在原地，回來再接著開。
     - 關閉：`unfinished.ts` 找出還有事沒做完的（正在回覆、等人回答、背景任務、排隊的訊息，還有沒說過話的新對話裡的草稿：它關掉就沒有地方留），有才問一次，可以只關閒置的。「關閉其他分頁」共用這個詢問框，留下那段的子對話跟著留下；Shell 有沒有在跑東西，只能看畫面最後一行是不是提示字元，看不出來就當作有。
 - 登入：`login.requested`／`login.finished` 與 snapshot 的 `logins` 由介面處理（`app/useLoginLinkToasts.ts`），見「登入」。
 - 型別：`just gen` 以 `cm-proto` 的 `ts` feature 產生 `src/gen/proto/*.ts` 與 `index.ts`；`src/ipc/types.ts` 由它們組成，另外把有預設值的請求欄位標為可省略。`just gen-check` 在產生的型別過時時失敗。
@@ -489,7 +491,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 |---|---|---|
 | `sidebar` | 側欄「插件」區的一項，打開是 `/plugins/<slug>/<page>` 這一頁 | 填滿內容區 |
 | `settings` | 設定的「插件」分區，每個插件一段 | 畫面回報高度：80～1200 px，回報前 320 px |
-| `crewPanel` | 任務對話右欄的分頁 | 填滿右欄 |
+| `crewPanel` | 任務對話右欄的分頁；協作自己的那一頁叫「協作」，和側欄同名 | 填滿右欄 |
 | `toolbar` | 工作區工具列的按鈕，按下開出 360 px 寬的浮出面板 | 畫面回報高度：80～560 px，回報前 240 px |
 | `window` | 插件自己的視窗，標籤 `plugin-<slug>:<page>`，一個畫面一個視窗 | 起始 900×640，最小 360×280 |
 
@@ -599,7 +601,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | 關閉視窗、⌘Q | 直接結束這個程式，不問；那台電腦上正在執行的帳號不受影響 |
 | 外觀與語言 | 用這台電腦的設定，另一頭說什麼都不跟（`features/linkedWindow/linkedConnection.ts`）；設定裡沒有這兩項，也沒有語音輸入、登入時開啟、更新、開放原始碼授權與重新啟動背景服務 |
 | 商店、插件 | 不顯示（`forward.rs` 本來就不轉送） |
-| 要用這台電腦路徑的功能（選資料夾、存備份、在編輯器打開、在 Finder 顯示、讀共用資料夾裡的圖片） | 拒絕，原因 `remote_daemon`；對話裡因此沒有［打開圖片］ |
+| 要用這台電腦路徑的功能（選資料夾、存備份、在編輯器打開、在 Finder 顯示、讀共用資料夾裡的圖片） | 拒絕，原因 `remote_daemon`；對話裡因此沒有［打開圖片］，點對話與協作回報裡的檔案改為說明它在誰的電腦上 |
 | 網頁資料 | 不留（無痕）。Windows 另用自己的 WebView2 資料夾 |
 | Claude Desktop 與 Chrome 的視窗 | 開在這個程式裡。每個視窗最上面固定有 App 畫的一條，寫明是誰的電腦，全螢幕時也在（見下方「誰的電腦」）；標題前面也加上 |
 | 視窗大小位置、記錄 | `<App 資料>/linked-window/` |

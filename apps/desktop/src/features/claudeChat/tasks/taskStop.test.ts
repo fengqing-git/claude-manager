@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { patchChat, showChat } from '../chatTestKit';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { addItems, patchChat, showChat } from '../chatTestKit';
 import type { BackgroundTask } from './taskModel';
 import { canStopTask, openTasksInTerminal, stopTask } from './taskStop';
 
@@ -26,11 +27,39 @@ const BUILD = {
   cliId: 'bash_7',
 } as unknown as BackgroundTask;
 
+/** The conversation as it stands in this window's tab, with something said in it. */
+function stands(tab: Pick<TerminalTab, 'phase' | 'held'>): void {
+  addItems(TAB, { kind: 'user', id: 'user-1', text: 'build it', images: [] });
+  useTerminalStore.setState({
+    tabs: {
+      [TAB]: {
+        id: TAB,
+        slot: 1,
+        kind: 'claude',
+        cwd: '/work',
+        chat: true,
+        title: 'app',
+        exitCode: null,
+        endedByStop: false,
+        error: null,
+        ...tab,
+      },
+    },
+  });
+}
+
+/** Over in this window; in the first, it goes on in another, and would take what is sent. */
+const OVER = [
+  ['another window took it over', { phase: 'exited', held: { kind: 'takenOver' } }],
+  ['its session ended', { phase: 'exited' }],
+] as const;
+
 beforeEach(() => {
   vi.clearAllMocks();
   showChat(TAB);
   patchChat(TAB, { tasks: [BUILD] });
 });
+afterEach(() => useTerminalStore.setState({ tabs: {} }));
 
 describe('canStopTask', () => {
   const task = (over: Partial<BackgroundTask>) => ({ ...BUILD, ...over }) as BackgroundTask;
@@ -69,12 +98,33 @@ describe('stopTask', () => {
     expect(await stopTask(TAB, 'nope')).toEqual({ status: 'failed', reason: '' });
     expect(mocks.stopTask).not.toHaveBeenCalled();
   });
+
+  it.each(OVER)('asks nothing of a conversation once %s', async (_name, tab) => {
+    mocks.stopTask.mockResolvedValue({ status: 'done' });
+    stands(tab);
+    expect(await stopTask(TAB, 'b')).toEqual({ status: 'failed', reason: '' });
+    expect(mocks.stopTask).not.toHaveBeenCalled();
+
+    stands({ phase: 'ready' });
+    expect(await stopTask(TAB, 'b')).toEqual({ status: 'done' });
+  });
 });
 
 describe('openTasksInTerminal', () => {
   it('shows the terminal and sends `/tasks` there', async () => {
     await openTasksInTerminal(TAB);
     expect(mocks.showChatPane).toHaveBeenCalledWith(TAB, 'terminal');
+    expect(mocks.sendMessage).toHaveBeenCalledWith(TAB, '/tasks', []);
+  });
+
+  it.each(OVER)('types nothing into a conversation once %s', async (_name, tab) => {
+    stands(tab);
+    await openTasksInTerminal(TAB);
+    expect(mocks.showChatPane).not.toHaveBeenCalled();
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    stands({ phase: 'ready' });
+    await openTasksInTerminal(TAB);
     expect(mocks.sendMessage).toHaveBeenCalledWith(TAB, '/tasks', []);
   });
 });

@@ -1,15 +1,16 @@
 //! `<data>/chats/<host>/conversation.json` (stage2.md, daemon 重新啟動): what a conversation the
 //! daemon runs needs to go on after a restart, replaced whole whenever its queue or its state
 //! changes. The id chain, how `claude` was started, the queue (its images in the host's
-//! `images/`), a switch of the model or the effort that waits, whether a turn's end is unseen,
-//! the title and how it ended. It holds the person's words: owner-only like the host's record,
-//! never logged, and gone with the host's folder on `chatHost.end`.
+//! `images/`), a switch of the model or the effort that waits, the messages taken back, whether
+//! the last turn's end is unseen or never came, the title and how it ended. It holds the person's
+//! words: owner-only like the host's record, never logged, and gone with the host's folder on
+//! `chatHost.end`.
 
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
 
-use cm_chat::conversation::SwitchReport;
+use cm_chat::conversation::{SwitchReport, WithdrawnKey};
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatEndReason, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -64,8 +65,14 @@ pub(crate) struct SavedConversation {
         skip_serializing_if = "Option::is_none"
     )]
     pub(crate) switch: Option<SwitchReport>,
+    /// The messages taken back out of the queue within the hour, by their keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) withdrawn: Vec<WithdrawnKey>,
     #[serde(default)]
     pub(crate) is_unseen: bool,
+    /// Its last turn did not finish: it ran as this was written, or was cut off before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_turn_unfinished: bool,
     #[serde(default)]
     pub(crate) title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -106,7 +113,9 @@ impl SavedConversation {
             queue: config.queue.clone(),
             limit: config.limit.clone(),
             switch: config.switch.clone(),
+            withdrawn: config.withdrawn.clone(),
             is_unseen: config.is_unseen,
+            is_turn_unfinished: config.is_turn_unfinished,
             title: config.title.clone(),
             ended_by: None,
             is_blank: false,
@@ -171,7 +180,11 @@ impl SavedConversation {
         config.queue = self.queue.clone();
         config.limit = self.limit.clone();
         config.switch = self.switch.clone();
+        config.withdrawn = self.withdrawn.clone();
         config.is_unseen = self.is_unseen;
+        // Started as it first was, or forked again, it has no turn behind it.
+        config.is_turn_unfinished =
+            self.is_turn_unfinished && matches!(config.start, LaunchStart::Resume { .. });
         config.chain = chain.to_vec();
         Some(config)
     }

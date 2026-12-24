@@ -115,6 +115,20 @@ pub(crate) async fn keep(kept: Kept) {
             }
         }
     };
+    // The account says why before it ends the program; with both there, the end may have been
+    // taken first.
+    if account.is_none()
+        && let Ok(reason) = ending.try_recv()
+    {
+        account = Some(went_with_account(
+            &host,
+            role,
+            generation,
+            Ok(reason),
+            info.instance,
+            &terminate,
+        ));
+    }
     forwarding.abort();
     // The program is gone; the account and the task limit stop counting it.
     drop(terminate_on_drop);
@@ -241,8 +255,35 @@ async fn paced(pace: &mut Option<SizePace>) -> cm_proto::TtySize {
 
 #[cfg(test)]
 mod tests {
+    use cm_proto::ChatHostEndedBy;
+
     use super::*;
     use crate::chat_host::outbox::{Item, Outbox};
+    use crate::chat_host::tap::fixture;
+
+    #[tokio::test]
+    async fn why_the_account_stopped_is_not_lost_when_the_program_ended_with_it() {
+        // Which of the two is taken first is left to chance.
+        for _ in 0..32 {
+            let held = fixture::host();
+            let host = Arc::clone(&held.host);
+            let why = NoticeCode::DaemonStopping;
+            let (_, inputs) = mpsc::channel(1);
+            keep(Kept {
+                role: ChatHostRole::Terminal,
+                generation: fixture::terminal(&host, 80, 24),
+                opened: OpenedSession::ended_with_its_account(host.instance, why),
+                host,
+                inputs,
+                stop: CancellationToken::new(),
+                bridge: None,
+                sub_session: None,
+            })
+            .await;
+            let ended = held.host.lock().ended;
+            assert_eq!(ended, Some(ChatHostEndedBy::DaemonRestarted));
+        }
+    }
 
     /// A queue the writer never gets to.
     fn full() -> (Arc<Queued>, mpsc::UnboundedReceiver<Item>) {

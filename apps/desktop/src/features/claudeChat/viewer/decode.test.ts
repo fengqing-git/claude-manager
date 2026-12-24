@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readQueue, readStatus } from './decode';
+import { readMode, readQueue, readStatus } from './decode';
 import { readCard } from './decodeCard';
 import { toDesktopFields } from './toDesktopState';
+
+describe('readMode', () => {
+  it('reads the mode that does not ask, and one it does not know as unknown', () => {
+    expect(readMode('dontAsk')).toBe('dontAsk');
+    expect(readMode('somethingNewer')).toBe('unknown');
+  });
+});
 
 describe('readStatus', () => {
   it('reads every reason a send would not be taken, and an unknown one as unknown', () => {

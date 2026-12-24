@@ -138,6 +138,7 @@ mod tests {
         Tasks {
             list,
             is_changed: true,
+            ..Tasks::default()
         }
     }
 

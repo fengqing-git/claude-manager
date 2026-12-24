@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passes, turnErrorKind } from './turnErrors';
+import { isKeyRefused, passes, turnErrorKind } from './turnErrors';
 
 const kindOf = (detail: string) => turnErrorKind({ detail });
 
@@ -25,6 +25,17 @@ const SAID = {
     'API Error: Server error mid-response. The response above may be incomplete.',
     'API Error: The response stopped arriving. The response above may be incomplete.',
     'API Error: Connection lost before a response was produced. Try again.',
+    'API Error: Unable to connect to API (EPROTO)',
+    'API Error: Connection dropped (ECONNRESET). A VPN, firewall, or security software can cause this. Check those or switch networks, then try again.',
+  ],
+  // As 2.1.357 ended a turn where the server showed such a certificate.
+  certificate: [
+    "API Error: Unable to connect to API: Self-signed certificate detected (SELF_SIGNED_CERT_IN_CHAIN). The certificate comes from an authority Claude Code doesn't trust, usually a TLS-inspecting corporate proxy or a gateway signed by a private CA: set NODE_EXTRA_CA_CERTS to that CA bundle, or add it to the system certificate store · see https://code.claude.com/docs/en/network-config",
+    "API Error: Unable to connect to API: Self-signed certificate detected (DEPTH_ZERO_SELF_SIGNED_CERT). The certificate comes from an authority Claude Code doesn't trust",
+    "API Error: Unable to connect to API: SSL certificate verification failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE). The certificates the server sent don't lead to a trusted authority.",
+    'API Error: Unable to connect to API: SSL certificate has expired',
+    'API Error: Unable to connect to API: SSL certificate is not yet valid',
+    'API Error: Unable to connect to API: SSL certificate hostname mismatch',
   ],
   signIn: [
     'Please run /login · API Error: 401 OAuth token has expired. Please obtain a new token or refresh your existing token.',
@@ -71,7 +82,20 @@ describe('what a failed turn’s words say', () => {
 
   it('knows which trouble passes by itself', () => {
     expect((['overloaded', 'server', 'busy', 'network'] as const).every(passes)).toBe(true);
-    const stays = ['signIn', 'credit', 'overLength', 'messageTooLong', 'tooLong', 'limit'] as const;
+    const stays = [
+      'certificate',
+      'signIn',
+      'credit',
+      'overLength',
+      'messageTooLong',
+      'tooLong',
+      'limit',
+    ] as const;
     expect(stays.some(passes)).toBe(false);
+  });
+
+  it('tells a refused key, which signing in does not mend, from a sign-in that ended', () => {
+    expect(isKeyRefused('Invalid API key · Fix external API key')).toBe(true);
+    expect(isKeyRefused('Login expired · Please run /login')).toBe(false);
   });
 });

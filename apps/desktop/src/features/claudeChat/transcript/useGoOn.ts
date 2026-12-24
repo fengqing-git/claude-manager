@@ -11,11 +11,16 @@ function isAside(item: ChatItem): boolean {
   return item.kind === 'turn_summary' || item.kind === 'task_result';
 }
 
+/** Nothing was said since `id`. */
+function isLastSaid(chat: ChatState | undefined, id: string): boolean {
+  return chat?.items.findLast((item) => !isAside(item))?.id === id;
+}
+
 /** Nothing was said since `id`, and the conversation is free to take a message. */
 function waitsAt(chat: ChatState | undefined, id: string): boolean {
   if (chat?.phase !== 'active' || isBusy(chat)) return false;
   if (chat.waiting.length > 0 || chat.terminalMenu || chat.attention) return false;
-  return chat.items.findLast((item) => !isAside(item))?.id === id;
+  return isLastSaid(chat, id);
 }
 
 /**
@@ -28,6 +33,7 @@ export function useGoOn(tabId: string | undefined, id: string) {
   const isFree = useChatStore(
     (state) => !isReadOnly && waitsAt(tabId ? state.chats[tabId] : undefined, id),
   );
+  const isLast = useChatStore((state) => isLastSaid(tabId ? state.chats[tabId] : undefined, id));
   const [sending, setSending] = useState<'no' | 'asked' | 'taken'>('no');
   const goOn = async () => {
     if (!tabId || sending !== 'no') return;
@@ -35,5 +41,5 @@ export function useGoOn(tabId: string | undefined, id: string) {
     const isTaken = await sendMessage(tabId, t('chat.turnFailed.goOnWords'), []);
     setSending(isTaken ? 'taken' : 'no');
   };
-  return { isOffered: isFree && sending !== 'taken', isAsked: sending === 'asked', goOn };
+  return { isLast, isOffered: isFree && sending !== 'taken', isAsked: sending === 'asked', goOn };
 }

@@ -31,13 +31,14 @@ const _: () = assert!(
 );
 
 impl Follow<'_> {
-    /// What the next lead takes the goal on with. A switch planned ahead that anything else
-    /// comes before still passes on what it has (`planned`).
+    /// What the next lead takes the goal on with, a turn cut short before included (`again`);
+    /// what the person stopped stays as it is. A switch planned ahead that anything else comes
+    /// before still passes on what it has (`planned`).
     pub(super) fn handover(&self, cause: TeamHandoverCause, is_interrupted: bool) -> Handover {
         let mut handover = Handover {
             from: Some(self.started.lead.left()),
             cause: Some(cause),
-            is_interrupted,
+            is_interrupted: is_interrupted || self.is_cut_short(),
             unanswered: self.unanswered.clone(),
             note: None,
             to: None,
@@ -45,6 +46,7 @@ impl Follow<'_> {
         if let Some(planned) = &self.planned {
             planned.pass_on(&mut handover, &self.started.lead.name);
         }
+        handover.is_interrupted &= !self.leads.guard.is_held(&self.slot.goal);
         handover
     }
 
@@ -102,9 +104,20 @@ impl Follow<'_> {
             return None;
         }
         tracing::info!(goal = self.slot.goal, instance = %account, "a goal waits for its lead's conversations, which are not in place yet");
+        Some(self.leave_start().await)
+    }
+
+    /// Whether its Claude Code is still getting going, so that nothing went in yet.
+    pub(super) fn is_starting(&self) -> bool {
+        !self.went_live && !self.started.live.runner.status().borrow().is_linked
+    }
+
+    /// The run ends before its Claude Code got going, and the goal is taken up again as it was:
+    /// one the person stopped then waits for them, with all that waited to go in.
+    pub(super) async fn leave_start(&mut self) -> Next {
         self.carry_waiting().await;
         self.end().await;
-        Some(Next::Again(self.started.handover.take()))
+        Next::Again(self.started.handover.take())
     }
 
     /// Whether its Claude Code would now go on without all of its conversation. One that only

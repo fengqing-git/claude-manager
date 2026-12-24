@@ -5,6 +5,7 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { ownSession } from '@/features/claudeChat/ownSession';
 import { isRecordGone } from '@/features/claudeChat/recovery/goneRecords';
 import { isStandIn } from '@/features/claudeChat/viewer/daemonLink';
+import type { ErrorCode } from '@/ipc/types';
 import { lastUsed } from './tabRecency';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
@@ -12,12 +13,24 @@ export interface ClosedConversation {
   session: string;
   /** The project folder its tab was in. */
   cwd: string;
+  /** The person was told that the conversations in there open in the account's Linux alone. */
+  isToldLinuxOnly?: true;
 }
 
 /** For each account; the oldest go first. */
 const MAX_CLOSED = 50;
 
-/** By account slot, the one closed last at the end. */
+/** What a tab fails with when its folder cannot be reached. */
+const FOLDER_AWAY: readonly ErrorCode[] = [
+  'folder_not_shared',
+  'folder_missing',
+  'folder_changed',
+  'folder_access_denied',
+  'folder_unresponsive',
+  'not_a_directory',
+];
+
+/** By account slot, the next to come back at the end. */
 export const useClosedConversations = create<Record<number, readonly ClosedConversation[]>>()(
   () => ({}),
 );
@@ -36,9 +49,13 @@ function sessionToReopen(tab: TerminalTab): string | null {
 const without = (closed: readonly ClosedConversation[] | undefined, session: string) =>
   (closed ?? []).filter((one) => one.session !== session);
 
+const isFolderAway = ({ phase, error }: TerminalTab) =>
+  phase === 'failed' && error !== null && FOLDER_AWAY.includes(error.code);
+
 /**
  * The person closes these tabs, which are still there. Of several closed at once, the one looked
- * at last comes back first.
+ * at last comes back first. One that could not reach its folder would only fail again: the others
+ * come before it.
  */
 export function noteClosed(ids: readonly string[]): void {
   const { tabs } = useTerminalStore.getState();
@@ -46,12 +63,22 @@ export function noteClosed(ids: readonly string[]): void {
   for (const tab of going) {
     const session = sessionToReopen(tab);
     if (!session) continue;
-    useClosedConversations.setState((state) => ({
-      [tab.slot]: [...without(state[tab.slot], session), { session, cwd: tab.cwd }].slice(
-        -MAX_CLOSED,
-      ),
-    }));
+    const one = { session, cwd: tab.cwd };
+    useClosedConversations.setState((state) => {
+      const others = without(state[tab.slot], session);
+      const closed = isFolderAway(tab) ? [one, ...others] : [...others, one];
+      return { [tab.slot]: closed.slice(-MAX_CLOSED) };
+    });
   }
+}
+
+/** The person was told that the conversations in `cwd` open in the account's Linux alone. */
+export function noteToldLinuxOnly(slot: number, cwd: string): void {
+  useClosedConversations.setState((state) => ({
+    [slot]: (state[slot] ?? []).map((one) =>
+      one.cwd === cwd ? { ...one, isToldLinuxOnly: true as const } : one,
+    ),
+  }));
 }
 
 /** A tab has the conversation again, or it was deleted: there is nothing to go back to. */

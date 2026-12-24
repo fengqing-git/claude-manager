@@ -86,3 +86,30 @@ it('says before full access is given that the tasks running now will stop', asyn
   await user.click(within(dialog).getByRole('button', { name: '開啟完整訪問權限' }));
   expect(pickMode).toHaveBeenCalledExactlyOnceWith(TAB, 'bypass');
 });
+
+describe('while Claude refuses what was not allowed beforehand', () => {
+  beforeEach(() => showChat(TAB, { mode: 'dontAsk', tasks: [] }));
+
+  it('says that it does not ask, and lists the mode only until the tab is in another', async () => {
+    const { user } = picker();
+    const button = await screen.findByRole('button', { name: '不詢問' });
+    expect(button).not.toHaveAttribute('data-danger');
+    await user.click(button);
+    const own = await screen.findByRole('menuitemradio', { name: /^不詢問/ });
+    expect(own).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(6);
+    expect(screen.getAllByRole('menuitemradio')[0]).toBe(own);
+    await user.click(own);
+    expect(pickMode).not.toHaveBeenCalled();
+
+    act(() => patchChat(TAB, { mode: 'default' }));
+    await user.click(await screen.findByRole('button', { name: '手動核准' }));
+    expect(await screen.findAllByRole('menuitemradio')).toHaveLength(5);
+    expect(screen.queryByRole('menuitemradio', { name: /^不詢問/ })).toBeNull();
+  });
+
+  it('goes to manual approval with Shift+Tab', async () => {
+    expect(await cycleMode(TAB)).toBeNull();
+    expect(switchMode).toHaveBeenCalledExactlyOnceWith(TAB, 'default');
+  });
+});

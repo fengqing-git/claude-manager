@@ -9,7 +9,7 @@ use cm_chat_proto::{ChatCommandResult, ConversationState, ViewerKind};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use support::typing::{entered, enters, filled, queue_texts, queued, state};
-use support::{Harness, assert_matches, event, image, turn_end, turn_start};
+use support::{Harness, assert_matches, event, image, turn_end, turn_start, user};
 
 #[test]
 fn types_a_message_with_images_alone_after_the_texts_ahead_of_it() {
@@ -236,6 +236,22 @@ fn never_joins_a_command_to_the_persons_own_words_in_the_box() {
         );
         assert_eq!(queue_texts(&harness), [("/compact".to_owned(), true)]);
     }
+}
+
+#[test]
+fn a_command_the_box_turned_away_is_said_though_the_clock_was_set_back() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    filled(&mut harness, None);
+    harness.lines(vec![user("one"), turn_start("t1")]);
+    harness.line(turn_end("t1", "answer"));
+    harness.now -= 3_600_000;
+    harness.send("k2", "/compact").ok();
+    filled(&mut harness, Some("draft"));
+    assert_matches(
+        harness.items().last().expect("a notice"),
+        json!({ "body": { "code": "submit_blocked", "params": { "detail": "draft" } } }),
+    );
 }
 
 #[test]

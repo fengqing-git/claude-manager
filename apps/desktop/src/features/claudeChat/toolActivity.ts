@@ -2,14 +2,16 @@ import type { TFunction } from 'i18next';
 import type { ToolChild } from './chatModel';
 import { crewToolOf } from './crew/crewTools';
 import { crewStepTitle } from './crew/crewWords';
-import { memberBoardTitle } from './crew/memberBoard';
+import { memberCallTitle } from './crew/memberCalls';
 import { pastTeamTitle, pastTeamTool } from './crew/pastTeam';
 import { type DiffLine, type DiffStats, diffStats, lineDiff } from './lineDiff';
-import { commandTitle } from './runs/commandWords';
+import { commandTitle, stageOf } from './runs/commandWords';
 import { hasSwitchedNone, isSwitchCall, isSwitchCutShort } from './subSession/switchCall';
 import { switchSentence } from './subSession/switchWords';
 import { type ToolVerb, toolLabel, toolTarget, toolVerb } from './toolSummary';
-import { hasFailedOnHost, wasStoppedOnHost } from './tools/hostCommand';
+import { hasFailedOnHost, isCommand, isOnHost, wasStoppedOnHost } from './tools/hostCommand';
+import { hostJobTitle, hostLookTitle } from './tools/hostJobCalls';
+import { subSessionCallTitle } from './tools/subSessionCalls';
 
 const MAX_PARAM_CHARS = 2000;
 
@@ -58,18 +60,23 @@ export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): strin
   if (crewToolOf(item.tool)) return crewStepTitle(item, isLive, t);
   if (pastTeamTool(item.tool)) return pastTeamTitle(item, t);
   if (isSwitchCall(item.tool)) return switchSentence(item, isLive, t);
+  const told =
+    memberCallTitle(item, isLive, t) ??
+    subSessionCallTitle(item, isLive, t) ??
+    hostJobTitle(item, isLive, t) ??
+    hostLookTitle(item, isLive, t);
+  if (told) return told;
   // Finished, these two are a row of the conversation; only a running one has a line to name.
   if (isLive && item.tool === 'EnterWorktree') return t('chat.worktree.row.entering');
   if (isLive && item.tool === 'ExitWorktree') return t('chat.worktree.row.leaving');
   const own = description(item.input);
   if (own && (item.tool === 'Bash' || item.tool === 'Agent' || item.tool === 'Task')) return own;
-  const ran = item.tool === 'Bash' && commandTitle(item, isLive ? 'running' : 'ran', false, t);
+  const ran = isCommand(item) && commandTitle(item, stageOf(item, isLive), isOnHost(item), t);
   if (ran) return ran;
   const verb = toolVerb(item.tool);
   const target = toolTarget(item.input).short;
   if (verb === 'use' || !target) {
-    const onBoard = memberBoardTitle(item, isLive, t);
-    return onBoard ?? t(isLive ? 'chat.live.use' : 'chat.done.use', { name: toolLabel(item.tool) });
+    return t(isLive ? 'chat.live.use' : 'chat.done.use', { name: toolLabel(item.tool) });
   }
   if (isLive) return t(`chat.live.${verb}`, { target });
   if (isFailed(item) && isUndoneWhenFailed(verb)) return t(`chat.notDone.${verb}`, { target });

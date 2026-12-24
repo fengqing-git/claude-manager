@@ -68,7 +68,7 @@ export function StretchLine({
   const title =
     switched?.title ??
     (single && kind && !isFollowed
-      ? callTitle(single, kind, t, titleOf)
+      ? callTitle(single, kind, t, titleOf, stretch.jobs)
       : stretchTitle(stretch, t, titleOf, isActive));
   const detail =
     single && !isFollowed

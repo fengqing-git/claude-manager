@@ -62,8 +62,8 @@ impl Runner {
                     if controls.mode.is_some() {
                         self.mode = controls.mode;
                     }
-                    if controls.picked_model.is_some() {
-                        self.picked_model.clone_from(&controls.picked_model);
+                    if let Some(model) = self.conversation.picked_model() {
+                        self.picked_model = Some(model.to_owned());
                     }
                 }
                 ChatEventBody::ItemAdded { item } => {
@@ -133,6 +133,10 @@ impl Runner {
         let previous = std::mem::replace(&mut self.conversation, successor);
         let next = self.conversation.chat().clone();
         tracing::info!(host = %self.host.id, "a chat went on as a new conversation");
+        // A `claude` was started for it alone (`start_cleared`): so it starts from now on.
+        if matches!(&self.taken, LaunchStart::New { session } if *session == next.session) {
+            self.config.start = self.taken.clone();
+        }
         self.chain.push(previous.chat().clone());
         self.host.rename_chat(next.clone());
         self.desktop_shown = None;
@@ -273,6 +277,8 @@ impl Runner {
         if let Some(switch) = self.conversation.switch_to_keep() {
             saved.switch = Some(switch.clone());
         }
+        let withdrawn = self.conversation.withdrawn(Timestamp::now());
+        saved.withdrawn.extend(withdrawn);
         saved.resume.clone_from(&self.own_session);
         let last = LaunchChoice {
             mode: self.mode,
@@ -285,6 +291,9 @@ impl Runner {
         };
         saved.last = (last.mode.is_some() || last.model.is_some()).then_some(last);
         saved.is_unseen = self.status.borrow().is_unseen;
+        // One its window ended, or that went on in Claude Desktop, stopped as the person wanted.
+        saved.is_turn_unfinished = !self.host.is_closed()
+            && (saved.is_turn_unfinished || self.conversation.is_turn_unfinished());
         saved.title = self.conversation.title().to_owned();
         saved.ended_by = self.status.borrow().ended;
         saved.is_blank = matches!(self.config.start, LaunchStart::New { .. })

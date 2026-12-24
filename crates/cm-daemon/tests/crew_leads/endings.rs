@@ -1,12 +1,13 @@
 //! How a run ends: an account stopping leaves the goal on its lead, and what Claude Code never
-//! began on for the next take-up; archiving waits for the turn, an interrupt stops the turn and
-//! not the run, and `/clear` moves the goal on.
+//! began on for the next take-up, but nothing it answered right before; archiving waits for the
+//! turn, an interrupt stops the turn and not the run, and `/clear` moves the goal on.
 
 use cm_proto::CrewGoalState;
 use serde_json::json;
 
 use crate::support::{
-    Crew, GOAL, Setup, entered, event, filled, hello, settle, took, turn_end, until_closed, user,
+    Crew, GOAL, Setup, answered, entered, event, filled, filled_with, hello, settle, took,
+    turn_end, until_closed, user,
 };
 
 #[tokio::test(flavor = "multi_thread")]
@@ -35,6 +36,37 @@ async fn words_claude_code_never_began_on_go_in_again_at_the_next_take_up() {
     crew.until_running(GOAL).await;
     settle().await;
     assert!(filled(&third).is_empty(), "{:?}", filled(&third));
+    crew.stop().await;
+}
+
+#[tokio::test]
+async fn words_answered_just_before_the_program_ends_never_go_in_again() {
+    let crew = Crew::start(Setup::default()).await;
+    let (_, work) = crew.mid_turn(GOAL).await;
+    crew.leads.say(GOAL, "k1", "How far is it?").await.unwrap();
+    entered(&work, "How far is it?").await;
+    // On one thread the run looks again only once the program has ended. It then takes the end or
+    // an event from before, at random: with this many ahead of the words, all but always the end.
+    let mut lines: Vec<_> = (1..=8)
+        .map(|step| {
+            event(json!({
+                "kind": "text", "turn": "t1", "block": format!("{step}.0"), "text": "Reading.",
+            }))
+        })
+        .collect();
+    lines.push(turn_end("t1"));
+    lines.extend(answered("t2", "How far is it?", "Half way."));
+    work.lines(lines);
+    work.ended();
+    crew.until_idle(GOAL).await;
+
+    crew.leads.say(GOAL, "k2", "And the tests?").await.unwrap();
+    let taken_up = crew.until_on(GOAL, crew.work).await;
+    let again = crew.conversation(&taken_up.chat.unwrap()).await;
+    again.lines(hello());
+    // Words still kept would go in before these, or along with them.
+    let first = filled_with(&again, "").await;
+    assert_eq!(first["text"].as_str().unwrap().trim(), "And the tests?");
     crew.stop().await;
 }
 

@@ -402,7 +402,7 @@
       "notShared": "它只存在于 {name} 的沙箱中，这里无法打开。让 Claude 把它保存到共享文件夹并重新读取一次，即可在这里打开。",
       "tooLarge": "图片超过 64 MB，无法在这里打开。",
       "notPicture": "这个文件已不是可以显示的图片，无法在这里打开。",
-      "unreadable": "无法读取这张图片。可能有别的程序正在使用它，或者没有读取这个文件的权限。"
+      "unreadable": "无法读取这张图片。它可能还没从 iCloud 下载完，或正被别的程序使用，也可能没有读取权限。"
     },
     "file": {
       "add": "添加文件或图片",
@@ -412,7 +412,7 @@
       "tooMany": "每条消息最多 10 个文件",
       "failed": "文件未发送，请重试。",
       "diskFull": "沙箱磁盘空间不足，附件未发送。",
-      "tooLong": "加上文件路径后消息过长。请缩短文字，或移除一个文件。",
+      "tooLong": "消息太长，未发送。请缩短文字；附了文件的话，也可以移除一个。",
       "unreadable": "无法读取“{name}”，请改为拖放进来。",
       "notKept": "输入框里的附件没有保留，请重新添加。"
     },
@@ -447,6 +447,8 @@
       "planDetail": "只调研并提出计划，不修改文件",
       "auto": "自动",
       "autoDetail": "由分类器判断哪些操作需要询问",
+      "dontAsk": "不询问",
+      "dontAskDetail": "没有事先允许的操作一律拒绝，不询问",
       "bypass": "完全访问权限",
       "bypassDetail": "从不询问，请仅在可信的环境中使用",
       "bypassTitle": "要为此标签页开启完全访问权限吗？",
@@ -580,6 +582,7 @@
       "failed": "{count} 次失败",
       "allFailed": "{count} 次都失败",
       "openFailed": "打开失败的那一次",
+      "stopped": "{count} 次已停止",
       "earlier": "前面还有 {count} 次",
       "onHost": "在电脑上{what}",
       "ranOnHost": "在电脑上运行了 {what}",
@@ -600,6 +603,20 @@
       "tasks": "看了 {count} 个任务",
       "inFile": "{name}：{line}",
       "about": "{name}（{about}）"
+    },
+    "hostJobs": {
+      "live": {
+        "stop": "正在叫停 {what}",
+        "type": "正在给 {what} 输入内容"
+      },
+      "done": {
+        "stop": "叫停了 {what}",
+        "type": "给 {what} 输入了内容"
+      },
+      "failed": {
+        "stop": "没能叫停 {what}",
+        "type": "没能给 {what} 输入内容"
+      }
     },
     "done": {
       "run": "运行了 {target}",
@@ -687,6 +704,8 @@
         "fork": "分叉成新的对话",
         "takeOver": "在这里也继续",
         "takeOverNote": "在这里也继续的话，那边不会停下：两边同时写，内容会交错在一起。想只在这里写，先到那边把它停掉。",
+        "unsureBody": "请稍后再试，或先分叉：带着目前为止的内容另开一段新的对话，原来的不受影响。",
+        "unsureNote": "如果它正在别处开着，两边会同时写，内容会交错在一起。",
         "computer": "这台 Mac",
         "desktop": "{name} 的桌面版",
         "windows": {
@@ -760,7 +779,10 @@
       "notSharedTitle": "此文件不在共享文件夹中",
       "notShared": "它只存在于 {name} 的沙箱中，这台电脑上的编辑器无法打开。将其所在文件夹共享给此账号，即可在这里打开。",
       "notFoundTitle": "找不到文件",
-      "notFound": "{path} 不存在，可能已被移动或删除。"
+      "notFound": "{path} 不存在，可能已被移动或删除。",
+      "elsewhereTitle": "此文件在“{label}”的电脑上",
+      "folderElsewhereTitle": "此文件夹在“{label}”的电脑上",
+      "elsewhere": "请到那台电脑上打开。"
     },
     "org": {
       "repaired": "插件目录的内容曾被改动，已重新安装。",
@@ -911,7 +933,8 @@
       "discarded": "已删除等待中的消息",
       "sent": "排队中的消息已发送",
       "titleAsking": "{count, plural, other {# 条等待中}} · 回答上面的问题后发送",
-      "imagesLost": "有 {count, plural, other {# 张图片}}没能取回，请重新添加。"
+      "imagesLost": "有 {count, plural, other {# 张图片}}没能取回，请重新添加。",
+      "endLost": "只取回了这条消息开头的 2000 个字，后面的没能取回。"
     },
     "rewind": {
       "menu": "回退",
@@ -1163,7 +1186,7 @@
       "until": "{used}，{time} 恢复",
       "kept": "{count, plural, other {# 条}}消息先留着，不会自动发送",
       "reset": "现在可以发送了",
-      "unsent": "{count, plural, other {# 条}}消息还没有发送",
+      "unsent": "{count, plural, other {# 条}}消息还没有发送，再发一条时会一起发送。不要的先撤回或删除。",
       "sendNowHint": "不等额度恢复，现在就发送"
     },
     "turnFailed": {
@@ -1171,13 +1194,80 @@
       "server": "Claude 的服务器出了问题，这一轮没有做完。",
       "busy": "Claude 的服务器暂时限制了请求（不是你的额度用完），这一轮没有做完。",
       "network": "与 Claude 的连接出了问题，这一轮没有做完。",
+      "certificate": "这个网络用了 Claude Code 不信任的证书，连不上 Claude，这一轮没有做完。",
       "signIn": "Claude 的登录失效了，要重新登录才能接着做。",
+      "signedIn": "因为 Claude 的登录失效，这一轮没有做完。",
+      "signInAgain": "登录",
       "credit": "账号的余额不足，充值后才能接着做。",
       "overLength": "内容超过了 Claude 一次能读的长度，这一轮没有做完。发送 /compact 压缩对话，或把消息写短一些，再试一次。",
       "messageTooLong": "这条消息连同附件超过了 Claude 一次能读的长度，这一轮没有做完。请写短一些，或少放一些附件，再发一次。",
       "tooLong": "这段对话太长，已经接不下去了。请新开一段对话再继续。",
       "goOnHint": "按“继续”接着做，不会把你的话再发一遍。",
       "goOnWords": "继续"
+    },
+    "member": {
+      "live": {
+        "report": "正在汇报",
+        "askLead": "正在问驾驶员",
+        "askYou": "正在问你",
+        "approveLead": "正在请驾驶员批准一条命令",
+        "approveYou": "正在请你批准一条命令",
+        "wait": "正在设置要等的事",
+        "jobStart": "正在启动后台作业",
+        "jobStop": "正在停下后台作业",
+        "jobList": "正在看后台作业",
+        "note": "正在记一笔",
+        "machines": "正在看构建名额和机器"
+      },
+      "done": {
+        "report": "汇报了",
+        "askLead": "问了驾驶员",
+        "askYou": "问了你",
+        "approveLead": "请驾驶员批准一条命令",
+        "approveYou": "请你批准一条命令",
+        "wait": "设好了要等的事",
+        "jobStart": "启动了后台作业",
+        "jobStop": "停下了后台作业",
+        "jobList": "看了后台作业",
+        "note": "记了一笔",
+        "machines": "看了构建名额和机器"
+      },
+      "noted": "记了一笔：{text}",
+      "approvedAlready": "这条命令之前就批准过了",
+      "nothingToWait": "要等的事已经发生了",
+      "what": {
+        "report": "汇报",
+        "ask": "提问",
+        "wait": "设置要等的事",
+        "job": "后台作业的操作",
+        "note": "记一笔",
+        "machines": "查看构建名额和机器"
+      }
+    },
+    "subSessions": {
+      "named": "子对话“{title}”",
+      "one": "一段子对话",
+      "live": {
+        "start": "正在开{which}",
+        "send": "正在传话给{which}",
+        "list": "正在看子对话的进度"
+      },
+      "done": {
+        "start": "开了{which}",
+        "send": "给{which}传了一句话",
+        "list": "看了子对话的进度"
+      },
+      "asked": {
+        "start": "要求开{which}",
+        "send": "要求传话给{which}"
+      },
+      "failed": {
+        "start": "没能开成{which}",
+        "send": "没能传话给{which}",
+        "list": "没能看到子对话的进度"
+      },
+      "skipped": "已跳过{which}",
+      "left": "留言给{which}"
     }
   },
   "meters": {

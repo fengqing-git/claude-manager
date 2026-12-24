@@ -15,7 +15,7 @@ use cm_proto::{
 use jiff::Timestamp;
 use tokio::time::Instant;
 
-use super::card::{Card, Lasts, Owner};
+use super::card::{Card, Lasts, Matter, Owner};
 use super::kept::PutAway;
 use super::sight::Sights;
 use super::words;
@@ -190,8 +190,10 @@ impl Stack {
         }
     }
 
-    /// News: `card` gets an id of its own after the one it has.
+    /// News: `card` gets an id of its own after the one it has, and takes the place of what
+    /// told of the same matters before.
     pub(super) fn tell(&mut self, mut card: Card, now: Instant) {
+        self.outdate(&card.matters);
         self.told += 1;
         card.notice.id = format!("{}:{}", card.notice.id, self.told);
         let owner = match card.notice.group {
@@ -199,6 +201,20 @@ impl Stack {
             _ => Owner::News,
         };
         self.put(&owner, card, now);
+    }
+
+    /// There is a newer word on `matters`: whatever tells of any of them goes.
+    fn outdate(&mut self, matters: &[Matter]) {
+        let tells = |card: &Card| card.matters.iter().any(|matter| matters.contains(matter));
+        let old: Vec<String> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| tells(&entry.card))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in old {
+            self.end(&id, DeskNoticeEnd::Over);
+        }
     }
 
     /// The trouble `id` tells of is known to be over, whoever says it stands.

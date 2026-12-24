@@ -20,7 +20,15 @@ import {
 import { detailOf } from './details.ts';
 import { notePrintedEffort } from './effort.ts';
 import { isWaitTool, offerWaitTool, serveWait } from './expiry.ts';
-import { isOwnTurn, noteFolded, notePrompt, noteTurnEnd } from './held.ts';
+import {
+  isOwnTurn,
+  isStopRow,
+  noteFolded,
+  notePrompt,
+  noteStop,
+  noteTurnEnd,
+  noteTurnStarts,
+} from './held.ts';
 import { connect, watchSeat } from './hello.ts';
 import { readMcp, registerMcp, settleThenRead } from './mcp.ts';
 import { decideModelSwitch, reportModel } from './model.ts';
@@ -196,6 +204,7 @@ export const register: Register = (on) => {
       block.type === 'text' && typeof block.text === 'string' ? [block.text] : [],
     );
     if (e.agentId === undefined) {
+      if (isStopRow(e, texts[0] ?? '')) noteStop();
       notePrinted(texts, isOwnDoing($, e.origin));
       notePrintedEffort(texts);
     }
@@ -256,6 +265,7 @@ export const register: Register = (on) => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      noteTurnStarts(e.turnId);
       const isLinked = hasLink();
       if (isLinked) {
         setRunningTurn(e.turnId);
@@ -263,7 +273,7 @@ export const register: Register = (on) => {
         await reportCwd($);
       }
       if (isLinked || mayRecord()) await noteTurnStart($);
-      if (isLinked && isOwnTurn()) {
+      if (isLinked && isOwnTurn(e.turnId)) {
         const started = await next(e);
         // Ended before its first request; one that ended by itself needs no end.
         await $.turn.abort({ turnId: e.turnId }).catch(() => {});
@@ -487,14 +497,15 @@ export const register: Register = (on) => {
         });
       }
     } else if (isLinked || mayRecord()) {
+      let isCut = false;
       if (isLinked) {
         setRunningTurn(null);
-        noteTurnEnd(e.reason);
+        isCut = noteTurnEnd(e.turnId, e.reason);
       }
       const detail = isLinked && e.reason === 'error' ? await lastAssistantText($) : '';
       const reading = await readTurnEnd($);
       if (isLinked) {
-        reportTurnEnd(e, detail, reading);
+        reportTurnEnd(e, detail, reading, isCut);
         // A server may have dropped or come back during the turn.
         void readMcp($);
       }

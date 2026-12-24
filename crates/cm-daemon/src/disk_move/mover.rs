@@ -17,12 +17,13 @@ use uuid::Uuid;
 
 use super::files::{self, Original};
 use super::gate::{self, Gates, MovePoint};
+use super::late::{Permit, outlast};
 use super::leftovers::{self, Kept};
 use super::marker::{self, Marker, State};
 use super::place::{Place, create_private, is_taken, marker_in};
 use super::progress::{ALL_STAGES, CLONE_STAGES, EMPTY_STAGES, Progress};
 use super::{
-    answers, away, blocking, follow_switch, in_progress, keep_stopped, outlast, read_instance,
+    answers, away, blocking, follow_switch, in_progress, keep_stopped, read_instance,
     record_of_move, stop_first, tell_later,
 };
 use crate::daemon::Daemon;
@@ -283,7 +284,7 @@ impl Move {
         let trashed = self
             .work(move || {
                 to.check()?;
-                let trashed = leftovers::clear_data_folder(&to, &from)?;
+                let trashed = leftovers::clear_data_folder(&to, &from, &Permit::default())?;
                 for folder in [to.staging(), to.home()] {
                     if is_taken(&folder)? {
                         return Err(io::Error::new(
@@ -411,7 +412,7 @@ impl Move {
         self.name_new_disk().await?;
         follow_switch(&self.daemon, &self.to, kept).await;
         leftovers::flush_switch(&self.daemon, self.instance.id).await;
-        leftovers::mark(&self.from, self.marker(State::Left)).await;
+        leftovers::mark(&self.daemon, &self.from, self.marker(State::Left)).await;
         Ok(())
     }
 

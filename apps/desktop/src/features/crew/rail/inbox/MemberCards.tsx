@@ -219,6 +219,7 @@ export function ApprovalAsk(props: CardProps) {
   const name = spacedName(task?.memberName ?? item.worker?.name ?? '');
   const title = task?.title ?? item.title ?? '';
   const script = item.script ?? asked?.script;
+  const isOnceOnly = asked?.isOnceOnly === true;
   const decide = (approve: boolean) => {
     if (item.task && item.id) {
       void answers.decide(item.task, item.id, approve, {
@@ -242,13 +243,17 @@ export function ApprovalAsk(props: CardProps) {
           onLook={() => item.task && setting.onOpen(item.task, 'side')}
         />
       )}
-      <AlwaysAllow
-        isSelected={always}
-        isDisabled={answers.running !== null}
-        isCompact
-        isScript={script !== undefined}
-        onChange={setAlways}
-      />
+      {isOnceOnly ? (
+        <p className={styles.once}>{t('crewTask.approval.onceOnly')}</p>
+      ) : (
+        <AlwaysAllow
+          isSelected={always}
+          isDisabled={answers.running !== null}
+          isCompact
+          isScript={script !== undefined}
+          onChange={setAlways}
+        />
+      )}
       <div className={styles.actions}>
         <TalkButton
           size="small"

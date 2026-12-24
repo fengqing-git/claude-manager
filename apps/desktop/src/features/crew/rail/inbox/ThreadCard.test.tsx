@@ -1,12 +1,13 @@
 import { waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { goalIds } from '@/ipc/mock/crew';
+import { crewIds, goalIds } from '@/ipc/mock/crew';
+import type { CrewBoardMode } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { last, threadItem, withBoard } from '../../board/testKit';
 import { CrewPage } from '../../CrewPage';
 import { crewMock, findRail } from '../../crewTestKit';
-import { resetReplies } from './useReplies';
+import { openReply, resetReplies } from './useReplies';
 
 let dispose: (() => void) | null = null;
 
@@ -18,8 +19,9 @@ afterEach(() => {
   dispose = null;
 });
 
-async function open() {
-  const { connection } = crewMock();
+async function open(board: CrewBoardMode = 'on') {
+  const { connection, crew } = crewMock();
+  crew.project(crewIds.app).board = board;
   dispose = connection.dispose;
   const { calls } = withBoard(connection, undefined, [threadItem()]);
   const rendered = renderWithProviders(<CrewPage />, {
@@ -93,6 +95,26 @@ describe('a thread passed to the person', () => {
     const card = await within(tray).findByRole('article', { name: /^討論：/ });
     expect(await within(card).findByRole('button', { name: '看討論' })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: '回答' })).toBeNull();
+  });
+
+  it('takes no words while the project’s board is off: it leads to the thread or 駕駛員', async () => {
+    openReply('thread:h3wake');
+    const { card, user, calls } = await open('off');
+    expect(await within(card).findByRole('button', { name: '看討論' })).toBeInTheDocument();
+    for (const name of ['回答', '我來決定']) {
+      expect(within(card).queryByRole('button', { name })).toBeNull();
+    }
+    expect(within(card).queryByRole('textbox')).toBeNull();
+    await user.click(within(card).getByRole('button', { name: '交給駕駛員' }));
+    await waitFor(() =>
+      expect(last(calls, 'crew.boardSettle')?.params).toEqual({ thread: 'h3wake', to: 'lead' }),
+    );
+  });
+
+  it('takes them where members reach 駕駛員 only', async () => {
+    const { card } = await open('lead_only');
+    expect(await within(card).findByRole('button', { name: '回答' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '我來決定' })).toBeInTheDocument();
   });
 
   it('gives it to 駕駛員 in a press', async () => {

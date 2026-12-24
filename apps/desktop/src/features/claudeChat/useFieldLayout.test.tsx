@@ -78,6 +78,21 @@ describe('the message box field', () => {
     expect(row()).not.toHaveAttribute('data-tall');
   });
 
+  it('is never lower while it is measured, so the conversation above keeps its place', () => {
+    const boxed = 256;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(boxed);
+    const { rerender } = render(<Field text={'x'.repeat(100)} />);
+    const held: string[] = [];
+    vi.spyOn(field(), 'scrollHeight', 'get').mockImplementation(() => {
+      held.push(row().style.minHeight);
+      return LINE_PX + PADDING_PX;
+    });
+    rerender(<Field text={'x'.repeat(101)} />);
+    expect(held.length).toBeGreaterThan(0);
+    expect(new Set(held)).toEqual(new Set([`${boxed}px`]));
+    expect(row().style.minHeight).toBe('');
+  });
+
   it('is one line again as soon as it is emptied', () => {
     const { rerender } = render(<Field text={'x'.repeat(100)} />);
     expect(row()).toHaveAttribute('data-tall');

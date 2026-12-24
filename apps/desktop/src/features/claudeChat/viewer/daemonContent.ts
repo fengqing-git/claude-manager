@@ -198,8 +198,8 @@ export async function fetchImage(tabId: string, image: string): Promise<Blob | n
 export async function pendingImageOf(
   tabId: string,
   image: ChatImage,
+  own = daemonChatOf(tabId)?.view.sentImages[image.id],
 ): Promise<PendingImage | null> {
-  const own = daemonChatOf(tabId)?.view.sentImages[image.id];
   const file = own?.file ?? (await fetchImage(tabId, image.id));
   if (!file || file.size === 0) return null;
   const ext = own?.ext ?? imageExtension(file.type) ?? 'png';

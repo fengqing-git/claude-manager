@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crewIds, goalIds, type MockCrew } from '@/ipc/mock/crew';
+import { onceOnlyQuestion } from '@/ipc/mock/crew/approvalSamples';
 import { ids } from '@/ipc/mock/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -144,6 +145,27 @@ describe('what waits for the person', () => {
       question: 'q2',
       approve: true,
       always: true,
+    });
+  });
+
+  it('approves a command whose script was not read for this once, and says so', async () => {
+    const { user, call } = open(undefined, {
+      showcase: true,
+      arrange: (crew) => {
+        const task = crew.task('th0009');
+        task.question = onceOnlyQuestion(new Date(crew.runtime.now()).toISOString());
+      },
+    });
+    const approval = await card(await findRail(), /^要你核准：部署登入頁預覽/);
+    expect(approval).toHaveTextContent('只核准這一次：這條指令會執行腳本，下次再跑還會問你。');
+    expect(within(approval).queryByRole('checkbox', { name: /直接核准/ })).toBeNull();
+    await user.click(
+      within(approval).getByRole('button', { name: '核准「部署登入頁預覽」的指令' }),
+    );
+    expect(call).toHaveBeenCalledWith('crew.approve', {
+      task: 'th0009',
+      question: 'q4',
+      approve: true,
     });
   });
 

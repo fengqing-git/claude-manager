@@ -1,0 +1,90 @@
+{
+  "answers": {
+    "done": [
+      "exit code 0",
+      "exit code 0 · 1.00 s\nstdout:\nexit code 2",
+      "\nexit code 0 · 1.00 s\n\n",
+      "<persisted-output>\nOutput too large (58.6KB). Full output saved to: /home/me/a.txt\n\nPreview (first 2KB):\nexit code 0 · 4.00 s\nstdout:\nexit code 1\n...\n</persisted-output>"
+    ],
+    "failed": [
+      "exit code 2 · 1.00 s",
+      "exit code 101 · 190.00 s\nstderr:\nerror[E0308]: mismatched types",
+      "exit code -1073741510 · 1.00 s",
+      "\nexit code 101 · 1.00 s\n\n",
+      "killed by signal 9 · 3.00 s",
+      "timed out after 600 s; it and what it started were stopped · 600.10 s",
+      "<persisted-output>\nOutput too large (58.6KB). Full output saved to: /home/me/a.txt\n\nPreview (first 2KB):\nexit code 3 · 4.00 s\nstdout:\nerror: line 0\n...\n</persisted-output>"
+    ],
+    "unknown": [
+      "",
+      "Done in 3 s",
+      "exit code unknown",
+      "Error: result (48,038 characters across 1,511 lines) exceeds maximum allowed tokens. Output has been saved to /home/me/a.txt."
+    ]
+  },
+  "leftWith1": {
+    "done": [
+      "grep -rn nothing src",
+      "/usr/bin/grep nothing a.txt",
+      "LC_ALL=C grep nothing a.txt",
+      "grep -n \"one\\|two\" a.txt",
+      "rg 'a && b; c' src",
+      "grep nothing a.txt 2>&1",
+      "grep nothing a.txt &> found.txt",
+      "diff a.txt b.txt",
+      "diff <(ls a | sort) <(ls b | sort)",
+      "test -f a.txt",
+      "[ -f a.txt ]",
+      "which nothing",
+      "git -C ../other grep -n \"nothing\"",
+      "git --no-pager diff --exit-code",
+      "cat a.txt | grep nothing",
+      "pnpm test | grep nothing",
+      "pnpm test 2>&1 | tee log.txt | grep nothing",
+      "cd src && git log | /usr/bin/grep nothing",
+      "cd src && grep nothing a.txt",
+      "cd src && \\\n  grep nothing a.txt",
+      "(cd src && grep nothing a.txt)",
+      "echo looking && ls && cat a.txt && grep nothing a.txt",
+      "export A=1 && git -C ../other status && grep nothing a.txt",
+      "pnpm test 2>&1 | tee log.txt && grep nothing log.txt",
+      "grep nothing a.txt || grep nothing b.txt",
+      "pnpm test; grep nothing log.txt",
+      "pnpm test\ngrep nothing log.txt",
+      "pnpm test; cd src && grep nothing log.txt",
+      "pnpm dev & grep nothing log.txt",
+      "set -x; pnpm test; grep nothing log.txt",
+      "set -e\ncd src\ngrep nothing a.txt",
+      "set -o pipefail; cat a.txt | grep nothing",
+      "# doesn't matter\ngrep nothing a.txt # it's fine\n",
+      "grep nothing a.txt;# it's fine",
+      "found=`pnpm test | tail -1`; grep nothing log.txt"
+    ],
+    "unknown": [
+      "pnpm test && grep nothing log.txt",
+      "pnpm test 2>&1 && cd src && grep nothing log.txt",
+      "pnpm test &&\ngrep nothing log.txt",
+      "pnpm test && cat log.txt | grep nothing",
+      "(cd src; pnpm test) && grep nothing log.txt",
+      "pnpm test || grep nothing log.txt",
+      "found=$(pnpm test | tail -1) && grep nothing log.txt",
+      "found=`pnpm test | tail -1` && grep nothing log.txt",
+      "set -e; pnpm test; grep nothing log.txt",
+      "set -euo pipefail\npnpm test\ngrep nothing log.txt",
+      "set -o errexit\npnpm test\ngrep nothing log.txt",
+      "set -o pipefail; pnpm test 2>&1 | grep FAIL",
+      "set -o pipefail; pnpm test | tee log.txt && grep nothing log.txt"
+    ],
+    "failed": [
+      "pnpm test",
+      "git push",
+      "git diff --stat && pnpm build",
+      "grep nothing a.txt; pnpm test",
+      "grep nothing a.txt | pnpm test",
+      "echo grep && false",
+      "echo \"cd src && grep nothing a.txt\" | sh",
+      "! grep found a.txt",
+      "make grep"
+    ]
+  }
+}

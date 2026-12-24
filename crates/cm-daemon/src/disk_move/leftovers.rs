@@ -19,12 +19,14 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::back::WENT_BACK;
 use super::gate::{Gates, MovePoint};
+use super::late::{Permit, REMOVING_LIMIT, changing, outlast, taking};
 use super::marker::{self, Marker, State};
 use super::place::{Place, is_folder, is_taken, marker_in};
 use super::{
-    answers, away, blocking, files, follow_database, in_progress, in_time, read_instance,
-    record_of, record_of_move, tell_later, within,
+    ANSWER_LIMIT, answers, away, blocking, files, follow_database, in_progress, in_time,
+    read_instance, record_of, record_of_move, tell_later, within,
 };
 use crate::daemon::Daemon;
 use crate::disk_locations;
@@ -111,27 +113,54 @@ pub(super) async fn erase(gates: Gates, trashed: Vec<PathBuf>) {
     }
 }
 
-/// What the move `move_id` left where it was going, which the account's disk is not. Blocks.
-/// Answers what to erase.
-fn take_copy(to: &Place, move_id: Uuid) -> Result<Vec<PathBuf>, Kept> {
+/// What the move `record` left where it was going, which the account's disk is not. Blocks.
+/// Answers what to erase. A copy that another computer used since stays for good.
+fn take_copy(to: &Place, record: &DiskMoveRecord, permit: &Permit) -> Result<Vec<PathBuf>, Kept> {
     let taken = (|| {
         to.check()?;
         let mut trashed = Vec::new();
-        for folder in [to.staging(), to.home()] {
-            let is_ours =
-                marker_in(&folder)?.is_some_and(|marker| is_of(&marker, to.account(), move_id));
-            if is_ours || (folder == to.staging() && is_empty(&folder)?) {
-                trashed.push(to.discard(&folder)?);
-            }
+        let (staging, home) = (to.staging(), to.home());
+        if is_copy(&staging, record)? || is_empty(&staging)? {
+            permit.ask_at(MovePoint::Discarding)?;
+            trashed.push(to.discard(&staging)?);
+        }
+        if is_needless(&home, to, record)? {
+            permit.ask_at(MovePoint::Discarding)?;
+            trashed.push(to.discard(&home)?);
+        } else if is_folder(&home)? {
+            Kept::NotOurs(home).log(to.account());
         }
         Ok(trashed)
     })();
     taken.map_err(|error| Kept::at(to, error))
 }
 
+/// Whether the marker in `folder` says that the move `record` made it. Blocks.
+fn is_copy(folder: &Path, record: &DiskMoveRecord) -> io::Result<bool> {
+    let marker = marker_in(folder)?;
+    Ok(marker.is_some_and(|marker| is_of(&marker, record.instance, record.move_id)))
+}
+
+/// Whether nobody needs the copy in `folder` that the move `record` made in `to`. Blocks. Only
+/// the data folder is this computer's alone.
+fn is_needless(folder: &Path, to: &Place, record: &DiskMoveRecord) -> io::Result<bool> {
+    Ok(is_copy(folder, record)? && (to.id().is_none() || is_unused_copy(folder, record)?))
+}
+
+/// Whether `folder` holds the copy that the move `record` made and the account does not use, and
+/// no other computer used it since. Blocks.
+pub(crate) fn is_unused_copy(folder: &Path, record: &DiskMoveRecord) -> io::Result<bool> {
+    // Linux may have started from it here before the account went back.
+    if record.error.as_deref() == Some(WENT_BACK) {
+        marker::is_copy_of(folder, record.move_id)
+    } else {
+        marker::is_unused(folder, record.move_id)
+    }
+}
+
 /// What earlier moves left in the data folder without a record. Blocks. The caller made sure that
 /// the disk the database names is whole and is none of `folders`.
-fn take_stale(data: &Place, folders: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
+fn take_stale(data: &Place, folders: &[PathBuf], permit: &Permit) -> io::Result<Vec<PathBuf>> {
     let mut trashed = Vec::new();
     for folder in folders {
         let is_stale = match marker_in(folder)? {
@@ -140,6 +169,7 @@ fn take_stale(data: &Place, folders: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
             None => *folder == data.staging() && is_empty(folder)?,
         };
         if is_stale {
+            permit.ask()?;
             trashed.push(data.discard(folder)?);
         }
     }
@@ -148,12 +178,16 @@ fn take_stale(data: &Place, folders: &[PathBuf]) -> io::Result<Vec<PathBuf>> {
 
 /// Makes way in the data folder for the disk of an account that has it elsewhere, in `here`.
 /// Blocks.
-pub(super) fn clear_data_folder(data: &Place, here: &Place) -> io::Result<Vec<PathBuf>> {
+pub(super) fn clear_data_folder(
+    data: &Place,
+    here: &Place,
+    permit: &Permit,
+) -> io::Result<Vec<PathBuf>> {
     if here.id().is_none() || data.id().is_some() {
         return Ok(Vec::new());
     }
     if !here.is_created()? {
-        return take_stale(data, &[data.staging()]);
+        return take_stale(data, &[data.staging()], permit);
     }
     here.holds_disk()?;
     // A move left the very disk the database names: then the database is an older one, and the
@@ -162,7 +196,7 @@ pub(super) fn clear_data_folder(data: &Place, here: &Place) -> io::Result<Vec<Pa
         tracing::warn!(instance = %data.account(), "the account's disk was left by a move; the data folder stays as it is");
         return Ok(Vec::new());
     }
-    take_stale(data, &[data.staging(), data.home()])
+    take_stale(data, &[data.staging(), data.home()], permit)
 }
 
 /// The original, once Linux started from the copy. Blocks. `data` is the data folder.
@@ -171,9 +205,10 @@ fn take_original(
     record: &DiskMoveRecord,
     from: &Place,
     to: &Place,
+    permit: &Permit,
 ) -> Result<Option<PathBuf>, Kept> {
     if record.total_bytes.is_none() {
-        return take_parts(from).map_err(|error| Kept::at(from, error));
+        return take_parts(from, permit).map_err(|error| Kept::at(from, error));
     }
     let (old, new) = (from.home(), to.home());
     to.holds_disk().map_err(|error| Kept::at(to, error))?;
@@ -191,9 +226,12 @@ fn take_original(
         .and_then(|()| files::flush_folder(to.parent()))
         .map_err(|error| Kept::at(to, error))?;
     flush_database(data)?;
-    from.discard(&old)
-        .map(Some)
-        .map_err(|error| Kept::at(from, error))
+    let trashed = permit
+        .ask_at(MovePoint::Discarding)
+        .and_then(|()| from.discard(&old))
+        .map_err(|error| Kept::at(from, error))?;
+    permit.made(MovePoint::Discarded);
+    Ok(Some(trashed))
 }
 
 /// Whether `folder`, where the account's disk was before the switched move `record`, holds that
@@ -221,27 +259,30 @@ fn take_left(
     from: &Place,
     to: &Place,
     away: Option<DiskLocationId>,
+    permit: &Permit,
 ) -> Result<Option<PathBuf>, Kept> {
     // The copy is simply the account's disk by now, and older records must not say otherwise.
     to.holds_disk()
+        .and_then(|()| permit.ask())
         .and_then(|()| marker::remove(&to.home()))
         .map_err(|error| Kept::at(to, error))?;
     match away {
         Some(location) => Err(Kept::Away(location)),
-        None => take_original(data, record, from, to),
+        None => take_original(data, record, from, to, permit),
     }
 }
 
 /// Parts of a Linux whose making broke off in `from`. An account without a disk leaves nothing
 /// else: a folder with its name in a place on another disk may be another computer's, which has
 /// an account with the same id after restoring the same backup. Blocks.
-fn take_parts(from: &Place) -> io::Result<Option<PathBuf>> {
+fn take_parts(from: &Place, permit: &Permit) -> io::Result<Option<PathBuf>> {
     if !from.is_half_made()? {
         return Ok(None);
     }
     from.check()?;
     let home = from.home();
     if is_folder(&home)? {
+        permit.ask_at(MovePoint::Discarding)?;
         from.discard(&home).map(Some)
     } else {
         Ok(None)
@@ -250,16 +291,28 @@ fn take_parts(from: &Place) -> io::Result<Option<PathBuf>> {
 
 /// Ends the move of an account without a disk after the switch: only where its disk will be made
 /// changed. The caller holds the account's update lock.
-pub(super) async fn end_empty(daemon: &Daemon, move_id: Uuid, from: Place) -> Result<(), ApiError> {
+pub(super) async fn end_empty(
+    daemon: &Arc<Daemon>,
+    move_id: Uuid,
+    from: Place,
+) -> Result<(), ApiError> {
     let id = from.account();
-    let parts = in_time(move || take_parts(&from)).await;
-    let parts = parts.unwrap_or_else(|error| {
-        tracing::warn!(instance = %id, error = %Chain(&error), "parts of an account's Linux stay where they are");
-        None
+    let Some(record) = record_of_move(&daemon.store, id, move_id).await? else {
+        return Ok(());
+    };
+    let place = from.clone();
+    let parts = taking(
+        daemon,
+        &place,
+        ANSWER_LIMIT,
+        move |permit| Ok(take_parts(&from, permit)?.into_iter().collect()),
+        move |folder| is_original(folder, &record),
+    );
+    let parts = parts.await.unwrap_or_else(|kept| {
+        tracing::warn!(instance = %id, ?kept, "parts of an account's Linux stay where they are");
+        Vec::new()
     });
-    daemon
-        .disk_moves
-        .spawn(erase(Gates::of(daemon), parts.into_iter().collect()));
+    daemon.disk_moves.spawn(erase(Gates::of(daemon), parts));
     forget(daemon, id, move_id).await
 }
 
@@ -312,19 +365,21 @@ async fn missing(place: &Place) -> Option<DiskLocationId> {
     }
 }
 
-/// Says in the account's folder at `place` what it is now. When that fails, the move's record
-/// still tells the copy from the original.
-pub(super) async fn mark(place: &Place, marker: Marker) {
+/// Says in the account's folder at `place` what it is now; the caller holds the account's update
+/// lock. When that fails, the move's record still tells the copy from the original.
+pub(super) async fn mark(daemon: &Arc<Daemon>, place: &Place, marker: Marker) {
     let place = place.clone();
-    let marked = in_time(move || {
+    let write = move |permit: &Permit| {
         place.check()?;
         if is_folder(&place.home())? {
+            permit.ask()?;
             marker::write(&place.home(), &marker)?;
         }
         Ok(())
-    });
-    if let Err(error) = marked.await {
-        tracing::warn!(instance = %marker.account, state = ?marker.state, error = %Chain(&error), "could not mark a folder of a disk move");
+    };
+    let marked = changing(daemon, marker.account, ANSWER_LIMIT, write, |()| async {});
+    if let Err(kept) = marked.await {
+        tracing::warn!(instance = %marker.account, state = ?marker.state, ?kept, "could not mark a folder of a disk move");
     }
 }
 
@@ -422,14 +477,20 @@ async fn remove_copy(
             .await?;
         trashed
     };
-    erase(Gates::of(daemon), trashed).await;
+    let gates = Gates::of(daemon);
+    let limit = gates.patience(REMOVING_LIMIT);
+    let mut erasing = Box::pin(erase(gates, trashed));
+    // The move is over, and nothing depends on when these are gone.
+    if tokio::time::timeout(limit, &mut erasing).await.is_err() {
+        daemon.disk_moves.spawn(erasing);
+    }
     Ok(())
 }
 
 /// Moves the copy of a move that did not switch out of the way; the caller holds the account's
 /// update lock. Answers what to erase.
 async fn take_unswitched(
-    daemon: &Daemon,
+    daemon: &Arc<Daemon>,
     instance: &Instance,
     record: &DiskMoveRecord,
     why: &str,
@@ -453,24 +514,28 @@ async fn take_unswitched(
         )));
     }
     let (from, to) = places(daemon, instance, record);
-    let data = daemon.paths.data_dir().to_owned();
-    blocking(move || {
+    let (data, moved) = (daemon.paths.data_dir().to_owned(), record.clone());
+    let (there, record) = (to.clone(), record.clone());
+    let take = move |permit: &Permit| {
         if from.is_created()? {
             from.holds_disk()
-                .and_then(|()| keep_original(&from, move_id))
+                .and_then(|()| keep_original(&from, move_id, permit))
                 .map_err(|error| Kept::at(&from, error))?;
         }
         flush_database(&data)?;
-        take_copy(&to, move_id)
-    })
-    .await
+        take_copy(&there, &moved, permit)
+    };
+    let place = to.clone();
+    let is_left = move |folder: &Path| Ok(is_empty(folder)? || is_needless(folder, &to, &record)?);
+    taking(daemon, &place, REMOVING_LIMIT, take, is_left).await
 }
 
 /// A power cut may have taken back a switch after which the original was marked. It is the
 /// account's disk again, and says so no more. Blocks.
-fn keep_original(from: &Place, move_id: Uuid) -> io::Result<()> {
+fn keep_original(from: &Place, move_id: Uuid, permit: &Permit) -> io::Result<()> {
     let home = from.home();
     if marker_in(&home)?.is_some_and(|marker| is_of(&marker, from.account(), move_id)) {
+        permit.ask()?;
         marker::remove(&home)?;
     }
     Ok(())
@@ -524,6 +589,11 @@ async fn is_back(daemon: &Arc<Daemon>, location: DiskLocationId) -> bool {
 /// The original stays: clients see it, and it goes once the account started from the copy.
 pub(super) async fn keep_until_started(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
     show_original(daemon, id, move_id).await;
+    remove_by_itself(daemon, id, move_id);
+}
+
+/// The original goes in the background, once the account started from the copy.
+pub(super) fn remove_by_itself(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid) {
     let owned = Arc::clone(daemon);
     daemon
         .disk_moves
@@ -547,12 +617,18 @@ pub(super) async fn show_original(daemon: &Arc<Daemon>, id: InstanceId, move_id:
     let from = Place::of(daemon, &instance, record.from);
     let folder = from.home();
     let (mut bytes, mut is_used) = (copied, None);
+    let look = in_time(move || {
+        let is_there = is_folder(&folder)?;
+        Ok((is_there, is_there && !is_original(&folder, &record)?))
+    });
     if answers(&from).await
-        && let Ok(found) =
-            in_time(move || Ok(is_folder(&folder)? && !is_original(&folder, &record)?)).await
+        && let Ok((is_there, found)) = look.await
     {
         is_used = Some(found);
-        bytes = measure(daemon, from.home()).await.unwrap_or(copied);
+        // One that is being deleted may have another name already, and still takes its room.
+        if is_there || daemon.disk_moves.late_work(id).is_none() {
+            bytes = measure(daemon, from.home()).await.unwrap_or(copied);
+        }
     }
     // Under the lock: whoever deletes it or goes back to it meanwhile says so afterwards.
     let lock = daemon.instance_update_lock(id);
@@ -648,28 +724,22 @@ async fn remove_once_started(daemon: &Arc<Daemon>, id: InstanceId, move_id: Uuid
         }
     }
     show_original(daemon, id, move_id).await;
-    loop {
-        match remove_original(daemon, id, move_id).await {
-            Err(Kept::Away(location)) => {
-                if !is_back(daemon, location).await {
-                    return;
-                }
-            }
-            Err(kept) => {
-                kept.log(id);
-                // Its place may have been away when clients last heard of it.
-                if matches!(kept, Kept::NotOurs(_)) {
-                    show_original(daemon, id, move_id).await;
-                }
-                return;
-            }
-            Ok(_) => return,
+    while let Err(kept) = remove_original(daemon, id, move_id).await {
+        if !matches!(kept, Kept::Away(_)) {
+            kept.log(id);
+        }
+        // Its place may have been away when clients last heard of it.
+        if matches!(kept, Kept::NotOurs(_)) {
+            show_original(daemon, id, move_id).await;
+        }
+        if !is_over(daemon, &kept).await {
+            return;
         }
     }
 }
 
 /// Deletes the original after Linux started from the copy, and forgets the move. Answers how
-/// much room that made.
+/// much room that made. While its disk does not answer, the move is not forgotten.
 pub(super) async fn remove_original(
     daemon: &Arc<Daemon>,
     id: InstanceId,
@@ -678,6 +748,9 @@ pub(super) async fn remove_original(
     let Some(record) = record_of_move(&daemon.store, id, move_id).await? else {
         return Ok(0);
     };
+    if let Some(ended) = daemon.disk_moves.late_work(id) {
+        return Err(Kept::InWork(ended));
+    }
     let instance = read_instance(&daemon.store, id).await?;
     let (from, to) = places(daemon, &instance, &record);
     if let Some(location) = missing(&to).await {
@@ -686,7 +759,7 @@ pub(super) async fn remove_original(
     let away = missing(&from).await;
     let gates = Gates::of(daemon);
     let lock = daemon.instance_update_lock(id);
-    let (trashed, freed) = {
+    let trashed = {
         let _updating = lock.lock().await;
         if daemon.shutdown.is_cancelled() {
             return Err(Kept::Shutdown);
@@ -701,27 +774,13 @@ pub(super) async fn remove_original(
                 "Linux has not started from the copy",
             )));
         }
-        let (from, to) = places(daemon, &instance, &record);
-        let data = daemon.paths.data_dir().to_owned();
-        blocking(move || {
-            let trashed = take_left(&data, &record, &from, &to, away)?;
-            let freed = trashed.as_deref().map_or(0, files::freed_by_deleting);
-            Ok::<_, Kept>((trashed, freed))
-        })
-        .await?
+        take_switched(daemon, &instance, &record, away).await?
     };
     if gates.pass(MovePoint::Trashed).await.is_err() {
         return Err(Kept::Shutdown);
     }
-    let freed = match trashed {
-        Some(folder) => {
-            erase(gates, vec![folder.clone()]).await;
-            if daemon.shutdown.is_cancelled() {
-                return Err(Kept::Shutdown);
-            }
-            let is_left = blocking(move || is_taken(&folder)).await.unwrap_or(true);
-            if is_left { 0 } else { freed }
-        }
+    let freed = match trashed.first() {
+        Some(folder) => erase_original(daemon, id, folder.clone()).await?,
         None => 0,
     };
     {
@@ -730,6 +789,49 @@ pub(super) async fn remove_original(
     }
     tell_later(daemon);
     Ok(freed)
+}
+
+/// Moves what the switched move `record` left into the trash; the caller holds the account's
+/// update lock. Answers what to erase.
+async fn take_switched(
+    daemon: &Arc<Daemon>,
+    instance: &Instance,
+    record: &DiskMoveRecord,
+    away: Option<DiskLocationId>,
+) -> Result<Vec<PathBuf>, Kept> {
+    let (from, to) = places(daemon, instance, record);
+    let (data, moved) = (daemon.paths.data_dir().to_owned(), record.clone());
+    let (place, record) = (from.clone(), record.clone());
+    let take = move |permit: &Permit| {
+        let original = take_left(&data, &moved, &from, &to, away, permit)?;
+        Ok(original.into_iter().collect())
+    };
+    let is_left = move |folder: &Path| is_original(folder, &record);
+    taking(daemon, &place, REMOVING_LIMIT, take, is_left).await
+}
+
+/// Erases the original, which is in the trash as `folder`. Answers how much room that made.
+async fn erase_original(
+    daemon: &Arc<Daemon>,
+    id: InstanceId,
+    folder: PathBuf,
+) -> Result<u64, Kept> {
+    let measured = folder.clone();
+    let freed = within(files::MEASURE_LIMIT + GRACE, move || {
+        Ok(files::freed_by_deleting(&measured))
+    });
+    let freed = freed.await.unwrap_or(0);
+    let gates = Gates::of(daemon);
+    let limit = gates.patience(REMOVING_LIMIT);
+    let mut erasing = Box::pin(erase(gates, vec![folder.clone()]));
+    if tokio::time::timeout(limit, &mut erasing).await.is_err() {
+        return Err(Kept::InWork(outlast(daemon, id, erasing)));
+    }
+    if daemon.shutdown.is_cancelled() {
+        return Err(Kept::Shutdown);
+    }
+    let is_left = in_time(move || is_taken(&folder)).await.unwrap_or(true);
+    Ok(if is_left { 0 } else { freed })
 }
 
 /// The move is over, and nothing of it is left to show. Two that delete the original may both
@@ -756,19 +858,22 @@ pub(super) async fn settle_earlier(
     daemon: &Arc<Daemon>,
     instance: &Instance,
 ) -> Result<(), ApiError> {
+    // What the last move began may still change its folders, even once that is forgotten.
+    if daemon.disk_moves.late_work(instance.id).is_some() {
+        return Err(in_progress(instance.name.as_str()));
+    }
     let Some(record) = record_of(&daemon.store, instance.id).await? else {
         return Ok(());
     };
-    // Both copies may still be wanted, or what the move began may still change the one.
-    if record.step == DiskMoveStep::Confirming || daemon.disk_moves.late_work(instance.id).is_some()
-    {
+    // Both copies may still be wanted.
+    if record.step == DiskMoveStep::Confirming {
         return Err(in_progress(instance.name.as_str()));
     }
     let (from, to) = places(daemon, instance, &record);
     let (here, left) = if record.step.is_switched() {
-        (to.clone(), from.clone())
+        (to, from)
     } else {
-        (from.clone(), to.clone())
+        (from, to)
     };
     if here.id() != instance.disk_location {
         return Err(ApiError::internal(
@@ -780,17 +885,13 @@ pub(super) async fn settle_earlier(
         return Err(away(instance, &here, error));
     }
     let away_from = missing(&left).await;
-    let taken: Result<Vec<PathBuf>, Kept> = if record.step.is_switched() {
-        let (data, record) = (daemon.paths.data_dir().to_owned(), record.clone());
-        blocking(move || {
-            let original = take_left(&data, &record, &from, &to, away_from)?;
-            Ok::<_, Kept>(original.into_iter().collect())
-        })
-        .await
+    let why = record.error.as_deref().unwrap_or(INTERRUPTED);
+    let taken = if record.step.is_switched() {
+        take_switched(daemon, instance, &record, away_from).await
     } else if let Some(location) = away_from {
         Err(Kept::Away(location))
     } else {
-        take_unswitched(daemon, instance, &record, INTERRUPTED).await
+        take_unswitched(daemon, instance, &record, why).await
     };
     let trashed = match taken {
         Ok(trashed) => trashed,
@@ -811,7 +912,17 @@ pub(super) async fn settle_earlier(
             Vec::new()
         }
         Err(Kept::Failed(error)) => return Err(could_not_delete(&error)),
-        Err(Kept::Away(_) | Kept::InWork(_) | Kept::Shutdown) => {
+        // It goes by itself once its disk answers.
+        Err(kept @ Kept::InWork(_)) => {
+            kept.log(instance.id);
+            if record.step.is_switched() {
+                remove_by_itself(daemon, instance.id, record.move_id);
+            } else {
+                remove_copy_later(daemon, instance.id, record.move_id, why.to_owned(), kept);
+            }
+            return Err(in_progress(instance.name.as_str()));
+        }
+        Err(Kept::Away(_) | Kept::Shutdown) => {
             let error = io::ErrorKind::NotFound.into();
             return Err(away(instance, &here, error));
         }
@@ -898,10 +1009,17 @@ fn resume(daemon: &Arc<Daemon>, instance: &Instance, record: DiskMoveRecord) {
     }
     let owned = Arc::clone(daemon);
     daemon.disk_moves.spawn(async move {
-        match finish_switch(&owned, &record, &from, &to).await {
-            Ok(Completed::Disk) => {}
-            Ok(Completed::Nothing) => return,
-            Err(kept) => kept.log(id),
+        loop {
+            match finish_switch(&owned, &record, &from, &to).await {
+                Ok(Completed::Disk) => break,
+                Ok(Completed::Nothing) => return,
+                Err(kept) => {
+                    kept.log(id);
+                    if !matches!(kept, Kept::InWork(_)) || !is_over(&owned, &kept).await {
+                        break;
+                    }
+                }
+            }
         }
         show_original(&owned, id, move_id).await;
         remove_once_started(&owned, id, move_id).await;
@@ -945,16 +1063,19 @@ async fn finish_switch(
         return Err(Kept::Away(location));
     }
     let new = to.clone();
-    blocking(move || complete_switch(&new, move_id).map_err(|error| Kept::at(&new, error))).await?;
+    let complete = move |permit: &Permit| {
+        complete_switch(&new, move_id, permit).map_err(|error| Kept::at(&new, error))
+    };
+    changing(daemon, id, ANSWER_LIMIT, complete, |()| async {}).await?;
     if is_original_there {
-        mark(from, Marker::new(id, move_id, State::Left)).await;
+        mark(daemon, from, Marker::new(id, move_id, State::Left)).await;
     }
     Ok(Completed::Disk)
 }
 
 /// The copy has its final name and says that it is the account's disk, as before the database
 /// changed. Blocks.
-fn complete_switch(to: &Place, move_id: Uuid) -> io::Result<()> {
+fn complete_switch(to: &Place, move_id: Uuid, permit: &Permit) -> io::Result<()> {
     to.check()?;
     let (home, staging) = (to.home(), to.staging());
     let is_ours = |folder: &Path| -> io::Result<bool> {
@@ -962,10 +1083,12 @@ fn complete_switch(to: &Place, move_id: Uuid) -> io::Result<()> {
     };
     // The database outlived a power cut that the folder's new name did not.
     if !is_taken(&home)? && is_ours(&staging)? {
+        permit.ask()?;
         rename_when_free(&staging, &home)?;
         files::flush_folder(to.parent())?;
     }
     if is_ours(&home)? {
+        permit.ask()?;
         marker::write(&home, &Marker::new(to.account(), move_id, State::Current))?;
     }
     Ok(())
@@ -1007,7 +1130,10 @@ async fn sweep_account(daemon: &Arc<Daemon>, id: InstanceId) -> Result<Vec<PathB
     let instance = read_instance(&daemon.store, id).await?;
     let data = Place::of(daemon, &instance, None);
     let here = Place::of(daemon, &instance, instance.disk_location);
-    blocking(move || take_unrecorded(&data, &here)).await
+    let place = data.clone();
+    let take = move |permit: &Permit| take_unrecorded(&data, &here, permit);
+    // The data folder is this computer's alone.
+    taking(daemon, &place, REMOVING_LIMIT, take, |_| Ok(true)).await
 }
 
 /// Whether nothing in the data folder says that a move made or left it. Blocks.
@@ -1016,19 +1142,20 @@ fn is_tidy(data: &Place) -> io::Result<bool> {
 }
 
 /// `here` is where the database says the account's disk is. Blocks.
-fn take_unrecorded(data: &Place, here: &Place) -> Result<Vec<PathBuf>, Kept> {
+fn take_unrecorded(data: &Place, here: &Place, permit: &Permit) -> Result<Vec<PathBuf>, Kept> {
     if is_tidy(data)? {
         return Ok(Vec::new());
     }
     here.holds_disk().map_err(|error| Kept::at(here, error))?;
     if here.id().is_some() {
-        return Ok(clear_data_folder(data, here)?);
+        return Ok(clear_data_folder(data, here, permit)?);
     }
     // The account's own disk needs no marker without a move.
     if marker_in(&data.home())?.is_some() {
+        permit.ask()?;
         marker::remove(&data.home())?;
     }
-    Ok(take_stale(data, &[data.staging()])?)
+    Ok(take_stale(data, &[data.staging()], permit)?)
 }
 
 #[cfg(test)]

@@ -8,8 +8,11 @@ import { continueSession, type TakeUpChoice, tabHolding } from './historyActions
 import type { SessionSummary } from './historyProtocol';
 import type { OpenPlace } from './InUseDialog';
 
-/** A slow answer must not hold continuing up. */
+/** How long a slow answer may hold continuing up. */
 const CHECK_TIMEOUT_MS = 4000;
+
+/** Wherever it may be open, when nothing could say. */
+const UNSURE: readonly OpenPlace[] = [{ busy: false, isUnsure: true }];
 
 /** The place, with the way to it when it is another account than `here`, the one that asks. */
 function withWayThere(place: OpenConversation, session: string, here?: string): OpenPlace {
@@ -47,20 +50,9 @@ export async function findOpenPlaces(
 }
 
 /**
- * As `findOpenPlaces`, but nowhere when that can't be said: the check never blocks. The background
- * service looks for a Claude Desktop itself as it starts the session.
- */
-export async function openPlaces(
-  client: Pick<DaemonClient, 'call'>,
-  session: string,
-  instance?: string,
-): Promise<readonly OpenPlace[]> {
-  return (await findOpenPlaces(client, session, instance)) ?? [];
-}
-
-/**
  * Takes a saved session up from a tab, asking first when it is open somewhere this app's tabs are
- * not: in another account's Linux, in a Claude Desktop, or in this computer's own Claude Code.
+ * not (in another account's Linux, in a Claude Desktop, or in this computer's own Claude Code), or
+ * when that can't be said: two that write to one session mix their messages in it.
  */
 export function useAskedTakeUp(
   tabId: string,
@@ -86,11 +78,11 @@ export function useAskedTakeUp(
       return;
     }
     setChecking(true);
-    const open = await openPlaces(client, session, folderOf(tabId)?.instance);
+    const open = await findOpenPlaces(client, session, folderOf(tabId)?.instance);
     setChecking(false);
     if (shown.current !== session) return;
-    if (open.length === 0) takeUp({});
-    else setPlaces(open);
+    if (open?.length === 0) takeUp({});
+    else setPlaces(open ?? UNSURE);
   };
   const decide = (choice: TakeUpChoice) => () => {
     setPlaces(null);
@@ -100,7 +92,7 @@ export function useAskedTakeUp(
   return {
     request: () => void request(),
     isChecking,
-    /** Where it is open, while the person decides; null otherwise. */
+    /** Where it is open, or may be, while the person decides; null otherwise. */
     places,
     fork: decide({ fork: true }),
     takeOver: decide({ takesOver: true }),
@@ -108,7 +100,7 @@ export function useAskedTakeUp(
   };
 }
 
-/** Continues the previewed session, asking first when it is open somewhere else. */
+/** Continues the previewed session, asking first when it is, or may be, open somewhere else. */
 export function useContinueSession(tabId: string, session: SessionSummary) {
   return useAskedTakeUp(tabId, session.id, (choice) => continueSession(tabId, session, choice));
 }

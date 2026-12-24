@@ -80,7 +80,9 @@ fn elicited(params: &Value) -> Value {
             .and_then(Value::as_array)
             .is_none_or(Vec::is_empty),
     };
-    let is_form = params.get("mode").and_then(Value::as_str) != Some("url");
+    let mode = params.get("mode").and_then(Value::as_str);
+    // The other two are for a person: to open a page, or to prove who they are.
+    let is_form = !matches!(mode, Some("url" | "openai/userVerification"));
     if is_form && needs_nothing {
         json!({"action": "accept", "content": {}, "_meta": null})
     } else {
@@ -170,6 +172,8 @@ mod tests {
             elicited(&json!({"mode": "url", "url": "https://x"}))["action"],
             "decline"
         );
+        let verified = elicited(&json!({"mode": "openai/userVerification", "challenge": "eA"}));
+        assert_eq!(verified["action"], "decline");
     }
 
     #[test]

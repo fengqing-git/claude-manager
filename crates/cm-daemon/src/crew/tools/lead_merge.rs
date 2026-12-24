@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use cm_proto::{ApiError, CrewMerge, CrewMergeResult};
+use cm_proto::{ApiError, CrewMerge, CrewMergeResult, CrewPost, MAX_CREW_POST_CHARS};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -21,6 +21,8 @@ use crate::crew::stops::Call;
 use crate::mcp::builtin_rpc::Progress;
 
 const MAX_MERGES: usize = 50;
+/// Most characters of one unread warning in news: the longest post whole, with its first paths.
+const MAX_WARNING_CHARS: usize = 2 * MAX_CREW_POST_CHARS;
 /// How long a merge answers within. Claude Code gives up on a call that says nothing for 30
 /// minutes, and not every client hears progress: half of that answers in time even when one
 /// task's merge alone takes long (a shared folder of Windows can be that slow), while a batch of
@@ -48,7 +50,7 @@ struct Merged {
     told: MergedTask,
     /// Handed in to a queue that no status command reads.
     is_by_hand: bool,
-    /// Board warnings to it that it never read, when it was merged.
+    /// Board warnings to it that it never read, when it was merged, as the call answers them.
     unread: Option<Value>,
 }
 
@@ -178,6 +180,7 @@ impl Work {
                     if merge.result == CrewMergeResult::Merged {
                         merged.unread =
                             super::report_board::unread_warnings(&merge.task.id, &warnings);
+                        merged.told.unread = warning_lines(merged.unread.as_ref(), &warnings);
                     }
                     merged
                 }
@@ -243,6 +246,7 @@ impl Merged {
                     .closed
                     .as_ref()
                     .and_then(|closed| closed.commit.clone()),
+                unread: Vec::new(),
             },
             is_by_hand: merge.result == CrewMergeResult::HandedIn
                 && merge
@@ -269,11 +273,42 @@ impl Merged {
                 files: Vec::new(),
                 reason: Some(reason),
                 commit: None,
+                unread: Vec::new(),
             },
             is_by_hand: false,
             unread: None,
         }
     }
+}
+
+/// The warnings a call's answer lists, a line each: news marks them as data itself.
+fn warning_lines(answered: Option<&Value>, warnings: &[CrewPost]) -> Vec<String> {
+    let rows = answered
+        .and_then(|answered| answered["warnings"].as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut lines: Vec<String> = rows
+        .iter()
+        .zip(warnings)
+        .map(|(row, post)| {
+            let from = row["from"].as_str().unwrap_or_default();
+            let how = if post.is_from_text {
+                ", read from its text"
+            } else {
+                ""
+            };
+            let mut line = format!("{from}, thread {}{how}: {}", post.thread, post.text);
+            if !post.paths.is_empty() {
+                line.push_str(&format!(" (paths: {})", post.paths.join(", ")));
+            }
+            crate::team::stream::clean(&line, MAX_WARNING_CHARS)
+        })
+        .collect();
+    let more = warnings.len().saturating_sub(lines.len());
+    if more > 0 {
+        lines.push(format!("… and {more} more"));
+    }
+    lines
 }
 
 /// The worst of the results, as what to do next goes by, and whether a hand-in waits for a word.

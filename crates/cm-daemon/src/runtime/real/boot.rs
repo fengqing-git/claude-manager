@@ -62,6 +62,7 @@ pub(super) async fn run(
             .map_err(|error| account.boot_error(error, instance))?;
     }
 
+    until_cancelled(cancel, account.note_starting()).await??;
     let mut states = account.runtime.state();
     let ready = account.runtime.ensure_ready();
     tokio::pin!(ready);
@@ -126,6 +127,11 @@ impl RealAccount {
             .keep_stopped()
             .await
             .map_err(|error| mapping::instance_error(error, &self.command))
+    }
+
+    async fn note_starting(&self) -> Result<(), ApiError> {
+        let services = &self.services;
+        crate::disk_move::note_starting(&services.store, &services.disk_locations, self.id).await
     }
 
     pub(crate) async fn note_started(&self) -> Result<(), ApiError> {

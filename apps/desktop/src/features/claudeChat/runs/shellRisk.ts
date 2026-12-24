@@ -256,20 +256,22 @@ const isInPlace = ({ id, words }: Simple) =>
   (/^g?sed$/.test(id) && words.some((word) => /^-[a-zA-Z]*i|^--in-place/.test(word))) ||
   (/^(?:perl|ruby)$/.test(id) && words.some((word) => /^-[a-z]*i(?:\.\w+)?[a-z]*$/.test(word)));
 
-/** The files a command that edits in place names, after its script. */
-function editedInPlace({ words }: Simple): string[] {
+/** The files a command names after its script: `sed -e s/a/b/ a.ts`, `awk -F , '{print}' a`. */
+export function pastScript({ id, words }: Simple): string[] {
   const files: string[] = [];
   let hasScript = false;
   words.forEach((word, at) => {
-    if (/^(?:-[a-zA-Z]*e|--expression)$/.test(words[at - 1] ?? '')) hasScript = true;
-    else if (!isFlag(word) && word !== '') files.push(word);
+    const before = words[at - 1] ?? '';
+    if (/^(?:-[a-zA-Z]*e|--expression)$/.test(before)) hasScript = true;
+    else if (isFlag(word) || word === '') return;
+    else if (!/^g?awk$/.test(id) || !/^-[Fv]$/.test(before)) files.push(word);
   });
   return hasScript ? files : files.slice(1);
 }
 
 /** The files a command that otherwise only looks writes: `sed -i`, `tee`, `cat > a.ts`. */
 export function editsOf(simple: Simple): readonly string[] {
-  if (isInPlace(simple)) return editedInPlace(simple);
+  if (isInPlace(simple)) return pastScript(simple);
   if (/^(?:tee|sponge)$/.test(simple.id)) {
     const files = simple.words.filter((word) => !isFlag(word) && !word.startsWith('/dev/'));
     return [...files, ...simple.writes];

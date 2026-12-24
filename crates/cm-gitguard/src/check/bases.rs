@@ -59,7 +59,7 @@ pub(super) fn of(
 /// The hooks folder `value`, a `core.hooksPath`, names for a push git receives into
 /// `gitdir`: git runs those hooks in the git folder. The git folder itself and the folders
 /// holding it do not count: git's own files, or the working tree's, would count as hooks.
-pub(super) fn from_git_folder(gitdir: &Path, value: &[u8], home: &Path) -> Option<PathBuf> {
+pub(crate) fn from_git_folder(gitdir: &Path, value: &[u8], home: &Path) -> Option<PathBuf> {
     let dir = paths::normalize(&expand_path(value, gitdir, home)?);
     paths::below(gitdir, &dir).is_none().then_some(dir)
 }

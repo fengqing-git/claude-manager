@@ -1,5 +1,6 @@
 // A thread of the board passed to the person (`thread`): who opened it on what goal, its first
-// words, and the person's ways on: reply, decide it, or give it to 駕駛員.
+// words, and the person's ways on: reply, decide it, or give it to 駕駛員. While the project's
+// board is off nobody posts, so only the thread, which says so, and 駕駛員 are left.
 import { useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +33,8 @@ export function ThreadCard({ item, task, setting }: CardProps) {
   // An answer goes only where the thread holds a question someone else asked; the daemon takes
   // no other. Elsewhere the person decides, gives it to 駕駛員, or asks in the thread.
   const { data: shown } = useCrewThread(thread ?? '', thread !== undefined);
-  const canAnswer = shown !== undefined && questionOf(shown) !== undefined;
+  const isOff = setting.project.board === 'off';
+  const canAnswer = !isOff && shown !== undefined && questionOf(shown) !== undefined;
   const busy = answers.running;
   const open = () => {
     if (thread) go({ thread, tab: 'chat' });
@@ -70,7 +72,7 @@ export function ThreadCard({ item, task, setting }: CardProps) {
             {t('crew.board.actions.reply')}
           </Button>
         )}
-        {shown !== undefined && !canAnswer && (
+        {(isOff || shown !== undefined) && !canAnswer && (
           <Button
             ref={back}
             className={talk.button}
@@ -81,14 +83,16 @@ export function ThreadCard({ item, task, setting }: CardProps) {
             {t('crew.board.inbox.look')}
           </Button>
         )}
-        <TalkButton
-          size="small"
-          variant="primary"
-          isDisabled={busy !== null}
-          onPress={() => write('decide')}
-        >
-          {t('crew.board.actions.decide')}
-        </TalkButton>
+        {!isOff && (
+          <TalkButton
+            size="small"
+            variant="primary"
+            isDisabled={busy !== null}
+            onPress={() => write('decide')}
+          >
+            {t('crew.board.actions.decide')}
+          </TalkButton>
+        )}
         <Button
           className={styles.quiet}
           data-end=""
@@ -100,7 +104,7 @@ export function ThreadCard({ item, task, setting }: CardProps) {
           {t('crew.board.actions.passUp')}
         </Button>
       </div>
-      {isWriting && thread && goal && (
+      {isWriting && !isOff && thread && goal && (
         <ReplyBox
           card={card}
           label={t(writes === 'decide' ? 'crew.board.actions.decide' : 'crew.board.actions.reply')}

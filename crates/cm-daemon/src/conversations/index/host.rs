@@ -172,12 +172,13 @@ struct Listed {
 
 /// The account's conversations: the last read when nothing in the folders changed since it
 /// began and it is under a minute old, else read anew (`scan`). A change made while a read
-/// goes on makes the next list read again.
+/// goes on makes the next list read again. `now` is when the build began; the system can take
+/// long to say what changed, which is not counted in `budget`.
 pub(super) fn scan_if_changed(
     layout: &HostLayout,
     memo: &mut HostMemo,
     changes: &FolderChanges,
-    deadline: Instant,
+    budget: Duration,
     now: Instant,
 ) -> HostScan {
     let mark = changes.mark(&[&layout.library, &layout.private], now);
@@ -193,7 +194,7 @@ pub(super) fn scan_if_changed(
         };
     }
     memo.last = None;
-    let scan = scan(layout, memo, deadline);
+    let scan = scan(layout, memo, budget);
     #[cfg(test)]
     {
         memo.reads += 1;
@@ -214,11 +215,11 @@ pub(super) fn scan_if_changed(
     scan
 }
 
-/// The account's conversations. Transcripts not read by `deadline` are left as they were last
-/// read, or out, and the list says it is partial.
-pub(super) fn scan(layout: &HostLayout, memo: &mut HostMemo, deadline: Instant) -> HostScan {
+/// The account's conversations. Transcripts not read within `budget`, counted from when reading
+/// them begins, are left as they were last read, or out, and the list says it is partial.
+pub(super) fn scan(layout: &HostLayout, memo: &mut HostMemo, budget: Duration) -> HostScan {
     let listed = list(layout, memo);
-    read(layout, memo, listed, deadline)
+    read(layout, memo, listed, budget)
 }
 
 fn list(layout: &HostLayout, memo: &mut HostMemo) -> Listed {
@@ -241,7 +242,8 @@ fn list(layout: &HostLayout, memo: &mut HostMemo) -> Listed {
     }
 }
 
-fn read(layout: &HostLayout, memo: &mut HostMemo, listed: Listed, deadline: Instant) -> HostScan {
+fn read(layout: &HostLayout, memo: &mut HostMemo, listed: Listed, budget: Duration) -> HostScan {
+    let deadline = Instant::now() + budget;
     let Listed {
         sides,
         candidates,

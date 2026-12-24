@@ -128,7 +128,7 @@ function toTaskResult(
     taskId: body.task,
     taskKind: TASK_KINDS.find((kind) => kind === task?.kind) ?? 'other',
     title: body.title,
-    state: body.state === 'unknown' ? 'done' : body.state,
+    ...(body.state === 'unknown' ? { state: 'done', isUntold: true } : { state: body.state }),
     summary: body.summary,
     durationMs: started !== null && ended !== null ? ended - started : null,
     ...(endedAt === null ? {} : { endedAt }),

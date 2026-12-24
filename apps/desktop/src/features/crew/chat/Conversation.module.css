@@ -240,13 +240,93 @@
   display: none;
 }
 
+/*
+ * With too little height for the box and what stands over it, once the conversation has gone, the
+ * box is the last to give way (claudeChat/Composer.module.css): Send stays in sight.
+ */
+.composerSlot > :not(:has([data-field-row])) {
+  flex-shrink: 1000000;
+}
+
+.composerSlot > :has([data-field-row]) {
+  min-height: 0;
+}
+
 /* The box sits under the conversation's column, as wide as it. */
 .composerSlot {
+  display: flex;
   flex: none;
+  flex-direction: column;
   width: 100%;
   max-width: calc(720px + 88px);
+  max-height: 100%;
   margin: 0 auto;
   padding: 0 44px 18px;
+}
+
+/*
+ * What the goal waits for, some lines of the conversation and the box are given the height they need
+ * before anything over them; the flow card gives way to them (flow/FlowCard.module.css).
+ */
+.panel .views,
+.panel .chatView {
+  flex-basis: auto;
+}
+
+.panel .conversation {
+  flex: 1 1000000 96px;
+}
+
+/* Why it waits stands in the conversation's place: what the person said meanwhile scrolls first. */
+.panel[data-waits="place"] .conversation,
+.panel[data-waits="place"] .conversation > :first-child {
+  flex: 1 1 auto;
+}
+
+.panel[data-waits="place"] .unread {
+  flex-shrink: 1000000;
+  min-height: 44px;
+  overflow-y: auto;
+}
+
+/* It asks over the box: what it asks scrolls only once the conversation has gone. */
+.panel[data-waits="box"] .composerSlot {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* What gives way in a short window: it scrolls, and fades where there is more of it. */
+.givesWay {
+  --_start: 0px;
+  --_end: 0px;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--_start),
+    #000 calc(100% - var(--_end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--_start),
+    #000 calc(100% - var(--_end)),
+    transparent 100%
+  );
+}
+
+.givesWay[data-more-start] {
+  --_start: 16px;
+}
+
+.givesWay[data-more-end] {
+  --_end: 24px;
 }
 
 /* A narrow head lets the views' names go first, then the folder's; icons and tooltips stay. */

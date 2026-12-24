@@ -406,6 +406,8 @@ impl Crew {
         let is_kept = matches!(reach, Reach::Kept);
         if was_closed && !is_kept {
             self.reopened(id);
+            // Closed just now, the store may still have what was approved for the rest of it.
+            self.forget_allowed(id).await;
         }
         // The transcript shows a plugin's words as it sent them, under its name.
         let shown = match sender.plugin() {
@@ -512,10 +514,12 @@ impl Crew {
                 .iter()
                 .position(|unread| unread.stage == Stage::Later);
             let run = task.usable_run().cloned();
+            // Once it is closed, only writing that is left: it hears as any closed one does.
+            let is_closing = task.live.is_closing && task.state != CrewTaskState::Closed;
             let reach = match task.state {
                 // How that ends decides when it is read; a message left does not change it.
-                _ if task.live.is_closing && !what.wakes() => Reach::Kept,
-                _ if task.live.is_closing => {
+                _ if is_closing && !what.wakes() => Reach::Kept,
+                _ if is_closing => {
                     if answers.is_some() {
                         task.apply(Event::Wait, Timestamp::now())
                             .map_err(|error| refused(&error))?;
@@ -850,13 +854,13 @@ impl Crew {
         }
     }
 
-    /// A closed task held for something that did not happen leaves the state again.
+    /// A closed task held for something that did not happen leaves the state again. One that is
+    /// being closed right now stays until its closing has written it.
     pub(super) fn drop_if_closed(&self, id: &str) {
         let mut state = self.state();
-        let is_idle = state
-            .tasks
-            .get(id)
-            .is_some_and(|task| task.state == CrewTaskState::Closed && task.live.run.is_none());
+        let is_idle = state.tasks.get(id).is_some_and(|task| {
+            task.state == CrewTaskState::Closed && task.live.run.is_none() && !task.live.is_closing
+        });
         if is_idle {
             state.tasks.remove(id);
             state.board.forget_task(id);

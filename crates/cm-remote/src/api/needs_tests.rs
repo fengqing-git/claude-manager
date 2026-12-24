@@ -1,11 +1,12 @@
 use super::*;
 
-const MODES: [PermissionModeId; 6] = [
+const MODES: [PermissionModeId; 7] = [
     PermissionModeId::Default,
     PermissionModeId::AcceptEdits,
     PermissionModeId::Plan,
     PermissionModeId::Auto,
     PermissionModeId::Bypass,
+    PermissionModeId::DontAsk,
     PermissionModeId::Unknown,
 ];
 
@@ -41,7 +42,11 @@ fn switch_to(mode: PermissionModeId) -> ChatAction {
 
 #[test]
 fn only_modes_where_claude_asks_before_running_commands_go_without_full_access() {
-    for mode in [PermissionModeId::Default, PermissionModeId::Plan] {
+    for mode in [
+        PermissionModeId::Default,
+        PermissionModeId::Plan,
+        PermissionModeId::DontAsk,
+    ] {
         assert!(!mode_needs_full_access(mode), "{mode:?}");
         assert!(!mode_needs_answer(mode), "{mode:?}");
         assert_eq!(mode_capabilities(Some(mode)), SEND);
@@ -336,12 +341,13 @@ fn every_action_and_every_answer_needs_view() {
 
 #[test]
 fn a_conversation_goes_on_in_its_last_mode_only_where_the_phone_may_start_in_it() {
-    use PermissionModeId::{AcceptEdits, Auto, Bypass, Default, Plan, Unknown};
+    use PermissionModeId::{AcceptEdits, Auto, Bypass, Default, DontAsk, Plan, Unknown};
     use PhoneCapability::{Answer, FullAccess, Send, View};
     let sends = PhoneCapabilities::of(&[View, Send]);
     let answers = PhoneCapabilities::of(&[View, Send, Answer]);
     let full = PhoneCapabilities::of(&[View, Send, Answer, FullAccess]);
     assert_eq!(resume_mode(Some(Plan), &sends, false), Plan);
+    assert_eq!(resume_mode(Some(DontAsk), &sends, false), DontAsk);
     assert_eq!(resume_mode(Some(AcceptEdits), &answers, false), AcceptEdits);
     assert_eq!(
         resume_mode(Some(AcceptEdits), &sends, false),

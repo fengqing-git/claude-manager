@@ -96,6 +96,12 @@ describe('proxy tests', () => {
     expect(proxyStatusOf(work, reports(queries).p1).exit?.isSplit).toBe(true);
   });
 
+  it('remembers the address that other sites see when Claude sees another', async () => {
+    const found = { ...FOUND, othersIp: '203.0.113.8' };
+    expect((await runCheck(() => Promise.resolve(found))).othersIp).toBe('203.0.113.8');
+    expect((await runCheck(() => Promise.resolve(FOUND))).othersIp).toBeUndefined();
+  });
+
   it('shares a test that is already under way', async () => {
     const queries = new QueryClient();
     const { client, calls } = fakeClient([() => Promise.resolve(FOUND)]);

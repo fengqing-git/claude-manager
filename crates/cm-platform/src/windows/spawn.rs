@@ -7,13 +7,23 @@ use windows_sys::Win32::System::Threading::{
     CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS,
 };
 
-/// Starts `program` with no console, outliving the caller (the daemon, Notepad).
+/// Starts `program` with no console, outliving the caller (the daemon, Notepad). It runs in the
+/// system folder: in the caller's, it would keep that one from being renamed or deleted, and its
+/// disk from being ejected, for as long as it runs.
 pub fn spawn_detached(
     program: &Path,
     args: &[&OsStr],
     keep_env: impl Fn(&OsStr) -> bool,
 ) -> io::Result<u32> {
-    spawn_outliving(program, args, kept(keep_env), None, DETACHED_PROCESS)
+    let program = std::path::absolute(program)?;
+    let command_prompt = crate::command_prompt()?;
+    spawn_outliving(
+        &program,
+        args,
+        kept(keep_env),
+        command_prompt.parent(),
+        DETACHED_PROCESS,
+    )
 }
 
 /// Starts `program` in its own folder with `environment` alone and no console, as if the person

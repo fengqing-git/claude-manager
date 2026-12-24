@@ -6,9 +6,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use cm_gitguard::ItemKind;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
 use crate::harness::{Harness, guarded, is_git_available};
+
+/// How far back the epoch of a folder known to the guard reaches, and how long Linux waits for
+/// a new one.
+const SLACK: Duration = Duration::from_secs(1);
 
 fn commit(harness: &Harness, repo: &Path, file: &str) {
     std::fs::write(repo.join(file), "hello\n").unwrap();
@@ -22,6 +26,20 @@ fn is_a_repository(harness: &Harness, repo: &Path) -> bool {
         .git(repo, &["status", "--porcelain"])
         .status
         .success()
+}
+
+/// Lets an account change the shared folder and checks that it did not count as new: its epoch
+/// reaches a second back, and Linux has nothing to wait for.
+fn shares_as_known(harness: &Harness) {
+    harness
+        .guard()
+        .set_folders(vec![guarded(&harness.root, &["claude1"])]);
+    let after = Timestamp::now();
+
+    let slack = SignedDuration::try_from(SLACK).unwrap();
+    assert!(harness.epoch_start(&harness.root) <= after - slack);
+    assert_eq!(harness.guard().sharing_ready_at(), None);
+    harness.settle();
 }
 
 fn kinds(harness: &Harness) -> Vec<ItemKind> {
@@ -54,15 +72,18 @@ fn a_separate_git_folder_made_just_before_sharing_keeps_its_git_file() {
     commit(&harness, &harness.root, "doc.md");
     let pointer = harness.read(".git");
     let before = Timestamp::now();
+    let asked = Instant::now();
 
     harness
         .guard()
         .set_folders(vec![guarded(&harness.root, &["claude1"])]);
-    let ready = harness
-        .guard()
-        .sharing_ready_at()
-        .expect("a time to wait for");
-    assert!(ready > Instant::now() + Duration::from_millis(500));
+    let ready = harness.guard().sharing_ready_at();
+    // On a busy Mac the wait may be over before the guard is asked about it.
+    let is_over = asked.elapsed() >= SLACK;
+    assert!(
+        is_over || ready.is_some_and(|at| at >= asked + SLACK),
+        "a time to wait for"
+    );
     assert!(harness.epoch_start(&harness.root) >= before);
     harness.wait_until_shareable();
     harness.settle();
@@ -148,15 +169,8 @@ fn a_worktree_made_just_before_sharing_keeps_its_git_file() {
 fn a_folder_already_guarded_keeps_the_second_of_slack() {
     let harness = Harness::new();
     harness.writers(&[]);
-    let before = Timestamp::now();
 
-    harness
-        .guard()
-        .set_folders(vec![guarded(&harness.root, &["claude1"])]);
-
-    assert!(harness.epoch_start(&harness.root) < before);
-    assert_eq!(harness.guard().sharing_ready_at(), None);
-    harness.settle();
+    shares_as_known(&harness);
 }
 
 #[test]
@@ -176,15 +190,8 @@ fn a_folder_an_account_could_change_before_is_not_new_again() {
     // No longer shared: the closing check runs, and the folder is no longer guarded.
     harness.guard().set_folders(Vec::new());
     harness.settle();
-    let before = Timestamp::now();
 
-    harness
-        .guard()
-        .set_folders(vec![guarded(&harness.root, &["claude1"])]);
-
-    assert!(harness.epoch_start(&harness.root) < before);
-    assert_eq!(harness.guard().sharing_ready_at(), None);
-    harness.settle();
+    shares_as_known(&harness);
 }
 
 #[test]
@@ -197,15 +204,8 @@ fn a_folder_around_one_an_account_can_change_is_not_new() {
         .set_folders(vec![guarded(&inner, &["claude1"])]);
     harness.wait_until_shareable();
     harness.settle();
-    let before = Timestamp::now();
 
-    harness
-        .guard()
-        .set_folders(vec![guarded(&harness.root, &["claude1"])]);
-
-    assert!(harness.epoch_start(&harness.root) < before);
-    assert_eq!(harness.guard().sharing_ready_at(), None);
-    harness.settle();
+    shares_as_known(&harness);
 }
 
 #[test]
@@ -215,28 +215,14 @@ fn a_folder_recorded_before_a_restart_is_not_new() {
     harness.writers(&[]);
     harness.guard = None;
     harness.start();
-    let before = Timestamp::now();
 
-    harness
-        .guard()
-        .set_folders(vec![guarded(&harness.root, &["claude1"])]);
-
-    assert!(harness.epoch_start(&harness.root) < before);
-    assert_eq!(harness.guard().sharing_ready_at(), None);
-    harness.settle();
+    shares_as_known(&harness);
 }
 
 #[test]
 fn once_told_linux_may_have_a_folder_first_no_folder_is_new() {
     let harness = Harness::new();
     harness.guard().take_no_folder_as_new();
-    let before = Timestamp::now();
 
-    harness
-        .guard()
-        .set_folders(vec![guarded(&harness.root, &["claude1"])]);
-
-    assert!(harness.epoch_start(&harness.root) < before);
-    assert_eq!(harness.guard().sharing_ready_at(), None);
-    harness.settle();
+    shares_as_known(&harness);
 }

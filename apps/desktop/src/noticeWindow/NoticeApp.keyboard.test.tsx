@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { approval, multi, question, single } from './testing/notices';
+import { approval, multi, noticeOf, question, single } from './testing/notices';
 import { button, enter, field, onCards, open, pass, press, settle, type } from './testing/page';
 
 beforeEach(() => vi.useFakeTimers());
@@ -103,6 +103,20 @@ describe('the keyboard', () => {
     await settle();
     expect(line).toHaveFocus();
     expect(line).not.toHaveAttribute('aria-expanded');
+  });
+
+  it('stops at a card that is all one button, and goes on from there', async () => {
+    const body = { kind: 'quotaRestored', window: 'five_hour', waiting: 2 } as const;
+    const told = noticeOf('q', body, { group: 'computer', answer: undefined });
+    await open([approval('a'), told, approval('b')]);
+    const [middle, top] = [button('Work：brief of q'), button('Work：brief of b')];
+    enter(WHY);
+    key('ArrowUp');
+    await settle();
+    expect(middle).toHaveFocus();
+    expect(middle).not.toHaveAttribute('aria-expanded');
+    key('ArrowUp');
+    expect(top).toHaveFocus();
   });
 
   it('has a ring drawn around where it is only while it is here', () => {

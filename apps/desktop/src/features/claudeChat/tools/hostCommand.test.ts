@@ -4,6 +4,7 @@ import {
   exitCodeOnHost,
   hasFailedOnHost,
   hostJobState,
+  isAnswerLost,
   isEndUntold,
   isLeftRunning,
   movedTo,
@@ -11,6 +12,7 @@ import {
   wasMoved,
   wasStoppedOnHost,
 } from './hostCommand';
+import cases from './hostCommand.cases.json';
 
 function run(output: string, command = 'pnpm test', patch: Partial<ToolItem> = {}): ToolItem {
   return {
@@ -67,25 +69,38 @@ describe('a command on the computer', () => {
     expect(hasFailedOnHost(run('', 'pnpm test', { state: 'running' }))).toBe(false);
   });
 
-  it.each([
-    'grep -rn nothing src',
-    'cd src && git log | /usr/bin/grep x',
-    'grep -n "one\\|two" a.txt',
-    "rg 'a && b; c' src",
-    'LC_ALL=C grep x a.txt',
-    'git -C ../other grep -n "x"',
-    'diff a.txt b.txt',
-  ])('did not fail for a look that found nothing: %s', (command) => {
-    expect(hasFailedOnHost(run('exit code 1 · 0.02 s', command))).toBe(false);
-    expect(hasFailedOnHost(run('exit code 2 · 0.02 s', command))).toBe(true);
-  });
+  // The computer's own reader is held to the same table (`cm-chat`, translate/host_command.rs).
+  const endOf = (item: ToolItem) =>
+    hasFailedOnHost(item) ? 'failed' : isEndUntold(item) ? 'unknown' : 'done';
+  const each = (table: Record<string, string[]>) =>
+    Object.entries(table).flatMap(([end, texts]) => texts.map((text) => [end, text] as const));
 
-  it.each(['grep x a.txt; pnpm test', 'echo grep && false', 'git push'])(
-    'failed when what came last did more than look: %s',
-    (command) => {
-      expect(hasFailedOnHost(run('exit code 1 · 0.02 s', command))).toBe(true);
+  it.each(each(cases.answers))(
+    'is %s when it went on in the background and says %j',
+    (end, said) => {
+      expect(endOf(run(said, 'pnpm test', { isBack: true }))).toBe(end);
     },
   );
+
+  it.each(each(cases.leftWith1))('is %s when it left with 1: %j', (end, command) => {
+    expect(endOf(run('exit code 1 · 0.02 s', command))).toBe(end);
+    // Any other code is what it says.
+    expect(endOf(run('exit code 0 · 0.02 s', command))).toBe('done');
+    expect(endOf(run('exit code 2 · 0.02 s', command))).toBe('failed');
+  });
+
+  it('failed when it left with 1 and nobody knows what it ran', () => {
+    for (const input of [null, {}, { truncated: '{"command":"grep' }]) {
+      expect(endOf(run('exit code 1 · 0.02 s', '', { input }))).toBe('failed');
+    }
+  });
+
+  it('has its answer here though nobody can say whose the 1 is', () => {
+    const both = run('exit code 1 · 9.00 s', 'pnpm test && grep x log', { isBack: true });
+    expect([isEndUntold(both), isAnswerLost(both)]).toEqual([true, false]);
+    const lost = run('', 'pnpm test', { isBack: true });
+    expect([isEndUntold(lost), isAnswerLost(lost)]).toEqual([true, true]);
+  });
 
   const job = (state: string) =>
     run(`job j1: ${state} · next offset 9\nexited with code 1`, '', {

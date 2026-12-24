@@ -132,6 +132,7 @@ allowed![
     daemon::events_subscribe,
     daemon::connection_state,
     app::app_ready,
+    app::app_quit_heard,
     menu_bar::menu_can_reopen,
     streams::terminal_open,
     streams::terminal_write,

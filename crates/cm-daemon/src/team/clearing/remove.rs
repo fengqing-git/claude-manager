@@ -1,8 +1,9 @@
 //! Deleting one folder a clean-up set aside, the same way on every system: the folder is
 //! found where it must be, with no link on the way, and every step is taken from a folder
-//! held open, so that nothing is followed and nothing outside it is touched. The mark that says
-//! it is being deleted goes last; what cannot be deleted yet stays. The steps themselves are
-//! each system's (`unix.rs`, `windows.rs`).
+//! held open, so that nothing is followed and nothing outside it is touched. With another disk
+//! mounted anywhere in it, all of it stays. The mark that says it is being deleted goes last;
+//! what cannot be deleted yet stays. The steps themselves are each system's (`unix.rs`,
+//! `windows.rs`).
 
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -19,9 +20,15 @@ pub(super) trait Folder: Sized {
     /// Something else in a folder (a file, a link), held as it is removed.
     type Other;
 
+    /// Tells one disk from another.
+    type Disk: PartialEq;
+
     /// The folder at `path`, absolute, reached one folder at a time with no link, junction
     /// or other reparse point on the way.
     fn open(path: &Path) -> io::Result<Self>;
+
+    /// The disk it is on: another than its parent's when that disk is mounted there.
+    fn disk(&self) -> Self::Disk;
 
     /// The names in it, as they are now.
     fn names(&self) -> io::Result<Vec<OsString>>;
@@ -45,7 +52,8 @@ pub(super) enum Outcome {
     Gone,
     /// So many names in it are left, for the next clean-up.
     Left(usize),
-    /// It is not a folder of its own where it must be, or not marked: nothing was deleted.
+    /// It is not a folder of its own where it must be, or not marked, or another disk is mounted
+    /// in it: nothing was deleted.
     Refused(io::Error),
 }
 
@@ -55,6 +63,17 @@ pub(super) fn probe<F: Folder>(worktrees: &Path, target: &Target) -> io::Result<
     match found(&parent, target)? {
         Some(_) => Ok(()),
         None => Err(io::ErrorKind::NotFound.into()),
+    }
+}
+
+/// Fails when Linux, which goes through links on the way, must not delete `target` in
+/// `worktrees` either: to it a disk mounted there is one more folder. Blocking.
+pub(super) fn probe_for_linux<F: Folder>(worktrees: &Path, target: &Target) -> io::Result<()> {
+    let parent = F::open(&worktrees.canonicalize()?)?;
+    match entry(&parent, OsStr::new(&target.name))? {
+        Entry::Folder(folder) => check_disk(&folder, 0, &|| false),
+        // It leaves these as they are.
+        Entry::Missing | Entry::Other(_) => Ok(()),
     }
 }
 
@@ -76,6 +95,11 @@ pub(super) fn clear<F: Folder>(
         Ok((_, None)) => return Outcome::Gone,
         Err(error) => return Outcome::Refused(error),
     };
+    match check_disk(&folder, 0, is_stopped) {
+        Ok(()) => {}
+        Err(_) if is_stopped() => return Outcome::Left(1),
+        Err(error) => return Outcome::Refused(error),
+    }
     let mark = target.mark.as_deref().map(OsStr::new);
     let mut pauses = pauses.iter();
     loop {
@@ -102,7 +126,7 @@ pub(super) fn clear<F: Folder>(
 /// `target` in `parent`, a folder of its own, marked when it must be; `None` when it is not
 /// there.
 fn found<F: Folder>(parent: &F, target: &Target) -> io::Result<Option<F>> {
-    let folder = match parent.entry(OsStr::new(&target.name))? {
+    let folder = match entry(parent, OsStr::new(&target.name))? {
         Entry::Missing => return Ok(None),
         Entry::Folder(folder) => folder,
         Entry::Other(_) => {
@@ -121,6 +145,40 @@ fn found<F: Folder>(parent: &F, target: &Target) -> io::Result<Option<F>> {
         ));
     }
     Ok(Some(folder))
+}
+
+/// What `name` in `folder` is. One on another disk is an error: someone mounted that disk there,
+/// and no clean-up set aside what is on it.
+fn entry<F: Folder>(folder: &F, name: &OsStr) -> io::Result<Entry<F>> {
+    match folder.entry(name)? {
+        Entry::Folder(inner) if inner.disk() != folder.disk() => Err(io::Error::new(
+            io::ErrorKind::CrossesDevices,
+            "another disk is mounted in it",
+        )),
+        entry => Ok(entry),
+    }
+}
+
+/// Fails when another disk is mounted in `folder`, however deep, and when that cannot be told.
+/// Folders that nobody may open do not count: nothing in them is deleted either.
+fn check_disk<F: Folder>(
+    folder: &F,
+    depth: usize,
+    is_stopped: &dyn Fn() -> bool,
+) -> io::Result<()> {
+    if is_stopped() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
+    for name in folder.names()? {
+        match entry(folder, &name) {
+            Ok(Entry::Folder(inner)) if depth < MAX_DEPTH => {
+                check_disk(&inner, depth + 1, is_stopped)?;
+            }
+            Err(error) if error.kind() != io::ErrorKind::PermissionDenied => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Deletes what `folder` holds but `keep`: how many of its names are left.
@@ -147,7 +205,7 @@ fn remove<F: Folder>(
     depth: usize,
     is_stopped: &dyn Fn() -> bool,
 ) -> bool {
-    let Ok(entry) = folder.entry(name) else {
+    let Ok(entry) = entry(folder, name) else {
         return false;
     };
     if let Entry::Folder(inner) = &entry

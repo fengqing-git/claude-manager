@@ -7,19 +7,19 @@
 //! a new, empty disk.
 //!
 //! What is away, why, and since when is in [`look`]; [`missing`] looks again until it is back
-//! and has every account show it.
+//! and has every account show it. [`mounts`] tells when a disk went or came, and wakes none.
 
 mod away;
 mod look;
 mod missing;
+mod mounts;
 mod places;
 mod ready;
 mod relocate;
 mod target;
 
 pub(crate) use away::Away;
-pub(crate) use missing::{follow, tell, tell_change, until_back};
-pub(crate) use places::list;
+pub(crate) use missing::{follow, list, tell, tell_change, until_back};
 pub(crate) use ready::check_ready;
 pub(crate) use relocate::relocate;
 pub(crate) use target::{check, check_room, choose};
@@ -35,6 +35,7 @@ use cm_store::{DiskLocationRecord, Store, StoreError};
 use tokio::sync::Mutex;
 
 use self::look::Looks;
+use self::missing::Told;
 use crate::store_handle::StoreHandle;
 
 #[derive(Debug)]
@@ -46,8 +47,9 @@ pub(crate) struct DiskLocations {
     looks: Arc<Looks>,
     /// Held while a folder is chosen or pointed at again: one at a time.
     choosing: Mutex<()>,
-    /// Held while clients are told of every place, so that what they hear last is the newest.
-    telling: Mutex<()>,
+    /// What clients know of every place. Held while they are told, so that what they hear last
+    /// is the newest.
+    telling: Mutex<Option<Told>>,
 }
 
 /// Oldest first, as in the database.

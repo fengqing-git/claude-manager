@@ -2,6 +2,7 @@
 //! lines a test writes, without an account behind it.
 
 mod asks;
+mod cut;
 mod held;
 mod start;
 

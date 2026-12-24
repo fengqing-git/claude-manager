@@ -9,6 +9,8 @@ export type TurnErrorKind =
   /** The service holds requests back for a moment; not the account's own limit. */
   | 'busy'
   | 'network'
+  /** The certificate it was shown is not one Claude Code trusts: the same again however often. */
+  | 'certificate'
   | 'signIn'
   | 'credit'
   /** More than Claude reads at once: compacting the conversation or a shorter message may do. */
@@ -38,12 +40,15 @@ const SIGN_IN = [
   'invalid api key',
 ];
 const CREDIT = ['credit balance is too low', 'credit balance too low', 'out of usage credits'];
+/** Only words that name the certificate: any other trouble with the connection may pass. */
+const CERTIFICATE = ['ssl certificate', 'self-signed certificate', 'ssl error (cert_'];
 const NETWORK = [
   'request timed out',
   'connection error',
   'connection refused',
   'connection lost',
   'connection closed',
+  'connection dropped',
   'unable to connect to api',
   'reach the api server',
   'no internet route',
@@ -80,6 +85,7 @@ export function turnErrorKind({ detail, limit }: Pick<Notice, 'detail' | 'limit'
   if (status === 529 || words.includes('overloaded')) return 'overloaded';
   if (status === 429 || words.includes('not your usage limit')) return 'busy';
   if (status >= 500 || words.includes('internal server error')) return 'server';
+  if (has(words, CERTIFICATE)) return 'certificate';
   if (has(words, NETWORK)) return 'network';
   return null;
 }
@@ -87,4 +93,9 @@ export function turnErrorKind({ detail, limit }: Pick<Notice, 'detail' | 'limit'
 /** Nothing was wrong with what was asked: the same turn may well go on now. */
 export function passes(kind: TurnErrorKind): boolean {
   return kind === 'overloaded' || kind === 'server' || kind === 'busy' || kind === 'network';
+}
+
+/** A key or token set by hand comes before any sign-in: signing in again would change nothing. */
+export function isKeyRefused(detail: string): boolean {
+  return /fix external (api key|auth token)/i.test(detail);
 }

@@ -402,7 +402,7 @@
       "notShared": "它只在「{name}」的沙箱裡，這裡打不開。請 Claude 把它存到共用資料夾，再讀一次，就能從這裡打開。",
       "tooLarge": "圖片超過 64 MB，不能在這裡打開。",
       "notPicture": "這個檔案已經不是能顯示的圖片，不能在這裡打開。",
-      "unreadable": "讀不到這張圖片。可能有別的程式正在使用它，或是沒有讀取這個檔案的權限。"
+      "unreadable": "讀不到這張圖片。它可能還沒從 iCloud 下載完，或正被別的程式使用，也可能沒有讀取權限。"
     },
     "file": {
       "add": "新增檔案或相片",
@@ -412,7 +412,7 @@
       "tooMany": "一則訊息最多 10 個檔案",
       "failed": "檔案沒有送出，請再試一次。",
       "diskFull": "沙箱的磁碟空間不足，附件沒有送出。",
-      "tooLong": "加上檔案路徑後訊息太長了。請縮短文字，或移除一個檔案。",
+      "tooLong": "訊息太長，沒有送出。請縮短文字；附了檔案的話，也可以移除一個。",
       "unreadable": "讀不到「{name}」，請改用拖放。",
       "notKept": "輸入框裡的附件沒有保留，請重新加入。"
     },
@@ -447,6 +447,8 @@
       "planDetail": "只研究並提出計畫，不修改檔案",
       "auto": "自動",
       "autoDetail": "由分類器判斷哪些動作需要詢問",
+      "dontAsk": "不詢問",
+      "dontAskDetail": "沒有事先允許的動作一律拒絕，不詢問",
       "bypass": "完整訪問權限",
       "bypassDetail": "所有動作都不詢問，請只在可信任的環境使用",
       "bypassTitle": "要開啟這個分頁的完整訪問權限嗎？",
@@ -580,6 +582,7 @@
       "failed": "{count} 次失敗",
       "allFailed": "{count} 次都失敗",
       "openFailed": "開啟失敗的那一次",
+      "stopped": "{count} 次已停止",
       "earlier": "前面還有 {count} 次",
       "onHost": "在電腦上{what}",
       "ranOnHost": "在電腦上執行了 {what}",
@@ -600,6 +603,20 @@
       "tasks": "看了 {count} 個任務",
       "inFile": "{name}：{line}",
       "about": "{name}（{about}）"
+    },
+    "hostJobs": {
+      "live": {
+        "stop": "正在叫停 {what}",
+        "type": "正在對 {what} 輸入內容"
+      },
+      "done": {
+        "stop": "叫停了 {what}",
+        "type": "對 {what} 輸入了內容"
+      },
+      "failed": {
+        "stop": "沒能叫停 {what}",
+        "type": "沒能對 {what} 輸入內容"
+      }
     },
     "done": {
       "run": "執行了 {target}",
@@ -687,6 +704,8 @@
         "fork": "分岔成新的對話",
         "takeOver": "在這裡也繼續",
         "takeOverNote": "在這裡也繼續的話，那邊不會停下：兩邊同時寫，內容會交錯在一起。想只在這裡寫，先到那邊把它停掉。",
+        "unsureBody": "請稍後再試，或先分岔：帶著目前為止的內容另開一段新的對話，原本的不受影響。",
+        "unsureNote": "如果它正開在別處，兩邊會同時寫，內容會交錯在一起。",
         "computer": "這台 Mac",
         "desktop": "{name} 的桌面版",
         "windows": {
@@ -760,7 +779,10 @@
       "notSharedTitle": "這個檔案不在共用資料夾裡",
       "notShared": "它只在「{name}」的沙箱裡，這台電腦的編輯器打不開。把它所在的資料夾和這個帳號共用，就能從這裡開啟。",
       "notFoundTitle": "找不到這個檔案",
-      "notFound": "{path} 不存在，可能已被移動或刪除。"
+      "notFound": "{path} 不存在，可能已被移動或刪除。",
+      "elsewhereTitle": "這個檔案在「{label}」的電腦上",
+      "folderElsewhereTitle": "這個資料夾在「{label}」的電腦上",
+      "elsewhere": "請到那台電腦上開啟。"
     },
     "org": {
       "repaired": "外掛目錄的內容被改動過，已重新安裝。",
@@ -911,7 +933,8 @@
       "discarded": "已刪除等待中的訊息",
       "sent": "等待中的訊息已送出",
       "titleAsking": "{count, plural, other {# 則等待中}} · 回答上面的問題後送出",
-      "imagesLost": "有 {count, plural, other {# 張相片}}沒能取回，請重新加入。"
+      "imagesLost": "有 {count, plural, other {# 張相片}}沒能取回，請重新加入。",
+      "endLost": "只取回了這則訊息開頭的 2000 個字，後面的沒能取回。"
     },
     "rewind": {
       "menu": "倒回",
@@ -1163,7 +1186,7 @@
       "until": "{used}，{time} 恢復",
       "kept": "{count, plural, other {# 則}}訊息先留著，不會自動送出",
       "reset": "現在可以送出了",
-      "unsent": "{count, plural, other {# 則}}訊息還沒送出",
+      "unsent": "{count, plural, other {# 則}}訊息還沒送出，再送一則時會一起送出。不要的先收回或刪除。",
       "sendNowHint": "不等額度恢復，現在就送出"
     },
     "turnFailed": {
@@ -1171,13 +1194,80 @@
       "server": "Claude 的伺服器出了問題，這一輪沒有做完。",
       "busy": "Claude 的伺服器暫時限制了請求（不是你的額度用完），這一輪沒有做完。",
       "network": "和 Claude 的連線出了問題，這一輪沒有做完。",
+      "certificate": "這個網路用了 Claude Code 不信任的憑證，連不上 Claude，這一輪沒有做完。",
       "signIn": "Claude 的登入失效了，要重新登入才能接著做。",
+      "signedIn": "因為 Claude 的登入失效，這一輪沒有做完。",
+      "signInAgain": "登入",
       "credit": "帳號的餘額不足，儲值後才能接著做。",
       "overLength": "內容超過了 Claude 一次能讀的長度，這一輪沒有做完。送出 /compact 壓縮對話，或把訊息寫短一點，再試一次。",
       "messageTooLong": "這則訊息連同附件超過了 Claude 一次能讀的長度，這一輪沒有做完。請寫短一點，或少放一些附件，再送一次。",
       "tooLong": "這段對話太長，已經接不下去了。請開一段新的對話再繼續。",
       "goOnHint": "按「繼續」接著做，不會把你的話再送一次。",
       "goOnWords": "繼續"
+    },
+    "member": {
+      "live": {
+        "report": "正在回報",
+        "askLead": "正在問駕駛員",
+        "askYou": "正在問你",
+        "approveLead": "正在請駕駛員核准一條指令",
+        "approveYou": "正在請你核准一條指令",
+        "wait": "正在設定要等的事",
+        "jobStart": "正在啟動背景作業",
+        "jobStop": "正在停下背景作業",
+        "jobList": "正在看背景作業",
+        "note": "正在記一筆",
+        "machines": "正在看建置名額和機器"
+      },
+      "done": {
+        "report": "回報了",
+        "askLead": "問了駕駛員",
+        "askYou": "問了你",
+        "approveLead": "請駕駛員核准一條指令",
+        "approveYou": "請你核准一條指令",
+        "wait": "設好了要等的事",
+        "jobStart": "啟動了背景作業",
+        "jobStop": "停下了背景作業",
+        "jobList": "看了背景作業",
+        "note": "記了一筆",
+        "machines": "看了建置名額和機器"
+      },
+      "noted": "記了一筆：{text}",
+      "approvedAlready": "這條指令先前就核准過了",
+      "nothingToWait": "要等的事已經發生了",
+      "what": {
+        "report": "回報",
+        "ask": "提問",
+        "wait": "設定要等的事",
+        "job": "背景作業的操作",
+        "note": "記一筆",
+        "machines": "查看建置名額和機器"
+      }
+    },
+    "subSessions": {
+      "named": "子對話「{title}」",
+      "one": "一段子對話",
+      "live": {
+        "start": "正在開{which}",
+        "send": "正在傳話給{which}",
+        "list": "正在看子對話的進度"
+      },
+      "done": {
+        "start": "開了{which}",
+        "send": "給{which}傳了一句話",
+        "list": "看了子對話的進度"
+      },
+      "asked": {
+        "start": "要求開{which}",
+        "send": "要求傳話給{which}"
+      },
+      "failed": {
+        "start": "沒能開成{which}",
+        "send": "沒能傳話給{which}",
+        "list": "沒能看到子對話的進度"
+      },
+      "skipped": "已略過{which}",
+      "left": "留言給{which}"
     }
   },
   "meters": {

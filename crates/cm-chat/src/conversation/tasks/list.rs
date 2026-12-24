@@ -4,6 +4,7 @@ use cm_chat_proto::Timestamp;
 use cm_chat_proto::ToolState;
 use serde_json::Value;
 
+use super::moved::{Moved, completed, is_only_begun};
 use super::{
     CallSeen, HANDBACK_TOOL, MAX_STEPS, MAX_TASKS, Step, Task, TaskKind, TaskState, first_line,
     from_call, kind_of_type, new_task, settle, state_of_status, task_kind_of,
@@ -13,6 +14,8 @@ use crate::wire::{InFlightTask, LaunchedTask};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Tasks {
     pub(super) list: Vec<Task>,
+    /// Commands on the computer that went on in the background, oldest first.
+    pub(super) moved: Vec<Moved>,
     /// Something changed since memory was last kept within bounds ([`Tasks::fit`]).
     pub(crate) is_changed: bool,
 }
@@ -76,6 +79,9 @@ impl Tasks {
         launched: Option<&LaunchedTask>,
         now: Timestamp,
     ) {
+        if let Some(call) = call.filter(|_| !is_error) {
+            self.note_moved(id, call, text);
+        }
         if let Some(launched) = launched {
             let launch = |task: &mut Task| {
                 task.cli_id = Some(launched.id.clone());
@@ -247,7 +253,8 @@ impl Tasks {
         }
     }
 
-    /// The CLI's word that a task ended, which has the last say. The task it named, if any.
+    /// The CLI's word that a task ended, which has the last say. The task it named, if any, that
+    /// has an end to tell of.
     pub(crate) fn end_task(
         &mut self,
         (task_id, tool): (Option<&str>, Option<&str>),
@@ -256,9 +263,22 @@ impl Tasks {
         result: &str,
         now: Timestamp,
     ) -> Option<String> {
-        let state = state_of_status(status);
+        let moved = self.moved_as(task_id).cloned();
+        let (state, is_end_untold) = match state_of_status(status) {
+            TaskState::Done => completed(summary, result, moved.as_ref()),
+            state => (state, false),
+        };
+        if is_only_begun(state, summary) {
+            self.list
+                .retain(|task| task_id.is_none() || task.cli_id.as_deref() != task_id);
+            return None;
+        }
         let end = |task: &mut Task| {
+            if let Some(moved) = &moved {
+                moved.name_ended(task);
+            }
             task.state = state;
+            task.is_end_untold = is_end_untold;
             task.ended_at = task.ended_at.or(Some(now));
             task.summary = summary.to_owned();
             let keeps_own =
@@ -276,8 +296,8 @@ impl Tasks {
             return Some(known.id.clone());
         }
         let id = task_id.or(tool)?;
-        // Started before this conversation was listening: how it ended is all there is.
         let mut task = new_task(id, TaskKind::Other, None);
+        // Started before this conversation was listening: how it ended is all there is.
         task.title = summary.to_owned();
         end(&mut task);
         self.add(task);
@@ -321,6 +341,9 @@ impl Tasks {
             };
             task.command = item.command.clone();
             task.is_background = true;
+            if let Some(moved) = self.moved_as(Some(&item.id)) {
+                moved.name(&mut task);
+            }
             self.add(task);
         }
     }

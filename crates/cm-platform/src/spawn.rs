@@ -17,20 +17,24 @@ use nix::sys::wait::WaitStatus;
 const POSIX_SPAWN_SETSID: libc::c_int = 0x0400;
 
 const DEV_NULL: &CStr = c"/dev/null";
+const ROOT: &CStr = c"/";
 const DISCLAIM_SYMBOL: &CStr = c"responsibility_spawnattrs_setdisclaim";
 
 type DisclaimFn = unsafe extern "C" fn(*mut libc::posix_spawnattr_t, libc::c_int) -> libc::c_int;
 
 /// Starts `program` in a new session with stdio on `/dev/null`, no inherited descriptors,
-/// default signal handling, and only the environment variables that `keep_env` accepts. The
-/// child disclaims responsibility, so macOS privacy prompts name it rather than whichever
-/// terminal or app started it. Returns the child's process id; the caller must reap it.
+/// default signal handling, and only the environment variables that `keep_env` accepts. It runs
+/// in the root folder: in the caller's, it would keep the disk that one is on from being ejected
+/// for as long as it runs. The child disclaims responsibility, so macOS privacy prompts name it
+/// rather than whichever terminal or app started it. Returns the child's process id; the caller
+/// must reap it.
 #[allow(clippy::disallowed_methods)] // posix_spawn with POSIX_SPAWN_CLOEXEC_DEFAULT.
 pub fn spawn_detached(
     program: &Path,
     args: &[&OsStr],
     keep_env: impl Fn(&OsStr) -> bool,
 ) -> io::Result<u32> {
+    let program = std::path::absolute(program)?;
     let path = CString::new(program.as_os_str().as_bytes())?;
     let argv: Vec<CString> = std::iter::once(program.as_os_str())
         .chain(args.iter().copied())
@@ -52,6 +56,7 @@ pub fn spawn_detached(
     attributes.configure()?;
     let mut actions = FileActions::new()?;
     actions.open_dev_null()?;
+    actions.enter_root()?;
 
     let mut pid: libc::pid_t = 0;
     // SAFETY: every pointer refers to a live, initialized value owned by this frame; the
@@ -296,6 +301,11 @@ impl FileActions {
         }
         Ok(())
     }
+
+    fn enter_root(&mut self) -> io::Result<()> {
+        // SAFETY: `self.raw` is initialized and ROOT is NUL-terminated and static.
+        check(unsafe { libc::posix_spawn_file_actions_addchdir_np(&mut self.raw, ROOT.as_ptr()) })
+    }
 }
 
 impl Drop for FileActions {
@@ -350,8 +360,12 @@ mod tests {
 
     /// Starts `script` in `/bin/sh` the way the daemon starts, and returns how it ended.
     fn reaped_end_of(script: &str) -> ChildExit {
+        reaped_end_in(Path::new("/bin/sh"), script)
+    }
+
+    fn reaped_end_in(shell: &Path, script: &str) -> ChildExit {
         let args = [OsStr::new("-c"), OsStr::new(script)];
-        let pid = spawn_detached(Path::new("/bin/sh"), &args, |_| false).unwrap();
+        let pid = spawn_detached(shell, &args, |_| false).unwrap();
         reap_in_background(pid);
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
@@ -370,6 +384,22 @@ mod tests {
         assert_eq!(reaped_end_of("exit 3"), ChildExit::Code(3));
         assert_eq!(reaped_end_of("kill -KILL $$"), ChildExit::Signal(9));
         assert_eq!(reaped_child(u32::MAX), None, "not a child");
+    }
+
+    #[test]
+    fn a_child_does_not_stay_in_the_folder_it_was_started_from() {
+        let script = "[ \"$(/bin/pwd -P)\" = / ]";
+        assert_eq!(reaped_end_of(script), ChildExit::Code(0));
+    }
+
+    #[test]
+    fn a_program_given_from_the_callers_folder_is_found() {
+        let here = std::env::current_dir().unwrap();
+        // By way of this folder's own name, so that it leads nowhere from the root folder.
+        let mut shell = Path::new("..").join(here.file_name().unwrap());
+        shell.extend(here.components().skip(1).map(|_| ".."));
+        shell.push("bin/sh");
+        assert_eq!(reaped_end_in(&shell, "exit 3"), ChildExit::Code(3));
     }
 
     #[test]

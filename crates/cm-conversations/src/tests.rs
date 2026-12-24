@@ -203,7 +203,9 @@ fn a_registration_is_at_work_unless_it_says_it_is_idle() {
     assert_eq!(found(r#","status":"waiting""#), (false, true));
     assert_eq!(found(r#","status":"shell""#), (false, true));
     assert_eq!(found(r#","status":"idle""#), (false, false));
-    assert_eq!(found(""), (false, false), "an old one says nothing");
+    // An old one says nothing; the account's helper passes that on as null.
+    assert_eq!(found(""), (false, true), "not known");
+    assert_eq!(found(r#","status":null"#), (false, true));
 }
 
 #[test]

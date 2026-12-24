@@ -243,6 +243,7 @@ fn pins_each_need_state_and_reason() {
         (PermissionModeId::Plan, "plan"),
         (PermissionModeId::Auto, "auto"),
         (PermissionModeId::Bypass, "bypass"),
+        (PermissionModeId::DontAsk, "dontAsk"),
     ] {
         pins(&mode, json!(text));
     }

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { settleLastPlace } from '@/app/lastPlace';
 import { useOpenMoves } from '@/features/accounts/disk/useOpenMoves';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { saveHeldChats } from '@/features/terminal/chatHosting';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
@@ -31,6 +32,8 @@ export function MoveToApplicationsDialog({ isOpen, onOpenChange }: ModalProps) {
     setError(null);
     setMoving(true);
     try {
+      // Drafts and waiting messages go to their hosts first: moving stops the service.
+      await saveHeldChats();
       // Opened from there, the app goes back to where the person is now.
       settleLastPlace();
       // In the app the shell quits before this resolves.

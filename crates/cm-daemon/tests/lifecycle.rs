@@ -513,6 +513,25 @@ async fn stop_all_stops_every_account() {
     daemon.stop().await;
 }
 
+/// A client that subscribes now is not told `notice`: a change made after its snapshot comes
+/// first. What a daemon says by itself as it starts can come between the two on a busy computer.
+async fn expect_told_no_more(daemon: &TestDaemon, notice: NoticeCode) {
+    let client = daemon.client().await;
+    let mut events = client.subscribe(None).await.unwrap();
+    assert!(matches!(
+        events.next_event().await,
+        Some(Event::Snapshot(_))
+    ));
+    create_proxy(&client, "marker").await;
+    let event = next_event(&mut events, |event| match event {
+        Event::ProxyChanged(_) => true,
+        Event::Notice(told) => told.code == notice,
+        _ => false,
+    })
+    .await;
+    assert!(matches!(event, Event::ProxyChanged(_)), "told again");
+}
+
 #[tokio::test]
 async fn a_crash_is_reported_once() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -541,17 +560,7 @@ async fn a_crash_is_reported_once() {
         Some(Event::Notice(notice)) if notice.code == NoticeCode::DaemonRecovered
     ));
 
-    let other = daemon.client().await;
-    let mut second = other.subscribe(None).await.unwrap();
-    assert!(matches!(
-        second.next_event().await,
-        Some(Event::Snapshot(_))
-    ));
-    create_proxy(&other, "marker").await;
-    assert!(matches!(
-        second.next_event().await,
-        Some(Event::ProxyChanged(_))
-    ));
+    expect_told_no_more(&daemon, NoticeCode::DaemonRecovered).await;
 
     let dir = daemon.stop().await;
     let daemon = TestDaemon::start_in(dir, fast_timing()).await;
@@ -594,17 +603,7 @@ async fn accounts_stopped_for_an_update_are_reported_once() {
         Some(Event::Notice(notice)) if notice.code == NoticeCode::DaemonUpdated
     ));
 
-    let other = daemon.client().await;
-    let mut second = other.subscribe(None).await.unwrap();
-    assert!(matches!(
-        second.next_event().await,
-        Some(Event::Snapshot(_))
-    ));
-    create_proxy(&other, "marker").await;
-    assert!(matches!(
-        second.next_event().await,
-        Some(Event::ProxyChanged(_))
-    ));
+    expect_told_no_more(&daemon, NoticeCode::DaemonUpdated).await;
     daemon.stop().await;
 }
 

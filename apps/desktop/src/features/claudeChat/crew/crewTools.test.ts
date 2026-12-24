@@ -200,6 +200,8 @@ describe('a crew call in words', () => {
     expect([approved, denied, passed].map(answerWent)).toEqual(['approved', 'denied', 'passed_on']);
     expect(approvesAlways(approved)).toBe(true);
     expect(approvesAlways(decided({ approve: false, always: true }))).toBe(false);
+    const once = { task: { id: 't00001' }, once_only: 'approved this once', next: '…' };
+    expect(approvesAlways(decided({ approve: true, always: true }, once))).toBe(false);
     expect(adviceOf(passed)).toBe(false);
     expect(crewStepTitle(approved, false, t, titleOf)).toBe('核准了「登入頁」的指令');
     expect(crewStepTitle(denied, false, t, titleOf)).toBe('沒有核准「登入頁」的指令');
@@ -214,16 +216,18 @@ describe('a crew call in words', () => {
         { task: 't00002', question: 'q4', approve: false, answer: '不要動正式站' },
         { task: 't00003', question: 'q5', approve: true, to_person: true },
         { task: 't00001', question: 'q9', approve: true, always: true },
+        { task: 't00002', question: 'q7', approve: true, always: true },
       ],
     };
     const running = tool('answer', { input, state: 'running' });
     expect(tasksOfCall(running)).toEqual(['t00001', 't00002', 't00003']);
-    expect(crewStepTitle(running, true, t, titleOf)).toBe('正在決定 4 條指令');
+    expect(crewStepTitle(running, true, t, titleOf)).toBe('正在決定 5 條指令');
     const results = [
       { task: { id: 't00001', title: '登入頁' }, question: 'q1', result: 'approved' },
       { task: { id: 't00002', title: '權杖' }, question: 'q4', result: 'denied' },
       { task: { id: 't00003', title: '報表' }, question: 'q5', result: 'passed_on' },
       { task: { id: 't00001' }, question: 'q9', result: 'refused', reason: '已經決定過了' },
+      { task: { id: 't00002' }, question: 'q7', result: 'approved', once_only: '…' },
     ];
     const done = tool('answer', { input, output: JSON.stringify({ results, next: '…' }) });
     expect(decisionsOf(done)).toEqual([
@@ -231,9 +235,10 @@ describe('a crew call in words', () => {
       { id: 't00002', title: '權杖', result: 'denied', reason: '', isStanding: false },
       { id: 't00003', title: '報表', result: 'passed_on', reason: '', isStanding: false },
       { id: 't00001', title: '', result: 'refused', reason: '已經決定過了', isStanding: false },
+      { id: 't00002', title: '', result: 'approved', reason: '', isStanding: false },
     ]);
     expect(titleInAnswer(done, 't00002')).toBe('權杖');
-    expect(crewStepTitle(done, false, t, titleOf)).toBe('決定了 3 條指令');
+    expect(crewStepTitle(done, false, t, titleOf)).toBe('決定了 4 條指令');
     expect(decisionsOf(tool('answer', { input: { task: 't00001', approve: true } }))).toBeNull();
   });
 

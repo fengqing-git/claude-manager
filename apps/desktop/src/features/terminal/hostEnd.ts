@@ -1,7 +1,7 @@
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { isTakenOver } from '@/features/claudeChat/pluginChat';
 import { detachedPortSettled } from '@/features/claudeChat/viewer/daemonAsk';
-import type { ChatHost, ChatRecord, PluginActor } from '@/ipc/types';
+import type { ChatHost, ChatRecord, ChatRef, PluginActor } from '@/ipc/types';
 import {
   chatHostOf,
   endHost as end,
@@ -44,7 +44,7 @@ async function endUnlessHeld(client: HostClient, host: string): Promise<void> {
   else unmarkClosing(holder);
 }
 
-/** By session: conversations whose tab closed, while their worktree is removed or let go. */
+/** By session: what closed tabs had, while their worktree is removed or let go. */
 const closing = new Map<string, Promise<void>>();
 
 /**
@@ -54,6 +54,37 @@ const closing = new Map<string, Promise<void>>();
  */
 export function closingOf(session: string): Promise<void> | null {
   return closing.get(session.toLowerCase()) ?? null;
+}
+
+function noteClosing(session: string, ended: Promise<void>): void {
+  const key = session.toLowerCase();
+  closing.set(key, ended);
+  void ended.then(() => {
+    if (closing.get(key) === ended) closing.delete(key);
+  });
+}
+
+/**
+ * The sessions `/clear` went on from in `chat`, whose folder is the same worktree. A host names
+ * only the latest: the background service knows them all, however often the app was opened since.
+ */
+async function clearedBefore(client: HostClient, chat: ChatRef): Promise<readonly string[]> {
+  try {
+    const { live } = await client.call('chat.list', { instance: chat.instance, limit: 1 });
+    return live.find((entry) => entry.chat.session === chat.session)?.previous ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Has whoever opens `chat`, or one it went on from, wait for `ended`. */
+async function noteAllClosing(
+  client: HostClient,
+  chat: ChatRef,
+  ended: Promise<void>,
+): Promise<void> {
+  noteClosing(chat.session, ended);
+  for (const session of await clearedBefore(client, chat)) noteClosing(session, ended);
 }
 
 /**
@@ -99,12 +130,7 @@ export function endChatHost(tabId: string): void {
   }
   markClosing(client, host);
   const ended = removal.then(() => endUnlessHeld(client, host.id));
-  const session = host.chat?.session.toLowerCase();
-  if (session === undefined) return;
-  closing.set(session, ended);
-  void ended.then(() => {
-    if (closing.get(session) === ended) closing.delete(session);
-  });
+  if (host.chat) void noteAllClosing(client, host.chat, ended);
 }
 
 /**

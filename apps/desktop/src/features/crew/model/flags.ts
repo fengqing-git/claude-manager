@@ -6,7 +6,7 @@ import type { CrewReview, CrewTask } from '@/ipc/types';
 import { nestQuotes, wrapperIn } from '@/lib/quotes';
 import { answerWait } from '../board/boardModel';
 import { verifyStateWords } from '../verify/verifyWords';
-import { oneLine, type WordContext } from './taskWords';
+import { lastStep, type WordContext } from './taskWords';
 
 export type FlagKind =
   | 'variant'
@@ -99,7 +99,7 @@ function quietFlag(task: CrewTask, context: FlagContext, t: TFunction): TaskFlag
   const since = task.lastOutputAt;
   if (task.state !== 'working' || context.isPaused || since === undefined) return null;
   if (context.now - Date.parse(since) < QUIET_AFTER_MS) return null;
-  const step = oneLine(task.lastTool?.text);
+  const step = lastStep(task, t);
   return {
     kind: 'quiet',
     text: t('crewRail.flags.quiet', { span: context.span(since, context.now) }),

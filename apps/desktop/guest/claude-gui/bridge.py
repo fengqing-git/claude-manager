@@ -52,6 +52,10 @@ UNWATCHED_S = 60
 WATCH_EVERY_S = 5
 # The expired requests an answer is still refused for by name.
 MAX_EXPIRED = 256
+# An answer handed to the plugin is kept this long and given again when the plugin asks again: the
+# reply that carried it may have been lost on its way.
+GIVEN_S = 60
+MAX_GIVEN = 256
 try:
     # A test waits less; nothing makes it wait longer.
     UNWATCHED_S = min(UNWATCHED_S, max(1, int(os.environ.get("CM_BRIDGE_UNWATCHED_S", ""))))
@@ -206,6 +210,9 @@ class Bridge:
         self.waiters = {}
         # Requests withdrawn as expired, oldest first: an answer to one is refused, not dropped.
         self.expired = {}
+        # Answers handed to the plugin and when, oldest first. Their requests are settled and in no
+        # other table: nothing here counts as open.
+        self.given = {}
         # The open requests the app answers whichever pane is on screen.
         self.app_requests = set()
         # Per open request, the indexes of the suggestions the view was shown.
@@ -213,6 +220,8 @@ class Bridge:
         self.view = "chat"
         self.next_id = 0
         self.greeted = False
+        # How many plugins have said hello.
+        self.greetings = 0
         # (pid, start) of the `claude` whose plugin last spoke here, None for what is not known.
         self.plugin = (None, None)
         self.out = threading.Lock()
@@ -233,6 +242,8 @@ class Bridge:
             self.view = view
             if view != "terminal":
                 return
+            if is_ending:
+                self.given.clear()
             released = [
                 key
                 for key, value in self.pending.items()
@@ -286,8 +297,30 @@ class Bridge:
             self.tell_expired(key)
         return gone
 
+    def take_answer(self, key):
+        """With the state held: the answer to a request, None when there is none to give. It stays
+        in `given` for a while and is given again. No id is ever used twice, so only the hook that
+        opened the request can ask for it."""
+        answer = self.pending.get(key)
+        if answer is None:
+            answer, _ = self.given.pop(key, (None, 0))
+        else:
+            del self.pending[key]
+            self.forget(key)
+        if answer is not None:
+            self.given[key] = (answer, time.monotonic())
+            while len(self.given) > MAX_GIVEN:
+                del self.given[next(iter(self.given))]
+        return answer
+
+    def forget_given(self, now):
+        """Lets go of every answer last handed over more than `GIVEN_S` ago."""
+        with self.state:
+            self.given = {key: (answer, at) for key, (answer, at) in self.given.items() if now - at <= GIVEN_S}
+
     def watch(self):
-        """Runs `expire_unwatched` every few seconds for as long as the bridge runs."""
+        """Runs `expire_unwatched` and `forget_given` every few seconds for as long as the bridge
+        runs."""
         every = min(WATCH_EVERY_S, UNWATCHED_S / 2)
         last = time.monotonic()
         while True:
@@ -297,8 +330,11 @@ class Bridge:
                 with self.state:
                     for key in self.asked:
                         self.asked[key] = now
+                    for key, (answer, _) in self.given.items():
+                        self.given[key] = (answer, now)
             else:
                 self.expire_unwatched(now)
+                self.forget_given(now)
             last = now
 
     def answer(self, key, decision, answers=None, message=None, suggestion=None, label=None):
@@ -373,11 +409,12 @@ class Bridge:
 
     def wait_permission(self, key, wait_s=POLL_S):
         """Holds the plugin's poll until the request is answered, for `wait_s` at most (never past
-        `POLL_S`): the plugin asks for less as its hook's time runs out."""
+        `POLL_S`): the plugin asks for less as its hook's time runs out. A request already
+        answered gives the same answer again."""
         deadline = time.monotonic() + max(0, min(POLL_S, wait_s))
         with self.state:
             if key not in self.pending:
-                return {"decision": "terminal"}
+                return self.take_answer(key) or {"decision": "terminal"}
             self.waiters[key] = self.waiters.get(key, 0) + 1
             try:
                 while self.pending.get(key, "") is None:
@@ -389,41 +426,44 @@ class Bridge:
                 if key in self.waiters:
                     self.waiters[key] -= 1
                     self.asked[key] = time.monotonic()
-            # Withdrawn while this poll waited.
-            if key not in self.pending:
-                return {"decision": "terminal"}
-            self.forget(key)
-            return self.pending.pop(key)
+            # Without an answer it was withdrawn while this poll waited.
+            return self.take_answer(key) or {"decision": "terminal"}
 
     def cancel_permission(self, key, reason="aborted"):
         """The plugin withdraws a request: a stop (`aborted`), its hook's time running out
         (`expired`), or a hook that failed handing it to the terminal (`terminal`). An answer the
-        bridge took and the plugin has not read is let go with a stop; otherwise the plugin gets
-        it back, as a poll would have given it, and goes on with it."""
+        bridge has, read before or not, is let go with a stop; otherwise the plugin gets it, as a
+        poll would have given it, and goes on with it."""
         with self.state:
-            current = self.pending.pop(key, "")
-            self.forget(key)
-            if current is None and reason == "expired":
+            is_open = self.pending.get(key, "") is None
+            answer = None if is_open or reason == "aborted" else self.take_answer(key)
+            if answer is None:
+                self.pending.pop(key, None)
+                self.given.pop(key, None)
+                self.forget(key)
+            if is_open and reason == "expired":
                 self.remember_expired(key)
             self.state.notify_all()
-        if current is None:
+        if is_open:
             told = {"type": "permission_cancel", "id": key}
             if reason != "terminal":
                 told["reason"] = reason
             self.emit(told)
-            return None
-        if isinstance(current, dict) and reason != "aborted":
-            return current
-        return None
+        return answer
 
     def wait_commands(self):
+        """The next commands for the plugin. One that waits as another says hello goes without any:
+        its `claude` may have ended, and what it took would be lost."""
         deadline = time.monotonic() + POLL_S
         with self.state:
-            while not self.commands:
+            greetings = self.greetings
+            while not self.commands and self.greetings == greetings:
                 left = deadline - time.monotonic()
                 if left <= 0:
                     break
                 self.state.wait(left)
+            if self.greetings != greetings:
+                return {"commands": []}
             taken, self.commands = self.commands, []
         return {"commands": taken}
 
@@ -435,7 +475,10 @@ class Bridge:
             plugin = None
         if not isinstance(tier, str) or tier not in PLUGIN_TIERS:
             tier = None
-        self.greeted = True
+        with self.state:
+            self.greeted = True
+            self.greetings += 1
+            self.state.notify_all()
         if tier in ("prepend", "append"):
             set_seated(True)
         elif tier == "user":
@@ -457,10 +500,12 @@ class Bridge:
 
     def note_plugin(self, pid):
         """Keeps who the plugin's `claude` is. Its start goes with its pid: the lock it puts on its
-        worktree names both, which no later process with the same pid can match."""
+        worktree names both, which no later process with the same pid can match. A note of it stays
+        in the account's home, for the locks it leaves when this Linux is stopped under it."""
         known, start = self.plugin
         if pid is not None and (pid != known or start is None):
             self.plugin = (pid, process_start(pid))
+            start_claude_note(self.plugin)
 
     def is_plugin_alive(self):
         """Whether the `claude` whose plugin last spoke here still runs. No when none ever did."""

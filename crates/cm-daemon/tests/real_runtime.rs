@@ -12,8 +12,8 @@ use cm_client::{SessionEvent, attach};
 use cm_proto::method;
 use cm_proto::{
     AddFolder, AttachParams, BootPhase, DeleteInstance, ErrorCode, Event, ExitStatus, FolderTarget,
-    InstanceState, NoticeCode, PreferencesPatch, Program, ProxyHealth, SetupState, StartInstance,
-    StopInstance, TerminalEnv, TtyRequest,
+    InstancePatch, InstanceState, NoticeCode, PreferencesPatch, Program, ProxyHealth, SetupState,
+    StartInstance, StopInstance, TerminalEnv, TtyRequest, UpdateInstance,
 };
 use common::real::{RealDaemon, until};
 use common::{canonical, create_instance, next_event, project_dir};
@@ -363,6 +363,17 @@ async fn shared_folders_reach_a_running_account_at_once() {
     let client = daemon.client().await;
     let proxy = daemon.proxy(&client, "local").await;
     let view = create_instance(&client, "Work", Some(proxy)).await;
+    // As the App makes every account: its conversations are kept in step with this computer.
+    client
+        .call::<method::InstanceUpdate>(UpdateInstance {
+            id: view.instance.id,
+            patch: InstancePatch {
+                sync_host_sessions: Some(true),
+                ..InstancePatch::default()
+            },
+        })
+        .await
+        .unwrap();
     client
         .call::<method::InstanceStart>(start(true))
         .await
@@ -395,8 +406,8 @@ async fn shared_folders_reach_a_running_account_at_once() {
         .await
         .unwrap();
     assert!(!shared_paths().contains(&canonical(project.path())));
-    // Conversations are shared with the other accounts by default.
-    let has_pool = vm
+    // The conversations stay shared.
+    let keys: Vec<String> = vm
         .share_sets
         .lock()
         .unwrap()
@@ -404,8 +415,9 @@ async fn shared_folders_reach_a_running_account_at_once() {
         .unwrap()
         .0
         .keys()
-        .any(|key| key.as_str() == "sessions");
-    assert!(has_pool);
+        .map(|key| key.as_str().to_owned())
+        .collect();
+    assert_eq!(keys, ["conversations"]);
     daemon.stop().await;
 }
 
@@ -442,7 +454,8 @@ async fn a_crash_fails_the_account_which_can_start_again() {
         .await
         .unwrap();
     assert_eq!(status.state, InstanceState::Running);
-    assert_eq!(daemon.hypervisor.launches(), 2);
+    // The disk initializer's before the first start, then one for each start.
+    assert_eq!(daemon.hypervisor.launches(), 3);
     daemon.stop().await;
 }
 
@@ -544,8 +557,10 @@ async fn shutting_down_stops_running_accounts_gracefully() {
             .await
             .unwrap();
     }
-    let vms: Vec<_> = daemon.hypervisor.vms.lock().unwrap().clone();
-    assert_eq!(vms.len(), 2);
+    let launched = daemon.hypervisor.vms.lock().unwrap().clone();
+    // The disk initializers ended before their accounts started.
+    let vms: Vec<_> = launched.iter().filter(|vm| !vm.is_stopped()).collect();
+    assert_eq!((launched.len(), vms.len()), (4, 2));
     drop(client);
     let RealDaemon {
         daemon, hypervisor, ..

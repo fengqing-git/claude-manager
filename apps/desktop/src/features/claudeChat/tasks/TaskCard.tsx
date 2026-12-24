@@ -1,6 +1,14 @@
 import type { TFunction } from 'i18next';
 import { CircleAlert, GitBranch, Square } from 'lucide-react';
-import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -10,9 +18,11 @@ import { ChatIconButton } from '../kit/ChatButton';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_XS } from '../kit/icons';
 import { Markdown } from '../Markdown';
+import { ReadOnlyContext } from '../stopped/readOnly';
 import { ToolRow } from '../ToolGroup';
 import { toolTitle } from '../toolActivity';
 import { isQuietTool } from '../toolSummary';
+import { exitCodeOnHost } from '../tools/hostCommand';
 import styles from './TaskCard.module.css';
 import { TaskRun } from './TaskRun';
 import { type BackgroundTask, exitOf, plainOutput, taskDuration } from './taskModel';
@@ -21,7 +31,10 @@ import { canStopTask } from './taskStop';
 import { pendingStop, stopFromPanel } from './tasksActions';
 import { type TaskRunSource, type TaskRunWords, useTaskRun } from './useTaskRun';
 import { useTaskWords } from './useTaskWords';
+import { useToldTask } from './useToldTask';
 
+/** The CLI's line on a call to a server that it waited for no longer, however that went. */
+const SERVER_COMPLETED = /^MCP task \S+ \([^)]*\) completed\b/;
 const OUTPUT_POLL_MS = 2000;
 const FLASH_MS = 1400;
 /** Rows that held the focus as they left one list of the panel, for the same task in the next. */
@@ -87,6 +100,10 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 }
 
 function endingLine(task: BackgroundTask, t: TFunction): string {
+  if (SERVER_COMPLETED.test(task.summary)) {
+    const code = exitCodeOnHost(task.result);
+    return code === undefined ? '' : t('chat.tasks.exitCode', { code });
+  }
   const exit = exitOf(task.summary);
   if (exit?.note) return t('chat.tasks.exitCodeNote', { code: exit.code, note: exit.note });
   if (exit) return t('chat.tasks.exitCode', { code: exit.code });
@@ -309,9 +326,11 @@ export function TaskCard({
   const [isFlashing, setIsFlashing] = useState(false);
   // Details stay in place once opened, so closing can animate and open rows keep their scroll.
   const [hasOpened, setHasOpened] = useState(isExpanded);
-  const title = words.title(task);
+  const told = useToldTask(tabId, task);
+  const title = words.title(told);
   const duration = taskDuration(task, now);
-  const canStop = canStopTask(task);
+  const isReadOnly = useContext(ReadOnlyContext);
+  const canStop = !isReadOnly && canStopTask(task);
   useLiveOutput(tabId, task, isExpanded);
   useFocusHandOff(tabId, task.id, row, head);
 
@@ -385,7 +404,7 @@ export function TaskCard({
         {canStop && <StopButton tabId={tabId} task={task} title={title} />}
       </div>
       <div id={panel} className={styles.fold} inert={!isExpanded}>
-        <div className={styles.foldInner}>{hasOpened && <TaskDetails task={task} run={run} />}</div>
+        <div className={styles.foldInner}>{hasOpened && <TaskDetails task={told} run={run} />}</div>
       </div>
     </li>
   );

@@ -22,7 +22,7 @@ import { useScrolledPast } from './usePageScroll';
 
 export interface LocalPluginPageProps {
   installed: InstalledPlugin;
-  /** Why the store's page isn't here; none while the store isn't open, or not known to be yet. */
+  /** Why the store's page isn't here; none while the store is closed or has not answered yet. */
   error: unknown;
   onRetry: () => void;
   backHref: string;

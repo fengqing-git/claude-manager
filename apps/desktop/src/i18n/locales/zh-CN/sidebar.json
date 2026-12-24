@@ -129,7 +129,7 @@
         "titleElsewhere": "{count, plural, other {# 个对话}}正在别处开着",
         "each": "每个对话都会运行一个 Claude Code 程序，占用一些内存。它们会一个接一个地开启，中途可以停下。",
         "start": "“{name}”的沙箱没有在运行，会先启动它，可能要等一会儿。",
-        "takeOver": "另外 {count, plural, other {# 个}}正在别处开着，也在这里接手",
+        "takeOver": "另外 {count, plural, other {# 个}}正在别处开着，在这里也继续",
         "interleaved": "同时在两个地方续写，内容会交错在一起。",
         "confirm": "开启 {count, plural, other {# 个}}",
         "confirmStart": "启动并开启 {count, plural, other {# 个}}"
@@ -141,6 +141,7 @@
         "allOpen": "“{name}”的对话都已经开着",
         "failed": "{count, plural, other {# 个对话}}没能开启",
         "names": "没能开启的：{names}。",
+        "slow": "等了两分钟还没启动好的：{names}。",
         "show": "查看",
         "stopped": "已停下",
         "memory": {

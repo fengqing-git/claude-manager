@@ -25,7 +25,7 @@ use cm_proto::{
 };
 use common::membership::{self, EMAIL};
 use common::real::{RealDaemon, exit_ip_service};
-use common::{TestDaemon, WAIT, eventually, fast_timing, next_event, ready_instance};
+use common::{TestDaemon, eventually, fast_timing, next_event, patience, ready_instance};
 
 const CLI: &str = "cli@example.com";
 const DESK: &str = "Desk@Example.com";
@@ -256,7 +256,7 @@ impl Played {
         let mut tunnel = open_desktop_app(&options, &id.to_string(), DesktopApp::Claude)
             .await
             .unwrap();
-        tokio::time::timeout(WAIT, async {
+        tokio::time::timeout(patience(), async {
             loop {
                 match tunnel.next_event().await.unwrap() {
                     DesktopEvent::Ready => return,

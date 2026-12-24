@@ -117,6 +117,24 @@ describe('the question', () => {
     expect(onFork).not.toHaveBeenCalled();
   });
 
+  it.each<[where: string, place: OpenPlace]>([
+    ['anywhere else', { busy: false, isUnsure: true }],
+    ['in a Claude Desktop', { instance: ids.work, busy: false, desktop: true, isUnsure: true }],
+  ])('only says that it can’t tell whether it is open %s', async (_where, place) => {
+    const { dialog, names, user, onTakeOver } = await ask([place]);
+    expect(dialog).toHaveAccessibleName('還不能確定這段對話有沒有開在別處');
+    expect(dialog).toHaveAccessibleDescription(
+      '請稍後再試，或先分岔：帶著目前為止的內容另開一段新的對話，原本的不受影響。',
+    );
+    expect(names()).toEqual(['取消', FORK, HERE_TOO]);
+    const here = within(dialog).getByRole('button', { name: HERE_TOO });
+    expect(here).toHaveAccessibleDescription('如果它正開在別處，兩邊會同時寫，內容會交錯在一起。');
+    // No word of a place that has it: there may be none.
+    expect(dialog).not.toHaveTextContent(/使用中|那邊|桌面版/);
+    await user.click(here);
+    expect(onTakeOver).toHaveBeenCalledOnce();
+  });
+
   it('goes from button to button with Tab, and Esc cancels', async () => {
     const { user, names, onDismiss, onFork, onTakeOver } = await ask([at(ids.personal)]);
     await waitFor(() => expect(names()).toContain('前往 Personal'));

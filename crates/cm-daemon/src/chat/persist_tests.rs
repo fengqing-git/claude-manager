@@ -115,6 +115,57 @@ fn a_switch_that_waits_is_kept_and_one_in_words_unknown_here_let_go_alone() {
 }
 
 #[test]
+fn a_message_taken_back_is_kept_by_its_key_and_an_older_file_has_none() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join(FILE);
+    let mut kept = saved();
+    save(dir.path(), &kept).unwrap();
+    // What an older version wrote.
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(!written.contains("withdrawn"), "{written}");
+    assert!(load(dir.path()).unwrap().withdrawn.is_empty());
+
+    kept.withdrawn = vec![WithdrawnKey {
+        key: "k0".into(),
+        at: kept.updated_at,
+    }];
+    save(dir.path(), &kept).unwrap();
+    let config = load(dir.path()).unwrap().resume_config().unwrap();
+    assert_eq!(config.withdrawn, kept.withdrawn);
+    // Until the engine has it back.
+    assert_eq!(SavedConversation::new(&config).withdrawn, kept.withdrawn);
+}
+
+#[test]
+fn a_turn_that_did_not_finish_is_kept_for_the_session_taken_up_again_alone() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let mut kept = saved();
+    save(dir.path(), &kept).unwrap();
+    // What an older version wrote.
+    let written = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
+    assert!(!written.contains("isTurnUnfinished"), "{written}");
+    assert!(!load(dir.path()).unwrap().is_turn_unfinished);
+
+    kept.is_turn_unfinished = true;
+    kept.resume = Some(SESSION.into());
+    save(dir.path(), &kept).unwrap();
+    let config = load(dir.path()).unwrap().resume_config().unwrap();
+    assert!(config.is_turn_unfinished);
+    // Until the engine has it back.
+    assert!(SavedConversation::new(&config).is_turn_unfinished);
+
+    kept.resume = None;
+    let fork = LaunchStart::Fork {
+        session: SESSION.into(),
+    };
+    for start in [kept.start.clone(), fork] {
+        kept.start = start;
+        let config = kept.resume_config().unwrap();
+        assert!(!config.is_turn_unfinished, "{:?}", config.start);
+    }
+}
+
+#[test]
 fn reads_back_more_of_the_longest_messages_than_a_queue_takes() {
     let dir = tempfile::TempDir::new().unwrap();
     let mut kept = saved();

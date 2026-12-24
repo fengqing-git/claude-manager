@@ -70,4 +70,10 @@ phoneTerminals?: Array<ChatHostPhone>,
  * size, centred, until it takes its own back (`takeSize`). Absent while the pane or nobody
  * has it, and from older daemons.
  */
-terminalFit?: ChatHostFit, };
+terminalFit?: ChatHostFit, 
+/**
+ * Said by `chatHost.list` alone, on one host of an answer that left some out: asking again
+ * with this as `after` gives those. Absent when none is left, everywhere else, and from
+ * older daemons.
+ */
+next?: string, };

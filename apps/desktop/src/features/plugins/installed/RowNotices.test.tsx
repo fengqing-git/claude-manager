@@ -1,10 +1,14 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { createMockConnection } from '@/ipc/mock';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiError, DaemonError } from '@/ipc/errors';
+import type { MethodName } from '@/ipc/methods';
+import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import type { InstalledPlugin, PluginFailedUpdate, PluginProgress } from '@/ipc/types';
 import { daemonFeed } from '@/test/daemonFeed';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { InstalledPlugins } from './InstalledPlugins';
+
+type Call = (method: MethodName, params: unknown) => Promise<unknown>;
 
 const MENU = '「對話匯出」的動作';
 const RUNNING = '正在更新到 2.3.0';
@@ -13,11 +17,25 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+/** An update asked for in the row goes on until 「取消」 stops it. */
+function holdUpdates({ client }: MockConnection): void {
+  const call = client.call.bind(client) as Call;
+  let stop = () => {};
+  vi.spyOn(client, 'call').mockImplementation(((method: MethodName, params: unknown) => {
+    if (method === 'plugin.cancel') stop();
+    if (method !== 'plugin.update') return call(method, params);
+    return new Promise<unknown>((_, reject) => {
+      stop = () => reject(new DaemonError(apiError('cancelled', 'stopped')));
+    });
+  }) as typeof client.call);
+}
+
 /** The row of 「對話匯出」, which has an update; `tell` says what became of it since. */
 async function showRow() {
   window.history.replaceState(null, '', '/?plugins=all');
   const connection = createMockConnection({ live: false, latency: 0 });
   const list = await connection.client.call('plugin.list', null);
+  holdUpdates(connection);
   const { ready, send } = daemonFeed(connection);
   const { user, unmount } = renderWithProviders(<InstalledPlugins />, { connection });
   await ready;
@@ -147,6 +165,83 @@ describe('the keyboard while an update comes and goes by itself', () => {
     tell({ updating: true });
     await user.click(await within(sheet).findByRole('button', { name: '完成' }));
     await waitFor(() => expect(within(row).getByRole('button', { name: '取消' })).toHaveFocus());
+    unmount();
+  });
+});
+
+describe('a key pressed twice in a row', () => {
+  const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The row with the keyboard on 「立即更新」, where time goes by only as `pass` says. */
+  async function showOnUpdate() {
+    const { row, button, unmount } = await showRow();
+    const update = await button('立即更新');
+    act(() => update.focus());
+    vi.useFakeTimers();
+    return {
+      unmount,
+      now: (name: string) => within(row).getByRole('button', { name }),
+      isRunning: () => within(row).queryByRole('progressbar', { name: RUNNING }) !== null,
+    };
+  }
+
+  /** Presses `key` on what has the keyboard; the time after it is that between two quick presses. */
+  async function press(key: string) {
+    const target = document.activeElement ?? document.body;
+    fireEvent.keyDown(target, { key });
+    fireEvent.keyUp(target, { key });
+    await pass(150);
+  }
+
+  it.each([
+    { name: 'Enter', key: 'Enter' },
+    { name: 'the space bar', key: ' ' },
+  ])('does not stop the update it began: $name', async ({ key }) => {
+    const { now, isRunning, unmount } = await showOnUpdate();
+    await press(key);
+    expect(now('取消')).toHaveFocus();
+    await press(key);
+    expect(isRunning()).toBe(true);
+    expect(now('取消')).toHaveFocus();
+    unmount();
+  });
+
+  it('does not either where the second one is held down', async () => {
+    const { now, isRunning, unmount } = await showOnUpdate();
+    await press('Enter');
+    const cancel = now('取消');
+    fireEvent.keyDown(cancel, { key: 'Enter' });
+    for (let held = 0; held < 1_000; held += 50) {
+      await pass(50);
+      fireEvent.keyDown(cancel, { key: 'Enter', repeat: true });
+    }
+    fireEvent.keyUp(cancel, { key: 'Enter' });
+    await pass(150);
+    expect(isRunning()).toBe(true);
+    unmount();
+  });
+
+  it('counts on 取消 a moment later, and does not begin the update again then', async () => {
+    const { now, isRunning, unmount } = await showOnUpdate();
+    await press('Enter');
+    await pass(600);
+    await press('Enter');
+    expect(now('立即更新')).toHaveFocus();
+    await press('Enter');
+    expect(isRunning()).toBe(false);
+    expect(now('立即更新')).toHaveFocus();
+    unmount();
+  });
+
+  it('holds up no click: one on 取消 stops the update at once', async () => {
+    const { user, button, unmount } = await showRow();
+    await user.click(await button('立即更新'));
+    await user.click(await button('取消'));
+    expect(await button('立即更新')).toBeVisible();
     unmount();
   });
 });

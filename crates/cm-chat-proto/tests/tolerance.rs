@@ -141,8 +141,7 @@ fn reads_new_states_needs_and_modes() {
         Some(cm_chat_proto::CannotStart::Unknown),
         "something kept it from starting"
     );
-    let controls: ChatControls =
-        read(json!({ "mode": "dontAsk", "modes": ["default", "dontAsk"] }));
+    let controls: ChatControls = read(json!({ "mode": "turbo", "modes": ["default", "turbo"] }));
     assert_eq!(controls.mode, Some(PermissionModeId::Unknown));
     assert_eq!(
         controls.modes,

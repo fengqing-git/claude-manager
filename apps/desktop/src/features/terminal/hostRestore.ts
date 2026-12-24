@@ -2,7 +2,7 @@ import type { DaemonClient } from '@/ipc/client';
 import { toApiError } from '@/ipc/errors';
 import type { ChatHost, InstanceView } from '@/ipc/types';
 import { AttachQueue } from './attachQueue';
-import { chatHostOf, holdChatHost, releaseChatHost, withoutClosed } from './chatHosts';
+import { chatHostOf, everyHost, holdChatHost, releaseChatHost, withoutClosed } from './chatHosts';
 import { endLeftHost, isHostLeft, leaveHost } from './leftHosts';
 import { heldEndOf, planRestore } from './restorePlan';
 import type { SessionTarget } from './terminalRegistry';
@@ -130,7 +130,7 @@ function readAgainLater(target: RestoreTarget, error: unknown): void {
 async function restore(target: RestoreTarget): Promise<void> {
   let hosts: ChatHost[];
   try {
-    hosts = withoutClosed(target.client, await target.client.call('chatHost.list', {}));
+    hosts = withoutClosed(target.client, await everyHost(target.client));
   } catch (error) {
     readAgainLater(target, error);
     return;

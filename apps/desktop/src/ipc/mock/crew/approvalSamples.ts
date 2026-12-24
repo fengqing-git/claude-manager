@@ -77,6 +77,20 @@ export function scriptQuestion(at: string): CrewQuestion {
   };
 }
 
+/** The question of a member whose command runs the script among other parts, which is not read. */
+export function onceOnlyQuestion(at: string): CrewQuestion {
+  return {
+    id: 'q4',
+    kind: 'command',
+    command: 'cd scripts && ./check-sign-in.sh',
+    text: '部署預覽前先跑一次登入頁的檢查。',
+    summary: '到腳本資料夾跑登入頁的檢查；不改任何檔案。',
+    to: 'you',
+    at,
+    isOnceOnly: true,
+  };
+}
+
 export function showApprovals(crew: CrewState, at: (minutesAgo: number) => string): void {
   keepScript(crew, SHA_NOW, textOf(NOW));
   keepScript(crew, SHA_BEFORE, textOf(BEFORE));

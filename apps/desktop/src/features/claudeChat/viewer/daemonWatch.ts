@@ -17,6 +17,7 @@ import { isSameChat, readChatRef } from './decode';
 import { endedByEngine } from './engineFailure';
 import { noteFullAccessEnded } from './fullAccessEnded';
 import { followPast } from './pastRetry';
+import { settleUnheard } from './unqueue';
 import { settleUnsure } from './unsureSend';
 
 /** Watches opened in a row that never delivered: then the tab gives up on the engine. */
@@ -139,6 +140,7 @@ function letWatchGo(link: DaemonLink): void {
 function take(tabId: string, input: ViewerInput): void {
   for (const action of feedViewer(tabId, input)) carryOut(tabId, action);
   settleUnsure(tabId, input.kind === 'opened');
+  void settleUnheard(tabId);
   fillContent(tabId);
   followPast(tabId, askEarlier);
 }

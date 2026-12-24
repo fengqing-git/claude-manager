@@ -28,6 +28,8 @@ export interface ProxyReport {
   location?: ProxyCheck['location'];
   /** Other sites see the proxy in another country than Claude, whose exit this is. */
   isSplit?: boolean;
+  /** The address other sites see, when Claude sees another one of the same way out. */
+  othersIp?: string;
   latencyMs: number | null;
   checkedAt: Timestamp | null;
   /** Why the test failed, when it did. */
@@ -110,6 +112,7 @@ export async function runCheck(check: () => Promise<ProxyCheck>): Promise<ProxyR
       country: found.country,
       location: found.location ?? null,
       isSplit: found.isSplit,
+      othersIp: found.othersIp,
       latencyMs: found.latencyMs,
       checkedAt: new Date().toISOString(),
       error: null,

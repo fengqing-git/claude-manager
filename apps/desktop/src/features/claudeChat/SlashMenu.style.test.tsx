@@ -36,7 +36,7 @@ function lightDark(value: string): [Rgb, Rgb] {
 }
 
 function Menu({ text }: { text: string }) {
-  const slash = useSlashMenu(TAB, text, text.length);
+  const slash = useSlashMenu(TAB, text, text.length, false);
   return <SlashMenu slash={slash} onPick={vi.fn()} />;
 }
 
@@ -64,7 +64,7 @@ describe('how the slash menu looks', () => {
   });
 
   it('keeps two keys that do the same together', async () => {
-    expect(await roomBeforeTab('/go', 'goal')).not.toBe('4px');
+    expect(await roomBeforeTab('/bt', 'btw')).not.toBe('4px');
   });
 
   it('leaves nothing of the keys in view under a name that takes the row', () => {

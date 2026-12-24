@@ -54,6 +54,18 @@ const row = async (lead: HTMLElement, text: string) =>
 const isRead = (lead: HTMLElement) =>
   waitFor(() => expect(within(lead).queryByRole('region', { name: '還沒讀的訊息' })).toBeNull());
 
+/** All the queue says of a message on its way, however briefly, each time with its buttons. */
+function follow(lead: HTMLElement): string[][] {
+  const told: string[][] = [];
+  new MutationObserver(() => {
+    const line = lead.querySelector('[data-stage]')?.parentElement;
+    const parts = [...(line?.querySelectorAll('[role="status"], button') ?? [])];
+    const now = parts.map((part) => part.textContent ?? '');
+    if (now.length > 0 && now.join() !== told.at(-1)?.join()) told.push(now);
+  }).observe(lead, { childList: true, subtree: true });
+  return told;
+}
+
 describe('a message to 駕駛員', () => {
   it('goes in at once when nothing runs', async () => {
     const { lead, box, say } = await open();
@@ -66,12 +78,13 @@ describe('a message to 駕駛員', () => {
 
   it('has the running command moved to the background, and says so', async () => {
     const { lead, say } = await open(busy('command'));
+    const told = follow(lead);
     await say('先回我');
-    const queue = await unread(lead);
-    await within(queue).findByText('已送達，下一步就讀');
-    expect(button(lead, '撤回')).toBeNull();
-    await within(queue).findByText('正在把手上的指令移到背景');
-    expect(button(lead, '撤回')).toBeNull();
+    await waitFor(() => expect(told.at(-1)?.[0]).toBe('正在把手上的指令移到背景'));
+    expect(told.slice(-2)).toEqual([
+      ['已送達，下一步就讀', '立刻打斷'],
+      ['正在把手上的指令移到背景', '立刻打斷'],
+    ]);
     await isRead(lead);
     await row(lead, '先回我');
     expect(lead).toHaveTextContent('已讀');
@@ -79,23 +92,21 @@ describe('a message to 駕駛員', () => {
 
   it('stops a turn that does not read it', async () => {
     const { lead, say } = await open(busy('thinking'));
+    const told = follow(lead);
     await say('先回我');
-    const queue = await unread(lead);
-    await within(queue).findByText('正在打斷，先回你');
-    expect(button(lead, '撤回')).toBeNull();
-    expect(button(lead, '立刻打斷')).toBeNull();
+    await waitFor(() => expect(told.at(-1)).toEqual(['正在打斷，先回你']));
     await isRead(lead);
     await row(lead, '先回我');
   });
 
   it('stops the turn right away when the person says so', async () => {
-    const { lead, say, user, client, box } = await open(busy('command'));
+    const { lead, say, user, client, box } = await open(busy('held'));
+    const told = follow(lead);
     await say('停，先回我');
-    const queue = await unread(lead);
-    await within(queue).findByText('已送達，下一步就讀');
+    await waitFor(() => expect(told.at(-1)).toEqual(['已送達，下一步就讀', '立刻打斷']));
     const call = vi.spyOn(client, 'call');
-    await user.click(within(queue).getByRole('button', { name: '立刻打斷' }));
-    await within(queue).findByText('正在打斷，先回你');
+    await user.click(within(lead).getByRole('button', { name: '立刻打斷' }));
+    await waitFor(() => expect(told.at(-1)).toEqual(['正在打斷，先回你']));
     await waitFor(() => expect(box).toHaveFocus());
     expect(call).toHaveBeenCalledWith(
       'chat.command',
@@ -106,11 +117,9 @@ describe('a message to 駕駛員', () => {
 
   it('waits while the conversation is compacted, which nothing cuts short', async () => {
     const { lead, say } = await open(busy('compacting'));
+    const told = follow(lead);
     await say('先回我');
-    const queue = await unread(lead);
-    await within(queue).findByText('正在壓縮對話，壓縮完就讀');
-    expect(button(lead, '撤回')).toBeNull();
-    expect(button(lead, '立刻打斷')).toBeNull();
+    await waitFor(() => expect(told.at(-1)).toEqual(['正在壓縮對話，壓縮完就讀']));
     await isRead(lead);
   });
 
@@ -291,6 +300,7 @@ describe('the daemon’s own words to 駕駛員', () => {
     act(() => leadChatsOf(crew.runtime).hear(crew.goal(goalIds.signIn).session ?? '', NOTE));
     await user.click(await quiet(lead));
     expect(lead).toHaveTextContent('這個目標與對話都留著');
+    await within(lead).findByText(/^收到。/);
     expect(lead).not.toHaveTextContent('was rewritten');
   });
 
@@ -300,6 +310,7 @@ describe('the daemon’s own words to 駕駛員', () => {
     act(() => leadChatsOf(crew.runtime).hear(session, `${NOTE}\n\n先修登入`));
     await quiet(lead);
     await row(lead, '先修登入');
+    await within(lead).findByText(/^收到「先修登入」。/);
     expect(lead).not.toHaveTextContent('was rewritten');
   });
 
@@ -424,18 +435,63 @@ describe('a message to a member whose turn runs', () => {
   });
 });
 
-it('says how many background tasks 駕駛員 waits for between its turns', async () => {
-  const { lead } = await open();
+describe('the background tasks 駕駛員 waits for between its turns', () => {
   const key = leadChatKey(goalIds.signIn);
-  await within(lead).findByRole('log');
-  await waitFor(() => expect(useChatStore.getState().chats[key]?.isRunning).toBe(false));
-  expect(within(lead).queryByText(/在等 .* 個背景任務/)).toBeNull();
-  const task = (id: string) => ({ id, kind: 'shell', state: 'running' }) as BackgroundTask;
-  act(() => patchChat(key, { tasks: [task('a'), task('b')] }));
-  const line = within(lead).getByText('在等 2 個背景任務');
-  expect(line).toBeVisible();
-  // This conversation leaves too little space at its end for the line to stand in.
-  expect(line.closest('[role="status"]')).toHaveAttribute('data-takes-room');
-  act(() => patchChat(key, { tasks: [] }));
-  expect(within(lead).queryByText(/在等 .* 個背景任務/)).toBeNull();
+  /** A command that goes on in the background. */
+  const running = (id: string, title: string): BackgroundTask => ({
+    id,
+    kind: 'shell',
+    title,
+    detail: '',
+    command: '',
+    state: 'running',
+    isBackground: true,
+    startedAt: null,
+    endedAt: null,
+    cliId: id,
+    steps: [],
+    summary: '',
+    result: '',
+    isHandedBack: false,
+    isCleared: false,
+    model: null,
+    effort: null,
+    branch: null,
+  });
+  const openIdle = async () => {
+    const opened = await open();
+    await within(opened.lead).findByRole('log');
+    await waitFor(() => expect(useChatStore.getState().chats[key]?.isRunning).toBe(false));
+    return opened;
+  };
+
+  it('says how many there are', async () => {
+    const { lead } = await openIdle();
+    expect(within(lead).queryByText(/在等 .* 個背景任務/)).toBeNull();
+    const tasks = [running('a', '開發伺服器'), running('b', '跑測試')];
+    act(() => patchChat(key, { tasks }));
+    const line = within(lead).getByText('在等 2 個背景任務');
+    expect(line).toBeVisible();
+    // This conversation leaves too little space at its end for the line to stand in.
+    expect(line.closest('[role="status"]')).toHaveAttribute('data-takes-room');
+    act(() => patchChat(key, { tasks: [] }));
+    expect(within(lead).queryByText(/在等 .* 個背景任務/)).toBeNull();
+  });
+
+  it('opens them over the conversation, and puts the keyboard back in the box after', async () => {
+    const { lead, box, user } = await openIdle();
+    act(() => patchChat(key, { tasks: [running('a', '開發伺服器')] }));
+    await user.click(within(lead).getByRole('button', { name: '在等 1 個背景任務' }));
+    const panel = within(lead).getByRole('complementary', { name: '背景任務' });
+    expect(panel.closest('[inert]')).toBeNull();
+    expect(within(panel).getByText('開發伺服器')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(panel).getByRole('heading', { name: '背景任務' })).toHaveFocus(),
+    );
+    // Only the rows are under it: what the person was writing goes on.
+    expect(box.closest('[inert]')).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(panel.closest('[inert]')).not.toBeNull();
+    await waitFor(() => expect(box).toHaveFocus());
+  });
 });

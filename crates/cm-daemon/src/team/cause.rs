@@ -26,27 +26,39 @@ pub(crate) fn says_signed_out(said: &str) -> bool {
 }
 
 /// Which window a limit message names: Claude Code says "5-hour limit", "weekly limit", or a
-/// model's weekly limit ("Opus limit", "Sonnet limit", "Fable limit").
+/// model's weekly limit ("Opus limit", "Sonnet limit", "Fable 5.2 limit").
 pub(crate) fn limit_window(lowered: &str) -> Option<cm_proto::TeamQuotaWindow> {
     if lowered.contains("5-hour")
         || lowered.contains("five-hour")
         || lowered.contains("session limit")
     {
         Some(cm_proto::TeamQuotaWindow::FiveHour)
-    } else if [
-        "weekly",
-        "opus limit",
-        "sonnet limit",
-        "fable limit",
-        "seven_day",
-    ]
-    .iter()
-    .any(|word| lowered.contains(word))
+    } else if lowered.contains("weekly") || lowered.contains("seven_day") || is_of_a_model(lowered)
     {
         Some(cm_proto::TeamQuotaWindow::Weekly)
     } else {
         None
     }
+}
+
+/// Whether a limit is named after a model, with its version ("opus 5.6 limit") or without.
+fn is_of_a_model(lowered: &str) -> bool {
+    lowered.match_indices(" limit").any(|(at, _)| {
+        let named = &lowered[..at];
+        let model = match named.rsplit_once(' ') {
+            Some((model, version)) if is_version(version) => model,
+            _ => named,
+        };
+        ["opus", "sonnet", "fable"]
+            .iter()
+            .any(|known| model.ends_with(known))
+    })
+}
+
+/// `5` or `5.6`; a point at its end ends a sentence.
+fn is_version(word: &str) -> bool {
+    word.split('.')
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Claude Code could not find the conversation it was asked to resume.
@@ -306,6 +318,21 @@ mod tests {
                 "You\u{2019}ve hit your Opus limit · resets Mon 9am · progress saved",
                 Some(Weekly),
                 Some("Mon 9am · progress saved"),
+            ),
+            (
+                "You've hit your Opus 5.6 limit · resets Mon 9am",
+                Some(Weekly),
+                Some("Mon 9am"),
+            ),
+            (
+                "Fable 5 limit reached ∙ resets Mon 9am",
+                Some(Weekly),
+                Some("Mon 9am"),
+            ),
+            (
+                "Stopped on Opus. Limit reached on 5. Limit resets 7pm",
+                None,
+                Some("7pm"),
             ),
             (
                 "Claude AI usage limit reached|1700000000",

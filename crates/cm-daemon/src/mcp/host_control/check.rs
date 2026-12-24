@@ -111,6 +111,10 @@ impl CheckFailure {
 }
 
 pub(super) async fn check(program: &Path) -> Result<Answer, CheckFailure> {
+    check_within(program, LIMIT).await
+}
+
+async fn check_within(program: &Path, limit: Duration) -> Result<Answer, CheckFailure> {
     let mut command = tokio::process::Command::new(program);
     command
         .arg("check")
@@ -119,7 +123,7 @@ pub(super) async fn check(program: &Path) -> Result<Answer, CheckFailure> {
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let child = cm_platform::spawn_child(&mut command).map_err(CheckFailure::NotStarted)?;
-    let output = tokio::time::timeout(LIMIT, child.wait_with_output())
+    let output = tokio::time::timeout(limit, child.wait_with_output())
         .await
         .map_err(|_elapsed| CheckFailure::TimedOut)?
         .map_err(CheckFailure::Collect)?;
@@ -230,6 +234,30 @@ mod tests {
         path
     }
 
+    /// [`check`] of a script that does answer, however long a busy computer takes to run it.
+    #[cfg(unix)]
+    async fn patient_check(program: &Path) -> Result<Answer, CheckFailure> {
+        check_within(program, Duration::from_secs(60)).await
+    }
+
+    /// What `work` logs. The subscriber is registered twice: with only one in the program, the
+    /// first thread to reach a log line decides for all of them whether anyone wants it, and
+    /// other tests' threads have no subscriber.
+    fn logged(work: impl FnOnce()) -> String {
+        let buffer = Buffer::default();
+        let writer = buffer.clone();
+        let subscriber = Arc::new(
+            tracing_subscriber::fmt()
+                .without_time()
+                .with_ansi(false)
+                .with_writer(move || writer.clone())
+                .finish(),
+        );
+        let _second = tracing::Dispatch::new(Arc::clone(&subscriber));
+        tracing::subscriber::with_default(subscriber, work);
+        String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap()
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn reads_the_permissions_the_helper_prints() {
@@ -239,7 +267,7 @@ mod tests {
             r#"[ "$1" = check ] && printf '{"screenRecording":true,"accessibility":false}\n'"#,
         );
         assert_eq!(
-            check(&program).await.unwrap(),
+            patient_check(&program).await.unwrap(),
             Answer::Permissions(Permissions {
                 screen_recording: Some(true),
                 accessibility: Some(false),
@@ -256,21 +284,21 @@ mod tests {
             r#"printf '{"guiSession":"active","screenRecording":false,"accessibility":true}\n'"#,
         );
         assert_eq!(
-            check(&active).await.unwrap(),
+            patient_check(&active).await.unwrap(),
             Answer::Permissions(Permissions {
                 screen_recording: Some(false),
                 accessibility: Some(true),
             })
         );
         let lost = script(dir.path(), r#"printf '{"guiSession":"lost"}\n'"#);
-        assert_eq!(check(&lost).await.unwrap(), Answer::GuiSessionLost);
+        assert_eq!(patient_check(&lost).await.unwrap(), Answer::GuiSessionLost);
         // Windows has neither permission.
         let windows = script(
             dir.path(),
             r#"printf '{"guiSession":"active","screenRecording":null,"accessibility":null}\n'"#,
         );
         assert_eq!(
-            check(&windows).await.unwrap(),
+            patient_check(&windows).await.unwrap(),
             Answer::Permissions(Permissions {
                 screen_recording: None,
                 accessibility: None,
@@ -278,7 +306,7 @@ mod tests {
         );
         let unknown = script(dir.path(), r#"printf '{"guiSession":"elsewhere"}\n'"#);
         assert_eq!(
-            check(&unknown).await.unwrap_err().problem(),
+            patient_check(&unknown).await.unwrap_err().problem(),
             HostCheckProblem::Unreadable
         );
     }
@@ -299,7 +327,7 @@ mod tests {
     async fn an_answer_that_is_not_json_is_unreadable_and_names_the_exit() {
         let dir = tempfile::TempDir::new().unwrap();
         for body in ["echo 'not json'; exit 3", "exit 3"] {
-            let failure = check(&script(dir.path(), body)).await.unwrap_err();
+            let failure = patient_check(&script(dir.path(), body)).await.unwrap_err();
             assert_eq!(failure.problem(), HostCheckProblem::Unreadable, "{body}");
             assert!(
                 failure.to_string().contains("exit status: 3"),
@@ -313,20 +341,15 @@ mod tests {
     async fn a_helper_that_never_answers_times_out() {
         let dir = tempfile::TempDir::new().unwrap();
         let program = script(dir.path(), "exec sleep 30");
+        let started = tokio::time::Instant::now();
         let failure = check(&program).await.unwrap_err();
         assert!(matches!(failure, CheckFailure::TimedOut), "{failure:?}");
+        assert!(started.elapsed() >= LIMIT);
         assert_eq!(failure.problem(), HostCheckProblem::TimedOut);
     }
 
     #[test]
     fn reports_a_failure_once_it_repeats_logs_each_streak_once_and_clears_on_success() {
-        let buffer = Buffer::default();
-        let writer = buffer.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .without_time()
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
         let checks = Checks::default();
         let not_started = || CheckFailure::NotStarted(io::Error::from(io::ErrorKind::NotFound));
         let permissions = Permissions {
@@ -342,7 +365,7 @@ mod tests {
             problem: Some(problem),
             ..Report::default()
         };
-        tracing::subscriber::with_default(subscriber, || {
+        let log = logged(|| {
             assert_eq!(
                 checks.record(Err(CheckFailure::TimedOut)),
                 Report::default()
@@ -368,7 +391,6 @@ mod tests {
                 failing(HostCheckProblem::NotStarted)
             );
         });
-        let log = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
         let warnings: Vec<&str> = log
             .lines()
             .filter(|line| line.contains("the permission check failed"))
@@ -386,19 +408,12 @@ mod tests {
 
     #[test]
     fn a_lost_gui_session_is_reported_at_once_logged_once_and_outlasts_one_failure() {
-        let buffer = Buffer::default();
-        let writer = buffer.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .without_time()
-            .with_ansi(false)
-            .with_writer(move || writer.clone())
-            .finish();
         let checks = Checks::default();
         let lost = Report {
             is_gui_session_lost: true,
             ..Report::default()
         };
-        tracing::subscriber::with_default(subscriber, || {
+        let log = logged(|| {
             assert_eq!(checks.record(Ok(Answer::GuiSessionLost)), lost);
             assert_eq!(checks.record(Ok(Answer::GuiSessionLost)), lost);
             assert_eq!(checks.record(Err(CheckFailure::TimedOut)), lost);
@@ -408,7 +423,6 @@ mod tests {
             );
             assert_eq!(checks.record(Ok(Answer::GuiSessionLost)), lost);
         });
-        let log = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
         let warnings = log
             .lines()
             .filter(|line| line.contains("earlier login at the screen"))

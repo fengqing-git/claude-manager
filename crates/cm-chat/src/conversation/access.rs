@@ -108,12 +108,17 @@ impl Conversation {
         self.items.len()
     }
 
-    /// The model as this conversation named it to the CLI, in that spelling: what a
-    /// conversation started from this one starts on.
+    /// The model as this conversation named it to the CLI, in that spelling, or as the CLI names
+    /// the one the person chose in the terminal since: what a `claude` that goes on with it, or
+    /// with a conversation started from it, starts on.
     pub fn picked_model(&self) -> Option<&str> {
         match &self.successor {
             Some(successor) => successor.picked_model(),
-            None => self.controls.picked_model.as_deref(),
+            None => {
+                let controls = &self.controls;
+                let picked = controls.picked_model.as_deref();
+                picked.or(controls.terminal_model.as_deref())
+            }
         }
     }
 

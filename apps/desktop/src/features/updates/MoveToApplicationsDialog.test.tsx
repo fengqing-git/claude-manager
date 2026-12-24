@@ -1,12 +1,20 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDialogs } from '@/app/dialogs';
 import { keepLastPlace, lastPlace } from '@/app/lastPlace';
+import { setDraftText } from '@/features/claudeChat/draft/draftStore';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { installChatHosting } from '@/features/terminal/chatHosting';
+import { holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
+import { resetHostRecords } from '@/features/terminal/hostRecord';
+import type { DaemonClient } from '@/ipc/client';
 import { apiError } from '@/ipc/errors';
-import { createMockConnection } from '@/ipc/mock';
+import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { MOCK_APPLICATIONS_APP, MOCK_DOWNLOADED_APP } from '@/ipc/mock/appLocation';
+import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { forgetChats, openChat } from './updateTestKit';
 
 const TITLE = '要把 Claude Manager 移到「應用程式」資料夾嗎？';
 const MOVE = '移到應用程式資料夾並重新開啟…';
@@ -16,6 +24,35 @@ async function quietConnection() {
   await connection.client.call('instance.list', null);
   return connection;
 }
+
+let stopHosting = () => {};
+
+/** A chat tab the background service holds, as the main window keeps one. */
+async function heldChat({ client, host }: MockConnection) {
+  const tabId = openChat(1, '修正登入流程');
+  const held = await client.call('chatHost.create', {
+    instance: ids.work,
+    cwd: '/Users/me/Developer/app',
+    record: { v: 1, tab: { id: tabId, order: 0, title: 'app' } },
+  });
+  holdChatHost(tabId, held, client);
+  stopHosting = installChatHosting(client, host.appVersion);
+  /** What the background service has of its message box. */
+  const keptDraft = async () => {
+    const hosts = await client.call('chatHost.list', { instance: ids.work });
+    const chat = hosts.find((other) => other.id === held.id)?.record.chat;
+    return (chat as { draft?: string } | undefined)?.draft;
+  };
+  return { tabId, keptDraft };
+}
+
+afterEach(() => {
+  stopHosting();
+  forgetChats();
+  resetHostRecords();
+  resetChatHosts();
+  vi.useRealTimers();
+});
 
 function OpenDialog() {
   const dialogs = useDialogs();
@@ -110,6 +147,58 @@ describe('the move dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: '移動並重新開啟' }));
     await waitFor(() => expect(move).toHaveBeenCalledTimes(1));
     expect(kept).toEqual({ account: 'a-1', tab: 'tab-1' });
+    unmount();
+  });
+
+  it('keeps what was just typed for the app opened there', async () => {
+    const connection = await quietConnection();
+    connection.scenarios.appUpdate('readOnlyLocation');
+    const { tabId, keptDraft } = await heldChat(connection);
+    let kept: string | undefined;
+    const move = vi.spyOn(connection.host, 'moveToApplications').mockImplementation(async () => {
+      kept = await keptDraft();
+    });
+    const { user, unmount } = renderWithProviders(<OpenDialog />, { connection });
+    await user.click(await screen.findByRole('button', { name: 'open' }));
+    const dialog = await screen.findByRole('alertdialog', { name: TITLE });
+
+    // The first words are kept at once; what is typed after them waits for a pause.
+    setDraftText(tabId, '先看');
+    await waitFor(async () => expect(await keptDraft()).toBe('先看'));
+    setDraftText(tabId, '先看登入流程');
+    await user.click(within(dialog).getByRole('button', { name: '移動並重新開啟' }));
+    await waitFor(() => expect(kept).toBe('先看登入流程'));
+    expect(move).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('moves all the same when what was typed can’t be kept', async () => {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    });
+    const connection = await quietConnection();
+    connection.scenarios.appUpdate('readOnlyLocation');
+    const { client } = connection;
+    const { tabId } = await heldChat(connection);
+    setDraftText(tabId, '先看');
+    const call = client.call.bind(client);
+    const noAnswer = new Promise(() => {});
+    vi.spyOn(client, 'call').mockImplementation(((method, params) =>
+      method === 'chatHost.update' ? noAnswer : call(method, params)) as DaemonClient['call']);
+    const move = vi.spyOn(connection.host, 'moveToApplications').mockResolvedValue();
+    const { unmount } = renderWithProviders(<OpenDialog />, { connection });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(await screen.findByRole('button', { name: 'open' }));
+    const dialog = await screen.findByRole('alertdialog', { name: TITLE });
+
+    setDraftText(tabId, '先看登入流程');
+    // By now the words wait for their write, which gets no answer.
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await user.click(within(dialog).getByRole('button', { name: '移動並重新開啟' }));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(move).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     unmount();
   });
 

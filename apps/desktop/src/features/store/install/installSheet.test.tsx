@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
 import type { MethodName } from '@/ipc/methods';
@@ -9,6 +9,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { useProgressStore } from '../data/installProgress';
 import { PluginPage } from '../detail/PluginPage';
+import { PRESSES, pass, pressKey } from '../parts/updateTestKit';
 import { InstallSheet } from './InstallSheet';
 
 type Call = (method: MethodName, params: unknown) => Promise<unknown>;
@@ -18,6 +19,7 @@ type Spy = { mock: { calls: ReadonlyArray<ReadonlyArray<unknown>> } };
 const NEVER = new Promise<never>(() => {});
 
 afterEach(() => {
+  vi.useRealTimers();
   window.history.replaceState(null, '', '/');
   useProgressStore.setState({ bySlug: {} });
   toastQueue.clear();
@@ -55,6 +57,23 @@ function keepPreviews(connection: MockConnection) {
   return { spy, previews };
 }
 
+/** An install asked for goes on until it is stopped. */
+function holdInstalls(connection: MockConnection) {
+  let stop = () => {};
+  return answerCalls(connection, (method) => {
+    if (method === 'plugin.install') {
+      return new Promise((_, reject) => {
+        stop = () => reject(failure('cancelled'));
+      });
+    }
+    if (method === 'plugin.cancel') {
+      stop();
+      return Promise.resolve(null);
+    }
+    return null;
+  });
+}
+
 function callsTo(spy: Spy, method: MethodName): unknown[] {
   return spy.mock.calls.filter(([name]) => name === method).map(([, params]) => params);
 }
@@ -83,6 +102,9 @@ async function renderPage(slug: string, name: string, connection = connectionAt(
   await screen.findByRole('heading', { level: 1, name }, { timeout: 3000 });
   return { ...rendered, head: screen.getByRole('region', { name }) };
 }
+
+/** Until 停止安裝, just come where 安裝 was or the other way round, takes a press as its own. */
+const untilSettled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 700)));
 
 function findPanel(name: string) {
   return screen.findByRole('dialog', { name: `安裝「${name}」` });
@@ -290,19 +312,7 @@ describe('the install panel', () => {
 
   it('holds while it installs, and 停止安裝 goes back to what the plugin will do', async () => {
     const connection = connectionAt();
-    let stop = () => {};
-    const spy = answerCalls(connection, (method) => {
-      if (method === 'plugin.install') {
-        return new Promise((_, reject) => {
-          stop = () => reject(failure('cancelled'));
-        });
-      }
-      if (method === 'plugin.cancel') {
-        stop();
-        return Promise.resolve(null);
-      }
-      return null;
-    });
+    const spy = holdInstalls(connection);
     const { user, onOpenChange } = renderSheet('team-bridge', '團隊通知橋', connection);
     const panel = await findReadyPanel('團隊通知橋');
     await user.click(within(panel).getByRole('button', { name: '安裝' }));
@@ -315,6 +325,7 @@ describe('the install panel', () => {
     if (!(overlay instanceof HTMLElement)) throw new Error('no overlay');
     await user.click(overlay);
     expect(onOpenChange).not.toHaveBeenCalled();
+    await untilSettled();
     await user.click(stopButton);
     const again = await within(panel).findByRole('button', { name: '安裝' });
     expect(callsTo(spy, 'plugin.cancel')).toEqual([{ slug: 'team-bridge' }]);
@@ -323,6 +334,53 @@ describe('the install panel', () => {
     expect(within(panel).getByText('安裝後，它會：')).toBeInTheDocument();
     expect(within(panel).queryByText(/無法安裝/)).toBeNull();
     expect(within(panel).queryByText('操作已取消')).toBeNull();
+  });
+
+  /** The panel with the keyboard on 安裝, where time goes by only as the test says. */
+  async function showOnInstall(connection: MockConnection) {
+    const { unmount } = renderSheet('team-bridge', '團隊通知橋', connection);
+    const panel = await findReadyPanel('團隊通知橋');
+    const install = () => within(panel).getByRole('button', { name: '安裝' });
+    const stop = () => within(panel).getByRole('button', { name: '停止安裝' });
+    act(() => install().focus());
+    vi.useFakeTimers();
+    return { install, stop, unmount };
+  }
+
+  it.each(PRESSES)('goes on when 安裝 is pressed twice in a row by $by', async ({ press }) => {
+    const connection = connectionAt();
+    holdInstalls(connection);
+    const { install, stop, unmount } = await showOnInstall(connection);
+    await press(install());
+    await press(stop());
+    expect(stop()).toBeInTheDocument();
+    unmount();
+  });
+
+  it.each(PRESSES)('stops once pressed a moment later by $by, and stays so', async ({ press }) => {
+    const connection = connectionAt();
+    holdInstalls(connection);
+    const { install, stop, unmount } = await showOnInstall(connection);
+    await press(install());
+    await pass(600);
+    await press(stop());
+    await press(install());
+    expect(install()).toBeInTheDocument();
+    unmount();
+  });
+
+  it('takes a quick second press as no yes to what a build published meanwhile does', async () => {
+    const connection = connectionAt('conflict');
+    const spy = vi.spyOn(connection.client, 'call');
+    const { install, unmount } = await showOnInstall(connection);
+    await pressKey(install(), 'Enter');
+    expect(screen.getByText('這個插件剛發布了新版本')).toBeInTheDocument();
+    await pressKey(install(), 'Enter');
+    expect(callsTo(spy, 'plugin.install')).toHaveLength(1);
+    await pass(600);
+    await pressKey(install(), 'Enter');
+    expect(callsTo(spy, 'plugin.install')).toHaveLength(2);
+    unmount();
   });
 
   it('shows how far an install has come, and 停止安裝 stops it there', async () => {
@@ -334,6 +392,7 @@ describe('the install panel', () => {
     await user.click(within(panel).getByRole('button', { name: '安裝' }));
     expect(await within(panel).findByRole('progressbar', { name: '正在下載' })).toBeInTheDocument();
     expect(await within(panel).findByText(/／1\.5 MB$/)).toBeInTheDocument();
+    await untilSettled();
     await user.click(within(panel).getByRole('button', { name: '停止安裝' }));
     expect(
       await within(panel).findByRole('button', { name: '安裝' }, { timeout: 3000 }),
@@ -427,6 +486,7 @@ describe('the install panel', () => {
     expect(within(panel).getByText('· 版本 2.0.2')).toBeInTheDocument();
     const again = within(panel).getByRole('button', { name: '安裝' });
     expect(again).toHaveFocus();
+    await untilSettled();
     await user.click(again);
     expect(await within(panel).findByText('「團隊通知橋」已安裝')).toBeInTheDocument();
     const [first, second] = previews;

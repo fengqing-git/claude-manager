@@ -1,5 +1,6 @@
 import { accountTabHolding, endedTabHolding } from '@/features/claudeChat/history/historyActions';
 import { isSameChat } from '@/features/claudeChat/viewer/decode';
+import { everyHost } from '@/features/terminal/chatHosts';
 import { readHostRecord } from '@/features/terminal/hostRecord';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { DaemonClient } from '@/ipc/client';
@@ -11,7 +12,7 @@ export const RETURN_MS = 10_000;
 /** The tab the background service keeps for the conversation, which the window puts back. */
 async function heldTab(client: DaemonClient, chat: ChatRef): Promise<string | null> {
   try {
-    const hosts = await client.call('chatHost.list', { instance: chat.instance });
+    const hosts = await everyHost(client, chat.instance);
     const host = hosts.find((each) => isSameChat(each.chat, chat));
     const tab = host ? readHostRecord(host.record)?.tab : undefined;
     return tab && !tab.isClosing ? tab.id : null;

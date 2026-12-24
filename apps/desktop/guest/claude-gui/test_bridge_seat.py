@@ -109,11 +109,14 @@ class BridgeCase(unittest.TestCase):
         self.installs = []
         # What each session that ended had its worktrees released with.
         self.released = []
+        # Each `claude` a session heard from, (pid, start), as it was given to be noted.
+        self.noted = []
         doubles = {
             "BASE": self.base,
             "install_marketplace": self.install,
             "cli_version": lambda: "2.1.325",
             "release_left_worktrees": lambda *arguments: self.released.append(arguments),
+            "start_claude_note": self.noted.append,
         }
         patcher = mock.patch.dict(PROGRAM, doubles)
         patcher.start()
@@ -509,6 +512,8 @@ class WorktreeHookupTest(BridgeCase):
             speaker[0] = 4545
             self.assertEqual(post(ready, "/hello", HELLO, token="6" * 64), {"error": "unauthorized"})
             self.assertEqual(plugin_process(), (4444, 61000))
+        # Each was handed on to be noted, once, and again while its start was not known.
+        self.assertEqual(self.noted, [(4242, 54063), (4343, None), (4343, None), (4444, 61000)])
 
     def test_a_session_that_ends_has_the_locks_its_claude_left_taken_off(self):
         doubles = {"peer_pid": lambda connection: os.getpid(), "process_start": lambda pid: 54063}

@@ -325,10 +325,10 @@ fn a_newer_computers_options_read_with_their_unknown_modes_kept_apart() {
         json!({
             "models": [{ "id": "opus", "label": "Opus", "tier": "max" }],
             "modes": [
-                { "id": "dontAsk", "label": "Don't ask", "isDangerous": true },
+                { "id": "somethingNewer", "label": "Something newer", "isDangerous": true },
                 { "id": "plan", "label": "Plan mode", "isAllowed": true, "hint": "read only" },
             ],
-            "mode": "dontAsk",
+            "mode": "somethingNewer",
             "effort": "high",
         })
         .to_string()

@@ -99,7 +99,11 @@ pub struct CrewAsk {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub recommended: Option<String>,
     pub at: Timestamp,
-    #[serde(default, skip_serializing_if = "CrewUrgency::is_normal")]
+    #[serde(
+        default,
+        skip_serializing_if = "CrewUrgency::is_normal",
+        deserialize_with = "crate::lenient::or_default"
+    )]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<CrewUrgency>"))]
     pub urgency: CrewUrgency,
     /// By when the lead needs the answer.

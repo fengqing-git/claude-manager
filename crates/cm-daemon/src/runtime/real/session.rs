@@ -267,7 +267,7 @@ pub(super) async fn pump(
         while let Some(message) = input.recv().await {
             let sent = match message {
                 SessionInput::Data(bytes) => {
-                    last_input.touch();
+                    last_input.note(&bytes);
                     writer.write(bytes).await
                 }
                 SessionInput::PasteImage { image, completed } => {

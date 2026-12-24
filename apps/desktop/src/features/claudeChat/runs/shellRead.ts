@@ -2,7 +2,7 @@
 // changes, what it runs, and whether it must keep a line of its own (`shellRisk.ts`).
 import { baseName } from '@/lib/paths';
 import { aboutOf } from './scriptWords';
-import { editsOf, isEmptying, isSetup, lookOf, riskOf, worst } from './shellRisk';
+import { editsOf, isEmptying, isSetup, lookOf, pastScript, riskOf, worst } from './shellRisk';
 import { deletingStatements, isNamed, mayChange, scriptOf } from './shellScript';
 import {
   elsewhere,
@@ -44,7 +44,7 @@ export interface ShellRead {
   about: About | null;
   /** What it looks at, when it only looks; null when it may change something. */
   look: ShellLook | null;
-  /** The files a reading command names. */
+  /** The files a reading command names; a `*` in one stands for what the line does not tell. */
   files: readonly string[];
   /** The files it changes, when that is all it does. */
   edits: readonly string[];
@@ -65,10 +65,29 @@ const SITE = /^(?:https?:\/\/(?:[^/@]*@)?|(?=localhost\b|127\.))([^/?#]+)/i;
 /** Words that only lead to the one that says it: `npm run build`. */
 const PASSING_ON = new Set(['run', 'exec', 'dlx', 'x', 'tool']);
 
-/** `| tee /tmp/a.log` only keeps what the command before it says. */
-const isKeeping = (simple: Simple) =>
-  simple.id === 'tee' &&
-  editsOf(simple).every((file) => /^(?:\/private)?(?:\/var)?\/tmp\/|\.(?:log|out)$/.test(file));
+/** They put a word of their own into a file: `echo "exit $?" >> a.log`. */
+const NOTES = /^(?:echo|printf|date)$/;
+const KEPT = /^(?:\/private)?(?:\/var)?\/tmp\/|\.(?:log|out)$/;
+
+/** The files that get more than notes. */
+const writtenBy = (simples: readonly Simple[]) =>
+  new Set(
+    simples.flatMap((each) => (NOTES.test(each.id) ? [] : [...each.writes, ...editsOf(each)])),
+  );
+
+/**
+ * `| tee /tmp/a.log` only keeps what the command before it says, and a note goes where another
+ * command of the same line writes, or into such a log.
+ */
+function isKeeping(simple: Simple, written: ReadonlySet<string>): boolean {
+  const isNote = NOTES.test(simple.id);
+  if (!isNote && simple.id !== 'tee') return false;
+  const files = editsOf(simple);
+  return (
+    (isNote && files.every((file) => written.has(file))) ||
+    files.flatMap(simple.spelled).every((file) => KEPT.test(file))
+  );
+}
 
 /** A program and what it was given: `pnpm vitest` and `a.test.ts` of `pnpm vitest run a.test.ts`. */
 function ownNameOf(simple: Simple): { name: string; rest: string } {
@@ -121,12 +140,18 @@ function nameOf(simple: Simple): { name: string; rest: string } {
   return { name: [simple.launcher, name, ...fixes].filter(Boolean).join(' '), rest };
 }
 
-/** The files a reading command names, not its script or a range of lines. */
-function filesRead({ id, words }: Simple): readonly string[] {
+/** The files a reading command names, not its script or a number of lines. */
+function filesRead(simple: Simple): readonly string[] {
+  const { id, words } = simple;
   if (!READERS.has(id)) return [];
-  const given = words.filter((word) => !isFlag(word) && !/^\d+$/.test(word));
-  return /^(?:g?sed|g?awk)$/.test(id) ? given.slice(1) : given;
+  const given = /^g?(?:sed|awk)$/.test(id)
+    ? pastScript(simple)
+    : words.filter((word) => !isFlag(word));
+  return given.filter((word) => !/^\+?\d+$/.test(word)).flatMap((word) => simple.spelled(word));
 }
+
+/** `*.ts`, `{a,b}.ts`: which files these are, and how many, is not told. */
+const isOpen = (file: string) => /[*?]|(?<!\$)\{/.test(file);
 
 /** But for a `chmod` of a file it has just written, which is part of writing it. */
 function withoutChmod(simples: readonly Simple[]): readonly Simple[] {
@@ -231,7 +256,7 @@ function aboutIt(line: string, first: Simple | null): About | null {
 }
 
 export function shellRead(command: string): ShellRead {
-  const { simples: whole, inner, from, first, spelled } = readShell(command);
+  const { simples: whole, inner, from, first } = readShell(command);
   const simples = withoutChmod(whole);
   const all = [...simples, ...inner];
   const risky = all.flatMap((simple, at) => [
@@ -242,9 +267,13 @@ export function shellRead(command: string): ShellRead {
   const isLook = (simple: Simple) => lookOf(simple) !== null;
   const acting = doing.filter((simple) => !isLook(simple));
   const isHarmless = inner.every((simple) => isSetup(simple) || isLook(simple));
+  const look = doing[0] && acting.length === 0 && isHarmless ? lookOf(doing[0]) : null;
+  const files = doing.flatMap(filesRead);
+  const isTold = files.length > 0 && !files.some(isOpen);
   const edits = unique(acting.flatMap(editsOf));
   const onlyEdits = isHarmless && acting.every((simple) => editsOf(simple).length > 0);
-  const said = acting.filter((simple) => !isKeeping(simple));
+  const written = writtenBy(acting);
+  const said = acting.filter((simple) => !isKeeping(simple, written));
   const doers = said.length > 0 ? said : acting.length > 0 ? acting : doing.slice(0, 1);
   const isUsedLater = usedLater(doers);
   // A script it writes only to run it is told by the run.
@@ -258,9 +287,9 @@ export function shellRead(command: string): ShellRead {
   return {
     line,
     about: aboutIt(line, first),
-    look:
-      doing.length > 0 && acting.length === 0 && isHarmless && doing[0] ? lookOf(doing[0]) : null,
-    files: doing.flatMap((simple) => filesRead(simple).flatMap((file) => spelled(simple, file))),
+    // What it read cannot be counted: only that it looked is told.
+    look: look === 'read' && !isTold ? 'other' : look,
+    files: files.filter((file) => /[^*?{}]/.test(baseName(file))),
     edits: acting.length > 0 && onlyEdits ? edits : [],
     name: names.join(' && ') || line,
     rest: told[0]?.rest ?? '',

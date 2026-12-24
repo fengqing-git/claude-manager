@@ -17,7 +17,8 @@ use std::time::Duration;
 use cm_chat_proto::{ChatListEntry, ChatRef, InstanceId};
 use cm_model::Language;
 use cm_proto::{
-    CrewGoal, CrewInbox, CrewProject, CrewTask, CrewThread, CrewWatchState, Event, TeamMemberRef,
+    ClaudeEngine, CrewGoal, CrewInbox, CrewProject, CrewTask, CrewThread, CrewWatchState, Event,
+    TeamMemberRef,
 };
 use jiff::Timestamp;
 use tokio::sync::broadcast::Receiver;
@@ -25,12 +26,13 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use super::card::Card;
 use super::news;
 use crate::chat::Glance;
 use crate::chat::limit_over::LimitOver;
 use crate::daemon::Daemon;
 use crate::handlers::preferences::record_quiet;
-use crate::remote::accounts::{Accounts, QuotaAlert};
+use crate::remote::accounts::{Accounts, AlertEvent, QuotaAlert};
 use crate::remote::list::words::Language as ListLanguage;
 
 /// The crew may take longer than this to say which conversations are its own.
@@ -165,11 +167,7 @@ async fn tell_news(
         let card = tokio::select! {
             () = shutdown.cancelled() => return,
             alert = alerts.recv() => match alert {
-                Ok(alert) => {
-                    let account = InstanceId::from(alert.account.as_uuid());
-                    let kept = daemon.chat.kept_for_window(account, &alert.kind);
-                    Some(news::quota(&alert, &kept, Timestamp::now()))
-                }
+                Ok(alert) => Some(quota_card(&daemon, &alert).await),
                 Err(RecvError::Lagged(_)) => None,
                 Err(RecvError::Closed) => return,
             },
@@ -192,6 +190,26 @@ async fn tell_news(
             daemon.notice_window.tell(card);
         }
     }
+}
+
+/// One account's limit, used up or over, with what its conversations kept for it.
+async fn quota_card(daemon: &Daemon, alert: &QuotaAlert) -> Card {
+    let kept = match alert.event {
+        AlertEvent::Reached { .. } => Vec::new(),
+        AlertEvent::Restored => {
+            let is_desktop_second = daemon.instances.get(alert.account).is_none_or(|handle| {
+                handle
+                    .engine_standing(Some(ClaudeEngine::Desktop))
+                    .is_second
+            });
+            let account = InstanceId::from(alert.account.as_uuid());
+            daemon
+                .chat
+                .kept_for_window(account, &alert.kind, is_desktop_second)
+                .await
+        }
+    };
+    news::quota(alert, &kept, Timestamp::now())
 }
 
 async fn follow_accounts(

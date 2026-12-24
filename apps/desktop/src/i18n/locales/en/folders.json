@@ -143,7 +143,8 @@
     },
     "failed": {
       "title": "Couldn’t undo a risky change in “{repo}”",
-      "description": "Don’t run git in this repository until you’ve checked “{path}”."
+      "description": "Don’t run git in this repository until you’ve checked “{path}”.",
+      "descriptionWithDetail": "Don’t run git in this repository until you’ve checked “{path}”. Details: {detail}"
     },
     "throttled": {
       "title": "Handled {count, plural, one {# more change} other {# more changes}} in shared repositories",

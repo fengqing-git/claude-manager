@@ -54,6 +54,22 @@ function on<T>(event: string, listener: (payload: T) => void): Unsubscribe {
   };
 }
 
+/** A quit request as the shell sends it. */
+interface NumberedQuitRequest extends QuitRequest {
+  number: number;
+}
+
+/**
+ * Says that a quit request arrived before anything decides about it: the shell takes a page that
+ * says nothing within seconds for stuck, and quits without it.
+ */
+function onQuitRequested(listener: (request: QuitRequest) => void): Unsubscribe {
+  return on<NumberedQuitRequest>(QUIT_EVENT, ({ number, stopAll }) => {
+    void command('app_quit_heard', { number }).catch(() => {});
+    listener({ stopAll });
+  });
+}
+
 function droppedFiles(paths: unknown): DroppedFile[] {
   if (!Array.isArray(paths)) return [];
   return paths
@@ -169,7 +185,7 @@ export function createTauriHost(): HostBridge {
     revealLogs: () => command('logs_reveal'),
     openLicenses: () => command('licenses_open'),
     collectDiagnostics: () => command<string>('diagnostics_collect'),
-    onQuitRequested: (listener) => on<QuitRequest>(QUIT_EVENT, listener),
+    onQuitRequested,
     onMenuAction: (listener) => on<MenuRequest>(MENU_EVENT, listener),
     onFileDrop,
     windowFrame: createWindowFrame(),

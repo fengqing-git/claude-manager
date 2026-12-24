@@ -143,7 +143,8 @@
     },
     "failed": {
       "title": "无法撤销“{repo}”中的一项危险更改",
-      "description": "检查“{path}”之前，请不要在此仓库中运行 git。"
+      "description": "检查“{path}”之前，请不要在此仓库中运行 git。",
+      "descriptionWithDetail": "检查“{path}”之前，请不要在此仓库中运行 git。详细信息：{detail}"
     },
     "throttled": {
       "title": "又处理了共享仓库中的 {count, plural, one {# 项更改} other {# 项更改}}",
