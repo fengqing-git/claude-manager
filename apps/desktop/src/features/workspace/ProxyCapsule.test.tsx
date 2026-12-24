@@ -105,8 +105,8 @@ it('says which proxies come before the account’s own, only when some do', asyn
   unmount();
 });
 
-it('saves a city correction for the confirmed exit', async () => {
-  const view = structuredClone(sampleInstance('personal'));
+/** A connection, and what it was asked to change in accounts. */
+function recordedUpdates() {
   const connection = createMockConnection({ live: false, latency: 0 });
   const calls: UpdateInstance[] = [];
   const original = connection.client.call.bind(connection.client);
@@ -114,6 +114,12 @@ it('saves a city correction for the confirmed exit', async () => {
     if (method === 'instance.update') calls.push(params as UpdateInstance);
     return original(method, params);
   }) as typeof connection.client.call;
+  return { connection, calls };
+}
+
+it('saves a city correction for the confirmed exit', async () => {
+  const view = structuredClone(sampleInstance('personal'));
+  const { connection, calls } = recordedUpdates();
   const { user, queryClient, unmount } = renderWithProviders(<ProxyCapsule view={view} />, {
     connection,
   });
@@ -131,6 +137,42 @@ it('saves a city correction for the confirmed exit', async () => {
   expect(calls[0]?.patch.proxyLocationOverride).toMatchObject({
     kind: 'set',
     value: { exitIp: '198.51.100.138', countryCode: 'US', city: 'Chicago' },
+  });
+  unmount();
+});
+
+it('shows and changes a correction of the address other sites see, and leaves it with that', async () => {
+  const view = structuredClone(sampleInstance('personal'));
+  const others = '198.51.100.139';
+  view.instance.proxyLocationOverride = {
+    exitIp: others,
+    country: 'United States',
+    countryCode: 'US',
+    region: 'Illinois',
+    city: 'Chicago',
+    timezone: 'America/Chicago',
+  };
+  const { connection, calls } = recordedUpdates();
+  const { user, queryClient, unmount } = renderWithProviders(<ProxyCapsule view={view} />, {
+    connection,
+  });
+  const report = { ...losAngeles, othersIp: others };
+  await act(async () => rememberReport(queryClient, view.instance.proxyId ?? '', report));
+  await user.click(await screen.findByRole('button', { name: /^代理伺服器 / }));
+  const details = await screen.findByRole('dialog', { name: '代理伺服器詳細資訊' });
+  await user.click(within(details).getByRole('button', { name: '位置與時區' }));
+  expect(factValue(details, '手動修正位置')).toHaveTextContent('美國 · 芝加哥');
+
+  await user.click(within(details).getByRole('button', { name: '修正城市…' }));
+  const city = within(details).getByRole('textbox', { name: '城市' });
+  expect(city).toHaveValue('Chicago');
+  await user.clear(city);
+  await user.type(city, 'Springfield');
+  await user.click(within(details).getByRole('button', { name: '儲存' }));
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]?.patch.proxyLocationOverride).toMatchObject({
+    kind: 'set',
+    value: { exitIp: others, city: 'Springfield' },
   });
   unmount();
 });

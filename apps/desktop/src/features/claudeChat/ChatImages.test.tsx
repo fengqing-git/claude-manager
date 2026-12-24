@@ -28,6 +28,17 @@ function lastRequest() {
   return call?.[1] as { type: string; requestId: string; id: string; ref: string; index: number };
 }
 
+/** The bytes of a saved image that was asked for. */
+function deliver(requestId: string) {
+  receiveHistory(TAB, { type: 'history_image_chunk', requestId, data: 'QUJD' });
+  receiveHistory(TAB, {
+    type: 'history_image_end',
+    requestId,
+    chunks: 1,
+    mediaType: 'image/png',
+  });
+}
+
 describe('ChatImages', () => {
   it('shows one image on its own and several as tiles', async () => {
     const layout = async (count: number) => {
@@ -112,18 +123,43 @@ describe('ChatImages', () => {
       index: 0,
     });
     expect(screen.queryByRole('button', { name: '放大圖片' })).not.toBeInTheDocument();
-    receiveHistory(TAB, {
-      type: 'history_image_chunk',
-      requestId: request.requestId,
-      data: 'QUJD',
-    });
-    receiveHistory(TAB, {
-      type: 'history_image_end',
-      requestId: request.requestId,
-      chunks: 1,
-      mediaType: 'image/png',
-    });
+    deliver(request.requestId);
     expect(await screen.findByRole('button', { name: '放大圖片' })).toBeInTheDocument();
+  });
+
+  it('gives a saved image its own room while it is on its way, and once it is there', async () => {
+    const sizes = [{ width: 1600, height: 1000 }];
+    const saved = { session: 'session', ref: 'message-sized', count: 1, sizes };
+    const { container } = renderWithProviders(<ChatImages tabId={TAB} saved={saved} />);
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    const placeholder = container.querySelector('[data-layout="single"] > .loading');
+    expect(placeholder).toHaveAttribute('data-sized');
+    expect(placeholder).toHaveAttribute('style', 'aspect-ratio: 1600 / 1000;');
+    deliver(lastRequest().requestId);
+    const button = await screen.findByRole('button', { name: '放大圖片' });
+    expect(container.querySelector('.loading')).toBeNull();
+    // Not loaded yet, the image has its proportions from these.
+    const image = button.querySelector('img');
+    expect(image).toHaveAttribute('width', '1600');
+    expect(image).toHaveAttribute('height', '1000');
+  });
+
+  it('keeps the usual room for one of several whose size is not known', async () => {
+    const sizes = [null, { width: 300, height: 900 }];
+    const saved = { session: 'session', ref: 'message-half', count: 2, sizes };
+    const { container } = renderWithProviders(<ChatImages tabId={TAB} saved={saved} />);
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    const [unsaid, said] = container.querySelectorAll('.loading');
+    expect(unsaid).not.toHaveAttribute('data-sized');
+    expect(unsaid).not.toHaveAttribute('style');
+    expect(said).toHaveAttribute('style', 'aspect-ratio: 300 / 900;');
+    deliver(lastRequest().requestId);
+    await waitFor(() => expect(lastRequest().index).toBe(1));
+    deliver(lastRequest().requestId);
+    await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(2));
+    const [first, second] = container.querySelectorAll('img');
+    expect(first).not.toHaveAttribute('width');
+    expect(second).toHaveAttribute('width', '300');
   });
 
   it('offers another try when a saved image cannot be read', async () => {

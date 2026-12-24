@@ -21,10 +21,14 @@ fn state_word(status: &str) -> &'static str {
 }
 
 /// history.py's items, with a task's status in the words the contract keeps, and Claude's
-/// finished move into or out of a worktree as the row the desktop shows for it.
+/// finished move into or out of a worktree as the row the desktop shows for it. How large a
+/// message's images are only it says.
 fn python_items(answer: &Value) -> Vec<Value> {
     let mut items = answer["items"].as_array().cloned().unwrap();
     for item in &mut items {
+        if let Some(item) = item.as_object_mut() {
+            item.remove("sizes");
+        }
         if let Some(status) = item["ended"]["status"].as_str() {
             item["ended"] =
                 json!({"state": state_word(status), "summary": item["ended"]["summary"]});

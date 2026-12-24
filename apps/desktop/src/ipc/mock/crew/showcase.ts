@@ -69,7 +69,7 @@ export function showcase(crew: CrewState): void {
     scope: ['apps/desktop/src/features/auth/'],
     overlaps: ['t00003'],
     outsideScope: ['apps/desktop/src/ui/Button.tsx'],
-    lastTool: { text: 'Edit SignIn.module.css', at: at(1) },
+    lastTool: { text: 'Edit .../features/auth/SignIn.module.css', at: at(1) },
     lastOutputAt: at(0),
   });
   change('t00003', {
@@ -81,7 +81,7 @@ export function showcase(crew: CrewState): void {
   });
   change('t00004', {
     isRestricted: true,
-    lastTool: { text: '讀取 oauth.rs', at: at(14) },
+    lastTool: { text: 'Read src/auth/oauth.rs', at: at(14) },
     lastOutputAt: at(14),
   });
   change('t00005', {

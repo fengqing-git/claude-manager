@@ -2,6 +2,7 @@ import { Download } from 'lucide-react';
 import { useId, useRef } from 'react';
 import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useNoteFocus } from '@/features/plugins/installed';
 import { DeveloperBadge, KindTag } from '../badges';
 import { GetButton } from '../parts/GetButton';
 import { isPaused, type PausedState, PauseNote } from '../parts/PauseNote';
@@ -60,7 +61,8 @@ export function ListingFacts({ item }: { item: StoreListing }) {
 
 /**
  * One plugin in the list. The name leads to its page and the whole card answers the pointer;
- * the button gets it, and the developer's identity sits right under the name.
+ * the button gets it, and the developer's identity sits right under the name. The name also
+ * takes the keyboard from a button that is gone once its update is in.
  */
 export function PluginCard({
   item,
@@ -75,6 +77,8 @@ export function PluginCard({
   const line = useRef<HTMLDivElement>(null);
   const developer = useRef<HTMLSpanElement>(null);
   const isCut = useNameIsCut(line, developer, item.publisher.name);
+  const link = useRef<HTMLAnchorElement>(null);
+  const focus = useNoteFocus(link);
   const pause: PausedState | null =
     progress !== undefined ? null : block ? 'blocked' : isPaused(state) ? state : null;
   const paused = pause !== null;
@@ -83,7 +87,7 @@ export function PluginCard({
     pause ?? (progress === undefined && item.maintenanceNote ? 'maintenance' : null);
   return (
     <article className={styles.card} data-paused={paused || undefined}>
-      <div className={styles.top}>
+      <div className={styles.top} {...focus}>
         <PluginIcon
           path={item.icon}
           name={item.name}
@@ -93,7 +97,7 @@ export function PluginCard({
           className={styles.icon}
         />
         <h3 className={styles.name}>
-          <Link href={`/store/${encodeURIComponent(item.slug)}`} className={styles.link}>
+          <Link ref={link} href={`/store/${encodeURIComponent(item.slug)}`} className={styles.link}>
             {item.name}
           </Link>
         </h3>

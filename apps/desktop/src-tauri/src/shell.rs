@@ -200,6 +200,7 @@ pub(crate) fn run() -> ExitCode {
             streams::chat_watch_close,
             app::app_ready,
             app::app_quit,
+            app::app_quit_heard,
             app::window_show,
             attention::attention_badge,
             attention::attention_request,

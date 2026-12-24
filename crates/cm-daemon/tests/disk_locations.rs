@@ -14,13 +14,13 @@ use cm_daemon::Endpoints;
 use cm_model::{BackupPassword, DiskLocationId, InstanceId};
 use cm_platform::Paths;
 use cm_proto::{
-    AccountArchiveCreated, AddFolder, ApiError, CreateAccountArchive, DiskMissingCause,
-    DiskMoveOutcome, ErrorCode, Event, InstanceState, InstanceStatus, InstanceTarget,
-    OpenAccountArchive, method,
+    AccountArchiveCreated, AddFolder, ApiError, ArchiveOperation, ArchiveOperationTarget,
+    CreateAccountArchive, DiskMissingCause, DiskMoveOutcome, ErrorCode, Event, InstanceState,
+    InstanceStatus, InstanceTarget, OpenAccountArchive, method,
 };
 use cm_store::{DiskMoveRecord, DiskMoveStep, Store};
 use common::disks::{Disk, start, stop, tree, with_work_on};
-use common::real::{RealDaemon, exit_ip_service};
+use common::real::{RealDaemon, exit_ip_service, until};
 use common::{TestDaemon, WAIT, canonical, create_instance, next_event};
 use tempfile::TempDir;
 use uuid::Uuid;
@@ -38,6 +38,16 @@ async fn export(
     id: InstanceId,
     folder: &Path,
 ) -> Result<AccountArchiveCreated, ApiError> {
+    export_as(client, id, folder, None).await
+}
+
+/// The same, as an `operation` that can be cancelled.
+async fn export_as(
+    client: &Client,
+    id: InstanceId,
+    folder: &Path,
+    operation: Option<ArchiveOperation>,
+) -> Result<AccountArchiveCreated, ApiError> {
     let _only = COPIES.lock().await;
     client
         .call::<method::AccountArchiveCreate>(CreateAccountArchive {
@@ -46,7 +56,7 @@ async fn export(
             password: password(),
             overwrite: false,
             without_browser: false,
-            operation: None,
+            operation,
         })
         .await
 }
@@ -325,6 +335,119 @@ async fn an_account_whose_disk_is_away_is_never_exported_without_it() {
 
     assert_eq!(start(&client).await.unwrap().state, InstanceState::Running);
     assert_eq!(std::fs::metadata(&image).unwrap().ino(), made);
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn an_export_works_beside_the_disk_and_leaves_nothing_there() {
+    let disk = Disk::new();
+    let (daemon, client, id) = with_work_on(&disk).await;
+    start(&client).await.unwrap();
+    stop(&client).await;
+    let before = tree(disk.folder());
+    let staging = daemon
+        .daemon
+        .paths
+        .data_dir()
+        .join("account-archive-export");
+    let output = TempDir::new().unwrap();
+    let folder = canonical(output.path());
+    let launches = daemon.hypervisor.launches();
+    let operation = ArchiveOperation::try_from("export".to_owned()).unwrap();
+
+    // The worker that copies the disk waits for its Linux until the export is cancelled.
+    daemon.hypervisor.behavior.lock().unwrap().ssh_never = true;
+    let meanwhile = async {
+        until(|| daemon.hypervisor.launches() > launches).await;
+        let shared: Vec<_> = daemon.last_vm().share_sets.lock().unwrap()[0]
+            .0
+            .values()
+            .map(|share| share.host_path.clone())
+            .collect();
+        let has_folder = std::fs::read_dir(&staging)
+            .unwrap()
+            .any(|entry| entry.unwrap().file_type().unwrap().is_dir());
+        let private = tree(disk.folder())
+            .into_iter()
+            .find(|path| path.parent() == Some(disk.folder()) && !before.contains(path))
+            .map(|made| std::fs::metadata(made).unwrap().permissions().mode() & 0o777);
+        client
+            .call::<method::AccountArchiveCancel>(ArchiveOperationTarget {
+                operation: operation.clone(),
+            })
+            .await
+            .unwrap();
+        (shared, has_folder, private)
+    };
+    let (cancelled, (shared, has_folder, private)) = tokio::join!(
+        export_as(&client, id, &folder, Some(operation.clone())),
+        meanwhile
+    );
+
+    assert_eq!(cancelled.unwrap_err().code, ErrorCode::Cancelled);
+    assert!(!shared.is_empty());
+    for path in shared {
+        assert!(path.starts_with(disk.folder()), "{}", path.display());
+        assert!(!path.starts_with(disk.account(id)), "{}", path.display());
+    }
+    assert!(!has_folder, "nothing is copied to the data folder");
+    assert_eq!(private, Some(0o700));
+    assert_eq!(tree(disk.folder()), before);
+    assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 0);
+
+    // The fake Linux has no tools to copy a disk with.
+    daemon.hypervisor.behavior.lock().unwrap().ssh_never = false;
+    export(&client, id, &folder).await.unwrap_err();
+    assert_eq!(tree(disk.folder()), before);
+    assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 0);
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_start_removes_an_export_that_was_cut_short_and_none_of_another_computer() {
+    let disk = Disk::new();
+    let (daemon, client, _) = with_work_on(&disk).await;
+    start(&client).await.unwrap();
+    stop(&client).await;
+    drop(client);
+    let folder_of = |export: Uuid| disk.folder().join(format!(".cm-export-{export}"));
+    let fill = |folder: &Path| {
+        let output = folder.join("export-abc123").join("output");
+        cm_platform::create_private_dir(&output).unwrap();
+        std::fs::write(output.join("disk.img"), b"nothing encrypts this").unwrap();
+    };
+    fill(&folder_of(Uuid::new_v4()));
+    let before = tree(disk.folder());
+    let endpoints = Endpoints {
+        exit_ip: exit_ip_service(),
+        ..Endpoints::unchecked()
+    };
+
+    let daemon = daemon
+        .restart_after(endpoints, |paths| {
+            let export = Uuid::new_v4();
+            fill(&folder_of(export));
+            let staging = paths.data_dir().join("account-archive-export");
+            cm_platform::create_private_dir(&staging).unwrap();
+            let note = serde_json::json!({
+                "format": 1,
+                "export": export,
+                "parent": disk.folder(),
+                "place": disk.location.id,
+            });
+            std::fs::write(staging.join(format!("{export}.json")), note.to_string()).unwrap();
+        })
+        .await;
+
+    let staging = daemon
+        .daemon
+        .paths
+        .data_dir()
+        .join("account-archive-export");
+    until(|| std::fs::read_dir(&staging).unwrap().count() == 0).await;
+    assert_eq!(tree(disk.folder()), before);
+    let client = daemon.client().await;
+    assert_eq!(start(&client).await.unwrap().state, InstanceState::Running);
     daemon.stop().await;
 }
 

@@ -31,6 +31,39 @@ fn a_folder_set_aside_names_its_worktree() {
     }
 }
 
+/// They are deleted in the background, also between being listed and being looked into.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_is_gone_by_now_holds_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let aside = Aside::of(dir.path(), ".cm-task-aside.cm-lucky-t1.0a1b").unwrap();
+    assert_eq!(holds(&aside), Holds::Nothing);
+    // It is there, and does not say what is in it.
+    std::fs::write(&aside.path, "").unwrap();
+    assert_eq!(holds(&aside), Holds::Files);
+}
+
+/// The person removes it once its files are back, also between its being listed and looked into.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_kept_folder_that_is_gone_by_now_is_in_the_way_of_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = dir.path().join(".cm-task-kept.cm-lucky-t1.0a1b");
+    assert!(remove_if_empty(&kept).await, "it is gone");
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("a"), "a").unwrap();
+    assert!(!remove_if_empty(&kept).await, "it holds a file");
+    std::fs::remove_file(kept.join("a")).unwrap();
+    assert!(remove_if_empty(&kept).await, "it is empty");
+    assert!(!kept.exists());
+    // Nothing is deleted through a link.
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &kept).unwrap();
+    assert!(!remove_if_empty(&kept).await, "it is a link");
+    assert!(elsewhere.exists());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn files_a_stopped_clean_up_left_aside_go_back_until_git_forgets_the_worktree() {

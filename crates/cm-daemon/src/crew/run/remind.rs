@@ -123,6 +123,7 @@ mod tests {
             passed_on: None,
             reminded: reminded.map(|minutes| CrewQuestionReminder { minutes, at }),
             script: None,
+            is_once_only: false,
         }
     }
 

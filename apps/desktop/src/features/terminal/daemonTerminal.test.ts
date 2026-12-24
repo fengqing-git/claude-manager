@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatHost } from '@/ipc/types';
 import { applyChatHostEvent, holdChatHost, releaseChatHost } from './chatHosts';
 import { attachWhenStarted, forgetDaemonTerminal } from './daemonTerminal';
@@ -109,6 +109,54 @@ describe('the terminal pane of a tab on the daemon’s engine', () => {
       then === 'failed' ? code : undefined,
     );
     expect(reattachTerminal).not.toHaveBeenCalled();
+  });
+
+  describe('how long it waits', () => {
+    const MINUTE = 60_000;
+    const bridge = (kind: 'starting' | 'running') => ({
+      state: { kind },
+      first: 1,
+      next: 1,
+      size: null,
+      hasViewer: false,
+    });
+    const hear = (over: Partial<ChatHost>) =>
+      applyChatHostEvent({ event: 'chatHost.changed', data: host(over) } as never);
+
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('is not counted while its account starts or its conversations move', async () => {
+      tabId = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
+      holdChatHost(tabId, host({ bridge: null }), CLIENT);
+      const attached = attachWhenStarted(tabId, TARGET, 'h1');
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      hear({ bridge: bridge('starting') });
+      await vi.advanceTimersByTimeAsync(30 * MINUTE);
+      expect(phase()).toBe('connecting');
+      hear({ bridge: bridge('running') });
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      hear({ bridge: bridge('running'), terminal });
+      await attached;
+      expect(reattachTerminal).toHaveBeenCalledExactlyOnceWith(tabId, TARGET, 'h1');
+    });
+
+    it('is three minutes once its bridge runs, whatever is said of it meanwhile', async () => {
+      tabId = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
+      holdChatHost(tabId, host({ bridge: bridge('starting') }), CLIENT);
+      const attached = attachWhenStarted(tabId, TARGET, 'h1');
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      hear({ bridge: bridge('running') });
+      await vi.advanceTimersByTimeAsync(2 * MINUTE);
+      hear({ bridge: bridge('running'), revision: 2 });
+      await vi.advanceTimersByTimeAsync(MINUTE - 1);
+      expect(phase()).toBe('connecting');
+      await vi.advanceTimersByTimeAsync(1);
+      await attached;
+      expect(phase()).toBe('exited');
+      expect(reattachTerminal).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('leaves a tab be that goes on in another host by then', async () => {

@@ -914,6 +914,7 @@ impl FromWire for t::CrewGoal {
             session: w::field(object, "session", w::opt(w::de::<String>))?,
             lead: w::field(object, "lead", w::opt(w::de::<t::TeamMemberName>))?,
             delay: w::field(object, "delay", w::opt(w::de::<t::CrewGoalDelay>))?,
+            goes_on_at: w::field(object, "goesOnAt", w::opt(w::de::<String>))?,
             waiting_messages: w::field(object, "waitingMessages", w::opt(w::list(w::de::<t::CrewWaitingMessage>)))?,
             news_waits: w::field(object, "newsWaits", w::opt(w::de::<bool>))?,
             chat: w::field(object, "chat", w::opt(w::de::<t::ChatRef>))?,
@@ -1343,6 +1344,7 @@ impl FromWire for t::CrewQuestion {
             passed_on: w::field(object, "passedOn", w::opt(w::de::<t::CrewPassedOn>))?,
             reminded: w::field(object, "reminded", w::opt(w::de::<t::CrewQuestionReminder>))?,
             script: w::field(object, "script", w::opt(w::de::<t::CrewScript>))?,
+            is_once_only: w::field(object, "isOnceOnly", w::opt(w::de::<bool>))?,
         })
     }
 }

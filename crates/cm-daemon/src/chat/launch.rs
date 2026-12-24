@@ -49,6 +49,7 @@ fn mode_args(mode: Option<PermissionModeId>) -> Vec<String> {
         Some(PermissionModeId::AcceptEdits) => "acceptEdits",
         Some(PermissionModeId::Plan) => "plan",
         Some(PermissionModeId::Auto) => "auto",
+        Some(PermissionModeId::DontAsk) => "dontAsk",
         Some(PermissionModeId::Unknown) | None => return Vec::new(),
     };
     vec!["--permission-mode".into(), mode.into()]
@@ -111,6 +112,7 @@ fn settings_mode(mode: PermissionModeId) -> Option<&'static str> {
         PermissionModeId::AcceptEdits => Some("acceptEdits"),
         PermissionModeId::Plan => Some("plan"),
         PermissionModeId::Auto => Some("auto"),
+        PermissionModeId::DontAsk => Some("dontAsk"),
         PermissionModeId::Bypass | PermissionModeId::Unknown => None,
     }
 }

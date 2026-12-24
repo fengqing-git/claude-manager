@@ -53,6 +53,51 @@
   animation: var(--motion-fade-in);
 }
 
+/*
+ * A conversation and the chat's panel of its background tasks, which slides in over it: clipped,
+ * so that nothing scrolls the panel into view, and in a layer of its own, under the menus the box
+ * opens. Lying on the page, the panel is raised as every panel over a page is.
+ */
+.withPanel {
+  --cc-column: 720px;
+  --cc-bg-over: var(--color-surface-overlay);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+
+.rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * With no width of its own the panel lies over the rows however wide they are: beside them it
+ * would move them out of line with the box under them.
+ */
+.panel {
+  flex: none;
+  width: 0;
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+}
+
+/* Over a wallpaper a panel taking all of it is clear: the rows step out of sight, as in a chat. */
+:root[data-wallpaper] .rows {
+  transition: opacity var(--duration-short) var(--ease-out);
+}
+
+:root[data-wallpaper] .rows[data-covered] {
+  opacity: 0;
+}
+
 /* What 駕駛員 said: the chat's words, at the mode's size. */
 .say {
   min-width: 0;

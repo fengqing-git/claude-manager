@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { Tree } from 'react-aria-components';
 import { afterEach, describe, expect, it } from 'vitest';
-import { INITIAL_CHAT } from '@/features/claudeChat/chatModel';
+import { INITIAL_CHAT, type ToolItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -110,6 +110,33 @@ describe('a running task’s row in the sidebar', () => {
     expect(screen.getByText('正在讀取 parse.rs')).toBeVisible();
     expect(screen.getByText('Haiku 5')).toBeVisible();
     expect(screen.getByText('2 分鐘')).toBeVisible();
+  });
+
+  it('is told as a command, by its name, where one on the computer went on in the background', async () => {
+    const task: BackgroundTask = {
+      ...running(Date.now() - 125_000),
+      kind: 'other',
+      title: 'export CI=1',
+      detail: 'MCP task',
+      cliId: 'k1',
+      steps: [],
+      model: null,
+    };
+    const call: ToolItem = {
+      kind: 'tool',
+      id: 'c9',
+      tool: 'mcp__host__run',
+      input: { command: 'export CI=1\ncd /w/app && cargo test --workspace' },
+      state: 'done',
+      output: 'MCP tool "host/run" was moved to the background as task k1.',
+    };
+    const chat = { ...INITIAL_CHAT, phase: 'active', tasks: [task], items: [call] } as const;
+    useChatStore.setState({ chats: { [TAB]: chat } });
+    show(node({ kind: 'tab', tab: TAB }));
+    const row = await screen.findByRole('row');
+    expect(row).toHaveAccessibleName('背景指令「cargo test」，已執行 2 分鐘');
+    expect(row).toHaveAttribute('data-kind', 'shell');
+    expect(screen.getByText('cargo test')).toBeVisible();
   });
 
   it('reads one the daemon runs from the daemon’s word, and shows seconds in steps of five', async () => {

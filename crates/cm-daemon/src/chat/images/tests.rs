@@ -12,6 +12,10 @@ fn instance() -> InstanceId {
     "0194e3a0-0000-7000-8000-000000000001".parse().unwrap()
 }
 
+fn other_instance() -> InstanceId {
+    "0194e3a0-0000-7000-8000-000000000002".parse().unwrap()
+}
+
 #[test]
 fn an_id_is_good_for_one_message() {
     let images = Images::default();
@@ -24,12 +28,35 @@ fn an_id_is_good_for_one_message() {
     assert!(images.take(instance(), &ids).is_err(), "used once");
     assert_eq!(images.put_back(instance(), &ids).len(), 1);
     assert!(images.take(instance(), &ids).is_ok(), "good again");
-    let other: InstanceId = "0194e3a0-0000-7000-8000-000000000002".parse().unwrap();
     assert!(
         images
-            .add(other, "bm90IGFuIGltYWdl", None, None, None)
+            .add(other_instance(), "bm90IGFuIGltYWdl", None, None, None)
             .is_err()
     );
+}
+
+#[test]
+fn an_image_a_message_gave_back_can_still_be_had() {
+    let images = Images::default();
+    let id = images.hold(instance(), PNG.to_vec()).unwrap();
+    let ids = std::slice::from_ref(&id);
+    images.take(instance(), ids).unwrap();
+    assert_eq!(images.put_back(instance(), ids).len(), 1);
+    let (media_type, bytes) = images.delivered_bytes(instance(), &id).unwrap();
+    assert_eq!((media_type, bytes.as_slice()), (ImageType::Png, PNG));
+    assert!(images.take(instance(), ids).is_ok(), "read, not taken");
+}
+
+#[test]
+fn an_image_is_had_by_its_own_account_alone() {
+    let images = Images::default();
+    let id = images.hold(instance(), PNG.to_vec()).unwrap();
+    let ids = std::slice::from_ref(&id);
+    images.take(instance(), ids).unwrap();
+    assert!(images.delivered_bytes(instance(), &id).is_some());
+    assert!(images.delivered_bytes(other_instance(), &id).is_none());
+    assert_eq!(images.put_back(instance(), ids).len(), 1);
+    assert!(images.delivered_bytes(other_instance(), &id).is_none());
 }
 
 #[test]

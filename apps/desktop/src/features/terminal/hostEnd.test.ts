@@ -201,6 +201,31 @@ describe('closing a held chat tab', () => {
     expect(closingOf(session)).toBeNull();
   });
 
+  it('says so of those it went on from with `/clear`, which were in its worktree too', async () => {
+    const id = (n: number) => `33333333-2222-4333-8444-55555555556${n}`;
+    const listed = {
+      live: [
+        { chat: { instance: 'work', session: id(1) }, previous: [id(2)] },
+        { chat: { instance: 'work', session: id(3) }, previous: [id(4), id(5)] },
+      ],
+      recent: [],
+    };
+    const { client } = fakeClient((method) => (method === 'chat.list' ? listed : null));
+    const removed = removeWith('tab-2');
+    const host = liveHost({ id: 'tab-2' }, { chat: { instance: 'work', session: id(3) } });
+    holdChatHost('tab-2', host, client);
+    endChatHost('tab-2');
+    await vi.advanceTimersByTimeAsync(0);
+    const closing = closingOf(id(3));
+    expect(closing).not.toBeNull();
+    for (const earlier of [id(4), id(5)]) expect(closingOf(earlier)).toBe(closing);
+    expect(closingOf(id(2))).toBeNull();
+    removed();
+    await closing;
+    await vi.advanceTimersByTimeAsync(0);
+    for (const one of [id(3), id(4), id(5)]) expect(closingOf(one)).toBeNull();
+  });
+
   it('does nothing for a tab without a host', () => {
     const { client } = fakeClient();
     endChatHost('plain-tab');

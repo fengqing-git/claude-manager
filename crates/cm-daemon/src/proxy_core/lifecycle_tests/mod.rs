@@ -4,6 +4,8 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Once;
 use std::time::Duration;
 
 use cm_netstack::{NetConfig, NetStack};
@@ -16,6 +18,25 @@ const MODE: &str = "FAKE_ENGINE_MODE";
 const MARKER: &str = "FAKE_ENGINE_MARKER";
 const FRAGMENT: &str = r#"{"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"node.invalid","port":443,"users":[{"id":"0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0","encryption":"none"}]}]}}]}"#;
 const SECRET: &str = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+/// The fake engine, as this test program knows it.
+const ENGINE: &str = "proxy_core::lifecycle_tests::fake_engine::fake_engine";
+/// How long a busy computer may take over what is sure to come.
+const LIMIT: Duration = Duration::from_secs(60);
+/// An idle time past [`LIMIT`], so it never ends a core that something else was to end.
+const LONG_IDLE: Duration = Duration::from_secs(600);
+
+/// Starts the fake engine once without a mode, which ends at once. It is this whole test
+/// program, far larger than the real engine: a busy computer may take longer over its first
+/// start than the few seconds an engine has to answer.
+fn start_engine_once() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--ignored", "--exact", ENGINE, "-q"]);
+        let output = cm_platform::std_child_output(&mut command).unwrap();
+        assert!(output.status.success(), "{output:?}");
+    });
+}
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -24,13 +45,14 @@ struct Fixture {
 
 impl Fixture {
     fn new(mode: &str, idle: Duration) -> Self {
+        start_engine_once();
         let dir = tempfile::TempDir::new().unwrap();
         std::fs::create_dir(dir.path().join("pids")).unwrap();
         let script = dir.path().join("engine");
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\nexport {MODE}='{mode}' {MARKER}='{}'\nexec '{}' --ignored --exact proxy_core::lifecycle_tests::fake_engine::fake_engine --nocapture -q\n",
+                "#!/bin/sh\nexport {MODE}='{mode}' {MARKER}='{}'\nexec '{}' --ignored --exact {ENGINE} --nocapture -q\n",
                 dir.path().join("marker").display(),
                 std::env::current_exe().unwrap().display()
             ),
@@ -84,8 +106,8 @@ fn proxy() -> Owner {
     Owner::Proxy(ProxyId::generate())
 }
 
-async fn until(limit: Duration, condition: impl Fn() -> bool) -> bool {
-    let deadline = tokio::time::Instant::now() + limit;
+async fn until(condition: impl Fn() -> bool) -> bool {
+    let deadline = tokio::time::Instant::now() + LIMIT;
     while tokio::time::Instant::now() < deadline {
         if condition() {
             return true;
@@ -120,7 +142,7 @@ async fn connects(config: &ProxyConfig) -> bool {
 
 #[tokio::test]
 async fn one_core_serves_every_user_of_a_proxy_and_node() {
-    let fixture = Fixture::new("serve", Duration::from_secs(30));
+    let fixture = Fixture::new("serve", LONG_IDLE);
     let owner = proxy();
     let first = fixture.lease(owner, 1).await.unwrap();
     let second = fixture.lease(owner, 1).await.unwrap();
@@ -144,7 +166,8 @@ async fn one_core_serves_every_user_of_a_proxy_and_node() {
 
 #[tokio::test]
 async fn an_unused_core_stops_after_the_idle_time_unless_someone_comes_back() {
-    let fixture = Fixture::new("serve", Duration::from_millis(400));
+    let idle = Duration::from_secs(2);
+    let fixture = Fixture::new("serve", idle);
     let owner = proxy();
     let first = fixture.lease(owner, 1).await.unwrap();
     let core = first.lease.as_ref().unwrap().core_id();
@@ -153,12 +176,12 @@ async fn an_unused_core_stops_after_the_idle_time_unless_someone_comes_back() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     let again = fixture.lease(owner, 1).await.unwrap();
     assert_eq!(again.lease.as_ref().unwrap().core_id(), core);
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    tokio::time::sleep(idle + Duration::from_millis(500)).await;
     assert!(is_alive(pid), "a held core keeps running");
 
     drop(again);
-    assert!(until(Duration::from_secs(5), || fixture.pids().is_empty()).await);
-    assert!(until(Duration::from_secs(2), || !is_alive(pid)).await);
+    assert!(until(|| fixture.pids().is_empty()).await);
+    assert!(until(|| !is_alive(pid)).await);
     assert_eq!(fixture.cores.shared.running(), 0);
     let fresh = fixture.lease(owner, 1).await.unwrap();
     assert_ne!(fresh.lease.as_ref().unwrap().core_id(), core);
@@ -166,20 +189,20 @@ async fn an_unused_core_stops_after_the_idle_time_unless_someone_comes_back() {
 
 #[tokio::test]
 async fn drafts_get_private_cores_that_stop_with_their_lease() {
-    let fixture = Fixture::new("serve", Duration::from_secs(30));
+    let fixture = Fixture::new("serve", LONG_IDLE);
     let first = fixture.lease(Owner::Draft(1), 1).await.unwrap();
     let second = fixture.lease(Owner::Draft(2), 1).await.unwrap();
     assert_ne!(first.config, second.config);
     assert_eq!(fixture.pids().len(), 2);
     drop(first);
-    assert!(until(Duration::from_secs(5), || fixture.pids().len() == 1).await);
+    assert!(until(|| fixture.pids().len() == 1).await);
     drop(second);
-    assert!(until(Duration::from_secs(5), || fixture.pids().is_empty()).await);
+    assert!(until(|| fixture.pids().is_empty()).await);
 }
 
 #[tokio::test]
 async fn a_crashed_core_starts_again_elsewhere_and_holders_follow_it() {
-    let fixture = Fixture::new("serve", Duration::from_secs(30));
+    let fixture = Fixture::new("serve", LONG_IDLE);
     let endpoint = fixture.lease(proxy(), 1).await.unwrap();
     let lease = endpoint.lease.as_ref().unwrap();
     let mut watch = lease.watch();
@@ -191,7 +214,7 @@ async fn a_crashed_core_starts_again_elsewhere_and_holders_follow_it() {
     let old = fixture.pids()[0];
 
     kill(old);
-    let moved = tokio::time::timeout(Duration::from_secs(10), watch.moved(&endpoint.config))
+    let moved = tokio::time::timeout(LIMIT, watch.moved(&endpoint.config))
         .await
         .unwrap()
         .expect("the core starts again");
@@ -206,23 +229,23 @@ async fn a_crashed_core_starts_again_elsewhere_and_holders_follow_it() {
 
 #[tokio::test]
 async fn a_core_nobody_holds_is_not_started_again_after_a_crash() {
-    let fixture = Fixture::new("serve", Duration::from_secs(30));
+    let fixture = Fixture::new("serve", LONG_IDLE);
     let endpoint = fixture.lease(proxy(), 1).await.unwrap();
     let mut watch = endpoint.lease.as_ref().unwrap().watch();
     let config = endpoint.config.clone();
     drop(endpoint);
     kill(fixture.pids()[0]);
-    let moved = tokio::time::timeout(Duration::from_secs(5), watch.moved(&config))
+    let moved = tokio::time::timeout(LIMIT, watch.moved(&config))
         .await
         .unwrap();
     assert!(moved.is_none());
-    assert!(until(Duration::from_secs(2), || fixture.pids().is_empty()).await);
+    assert!(until(|| fixture.pids().is_empty()).await);
     assert_eq!(fixture.cores.shared.running(), 0);
 }
 
 #[tokio::test]
 async fn a_refused_configuration_fails_without_repeating_the_engine_s_words() {
-    let fixture = Fixture::new("refuse", Duration::from_secs(30));
+    let fixture = Fixture::new("refuse", LONG_IDLE);
     let error = fixture.lease(proxy(), 1).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::ProxyCoreFailed);
     let shown = format!("{error:?}");
@@ -233,7 +256,7 @@ async fn a_refused_configuration_fails_without_repeating_the_engine_s_words() {
 
 #[tokio::test]
 async fn a_port_taken_in_the_meantime_is_tried_again_elsewhere() {
-    let fixture = Fixture::new("port-once", Duration::from_secs(30));
+    let fixture = Fixture::new("port-once", LONG_IDLE);
     let endpoint = fixture.lease(proxy(), 1).await.unwrap();
     assert!(fixture.marker().exists());
     assert!(connects(&endpoint.config).await);
@@ -241,7 +264,7 @@ async fn a_port_taken_in_the_meantime_is_tried_again_elsewhere() {
 
 #[tokio::test]
 async fn an_engine_that_never_answers_is_stopped() {
-    let fixture = Fixture::new("silent", Duration::from_secs(30));
+    let fixture = Fixture::new("silent", LONG_IDLE);
     let error = fixture.lease(proxy(), 1).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::ProxyCoreFailed);
     assert!(fixture.pids().is_empty());
@@ -249,7 +272,7 @@ async fn an_engine_that_never_answers_is_stopped() {
 
 #[tokio::test]
 async fn the_engine_gets_an_empty_environment() {
-    let fixture = Fixture::new("env", Duration::from_secs(30));
+    let fixture = Fixture::new("env", LONG_IDLE);
     let _endpoint = fixture.lease(proxy(), 1).await.unwrap();
     let names = std::fs::read_to_string(fixture.marker()).unwrap();
     for inherited in ["HOME", "USER", "LOGNAME", "TMPDIR", "CARGO_TARGET_DIR"] {
@@ -290,7 +313,7 @@ async fn a_missing_program_is_proxy_core_failed() {
 
 #[tokio::test]
 async fn stopping_all_ends_every_core_for_good() {
-    let fixture = Fixture::new("serve", Duration::from_secs(30));
+    let fixture = Fixture::new("serve", LONG_IDLE);
     let first = fixture.lease(proxy(), 1).await.unwrap();
     let _second = fixture.lease(proxy(), 2).await.unwrap();
     let mut watch = first.lease.as_ref().unwrap().watch();
@@ -298,15 +321,15 @@ async fn stopping_all_ends_every_core_for_good() {
     assert_eq!(pids.len(), 2);
     fixture.cores.stop_all();
     assert!(watch.moved(&first.config).await.is_none());
-    assert!(until(Duration::from_secs(5), || fixture.pids().is_empty()).await);
+    assert!(until(|| fixture.pids().is_empty()).await);
     for pid in pids {
-        assert!(until(Duration::from_secs(2), || !is_alive(pid)).await);
+        assert!(until(|| !is_alive(pid)).await);
     }
 }
 
 #[tokio::test]
 async fn socks5_proxies_need_no_core() {
-    let fixture = Fixture::new("serve", Duration::from_secs(30));
+    let fixture = Fixture::new("serve", LONG_IDLE);
     let config = ProxyConfig {
         host: "proxy.invalid".into(),
         port: 1080,

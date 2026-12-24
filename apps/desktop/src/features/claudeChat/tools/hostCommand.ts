@@ -1,12 +1,13 @@
 // A command run on the person's computer answers with a headline of how it ended
 // (`cm-hostctl`, tools/shell.rs), and is no failed call to Claude Code whatever came of it.
 import type { ToolChild } from '../chatModel';
+import { leftWithOne } from './leftWithOne';
 
 /** What the CLI puts before the start of an answer too long to give whole; the rest is in a file. */
 const CUT_SHORT = /^<persisted-output>\nOutput too large[^\n]*\n\nPreview[^\n]*\n/;
 /** What it says in place of one that costs too much to read: nothing of the answer is there. */
 const NOT_GIVEN = /^Error: result \([^)\n]*\) exceeds maximum allowed tokens\b/;
-const RUN_ENDED = /^(?:exit code (-?\d+)|killed by signal|timed out after)/;
+const RUN_ENDED = /^(?:exit code (-?\d+)(?!\S)|killed by signal|timed out after)/;
 const JOB_RUNNING = /^job \S+: running\b/;
 const JOB_ENDED = /^job \S+: (?:exited with code (-?\d+)|killed by signal (\d+)|stopped\b|ended\b)/;
 /** HUP, INT, KILL and TERM: a job that ended by one was told to. Any other signal is a crash. */
@@ -19,25 +20,9 @@ const LEFT_RUNNING =
 /** The same of a command in the account's own Linux: the last line, after what it had written. */
 const LEFT_IN_LINUX =
   /^Command (?:running in background with ID: |(?:did not complete within its [^()]{1,40} timeout and )?was moved to the background \(ID: |was manually backgrounded by user with ID: )([\w-]+)/;
-const QUOTED = /'[^']*'|"(?:[^"\\]|\\.)*"|\\./gs;
-/** Left with 1, these found nothing or found a difference: an answer, not a failure. */
-const LOOKS =
-  /^(?:\w+=\S*\s+)*(?:\S*\/)?(?:[efp]?grep|rg|ag|findstr|diff|cmp|test|\[|which|git\s+(?:-C\s+\S+\s+)?(?:grep|diff))(?:\s|$)/;
 
-/** The computer's own words, from its headline on. */
-const answerOf = (output: string) => output.replace(CUT_SHORT, '');
-
-/** Whether the exit code of a command line is that of something that only looks. */
-function endsInALook(input: unknown): boolean {
-  const command = (input as { command?: unknown } | null)?.command;
-  if (typeof command !== 'string') return false;
-  const last = command
-    .trim()
-    .replace(QUOTED, 'q')
-    .split(/[|&;\n]+/)
-    .at(-1);
-  return last !== undefined && LOOKS.test(last.trim());
-}
+/** The computer's own words, from its headline on; the record keeps a line break before them. */
+const answerOf = (output: string) => output.trimStart().replace(CUT_SHORT, '');
 
 const HOST_COMMANDS = ['mcp__host__run', 'mcp__host__job_start'];
 
@@ -72,12 +57,27 @@ export function saysHowItLeft(output: string): boolean {
 }
 
 /** Whether the CLI put its own words in place of an answer: they are for Claude to go by. */
-export const isNotGiven = (output: string) => NOT_GIVEN.test(output);
+export const isNotGiven = (output: string) => NOT_GIVEN.test(output.trimStart());
 
-/** Whether a command on the computer is over and nobody says how it left. */
-export function isEndUntold({ tool, state, output, isBack }: ToolChild): boolean {
+/** Whether a command on the computer is over, and nothing of what it answered is here. */
+export function isAnswerLost({ tool, state, output, isBack }: ToolChild): boolean {
   if (tool !== 'mcp__host__run' || state !== 'done' || saysHowItLeft(output)) return false;
   return isBack === true || isNotGiven(output);
+}
+
+/** How a command on the computer left, by what it answered and what the line ran. */
+function howItLeft({ input, output }: ToolChild): 'done' | 'failed' | 'unknown' {
+  const ended = RUN_ENDED.exec(answerOf(output));
+  if (!ended) return 'unknown';
+  if (ended[1] === '0') return 'done';
+  const command = (input as { command?: unknown } | null)?.command;
+  return ended[1] === '1' && typeof command === 'string' ? leftWithOne(command) : 'failed';
+}
+
+/** Whether a command on the computer is over, and nobody can say whether it failed. */
+export function isEndUntold(item: ToolChild): boolean {
+  if (item.tool !== 'mcp__host__run' || item.state !== 'done') return false;
+  return isAnswerLost(item) || (saysHowItLeft(item.output) && howItLeft(item) === 'unknown');
 }
 
 /** The exit code in those words; none for one that was cut short. */
@@ -110,10 +110,7 @@ export function wasStoppedOnHost(item: ToolChild): boolean {
 
 /** Whether a command on the computer, or the job a call asked after, ended and failed. */
 export function hasFailedOnHost(item: ToolChild): boolean {
-  const { tool, state, input, output } = item;
-  if (state !== 'done') return false;
-  if (tool === 'mcp__host__job_read') return hostJobState(item) === 'failed';
-  const ended = tool === 'mcp__host__run' ? RUN_ENDED.exec(answerOf(output)) : null;
-  if (!ended || ended[1] === '0') return false;
-  return ended[1] !== '1' || !endsInALook(input);
+  if (item.state !== 'done') return false;
+  if (item.tool === 'mcp__host__job_read') return hostJobState(item) === 'failed';
+  return item.tool === 'mcp__host__run' && howItLeft(item) === 'failed';
 }

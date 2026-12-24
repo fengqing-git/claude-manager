@@ -1,9 +1,11 @@
 // Files on this computer that a task names: text opens in the editor, as an account that
 // shares the folder sees it, and anything else is shown where it is. Its words come from a
-// member, so nothing outside the project's folders opens or shows.
+// member, so nothing outside the project's folders opens or shows. In a window that shows another
+// computer the files are over there, and it says so instead.
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { guestFolder } from '@/features/claudeChat/fileLinks';
+import { useFileElsewhere } from '@/features/claudeChat/useFileElsewhere';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
@@ -39,6 +41,7 @@ export function useOpenFile(task: CrewTask, project: CrewProject, repository?: s
   const { t } = useTranslation();
   const host = useHost();
   const showError = useErrorToast();
+  const sayElsewhere = useFileElsewhere();
   const account = editorAccount(task, project);
   const roots = useMemo(
     () => reportRoots(project.folders, repository, task.worktree),
@@ -67,15 +70,25 @@ export function useOpenFile(task: CrewTask, project: CrewProject, repository?: s
         warn('crewTask.report.outside', path);
         return;
       }
+      if (sayElsewhere) {
+        sayElsewhere();
+        return;
+      }
       void host.revealInFinder(local, roots).catch((error: unknown) => refused(error, local));
     },
-    [host, roots, warn, refused],
+    [host, roots, sayElsewhere, warn, refused],
   );
   const open = useCallback(
     (path: string, line?: number) => {
       const local = pathInProject(path, roots);
       const linuxPath = local === null ? null : guestFolder(local);
-      if (local === null || account === null || linuxPath === null || !isTextPath(local)) {
+      if (
+        sayElsewhere ||
+        local === null ||
+        account === null ||
+        linuxPath === null ||
+        !isTextPath(local)
+      ) {
         reveal(path);
         return;
       }
@@ -85,7 +98,7 @@ export function useOpenFile(task: CrewTask, project: CrewProject, repository?: s
         else refused(error, local);
       });
     },
-    [account, host, roots, reveal, refused],
+    [account, host, roots, sayElsewhere, reveal, refused],
   );
   return { open, reveal, canOpen };
 }

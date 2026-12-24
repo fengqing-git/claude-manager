@@ -32,7 +32,7 @@ export function EndsSessionDialog({ asked, ...props }: ModalProps & { asked: Ask
         </>
       )}
     >
-      {t('plugins.update.endsSession.message')}
+      {t(`plugins.update.endsSession.${asked.isCertain ? 'message' : 'unsure'}`)}
     </AlertDialog>
   );
 }

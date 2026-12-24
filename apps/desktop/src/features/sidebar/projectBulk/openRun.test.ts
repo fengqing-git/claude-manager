@@ -8,7 +8,7 @@ import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { apiError } from '@/ipc/errors';
-import type { ChatHostRoleState, ErrorCode } from '@/ipc/types';
+import type { ChatHostRoleState, ChatHostWait, ErrorCode } from '@/ipc/types';
 import {
   type OpenEnd,
   type OpenItem,
@@ -17,7 +17,7 @@ import {
   stopOpening,
   useOpenRuns,
 } from './openRun';
-import { QUIET_MS } from './tabStart';
+import { ACCOUNT_LAG_MS, QUIET_MS, UP_WITHIN_MS } from './tabStart';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   disposeTerminal: (tabId: string) => forgetChat(tabId),
@@ -41,6 +41,8 @@ const items = (count: number): OpenItem[] =>
 const tools = (patch: Partial<OpenTools> = {}): OpenTools => ({
   shortOf: async () => null,
   accountState: () => 'running',
+  isSettingUp: () => false,
+  onAccountChange: () => () => {},
   ...patch,
 });
 
@@ -49,7 +51,8 @@ const tabFor = (session: string) =>
   order().find((id) => terminal().tabs[id]?.resume === session) ?? null;
 const opened = () => order().flatMap((id) => terminal().tabs[id]?.resume ?? []);
 
-const settle = () => vi.advanceTimersByTimeAsync(0);
+const pass = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds);
+const settle = () => pass(0);
 async function comesUp(session: string) {
   const id = tabFor(session) as string;
   terminal().updateTab(id, { phase: 'ready' });
@@ -61,14 +64,41 @@ async function fails(session: string, code: ErrorCode = 'internal') {
   terminal().updateTab(tabFor(session) as string, { phase: 'failed', error });
   await settle();
 }
+/** Its tab ends, and says nothing of why. */
+async function exits(session: string) {
+  terminal().updateTab(tabFor(session) as string, { phase: 'exited' });
+  await settle();
+}
 
 /** What the background service says of the program of the tab that takes `session` up. */
-async function programIs(session: string, state: ChatHostRoleState) {
+async function programIs(session: string, state: ChatHostRoleState, waitsFor?: ChatHostWait) {
   const id = tabFor(session) as string;
   const host = liveHost({ id }, { engine: 'daemon' });
   if (!host.terminal) throw new Error('it has a terminal');
-  holdChatHost(id, { ...host, terminal: { ...host.terminal, state } }, fakeClient().client);
+  const program = { ...host.terminal, state, ...(waitsFor ? { waitsFor } : {}) };
+  holdChatHost(id, { ...host, terminal: program }, fakeClient().client);
   await settle();
+}
+
+/** An account whose every change is heard, as the background service's events are. */
+function accountIn(first: ReturnType<OpenTools['accountState']>) {
+  const listeners = new Set<() => void>();
+  const now = { state: first, isSettingUp: false };
+  return {
+    tools: tools({
+      accountState: () => now.state,
+      isSettingUp: () => now.isSettingUp,
+      onAccountChange: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    }),
+    async becomes(state: typeof first, { isSettingUp = false } = {}) {
+      Object.assign(now, { state, isSettingUp });
+      for (const listener of [...listeners]) listener();
+      await settle();
+    },
+  };
 }
 
 function start(list: readonly OpenItem[], given: OpenTools = tools()) {
@@ -351,11 +381,10 @@ describe('when not all of them open', () => {
     await settle();
     expect(opened()).toEqual(['s0', 's1']);
     state = 'starting';
-    terminal().updateTab(tabFor('s0') as string, { phase: 'exited' });
-    await settle();
+    await exits('s0');
+    await pass(ACCOUNT_LAG_MS);
     expect(opened()).toEqual(['s0', 's1']);
-    terminal().updateTab(tabFor('s1') as string, { phase: 'exited' });
-    await settle();
+    await exits('s1');
     expect(result.end).toMatchObject({ opened: 0, left: 3, stop: { kind: 'accountFailed' } });
   });
 
@@ -373,5 +402,196 @@ describe('when not all of them open', () => {
     terminal().updateTab(tabFor('s1') as string, { phase: 'exited' });
     await settle();
     expect(result.end).toEqual({ opened: 0, failed: [], left: 4, stop: { kind: 'accountDown' } });
+  });
+
+  it('says once that a start was called off, though the tabs hear of it first', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('starting');
+    const result = start(items(4), account.tools);
+    await settle();
+    await exits('s0');
+    await exits('s1');
+    // Another one would start the account again.
+    expect(opened()).toEqual(['s0', 's1']);
+    await account.becomes('down');
+    expect(opened()).toEqual(['s0', 's1']);
+    expect(result.end).toEqual({ opened: 0, failed: [], left: 4, stop: { kind: 'accountDown' } });
+  });
+
+  it('says why the account would not start, though the tabs hear of it first', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('starting');
+    const result = start(items(4), account.tools);
+    await settle();
+    await fails('s0', 'proxy_timeout');
+    await fails('s1', 'proxy_timeout');
+    await account.becomes('failed');
+    expect(result.end).toMatchObject({
+      opened: 0,
+      failed: [],
+      left: 4,
+      stop: { kind: 'refused', error: { code: 'proxy_timeout' } },
+    });
+  });
+
+  it('goes on past one that fails while the account starts, a moment later', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('starting');
+    const result = start(items(3), account.tools);
+    await settle();
+    await fails('s0');
+    await pass(ACCOUNT_LAG_MS - 1);
+    expect(opened()).toEqual(['s0', 's1']);
+    await pass(1);
+    expect(opened()).toEqual(['s0', 's1', 's2']);
+    await account.becomes('running');
+    await comesUp('s1');
+    await comesUp('s2');
+    expect(result.end).toEqual({
+      opened: 2,
+      failed: [{ session: 's0', title: 'Conversation 0', tabId: tabFor('s0') }],
+      left: 0,
+      stop: null,
+    });
+  });
+
+  it('counts one that just failed as not open when the person stops it', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('starting');
+    const result = start(items(3), account.tools);
+    await settle();
+    await fails('s0');
+    stopOpening('work');
+    await settle();
+    expect(result.end).toEqual({ opened: 1, failed: [], left: 2, stop: { kind: 'person' } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('when one does not come up', () => {
+  it('goes on without it once its time is up, and names it at the end', async () => {
+    vi.useFakeTimers();
+    const result = start(items(4));
+    await settle();
+    await programIs('s0', { kind: 'starting' });
+    await programIs('s1', { kind: 'starting' });
+    await pass(UP_WITHIN_MS - 1);
+    expect(opened()).toEqual(['s0', 's1']);
+    await pass(1);
+    expect(opened()).toEqual(['s0', 's1', 's2', 's3']);
+    expect(run()?.done).toBe(2);
+    await comesUp('s2');
+    await comesUp('s3');
+    expect(result.end).toEqual({
+      opened: 2,
+      failed: [
+        { session: 's0', title: 'Conversation 0', tabId: tabFor('s0'), isSlow: true },
+        { session: 's1', title: 'Conversation 1', tabId: tabFor('s1'), isSlow: true },
+      ],
+      left: 0,
+      stop: null,
+    });
+    // They go on starting.
+    expect(terminal().tabs[tabFor('s0') as string]?.phase).toBe('connecting');
+  });
+
+  it('counts one that came up after all as open, and only once', async () => {
+    vi.useFakeTimers();
+    const result = start(items(3));
+    await settle();
+    await programIs('s0', { kind: 'starting' });
+    await comesUp('s1');
+    await pass(UP_WITHIN_MS);
+    expect(run()?.done).toBe(2);
+    await programIs('s0', { kind: 'running' });
+    await comesUp('s0');
+    expect(run()?.done).toBe(2);
+    await comesUp('s2');
+    expect(result.end).toEqual({ opened: 3, failed: [], left: 0, stop: null });
+  });
+
+  it('counts one whose program runs as open, though its pane has yet to show it', async () => {
+    vi.useFakeTimers();
+    const result = start(items(2));
+    await settle();
+    await programIs('s0', { kind: 'running' });
+    await pass(UP_WITHIN_MS);
+    expect(run()?.done).toBe(1);
+    // It did start, whatever ends it later.
+    await exits('s0');
+    await comesUp('s1');
+    expect(result.end).toEqual({ opened: 2, failed: [], left: 0, stop: null });
+  });
+
+  it('counts no time while the account starts, or gets its Claude Code', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('starting');
+    const result = start(items(1), account.tools);
+    await settle();
+    await programIs('s0', { kind: 'starting' });
+    await pass(2 * UP_WITHIN_MS);
+    await account.becomes('running', { isSettingUp: true });
+    await pass(2 * UP_WITHIN_MS);
+    await account.becomes('running');
+    await pass(UP_WITHIN_MS - 1);
+    expect(result.end).toBeNull();
+    await pass(1);
+    expect(result.end?.failed).toMatchObject([{ session: 's0', isSlow: true }]);
+  });
+
+  it('counts no time while the account’s conversations are on their way', async () => {
+    vi.useFakeTimers();
+    const result = start(items(1));
+    await settle();
+    await programIs('s0', { kind: 'starting' }, 'conversations_moving');
+    await pass(2 * UP_WITHIN_MS);
+    await programIs('s0', { kind: 'starting' });
+    await pass(UP_WITHIN_MS - 1);
+    expect(result.end).toBeNull();
+    await pass(1);
+    expect(result.end?.failed).toMatchObject([{ session: 's0', isSlow: true }]);
+  });
+
+  it('counts no time while nothing starts it, as when another page shows', async () => {
+    vi.useFakeTimers();
+    const result = start(items(1));
+    await pass(2 * UP_WITHIN_MS);
+    await programIs('s0', { kind: 'starting' });
+    await pass(UP_WITHIN_MS - 1);
+    expect(result.end).toBeNull();
+    await pass(1);
+    expect(result.end?.failed).toMatchObject([{ session: 's0', isSlow: true }]);
+  });
+
+  it('says once that the account stopped, when no tab heard of it', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('running');
+    const result = start(items(3), account.tools);
+    await settle();
+    await programIs('s0', { kind: 'starting' });
+    await programIs('s1', { kind: 'starting' });
+    await account.becomes('down');
+    await pass(UP_WITHIN_MS);
+    expect(result.end).toEqual({ opened: 0, failed: [], left: 3, stop: { kind: 'accountDown' } });
+  });
+
+  it('leaves no timer behind once it is stopped, or the tabs are gone', async () => {
+    vi.useFakeTimers();
+    const bothStart = async () => {
+      start(items(2));
+      await settle();
+      await programIs('s0', { kind: 'starting' });
+      await programIs('s1', { kind: 'starting' });
+      expect(vi.getTimerCount()).toBe(2);
+    };
+    await bothStart();
+    stopOpening('work');
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+    terminal().closeAll();
+    await bothStart();
+    terminal().closeAll();
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -1,16 +1,21 @@
-//! `chatHost.*`: records with revisions, images, limits, and what removes a host.
+//! `chatHost.*`: records with revisions, images, limits, lists too large for one answer, and
+//! what removes a host.
+
+use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use cm_model::InstanceId;
 use cm_proto::method;
 use cm_proto::{
-    ChatHostImageTarget, ChatHostRole, ChatHostState, ChatHostTarget, ChatRecord, DeleteInstance,
-    ErrorCode, Event, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS, MAX_CHAT_RECORD_BYTES,
-    PutChatHostImage, UpdateChatHost,
+    ChatHost, ChatHostImageTarget, ChatHostQuery, ChatHostRole, ChatHostState, ChatHostTarget,
+    ChatRecord, DeleteInstance, ErrorCode, Event, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS,
+    MAX_CHAT_RECORD_BYTES, MAX_FRAME_LEN, PutChatHostImage, UpdateChatHost,
 };
+use jiff::{SignedDuration, Timestamp};
 use serde_json::json;
 
-use crate::common::next_event;
+use crate::common::{TestDaemon, fast_timing, next_event};
 use crate::support::Held;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0";
@@ -264,6 +269,96 @@ async fn hosts_are_counted_and_belong_to_their_account() {
         .err()
         .unwrap();
     assert_eq!(refused.code, ErrorCode::InvalidRequest, "{refused:?}");
+    held.stop().await;
+}
+
+/// `count` ended chats as an earlier daemon kept them, their records close to the largest there
+/// may be: their ids, oldest first.
+fn keep_ended(chats: &Path, instance: InstanceId, count: u32) -> Vec<String> {
+    let now = Timestamp::now();
+    let draft = "x".repeat(MAX_CHAT_RECORD_BYTES - 1024);
+    (0..count)
+        .map(|number| {
+            let id = format!("{number:032x}");
+            let age = SignedDuration::from_mins(i64::from(count - number));
+            let kept = json!({
+                "format": 1,
+                "id": id,
+                "instance": instance,
+                "cwd": "/Users/me/app",
+                "appVersion": "0.1.41",
+                "record": {"v": 1, "draft": draft},
+                "revision": 1,
+                "createdAt": now.checked_sub(age).unwrap(),
+                "touchedAt": now,
+                "endedAt": now,
+                "endedBy": "exited",
+            });
+            std::fs::create_dir_all(chats.join(&id)).unwrap();
+            std::fs::write(chats.join(&id).join("record.json"), kept.to_string()).unwrap();
+            id
+        })
+        .collect()
+}
+
+fn next_of(answer: &[ChatHost]) -> Option<String> {
+    answer.iter().find_map(|host| host.next.clone())
+}
+
+/// More ended chats than one frame holds: the answer used to close the connection, every time the
+/// app came back to ask.
+#[tokio::test]
+async fn chats_too_large_for_one_answer_are_all_listed_over_the_same_connection() {
+    const MOST: usize = 8 * 1024 * 1024;
+    let Held {
+        daemon,
+        client,
+        instance,
+        project,
+    } = Held::start().await;
+    drop(client);
+    let chats = daemon.paths.data_dir().join("chats");
+    let dir = daemon.stop().await;
+    let mut kept = keep_ended(&chats, instance, 66);
+    let daemon = TestDaemon::start_in(dir, fast_timing()).await;
+    let client = daemon.client().await;
+    let held = Held {
+        daemon,
+        client,
+        instance,
+        project,
+    };
+    let live = held.create().await;
+    let ask = async |after: Option<String>| {
+        let query = ChatHostQuery {
+            after,
+            ..ChatHostQuery::default()
+        };
+        held.client.call::<method::ChatHostList>(query).await
+    };
+
+    let first = ask(None).await.unwrap();
+    let has = |id: &str| first.iter().any(|host| host.id == id);
+    assert!(has(&live.id) && has(kept.last().unwrap()));
+    let mut answers = vec![first];
+    while let Some(next) = next_of(answers.last().unwrap()) {
+        assert!(answers.len() < 10, "it comes to an end");
+        answers.push(ask(Some(next)).await.unwrap());
+    }
+    let sizes: Vec<usize> = answers
+        .iter()
+        .map(|answer| serde_json::to_vec(answer).unwrap().len())
+        .collect();
+    assert!(sizes.iter().all(|bytes| *bytes <= MOST), "{sizes:?}");
+    assert!(sizes.iter().sum::<usize>() > MAX_FRAME_LEN, "{sizes:?}");
+    let mut listed: Vec<String> = answers.into_iter().flatten().map(|host| host.id).collect();
+    listed.sort();
+    kept.push(live.id);
+    kept.sort();
+    assert_eq!(listed, kept, "each once");
+
+    let wrong = ask(Some("not a place".into())).await.unwrap_err();
+    assert_eq!(wrong.code, ErrorCode::InvalidRequest);
     held.stop().await;
 }
 

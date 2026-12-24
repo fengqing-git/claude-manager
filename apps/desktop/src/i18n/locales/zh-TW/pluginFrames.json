@@ -44,7 +44,7 @@
       "body": "裝了有設定的插件後，會顯示在這裡。"
     },
     "panelTabs": "右欄",
-    "crewTab": "任務",
+    "crewTab": "協作",
     "toolbarButton": "{page}（{plugin}）",
     "disconnected": {
       "title": "與背景服務的連線中斷了",

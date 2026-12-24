@@ -656,6 +656,7 @@ async fn a_conversation_waiting_when_its_account_stops_waits_no_more() {
             .client
             .call::<method::ChatHostList>(cm_proto::ChatHostQuery {
                 instance: Some(work.to_string()),
+                ..cm_proto::ChatHostQuery::default()
             })
             .await
             .unwrap();
@@ -797,6 +798,7 @@ async fn host_of_first(computer: &Computer, work: cm_model::InstanceId) -> cm_pr
         .client
         .call::<method::ChatHostList>(cm_proto::ChatHostQuery {
             instance: Some(work.to_string()),
+            ..cm_proto::ChatHostQuery::default()
         })
         .await
         .unwrap()
@@ -972,6 +974,7 @@ async fn a_conversation_the_daemon_runs_is_gone_once_deleted() {
         .client
         .call::<method::ChatHostList>(cm_proto::ChatHostQuery {
             instance: Some(work.to_string()),
+            ..cm_proto::ChatHostQuery::default()
         })
         .await
         .unwrap();

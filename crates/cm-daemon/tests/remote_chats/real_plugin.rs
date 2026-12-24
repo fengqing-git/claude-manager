@@ -17,7 +17,7 @@ use cm_proto::chat::{AttentionReason, ChatNeed, ChatRef, ConversationState};
 use cm_proto::{UpdatePairedPhone, ViewerPlace, method};
 use serde_json::{Value, json};
 
-use crate::common::WAIT;
+use crate::common::patience;
 use crate::real_linux::{RealLinux, bridge_lines, outcome_of, outcomes, trouble};
 use crate::served::next;
 use crate::setup::{Computer, PhoneLink};
@@ -73,7 +73,7 @@ pub(crate) async fn phone_starts(
 /// instead when none comes.
 pub(crate) async fn waiting_card(computer: &Computer, chat: &ChatRef) -> String {
     let data = computer.data();
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + patience();
     loop {
         let now = chat_now(data, chat).await.unwrap().unwrap();
         if let Some(card) = now.cards.first() {
@@ -236,7 +236,7 @@ pub(crate) async fn need_until(
     chat: &ChatRef,
     wanted: impl Fn(Option<&ChatNeed>) -> bool,
 ) -> Option<ChatNeed> {
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + patience();
     loop {
         let now = chat_now(computer.data(), chat).await.unwrap().unwrap();
         if wanted(now.status.need.as_ref()) {
@@ -293,7 +293,7 @@ async fn a_question_sent_past_the_plugin_waits_in_the_terminal_and_is_answered_t
     let mut pane = computer.served.run.terminal(&host).await;
     let mut shown = Vec::new();
     while !String::from_utf8_lossy(&shown).contains("Do you want to proceed?") {
-        match tokio::time::timeout(WAIT, pane.next_event()).await {
+        match tokio::time::timeout(patience(), pane.next_event()).await {
             Ok(Some(HeldEvent::Stdout(bytes))) => shown.extend_from_slice(&bytes),
             Ok(Some(_)) => {}
             other => panic!("the dialog never showed: {other:?}"),

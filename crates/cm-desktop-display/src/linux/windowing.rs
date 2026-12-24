@@ -171,7 +171,7 @@ impl State {
             self.send(&ToHost::Title { id, title });
         }
         self.damage_whole_window(key);
-        self.windows_changed();
+        self.windows_changed(None);
     }
 
     /// Sends `window` when the window's place or size changed since the last one; never the
@@ -274,7 +274,8 @@ impl State {
         self.remember_size(key);
         self.repaints.forget(key);
         self.dismiss_children(key);
-        if let Some(id) = self.windows.release_wire(key) {
+        let gone = self.windows.release_wire(key);
+        if let Some(id) = gone {
             self.host.send(&ToHost::Closed { id });
         }
         if let Some(window) = self.windows.get_mut(key) {
@@ -287,7 +288,7 @@ impl State {
         }
         self.seat.forget_window(key);
         self.settle_callbacks(key);
-        self.windows_changed();
+        self.windows_changed(gone);
     }
 
     /// The `xdg_toplevel` or `xdg_popup` is gone.
@@ -296,7 +297,8 @@ impl State {
         self.repaints.forget(key);
         self.forget_main_window(key);
         self.dismiss_children(key);
-        if let Some(id) = self.windows.release_wire(key) {
+        let gone = self.windows.release_wire(key);
+        if let Some(id) = gone {
             self.host.send(&ToHost::Closed { id });
         }
         self.seat.forget_window(key);
@@ -309,7 +311,7 @@ impl State {
             }
         }
         self.refresh_keyboard_focus();
-        self.windows_changed();
+        self.windows_changed(gone);
     }
 
     fn dismiss_children(&mut self, key: WindowKey) {

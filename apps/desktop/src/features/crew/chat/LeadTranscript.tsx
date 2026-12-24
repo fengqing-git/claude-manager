@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TranscriptFrame } from '@/features/claudeChat/ChatTranscript';
 import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
@@ -10,7 +10,10 @@ import { Markdown } from '@/features/claudeChat/Markdown';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
 import { isReport } from '@/features/claudeChat/subSession/ReportRow';
 import { isTaskBrief } from '@/features/claudeChat/subSession/taskBrief';
+import { TasksPanel } from '@/features/claudeChat/tasks/TasksPanel';
 import { TasksWait } from '@/features/claudeChat/tasks/TasksWait';
+import { openTasksPanel } from '@/features/claudeChat/tasks/tasksActions';
+import { forgetTasksPanel, useTasksPanelStore } from '@/features/claudeChat/tasks/tasksPanelStore';
 import { useKeptRows } from '@/features/claudeChat/transcript/keptRows';
 import { LeadNotes } from '@/features/claudeChat/transcript/RowView';
 import type { Row } from '@/features/claudeChat/transcript/rows';
@@ -73,6 +76,43 @@ export function useChatRun(chatKey: string) {
 }
 
 /**
+ * A conversation's rows, with the chat's own panel of its background tasks opening over them. The
+ * box under them stays in reach, and takes the keyboard again once the panel closes.
+ */
+export function WithTasksPanel({
+  chatKey,
+  onFocusBox,
+  children,
+}: {
+  chatKey: string;
+  onFocusBox: () => void;
+  children: ReactNode;
+}) {
+  const panel = useTasksPanelStore((state) => state.tabs[chatKey]);
+  const hasTasks = useChatStore((state) => (state.chats[chatKey]?.tasks.length ?? 0) > 0);
+  // A task going from the side to the middle shows here while its old place still fades away:
+  // the panel that was open there does not open here too.
+  const [before] = useState(panel);
+  const isLeftover = panel !== undefined && panel === before;
+  const isOpen = !isLeftover && panel?.isOpen === true;
+  const isCovered = isOpen && panel?.isWide === true;
+  // Shown again later, the conversation starts at its box, not at a panel left open.
+  useEffect(() => () => forgetTasksPanel(chatKey), [chatKey]);
+  return (
+    <div className={styles.withPanel}>
+      <div className={styles.rows} data-covered={isCovered || undefined} inert={isCovered}>
+        {children}
+      </div>
+      <div className={styles.panel}>
+        {!isLeftover && (hasTasks || isOpen) && (
+          <TasksPanel tabId={chatKey} onClosed={onFocusBox} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * 駕駛員's conversation as the chat keeps it, drawn the 對話 way: the person's words as bubbles on
  * the right, 駕駛員's answers under its tile, its calls to the crew as quiet cards, and a line
  * wherever another account took the lead. Tool calls, cards and streaming stay the chat's own.
@@ -103,7 +143,7 @@ export function LeadTranscript({
   const isLate = useRef(!isRead).current;
   const times = timesOf(entries);
   const { data: lineups } = useCrewLineups(project.id);
-  const { openLink, openPath } = useMessageLinks(chatKey);
+  const { openLink, openPath } = useMessageLinks(chatKey, goal.folder);
   const host = useHost();
   const copy = useCallback((text: string) => void host.copyText(text), [host]);
   const rows = useKeptRows(items);
@@ -204,24 +244,27 @@ export function LeadTranscript({
     );
   }
   return (
-    <div className={styles.lead} data-late={isLate || undefined}>
-      <TranscriptFrame
-        tabId={chatKey}
-        rows={placed}
-        isRunning={isRunning}
-        isLive
-        onShowTerminal={onShowTerminal}
-        renderRow={renderRow}
-        hasEarlier={hasEarlier}
-        onEarlier={hasEarlier ? () => showEarlier(chatKey) : undefined}
-        label={label}
-        footer={
-          <>
-            {footer}
-            <TasksWait tabId={chatKey} takesRoom />
-          </>
-        }
-      />
-    </div>
+    <WithTasksPanel chatKey={chatKey} onFocusBox={onFocusBox}>
+      <div className={styles.lead} data-late={isLate || undefined}>
+        <TranscriptFrame
+          tabId={chatKey}
+          folder={goal.folder}
+          rows={placed}
+          isRunning={isRunning}
+          isLive
+          onShowTerminal={onShowTerminal}
+          renderRow={renderRow}
+          hasEarlier={hasEarlier}
+          onEarlier={hasEarlier ? () => showEarlier(chatKey) : undefined}
+          label={label}
+          footer={
+            <>
+              {footer}
+              <TasksWait tabId={chatKey} onOpen={() => openTasksPanel(chatKey)} takesRoom />
+            </>
+          }
+        />
+      </div>
+    </WithTasksPanel>
   );
 }

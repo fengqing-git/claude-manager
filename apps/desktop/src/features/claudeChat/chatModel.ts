@@ -21,8 +21,11 @@ import type { SessionWorktree, WorktreeBase, WorktreeChange } from './worktree/w
 export type PermissionState = 'pending' | 'allowed' | 'denied' | 'moved' | 'cancelled';
 export type ToolState = 'running' | 'done' | 'error' | 'stopped';
 
-/** Native permission modes of the CLI, plus the view's own bypass. */
-export type ChatMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypass';
+/**
+ * Native permission modes of the CLI, plus the view's own bypass. In `dontAsk`, which only the
+ * account's settings or a launch start, what was not allowed beforehand is refused, never asked.
+ */
+export type ChatMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypass' | 'dontAsk';
 
 export interface ToolChild {
   id: string;
@@ -114,6 +117,8 @@ export interface SavedImages {
   /** The message's own id in the session file. */
   ref: string;
   count: number;
+  /** How large each is drawn, null for one that does not say; absent when none does. */
+  sizes?: readonly ({ width: number; height: number } | null)[];
 }
 
 export type ChatItem =
@@ -183,6 +188,8 @@ export type ChatItem =
       taskKind: TaskKind;
       title: string;
       state: 'done' | 'failed' | 'stopped';
+      /** It is over, and nobody can say how: `done` only for want of a word for that. */
+      isUntold?: true;
       summary: string;
       durationMs: number | null;
       endedAt?: number;

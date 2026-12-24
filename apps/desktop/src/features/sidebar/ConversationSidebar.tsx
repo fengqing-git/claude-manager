@@ -28,6 +28,7 @@ import { useNow } from '@/lib/useFormat';
 import { EdgeResizer } from '@/ui/EdgeResizer';
 import { IconButton } from '@/ui/IconButton';
 import { useAtList } from './atList';
+import { useAwayFolder } from './awayFolder';
 import styles from './ConversationSidebar.module.css';
 import { currentProjectKey, useOpenedInSight } from './currentProject';
 import { foldedRows } from './foldedRows';
@@ -139,6 +140,7 @@ export function ConversationSidebar({
   const expansion = useSidebarExpansion(account, tree, current, query);
   const currentFolder = useCurrentFolder(view);
   const { data: folders } = useFolders();
+  const awayOf = useAwayFolder(account);
   const thisComputer = thisComputerOf(folders, account)?.path ?? null;
   const currentProject = currentProjectKey(currentFolder, tree, current, thisComputer);
 
@@ -301,6 +303,7 @@ export function ConversationSidebar({
         key={project.key}
         id={projectRowKey(project.key)}
         project={project}
+        away={project.isLinuxOnly ? awayOf(project.path) : null}
         name={name}
         isThisComputer={data.isThisComputer(project.path)}
         isCurrentFolder={project.key === currentProject}

@@ -14,14 +14,12 @@ type ImageDetail = Extract<ToolDetail, { kind: 'image' }>;
 const MAX_THUMBNAIL_BYTES = 384 * 1024;
 const MAX_DATA_CHARS = 524_288;
 
-function blobOf(detail: ImageDetail): Blob | null {
-  const { data } = detail;
-  if (data === null || data.length > MAX_DATA_CHARS) return null;
+function blobOf(data: string, mediaType: string): Blob | null {
   try {
     const binary = atob(data);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-    return new Blob([bytes], { type: detail.mediaType });
+    return new Blob([bytes], { type: mediaType });
   } catch {
     return null;
   }
@@ -40,28 +38,37 @@ export function ToolImage({
 }) {
   const { t } = useTranslation();
   const { show } = usePictures();
+  const { mediaType, bytes } = detail;
+  const data = detail.data !== null && detail.data.length <= MAX_DATA_CHARS ? detail.data : null;
   const [url, setUrl] = useState<string | null>(null);
+  // Its bytes are no image, as of a file only half written when Claude read it.
+  const [isBroken, setIsBroken] = useState(false);
 
   useEffect(() => {
-    const blob = blobOf(detail);
-    if (!blob) return;
-    const next = imageUrl(blob);
+    if (data === null) return;
+    const blob = blobOf(data, mediaType);
+    const next = blob && imageUrl(blob);
     setUrl(next);
+    setIsBroken(next === null);
     return () => {
-      releaseImage(next);
+      if (next !== null) releaseImage(next);
       setUrl(null);
+      setIsBroken(false);
     };
-  }, [detail]);
+  }, [data, mediaType]);
 
-  if (detail.data === null) {
+  if (data === null || isBroken) {
     // Bytes the conversation let go of to save memory are not "too large".
-    const isTooLarge = detail.bytes === null || detail.bytes > MAX_THUMBNAIL_BYTES;
+    const isTooLarge = bytes === null || bytes > MAX_THUMBNAIL_BYTES;
+    const reason = isBroken
+      ? t('chat.image.broken')
+      : isTooLarge && t('chat.toolView.imageTooLarge');
     return (
-      <LargePicture bytes={detail.bytes}>
-        {isTooLarge ? (
-          <p className={styles.tooLarge}>
+      <LargePicture bytes={bytes}>
+        {reason ? (
+          <p className={styles.missing}>
             <ImageOff {...ICON_XS} className={styles.icon} />
-            <span>{t('chat.toolView.imageTooLarge')}</span>
+            <span>{reason}</span>
           </p>
         ) : (
           children
@@ -80,7 +87,7 @@ export function ToolImage({
         src={url}
         alt={t('chat.toolView.imageAlt', { name })}
         draggable={false}
-        onError={() => setUrl(null)}
+        onError={() => setIsBroken(true)}
       />
       <span className="visually-hidden">{t('chat.image.open')}</span>
     </button>

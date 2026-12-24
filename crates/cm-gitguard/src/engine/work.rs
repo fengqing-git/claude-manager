@@ -4,13 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::ops::Bound;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
-use super::{Core, ScanRequest, Shared, folders};
-use crate::baseline::Baseline;
-use crate::bytes::Bytes;
+use super::poll::Subject;
+use super::{Core, ScanRequest, Shared, across, folders, own};
+use crate::check::outside::{Key, Looked, Source};
 use crate::check::{self, Env, Owner, Pass};
-use crate::global::GlobalPaths;
 use crate::item::Report;
 use crate::paths::{below, file_name_is, same_name};
 use crate::scan::{self, Found, Outcome};
@@ -24,9 +24,20 @@ const MAX_LOOK_UP: usize = 8;
 enum Target {
     DotGit(PathBuf),
     GitDir(PathBuf),
-    /// The user's global configuration, or something it or configuration read through a
-    /// pointer leading out of a folder points at.
+    /// The user's global configuration, or something it, or configuration that sends git here
+    /// from another folder, points at.
     Global,
+}
+
+impl Target {
+    /// The git folder at `path`, or whatever is there now when it is named `.git`.
+    fn at(path: &Path) -> Self {
+        if file_name_is(path, ".git") {
+            Self::DotGit(path.to_owned())
+        } else {
+            Self::GitDir(path.to_owned())
+        }
+    }
 }
 
 pub(super) fn handle_events(shared: &Shared) {
@@ -89,7 +100,6 @@ fn check_paths(shared: &Shared, folder: &Path, changed: &BTreeSet<PathBuf>) -> V
     for target in targets {
         run(&mut core, folder, &mut pass, &mut reports, &target);
     }
-    publish_extras(&core, folder);
     reports
 }
 
@@ -97,15 +107,24 @@ fn check_paths(shared: &Shared, folder: &Path, changed: &BTreeSet<PathBuf>) -> V
 /// `checking` (which is about to) guards its part at once. When repositories' hooks may run
 /// from more folders, every folder but `walking` (about to be walked whole) is walked again;
 /// when the values remembered for the epoch grew, it also checks the git folders it knows at
-/// once.
-fn refresh_global(shared: &Shared, checking: Option<&Path>, walking: Option<&Path>) -> Vec<Report> {
+/// once. While the files do not answer, what was read before stays in use.
+pub(super) fn refresh_global(
+    shared: &Shared,
+    checking: Option<&Path>,
+    walking: Option<&Path>,
+) -> Vec<Report> {
     let (home, files, folders) = {
         let core = shared.core();
         let folders: Vec<PathBuf> = core.folders.keys().cloned().collect();
         (core.home.clone(), core.global_files.clone(), folders)
     };
-    let mut found = global::read(&home, &files, &folders);
+    let read = move || global::read(&home, &files, &folders);
+    let found = shared.aside.one(Subject::Global, read);
     let mut core = shared.core();
+    let Some(mut found) = found else {
+        core.global.is_due = true;
+        return Vec::new();
+    };
     found.keep_from(&core.global);
     let is_moved = found.leads_elsewhere_than(&core.global);
     let before = hook_values(&core);
@@ -114,7 +133,7 @@ fn refresh_global(shared: &Shared, checking: Option<&Path>, walking: Option<&Pat
         .values()
         .any(|folder| folder.record.epoch.is_some());
     let own = if is_epoch {
-        own_hooks(&core, &found)
+        own::hooks(&core, &found)
     } else {
         Vec::new()
     };
@@ -155,7 +174,6 @@ fn refresh_global(shared: &Shared, checking: Option<&Path>, walking: Option<&Pat
     for other in others {
         let mut pass = Pass::default();
         run(&mut core, &other, &mut pass, &mut reports, &Target::Global);
-        publish_extras(&core, &other);
     }
     reports
 }
@@ -168,18 +186,15 @@ fn check_known_repos(core: &mut Core, walking: Option<&Path>, reports: &mut Vec<
         .iter()
         .filter(|(folder, _)| Some(folder.as_path()) != walking)
         .map(|(folder, state)| {
-            let gitdirs = state.hook_bases.keys().map(|gitdir| {
-                if file_name_is(gitdir, ".git") {
-                    Target::DotGit(gitdir.clone())
-                } else {
-                    Target::GitDir(gitdir.clone())
-                }
-            });
+            let gitdirs = state.hook_bases.keys().map(|gitdir| Target::at(gitdir));
             let pointers = core
                 .outside
                 .keys()
                 .filter(|(owner, _)| owner == folder)
-                .map(|(_, pointer)| Target::DotGit(pointer.clone()));
+                .filter_map(|(_, source)| match source {
+                    Source::Pointer(pointer) => Some(Target::DotGit(pointer.clone())),
+                    Source::GitDir(_) => None,
+                });
             (folder.clone(), gitdirs.chain(pointers).collect())
         })
         .collect();
@@ -188,44 +203,7 @@ fn check_known_repos(core: &mut Core, walking: Option<&Path>, reports: &mut Vec<
         for target in &targets {
             run(core, &folder, &mut pass, reports, target);
         }
-        publish_extras(core, &folder);
     }
-}
-
-/// The user's own relative `core.hooksPath` values: those read from files outside shared
-/// folders, which no account can change, and those the baselines of global configuration
-/// files in shared folders approve, which the records keep across restarts.
-fn own_hooks(core: &Core, found: &GlobalPaths) -> Vec<(Vec<u8>, PathBuf)> {
-    let is_shared = |file: &Path| {
-        core.folders
-            .keys()
-            .any(|folder| paths::is_inside(file, folder))
-    };
-    let mut own: Vec<(Vec<u8>, PathBuf)> = found
-        .relative_hooks
-        .iter()
-        .filter(|(_, file)| !is_shared(file))
-        .cloned()
-        .collect();
-    for (file, _) in found.config_files.iter().chain(&core.global.config_files) {
-        let baseline = core
-            .folders
-            .iter()
-            .filter(|(folder, _)| paths::is_inside(file, folder))
-            .find_map(|(_, state)| state.record.files.get(file));
-        let Some(Baseline::Config { approved, .. }) = baseline else {
-            continue;
-        };
-        for entry in approved {
-            if let Some(Bytes(value)) = &entry.value
-                && entry.name.0 == b"core.hookspath"
-                && global::is_relative(value)
-            {
-                own.push((value.clone(), file.clone()));
-            }
-        }
-    }
-    own
 }
 
 /// The relative `core.hooksPath` values every repository's hooks folders are taken from.
@@ -308,104 +286,59 @@ fn run(
     reports: &mut Vec<Report>,
     target: &Target,
 ) {
-    let before = sent_back(core, folder);
-    with_env(core, folder, pass, reports, |env, global| match target {
-        Target::DotGit(path) => check::check_dotgit(env, path),
-        Target::GitDir(path) => check::check_gitdir(env, path),
-        Target::Global => {
-            check::check_global(env, global);
-            check::check_outside(env);
-        }
-    });
-    let after = sent_back(core, folder);
-    if before != after {
-        guard_elsewhere(core, folder, &before, &after, reports);
-    }
-}
-
-/// Where pointers in `folder` leading out of it send git back to.
-fn sent_back(core: &Core, folder: &Path) -> BTreeSet<PathBuf> {
-    core.outside
-        .iter()
-        .filter(|((owner, _), _)| owner == folder)
-        .flat_map(|(_, outside)| outside.hooks_dirs.iter().chain(&outside.config_files))
-        .cloned()
-        .collect()
-}
-
-/// Other folders holding what pointers in `folder` send git to guard it with their own
-/// epoch and baselines.
-fn guard_elsewhere(
-    core: &mut Core,
-    folder: &Path,
-    before: &BTreeSet<PathBuf>,
-    after: &BTreeSet<PathBuf>,
-    reports: &mut Vec<Report>,
-) {
-    let others: Vec<PathBuf> = core
-        .folders
-        .keys()
-        .filter(|other| other.as_path() != folder)
-        .filter(|other| {
-            before
-                .union(after)
-                .any(|path| paths::is_inside(path, other))
-        })
-        .cloned()
-        .collect();
-    for other in others {
-        let mut pass = Pass::default();
-        with_env(core, &other, &mut pass, reports, |env, _| {
-            check::check_outside(env);
-        });
-        publish_extras(core, &other);
-    }
-}
-
-/// Reads again the configuration behind pointers leading out of folders, and the global
-/// configuration, when one of its files, or where a path to them leads, changed; checks a
-/// git folder again when a path its configuration names leads elsewhere. Only while an
-/// account can change some folder: when one starts, the walk reads them anyway.
-pub(super) fn poll_outside(shared: &Shared) {
-    let (due, is_global_stale) = {
-        let mut core = shared.core();
-        if core
-            .folders
-            .values()
-            .all(|folder| folder.record.epoch.is_none())
-        {
-            return;
-        }
-        let folders: Vec<PathBuf> = core.folders.keys().cloned().collect();
-        let mut due: Vec<(PathBuf, PathBuf)> = core
-            .outside
-            .iter()
-            .filter(|(_, outside)| outside.is_stale(&folders))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for (path, folder) in &mut core.folders {
-            let moved: Vec<PathBuf> = folder
-                .routes
-                .iter()
-                .filter(|(_, routes)| routes.iter().any(|route| !route.is_current(&folders)))
-                .map(|(gitdir, _)| gitdir.clone())
-                .collect();
-            for gitdir in moved {
-                // Checking the git folder records them again, if it is still one.
-                folder.routes.remove(&gitdir);
-                due.push((path.clone(), gitdir));
+    let found = with_env(core, folder, pass, reports, |env, global| {
+        match target {
+            Target::DotGit(path) => check::check_dotgit(env, path),
+            Target::GitDir(path) => check::check_gitdir(env, path),
+            Target::Global => {
+                check::check_global(env, global);
+                check::check_outside(env);
             }
         }
-        (due, core.global.is_stale(&folders))
+        (
+            std::mem::take(&mut env.beyond),
+            std::mem::take(&mut env.redirected),
+        )
+    });
+    let Some((beyond, redirected)) = found else {
+        return;
     };
-    if is_global_stale {
-        let reports = refresh_global(shared, None, None);
-        shared.send(reports);
+    for beyond in beyond {
+        across::follow(core, folder, beyond, pass, reports);
     }
-    for (folder, path) in due {
-        let reports = check_paths(shared, &folder, &BTreeSet::from([path]));
-        shared.send(reports);
+    for key in redirected {
+        across::guard(core, folder, &key, pass, reports);
     }
+}
+
+/// Checks again what sends git out of a folder, unless it was read again since `looked`.
+pub(super) fn check_source(shared: &Shared, key: &Key, looked: &Arc<Looked>) -> Vec<Report> {
+    let mut reports = Vec::new();
+    let mut core = shared.core();
+    let is_current = core
+        .outside
+        .get(key)
+        .is_some_and(|outside| Arc::ptr_eq(&outside.looked, looked));
+    if !is_current {
+        return reports;
+    }
+    let (folder, source) = key;
+    if let Source::GitDir(gitdir) = source
+        && !repo::is_gitdir(gitdir)
+    {
+        // Whatever makes it one again is noticed like any other change.
+        core.outside.remove(key);
+        return reports;
+    }
+    let target = Target::at(source.path());
+    run(
+        &mut core,
+        folder,
+        &mut Pass::default(),
+        &mut reports,
+        &target,
+    );
+    reports
 }
 
 pub(crate) fn with_env<R>(
@@ -444,27 +377,22 @@ pub(crate) fn with_env<R>(
         store,
         reports,
         extras: &mut state.extras,
-        routes: &mut state.routes,
+        inbox: &state.inbox,
         outside,
         hook_bases: &mut state.hook_bases,
         shared: &shared,
         global_hooks: &global_hooks,
         pass,
         is_changed: false,
+        led_out: Vec::new(),
+        beyond: Vec::new(),
+        redirected: Vec::new(),
     };
     let result = run(&mut env, global);
     if env.is_changed {
         state.is_dirty = true;
     }
     Some(result)
-}
-
-fn publish_extras(core: &Core, folder: &Path) {
-    if let Some(state) = core.folders.get(folder) {
-        state
-            .inbox
-            .set_extras(state.extras.keys().cloned().collect());
-    }
 }
 
 /// Walks a folder (or part of it) and checks every repository found.
@@ -476,7 +404,14 @@ pub(super) fn scan(shared: &Shared, request: &ScanRequest) {
     }
     let mut pass = Pass::default();
     let mut reports = Vec::new();
-    if !is_full {
+    if is_full {
+        // The walk may take long; what other configuration names here does not wait for it.
+        let mut core = shared.core();
+        let target = Target::Global;
+        run(&mut core, &request.folder, &mut pass, &mut reports, &target);
+        drop(core);
+        shared.send(std::mem::take(&mut reports));
+    } else {
         // The subtree may itself sit inside a repository, or hold what the global
         // configuration names.
         let found = {
@@ -506,40 +441,59 @@ pub(super) fn scan(shared: &Shared, request: &ScanRequest) {
         drop(core);
         shared.send(std::mem::take(&mut reports));
     });
-    let mut core = shared.core();
-    if is_full {
-        run(
-            &mut core,
-            &request.folder,
-            &mut pass,
-            &mut reports,
-            &Target::Global,
-        );
+    if is_full && outcome != Outcome::Stopped {
+        let mut core = shared.core();
+        let target = Target::Global;
+        run(&mut core, &request.folder, &mut pass, &mut reports, &target);
+        if let Some(state) = core.folders.get_mut(&request.folder) {
+            state.is_walked = true;
+            state.is_closed |= request.is_closing;
+        }
         if outcome == Outcome::Complete {
             forget_unseen(&mut core, &request.folder, &pass);
         }
+        finish_closings(&mut core, &request.folder, &mut reports);
     }
-    publish_extras(&core, &request.folder);
-    if request.is_closing && outcome != Outcome::Stopped {
-        folders::finish_closing(&mut core, &request.folder);
-    }
-    drop(core);
     shared.send(reports);
 }
 
-/// After a whole walk, pointers leading out of the folder that are gone are forgotten. While
-/// no account can change the folder, baselines of files that are gone are dropped too, and
-/// copies nothing refers to any more.
-fn forget_unseen(core: &mut Core, folder: &Path, pass: &Pass) {
-    core.outside
-        .retain(|(owner, pointer), _| owner != folder || pass.touched.contains(pointer));
-    if let Some(state) = core.folders.get_mut(folder) {
-        state
-            .routes
-            .retain(|gitdir, _| pass.checked.contains(gitdir));
+/// Ends the epochs whose closing check is done, once every folder was walked: until then a
+/// repository in another one may send git somewhere that was not checked. `walked` just was.
+fn finish_closings(core: &mut Core, walked: &Path, reports: &mut Vec<Report>) {
+    if core.folders.values().any(|folder| !folder.is_walked) {
+        return;
     }
+    let closed: Vec<PathBuf> = core
+        .folders
+        .iter()
+        .filter(|(_, folder)| folder.is_closed)
+        .map(|(path, _)| path.clone())
+        .collect();
+    for folder in closed {
+        if folder != walked {
+            let mut pass = Pass::default();
+            run(core, &folder, &mut pass, reports, &Target::Global);
+        }
+        folders::finish_closing(core, &folder);
+    }
+}
+
+/// After a whole walk, what sent git out of the folder and is gone is forgotten. While no
+/// account can change the folder, baselines of files that are gone are dropped too (once every
+/// folder was walked: some may be for another one's repositories), and copies nothing refers to
+/// any more.
+fn forget_unseen(core: &mut Core, folder: &Path, pass: &Pass) {
+    core.outside.retain(|(owner, source), _| {
+        owner != folder
+            || match source {
+                Source::Pointer(pointer) => pass.touched.contains(pointer),
+                Source::GitDir(gitdir) => pass.checked.contains(gitdir),
+            }
+    });
+    let is_all_walked = core.folders.values().all(|folder| folder.is_walked);
     if let Some(state) = core.folders.get_mut(folder)
         && state.record.epoch.is_none()
+        && is_all_walked
     {
         let before = state.record.files.len();
         state

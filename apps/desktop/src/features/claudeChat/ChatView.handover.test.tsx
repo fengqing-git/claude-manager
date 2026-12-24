@@ -1,10 +1,15 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TerminalTab } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { leaveHandover, peekHandover } from './branch/handover';
 import { ChatView } from './ChatView';
 import { type ChatPhase, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
+import { showChat } from './chatTestKit';
+import { StoppedBar } from './stopped/StoppedBar';
+import type { BackgroundTask } from './tasks/taskModel';
+import { updateTasksPanel, useTasksPanelStore } from './tasks/tasksPanelStore';
 
 /** What the view asks of the message box, in place of the box itself. */
 const box = vi.hoisted(() => ({
@@ -42,6 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   useChatStore.setState({ chats: {} });
+  useTasksPanelStore.setState({ tabs: {} });
 });
 
 describe('what a tab was opened with', () => {
@@ -88,5 +94,67 @@ describe('what a tab was opened with', () => {
     unmount();
     await view('active');
     expect(box.sendDraft).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the tasks panel of a conversation another window took over', () => {
+  const TAKEN_OVER: TerminalTab = {
+    id: TAB,
+    slot: 1,
+    kind: 'claude',
+    cwd: '/work',
+    chat: true,
+    title: 'app',
+    phase: 'exited',
+    exitCode: null,
+    endedByStop: false,
+    error: null,
+    held: { kind: 'takenOver' },
+  };
+  /** Goes on in the other window, which this one still hears of. */
+  const TESTS: BackgroundTask = {
+    id: 'call-1',
+    kind: 'shell',
+    title: 'npm test',
+    detail: '',
+    command: 'npm test',
+    state: 'running',
+    isBackground: true,
+    startedAt: 1000,
+    endedAt: null,
+    cliId: 'bash_7',
+    steps: [],
+    summary: '',
+    result: '',
+    isHandedBack: false,
+    isCleared: false,
+    model: null,
+    effort: null,
+    branch: null,
+  };
+  const STOP = { name: '停止「npm test」' };
+
+  async function panel(isTakenOver: boolean) {
+    showChat(TAB, {
+      items: [{ kind: 'user', id: 'user-1', text: 'run the tests', images: [] }],
+      tasks: [TESTS],
+    });
+    updateTasksPanel(TAB, (state) => ({ ...state, isOpen: true }));
+    const bar = <StoppedBar tab={TAKEN_OVER} onReopen={() => {}} onClose={() => {}} />;
+    const rendered = renderWithProviders(
+      <ChatView tabId={TAB} folder="app" stopped={isTakenOver ? bar : null} />,
+    );
+    const tasks = within(await screen.findByRole('complementary', { name: '背景任務' }));
+    return { ...rendered, tasks };
+  }
+
+  it('tells what runs without a way to stop it, which would reach the other window', async () => {
+    const over = await panel(true);
+    expect(over.tasks.getByRole('button', { name: /^進行中npm test/ })).toBeInTheDocument();
+    expect(over.tasks.queryByRole('button', STOP)).toBeNull();
+    over.unmount();
+
+    const live = await panel(false);
+    expect(live.tasks.getByRole('button', STOP)).toBeInTheDocument();
   });
 });

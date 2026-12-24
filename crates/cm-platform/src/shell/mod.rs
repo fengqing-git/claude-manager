@@ -294,23 +294,25 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(
             home.path().join(".zshrc"),
-            "/bin/sleep 30 &\nprintf '%s' $! > \"$HOME/child-pid\"\nwait\n",
+            "/bin/sleep 300 &\nprintf '%s\\n' $! > \"$HOME/child-pid\"\nwait\n",
         )
         .unwrap();
-        let result = login_environment(
-            Path::new("/bin/zsh"),
-            home.path(),
-            Duration::from_millis(500),
-        );
-        assert!(matches!(
-            result,
-            Err(ProbeError::Run(CommandError::TimedOut { .. }))
-        ));
-        let pid: i32 = std::fs::read_to_string(home.path().join("child-pid"))
-            .unwrap()
-            .parse()
-            .unwrap();
-        for _ in 0..100 {
+        // A busy Mac may need longer than the first limit to start the shell's child.
+        let pid = [500, 5_000, 30_000].into_iter().find_map(|limit| {
+            let result = login_environment(
+                Path::new("/bin/zsh"),
+                home.path(),
+                Duration::from_millis(limit),
+            );
+            assert!(matches!(
+                result,
+                Err(ProbeError::Run(CommandError::TimedOut { .. }))
+            ));
+            let written = std::fs::read_to_string(home.path().join("child-pid")).ok()?;
+            written.strip_suffix('\n')?.parse::<i32>().ok()
+        });
+        let pid = pid.expect("the shell starts its child in time");
+        for _ in 0..3000 {
             if nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), None).is_err() {
                 return;
             }

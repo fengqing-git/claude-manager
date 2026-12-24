@@ -242,22 +242,70 @@ describe('the desktop’s own commands', () => {
     },
   );
 
-  it('take a reconnect the CLI says nothing of, with no turn to hold it back, for failed', async () => {
-    const status = turns();
-    status('idle');
-    vi.useFakeTimers();
-    try {
-      const asked = reconnectMcp(tabId, 'docs').then(
-        () => 'done',
-        () => 'failed',
-      );
-      await vi.advanceTimersByTimeAsync(60_000);
-      says(0, 'unconfirmed');
-      await vi.advanceTimersByTimeAsync(75_000);
-      expect(await asked).toBe('failed');
-    } finally {
-      vi.useRealTimers();
-    }
+  it.each<[string, number, () => void]>([
+    ['as soon as the daemon stops waiting', 60_000, () => says(0, 'unconfirmed')],
+    ['after one wait where the daemon says nothing either', 75_000, () => {}],
+  ])(
+    'take a reconnect the CLI says nothing of, with no turn to hold it back, for failed %s',
+    async (_, wait, stop) => {
+      turns()('idle');
+      vi.useFakeTimers();
+      try {
+        const hasFailed = vi.fn();
+        reconnectMcp(tabId, 'docs').catch(hasFailed);
+        await vi.advanceTimersByTimeAsync(wait - 1);
+        expect(hasFailed).not.toHaveBeenCalled();
+        stop();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(hasFailed).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each<[string, (log: DaemonLog) => void]>([
+    [
+      'a turn that began after it, and is over,',
+      (log) => {
+        log.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
+        fake.watch.push('events', log.batch());
+        log.setStatus({ state: 'idle' }, ['turnStartedAt']);
+        fake.watch.push('events', log.batch());
+      },
+    ],
+    [
+      'a turn the window was not told of while the connection was away',
+      (log) => {
+        log.add('summary-1', { kind: 'turnEnd', reason: 'done', files: [] });
+        fake.watch.push('opened', log.opened());
+      },
+    ],
+    [
+      'a compaction',
+      (log) => {
+        log.setStatus({ state: 'replying' });
+        fake.watch.push('events', log.batch());
+        log.setStatus({ state: 'idle' });
+        fake.watch.push('events', log.batch());
+      },
+    ],
+  ])('hear how a reconnect went that %s held back', async (_, work) => {
+    const log = new DaemonLog(STAND_IN);
+    fake.watch.push('opened', log.opened());
+    const isOver = vi.fn();
+    const asked = reconnectMcp(tabId, 'docs').then(
+      () => 'done',
+      () => 'failed',
+    );
+    void asked.then(isOver);
+    await settle(12);
+    work(log);
+    says(0, 'unconfirmed');
+    await settle(12);
+    expect(isOver).not.toHaveBeenCalled();
+    says(0, 'done');
+    expect(await asked).toBe('done');
   });
 
   it('hear how a reconnect went that a turn longer than the daemon’s wait held back', async () => {

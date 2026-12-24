@@ -2,6 +2,7 @@
 //! there. The member of a task is never chosen here.
 
 mod memory;
+mod moved;
 pub(super) mod plan;
 mod queue;
 pub(super) mod stuck;
@@ -18,6 +19,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 pub(super) use self::memory::Memory;
+use self::moved::Moves;
 use self::plan::Waits;
 use super::Crew;
 use super::board::state::Event;
@@ -54,12 +56,15 @@ impl Crew {
             crew.restore_lead_first().await;
         });
         let crew = Arc::clone(self);
+        let mut moves = Moves::new(self.events.subscribe());
         tokio::spawn(async move {
             loop {
+                moves.go_on(&crew).await;
                 let next = crew.pass().await;
                 tokio::select! {
                     () = shutdown.cancelled() => return,
                     () = crew.wake.notified() => {}
+                    () = moves.ended() => {}
                     () = sleep_until(next) => {}
                 }
             }
@@ -241,14 +246,7 @@ impl Crew {
                 .map(|task| task.goal.clone())
                 .collect()
         };
-        let mut git = HashMap::new();
-        for goal in goals {
-            if let Ok(found) = self.goal_git(&goal)
-                && let Some(account) = self.repos.account(found).await
-            {
-                git.insert(goal, account);
-            }
-        }
+        let git = self.git_accounts(goals).await;
         let accounts: BTreeSet<InstanceId> = workers
             .iter()
             .filter_map(|worker| match worker {
@@ -263,6 +261,19 @@ impl Crew {
             wider: self.read_wider().await,
             ..self.memory.read(self, &accounts, None).await
         }
+    }
+
+    /// The account whose Linux makes the places of each goal's tasks.
+    async fn git_accounts(&self, goals: BTreeSet<String>) -> HashMap<String, InstanceId> {
+        let mut git = HashMap::new();
+        for goal in goals {
+            if let Ok(found) = self.goal_git(&goal)
+                && let Some(account) = self.repos.account(found).await
+            {
+                git.insert(goal, account);
+            }
+        }
+        git
     }
 
     /// The folders only the person gives, for the accounts of tasks that wait. One that cannot

@@ -131,15 +131,32 @@ describe('what only tells', () => {
     expect(shell.callsOf('deskNotice.dismiss')).toEqual([{ ids: ['q'], isSeen: true }]);
   });
 
-  it('leads to the conversation whose messages a limit kept', async () => {
+  it('stays while messages wait that a limit kept, and leads to their conversation', async () => {
     const opens = { kind: 'chat', chat } as const;
     const body = { kind: 'quotaRestored', window: 'five_hour', waiting: 2 } as const;
     const { shell } = await open([
-      noticeOf('q', body, { group: 'computer', answer: undefined, staysSecs: 8, opens }),
+      noticeOf('q', body, { group: 'computer', answer: undefined, opens }),
+      finished('f'),
     ]);
+    await pass(60_000);
+    expect(shell.callsOf('deskNotice.dismiss')).toEqual([{ ids: ['f'] }]);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(onCards().getByText('有 2 則訊息先留著，還沒送出')).toBeInTheDocument();
     await press('在 App 裡打開「Fix login」');
     expect(shell.opened).toEqual([opens]);
+    expect(shell.callsOf('deskNotice.dismiss').at(-1)).toEqual({ ids: ['q'], isSeen: true });
+  });
+
+  it('shows which sign-in is meant in a part of its own, which nothing cuts', async () => {
+    const name = 'A name that is long (Claude Desktop)';
+    const nearly = { kind: 'quotaNearlyFull', window: 'seven_day', percent: 95 } as const;
+    const body = { ...nearly, name, holds: true };
+    await open([noticeOf('q', body, { group: 'computer', answer: undefined }), finished('f')]);
+    expect(hasButton('Work：brief of f')).toBe(true);
+    expect(onCards().getByText('(Claude Desktop)')).toBeInTheDocument();
+    await press('Work：brief of f');
+    const folded = button(`${name}：brief of q`);
+    expect(within(folded).getByText('(Claude Desktop)')).toBeInTheDocument();
   });
 
   it('can be written back to', async () => {

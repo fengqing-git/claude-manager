@@ -42,12 +42,8 @@ impl Session {
         self.channels.clear();
         let mut wanted = Wanted::default();
         if matches!(end, End::Leaving) {
-            wanted = self.engine.take_wanted();
             // The stream stays open meanwhile: closing it would cut Linux short.
-            let left = tokio::time::timeout(LEAVE_WAIT, wait_to_leave(reader, &mut wanted)).await;
-            if matches!(left, Ok(false)) {
-                wanted = Wanted::default();
-            }
+            wanted = leave(reader, self.engine.take_wanted()).await;
         }
         if let Some(outbox) = outbox {
             outbox.close(CLOSE_WAIT).await;
@@ -79,9 +75,30 @@ impl Session {
     }
 }
 
+/// Where a session's arrivals come from.
+trait Arrivals {
+    fn next(&mut self) -> impl Future<Output = Arrival> + Send;
+}
+
+impl Arrivals for Reader {
+    fn next(&mut self) -> impl Future<Output = Arrival> + Send {
+        Reader::next(self)
+    }
+}
+
+/// Waits up to [`LEAVE_WAIT`] for Linux to end what the app left, and says what the next session
+/// is for: `wanted`, and what still came for the app; nothing once the stream failed.
+async fn leave(reader: &mut impl Arrivals, mut wanted: Wanted) -> Wanted {
+    let left = tokio::time::timeout(LEAVE_WAIT, wait_to_leave(reader, &mut wanted)).await;
+    if matches!(left, Ok(false)) {
+        wanted = Wanted::default();
+    }
+    wanted
+}
+
 /// Waits for Linux to end the session; `wanted` takes what still comes for the app. False when
 /// the stream failed, as when the account stops: nothing opens it again then.
-async fn wait_to_leave(reader: &mut Reader, wanted: &mut Wanted) -> bool {
+async fn wait_to_leave(reader: &mut impl Arrivals, wanted: &mut Wanted) -> bool {
     loop {
         if let Some(has_left) = heard_while_leaving(reader.next().await, wanted) {
             return has_left;
@@ -110,9 +127,69 @@ pub(super) fn stalled() -> End {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
     use bytes::Bytes;
+    use tokio::time::{Instant, timeout};
 
     use super::*;
+    use crate::desktop::sessions::CLOSE_LIMIT;
+
+    /// What Linux says once the app is over, each so many seconds after the last, and then
+    /// nothing more.
+    struct Linux(VecDeque<(u64, Arrival)>);
+
+    impl Linux {
+        fn says(arrivals: impl IntoIterator<Item = (u64, Arrival)>) -> Self {
+            Self(arrivals.into_iter().collect())
+        }
+    }
+
+    impl Arrivals for Linux {
+        async fn next(&mut self) -> Arrival {
+            let Some((seconds, arrival)) = self.0.pop_front() else {
+                return std::future::pending().await;
+            };
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+            arrival
+        }
+    }
+
+    fn link() -> Arrival {
+        Arrival::OpenUri("https://example.com/a".to_owned())
+    }
+
+    fn frame() -> Arrival {
+        Arrival::Bytes(Bytes::from_static(b"a frame"))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_an_app_left_is_waited_for_until_linux_ended_it() {
+        let mut linux = Linux::says([(3, frame()), (3, link()), (3, Arrival::Exit(None))]);
+        let started = Instant::now();
+        let wanted = leave(&mut linux, Wanted::default()).await;
+        assert_eq!(started.elapsed(), Duration::from_secs(9));
+        assert_eq!(wanted.links.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn linux_that_never_ends_the_app_is_not_waited_for_for_ever() {
+        let silent = Linux::says([]);
+        let busy = Linux::says((0..600).map(|_| (1, frame())));
+        // Whoever closes the app meanwhile waits for this, and for the stream to close.
+        let limit = CLOSE_LIMIT - CLOSE_WAIT;
+        for mut linux in [silent, busy] {
+            let wanted = timeout(limit, leave(&mut linux, Wanted::asked())).await;
+            assert!(wanted.expect("in time").is_asked, "it opens again");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_that_stops_opens_nothing_again() {
+        let stopped = ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running");
+        let mut linux = Linux::says([(1, link()), (1, Arrival::Failed(stopped))]);
+        assert!(leave(&mut linux, Wanted::asked()).await.is_nothing());
+    }
 
     #[test]
     fn links_that_come_as_the_app_leaves_are_for_the_next_session() {
@@ -136,14 +213,5 @@ mod tests {
         let mut wanted = Wanted::default();
         heard_while_leaving(Arrival::GuestUri(page), &mut wanted);
         assert!(!wanted.is_persons() && !wanted.is_nothing());
-    }
-
-    #[test]
-    fn an_account_that_stops_opens_nothing_again() {
-        let stopped = ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running");
-        assert_eq!(
-            heard_while_leaving(Arrival::Failed(stopped), &mut Wanted::default()),
-            Some(false)
-        );
     }
 }

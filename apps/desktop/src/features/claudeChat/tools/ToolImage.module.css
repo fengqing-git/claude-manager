@@ -27,7 +27,7 @@
   object-fit: contain;
 }
 
-.tooLarge {
+.missing {
   display: flex;
   align-items: center;
   gap: 6px;

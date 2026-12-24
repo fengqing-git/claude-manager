@@ -77,7 +77,7 @@ describe('a conversation that went to Claude Desktop', () => {
 });
 
 describe('where a tab’s conversation is open, before it is taken up', () => {
-  const there = { instance: 'work', busy: false, desktop: true };
+  const mayBeThere = { instance: 'work', busy: false, desktop: true, isUnsure: true };
   const foundThere = apiError('conversation_in_use', 'open', {
     place: 'openInDesktop',
     instance: 'work',
@@ -103,18 +103,19 @@ describe('where a tab’s conversation is open, before it is taken up', () => {
     await expect(ask({ phase: 'exited' }, [], true)).resolves.toEqual([]);
   });
 
-  it('is where it was last known to be while nobody can say', async () => {
+  it('may be where it was last known to be, while nobody can say', async () => {
     const gone = { phase: 'exited', held: { kind: 'ended', reason: 'claude_desktop' } } as const;
-    await expect(ask(gone, null)).resolves.toEqual([there]);
-    await expect(ask({ phase: 'failed', error: foundThere }, null)).resolves.toEqual([there]);
+    await expect(ask(gone, null)).resolves.toEqual([mayBeThere]);
+    const kept = { phase: 'failed', error: foundThere } as const;
+    await expect(ask(kept, null)).resolves.toEqual([mayBeThere]);
     const params = { ...foundThere.params, unsure: 'true' };
-    const mayBeThere = { phase: 'failed', error: { ...foundThere, params } } as const;
-    await expect(ask(mayBeThere, null)).resolves.toEqual([{ ...there, isUnsure: true }]);
+    const unsure = { phase: 'failed', error: { ...foundThere, params } } as const;
+    await expect(ask(unsure, null)).resolves.toEqual([mayBeThere]);
     await expect(ask({ phase: 'exited' }, null)).resolves.toEqual([]);
   });
 
   it('is not taken for nowhere when the tab would start by itself', async () => {
     const waiting = { phase: 'failed', error: apiError('engine_signed_out', 'no') } as const;
-    await expect(ask(waiting, null, true)).resolves.toEqual([{ ...there, isUnsure: true }]);
+    await expect(ask(waiting, null, true)).resolves.toEqual([mayBeThere]);
   });
 });

@@ -14,8 +14,8 @@ import { ICON_SM } from '../kit/icons';
 import styles from './InUseDialog.module.css';
 
 /**
- * Where a conversation is open, or, `isUnsure`, where it may be: nothing said so in time.
- * `chat`: the conversation there, in another account, which this window can go to.
+ * Where a conversation is open, or, `isUnsure`, where it may be, if anywhere: nothing said so in
+ * time. `chat`: the conversation there, in another account, which this window can go to.
  */
 export type OpenPlace = OpenConversation & { isUnsure?: true; chat?: ChatRef };
 
@@ -68,7 +68,8 @@ function useWayThere(places: readonly OpenPlace[]): { chat: ChatRef; name: strin
 /**
  * The session is open somewhere else. Going there is the first choice, or a fork where no account
  * has it to go to. Taking it up here stops nothing there and mixes what the two write, so that
- * stays out of the way, with its consequence beside it.
+ * stays out of the way, with its consequence beside it. When nothing could say whether it is open,
+ * the words don't claim that it is.
  */
 export function InUseDialog({
   places,
@@ -120,7 +121,7 @@ export function InUseDialog({
                 {title}
               </Heading>
               <p id={bodyId} className={dialogStyles.body}>
-                {t('chat.history.inUse.body')}
+                {t(`chat.history.inUse.${isUnsure ? 'unsureBody' : 'body'}`)}
               </p>
               <div className={styles.actions}>
                 <ChatButton variant="ghost" onPress={close}>
@@ -150,7 +151,7 @@ export function InUseDialog({
               </div>
               <div className={styles.aside}>
                 <p id={noteId} className={styles.note}>
-                  {t('chat.history.inUse.takeOverNote')}
+                  {t(`chat.history.inUse.${isUnsure ? 'unsureNote' : 'takeOverNote'}`)}
                 </p>
                 <ChatButton
                   variant="ghost"

@@ -304,7 +304,7 @@ export function sampleTasks(now: number): CrewTask[] {
     task('登入頁表單樣式', crewIds.frontend, 22, {
       state: 'working',
       next: 'member',
-      activity: { kind: 'tool', text: 'SignIn.module.css', since: at(1) },
+      activity: { kind: 'tool', text: 'Edit .../features/auth/SignIn.module.css', since: at(1) },
       summary: '表單與錯誤訊息做好了，正在調深色。',
       changes: { files: 7, insertions: 240, deletions: 61 },
     }),

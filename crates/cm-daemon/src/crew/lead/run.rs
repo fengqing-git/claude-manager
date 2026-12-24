@@ -132,7 +132,7 @@ impl Leads {
                         Next::Switch(next) => {
                             self.keep_stood(&slot.goal, Stood::Waiting, Some(next.clone()))
                                 .await;
-                            if !self.core.is_paused() {
+                            if !self.core.is_paused() && !self.guard.is_held(&slot.goal) {
                                 self.update(&slot.goal, changing_hands(&next)).await;
                             }
                             *handover = Some(next);
@@ -335,6 +335,15 @@ pub(super) fn idle() -> LeadUpdate {
     }
 }
 
+/// How a goal stands while a lead is chosen for it, or starts.
+pub(super) fn starting() -> LeadUpdate {
+    LeadUpdate {
+        state: Some(CrewGoalState::Starting),
+        waiting: Some(None),
+        ..LeadUpdate::default()
+    }
+}
+
 /// The goal starts on another lead, for the reason it left the last.
 pub(super) fn handover_delay(handover: &Handover) -> CrewGoalDelay {
     CrewGoalDelay {
@@ -350,10 +359,8 @@ pub(super) fn handover_delay(handover: &Handover) -> CrewGoalDelay {
 
 fn changing_hands(handover: &Handover) -> LeadUpdate {
     LeadUpdate {
-        state: Some(CrewGoalState::Starting),
-        waiting: Some(None),
         delay: Some(Some(handover_delay(handover))),
-        ..LeadUpdate::default()
+        ..starting()
     }
 }
 
@@ -361,6 +368,7 @@ fn changing_hands(handover: &Handover) -> LeadUpdate {
 pub(super) fn not_running() -> LeadUpdate {
     LeadUpdate {
         delay: Some(None),
+        goes_on_at: Some(None),
         chat: Some(None),
         host: Some(None),
         menu_since: Some(None),
@@ -378,7 +386,7 @@ enum Waited {
     Ends,
 }
 
-/// Waits while no lead can take the goal: until someone opens it, news comes, something
+/// Waits while no lead can take the goal: until someone opens or stops it, news comes, something
 /// changes, `until` comes or a tick passed. False once it is to end.
 async fn wait(
     commands: &mut mpsc::UnboundedReceiver<Command>,
@@ -400,8 +408,13 @@ async fn wait(
                     settled.extend(reply);
                     return true;
                 }
+                // Whoever stopped it hears once the goal says that it waits for the person.
+                Some(Command::Interrupt(reply)) => {
+                    settled.push(reply);
+                    return true;
+                }
                 Some(Command::News | Command::Recheck) => return true,
-                Some(Command::Interrupt(_) | Command::Anew | Command::Measured { .. }) => {}
+                Some(Command::Anew | Command::Measured { .. }) => {}
                 Some(Command::Archive) | None => return false,
                 Some(Command::End(reply)) => {
                     let _ = reply.send(());

@@ -6,8 +6,8 @@
 
 use std::time::Duration;
 
+use cm_remote::PushMessageKind;
 use cm_remote::api::{ApiError, SeenDigest};
-use cm_remote::{PushMessage, PushMessageKind};
 use serde_json::{Value, json};
 
 use crate::setup::{Computer, PhoneLink};
@@ -71,14 +71,6 @@ async fn card_in_snapshot(phone: &mut PhoneLink, chat: &Value) -> (String, Value
     }
 }
 
-fn approvals(computer: &Computer, phone: &PhoneLink) -> Vec<PushMessage> {
-    computer
-        .pushes(&phone.push_key)
-        .into_iter()
-        .filter(|message| message.kind == PushMessageKind::Approval)
-        .collect()
-}
-
 /// A phone paired to a computer with one conversation of the daemon's, opened on the phone:
 /// the computer, the phone, the host, the conversation as JSON and the phone's stream of it.
 async fn following(kinds: Value) -> (Computer, PhoneLink, String, Value, u64) {
@@ -126,12 +118,9 @@ async fn a_card_whose_input_the_plugin_cut_is_answered_at_the_computer_only() {
         })
     );
     // Nobody at the computer: the phone hears of it, without 允許.
-    phone.idle(Duration::from_secs(7)).await;
-    let pushed = approvals(&computer, &phone);
-    let notice = pushed
-        .iter()
-        .find(|message| message.card.as_deref() == Some(cut.as_str()))
-        .expect("a needs-you notification");
+    let notice = computer
+        .approval(&mut phone, |message| message.card.as_ref() == Some(&cut))
+        .await;
     assert!(
         !notice.actions.allow,
         "a cut command is never allowed from a notification"
@@ -150,12 +139,9 @@ async fn an_answer_on_a_notification_lands_only_as_that_notification_showed_it()
         ],
     );
     let (card, _) = next_card(&mut phone, stream).await;
-    phone.idle(Duration::from_secs(7)).await;
-    let pushed = approvals(&computer, &phone);
-    let shown = pushed
-        .iter()
-        .find(|message| message.card.as_deref() == Some(card.as_str()))
-        .expect("the card's notification");
+    let shown = computer
+        .approval(&mut phone, |message| message.card.as_ref() == Some(&card))
+        .await;
     // The phone looks at the card before it answers from the notification.
     phone
         .call("chat.open", json!({"chat": chat}))
@@ -171,7 +157,7 @@ async fn an_answer_on_a_notification_lands_only_as_that_notification_showed_it()
         }),
         "not what this computer sent"
     );
-    let seen = SeenDigest::of(shown).to_hex();
+    let seen = SeenDigest::of(&shown).to_hex();
     let answered = phone
         .call("chat.command", allow(&chat, "a2", &card, Some(seen)))
         .await

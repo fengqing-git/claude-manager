@@ -93,30 +93,41 @@ fn ending(record: &Record, is_open: bool, stopped_ms: Option<u64>) -> Ending {
                 ended_ms,
                 exit_code: Some(code),
                 signal: None,
-                cause: stopped(stopped_ms, ended_ms),
+                cause: stopped(stopped_ms, ended_ms, true),
             },
-            None => unknown_end(stopped(stopped_ms, None)),
+            None => unknown_end(stopped(stopped_ms, None, false)),
         };
     }
     match record.end {
-        Some(end) => Ending {
-            state: HostJobState::Exited,
-            ended_ms: Some(end.ended_ms),
-            exit_code: end.code,
-            signal: end.signal,
-            cause: stopped(stopped_ms, end.code.map(|_| end.ended_ms))
-                .or(end.by_connection.then_some(EndCause::ConnectionEnded)),
-        },
+        Some(end) => {
+            // A `run` is listed only for what it left running: how the call itself ended says
+            // nothing of that.
+            let ended_ms = (record.kind != RecordKind::Run).then_some(end.ended_ms);
+            Ending {
+                state: HostJobState::Exited,
+                ended_ms: Some(end.ended_ms),
+                exit_code: end.code,
+                signal: end.signal,
+                cause: stopped(stopped_ms, ended_ms, end.code.is_some())
+                    .or(end.by_connection.then_some(EndCause::ConnectionEnded)),
+            }
+        }
         None if is_open || is_same(record.pid, record.start_us) => RUNNING,
-        None => unknown_end(stopped(stopped_ms, None)),
+        None => unknown_end(stopped(stopped_ms, None, false)),
     }
 }
 
-/// Whether being stopped at `stopped_ms` ended a command; `left_ms` is when it left with a code,
-/// which one a signal ended did not.
-fn stopped(stopped_ms: Option<u64>, left_ms: Option<u64>) -> Option<EndCause> {
-    let went_on = left_ms.unwrap_or(0).saturating_sub(stopped_ms?);
-    (went_on <= HEEDS_WITHIN_MS).then_some(EndCause::Stopped)
+/// Whether being stopped at `stopped_ms` ended a command. Of one that had ended by then only what
+/// it left running was stopped (cm-hostctl's `Ledger::is_stopped` says the same), and one that
+/// left with a code of its own (`has_code`) long after did not heed it.
+fn stopped(stopped_ms: Option<u64>, ended_ms: Option<u64>, has_code: bool) -> Option<EndCause> {
+    let stopped_ms = stopped_ms?;
+    let is_heeded = ended_ms.is_none_or(|ended_ms| {
+        ended_ms
+            .checked_sub(stopped_ms)
+            .is_some_and(|went_on| !has_code || went_on <= HEEDS_WITHIN_MS)
+    });
+    is_heeded.then_some(EndCause::Stopped)
 }
 
 /// Ended without saying how: known to have been stopped, or lost.

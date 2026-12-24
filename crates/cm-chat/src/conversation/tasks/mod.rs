@@ -11,6 +11,7 @@ use serde_json::Value;
 
 mod fit;
 mod list;
+mod moved;
 mod running;
 #[cfg(test)]
 mod tests;
@@ -119,6 +120,8 @@ pub struct Task {
     pub detail: String,
     pub command: String,
     pub state: TaskState,
+    /// It is over, `Done` as far as anyone knows: nothing says whether it did what it was to.
+    pub is_end_untold: bool,
     /// It outlives the call that started it: the turn may end while it runs.
     pub is_background: bool,
     pub started_at: Option<Timestamp>,
@@ -238,6 +241,7 @@ fn new_task(id: &str, kind: TaskKind, started_at: Option<Timestamp>) -> Task {
         detail: String::new(),
         command: String::new(),
         state: TaskState::Running,
+        is_end_untold: false,
         is_background: kind != TaskKind::Agent,
         started_at,
         ended_at: None,
@@ -301,6 +305,7 @@ pub(crate) fn result_of(task: &Task) -> Option<(TaskEnd, String)> {
     }
     let state = match task.state {
         TaskState::Running => return None,
+        TaskState::Done if task.is_end_untold => TaskEnd::Unknown,
         TaskState::Done => TaskEnd::Done,
         TaskState::Failed => TaskEnd::Failed,
         TaskState::Stopped => TaskEnd::Stopped,

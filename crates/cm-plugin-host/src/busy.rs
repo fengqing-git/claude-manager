@@ -31,7 +31,10 @@ impl State {
 
 impl Busy {
     pub(crate) fn hook(&self, hook: CallHook) {
-        let now = Instant::now();
+        self.hook_at(hook, Instant::now());
+    }
+
+    fn hook_at(&self, hook: CallHook, now: Instant) {
         let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         match hook {
             CallHook::CallingWasm => {
@@ -61,53 +64,56 @@ impl Busy {
 
     /// How long the plugin has run since it last let go.
     pub(crate) fn spent(&self) -> Duration {
+        self.spent_at(Instant::now())
+    }
+
+    fn spent_at(&self, now: Instant) -> Duration {
         let state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let running = state.since.map_or(Duration::ZERO, |since| since.elapsed());
+        let running = state
+            .since
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since));
         state.spent + running
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::thread::sleep;
-
     use super::*;
 
     const STEP: Duration = Duration::from_millis(20);
 
     #[test]
     fn running_counts_until_the_plugin_returns_to_the_host() {
-        let busy = Busy::default();
-        busy.hook(CallHook::CallingWasm);
-        sleep(STEP);
-        assert!(busy.spent() >= STEP);
-        busy.hook(CallHook::ReturningFromWasm);
-        assert_eq!(busy.spent(), Duration::ZERO);
+        let (busy, start) = (Busy::default(), Instant::now());
+        busy.hook_at(CallHook::CallingWasm, start);
+        assert_eq!(busy.spent_at(start), Duration::ZERO);
+        assert_eq!(busy.spent_at(start + STEP), STEP);
+        busy.hook_at(CallHook::ReturningFromWasm, start + STEP);
+        assert_eq!(busy.spent_at(start + STEP * 2), Duration::ZERO);
     }
 
     #[test]
     fn quick_host_calls_neither_count_nor_reset() {
-        let busy = Busy::default();
-        busy.hook(CallHook::CallingWasm);
-        sleep(STEP);
-        busy.hook(CallHook::CallingHost);
+        let (busy, start) = (Busy::default(), Instant::now());
+        busy.hook_at(CallHook::CallingWasm, start);
+        busy.hook_at(CallHook::CallingHost, start + STEP);
         // The host allocates in the plugin while it answers.
-        busy.hook(CallHook::CallingWasm);
-        busy.hook(CallHook::ReturningFromWasm);
-        sleep(STEP);
-        busy.hook(CallHook::ReturningFromHost);
-        let spent = busy.spent();
-        assert!(spent >= STEP && spent < STEP * 2, "{spent:?}");
+        busy.hook_at(CallHook::CallingWasm, start + STEP);
+        busy.hook_at(CallHook::ReturningFromWasm, start + STEP);
+        assert_eq!(busy.spent_at(start + STEP * 2), STEP);
+        busy.hook_at(CallHook::ReturningFromHost, start + STEP * 2);
+        assert_eq!(busy.spent_at(start + STEP * 2), STEP);
+        assert_eq!(busy.spent_at(start + STEP * 3), STEP * 2);
     }
 
     #[test]
     fn waiting_starts_the_count_again() {
-        let busy = Busy::default();
-        busy.hook(CallHook::CallingWasm);
-        sleep(STEP);
-        busy.hook(CallHook::CallingHost);
+        let (busy, start) = (Busy::default(), Instant::now());
+        busy.hook_at(CallHook::CallingWasm, start);
+        busy.hook_at(CallHook::CallingHost, start + STEP);
         busy.waited();
-        busy.hook(CallHook::ReturningFromHost);
-        assert!(busy.spent() < STEP);
+        busy.hook_at(CallHook::ReturningFromHost, start + STEP * 5);
+        assert_eq!(busy.spent_at(start + STEP * 5), Duration::ZERO);
+        assert_eq!(busy.spent_at(start + STEP * 6), STEP);
     }
 }

@@ -11,6 +11,7 @@ mod args;
 mod canvas;
 mod chooser;
 mod chrome_pages;
+mod close_button;
 mod closing;
 mod damage;
 mod frame;

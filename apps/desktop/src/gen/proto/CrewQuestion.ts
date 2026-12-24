@@ -31,4 +31,9 @@ reminded?: CrewQuestionReminder,
 /**
  * `kind` `command` that runs a script of the project: the script as it was read when asked.
  */
-script?: CrewScript, };
+script?: CrewScript, 
+/**
+ * `kind` `command` that runs a script Claude Manager did not read (one of several parts,
+ * say): an approval is for this once only, `always` or not.
+ */
+isOnceOnly?: boolean, };

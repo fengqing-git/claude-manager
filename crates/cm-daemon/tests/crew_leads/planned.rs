@@ -3,16 +3,21 @@
 //! way, never while something is merged, and with what the person said meanwhile but not what
 //! the lead answered, also when a turn is seen over before its end comes in, and with the note
 //! also when a limit comes first; with no other lead card, or none left with a seat, the person
-//! is only told, once.
+//! is only told, once. The note answers nobody: what a turn cut short or the note itself left is
+//! gone on with after it, by whoever leads the goal then, unless the person stopped it.
 
 use std::time::Duration;
 
 use cm_daemon::testing::ScriptedConversation;
 use cm_proto::{TeamHandoverCause, TeamQuotaWindow};
+use serde_json::json;
 
+use crate::again::{CONTINUE, DONE, GOES_ON, PASSING, count, next_lead, next_lead_waits, times};
+use crate::common::eventually;
 use crate::support::{
-    Crew, GOAL, LIMIT, OTHER, PERSONAL_CARD, Setup, answered, entered, failed_end, filled,
-    filled_with, hello, read, said, send, settle, took, turn_end, until_closed, user,
+    Crew, GOAL, LIMIT, OTHER, PERSONAL_CARD, Setup, answered, entered, event, failed, failed_end,
+    filled, filled_with, filling, hello, pressed, read, said, send, settle, took, turn_end,
+    until_closed, user,
 };
 
 const ASK: &str = "reply with a short handover note";
@@ -20,6 +25,8 @@ const NOTE: &str = "The login form is half done; ask the user about Safari befor
 const PAGE: &str = "Tasks at work:\n- t0001 “Login form” (Codex): working";
 const WORDS: &str = "And check Safari as well, please.";
 const MORE: &str = "Then the sign-up form.";
+const STAYS: &str = "[Pilot taken up again: 駕駛員 had nearly used up its usage earlier] Continue \
+                     where you left off.";
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_nearly_out_of_usage_writes_a_note_and_hands_over_ahead() {
@@ -161,6 +168,19 @@ async fn a_window_that_resets_before_the_switch_keeps_the_lead() {
     let ask = entered(&work, ASK).await;
     crew.core
         .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 4)]);
+    work.lines(took("t2", &ask));
+    work.line(said("t2", NOTE));
+    work.line(turn_end("t2"));
+    until_called_off(&crew).await;
+    settle().await;
+    assert!(!work.is_closed());
+    assert_eq!(times(&work), 0, "nothing is left to go on with");
+    assert_eq!(crew.leads.leading(crew.work), [GOAL]);
+    crew.stop().await;
+}
+
+/// The planned switch is off.
+async fn until_called_off(crew: &Crew) {
     tokio::time::timeout(crate::common::WAIT, async {
         while crew.leads.handover(GOAL).await.1.is_some() {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -168,13 +188,6 @@ async fn a_window_that_resets_before_the_switch_keeps_the_lead() {
     })
     .await
     .expect("the plan ends");
-    work.lines(took("t2", &ask));
-    work.line(said("t2", NOTE));
-    work.line(turn_end("t2"));
-    settle().await;
-    assert!(!work.is_closed());
-    assert_eq!(crew.leads.leading(crew.work), [GOAL]);
-    crew.stop().await;
 }
 
 /// The planned switch, once the lead's account is nearly full.
@@ -221,6 +234,8 @@ async fn what_the_person_says_while_the_note_is_written_goes_along() {
         personal.lines(answered("t1", &brief, "On it."));
         entered(&personal, WORDS).await;
     }
+    settle().await;
+    assert_eq!(count(&personal, WORDS), 1, "{:?}", filled(&personal));
     crew.stop().await;
 }
 
@@ -468,6 +483,163 @@ async fn a_written_note_goes_along_when_a_limit_comes_before_the_switch() {
             went = entered(&personal, words).await;
         }
     }
+    crew.stop().await;
+}
+
+/// A turn news began failed on something that passes, and the lead was to go on in a while: no
+/// ask comes between, and the next lead goes on in its place.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_cut_short_before_the_switch_is_the_next_leads_to_go_on_with() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.leads.time_again([Duration::from_secs(60); 3]);
+    crew.leads.time_notes(Duration::from_millis(300));
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.record(goal.session.as_deref().unwrap());
+    crew.core.add_news(GOAL, 41, DONE);
+    crew.leads.news(GOAL);
+    let update = entered(&work, DONE).await;
+    work.lines(failed("t2", &update, PASSING));
+    eventually(|| async { crew.core.news_left(GOAL).is_empty() }).await;
+    settle().await;
+    crew.core
+        .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 92)]);
+
+    let personal = next_lead(&crew, crew.personal).await;
+    assert_eq!(
+        crew.goal(GOAL).lead_changes.last().unwrap().cause,
+        Some(TeamHandoverCause::NearlyFull)
+    );
+    assert!(filled(&work).iter().all(|text| !text.contains(ASK)));
+    let line = entered(&personal, CONTINUE).await;
+    personal.lines(answered("t3", &line, "Half way."));
+    settle().await;
+    assert_eq!((times(&work), times(&personal)), (0, 1));
+    assert_eq!(crew.core.answered().len(), 1, "the person asked nothing");
+    crew.stop().await;
+}
+
+/// The lead was told to go on as often as it is, in vain. Its note is no answer to the person:
+/// the next lead goes on with what they asked before it, and answers them.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_lead_could_not_go_on_with_goes_along_after_its_note() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.leads.time_again([Duration::from_millis(50); 3]);
+    crew.leads.time_notes(Duration::from_secs(60));
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.record(goal.session.as_deref().unwrap());
+    let plugin = filling(&work);
+    work.lines(failed("t2", WORDS, PASSING));
+    for tried in 1..=3 {
+        pressed(&work, 1 + tried).await;
+        work.lines(failed(&format!("t{}", 2 + tried), GOES_ON, PASSING));
+    }
+    drop(plugin);
+    crew.core
+        .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 92)]);
+    let ask = entered(&work, ASK).await;
+    work.lines(answered("t6", &ask, NOTE));
+
+    let personal = next_lead(&crew, crew.personal).await;
+    assert_eq!(crew.core.answered().len(), 1, "not answered yet");
+    assert_eq!(crew.leads.handover(GOAL).await.0[0].text, NOTE);
+    let line = entered(&personal, CONTINUE).await;
+    personal.lines(answered("t7", &line, "Safari works as well."));
+    eventually(|| async { crew.core.answered().len() == 2 }).await;
+    settle().await;
+    assert_eq!((times(&work), times(&personal)), (3, 1));
+    crew.stop().await;
+}
+
+/// The card the goal was to go to is gone by the time the note is written.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_that_stays_after_all_goes_on_with_what_its_note_put_off() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.leads.time_notes(Duration::from_secs(60));
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.core
+        .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 92)]);
+    let ask = entered(&work, ASK).await;
+    work.lines(took("t2", &ask));
+    send(&crew, goal.chat.as_ref().unwrap(), "q1", WORDS).await;
+    entered(&work, WORDS).await;
+    let spoken = crew.core.spoke().len();
+    work.lines([user(WORDS), read(WORDS)]);
+    until_read(&crew, spoken).await;
+    crew.core.remove_card(PERSONAL_CARD);
+    work.lines([said("t2", NOTE), turn_end("t2")]);
+
+    let line = entered(&work, STAYS).await;
+    assert_eq!(crew.core.answered().len(), 1, "not answered yet");
+    work.lines(answered("t3", &line, "Safari works as well."));
+    eventually(|| async { crew.core.answered().len() == 2 }).await;
+    settle().await;
+    assert_eq!(times(&work), 1);
+    assert!(!work.is_closed());
+    assert_eq!(crew.leads.leading(crew.work), [GOAL]);
+    crew.stop().await;
+}
+
+/// The window resets while the note is written.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_with_usage_again_goes_on_with_what_its_note_put_off() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.leads.time_notes(Duration::from_secs(60));
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.core
+        .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 92)]);
+    let ask = entered(&work, ASK).await;
+    work.lines(took("t2", &ask));
+    send(&crew, goal.chat.as_ref().unwrap(), "q1", WORDS).await;
+    entered(&work, WORDS).await;
+    let spoken = crew.core.spoke().len();
+    work.lines([user(WORDS), read(WORDS)]);
+    until_read(&crew, spoken).await;
+    crew.core
+        .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 4)]);
+    settle().await;
+    assert!(
+        crew.leads.handover(GOAL).await.1.is_some(),
+        "not before its note is written"
+    );
+    work.lines([said("t2", NOTE), turn_end("t2")]);
+
+    let line = entered(&work, STAYS).await;
+    assert_eq!(crew.core.answered().len(), 1, "not answered yet");
+    work.lines(answered("t3", &line, "Safari works as well."));
+    eventually(|| async { crew.core.answered().len() == 2 }).await;
+    until_called_off(&crew).await;
+    settle().await;
+    assert_eq!(times(&work), 1);
+    assert!(!work.is_closed());
+    assert_eq!(crew.leads.leading(crew.work), [GOAL]);
+    crew.stop().await;
+}
+
+/// The goal moves once they open it, and the next lead waits for their word.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_person_stopped_in_the_notes_turn_stays_behind() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.leads.time_notes(Duration::from_secs(60));
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.record(goal.session.as_deref().unwrap());
+    crew.core
+        .set_usage(crew.work, &[(TeamQuotaWindow::FiveHour, 92)]);
+    let ask = entered(&work, ASK).await;
+    work.lines(took("t2", &ask));
+    send(&crew, goal.chat.as_ref().unwrap(), "q1", WORDS).await;
+    entered(&work, WORDS).await;
+    let spoken = crew.core.spoke().len();
+    work.lines([user(WORDS), read(WORDS)]);
+    until_read(&crew, spoken).await;
+    crew.leads.interrupt(GOAL).await;
+    work.line(event(json!({
+        "kind": "turn_end", "turn": "t2", "reason": "aborted", "detail": "",
+    })));
+    settle().await;
+    assert!(!work.is_closed(), "stopped, it waits for them");
+
+    crew.leads.open(GOAL).await.unwrap();
+    next_lead_waits(&crew, crew.personal).await;
     crew.stop().await;
 }
 

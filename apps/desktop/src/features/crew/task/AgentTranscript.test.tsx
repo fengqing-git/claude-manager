@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import type { CrewTask, TeamJobEvent, TeamJobItem } from '@/ipc/types';
+import type { CrewProject, CrewTask, TeamJobEvent, TeamJobItem } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { TranscriptState } from '../live/transcriptStore';
 import { AgentTranscript } from './AgentTranscript';
@@ -9,6 +9,29 @@ import type { TaskTranscript } from './useTaskTranscript';
 
 let transcript: TaskTranscript;
 vi.mock('./useTaskTranscript', () => ({ useTaskTranscript: () => transcript }));
+
+/** The words of each message, once every time it was drawn. */
+const drawn = vi.hoisted((): string[] => []);
+vi.mock('@/features/claudeChat/Markdown', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/features/claudeChat/Markdown')>();
+  return {
+    ...real,
+    Markdown: (props: ComponentProps<typeof real.Markdown>) => {
+      drawn.push(props.text);
+      return <real.Markdown {...props} />;
+    },
+  };
+});
+
+const PROJECT: CrewProject = {
+  id: 'g1cmdv',
+  folders: ['/Users/me/Developer/app'],
+  members: [],
+  capacities: [],
+  askBeforeLanding: false,
+  createdAt: '2026-11-17T08:00:00Z',
+  updatedAt: '2026-11-17T08:00:00Z',
+};
 
 const TASK_VIEW: CrewTask = {
   id: 't00001',
@@ -49,6 +72,7 @@ function stateOf(list: TeamJobEvent[], patch: Partial<TranscriptState> = {}): Tr
 }
 
 let show: (list: TeamJobEvent[]) => void = () => {};
+let tell: (project: CrewProject) => void = () => {};
 
 /** The transcript as the store holds it, swapped by `show` the way new events would arrive. */
 function Harness({
@@ -63,11 +87,13 @@ function Harness({
   loadEarlier?: () => void;
 }) {
   const [list, setList] = useState(initial);
+  const [project, setProject] = useState(PROJECT);
   show = setList;
+  tell = setProject;
   transcript = { state: stateOf(list, patch), loadEarlier, retry: () => {} };
   return (
     <div style={{ height: 400, display: 'flex' }}>
-      <AgentTranscript task={{ ...task }} />
+      <AgentTranscript task={{ ...task }} project={project} folder={project.folders[0]} />
     </div>
   );
 }
@@ -171,6 +197,15 @@ describe('a task’s live transcript', () => {
     const asked = within(log).getByText('Fix the login form.');
     expect(asked.closest('[data-from]')).toHaveAttribute('data-from', 'leader');
     expect(within(log).getByText('你').closest('[data-from]')).toHaveAttribute('data-from', 'user');
+  });
+
+  it('draws none of its messages again when the project is told anew', async () => {
+    const said = events([TASK, { kind: 'text', text: 'It is in `src/form.ts`.' }]);
+    renderWithProviders(<Harness initial={said} />);
+    await screen.findByRole('button', { name: /form\.ts/ });
+    const before = drawn.length;
+    act(() => tell({ ...PROJECT, folders: [...PROJECT.folders] }));
+    expect(drawn.slice(before)).toEqual([]);
   });
 
   it('draws a plain program’s output as one log, its errors marked', async () => {

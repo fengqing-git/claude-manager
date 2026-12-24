@@ -165,8 +165,9 @@ export interface EventPayloads {
    */
   "sharePages.changed": undefined;
   /**
-   * An open conversation's list entry, whole: at once when it comes to need the person,
-   * else at most once a second for each conversation (`docs/daemon-chat/stage2.md`).
+   * An open conversation's list entry, whole: at once when it comes to need the person or is
+   * unseen no more, else at most once a second for each conversation
+   * (`docs/daemon-chat/stage2.md`).
    *
    * Needs `chat.read`.
    */

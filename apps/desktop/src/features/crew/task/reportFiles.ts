@@ -20,9 +20,16 @@ const AROUND_WORKTREE = /^(.*?)[\\/]\.claude[\\/]worktrees[\\/]/;
 
 const bare = (path: string) => path.replace(/^(\.\/)+/, '');
 
+/** `path` as the app takes one: no `.`, no doubled slash, and none at the end of a folder's. */
+function plain(path: string): string {
+  const parts = path.split('/').filter((part) => part !== '' && part !== '.');
+  return `${path.startsWith('/') ? '/' : ''}${parts.join('/')}`;
+}
+
 /** `inside` from `folder`, or null where it cannot be placed. */
 function placed(inside: string, folder: string | undefined): string | null {
   if (!folder || inside.startsWith('~') || inside.split('/').includes('..')) return null;
+  if (inside === '') return folder;
   return folder.includes('\\')
     ? `${folder}\\${inside.replaceAll('/', '\\')}`
     : `${folder}/${inside}`;
@@ -39,9 +46,10 @@ export function resolveFile(
   base: string | undefined,
   repository: string | undefined = base,
 ): ReportFile | null {
-  const inside = base && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : bare(path);
+  const named = plain(path);
+  const inside = base && named.startsWith(`${base}/`) ? named.slice(base.length + 1) : named;
   if (changed.some((file) => file.path === inside)) return { path: inside, changed: true };
-  if (ABSOLUTE.test(path)) return { path, changed: false };
+  if (ABSOLUTE.test(named)) return { path: named, changed: false };
   const found = placed(inside, inside.startsWith(DELIVERABLES) ? repository : base);
   return found === null ? null : { path: found, changed: false };
 }

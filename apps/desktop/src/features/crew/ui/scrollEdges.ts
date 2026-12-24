@@ -2,9 +2,10 @@ import { useCallback } from 'react';
 
 /**
  * A ref for a scroller whose content runs past an edge: `data-more-start` and `data-more-end`
- * say there is more before or after, for a soft fade on that side.
+ * say there is more before or after, for a soft fade on that side. `onScrolls` hears whether there
+ * is anything to scroll.
  */
-export function useScrollEdges(axis: 'x' | 'y') {
+export function useScrollEdges(axis: 'x' | 'y', onScrolls?: (scrolls: boolean) => void) {
   return useCallback(
     (element: HTMLElement | null) => {
       if (!element) return;
@@ -16,6 +17,7 @@ export function useScrollEdges(axis: 'x' | 'y') {
             : element.scrollHeight - element.clientHeight;
         element.toggleAttribute('data-more-start', offset > 1);
         element.toggleAttribute('data-more-end', offset < room - 1);
+        onScrolls?.(room > 1);
       };
       mark();
       const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(mark) : null;
@@ -38,6 +40,6 @@ export function useScrollEdges(axis: 'x' | 'y') {
         element.removeEventListener('scroll', mark);
       };
     },
-    [axis],
+    [axis, onScrolls],
   );
 }

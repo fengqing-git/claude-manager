@@ -153,6 +153,7 @@ impl Runner {
                 self.terminal_ended(role.state).await;
             }
         }
+        self.tell_records().await;
         self.after_input();
     }
 
@@ -205,6 +206,8 @@ impl Runner {
             && !self.conversation.is_ended()
         {
             self.start_again(mode).await;
+            // One that could not even be opened says so now, not at the next thing to happen.
+            self.drain().await;
         }
     }
 
@@ -364,6 +367,9 @@ impl Runner {
         let Some(ready) = self.ready.clone() else {
             return;
         };
+        if self.conversation.is_clearing() {
+            self.start_cleared();
+        }
         let start = start_again_as(self.own_session.as_deref(), &self.taken);
         let worktree = match &start {
             LaunchStart::Resume { .. } => None,
@@ -387,6 +393,14 @@ impl Runner {
         self.open_terminal(args).await;
     }
 
+    /// `/clear` ran and nothing was said since: the next `claude` starts a session of its own, or
+    /// what was cleared would be back.
+    fn start_cleared(&mut self) {
+        let session = uuid::Uuid::new_v4().hyphenated().to_string();
+        self.taken = LaunchStart::New { session };
+        self.own_session = None;
+    }
+
     /// The mode of the daemon's own should its organization disable full access.
     fn owned_fallback(&self) -> Option<PermissionModeId> {
         self.config
@@ -395,21 +409,28 @@ impl Runner {
             .and_then(|owned| owned.fallback_mode)
     }
 
-    /// A rebuilt conversation says that the turn its last `claude` was at goes no further.
+    /// A conversation taken up again says that the turn its last `claude` was at goes no further.
+    /// A crew's goes on with it by itself.
     pub(super) async fn note_interrupted(&mut self) {
+        let is_unfinished = std::mem::take(&mut self.config.is_turn_unfinished);
         let rebuild = self.config.rebuild.as_ref();
-        if rebuild.is_some_and(|rebuild| rebuild.was_answering) {
+        let was_answering = rebuild.is_some_and(|rebuild| rebuild.was_answering);
+        if self.config.owned.is_none() && (is_unfinished || was_answering) {
             let effects = self.conversation.note_interrupted(Timestamp::now());
             self.apply(effects).await;
         }
     }
 
     /// A queue a restart kept goes back to the engine, which sends it once it can, and so does
-    /// a turn's end nobody saw, and a switch that goes before either.
+    /// a turn's end nobody saw, and a switch that goes before either. What was taken back out of
+    /// it stays so.
     pub(super) async fn restore_queue(&mut self) {
         if let Some(switch) = self.config.switch.take() {
             self.conversation.take_up_switch(switch);
         }
+        let withdrawn = std::mem::take(&mut self.config.withdrawn);
+        self.conversation
+            .take_up_withdrawn(Timestamp::now(), withdrawn);
         let mut waiting = Vec::new();
         for saved in std::mem::take(&mut self.config.queue) {
             self.images.adopt(&self.host, &saved.images);

@@ -1,5 +1,6 @@
 """Checks what worktrees.py reads, on scratch repositories made with real git: the folder's
-repository, the list, a session's worktree, and where a worktree's sessions are kept.
+repository, the list, a session's worktree, and where a worktree's sessions are kept. With the
+list, the locks that went with an earlier start of Linux, and the notes that tell them.
 Run: python3 -I test_worktrees.py
 
 What it changes (removing a worktree, the exclude file) is in test_worktree_removal.py.
@@ -10,6 +11,7 @@ import json
 import os
 import queue
 import shutil
+import stat
 import threading
 import unittest
 from unittest import mock
@@ -279,6 +281,279 @@ class ListTest(ScratchCase):
         with open(os.path.join(outside, ".git"), encoding="utf-8") as file:
             self.assertTrue(file.read().startswith(f"gitdir: {self.root}/"))
         self.assertEqual(self.rows()[0][0]["changes"], 1)
+
+
+class StoppedLinuxTest(RestartedCase):
+    """The locks this account's `claude`s left when their Linux was stopped under them: they go as
+    the list is read after the next start, and every other lock stays."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.repository()
+        self.tree = self.worktree(self.root, "fix-login")
+
+    def is_locked(self):
+        """What the list says of the worktree; git has to say the same of it."""
+        [row] = list_worktrees(self.root, False, self.proc)["worktrees"]
+        self.assertIs(row["isLocked"], self.lock_of(self.tree) is not None)
+        return row["isLocked"]
+
+    def unlock(self):
+        self.git(self.root, "worktree", "unlock", self.tree)
+
+    def test_the_locks_of_a_claude_that_linux_was_stopped_under_are_gone_from_the_list_and_from_git(self):
+        agents = self.worktree(self.root, "agent-a0123456789abcdef")
+        self.write(agents, "new.txt")
+        self.note(self.root)
+        for has_detail in (False, True):
+            self.hold(self.tree)
+            # The one a subagent of the same `claude` worked in.
+            self.hold(agents, f"claude agent agent-a0123456789abcdef (pid {PID} start {START})")
+            rows = list_worktrees(self.root, has_detail, self.proc)["worktrees"]
+            said = {row["path"]: (row["isLocked"], row["isBusy"], row["changes"]) for row in rows}
+            changes = (0, 1) if has_detail else (None, None)
+            self.assertEqual(said, {self.tree: (False, False, changes[0]), agents: (False, False, changes[1])})
+            self.assertEqual([self.lock_of(path) for path in (self.tree, agents)], [None, None])
+
+    def test_a_lock_no_note_tells_of_is_another_accounts_and_stays(self):
+        self.hold(self.tree)
+        self.assertTrue(self.is_locked())
+        other = self.repository("other")
+        for root, claude in (
+            (self.root, (PID + 1, START)),
+            (self.root, (PID, START + 1)),
+            (self.root, (PID * 10, START)),
+            (other, (PID, START)),
+        ):
+            self.note(root, claude)
+            self.assertTrue(self.is_locked(), (root, claude))
+        self.assertEqual(self.lock_of(self.tree), lock_reason())
+
+    def test_a_claude_of_this_start_keeps_its_lock_until_its_own_tab_takes_it_off(self):
+        made = self.note(self.root, boot=RUNNING)
+        self.hold(self.tree)
+        running = self.write(self.proc, f"{PID}/stat", stat_line(PID, START))
+        self.assertTrue(self.is_locked())
+        os.remove(running)
+        self.assertTrue(self.is_locked())
+        self.assertEqual(self.notes(), [made])
+
+    def test_a_lock_written_since_linux_started_stays_though_a_note_names_its_pid_and_start(self):
+        self.note(self.root)
+        for written in (BOOTED, BOOTED + 3600):
+            self.hold(self.tree, written=written)
+            self.assertTrue(self.is_locked(), written)
+            self.unlock()
+        # Nor does it look older than Linux because the computer slept since.
+        self.boot(slept=8 * 3600)
+        self.hold(self.tree, written=BOOTED + 3600)
+        self.assertTrue(self.is_locked())
+        self.unlock()
+        self.hold(self.tree)
+        self.assertFalse(self.is_locked())
+
+    def test_a_claude_that_runs_keeps_its_lock_though_a_note_names_its_pid_and_start(self):
+        self.note(self.root)
+        self.write(self.proc, f"{PID}/stat", stat_line(PID, START))
+        self.hold(self.tree)
+        self.assertTrue(self.is_locked())
+        self.write(self.proc, f"{PID}/stat", stat_line(PID, START + 1))
+        self.assertFalse(self.is_locked())
+
+    def test_nothing_changes_when_linux_does_not_tell_its_start(self):
+        made = self.note(self.root)
+        self.hold(self.tree)
+        boot, times = (os.path.join(self.proc, name) for name in ("sys/kernel/random/boot_id", "stat"))
+        for path, text in (
+            (boot, ""),
+            (boot, "no id\n"),
+            (boot, RUNNING.upper() + "\n"),
+            (boot, RUNNING + RUNNING + "\n"),
+            (boot, None),
+            (times, "cpu  5 0 5 90 0 0 0 0 0 0\n"),
+            (times, "btime soon\n"),
+            (times, None),
+        ):
+            self.boot()
+            os.remove(path)
+            if text is not None:
+                self.write(self.proc, os.path.relpath(path, self.proc), text)
+            self.assertTrue(self.is_locked(), (path, text))
+            self.assertEqual(self.notes(), [made])
+        self.boot()
+        self.assertFalse(self.is_locked())
+
+    def test_files_that_are_no_notes_change_nothing(self):
+        made = self.note(self.root)
+        os.remove(os.path.join(self.base, made))
+        for name in (
+            made + ".tmp",
+            made + "\n",
+            made[:-1],
+            made[1:],
+            made.replace(STOPPED, "last-time"),
+            made.replace(f"-{PID}-", "-0-"),
+            made.replace(f"-{PID}-", "-"),
+            made.replace(f"-{START}-", "-soon-"),
+            "claude-",
+        ):
+            self.write(self.base, name)
+        others = self.notes()
+        self.hold(self.tree)
+        self.assertTrue(self.is_locked())
+        self.assertEqual((len(others), self.notes()), (9, others))
+
+    def test_a_note_goes_once_its_start_of_linux_is_over_and_no_lock_names_it(self):
+        elsewhere = self.note(self.repository("other"))
+        running = self.note(self.root, boot=RUNNING)
+        left, done = self.note(self.root), self.note(self.root, (PID + 1, START))
+        self.hold(self.tree)
+        self.assertEqual(self.notes(), sorted([elsewhere, running, left, done]))
+        self.assertFalse(self.is_locked())
+        self.assertEqual(self.notes(), sorted([elsewhere, running, left]))
+        self.assertFalse(self.is_locked())
+        self.assertEqual(self.notes(), sorted([elsewhere, running]))
+
+    def test_a_worktree_something_stands_in_keeps_the_lock_until_that_is_gone(self):
+        self.note(self.root)
+        self.hold(self.tree)
+        os.makedirs(os.path.join(self.proc, "77"))
+        os.symlink(self.tree, os.path.join(self.proc, "77", "cwd"))
+        self.assertTrue(self.is_locked())
+        shutil.rmtree(os.path.join(self.proc, "77"))
+        self.assertFalse(self.is_locked())
+
+    def test_without_a_note_of_an_earlier_start_no_more_is_run_or_read(self):
+        self.note(self.root, boot=RUNNING)
+        self.hold(self.tree)
+        ran, real = [], PROGRAM["run_git"]
+
+        def git(folder, arguments, *more, **options):
+            ran.append(arguments[0])
+            return real(folder, arguments, *more, **options)
+
+        def never(*_):
+            raise AssertionError("looked at a lock for nothing")
+
+        with mock.patch.dict(PROGRAM, {"run_git": git, "booted_at": never, "take_off_lock": never}):
+            [row] = list_worktrees(self.root, False, self.proc)["worktrees"]
+        self.assertEqual((row["isLocked"], ran), (True, ["rev-parse", "worktree"]))
+
+    def test_a_list_is_answered_though_git_would_not_take_a_lock_off(self):
+        self.note(self.root)
+        self.hold(self.tree)
+        ran, real = [], PROGRAM["run_git"]
+
+        def git(folder, arguments, *more, **options):
+            ran.append(arguments[:2])
+            # It does not unlock; then it does not even list a second time.
+            is_failing = arguments[1] == "unlock" or (has_failed and ran.count(["worktree", "list"]) == 2)
+            return (None, b"") if is_failing else real(folder, arguments, *more, **options)
+
+        for has_failed in (False, True):
+            ran.clear()
+            with mock.patch.dict(PROGRAM, {"run_git": git}):
+                [row] = list_worktrees(self.root, False, self.proc)["worktrees"]
+            self.assertTrue(row["isLocked"])
+        self.assertEqual(self.lock_of(self.tree), lock_reason())
+
+    def test_a_lock_that_changed_hands_as_it_was_looked_at_stays(self):
+        self.note(self.root)
+        self.hold(self.tree)
+        theirs, real = lock_reason(pid=1274), PROGRAM["booted_at"]
+
+        def booted_at(proc):
+            self.unlock()
+            self.git(self.root, "worktree", "lock", "--reason", theirs, self.tree)
+            return real(proc)
+
+        with mock.patch.dict(PROGRAM, {"booted_at": booted_at}):
+            self.assertTrue(self.is_locked())
+        self.assertEqual(self.lock_of(self.tree), theirs)
+
+
+class ClaudeNoteTest(RestartedCase):
+    """The notes a bridge keeps, in the account's own home, of the `claude`s it hears from."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.repository()
+
+    def test_a_note_is_a_private_empty_file_and_its_name_tells_the_claude(self):
+        made = self.note(self.root)
+        self.assertRegex(made, f"^claude-{STOPPED}-{PID}-{START}-[0-9a-f]{{24}}$")
+        info = os.lstat(os.path.join(self.base, made))
+        self.assertEqual((stat.S_ISREG(info.st_mode), stat.S_IMODE(info.st_mode), info.st_size), (True, 0o600, 0))
+        # The next to be noted takes nothing from it.
+        others = [self.note(self.root, claude) for claude in ((PID + 1, START), (PID, START + 1))]
+        others.append(self.note(self.root, boot=RUNNING))
+        others.append(self.note(self.repository("other")))
+        self.assertEqual(self.notes(), sorted([made, *others]))
+
+    def test_a_claude_is_noted_once_and_the_same_from_any_folder_of_the_repository(self):
+        made = self.note(self.root, boot=RUNNING)
+        os.makedirs(os.path.join(self.root, "src"))
+        for folder in (self.root, os.path.join(self.root, "src"), self.worktree(self.root, "fix-login")):
+            with standing_in(folder):
+                PROGRAM["note_claude"]((PID, START), self.proc)
+            self.assertEqual(self.notes(), [made], folder)
+
+    def test_there_is_no_note_without_a_repository_or_the_start_of_linux(self):
+        note_claude = PROGRAM["note_claude"]
+        with standing_in(self.scratch):
+            note_claude((PID, START), self.proc)
+        with standing_in(self.root):
+            with mock.patch.dict(PROGRAM, {"run_git": lambda folder, arguments: (None, b"")}):
+                note_claude((PID, START), self.proc)
+            # Nor one without the folder for it, which nobody is told of.
+            with mock.patch.dict(PROGRAM, {"BASE": os.path.join(self.scratch, "gone")}):
+                note_claude((PID, START), self.proc)
+            os.remove(os.path.join(self.proc, "sys/kernel/random/boot_id"))
+            note_claude((PID, START), self.proc)
+        self.assertEqual(self.notes(), [])
+
+    def test_a_link_where_the_note_should_be_is_not_followed(self):
+        made = self.note(self.root, boot=RUNNING)
+        path, outside = os.path.join(self.base, made), os.path.join(self.scratch, "outside")
+        os.remove(path)
+        os.symlink(outside, path)
+        with standing_in(self.root):
+            PROGRAM["note_claude"]((PID, START), self.proc)
+        self.assertFalse(os.path.lexists(outside))
+
+    def test_the_oldest_that_ended_make_room_and_a_claude_that_runs_keeps_its_note(self):
+        self.write(self.proc, f"{PID}/stat", stat_line(PID, START))
+        runs = self.note(self.root, boot=RUNNING)
+        earlier = [self.note(self.root, (pid, START)) for pid in (11, 12)]
+        ended = [self.note(self.root, (pid, START), RUNNING) for pid in (13, 14)]
+        for age, name in enumerate([runs, *earlier, *ended]):
+            os.utime(os.path.join(self.base, name), (1000 + age, 1000 + age))
+        with mock.patch.dict(PROGRAM, {"MAX_CLAUDE_NOTES": 5}):
+            latest = self.note(self.root, (15, START), RUNNING)
+        # First one of this start of Linux: it had a bridge to take its locks off.
+        self.assertEqual(self.notes(), sorted([runs, *earlier, ended[1], latest]))
+        for most, left in ((2, [runs, earlier[1]]), (0, [runs])):
+            with mock.patch.dict(PROGRAM, {"MAX_CLAUDE_NOTES": most}):
+                PROGRAM["forget_spare_claudes"](RUNNING, self.proc)
+            self.assertEqual(self.notes(), sorted(left))
+
+    def test_what_the_plugin_asked_does_not_wait_for_the_note(self):
+        noted, is_asked, may_go = queue.Queue(), threading.Event(), threading.Event()
+
+        def note_claude(claude):
+            is_asked.set()
+            may_go.wait(10)
+            noted.put(claude)
+
+        with mock.patch.dict(PROGRAM, {"note_claude": note_claude}):
+            for unknown in ((PID, None), (None, None)):
+                START_CLAUDE_NOTE(unknown)
+            START_CLAUDE_NOTE((PID, START))
+            self.assertTrue(is_asked.wait(20))
+            self.assertTrue(noted.empty())
+            may_go.set()
+            self.assertEqual(noted.get(timeout=20), (PID, START))
+        self.assertTrue(noted.empty())
 
 
 class StatusTest(ScratchCase):

@@ -3,6 +3,7 @@
 //! `host`, the session goes to a chat host instead (`held`), which keeps it after the client
 //! leaves.
 
+mod answers;
 mod checks;
 pub(crate) mod clipboard;
 mod held;

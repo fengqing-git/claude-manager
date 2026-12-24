@@ -74,8 +74,16 @@ function isWholeName(commands: readonly SlashCommand[], word: string): boolean {
   return (route !== null && route !== 'pass') || commands.some((item) => item.name === word);
 }
 
-/** While the caret is in the `/word` the text starts with, offers the commands it could be. */
-export function useSlashMenu(tabId: string, text: string, caret: number | null): SlashState {
+/**
+ * While the caret is in the `/word` the text starts with, offers the commands it could be.
+ * `hasAttachments`: the box holds images or files, which go with the command.
+ */
+export function useSlashMenu(
+  tabId: string,
+  text: string,
+  caret: number | null,
+  hasAttachments: boolean,
+): SlashState {
   const commands = useChatStore((state) => state.chats[tabId]?.commands ?? NO_COMMANDS);
   const listId = useId();
   const [highlight, setHighlight] = useState(UNMOVED);
@@ -98,8 +106,9 @@ export function useSlashMenu(tabId: string, text: string, caret: number | null):
   const chosen = matches[selected]?.name ?? null;
   // Enter sends a name typed whole: only the arrows choose another command over it.
   const entered = isWhole && moved.by !== 'keys' ? word : chosen;
-  // Words that stood there before the `/`: a command nobody has named or chosen is not to have them.
-  const isUnnamed = word === '' && moved.by !== 'keys' && withoutCommandStart(text) !== null;
+  // What the box held before the `/`: a command nobody has named or chosen is not to have it.
+  const holdsMore = hasAttachments || withoutCommandStart(text) !== null;
+  const isUnnamed = word === '' && moved.by !== 'keys' && holdsMore;
   const enterOn = (name: string) => {
     const isBare = withCommand(text, name).text.trim() === `/${name}`;
     return isUnnamed || (isBare && needsWords(name)) ? 'complete' : 'run';

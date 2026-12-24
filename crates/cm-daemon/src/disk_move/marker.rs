@@ -10,6 +10,8 @@ use cm_model::InstanceId;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::place::marker_in;
+
 pub(super) const NAME: &str = ".cm-move.json";
 const FORMAT: u32 = 1;
 const MAX_BYTES: u64 = 4096;
@@ -32,6 +34,10 @@ pub(super) struct Marker {
     #[serde(rename = "move")]
     pub(super) move_id: Uuid,
     pub(super) state: State,
+    /// Linux started from the copy on the computer that made it: what is newer than the marker
+    /// may be from there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    started: bool,
 }
 
 impl Marker {
@@ -41,7 +47,25 @@ impl Marker {
             account,
             move_id,
             state,
+            started: false,
         }
+    }
+
+    /// What the disk of `account` says once another computer than the one that moved it uses it:
+    /// instead of a move the account itself, whose id no move has. To any version that is the
+    /// marker of a move it does not know.
+    fn in_use(account: InstanceId, before: State) -> Self {
+        let state = match before {
+            State::Copying | State::Current => State::Current,
+            // Still not the last disk the account had.
+            State::Left => State::Left,
+        };
+        Self::new(account, account.as_uuid(), state)
+    }
+
+    /// Whether [`note_start`] had the disk say that another computer uses it.
+    pub(super) fn is_in_use(&self) -> bool {
+        self.move_id == self.account.as_uuid()
     }
 }
 
@@ -100,6 +124,51 @@ pub(crate) fn is_copy_of(folder: &Path, move_id: Uuid) -> io::Result<bool> {
         Some(marker) if marker.state == State::Left => is_untouched(folder),
         marker => Ok(marker.is_some()),
     }
+}
+
+/// [`is_copy_of`], and no other computer used the folder since: a copy that says that it is the
+/// account's disk can be started from as well as an original, and what was written then is nowhere
+/// else. Blocks.
+pub(crate) fn is_unused(folder: &Path, move_id: Uuid) -> io::Result<bool> {
+    match of_move(folder, move_id)? {
+        None => Ok(false),
+        // Its content comes after this marker.
+        Some(marker) if marker.state == State::Copying => Ok(true),
+        Some(marker) if marker.state == State::Current && marker.started => Ok(true),
+        Some(_) => is_untouched(folder),
+    }
+}
+
+/// Whether `account` used the disk in `folder` on a computer that did not move it there, as
+/// [`note_start`] has it say. Blocks.
+pub(crate) fn is_in_use(folder: &Path, account: InstanceId) -> io::Result<bool> {
+    let marker = marker_in(folder)?;
+    Ok(marker.is_some_and(|marker| marker.is_in_use() && marker.account == account))
+}
+
+/// Has the disk of `account` in `folder` say that Linux starts from it here, if it has a marker;
+/// `own` is the account's move that this computer knows of. Blocks. The computer of any other move
+/// may still want to delete the folder, and by the files' times alone it cannot tell that it is in
+/// use when a clock was wrong.
+pub(super) fn note_start(folder: &Path, account: InstanceId, own: Option<Uuid>) -> io::Result<()> {
+    let Some(marker) = marker_in(folder)? else {
+        return Ok(());
+    };
+    let noted = if own != Some(marker.move_id) {
+        Marker::in_use(account, marker.state)
+    } else if marker.state == State::Current {
+        Marker {
+            started: true,
+            ..marker
+        }
+    } else {
+        // A power cut took the switch back, and the move undoes the rest.
+        return Ok(());
+    };
+    if noted == marker {
+        return Ok(());
+    }
+    write(folder, &noted)
 }
 
 /// Whether the move `move_id` made `folder`, rather than left it behind. Blocks. The marker of
@@ -209,6 +278,132 @@ mod tests {
                 "{state:?}"
             );
         }
+    }
+
+    fn put(folder: &Path, account: InstanceId, move_id: Uuid, state: State) {
+        std::fs::write(folder.join("disk.img"), "disk").unwrap();
+        write(folder, &Marker::new(account, move_id, state)).unwrap();
+    }
+
+    /// The disk in `folder` was written so many seconds after its marker.
+    fn written(folder: &Path, seconds: i64) {
+        let marked = std::fs::metadata(folder.join(NAME)).unwrap().modified();
+        let apart = std::time::Duration::from_secs(seconds.unsigned_abs());
+        let at = if seconds < 0 {
+            marked.unwrap() - apart
+        } else {
+            marked.unwrap() + apart
+        };
+        let disk = File::options().write(true).open(folder.join("disk.img"));
+        disk.unwrap().set_modified(at).unwrap();
+    }
+
+    #[test]
+    fn a_copy_written_after_its_marker_was_used() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let (account, id) = (InstanceId::generate(), Uuid::new_v4());
+        for (state, may_be_newer) in [
+            (State::Copying, true),
+            (State::Current, false),
+            (State::Left, false),
+        ] {
+            put(folder, account, id, state);
+            written(folder, -1);
+            assert!(is_unused(folder, id).unwrap(), "{state:?}");
+            assert!(!is_unused(folder, Uuid::new_v4()).unwrap());
+            written(folder, 1);
+            assert_eq!(is_unused(folder, id).unwrap(), may_be_newer, "{state:?}");
+        }
+        std::fs::create_dir(folder.join("snapshots")).unwrap();
+        put(folder, account, id, State::Current);
+        assert!(!is_unused(folder, id).unwrap(), "no move copies a folder");
+    }
+
+    /// What is newer in a copy may be from the computer that made it.
+    #[test]
+    fn a_start_from_the_move_s_own_copy_is_noted() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let (account, id) = (InstanceId::generate(), Uuid::new_v4());
+        put(folder, account, id, State::Current);
+        for _ in 0..2 {
+            note_start(folder, account, Some(id)).unwrap();
+            written(folder, 1);
+            assert!(is_unused(folder, id).unwrap());
+            assert!(is_copy_of(folder, id).unwrap() && is_made_by(folder, id).unwrap());
+            assert!(!is_in_use(folder, account).unwrap());
+        }
+        // The next thing its move says of it takes that back.
+        put(folder, account, id, State::Current);
+        written(folder, 1);
+        assert!(!is_unused(folder, id).unwrap());
+
+        for state in [State::Copying, State::Left] {
+            put(folder, account, id, state);
+            note_start(folder, account, Some(id)).unwrap();
+            let same = Some(Marker::new(account, id, state));
+            assert_eq!(read(folder).unwrap(), same);
+        }
+    }
+
+    /// Its clock may be wrong, so the times of the files say nothing.
+    #[test]
+    fn a_disk_that_another_computer_started_from_is_of_no_move() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let (account, id) = (InstanceId::generate(), Uuid::new_v4());
+        for (state, then) in [
+            (State::Copying, State::Current),
+            (State::Current, State::Current),
+            (State::Left, State::Left),
+        ] {
+            for own in [None, Some(Uuid::new_v4())] {
+                put(folder, account, id, state);
+                note_start(folder, account, own).unwrap();
+                note_start(folder, account, own).unwrap();
+                let marker = read(folder).unwrap().unwrap();
+                assert_eq!((marker.account, marker.state), (account, then));
+                written(folder, -3600);
+                assert!(!is_unused(folder, id).unwrap(), "{state:?}");
+                assert!(!is_copy_of(folder, id).unwrap(), "{state:?}");
+                assert!(is_in_use(folder, account).unwrap());
+                assert!(!is_in_use(folder, InstanceId::generate()).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn a_disk_without_a_marker_gets_none() {
+        let folder = tempfile::tempdir().unwrap();
+        let account = InstanceId::generate();
+        note_start(&folder.path().join("nowhere"), account, None).unwrap();
+        note_start(folder.path(), account, None).unwrap();
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
+        // Nobody can tell whose it is.
+        std::fs::write(folder.path().join(NAME), "{").unwrap();
+        note_start(folder.path(), account, None).unwrap();
+        assert_eq!(std::fs::read(folder.path().join(NAME)).unwrap(), b"{");
+    }
+
+    /// Versions that know nothing of starts read what is written now, and leave the disk alone.
+    #[test]
+    fn older_versions_understand_what_is_noted() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path();
+        let (account, id) = (InstanceId::generate(), Uuid::new_v4());
+        let text = || std::fs::read_to_string(folder.join(NAME)).unwrap();
+        put(folder, account, id, State::Left);
+        note_start(folder, account, None).unwrap();
+        let used =
+            format!(r#"{{"format":1,"account":"{account}","move":"{account}","state":"left"}}"#);
+        assert_eq!(text(), used);
+        put(folder, account, id, State::Current);
+        note_start(folder, account, Some(id)).unwrap();
+        let started = format!(
+            r#"{{"format":1,"account":"{account}","move":"{id}","state":"current","started":true}}"#
+        );
+        assert_eq!(text(), started);
     }
 
     #[test]

@@ -1,12 +1,16 @@
 //! A guard over a temporary shared folder, with a home folder of its own so neither the
 //! guard nor git ever reads the real user's configuration.
 
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use cm_gitguard::{Guard, GuardOptions, GuardedFolder, Item, Report};
+use cm_platform::folder_events::{RawEvent, Stream};
 use jiff::Timestamp;
 use tempfile::TempDir;
 
@@ -20,6 +24,8 @@ pub struct Harness {
     pub data: PathBuf,
     pub guard: Option<Guard>,
     pub reports: Arc<Mutex<Vec<Report>>>,
+    /// How many reports the guard has made, with any that wait for `reports` to be free.
+    reported: Arc<AtomicUsize>,
     /// The global configuration files the guard reads, from `start`.
     pub global_config: Vec<PathBuf>,
     /// When set, git reads its global configuration from this `XDG_CONFIG_HOME` and the
@@ -46,6 +52,7 @@ impl Harness {
             data,
             guard: None,
             reports: Arc::default(),
+            reported: Arc::default(),
             xdg_config: None,
         };
         harness.start();
@@ -55,12 +62,14 @@ impl Harness {
     /// Starts a guard over the same data, as after a restart of the background service.
     pub fn start(&mut self) {
         let reports = Arc::clone(&self.reports);
+        let reported = Arc::clone(&self.reported);
         let options = GuardOptions {
             data_dir: self.data.join("guard"),
             home: self.home.clone(),
             global_config: self.global_config.clone(),
         };
         let guard = Guard::start(options, move |report| {
+            reported.fetch_add(1, Ordering::SeqCst);
             reports.lock().expect("reports").push(report);
         })
         .expect("the guard starts");
@@ -81,6 +90,25 @@ impl Harness {
 
     pub fn settle(&self) {
         assert!(self.guard().settle(SETTLE), "the guard did not settle");
+    }
+
+    /// Waits until the system has told of every change made in the shared folder so far. A guard
+    /// that watches it only from then on hears of none of them, and finds them in its walk.
+    pub fn wait_until_told(&self) {
+        let last = self.path("last-change");
+        let (tell, told) = channel();
+        let wanted = last.clone();
+        let handler = move |events: &[RawEvent<'_>]| {
+            let is_last = |event: &RawEvent<'_>| event.path == wanted.as_os_str().as_bytes();
+            if events.iter().any(is_last) {
+                let _ = tell.send(());
+            }
+        };
+        let _stream = Stream::start(&self.root, Duration::ZERO, Box::new(handler))
+            .expect("the system watches the folder");
+        std::fs::write(&last, "").expect("a written file");
+        told.recv_timeout(SETTLE)
+            .expect("the system tells of changes");
     }
 
     /// Waits as the background service does before Linux is given the folders.
@@ -160,6 +188,10 @@ impl Harness {
         let output = self.git(&path, &["init", "-q", "-b", "main"]);
         assert!(output.status.success(), "{output:?}");
         path
+    }
+
+    pub fn reported(&self) -> usize {
+        self.reported.load(Ordering::SeqCst)
     }
 
     pub fn taken(&self) -> Vec<Item> {

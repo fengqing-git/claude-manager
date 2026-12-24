@@ -15,7 +15,7 @@ pub(super) mod notice;
 mod tests;
 mod turn;
 
-pub(in crate::crew) use approve::Kept;
+pub(in crate::crew) use approve::{Kept, held_always};
 pub(crate) use decisions::cursor_after;
 
 use std::collections::HashSet;

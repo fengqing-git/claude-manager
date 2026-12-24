@@ -9,7 +9,8 @@
 //!   folder and worktree. A copy of all of it is Claude Code's own `--fork-session`.
 //! - Going back takes the conversation's place: it ends, as the desktop closes its tab. Only one
 //!   the service runs for phones does; one a tab of the app or Claude Code in the account's
-//!   Linux has open is refused, nothing done. The others leave it as it is.
+//!   Linux has open is refused, nothing done. The others leave it as it is. The caller is given
+//!   the one that ended, to tell the two apart in the list (`conversations/rewound.rs`).
 //! - From a message of the person's, the copy ends just before it and it comes back as the
 //!   draft, its pictures as new uploads; from one of Claude's replies, the copy ends before the
 //!   person's next message, or holds everything when there is none.
@@ -22,13 +23,14 @@ use base64::engine::general_purpose::STANDARD;
 use cm_chat::wire::{BridgeMessage, HistoryMessage};
 use cm_proto::chat::limits::MAX_IMAGE_BYTES;
 use cm_proto::chat::{
-    ChatImage, ChatImageQuery, ChatItem, ChatItemsQuery, ChatRef, ConversationState, ItemBody,
-    PermissionModeId,
+    ChatImage, ChatImageQuery, ChatItem, ChatItemsQuery, ChatListEntry, ChatRef, ConversationState,
+    ItemBody, PermissionModeId,
 };
 use cm_proto::chat_desktop::{ChatQuestion, CopySessionMode};
 use cm_proto::{ApiError, ErrorCode};
 
 use super::launch::is_worktree_name;
+use super::list::entry;
 use super::phone_acts::open_at;
 use super::runner::config::WorktreeLaunch;
 use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
@@ -58,6 +60,8 @@ pub(crate) struct Branched {
     /// The mode the conversation it came from ran in, when known.
     pub(crate) last: Option<PermissionModeId>,
     pub(crate) draft: Option<BranchedDraft>,
+    /// The conversation it took the place of, as it last stood; with `Rewind` alone.
+    pub(crate) left: Option<ChatListEntry>,
 }
 
 /// The message going back put back in the box: its words as Claude Code's record holds them,
@@ -174,6 +178,7 @@ impl ChatService {
             }),
             None => None,
         };
+        let left = is_rewind.then(|| entry(&live, &status));
         if is_rewind {
             tracing::info!(host = %live.host.id, "a phone went back in a conversation: it ends");
             self.end_and_remove(&live).await;
@@ -183,6 +188,7 @@ impl ChatService {
             mode,
             last,
             draft,
+            left,
         })
     }
 
@@ -351,6 +357,7 @@ impl ChatService {
             mode,
             last,
             draft: None,
+            left: None,
         })
     }
 

@@ -7,13 +7,14 @@ import { useSavedImages } from './history/useSavedImages';
 import { ImageViewer } from './kit/ImageViewer';
 import { ICON_SM } from './kit/icons';
 import { stillWhenUnseen } from './kit/stillWhenUnseen';
-import { noteShape, shapeOf } from './transcript/imageShapes';
+import { type ImageShape, noteShape, shapeOf } from './transcript/imageShapes';
 
 const NO_IMAGES: readonly string[] = [];
 
 /**
  * A message's images, above its text: one at a fixed width in its own proportions, several as even
- * tiles. Pressing one opens it large; those of a saved session load here.
+ * tiles. Pressing one opens it large; those of a saved session load here, and one whose proportions
+ * its session says takes its room from the start.
  */
 export function ChatImages({
   tabId,
@@ -31,7 +32,7 @@ export function ChatImages({
   const openIndex = openUrl === null ? -1 : urls.indexOf(openUrl);
 
   if (images.length === 0 && slots.length === 0) return null;
-  const thumb = (url: string) => (
+  const thumb = (url: string, shape?: ImageShape | null) => (
     <button
       key={url}
       type="button"
@@ -43,7 +44,7 @@ export function ChatImages({
         src={url}
         alt=""
         draggable={false}
-        {...shapeOf(tabId, url)}
+        {...(shapeOf(tabId, url) ?? shape)}
         onLoad={(event) => noteShape(tabId, url, event.currentTarget)}
       />
     </button>
@@ -53,9 +54,10 @@ export function ChatImages({
       className={styles.images}
       data-layout={images.length + slots.length > 1 ? 'tiles' : 'single'}
     >
-      {images.map(thumb)}
-      {slots.map((slot) => {
-        if (slot.state === 'ready') return thumb(slot.url);
+      {images.map((url) => thumb(url))}
+      {slots.map((slot, index) => {
+        const shape = saved?.sizes?.[index];
+        if (slot.state === 'ready') return thumb(slot.url, shape);
         if (slot.state === 'failed') {
           return (
             <button key={slot.key} type="button" className={styles.failed} onClick={slot.retry}>
@@ -70,6 +72,10 @@ export function ChatImages({
             ref={stillWhenUnseen}
             className={styles.loading}
             aria-hidden="true"
+            {...(shape && {
+              'data-sized': '',
+              style: { aspectRatio: `${shape.width} / ${shape.height}` },
+            })}
           />
         );
       })}

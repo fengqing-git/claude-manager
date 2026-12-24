@@ -1,7 +1,8 @@
 """Checks what bridge.py does with a card nobody waits for any more: the plugin takes it back as
 its hook's time runs out (`expired`), or stops asking because its hook was skipped, failed or its
 `claude` ended, and the bridge withdraws it by itself. An answer that comes after is refused
-(`answer_refused`), never taken. Run: python3 -I test_bridge_expiry.py
+(`answer_refused`), never taken. And with an answer whose reply was lost on its way: the plugin
+gets it again for a while. Run: python3 -I test_bridge_expiry.py
 """
 
 import json
@@ -23,7 +24,9 @@ PERMISSION = {"kind": "permission", "tool": "Bash", "input": {"command": "ls"}, 
 ALLOWED = {"decision": "allow", "answers": None, "message": None, "suggestion": None}
 
 
-class ExpiryTest(unittest.TestCase):
+class CardTest(unittest.TestCase):
+    """A bridge on its own: the test is the plugin that asks, and `sent` is what the app is told."""
+
     def setUp(self):
         self.bridge = PROGRAM["Bridge"](TOKEN)
         self.sent = []
@@ -43,6 +46,17 @@ class ExpiryTest(unittest.TestCase):
     def kinds(self):
         return [line["type"] for line in self.sent]
 
+    def watch(self, *times):
+        """Runs the bridge's own watch: it starts at the first of these times and looks at the rest."""
+        naps = [None] * (len(times) - 1) + [RuntimeError("stop")]
+        with mock.patch.object(PROGRAM["time"], "monotonic", mock.Mock(side_effect=times)), mock.patch.object(
+            PROGRAM["time"], "sleep", mock.Mock(side_effect=naps)
+        ):
+            with self.assertRaises(RuntimeError):
+                self.bridge.watch()
+
+
+class ExpiryTest(CardTest):
     def test_the_plugin_takes_a_card_back_as_expired(self):
         key = self.open(QUESTION)
         self.assertEqual(self.cancel(key, {"reason": "expired"}), {"ok": True})
@@ -150,22 +164,111 @@ class ExpiryTest(unittest.TestCase):
 
     def test_a_linux_that_stood_still_blames_nobody(self):
         key = self.open(QUESTION)
-        ticks = iter([100.0, 100.0 + 3600.0])
-        stop = RuntimeError("stop")
-
-        def slept(_):
-            if not hasattr(slept, "done"):
-                slept.done = True
-                return
-            raise stop
-
-        with mock.patch.object(PROGRAM["time"], "monotonic", lambda: next(ticks)), mock.patch.object(
-            PROGRAM["time"], "sleep", slept
-        ):
-            with self.assertRaises(RuntimeError):
-                self.bridge.watch()
+        self.watch(100.0, 3700.0)
         self.assertIn(key, self.bridge.pending)
         self.assertEqual(self.bridge.asked[key], 3700.0)
+
+
+class GivenAgainTest(CardTest):
+    """The reply that carried an answer may be lost: the plugin asks again and gets the same one."""
+
+    def hand_over(self, at=None):
+        """A card the person allowed, its answer read once; `at` is the bridge's clock then."""
+        key = self.open(PERMISSION)
+        self.bridge.answer(key, "allow")
+        clock = time.monotonic if at is None else lambda: at
+        with mock.patch.object(PROGRAM["time"], "monotonic", clock):
+            self.assertEqual(self.poll(key), ALLOWED)
+        return key
+
+    def test_a_second_poll_gets_the_same_answer(self):
+        for decision, answers, message in (
+            ("allow", {"Which?": "This"}, None),
+            ("allow_session", None, None),
+            ("deny", None, "not now"),
+            ("terminal", None, None),
+        ):
+            key = self.open(QUESTION)
+            self.bridge.answer(key, decision, answers, message)
+            given = {"decision": decision, "answers": answers, "message": message, "suggestion": None}
+            self.assertEqual([self.poll(key), self.poll(key)], [given, given])
+
+    def test_the_plugin_gets_it_again_when_it_takes_the_card_back(self):
+        for reason in ("expired", "terminal"):
+            key = self.hand_over()
+            self.assertEqual(self.cancel(key, {"reason": reason}), ALLOWED, reason)
+        self.assertEqual(self.kinds(), ["permission", "answered"] * 2)
+
+    def test_a_poll_left_behind_does_not_take_it_from_the_next(self):
+        key = self.open(PERMISSION)
+        got = []
+        polls = [threading.Thread(target=lambda: got.append(self.poll(key, 20000))) for _ in range(2)]
+        for held in polls:
+            held.start()
+        deadline = time.monotonic() + 10
+        while self.bridge.waiters[key] < 2 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.bridge.answer(key, "allow")
+        for held in polls:
+            held.join()
+        self.assertEqual(got, [ALLOWED, ALLOWED])
+
+    def test_a_stop_forgets_it(self):
+        key = self.hand_over()
+        self.assertEqual(self.cancel(key, {"reason": "aborted"}), {"ok": True})
+        self.assertEqual(self.poll(key), {"decision": "terminal"})
+        self.assertEqual(self.kinds(), ["permission", "answered"])
+
+    def test_no_other_card_gets_it(self):
+        other = self.open(PERMISSION)
+        self.hand_over()
+        self.assertEqual(self.poll(other), {"decision": "pending"})
+        self.assertEqual(self.cancel(other, {"reason": "expired"}), {"ok": True})
+        self.assertEqual(self.poll(other), {"decision": "terminal"})
+        self.assertEqual(self.poll("99"), {"decision": "terminal"})
+
+    def test_its_card_is_settled_all_the_same(self):
+        key = self.hand_over()
+        self.bridge.answer(key, "deny", None, "no", None, "Deny")
+        self.assertEqual(self.bridge.expire_unwatched(time.monotonic() + 3600), [])
+        self.bridge.set_view("terminal")
+        self.assertEqual(self.kinds(), ["permission", "answered"])
+        kept = [self.bridge.pending, self.bridge.asked, self.bridge.waiters, self.bridge.offered, self.bridge.expired]
+        self.assertEqual(kept, [{}] * 5)
+        self.assertEqual(self.poll(key), ALLOWED)
+
+    def test_many_of_them_leave_room_for_a_new_card(self):
+        for _ in range(PROGRAM["MAX_PENDING"] + 1):
+            self.hand_over()
+        # `open` checks that the view is asked, not the terminal.
+        self.open(PERMISSION)
+
+    def test_only_so_many_are_kept(self):
+        with mock.patch.dict(PROGRAM, {"MAX_GIVEN": 2}):
+            first, second, third = (self.hand_over() for _ in range(3))
+        self.assertEqual([self.poll(key)["decision"] for key in (first, second, third)], ["terminal", "allow", "allow"])
+
+    def test_it_goes_a_minute_after_it_was_last_handed_over(self):
+        key = self.hand_over(at=100.0)
+        self.watch(100.0, 110.0, 120.0, 130.0, 140.0, 150.0)
+        with mock.patch.object(PROGRAM["time"], "monotonic", lambda: 150.0):
+            self.assertEqual(self.poll(key), ALLOWED)
+        self.watch(150.0, 160.0, 170.0, 180.0, 190.0, 200.0, 210.0)
+        self.assertIn(key, self.bridge.given)
+        self.watch(210.0, 220.0)
+        self.assertEqual(self.poll(key), {"decision": "terminal"})
+        self.assertEqual(self.cancel(key, {"reason": "expired"}), {"ok": True})
+
+    def test_a_linux_that_stood_still_keeps_it(self):
+        key = self.hand_over(at=100.0)
+        self.watch(100.0, 3700.0, 3705.0)
+        self.assertEqual(self.poll(key), ALLOWED)
+
+    def test_the_end_of_the_bridge_drops_them_all(self):
+        key = self.hand_over()
+        self.bridge.set_view("terminal", is_ending=True)
+        self.assertEqual(self.bridge.given, {})
+        self.assertEqual(self.poll(key), {"decision": "terminal"})
 
 
 class Lines:

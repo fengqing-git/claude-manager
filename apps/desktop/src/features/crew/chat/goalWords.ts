@@ -106,6 +106,15 @@ export function delayWords(
   }
 }
 
+/** Its lead's last turn failed on something that passes: when it goes on by itself. */
+export function goesOnWords(
+  { goesOnAt }: Pick<CrewGoal, 'goesOnAt'>,
+  clock: Clock,
+  t: TFunction,
+): string | null {
+  return goesOnAt === undefined ? null : t('crew.delay.goesOnAt', { time: clock(goesOnAt) });
+}
+
 export function useGoalWords(): (goal: CrewGoal) => StateWords {
   const { t } = useTranslation();
   const { clock } = useWhen();
@@ -124,7 +133,7 @@ export function useGoalWords(): (goal: CrewGoal) => StateWords {
     }
     if (goal.newsWaits) return { text: t('crew.goals.newsWaits'), tone: 'you' };
     const quiet = (text: string): StateWords => ({ text, tone: 'quiet' });
-    const delay = delayWords(goal, t);
+    const delay = delayWords(goal, t) ?? goesOnWords(goal, clock, t);
     if (delay) return quiet(delay);
     if (goal.state === 'starting') return quiet(t('crew.goals.starting'));
     if (working > 0) return quiet(t('crew.goals.parts.working', { count: working }));

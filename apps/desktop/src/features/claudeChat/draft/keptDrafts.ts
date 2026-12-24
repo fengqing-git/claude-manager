@@ -5,7 +5,6 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
-import { MAX_PROMPT_CHARS } from '../composerFiles';
 import { releaseImage } from '../kit/imageBlobs';
 import { ownSession } from '../ownSession';
 import { isRecord } from '../wireValues';
@@ -43,7 +42,7 @@ function loaded(persisted: unknown): Record<string, string> {
   if (!isRecord(persisted) || !isRecord(persisted.texts)) return {};
   const entries = Object.entries(persisted.texts).flatMap(([session, text]) =>
     SESSION_ID.test(session) && typeof text === 'string' && text !== ''
-      ? [[session, text.slice(0, MAX_PROMPT_CHARS)] as const]
+      ? [[session, text] as const]
       : [],
   );
   return bounded(Object.fromEntries(entries));

@@ -102,6 +102,26 @@ impl HostState {
         self.ended.is_none() && !self.is_removed
     }
 
+    /// Whether the host is on its way out: removed, or its programs told to end and not all of
+    /// them gone. What its conversation took in now would go with it. One that ended is not: it
+    /// stays to be read.
+    pub(crate) fn is_leaving(&self) -> bool {
+        self.is_removed || (self.ended.is_none() && self.ending.is_some())
+    }
+
+    /// Whether a window ended its `claude`, which has yet to go.
+    pub(crate) fn is_claude_closing(&self) -> bool {
+        self.is_closed && self.terminal.as_ref().is_some_and(Role::is_active)
+    }
+
+    /// Whether the app's record says that its tab closed (`isClosing`, `terminal/hostEnd.ts`):
+    /// the app ends the host once the tab's worktree is removed or let go, which still goes
+    /// through the conversation.
+    pub(crate) fn is_tab_closing(&self) -> bool {
+        let is_marked = || self.record.0.get("tab")?.get("isClosing")?.as_bool();
+        self.is_live() && is_marked() == Some(true)
+    }
+
     pub(crate) fn has_viewer(&self) -> bool {
         self.chat_viewers > 0 || self.has_window()
     }
@@ -359,6 +379,7 @@ impl Host {
                 .map(|opening| opening.terminal.clone())
                 .collect(),
             terminal_fit: state.terminal_fit(),
+            next: None,
         }
     }
 
@@ -409,7 +430,8 @@ impl Host {
 
 #[cfg(test)]
 mod tests {
-    use cm_proto::{ApiError, ChatHostRole, ErrorCode};
+    use cm_proto::{ApiError, ChatHostRole, ChatRecord, ErrorCode};
+    use serde_json::json;
 
     use super::super::lifecycle::Outcome;
     use super::super::tap::fixture;
@@ -425,5 +447,45 @@ mod tests {
         host.session_ended(ChatHostRole::Bridge, bridge, failed, None);
         assert_eq!(host.bridge_failure(), Some(error));
         assert_eq!(host.terminal_failure(), None);
+    }
+
+    #[tokio::test]
+    async fn a_host_told_to_end_is_leaving_until_its_programs_are_gone() {
+        let fixture = fixture::host();
+        let host = &fixture.host;
+        let claude = fixture::terminal(host, 80, 24);
+        assert!(!host.lock().is_leaving(), "it runs");
+        host.end_for_desktop();
+        assert!(host.lock().is_leaving());
+        host.claude_left(claude);
+        assert!(!host.lock().is_leaving(), "it ended and stays to be read");
+        host.remove();
+        assert!(host.lock().is_leaving());
+    }
+
+    #[tokio::test]
+    async fn a_tab_that_says_it_closes_is_closing_while_its_host_lives() {
+        let fixture = fixture::host();
+        let host = &fixture.host;
+        fixture::terminal(host, 80, 24);
+        assert!(!host.lock().is_tab_closing());
+        host.lock().record = ChatRecord(json!({"v": 2, "tab": {"id": "t1", "isClosing": true}}));
+        assert!(host.lock().is_tab_closing());
+        assert!(!host.lock().is_leaving(), "its worktree goes through it");
+        host.remove();
+        assert!(!host.lock().is_tab_closing());
+    }
+
+    #[tokio::test]
+    async fn a_claude_its_window_ended_is_closing_until_it_is_gone() {
+        let fixture = fixture::host();
+        let host = &fixture.host;
+        fixture::bridge(host);
+        let claude = fixture::terminal(host, 80, 24);
+        assert!(!host.lock().is_claude_closing());
+        host.close_claude();
+        assert!(host.lock().is_claude_closing());
+        host.claude_left(claude);
+        assert!(!host.lock().is_claude_closing());
     }
 }

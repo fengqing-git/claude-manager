@@ -80,7 +80,7 @@ impl DaemonMachine {
         });
     }
 
-    fn daemon(&self) -> Result<std::sync::Arc<Daemon>, ApiError> {
+    pub(crate) fn daemon(&self) -> Result<std::sync::Arc<Daemon>, ApiError> {
         self.daemon
             .get()
             .and_then(Weak::upgrade)

@@ -1,9 +1,17 @@
-/* What waits on the person, stacked over the box as a chat tab stacks its cards. */
+/*
+ * What waits on the person, stacked over the box as a chat tab stacks its cards. Where the page
+ * has too little room for them the cards, which scroll, give way, and a notice stays whole.
+ */
 .waits {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-height: 0;
   margin-bottom: 10px;
+}
+
+.waits > [role="status"] {
+  flex: none;
 }
 
 .title {

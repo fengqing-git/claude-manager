@@ -77,6 +77,29 @@
   color: var(--color-text-secondary);
 }
 
+/* What tells an account's two sign-ins apart is never cut: a long name before it is. */
+.name:has(+ .which) {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 24%;
+}
+
+.head[data-open] .name:has(+ .which) {
+  max-width: none;
+}
+
+.which {
+  flex: none;
+  margin-inline-start: -2px;
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.head[data-open] .which {
+  color: var(--color-text-secondary);
+}
+
 .what,
 .place {
   min-width: 0;
@@ -85,6 +108,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   animation: var(--motion-fade-in);
+}
+
+.which ~ .what {
+  flex: 1 1 0;
 }
 
 .place {
@@ -148,7 +175,7 @@
   transform: none;
 }
 
-:global(:root[data-inside]) .head[data-open] .who:hover :is(.name, .place) {
+:global(:root[data-inside]) .head[data-open] .who:hover :is(.name, .which, .place) {
   color: var(--color-text);
 }
 

@@ -84,7 +84,7 @@ fn mach_duration(ticks: u64, (numer, denom): (u32, u32)) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use std::process::{Command, Stdio};
+    use std::process::{Child, Command, Stdio};
     use std::time::Instant;
 
     use super::*;
@@ -100,10 +100,28 @@ mod tests {
         );
     }
 
+    /// Ends `child` and says how much processor time the kernel counted for it in all.
+    fn ended(mut child: Child) -> Duration {
+        child.kill().unwrap();
+        let pid = libc::pid_t::try_from(child.id()).unwrap();
+        let mut usage = MaybeUninit::<libc::rusage>::zeroed();
+        // SAFETY: our own child, not waited for yet; `usage` is valid for writes of one record.
+        let reaped = unsafe { libc::wait4(pid, std::ptr::null_mut(), 0, usage.as_mut_ptr()) };
+        assert_eq!(reaped, pid);
+        // SAFETY: the record started zeroed and the call filled it in.
+        let usage = unsafe { usage.assume_init() };
+        [usage.ru_utime, usage.ru_stime]
+            .into_iter()
+            .map(|time| {
+                Duration::from_secs(time.tv_sec.unsigned_abs())
+                    + Duration::from_micros(time.tv_usec.unsigned_abs().into())
+            })
+            .sum()
+    }
+
     #[test]
     fn a_busy_child_uses_about_the_time_it_ran() {
-        let started = Instant::now();
-        let mut child = crate::spawn_std_child(
+        let child = crate::spawn_std_child(
             Command::new("/usr/bin/yes")
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -111,15 +129,24 @@ mod tests {
         )
         .unwrap();
         let identity = ProcessIdentity::of(child.id()).unwrap().unwrap();
-        std::thread::sleep(Duration::from_millis(300));
-        let usage = process_usage(&identity).unwrap().unwrap();
-        let elapsed = started.elapsed();
-        child.kill().unwrap();
-        child.wait().unwrap();
-        // One thread cannot use more than the time it ran; a loaded Mac still gives it a third.
+        let started = Instant::now();
+        let (usage, asked) = loop {
+            let asked = Instant::now();
+            let usage = process_usage(&identity).unwrap().unwrap();
+            if usage.cpu_time >= Duration::from_millis(100) {
+                break (usage, asked);
+            }
+            assert!(started.elapsed() < Duration::from_secs(60), "{usage:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let total = ended(child);
+        // However little a loaded Mac lets it run: since the reading it used no more than the
+        // time that passed, but for what the kernel had not counted yet.
+        let since = asked.elapsed() + Duration::from_millis(50);
+        let rounding = Duration::from_micros(2);
         assert!(
-            usage.cpu_time >= Duration::from_millis(100) && usage.cpu_time <= elapsed,
-            "{:?} of CPU in {elapsed:?}",
+            usage.cpu_time <= total + rounding && total <= usage.cpu_time + since,
+            "{:?} read, {total:?} in all, {since:?} later",
             usage.cpu_time
         );
         assert!(usage.memory > 0);

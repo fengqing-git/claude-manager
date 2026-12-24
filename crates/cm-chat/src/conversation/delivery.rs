@@ -438,10 +438,11 @@ impl Conversation {
     /// message for the next step, a command or what follows one goes again in a moment, and
     /// nobody hears of it.
     fn enter_is_on_its_way(&mut self) -> bool {
+        // The clock may have been set back since: it then tells nothing.
         let is_recent = self
             .delivery
             .entered_at
-            .is_some_and(|at| millis_between(at, self.now) < ENTER_SEEN_MS);
+            .is_some_and(|at| at <= self.now && millis_between(at, self.now) < ENTER_SEEN_MS);
         let goes_again = self.delivery.going().first().is_some_and(|entry| {
             entry.is_command()
                 || self.delivery.entered_command.is_some()
@@ -693,18 +694,23 @@ impl Conversation {
     /// Nothing came of the Enter. Its words may still stand in the terminal's box, or be gone:
     /// the person looks, since sent again by itself it could go twice.
     pub(super) fn handover_timed_out(&mut self) {
-        let is_followed = self.turn.is_awaiting || !self.delivery.unrecorded.is_empty();
+        let is_followed = self.turn.is_awaiting || self.delivery.unrecorded.is_awaited();
         if is_followed && self.reach.compacting_since().is_some() {
             // Nothing is read before that is over.
             self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
             return;
         }
-        self.delivery.is_stop_wanted = false;
-        for words in self.delivery.unrecorded.give_up(self.turn.is_running) {
-            self.add_notice(notice::TURN_NOT_STARTED, queue_preview(&words));
+        if self.turn.is_running {
+            // Nor, but at its next step, before a turn is that began ahead of it.
+            return;
         }
-        if !self.delivery.unrecorded.is_empty() {
-            self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
+        self.delivery.is_stop_wanted = false;
+        for message in self.delivery.unrecorded.give_up() {
+            // Nobody saw it arrive: a window that lost its answer may send it again.
+            for key in &message.keys {
+                self.keys.unstarted(key, true);
+            }
+            self.add_notice(notice::TURN_NOT_STARTED, queue_preview(&message.text));
         }
         if self.turn.is_awaiting {
             self.turn.is_awaiting = false;
@@ -713,10 +719,17 @@ impl Conversation {
         }
     }
 
+    /// A turn ended: what was entered as it ran is read from now on, and has its time anew.
+    pub(super) fn wait_for_entered(&mut self) {
+        if self.delivery.unrecorded.is_awaited() {
+            self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
+        }
+    }
+
     /// A hand-over is over once its turn starts or cannot, and the record holds its words.
     pub(super) fn follow_handover(&mut self) {
         self.stop_as_it_starts();
-        if !self.turn.is_awaiting && self.delivery.unrecorded.is_empty() {
+        if !self.turn.is_awaiting && !self.delivery.unrecorded.is_awaited() {
             self.timers.cancel(Purpose::Handover);
         }
         self.follow_command();

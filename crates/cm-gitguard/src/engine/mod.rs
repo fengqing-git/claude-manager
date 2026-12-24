@@ -1,9 +1,17 @@
-//! The guard's state and its two threads: one handles watched changes as they come, the
-//! other walks folders (when an account starts or stops, and when events were lost).
+//! The guard's state and its threads: one handles watched changes as they come, one walks
+//! folders (when an account starts or stops, and when events were lost), and one looks once a
+//! second at what sends git out of the folders.
 
+mod across;
+mod aside;
 mod folders;
+mod own;
+pub(crate) mod poll;
 mod released;
 mod saving;
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod testing;
 mod work;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -14,13 +22,14 @@ use std::time::{Duration, Instant};
 
 use crate::blobs::Blobs;
 use crate::check::Owner;
-use crate::check::outside::{Registry, Route};
+use crate::check::outside::Registry;
 use crate::global::{GlobalPaths, RememberedHooks};
 use crate::item::Report;
 use crate::quarantine::Quarantine;
 use crate::store::{FolderRecord, Store};
 use crate::watch::{Inbox, Wake, Watcher};
 
+use self::aside::Aside;
 pub(crate) use self::folders::{Desired, apply};
 pub(crate) use self::released::Released;
 pub(crate) use self::work::with_env;
@@ -35,8 +44,8 @@ pub(crate) const SLACK: Duration = Duration::from_secs(1);
 /// How often changed baselines are written out (less often while writing them fails).
 const SAVE_INTERVAL: Duration = Duration::from_secs(1);
 /// How often configuration and links outside shared folders (read through pointers leading
-/// out of folders, the global configuration, links on paths that configuration names) are
-/// looked at again, while an account can change some folder: no folder's events cover them.
+/// out of folders, by repositories' own configuration, and by the global one) are looked at
+/// again, while an account can change some folder: no folder's events cover them.
 pub(crate) const OUTSIDE_POLL: Duration = Duration::from_secs(1);
 /// Walks waiting for one folder before they merge into one of the whole folder.
 const MAX_QUEUED_SCANS: usize = 256;
@@ -73,11 +82,12 @@ pub(crate) struct Folder {
     pub(crate) extras: BTreeMap<PathBuf, BTreeSet<Owner>>,
     /// Where each git folder's hooks may run from, as seen while the folder is guarded.
     pub(crate) hook_bases: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
-    /// Where paths in each git folder's configuration led through links outside shared
-    /// folders.
-    pub(crate) routes: BTreeMap<PathBuf, Vec<Route>>,
+    /// Walked whole since the guard started: where its repositories send git is known.
+    pub(crate) is_walked: bool,
     /// When the closing check is due, after the last account stopped.
     pub(crate) closing_at: Option<Instant>,
+    /// The closing check is done; the epoch ends once every folder was walked.
+    pub(crate) is_closed: bool,
     /// No longer guarded once its closing check is done.
     pub(crate) is_leaving: bool,
     pub(crate) is_dirty: bool,
@@ -106,6 +116,7 @@ pub(crate) struct Shared {
     pub(crate) stop: AtomicBool,
     /// Jobs taken but not finished, so `settle` knows when everything is handled.
     busy: AtomicUsize,
+    aside: Aside<poll::Subject>,
     report: ReportFn,
 }
 
@@ -119,6 +130,7 @@ impl Shared {
             scan_ready: Condvar::new(),
             stop: AtomicBool::new(false),
             busy: AtomicUsize::new(0),
+            aside: Aside::default(),
             report,
         }
     }
@@ -242,15 +254,10 @@ impl Shared {
 pub(crate) fn run_events(shared: &Shared) {
     let mut seen = 0;
     let mut last_save = Instant::now();
-    let mut last_poll = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
         shared.busy.fetch_add(1, Ordering::SeqCst);
         work::handle_events(shared);
         folders::start_due_closings(shared);
-        if last_poll.elapsed() >= OUTSIDE_POLL {
-            work::poll_outside(shared);
-            last_poll = Instant::now();
-        }
         if last_save.elapsed() >= SAVE_INTERVAL {
             folders::save_due(&mut shared.core());
             last_save = Instant::now();

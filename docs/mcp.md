@@ -226,7 +226,7 @@ project 的私有停用方式依據 [Claude Code 官方文件](https://code.clau
 - 主機的登入環境最多每 5 分鐘更新一次；剛安裝的工具可能要等一下才找得到。
 - `.mcp.json` 若在共用資料夾改成全部唯讀之前就被 Linux 改過，之後仍會被當成可信（只看目前有沒有帳號可寫）。
 - daemon 被強制結束（SIGKILL）時來不及停掉主機上的伺服器程式；下一個 daemon 啟動時會依 `run/pids/` 清掉。
-- 這台電腦的負擔（2026-11-23 依程式碼估算，沒有實測）：每條連線在 daemon 佔 0～3 個檔案描述元（主機程式的 stdin／stdout／stderr 3 個，forwarded 的 TCP 1 個，daemon 自己回答的內建伺服器 0 個；`attach` 是帳號既有 SSH 連線上的 channel，不另佔），主機程式每條 1 個（`npx`、`uvx` 這類會再帶 1～2 個子程序）。整台電腦最多 256 個 MCP 程式，所以程式這部分最多約 770 個檔案描述元、256 個程式（各自帶的子程序另計）；forwarded 的 TCP 不受這個上限，7 個帳號都到 128 條時最多另有約 900 個。daemon 啟動時把開檔的軟上限調到 10,240（macOS 的 `OPEN_MAX`；硬上限較低就到硬上限，`cm_platform::raise_open_file_limit`），系統不接受時（macOS 的 `kern.maxfilesperproc` 被調低）改用它接受的最高值，和網路層、工作階段共用。App 的聊天分頁全機同時最多 32 個在進行（`MAX_CHAT_HOSTS`，已結束的不算），一般用量遠低於這些數字。
+- 這台電腦的負擔（2026-11-23 依程式碼估算，沒有實測）：每條連線在 daemon 佔 0～3 個檔案描述元（主機程式的 stdin／stdout／stderr 3 個，forwarded 的 TCP 1 個，daemon 自己回答的內建伺服器 0 個；`attach` 是帳號既有 SSH 連線上的 channel，不另佔），主機程式每條 1 個（`npx`、`uvx` 這類會再帶 1～2 個子程序）。整台電腦最多 256 個 MCP 程式，所以程式這部分最多約 770 個檔案描述元、256 個程式（各自帶的子程序另計）；forwarded 的 TCP 不受這個上限，7 個帳號都到 128 條時最多另有約 900 個。daemon 啟動時把開檔的軟上限調到 10,240（macOS 的 `OPEN_MAX`；硬上限較低就到硬上限，`cm_platform::raise_open_file_limit`），和網路層、工作階段共用。macOS 收得下更高的值，連高過 `kern.maxfilesperproc` 的也收，是我們只要這麼多；系統不接受 10,240 時改用它接受的最高值。App 的聊天分頁全機同時最多 32 個在進行（`MAX_CHAT_HOSTS`，已結束的不算），一般用量遠低於這些數字。
 - Linux 這一側：sshd 的 `MaxSessions 256` 由 128 條 `attach` 與分頁自己的工作階段共用；hub 同時等待認領的連線最多 64 條（`MAX_PENDING`），一瞬間湧進更多時，多的由 hub 以 `too many connections are waiting` 拒絕，不經過 daemon 的上限。
 
 ## 測試

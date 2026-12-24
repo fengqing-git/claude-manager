@@ -85,6 +85,13 @@
   height: 150px;
 }
 
+/* Of known proportions, it takes the room its image will, so that nothing under it moves. */
+.images[data-layout="single"] .loading[data-sized] {
+  height: auto;
+  min-height: 96px;
+  max-height: var(--_single);
+}
+
 .loading[data-still] {
   animation-play-state: paused;
 }

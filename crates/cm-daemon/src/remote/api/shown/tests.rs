@@ -1,7 +1,7 @@
 use cm_chat_proto::limits::queue_preview;
 use cm_chat_proto::{
-    ChatCommandResult, ChatEvent, ChatEventBody, ChatImage, ChatItemsPage, ChatOpened,
-    ChatSnapshot, ImageType, QueuedMessage,
+    ChatCommandResult, ChatControls, ChatEvent, ChatEventBody, ChatImage, ChatItemsPage,
+    ChatOpened, ChatSnapshot, ImageType, PermissionModeId, QueuedMessage, StreamRedaction,
 };
 
 use super::*;
@@ -225,6 +225,51 @@ fn a_streamed_piece_is_kept_only_for_claudes_words_it_was_shown_streaming() {
         },
     });
     assert!(matches!(later.body, ChatEventBody::TextAppended { text, .. } if text.is_empty()));
+}
+
+/// As both open the conversation and as both follow it.
+#[test]
+fn the_desktop_sees_that_claude_does_not_ask_and_a_phone_the_default() {
+    let controls = ChatControls {
+        mode: Some(PermissionModeId::DontAsk),
+        ..ChatControls::default()
+    };
+    let changed = ChatEvent {
+        seq: 1,
+        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+        body: ChatEventBody::ControlsChanged {
+            controls: controls.clone(),
+        },
+    };
+    let opened = ChatOpened::Snapshot(Box::new(ChatSnapshot {
+        chat: crate::remote::testing::chats::chat(),
+        epoch: "e1".to_owned(),
+        next: 1,
+        title: String::new(),
+        cwd: String::new(),
+        status: crate::remote::testing::chats::live(PermissionModeId::DontAsk).status,
+        controls,
+        queue: Vec::new(),
+        items: Vec::new(),
+        earlier: None,
+    }));
+
+    let mut desktop = StreamRedaction::new(&[Capability::V1, Capability::DESKTOP].concat());
+    let (mut to_desktop, mut told) = (opened.clone(), changed.clone());
+    desktop.opened(&mut to_desktop);
+    desktop.event(&mut told);
+    assert_eq!((&to_desktop, &told), (&opened, &changed));
+
+    let mut phone = Streaming::default();
+    let ChatOpened::Snapshot(snapshot) = phone.opened(opened) else {
+        panic!("a snapshot")
+    };
+    let ChatEventBody::ControlsChanged { controls } = phone.event(changed).body else {
+        panic!("the controls")
+    };
+    for shown in [snapshot.controls, controls] {
+        assert_eq!(shown.mode, Some(PermissionModeId::Default));
+    }
 }
 
 #[test]

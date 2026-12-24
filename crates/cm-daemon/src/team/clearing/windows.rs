@@ -59,6 +59,8 @@ fn invalid(what: &str) -> io::Error {
 
 impl remove::Folder for Folder {
     type Other = File;
+    /// A disk mounted in a folder is a reparse point here, which is never gone into.
+    type Disk = ();
 
     fn open(path: &Path) -> io::Result<Self> {
         let mut parts = path.components();
@@ -94,6 +96,8 @@ impl remove::Folder for Folder {
             _parents: parents,
         })
     }
+
+    fn disk(&self) {}
 
     fn names(&self) -> io::Result<Vec<OsString>> {
         std::fs::read_dir(&self.path)?

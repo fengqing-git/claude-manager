@@ -7,6 +7,7 @@ use cm_chat::conversation::{
     CommandOutcome, CommandRefused, Config, DialogOption, Fact, Input, Observation, Request,
     SwitchReport, SwitchStanding, TerminalDialog, WaitingMessage, WantedSwitch,
 };
+use cm_chat_proto::limits::MAX_QUEUE;
 use cm_chat_proto::{CannotSend, ChatCommandResult, ModelChoice};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -474,6 +475,56 @@ fn a_pick_in_the_menu_counts_once_it_was_taken() {
     assert_eq!(standing(&harness), (Some(Overridden), Some(Overridden)));
 }
 
+#[test]
+fn a_choice_typed_here_goes_at_once_but_after_what_the_cli_has_already() {
+    let mut harness = working();
+    ask(&mut harness, Some("opus"), None).ok();
+    harness.line(turn_end("t1", "answer"));
+    let typed = harness.send("p", "/model haiku").ok();
+    assert_eq!(typed, Some(ChatCommandResult::Done));
+    assert_eq!(entered(&harness), ["/model haiku"]);
+    assert_eq!(standing(&harness).0, Some(Overridden));
+    rested(&mut harness);
+    assert!(asked(&harness).is_empty());
+
+    let mut harness = started();
+    ask(&mut harness, Some("opus"), Some("xhigh")).ok();
+    let typed = harness.send("p", "/model haiku").ok();
+    assert_eq!(typed, Some(ChatCommandResult::Queued { position: 1 }));
+    assert_eq!(standing(&harness), (Some(Asked), Some(Overridden)));
+    assert!(entered(&harness).is_empty());
+    model_taken(&mut harness, "claude-opus-5-6");
+    assert_eq!(entered(&harness), ["/model haiku"]);
+    assert_eq!(asked(&harness), ["/model opus"], "the effort is void");
+}
+
+#[test]
+fn a_choice_that_is_turned_away_leaves_the_switch_waiting() {
+    let mut full = working();
+    for index in 0..MAX_QUEUE {
+        full.send(&format!("k{index}"), "more").ok();
+    }
+    let mut asking = working();
+    asking.line(event(
+        json!({ "kind": "attention", "reason": "permission", "message": "", "skipped": false }),
+    ));
+    for (mut harness, reason) in [
+        (full, CannotSend::QueueFull),
+        (asking, CannotSend::InTerminal),
+    ] {
+        ask(&mut harness, Some("opus"), None).ok();
+        let refused = harness.send("p", "/model haiku");
+        assert!(
+            matches!(refused, Err(CommandRefused::Busy(why)) if why == reason),
+            "{refused:?}"
+        );
+        assert_eq!(standing(&harness).0, Some(Waiting), "{reason:?}");
+        harness.line(turn_end("t1", "answer"));
+        rested(&mut harness);
+        assert_eq!(asked(&harness), ["/model opus"], "{reason:?}");
+    }
+}
+
 /// What the person typed into the terminal during the turn runs as it ends, and is told of then.
 #[test]
 fn the_clis_own_queue_goes_first_after_a_turn() {
@@ -499,6 +550,23 @@ fn the_clis_own_queue_goes_first_after_a_turn() {
     harness.line(turn_end("t2", "answer"));
     rested(&mut harness);
     assert_eq!(asked(&harness), ["/model opus"]);
+}
+
+#[test]
+fn a_clock_set_back_after_the_turn_does_not_keep_the_switch_waiting() {
+    let mut harness = working();
+    harness.send("k2", "two").ok();
+    ask(&mut harness, Some("opus"), None).ok();
+    harness.line(turn_end("t1", "answer"));
+    let rest = harness.requests.iter().find_map(|request| match request {
+        Request::StartTimer { timer, after_ms } if *after_ms == 300 => Some(*timer),
+        _ => None,
+    });
+    harness.now -= 3_600_000;
+    harness.input(Input::Timer(rest.expect("the rest's timer")));
+    assert_eq!(asked(&harness), ["/model opus"]);
+    model_taken(&mut harness, "claude-opus-5-6");
+    assert_eq!(entered(&harness), ["two"]);
 }
 
 #[test]
@@ -648,6 +716,16 @@ fn a_new_claude_is_asked_again() {
     harness.fact(Fact::ProgramExited { is_failure: false });
     harness.line(on_opus_5_5());
     assert_eq!(asked(&harness), ["/model opus", "/model opus"]);
+
+    // One that starts right after a turn: once the rest after that is over.
+    let mut harness = working();
+    ask(&mut harness, Some("opus"), None).ok();
+    harness.line(turn_end("t1", "answer"));
+    harness.input(Input::Restart);
+    harness.fact(Fact::ProgramExited { is_failure: false });
+    harness.line(on_opus_5_5());
+    rested(&mut harness);
+    assert_eq!(asked(&harness), ["/model opus"]);
 }
 
 #[test]

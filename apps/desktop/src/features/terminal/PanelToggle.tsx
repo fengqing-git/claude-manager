@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { tabActivityOf } from '@/features/claudeChat/tabActivity';
+import { useWaitsForSignIn } from './foldedActivity';
 import { type PanelSignal, PanelSignalDot, PanelToggleButton } from './PanelToggleButton';
 import { useTerminalStore } from './terminalStore';
 
@@ -14,14 +15,15 @@ export function focusPanelToggle(): void {
   );
 }
 
-/** What the other conversations of the account ask for most: an answer, or a look. */
+/** What the other conversations of the account ask for most: an answer or a sign-in, or a look. */
 function useOthersActivity(slot: number, active: string | null): PanelSignal | null {
   const ids = useTerminalStore(
     useShallow((state) => (state.order[slot] ?? []).filter((id) => id !== active)),
   );
+  const waitsForSignIn = useWaitsForSignIn(ids);
   return useChatStore((state) => {
     const marks = ids.map((id) => tabActivityOf(state.chats[id]));
-    if (marks.includes('waiting')) return 'waiting';
+    if (waitsForSignIn || marks.includes('waiting')) return 'waiting';
     return marks.includes('unseen') ? 'unseen' : null;
   });
 }
@@ -37,7 +39,7 @@ export interface PanelToggleProps {
 
 /**
  * Shows or hides the conversation list. While the list is hidden, a dot tells that another
- * conversation waits for an answer (amber) or finished unseen (accent).
+ * conversation waits for an answer or a sign-in (amber) or finished unseen (accent).
  */
 export function PanelToggle({ slot, active, controls, isShown, onPress }: PanelToggleProps) {
   const { t } = useTranslation();

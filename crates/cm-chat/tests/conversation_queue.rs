@@ -11,7 +11,7 @@ use cm_chat_proto::{
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use support::typing::{entered, enters, filled, queue_texts, queued, state};
+use support::typing::{entered, enters, filled, last_fill, queue_texts, queued, state};
 use support::{Harness, assert_matches, config, event, hello, ready, turn_end, turn_start, user};
 
 #[test]
@@ -267,24 +267,54 @@ fn says_which_message_started_no_turn_in_20_s() {
     }
 }
 
-/// The end of a background task starts a turn of its own.
+/// The end of a background task starts a turn of its own, and the CLI reads what was entered
+/// meanwhile once that is over.
 #[test]
-fn says_so_too_when_another_turn_started_meanwhile() {
-    for is_over in [false, true] {
+fn a_message_entered_ahead_of_or_during_another_turn_has_its_20_s_from_that_ones_end() {
+    for is_before_the_enter in [false, true] {
         let mut harness = Harness::started();
         harness.send("k1", "one").ok();
-        filled(&mut harness, None);
-        harness.line(turn_start("task"));
-        if is_over {
-            harness.line(turn_end("task", "answer"));
+        if is_before_the_enter {
+            let request_id = last_fill(&harness);
+            harness.lines(vec![
+                event(json!({ "kind": "prompt_filled", "requestId": request_id,
+                    "isFilled": true, "refusal": null })),
+                turn_start("task"),
+            ]);
+            harness.advance(100);
+        } else {
+            filled(&mut harness, None);
+            harness.line(turn_start("task"));
         }
-        harness.advance(19_000);
+        assert_eq!(enters(&harness), 1);
+        harness.advance(90_000);
+        assert!(not_started(&harness).is_empty(), "it waits its turn");
+        harness.line(turn_end("task", "answer"));
+        harness.advance(19_900);
         assert!(not_started(&harness).is_empty());
-        harness.advance(1500);
-        assert_eq!(not_started(&harness), ["one"], "over: {is_over}");
+        harness.advance(200);
+        assert_eq!(not_started(&harness), ["one"]);
         harness.advance(60_000);
         assert_eq!(not_started(&harness).len(), 1);
     }
+}
+
+#[test]
+fn nothing_is_said_of_one_whose_turn_starts_after_another() {
+    let mut harness = Harness::started();
+    harness.send("k1", "one").ok();
+    filled(&mut harness, None);
+    harness.line(turn_start("task"));
+    harness.advance(60_000);
+    harness.line(turn_end("task", "answer"));
+    harness.advance(5_000);
+    harness.lines(vec![
+        user("one"),
+        turn_start("t1"),
+        turn_end("t1", "answer"),
+    ]);
+    harness.advance(60_000);
+    assert!(not_started(&harness).is_empty());
 }
 
 #[test]

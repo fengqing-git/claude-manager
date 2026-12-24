@@ -9,6 +9,7 @@ import { useTerminalCover } from '@/features/terminal/terminalCover';
 import { useTerminalConfig } from '@/features/terminal/useTerminalConfig';
 import { KeyHint } from '@/ui/KeyHint';
 import { Spinner } from '@/ui/Spinner';
+import { keepsToastsAbove } from '@/ui/toastFoot';
 import { TalkButton } from '../ui/TalkButton';
 import { HostTerminal, type TerminalPhase, terminalKeyOf } from './HostTerminal';
 import styles from './TerminalPane.module.css';
@@ -101,6 +102,11 @@ export function TerminalPane({
             />
           </div>
         )}
+        <div
+          ref={isShown ? keepsToastsAbove : undefined}
+          className={styles.typed}
+          aria-hidden="true"
+        />
         {shownPhase === 'connecting' && (
           <div className={styles.cover} data-phase="connecting">
             <Spinner />

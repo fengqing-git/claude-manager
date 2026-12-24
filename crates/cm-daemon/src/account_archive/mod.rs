@@ -30,6 +30,7 @@ mod format;
 mod front_node_tests;
 #[cfg(test)]
 mod front_proxy_tests;
+mod leftovers;
 mod pipeline;
 mod progress;
 #[cfg(test)]
@@ -44,7 +45,6 @@ mod speed_tests;
 mod tests;
 #[cfg(test)]
 mod transaction_tests;
-#[cfg(windows)]
 mod workspace;
 
 use std::path::{Component, Path, PathBuf};
@@ -219,95 +219,55 @@ async fn create_stopped(
     let preparation_folders = own_folders.clone();
     let preparation_path = path.clone();
     let preparation_token = token.clone();
-    let staging = daemon.paths.data_dir().join("account-archive-export");
-    let (workspace, disk_path) = tokio::task::spawn_blocking(move || {
+    let preparation_account = folders.dir.clone();
+    let known_places = daemon.disk_locations.all();
+    let staging = leftovers::staging(daemon.paths.data_dir());
+    let prepared = tokio::task::spawn_blocking(move || {
         files::cancelled(&preparation_token)?;
         preparation_folders.refuse(&preparation_path)?;
         files::directory(preparation_source.root()).role(Role::AccountFiles)?;
-        let disk = files::disk_path(&preparation_source, &preparation_token)?;
-        let workspace = if disk.is_some() {
-            #[cfg(windows)]
-            let workspace = workspace::create(&preparation_path, &staging).role(Role::Workspace)?;
-            #[cfg(not(windows))]
-            let workspace = {
-                files::make_directory(&staging).role(Role::Workspace)?;
-                tempfile::Builder::new()
-                    .prefix("export-")
-                    .tempdir_in(staging)
-                    .role(Role::Workspace)?
-            };
-            files::directory(workspace.path()).role(Role::Workspace)?;
-            Some(workspace)
-        } else {
-            None
+        leftovers::make_room(&staging, preparation_account.location(), known_places);
+        let Some(disk) = files::disk_path(&preparation_source, &preparation_token)? else {
+            return Ok(None);
         };
-        Ok::<_, ArchiveError>((workspace, disk))
+        let workspace = workspace::create(&preparation_path, &preparation_account, &staging)
+            .role(Role::Workspace)?;
+        files::directory(workspace.path()).role(Role::Workspace)?;
+        Ok::<_, ArchiveError>(Some((workspace, disk)))
     })
     .await
-    .map_err(api)?
-    .map_err(ApiError::from)?;
-    if disk_path.is_none() {
+    .map_err(api)?;
+    if prepared.is_err() {
+        // A disk that goes away meanwhile fails in many ways, none of which says so.
+        folders.check().await?;
+    }
+    let linux = prepared.map_err(ApiError::from)?;
+    if linux.is_none() {
         folders.check_never_started().await?;
     }
-    progress.plan(&export_stages(disk_path.is_some()));
-    let copies = daemon.auth.copies();
-    let gate = |email: Option<&str>| email.is_none_or(|email| !copies.is_restricted(email));
-    let (disk, claude_email) = if let Some(disk_path) = disk_path {
-        let workspace = workspace
-            .as_ref()
-            .ok_or_else(|| ApiError::internal("isolated export workspace is unavailable"))?;
-        let account = daemon
-            .instances
-            .get(id)
-            .and_then(|handle| handle.account().cloned())
-            .ok_or_else(|| {
-                ApiError::new(
-                    ErrorCode::AccountArchiveUnsupported,
-                    "account runtime is unavailable",
-                )
-            })?;
-        // The original disk's baseline is read while the worker copies its private clone; the
-        // copy is checked against it again once the file is written.
-        let baseline = {
-            let token = token.clone();
-            tokio::task::spawn_blocking(move || {
-                files::snapshot(&disk_path, &token, &Progress::silent())
-            })
-        };
-        progress.stage(ArchiveStage::LinuxCopy, 0);
-        let exported = account
-            .export_disk_without_sessions(
-                workspace.path().to_owned(),
+    progress.plan(&export_stages(linux.is_some()));
+    let (workspace, disk, claude_email) = match linux {
+        None => (None, None, None),
+        Some((workspace, disk_path)) => {
+            let copied = copy_linux(
+                &daemon,
+                &folders,
+                id,
+                workspace.path(),
+                disk_path,
                 &token,
-                Some(linux_progress(&progress)),
-                &gate,
+                &progress,
             )
             .await;
-        if exported.is_err() {
-            // Stops the baseline early; the worker's own failure is what to report.
-            token.cancel();
+            match copied {
+                Ok((disk, claude_email)) => (Some(workspace), Some(disk), claude_email),
+                Err(error) => {
+                    // It takes as long as the disk it is on, which may not answer any more.
+                    let _ = tokio::task::spawn_blocking(move || drop(workspace)).await;
+                    return Err(error);
+                }
+            }
         }
-        let original = baseline.await.map_err(api)?;
-        if exported.is_err() || original.is_err() {
-            // A disk that goes away meanwhile fails in many ways, none of which says so.
-            folders.check().await?;
-        }
-        let exported = exported?;
-        let original = original.map_err(ApiError::from)?;
-        if exported.path != workspace.path().join("output/disk.img") {
-            return Err(ApiError::internal("unexpected isolated export disk path"));
-        }
-        let claude_email = exported
-            .claude_email
-            .as_deref()
-            .map(crate::monitoring::normalize_seat);
-        let disk = files::DiskOverride {
-            path: exported.path,
-            original,
-        };
-        (Some(disk), claude_email)
-    } else {
-        (None, None)
     };
     // What the worker read, so an import elsewhere can refuse a seat its user may not copy.
     manifest.claude_email = claude_email;
@@ -350,6 +310,71 @@ async fn create_stopped(
         summary,
         left_out: BrowserLeftOut::default(),
     })
+}
+
+/// Has the isolated worker copy the Linux disk at `disk_path` into `workspace` without its
+/// conversations: the copy, and the Claude account that Linux is signed in to.
+async fn copy_linux(
+    daemon: &Daemon,
+    folders: &AccountFolders,
+    id: cm_model::InstanceId,
+    workspace: &Path,
+    disk_path: PathBuf,
+    token: &CancellationToken,
+    progress: &Progress,
+) -> Result<(files::DiskOverride, Option<String>), ApiError> {
+    let copies = daemon.auth.copies();
+    let gate = |email: Option<&str>| email.is_none_or(|email| !copies.is_restricted(email));
+    let account = daemon
+        .instances
+        .get(id)
+        .and_then(|handle| handle.account().cloned())
+        .ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::AccountArchiveUnsupported,
+                "account runtime is unavailable",
+            )
+        })?;
+    // The original disk's baseline is read while the worker copies its private clone; the copy is
+    // checked against it again once the file is written.
+    let baseline = {
+        let token = token.clone();
+        tokio::task::spawn_blocking(move || {
+            files::snapshot(&disk_path, &token, &Progress::silent())
+        })
+    };
+    progress.stage(ArchiveStage::LinuxCopy, 0);
+    let exported = account
+        .export_disk_without_sessions(
+            workspace.to_owned(),
+            token,
+            Some(linux_progress(progress)),
+            &gate,
+        )
+        .await;
+    if exported.is_err() {
+        // Stops the baseline early; the worker's own failure is what to report.
+        token.cancel();
+    }
+    let original = baseline.await.map_err(api)?;
+    if exported.is_err() || original.is_err() {
+        // A disk that goes away meanwhile fails in many ways, none of which says so.
+        folders.check().await?;
+    }
+    let exported = exported?;
+    let original = original.map_err(ApiError::from)?;
+    if exported.path != workspace.join("output/disk.img") {
+        return Err(ApiError::internal("unexpected isolated export disk path"));
+    }
+    let claude_email = exported
+        .claude_email
+        .as_deref()
+        .map(crate::monitoring::normalize_seat);
+    let disk = files::DiskOverride {
+        path: exported.path,
+        original,
+    };
+    Ok((disk, claude_email))
 }
 
 pub(crate) async fn inspect(
@@ -726,5 +751,6 @@ pub(crate) fn recover(
 ) -> std::io::Result<()> {
     #[cfg(windows)]
     workspace::discard_conversions(data);
+    leftovers::clear_at_start(store, data);
     commit::recover(store, secrets, data).map_err(std::io::Error::other)
 }

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
-import type { ChatHost, ErrorCode, UpdateChatHost } from '@/ipc/types';
+import type { ChatHost, ChatHostQuery, ErrorCode, UpdateChatHost } from '@/ipc/types';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import {
@@ -16,19 +16,24 @@ const TAB = { id: 'tab-r', order: 0, title: 'app' };
 
 /**
  * A host the background service keeps; `others` writes as another viewer would, `race` has one
- * write just ahead of each of the next updates, and `fail` fails the next ones with `code`.
+ * write just ahead of each of the next updates, `fail` fails the next ones with `code`, and
+ * `leaveOut` has the list give it in a second answer only.
  */
 function serve() {
   let server: ChatHost = liveHost(TAB);
   let pending: (() => void) | null = null;
   let isHeld = false;
+  let isLeftOut = false;
   let races = 0;
   let failures: { code: ErrorCode; left: number } = { code: 'internal', left: 0 };
   const others = (record: Record<string, unknown>) => {
     server = { ...server, record, revision: server.revision + 10 };
   };
   const { client } = fakeClient(async (method, params) => {
-    if (method === 'chatHost.list') return [server];
+    if (method === 'chatHost.list') {
+      const isFirst = !(params as ChatHostQuery).after;
+      return isLeftOut && isFirst ? [liveHost({ id: 'newer' }, { next: 'p1' })] : [server];
+    }
     if (method !== 'chatHost.update') return null;
     if (isHeld) await new Promise<void>((resolve) => (pending = resolve));
     const update = params as UpdateChatHost;
@@ -59,6 +64,9 @@ function serve() {
     },
     remove: () => {
       server = { ...server, id: 'replaced' };
+    },
+    leaveOut: () => {
+      isLeftOut = true;
     },
     holdWrites: () => {
       isHeld = true;
@@ -135,6 +143,19 @@ describe('a held tab’s record', () => {
       'chatHost.update',
     ]);
     expect(updates(client)[1]).toEqual({
+      host: `host-${TAB.id}`,
+      record: { v: 1, tab: { ...TAB, title: 'mine' }, chat: { draft: 'theirs' } },
+      revision: 11,
+    });
+  });
+
+  it('goes on top of a host that only a later answer of the service has', async () => {
+    const { client, others, leaveOut } = serve();
+    leaveOut();
+    others({ v: 1, tab: TAB, chat: { draft: 'theirs' } });
+    const written = patchHostRecord(TAB.id, 'tab', { ...TAB, title: 'mine' }, { immediate: true });
+    expect(await written).toBe(true);
+    expect(updates(client).at(-1)).toEqual({
       host: `host-${TAB.id}`,
       record: { v: 1, tab: { ...TAB, title: 'mine' }, chat: { draft: 'theirs' } },
       revision: 11,

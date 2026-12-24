@@ -109,6 +109,21 @@ describe('the draft store', () => {
     expect(readDraft('tab-3')).toBe(EMPTY_DRAFT);
   });
 
+  it('puts words back whole, past what the box takes, and then only lets them get fewer', () => {
+    const typed = 'x'.repeat(MAX_PROMPT_CHARS);
+    setDraftText(TAB, typed);
+    restoreDraft(TAB, { text: 'first', images: [], files: [] });
+    const whole = `first\n${typed}`;
+    const isBox = (text: string) => readDraft(TAB).text === text;
+    expect(isBox(whole)).toBe(true);
+    for (const more of [`${whole} and more`, `more, then ${whole}`]) {
+      setDraftText(TAB, more);
+      expect(isBox(whole)).toBe(true);
+    }
+    setDraftText(TAB, whole.slice(1));
+    expect(isBox(whole.slice(1))).toBe(true);
+  });
+
   it('takes five photos and releases the ones that found no room', () => {
     expect(addDraftImages(TAB, ['a', 'b', 'c'].map(image))).toBe(0);
     expect(addDraftImages(TAB, ['d', 'e', 'f', 'g'].map(image))).toBe(2);

@@ -31,9 +31,9 @@ export function keptByDesktop(tab: Pick<TerminalTab, 'phase' | 'error'>): OpenPl
 
 /**
  * Where a conversation is open, before its tab or its row takes it up. When that can't be said,
- * one that went to Claude Desktop, or that the background service found there, counts as open
- * there still; any other as open nowhere, or as `unsure` when `isWaiting`: it would start by
- * itself, with nobody there to have decided.
+ * one that went to Claude Desktop, or that the background service found there, may be open there
+ * still; any other counts as open nowhere, unless `isWaiting`: it would start by itself, with
+ * nobody there to have decided.
  */
 export async function openPlacesFor(
   client: Pick<DaemonClient, 'call'>,
@@ -44,11 +44,11 @@ export async function openPlacesFor(
 ): Promise<readonly OpenPlace[]> {
   const places = await findOpenPlaces(client, session, instance);
   if (places !== null) return places;
-  const there = { instance, busy: false, desktop: true };
+  const there: OpenPlace = { instance, busy: false, desktop: true, isUnsure: true };
   if (tab && hasGoneToDesktop(tab)) return [there];
   const kept = tab && keptByDesktop(tab);
-  if (kept) return [kept];
-  return isWaiting ? [{ ...there, isUnsure: true }] : [];
+  if (kept) return [{ ...kept, isUnsure: true }];
+  return isWaiting ? [there] : [];
 }
 
 /**

@@ -30,6 +30,15 @@ describe('a file named in a report', () => {
     });
   });
 
+  it('is a folder without the slash at its end, which the app refuses', () => {
+    const found = (path: string) => resolveFile(path, CHANGED, BASE, REPOSITORY)?.path;
+    expect(found('src/auth/')).toBe(`${BASE}/src/auth`);
+    expect(found(`${REPOSITORY}/docs/`)).toBe(`${REPOSITORY}/docs`);
+    expect(found('.claude/crew-files/t00006/')).toBe(`${REPOSITORY}/.claude/crew-files/t00006`);
+    expect(found('docs//setup/./a.md')).toBe(`${BASE}/docs/setup/a.md`);
+    expect([found('./'), found(`${BASE}/`), found('/')]).toEqual([BASE, BASE, '/']);
+  });
+
   it('looks for what was delivered in the repository, not the worktree', () => {
     const shot = '.claude/crew-files/t00006/shot 1.png';
     expect(resolveFile(shot, CHANGED, BASE, REPOSITORY)).toEqual({

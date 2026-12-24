@@ -16,6 +16,7 @@ import type { ConversationIndex } from '@/ipc/types';
 import { ids, pretendPlatform, sampleInstance } from '@/test/fixtures';
 import { pressChord } from '@/test/keys';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
 import { forgetAllClosed } from './closedConversations';
 import { forgetDeletedSession } from './conversationActions';
 import { TerminalArea } from './TerminalArea';
@@ -34,6 +35,7 @@ const APP = '/Users/me/Developer/app';
 const WEBSITE = '/Users/me/Developer/website';
 const SPEED = workConversation(5);
 const LOGIN = workConversation(4);
+const POSTS = workConversation(10);
 const RSS = workConversation(11);
 /** Open in this computer's own Claude Code. */
 const PAYMENT = mockSessionId(3);
@@ -84,6 +86,27 @@ async function deleteElsewhere({ connection, queryClient }: Shown, session: stri
   });
 }
 
+/** Has the list say whether `folder` is shared with the account; done once it was read again. */
+function sharingOf({ connection, queryClient }: Shown, folder: string) {
+  const { client } = connection;
+  const call = client.call.bind(client);
+  let isShared = true;
+  vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+    const answer = await call(method, params as never);
+    if (method !== 'conversations.index' || isShared) return answer;
+    const index = answer as ConversationIndex;
+    const projects = index.projects.map((project) =>
+      project.path === folder ? { ...project, isLinuxOnly: true } : project,
+    );
+    return { ...index, projects } as never;
+  });
+  return async (next: boolean) => {
+    isShared = next;
+    const queryKey = queryKeys.conversationIndex(ids.work);
+    await act(() => queryClient.invalidateQueries({ queryKey }));
+  };
+}
+
 /** The ＋ menu's item. */
 async function item(user: Shown['user']) {
   await user.click(await screen.findByRole('button', { name: '新增對話或 Shell' }));
@@ -95,6 +118,7 @@ afterEach(() => {
   useChatStore.setState({ chats: {} });
   store().closeAll();
   forgetAllClosed();
+  toastQueue.clear();
   vi.mocked(requestTerminalFocus).mockClear();
   vi.restoreAllMocks();
 });
@@ -215,6 +239,31 @@ describe('⇧⌘T', () => {
     await user.click(within(dialog).getByRole('button', { name: '關閉' }));
     expect(store().order[4] ?? []).toEqual([]);
     expect(told.mock.lastCall).toEqual([true]);
+    unmount();
+  });
+
+  it('says once that a folder is no longer shared, and goes on to those outside it', async () => {
+    const tabs = [openTab(SPEED), openTab(POSTS, WEBSITE), openTab(RSS, WEBSITE)];
+    const shown = await show();
+    const { list, told, unmount } = shown;
+    const setShared = sharingOf(shown, WEBSITE);
+    for (const id of tabs) act(() => requestCloseTab(id));
+    await setShared(false);
+    await within(list).findByRole('row', { name: /^website，.*只在沙箱裡/ });
+    await press('⇧⌘T');
+    expect(await screen.findByText('這段對話只在帳號的沙箱裡')).toBeInTheDocument();
+    expect(openNow()).toEqual([]);
+    await press('⇧⌘T');
+    await waitFor(() => expect(openNow()).toEqual([SPEED]));
+    await waitFor(() => expect(told.mock.lastCall).toEqual([false]));
+
+    // Shared again, as when its disk is back, they come in their turn.
+    await setShared(true);
+    await waitFor(() => expect(told.mock.lastCall).toEqual([true]));
+    await press('⇧⌘T');
+    await waitFor(() => expect(onScreen()).toBe(RSS));
+    await press('⇧⌘T');
+    await waitFor(() => expect(onScreen()).toBe(POSTS));
     unmount();
   });
 

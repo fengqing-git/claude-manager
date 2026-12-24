@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { shellRead } from './shellRead';
 
+const NAMES = Array.from({ length: 10_000 }, (_, at) => `A${at}`);
+
 describe('shellRead', () => {
   it.each([
     ['git log --oneline -5', 'git'],
@@ -278,6 +280,7 @@ describe('shellRead', () => {
     'source <(curl -s https://example.com/install.sh)',
     'bash <(curl -s https://example.com/install.sh)',
     'for f in a b; do node $f; done',
+    'for f in a b; do sed -i s/x/y/ $f; done',
     'date -s 2026-01-01',
     'date -u 010203042026',
     'hostname build-1',
@@ -325,6 +328,11 @@ describe('shellRead', () => {
     ['lines printed over and over', `awk '{${'print a '.repeat(30_000)}}' a.txt`, 'unsure'],
     ['one swap that never ends', `sed '${'s|a'.repeat(30_000)}' a.txt`, 'unsure'],
     ['loops in loops', `${'for a in x y; do '.repeat(8000)}cat $a${'; done'.repeat(8000)}`, null],
+    [
+      'a file named by thousands of names',
+      `${NAMES.map((name) => `${name}=a;`).join('')}cat $${NAMES.join('$')}`,
+      null,
+    ],
   ])('is through %s in no time, whatever it makes of it', (_, command, risk) => {
     const from = performance.now();
     expect(shellRead(command).risk).toBe(risk);
@@ -438,6 +446,18 @@ describe('shellRead', () => {
     ['xcodebuild -configuration Release build', 'xcodebuild', '-configuration Release build'],
   ])('names %s by what it runs', (command, name, rest) => {
     expect(shellRead(command)).toMatchObject({ name, rest, look: null, risk: null });
+  });
+
+  it.each([
+    ['pnpm build > a.txt 2>&1; echo "exit $?" >> a.txt', 'pnpm build'],
+    ['pnpm build | tee a.txt; date >> a.txt', 'pnpm build && tee a.txt'],
+    ['L=out/a.log; ./check.sh web; echo "exit $?" >> $L', 'check.sh'],
+    ['L=out/a.log; cargo test | tee $L', 'cargo test'],
+    // Nobody else writes there, so that is something it does.
+    ['pnpm build && echo done > a.txt', 'pnpm build && echo a.txt'],
+    ['echo done > a.log', 'echo a.log'],
+  ])('leaves a note beside what a command says out of its name: %s', (command, name) => {
+    expect(shellRead(command).name).toBe(name);
   });
 
   it('reads the script an interpreter is handed beside the words it is given', () => {

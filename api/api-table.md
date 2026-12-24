@@ -225,7 +225,7 @@
 | `feedback.discard` | Stops a sending report and forgets the draft and everything it gathered. |
 | `feedback.claudeList` | Reports the accounts' Claude sent by itself with the built-in `cm-feedback` tool, newest first. |
 | `feedback.claudeGet` | Exactly what one of them sent: its text, the files and the screenshots. |
-| `store.status` | Whether the plugin store is shown, and whether this build can install from it; `store.changed` tells when either changes. |
+| `store.status` | Whether the plugin store is shown, and whether this build can install from it; `store.changed` tells it when it is first known and each time it changes. |
 | `store.catalog` | A page of the store's catalog, most installed first unless another order is asked for. |
 | `store.plugin` | A plugin's page in the store; `plugin_unavailable` once it was taken off the store. |
 | `store.image` | An icon, screenshot or publisher's avatar a catalog or page named, kept on this computer once fetched. |
@@ -459,7 +459,7 @@
 | `sshServer.changed` | `ssh` | `sshServers.changed` | A registered SSH server was added, changed or removed; carries the whole list. |
 | `delivery.changed` | `accounts.read` | `delivery.changed` | An account copy the company delivered is downloading, importing, imported or failed. |
 | `sharePage.changed` | `sharePages` | `sharePages.changed` | An account's Claude published, changed or removed a share page; the list is read again with `sharePages.list`. |
-| `chat.listChanged` | `chat.read` | `chats.listChanged` | An open conversation's list entry, whole: at once when it comes to need the person, else at most once a second for each conversation (`docs/daemon-chat/stage2.md`). |
+| `chat.listChanged` | `chat.read` | `chats.listChanged` | An open conversation's list entry, whole: at once when it comes to need the person or is unseen no more, else at most once a second for each conversation (`docs/daemon-chat/stage2.md`). |
 
 ## 不開放的事件
 

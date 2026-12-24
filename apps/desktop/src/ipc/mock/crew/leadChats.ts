@@ -6,6 +6,7 @@
 // queue until its Claude Code said hello, which the desktop frame shows as the plugin's version. Each runs in a terminal of its own, where a menu turns
 // messages away until it closes (`leadMenus.ts`); a message that tells 駕駛員 to ask something gets
 // a question card (AskUserQuestion), and the turn waits on it.
+import { leadNotesOf } from '@/features/claudeChat/crew/leadNotes';
 import type { CardAnswer, ChatDesktopCommand, ChatImage, ChatItem, ChatStatus } from '@/gen/proto';
 import type {
   ChatWatch,
@@ -32,10 +33,10 @@ type AnyHandler = (params: unknown) => unknown;
 /** How long a new goal's Claude Code takes to start: long enough to see in the preview. */
 const START_MS = { live: 2500, quiet: 400 } as const;
 
-/** What 駕駛員 answers the person in the preview. */
+/** What 駕駛員 answers the person in the preview: it repeats their words, never the daemon's own. */
 function leadReply(text: string): string {
-  const asked = text.trim().split('\n')[0]?.slice(0, 40) ?? '';
-  return `收到「${asked}」。我先看看成員手上的工作，再決定要不要拆成新的任務；有需要你決定的地方會直接問你。\n\n目前後端和前端都有事在做，測試要等它們做完。我會先把不互相影響的部分派出去，其餘排在後面，做完一併驗證再合起來。`;
+  const asked = leadNotesOf(text).said.trim().split('\n')[0]?.slice(0, 40);
+  return `${asked ? `收到「${asked}」。` : '收到。'}我先看看成員手上的工作，再決定要不要拆成新的任務；有需要你決定的地方會直接問你。\n\n目前後端和前端都有事在做，測試要等它們做完。我會先把不互相影響的部分派出去，其餘排在後面，做完一併驗證再合起來。`;
 }
 
 export class MockLeadChats {

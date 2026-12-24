@@ -10,6 +10,7 @@ use super::super::items;
 use super::super::open;
 use super::super::requests::{self, Reply};
 use super::super::rpc::{Incoming, Refused};
+use super::commands::Seen;
 use super::{Asked, Expecting, Outcome, Run, Turn};
 use crate::team::live::claude::field;
 
@@ -26,6 +27,10 @@ impl Run<'_> {
                     None
                 }
                 Expecting::Interrupt => None,
+                Expecting::Terminals(waited_for) => {
+                    self.terminals_listed(&waited_for, result).await;
+                    None
+                }
             },
             Incoming::Notice { method, params } => self.notice(&method, &params).await,
             Incoming::Request { id, method, params } => {
@@ -176,6 +181,16 @@ impl Run<'_> {
                 }
                 None
             }
+            "item/commandExecution/terminalInteraction" => {
+                if let Some(id) = field(params, "itemId") {
+                    self.commands.looked_at(id);
+                    self.steps.take_up(id);
+                    if let Some((kind, text)) = self.steps.now() {
+                        self.activity(kind, text).await;
+                    }
+                }
+                None
+            }
             "turn/plan/updated" => {
                 if let Some(todos) = items::plan(params) {
                     self.say(Output::Items(vec![todos])).await;
@@ -225,6 +240,21 @@ impl Run<'_> {
     }
 
     async fn item(&mut self, item: &Value, is_done: bool) {
+        match self.commands.see(item, is_done) {
+            Seen::Now => {
+                for id in self.commands.left() {
+                    self.steps.leave(id);
+                }
+            }
+            // It says nothing of what is done now.
+            Seen::Earlier => {
+                let items = self.items.read(item, is_done);
+                self.say(Output::Items(items)).await;
+                return;
+            }
+            // The end of its turn said so.
+            Seen::Stopped => return,
+        }
         match field(item, "type") {
             Some("userMessage") => {
                 self.turn_input = None;
@@ -323,6 +353,7 @@ impl Run<'_> {
         self.asked = None;
         self.is_retrying = false;
         self.steps.clear();
+        let waited_for = self.commands.turn_ended();
         let error = turn.get("error").filter(|error| !error.is_null());
         let text = std::mem::take(&mut self.last_words);
         let is_failed = field(turn, "status") == Some("failed");
@@ -351,6 +382,7 @@ impl Run<'_> {
                 if self.pause_at.is_some() {
                     return Some(Outcome::End(End::Paused));
                 }
+                self.end_commands(waited_for).await;
                 self.next_turn().await;
                 None
             }

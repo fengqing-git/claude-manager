@@ -40,6 +40,7 @@ pub struct FakeGoal {
     pub lead: Option<InstanceId>,
     pub wanted: Option<String>,
     pub delay: Option<CrewGoalDelay>,
+    pub goes_on_at: Option<Timestamp>,
     pub waiting_messages: Vec<CrewWaitingMessage>,
     pub news_waits: bool,
     pub chat: Option<ChatRef>,
@@ -59,6 +60,7 @@ struct State {
     brief: String,
     notes: HashMap<String, String>,
     news: HashMap<String, VecDeque<(u64, String)>>,
+    open_items: String,
     is_paused: bool,
     grants: HashSet<String>,
     next_grant: u64,
@@ -141,6 +143,7 @@ impl FakeCore {
             lead: None,
             wanted: None,
             delay: None,
+            goes_on_at: None,
             waiting_messages: Vec::new(),
             news_waits: false,
             chat: None,
@@ -177,6 +180,11 @@ impl FakeCore {
         let mut state = lock(&self.0);
         let news = state.news.entry(goal.into()).or_default();
         news.push_back((id, text.into()));
+    }
+
+    /// What is open in every goal, as its lead is told it.
+    pub fn set_open_items(&self, items: &str) {
+        lock(&self.0).open_items = items.into();
     }
 
     /// Ids of the news that still waits for `goal`.
@@ -313,6 +321,7 @@ impl FakeGoal {
                 name: String::new(),
             }),
             delay: self.delay.clone(),
+            goes_on_at: self.goes_on_at,
             waiting_messages: self.waiting_messages.clone(),
             news_waits: self.news_waits,
             chat: self.chat.clone(),
@@ -350,6 +359,9 @@ impl FakeGoal {
         }
         if let Some(delay) = update.delay {
             self.delay = delay;
+        }
+        if let Some(goes_on_at) = update.goes_on_at {
+            self.goes_on_at = goes_on_at;
         }
         if let Some(chat) = update.chat {
             self.chat = chat;
@@ -401,6 +413,11 @@ impl CrewForLead for FakeCore {
 
     fn brief(&self, _goal: &str) -> String {
         lock(&self.0).brief.clone()
+    }
+
+    fn open_items<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, String> {
+        let items = lock(&self.0).open_items.clone();
+        async { items }.boxed()
     }
 
     fn take_conversion_note(&self, goal: &str) -> Option<String> {

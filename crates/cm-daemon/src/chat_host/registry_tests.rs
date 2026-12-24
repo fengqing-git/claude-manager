@@ -405,6 +405,37 @@ async fn only_live_hosts_hold_a_place_and_ended_ones_stay_for_their_tabs() {
     new_host(&hosts).await.unwrap();
 }
 
+/// An answer to a client gives as many as fit in it (`batches.rs`); the daemon's own questions
+/// get them all.
+#[tokio::test]
+async fn the_daemon_itself_is_given_every_host_oldest_first_however_much_they_are() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let (_preferences, receiver) = watch::channel(Preferences::default());
+    let hosts = ChatHosts::new(
+        &dir.path().join("data"),
+        &dir.path().join("run"),
+        EventBus::new(),
+        receiver,
+        Duration::from_secs(60),
+    );
+    let draft = "x".repeat(cm_proto::MAX_CHAT_RECORD_BYTES - 1024);
+    let mut oldest_first = Vec::new();
+    for days in (1..=34).rev() {
+        let mut kept = saved(1);
+        kept.created_at = days_ago(days);
+        kept.record = ChatRecord(json!({"v": 1, "draft": draft}));
+        let host = Arc::new(hosts.host(kept, Some(ChatHostEndedBy::Exited), Vec::new()));
+        oldest_first.push(host.id.clone());
+        hosts.map().insert(host.id.clone(), host);
+    }
+    let listed = hosts.list(None, |_| true).await;
+    let bytes = serde_json::to_vec(&listed).unwrap().len();
+    assert!(bytes > super::super::batches::MAX_ANSWER_BYTES, "{bytes}");
+    assert!(listed.iter().all(|host| host.next.is_none()));
+    let ids: Vec<_> = listed.into_iter().map(|host| host.id).collect();
+    assert_eq!(ids, oldest_first);
+}
+
 #[tokio::test]
 async fn the_crews_and_plugins_hosts_take_none_of_the_persons_places() {
     let dir = tempfile::TempDir::new().unwrap();

@@ -1,21 +1,25 @@
 //! What the daemon keeps of a conversation it runs, through the chat service: after a restart
 //! the tab's host comes back as the daemon's engine's, naming its conversation, and [繼續] in a
 //! new tab takes the session up with the queue it had, images and all, from the host it last
-//! ran in; and `chatHost.end` takes `conversation.json` away with the host.
+//! ran in, and says so when its last turn was cut off; and `chatHost.end` takes
+//! `conversation.json` away with the host.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_client::ChatWatchItem;
+use cm_daemon::testing::open_in_linux;
 use cm_proto::chat::{AddChatImage, ChatCommandResult, ChatListQuery, ChatOpened};
 use cm_proto::{
-    ChatHostEndedBy, ChatHostState, ChatHostTarget, Event, RenameConversation, StopInstance,
-    ViewerPlace, method,
+    ChatHostEndedBy, ChatHostState, ChatHostTarget, DesktopAnswer, Event, RenameConversation,
+    StopInstance, ViewerPlace, method,
 };
 use serde_json::{Value, json};
 
+use crate::claude_desktop;
 use crate::common::next_event;
+use crate::recovery_support::{host_of, notices, running, start_turn};
 use crate::served::{Served, eventually, has, next, until};
-use crate::support::{SESSION, commands_until, contains, event, file_until};
+use crate::support::{NEXT, SESSION, commands_until, contains, event, file_until};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
 
@@ -269,6 +273,74 @@ async fn what_a_stop_left_unsent_stays_unsent_after_a_restart() {
     let fills: Vec<_> = commands.iter().filter(|command| is_fill(command)).collect();
     assert_eq!(fills.len(), 1);
     assert_eq!(fills[0]["text"], "not yet ");
+    served.stop().await;
+}
+
+/// Its log went with the daemon: only what was kept knows where it stopped.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_turn_a_restart_cut_off_is_told_of_once_its_conversation_is_taken_up() {
+    const STOPPED: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    let served = Served::start().await;
+    let turns = [
+        (SESSION, None),
+        (NEXT, Some("end_turn")),
+        (STOPPED, Some("aborted")),
+    ];
+    let resume = |session: &str| json!({"resume": {"session": session, "isFork": false}});
+    let mut hosts = Vec::new();
+    for (run, (session, end)) in (1..).zip(turns) {
+        let (host, _) = served.start_chat(resume(session)).await;
+        served.hello(&host, run, session).await;
+        let start = json!({"kind": "turn_start", "turn": "t1", "session": session});
+        served.run.say(&host, &[event(start)]);
+        if let Some(reason) = end {
+            let over = json!({"kind": "turn_end", "turn": "t1", "reason": reason, "detail": ""});
+            served.run.say(&host, &[event(over)]);
+        }
+        let word = end.map_or("isTurnUnfinished", |_| "isUnseen");
+        let wanted = format!("\"{word}\":true");
+        let file = folder(&served, &host).join("conversation.json");
+        file_until(&file, |bytes| contains(bytes, wanted.as_bytes())).await;
+        hosts.push(host);
+    }
+
+    let served = served.restart().await;
+    for ((session, end), old) in turns.into_iter().zip(hosts) {
+        let (_, again) = served.start_chat(resume(session)).await;
+        let mut tab = served.watch(&again.chat, "main", ViewerPlace::Tab).await;
+        let ChatWatchItem::Opened(ChatOpened::Snapshot(snapshot)) = next(&mut tab).await else {
+            panic!("a snapshot");
+        };
+        let told = end.map_or(vec!["turn_interrupted"], |_| Vec::new());
+        assert_eq!(notices(&snapshot), told, "{end:?}");
+        // From here on it is the new host's to say.
+        let left = kept(&folder(&served, &old));
+        assert!(left.get("isTurnUnfinished").is_none(), "{left}");
+    }
+    served.stop().await;
+}
+
+/// Its bridge is gone before its `claude`, whose end alone says that the person wanted it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_turn_stopped_to_go_on_in_claude_desktop_was_not_cut_off() {
+    let served = Served::start().await;
+    std::fs::write(served.run.ctl_file("claude-1.stubborn"), "").unwrap();
+    let mut running = running(&served, 1).await;
+    start_turn(&served, &mut running).await;
+    let instance = host_of(&served, &running.host).await.instance;
+    let mut desktop = claude_desktop::open(&served.run.daemon, "Work", instance).await;
+    let taking = async {
+        claude_desktop::next_link(&mut desktop).await;
+        let theirs = claude_desktop::registered(11, SESSION, "idle", true);
+        open_in_linux(served.run.daemon.paths.data_dir(), instance, vec![theirs]).unwrap();
+    };
+    let handing = claude_desktop::hand(&served.app, "Work", SESSION, true);
+    let (answer, ()) = tokio::join!(handing, taking);
+    assert_eq!(answer.unwrap(), DesktopAnswer::Opened);
+
+    let file = folder(&served, &running.host).join("conversation.json");
+    let left = file_until(&file, |bytes| contains(bytes, b"\"endedBy\"")).await;
+    assert!(!contains(&left, b"isTurnUnfinished"));
     served.stop().await;
 }
 

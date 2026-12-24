@@ -40,7 +40,7 @@ pub const MAX_HEADER_LEN: usize = 16 << 20;
 pub const MAX_PAYLOAD_LEN: usize = 96 << 20;
 /// The widest or tallest buffer either side accepts, in pixels.
 pub const MAX_BUFFER_SIDE: u32 = 16_384;
-/// The most rectangles in one frame; more damage than this is sent as the whole buffer.
+/// The most rectangles in one frame; more than this are sent as their bounding box.
 pub const MAX_FRAME_RECTS: usize = 256;
 /// The most frames of one window that may wait for this computer at once: one being drawn
 /// there while the next is made and sent.

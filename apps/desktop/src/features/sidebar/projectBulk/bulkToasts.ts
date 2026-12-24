@@ -22,10 +22,10 @@ function clipped(title: string): string {
   return letters.length > MAX_TITLE ? `${letters.slice(0, MAX_TITLE - 1).join('')}…` : title;
 }
 
-function namesOf(titles: readonly string[]): string {
-  const shown = titles.length > MAX_NAMES + 1 ? titles.slice(0, MAX_NAMES) : titles;
-  const more = titles.length - shown.length;
-  const names = shown.map((title) => i18n.t('sidebar.bulk.quoted', { title: clipped(title) }));
+function namesOf(ones: readonly NotOpened[]): string {
+  const shown = ones.length > MAX_NAMES + 1 ? ones.slice(0, MAX_NAMES) : ones;
+  const more = ones.length - shown.length;
+  const names = shown.map(({ title }) => i18n.t('sidebar.bulk.quoted', { title: clipped(title) }));
   if (more > 0) names.push(i18n.t('sidebar.bulk.more', { count: more }));
   return formatList(names, languageTag(currentLanguage()));
 }
@@ -74,11 +74,13 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
   if (!stop && failed.length === 0 && opened === 0) return;
   const words: string[] = [];
   if (stop) words.push(i18n.t('sidebar.bulk.end.tally', { opened, left }));
-  if (failed.length > 0) {
-    const names = namesOf(failed.map(({ title }) => title));
-    words.push(i18n.t('sidebar.bulk.end.names', { names }));
-    if (!stop && opened > 0) words.push(i18n.t('sidebar.bulk.end.rest', { count: opened }));
-  }
+  const broken = failed.filter(({ isSlow }) => !isSlow);
+  const slow = failed.filter(({ isSlow }) => isSlow);
+  if (broken.length > 0) words.push(i18n.t('sidebar.bulk.end.names', { names: namesOf(broken) }));
+  // Their tabs only say that they start.
+  if (slow.length > 0) words.push(i18n.t('sidebar.bulk.end.slow', { names: namesOf(slow) }));
+  if (!stop && failed.length > 0 && opened > 0)
+    words.push(i18n.t('sidebar.bulk.end.rest', { count: opened }));
   if (stop?.kind === 'memory' && stop.of === 'account')
     words.push(i18n.t('sidebar.bulk.end.raise'));
   if (stop?.kind === 'refused')

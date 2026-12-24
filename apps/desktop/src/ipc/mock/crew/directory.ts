@@ -75,6 +75,7 @@ export function directoryHandlers(crew: CrewState) {
         memberCommands,
         machineCommand,
         dashboardCommand,
+        board,
       } = more;
       if (more.memberReadFolders) {
         const kept = more.memberReadFolders.map((folder) => folder.replace(/(.)\/+$/, '$1'));
@@ -98,6 +99,7 @@ export function directoryHandlers(crew: CrewState) {
         if (dashboardCommand.trim()) project.dashboardCommand = dashboardCommand.trim();
         else delete project.dashboardCommand;
       }
+      if (board !== undefined) project.board = board;
       const { defaultVerifier } = more;
       if (defaultVerifier !== undefined) {
         const card = defaultVerifier.trim();

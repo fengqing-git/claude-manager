@@ -88,6 +88,54 @@ test('a start the view refuses comes back as an error with its reason', async ($
   await view.close();
 });
 
+const DOCS = { tool: START, title: 'Docs', prompt: 'Write the docs.', context: CONTEXT } as const;
+/** Longer than the patience with a bridge that is there and only fails: a little over 4 minutes. */
+const PAST_PATIENCE_MS = 5 * 60_000;
+
+test('a start whose poll fails once still hears what the person chose', async ($, on) => {
+  const view = bridge(on);
+
+  await view.open($);
+  view.refusePolls(1);
+  const called = $.tool.call(DOCS);
+  await view.answer(STARTED);
+  const result = await called;
+
+  expect(String(result.result)).toContain('(id tab-a1) in /work/app');
+  expect(view.asked()).toBe(1);
+  expect(view.cancelled()).toEqual([]);
+  await view.close();
+});
+
+test('a start whose answer no poll could bring still says that it started', async ($, on) => {
+  const view = bridge(on);
+
+  await view.open($);
+  view.refusePolls(Number.POSITIVE_INFINITY);
+  const called = $.tool.call(DOCS);
+  await view.answer(STARTED);
+  await view.clock.advance(PAST_PATIENCE_MS);
+  const result = await called;
+
+  expect(view.cancelled()).toEqual([{ id: 'p1', reason: 'terminal' }]);
+  expect(String(result.result)).toContain('(id tab-a1) in /work/app');
+  await view.close();
+});
+
+test('a start nobody waits for any more is taken back from the view', async ($, on) => {
+  const view = bridge(on);
+
+  await view.open($);
+  view.refusePolls(Number.POSITIVE_INFINITY);
+  const called = $.tool.call(DOCS);
+  await view.clock.advance(PAST_PATIENCE_MS);
+  const result = await called;
+
+  expect(view.cancelled()).toEqual([{ id: 'p1', reason: 'terminal' }]);
+  expect(result.deny).toBe('The Claude Manager chat view could not be reached.');
+  await view.close();
+});
+
 test('what the model gives wrong is refused without asking the view', async ($, on) => {
   const view = bridge(on, { answer: STARTED });
 

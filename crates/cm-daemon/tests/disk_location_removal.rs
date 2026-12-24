@@ -796,6 +796,39 @@ async fn a_daemon_that_starts_puts_back_what_a_move_has_on_either_disk() {
     daemon.stop().await;
 }
 
+/// The accounts use disks that a move of another computer made or left behind.
+#[tokio::test]
+async fn a_daemon_that_starts_puts_back_a_disk_that_says_it_is_in_use() {
+    let disk = Disk::new();
+    let names = ["Made", "Left"];
+    let (daemon, client, ids) = with_accounts_on(&disk, &names).await;
+    for (index, state) in ["current", "left"].into_iter().enumerate() {
+        used_once(&client, names[index]).await;
+        mark(&disk.account(ids[index]), ids[index], Uuid::new_v4(), state);
+        used_once(&client, names[index]).await;
+    }
+    drop(client);
+    let trash = disk.folder().join(".trash");
+
+    let daemon = daemon
+        .restart_after(endpoints(), |paths| {
+            cm_platform::create_private_dir(&trash).unwrap();
+            for id in &ids {
+                let name = format!("{id}-1");
+                std::fs::rename(disk.account(*id), trash.join(&name)).unwrap();
+                std::fs::rename(paths.instance_dir(*id), paths.trash_dir().join(&name)).unwrap();
+            }
+        })
+        .await;
+    let client = daemon.client().await;
+
+    until(|| ids.iter().all(|id| disk.account(*id).is_dir()) && is_empty(&trash)).await;
+    for name in names {
+        used_once(&client, name).await;
+    }
+    daemon.stop().await;
+}
+
 /// The daemon ended while it erased the original of an account that had started from the copy.
 #[tokio::test]
 async fn an_original_that_was_being_erased_does_not_come_back() {

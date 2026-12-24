@@ -42,6 +42,7 @@ import { isWindows } from '@/lib/platform';
 import { ContextMenu } from '@/ui/ContextMenu';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
 import { showToast } from '@/ui/Toast';
+import { useAwayFolder } from './awayFolder';
 import { BulkDialogs } from './projectBulk/BulkDialogs';
 import { BulkStrip } from './projectBulk/BulkStrip';
 import { useBulkMenu } from './projectBulk/useBulkMenu';
@@ -318,7 +319,9 @@ function ProjectItems({
   const sides = useBothSides(view);
   const { slot } = view.instance;
   const position = tree.projects.findIndex((other) => other.key === project.key);
-  const all = useBulkMenu(project, bulk);
+  const awayOf = useAwayFolder(view.instance.id);
+  const away = project.isLinuxOnly ? awayOf(project.path) : null;
+  const all = useBulkMenu(project, bulk, away);
   const groups = projectGroups({
     ...all.facts,
     isLinuxOnly: project.isLinuxOnly,

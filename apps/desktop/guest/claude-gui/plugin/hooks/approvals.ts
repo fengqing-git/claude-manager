@@ -85,8 +85,12 @@ async function askView(
     const opened: { id: string; decision?: string } = await call($, 'POST', '/permission', request);
     return { id: opened.id, answer: await whileInView(waitForAnswer($, opened, next, wait)) };
   } catch (error) {
-    if (wait.id !== null && !wait.isAbandoned) await handOver($, wait.id).catch(() => {});
-    throw error;
+    const { id } = wait;
+    if (id === null || wait.isAbandoned) throw error;
+    // An answer the bridge has stands: only the polls that should have brought it failed.
+    const answer = await handOver($, id).catch(() => null);
+    if (answer === null || wait.isAbandoned || next.signal.aborted) throw error;
+    return { id, answer };
   } finally {
     endWait(wait);
   }

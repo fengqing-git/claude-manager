@@ -67,10 +67,21 @@ impl Player {
     }
 
     fn play(&mut self, sound: &[u8]) {
+        self.play_held_up(sound, Duration::ZERO);
+    }
+
+    /// Held up for `pause` halfway, as an app is on a busy computer.
+    fn play_held_up(&mut self, sound: &[u8], pause: Duration) {
+        let mut pause = Some(pause);
         let mut sent = 3072 * 8;
         self.say(&samples(self.channel, &sound[..sent]));
         self.say(&cork(10, self.channel, false));
         while sent < sound.len() {
+            if sent >= sound.len() / 2
+                && let Some(pause) = pause.take()
+            {
+                std::thread::sleep(pause);
+            }
             if let Said::Command(Command::Request(request)) = self.next() {
                 let end = (sent + request.length as usize).min(sound.len());
                 self.say(&samples(self.channel, &sound[sent..end]));
@@ -84,6 +95,31 @@ impl Player {
 
 const HALF_SECOND: usize = 24_000;
 
+/// Every piece of `expected` was sent, once and in order. The server plays on by the clock, so
+/// there may be silence between them, within a block too: what plays here comes too late now and
+/// then on a busy computer.
+fn assert_heard(blocks: &[Block], expected: &[u8]) {
+    let received: Vec<u8> = blocks
+        .iter()
+        .flat_map(|block| block.samples.iter().copied())
+        .collect();
+    let (received, expected) = (without_silence(&received), without_silence(expected));
+    let same = received.iter().zip(&expected).take_while(|(a, b)| a == b);
+    assert!(
+        received == expected,
+        "{} bytes for {}, the first {} the same",
+        received.len(),
+        expected.len(),
+        same.count()
+    );
+}
+
+fn without_silence(sound: &[u8]) -> Vec<u8> {
+    let (frames, _) = sound.as_chunks::<4>();
+    let heard = frames.iter().filter(|frame| **frame != [0; 4]);
+    heard.flatten().copied().collect()
+}
+
 #[test]
 fn a_known_sound_arrives_whole_and_in_real_time() {
     let served = served(true);
@@ -93,13 +129,23 @@ fn a_known_sound_arrives_whole_and_in_real_time() {
     Player::connect(&served).play(&sound);
     let took = began.elapsed();
     let blocks: Vec<Block> = served.blocks.try_iter().collect();
-    let received: Vec<u8> = blocks
-        .iter()
-        .flat_map(|block| block.samples.clone())
-        .collect();
-    assert_eq!(received, expected);
+    assert_heard(&blocks, &expected);
     assert!(blocks.is_sorted_by(|a, b| a.position + 960 <= b.position));
     assert!(took >= Duration::from_millis(475), "{took:?}");
+}
+
+#[test]
+fn an_app_that_was_held_up_is_heard_whole_with_silence_in_between() {
+    let served = served(true);
+    served.heard.tell(true, 80);
+    let (sound, expected) = known_sound(0, HALF_SECOND);
+    Player::connect(&served).play_held_up(&sound, Duration::from_millis(200));
+    let blocks: Vec<Block> = served.blocks.try_iter().collect();
+    assert_heard(&blocks, &expected);
+    let has_gap = blocks
+        .windows(2)
+        .any(|pair| pair[0].position + 960 < pair[1].position);
+    assert!(has_gap, "nothing was missing, so this proves nothing");
 }
 
 #[test]
@@ -136,12 +182,8 @@ fn a_broken_or_vanished_client_does_not_disturb_another() {
     });
     player.play(&sound);
     disturbing.join().unwrap();
-    let received: Vec<u8> = served
-        .blocks
-        .try_iter()
-        .flat_map(|block| block.samples)
-        .collect();
-    assert_eq!(received, expected);
+    let blocks: Vec<Block> = served.blocks.try_iter().collect();
+    assert_heard(&blocks, &expected);
 }
 
 #[test]

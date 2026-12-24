@@ -4,6 +4,7 @@
 
 mod card;
 mod cut;
+mod host_command;
 mod label;
 mod limit;
 mod sub_session;
@@ -15,6 +16,9 @@ pub use card::{
     offered_options, pending_card, settled_state,
 };
 pub use cut::PLUGIN_INPUT_CHARS;
+pub use host_command::{
+    HOST_JOB_START, HOST_RUN, ended_server_tool, how_it_left, left_with_one, moved_to_task,
+};
 pub use label::{answer_from_label, answer_label, label_words};
 pub use limit::used_up_limit;
 pub use sub_session::{

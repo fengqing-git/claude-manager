@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-quit-heard"
+description = "Enables the app_quit_heard command without any pre-configured scope."
+commands.allow = ["app_quit_heard"]
+
+[[permission]]
+identifier = "deny-app-quit-heard"
+description = "Denies the app_quit_heard command without any pre-configured scope."
+commands.deny = ["app_quit_heard"]

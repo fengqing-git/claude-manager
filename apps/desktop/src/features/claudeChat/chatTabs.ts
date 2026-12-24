@@ -14,6 +14,7 @@ import { forgetPromptHistory } from './promptHistory/promptWalk';
 import { forgetSubSessions } from './subSession/subSessionActions';
 import { forgetTasksPanel } from './tasks/tasksPanelStore';
 import { forgetDaemonChat } from './viewer/daemonLeave';
+import { forgetUnheard } from './viewer/unqueue';
 import { forgetCloseAsk } from './worktree/worktreeClose';
 import { forgetLaunch, peekLaunchChoice } from './worktree/worktreeLaunch';
 import { forgetWorktrees } from './worktree/worktreeSession';
@@ -77,5 +78,6 @@ export function forgetChat(tabId: string): void {
   forgetPromptHistory(tabId);
   forgetSubSessions(tabId);
   forgetDaemonChat(tabId);
+  forgetUnheard(tabId);
   useChatStore.getState().remove(tabId);
 }

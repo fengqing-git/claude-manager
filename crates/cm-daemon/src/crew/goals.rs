@@ -51,6 +51,7 @@ pub(super) struct Goal {
     /// Only while the daemon lives.
     pub(super) waiting: Option<CrewGoalWaiting>,
     pub(super) delay: Option<CrewGoalDelay>,
+    pub(super) goes_on_at: Option<Timestamp>,
     pub(super) waiting_messages: Vec<CrewWaitingMessage>,
     pub(super) news_waits: bool,
     pub(super) chat: Option<ChatRef>,
@@ -99,6 +100,7 @@ impl Goal {
             updated_at: record.updated_at,
             waiting: None,
             delay: None,
+            goes_on_at: None,
             waiting_messages: Vec::new(),
             news_waits: false,
             chat: None,
@@ -202,6 +204,7 @@ impl super::State {
                 .clone()
                 .filter(|_| goal.state == CrewGoalState::Waiting),
             delay: goal.delay.clone(),
+            goes_on_at: goal.goes_on_at,
             waiting_messages: goal.waiting_messages.clone(),
             news_waits: goal.news_waits,
             session: goal.session.clone(),
@@ -655,6 +658,7 @@ impl Crew {
             lead.interrupt(goal).await;
         }
         self.end_lead_watches(goal, by).await;
+        self.stop_after_moves(goal, by).await;
         let tasks: Vec<String> = {
             let state = self.state();
             state
@@ -702,6 +706,9 @@ impl Crew {
             }
             if let Some(delay) = update.delay {
                 found.delay = delay;
+            }
+            if let Some(goes_on_at) = update.goes_on_at {
+                found.goes_on_at = goes_on_at;
             }
             if let Some(waiting) = update.waiting_messages {
                 found.waiting_messages = waiting;

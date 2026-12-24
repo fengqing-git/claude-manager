@@ -1,7 +1,4 @@
-use serde_json::json;
-
-use super::super::card::Lasts;
-use super::super::samples::{at, chat, instance, read};
+use super::super::samples::{alert, at, chat, instance, limit_ended};
 use super::*;
 
 fn said(code: NoticeCode, params: &[(&str, &str)]) -> Notice {
@@ -13,17 +10,17 @@ fn said(code: NoticeCode, params: &[(&str, &str)]) -> Notice {
     notice
 }
 
+/// What lets `card` go: time, or a look at the conversation it is about.
+fn goes(card: &Card) -> (Lasts, Option<u32>, &About) {
+    (card.lasts, card.notice.stays_secs, &card.about)
+}
+
 #[test]
 fn a_used_up_window_and_its_return_are_news_of_the_account() {
-    let alert = |event| QuotaAlert {
-        account: instance(),
-        name: "Work".to_owned(),
-        kind: "five_hour".to_owned(),
-        event,
-    };
     let until = "2026-12-22T14:00:00Z".parse().unwrap();
-    let card = quota(&alert(AlertEvent::Reached { until }), &[], at());
-    assert_eq!(card.lasts, Lasts::Passing);
+    let reached = AlertEvent::Reached { until };
+    let card = quota(&alert("five_hour", reached), &[], at());
+    assert_eq!(goes(&card), (Lasts::Passing, Some(8), &About::default()));
     assert_eq!(card.notice.group, DeskNoticeGroup::Computer);
     assert_eq!(
         card.notice.body,
@@ -33,35 +30,48 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
         }
     );
     assert_eq!(card.notice.source.account.unwrap().id, instance());
-    let restored = |waiting| DeskNoticeBody::QuotaRestored {
-        window: "five_hour".to_owned(),
-        waiting,
-        is_desktop: false,
-    };
-    let card = quota(&alert(AlertEvent::Restored), &[], at());
-    assert_eq!(card.notice.body, restored(None));
-    assert!(matches!(card.notice.opens, DeskNoticePlace::Account { .. }));
-    // What waits for it is said, and is where it leads.
-    let kept = [(chat("one"), 2), (chat("two"), 1)];
-    let card = quota(&alert(AlertEvent::Restored), &kept, at());
-    assert_eq!(card.notice.body, restored(Some(3)));
+    let card = quota(&alert("five_hour", AlertEvent::Restored), &[], at());
+    assert_eq!(goes(&card), (Lasts::Passing, Some(8), &About::default()));
     assert_eq!(
-        card.notice.opens,
-        DeskNoticePlace::Chat { chat: chat("one") }
+        card.notice.body,
+        DeskNoticeBody::QuotaRestored {
+            window: "five_hour".to_owned(),
+            waiting: None,
+            is_desktop: false,
+        }
     );
+    assert!(matches!(card.notice.opens, DeskNoticePlace::Account { .. }));
+}
+
+/// Nobody else sends them, and whoever is to may be away for longer than eight seconds.
+#[test]
+fn messages_kept_for_a_limit_are_told_until_their_conversation_was_seen() {
+    let kept = [(chat("none"), 0), (chat("one"), 2), (chat("two"), 1)];
+    let own = quota(&alert("five_hour", AlertEvent::Restored), &kept, at());
+    assert_eq!(
+        own.notice.body,
+        DeskNoticeBody::QuotaRestored {
+            window: "five_hour".to_owned(),
+            waiting: Some(3),
+            is_desktop: false,
+        }
+    );
+    let desktops = limit_over(&limit_ended("one"), "Fix login", at());
+    for card in [own, desktops] {
+        assert_eq!(goes(&card), (Lasts::UntilSeen, None, &About::chat("one")));
+        let chat = chat("one");
+        assert_eq!(card.notice.opens, DeskNoticePlace::Chat { chat });
+    }
+    // Used up, there is nothing to send yet.
+    let reached = AlertEvent::Reached { until: at() };
+    let card = quota(&alert("five_hour", reached), &kept, at());
+    assert_eq!(goes(&card), (Lasts::Passing, Some(8), &About::default()));
+    assert!(matches!(card.notice.opens, DeskNoticePlace::Account { .. }));
 }
 
 #[test]
 fn the_end_of_a_limit_of_the_second_sign_in_is_news_of_the_conversation() {
-    let entry = json!({"chat": chat("one"), "title": "one", "project": "/work",
-        "updatedAt": at(), "state": "failed"});
-    let over = LimitOver {
-        entry: read(entry),
-        window: "five_hour".to_owned(),
-        waiting: 2,
-    };
-    let card = limit_over(&over, "Fix login", at());
-    assert_eq!(card.lasts, Lasts::Passing);
+    let card = limit_over(&limit_ended("one"), "Fix login", at());
     assert_eq!(
         card.notice.body,
         DeskNoticeBody::QuotaRestored {
@@ -72,8 +82,6 @@ fn the_end_of_a_limit_of_the_second_sign_in_is_news_of_the_conversation() {
     );
     assert_eq!(card.notice.source.chat.as_deref(), Some("Fix login"));
     assert_eq!(card.notice.source.account.unwrap().id, instance());
-    let chat = chat("one");
-    assert_eq!(card.notice.opens, DeskNoticePlace::Chat { chat });
 }
 
 #[test]

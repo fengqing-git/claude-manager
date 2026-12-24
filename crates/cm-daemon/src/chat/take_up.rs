@@ -12,13 +12,18 @@
 //!   mode stands (the caller's `ModeFor`).
 //! - One `claude` for one conversation (`claims.rs`): under the lock `chat.start` holds, one the
 //!   service runs is not started again (the message goes to it), and one a tab on the app's own
-//!   engine holds is refused.
+//!   engine holds is refused. One whose `claude` is on its way out, its tab just closed, is
+//!   neither joined nor started beside it: the lock is let go and it is waited for
+//!   ([`LEAVES_WITHIN`]), then the conversation goes on as one that ended; past that it is in
+//!   use, and nothing was sent.
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_proto::chat::{CannotResume, ChatCommandResult, ChatRef, PermissionModeId};
 use cm_proto::{ApiError, ChatRecord};
+use tokio::time::Instant;
 
 use super::archive::RecordPlace;
 use super::owners::Sharing;
@@ -29,6 +34,11 @@ use super::session_owner::Taker;
 use super::start::FirstMessage;
 use super::viewers::Viewer;
 use crate::chat_host::Host;
+
+/// How long a phone waits, in all, for the `claude` of a conversation that is ending.
+const LEAVES_WITHIN: Duration = Duration::from_secs(8);
+/// How often it is looked at meanwhile: its host, its record and its runner each tell a part.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
 
 /// What a phone asks to go on with.
 pub(crate) struct PhoneTakeUp {
@@ -92,6 +102,8 @@ pub(super) struct Plan {
     /// What the daemon kept of it, when it kept anything.
     kept: Option<Kept>,
     pub(super) last: LaunchChoice,
+    /// The accounts that see it here, any of which may have run it.
+    seen_by: Vec<cm_model::InstanceId>,
 }
 
 fn model_id(instance: cm_proto::chat::InstanceId) -> cm_model::InstanceId {
@@ -145,10 +157,21 @@ impl ChatService {
         // A disk takes its time to answer: the starts of other accounts do not wait for it. Where
         // the conversation is open is asked last: that it is open nowhere holds for seconds only.
         let mut disks = HashMap::from([(asked_under, archive.check_ready(asked_under).await)]);
+        let deadline = Instant::now() + LEAVES_WITHIN;
+        let mut accounts = archive.with_claude_desktop();
+        accounts.push(asked_under);
+        // The one that ended and was let go of here, waited for until its programs are gone.
+        let mut let_go: Option<Arc<Live>> = None;
         let (starts, ended, plan) = loop {
             let ahead = self.ahead(&asked, self.held_elsewhere(&asked)).await;
             let starts = self.starts.lock().await;
             self.refuse_what_goes_to_desktop(&session)?;
+            if self.is_leaving(&asked, &accounts, deadline) {
+                // Every account's starts wait for the lock; all is looked at again after.
+                drop(starts);
+                self.until_left(&asked, &accounts, deadline).await?;
+                continue;
+            }
             let ended = match self.find(&self.resolve(&asked)) {
                 Found::Live(live) if live.runner.status().borrow().ended.is_none() => {
                     let status = live.runner.status().borrow().clone();
@@ -158,7 +181,7 @@ impl ChatService {
                     });
                 }
                 Found::Live(live) => Some(live),
-                Found::Ended { .. } | Found::Closed => None,
+                Found::Ended { .. } | Found::Closed => let_go.clone(),
             };
             if self.surroundings.hosts.app_runs_claude(&session)
                 || self.held_as_known(&session).is_some()
@@ -173,9 +196,26 @@ impl ChatService {
                 .plan_as(&asked, ended.as_ref(), true)
                 .await
                 .map_err(Block::refusal)?;
-            if let Some(ready) = disks.remove(&plan.owner) {
-                ready?;
-                break (starts, ended, plan);
+            if self.is_leaving(&asked, &plan.seen_by, deadline) {
+                // Under another account that sees it: waited for as above.
+                accounts.extend(plan.seen_by);
+                continue;
+            }
+            if let Some(ready) = disks.get(&plan.owner) {
+                ready.clone()?;
+                match &ended {
+                    // Its `claude` went on in the terminal, or is slow to go: it ends first.
+                    Some(live) if live.host.has_claude() => {
+                        drop(starts);
+                        live.runner.close().await;
+                        tokio::time::timeout_at(deadline, live.host.until_claude_ended())
+                            .await
+                            .map_err(|_| super::service::in_use())?;
+                        let_go = Some(Arc::clone(live));
+                        continue;
+                    }
+                    _ => break (starts, ended, plan),
+                }
             }
             // Another account's: its disk is asked with the lock let go, and all the rest is
             // looked at again. Each account's is asked once, so this ends.
@@ -257,6 +297,54 @@ impl ChatService {
         })
     }
 
+    /// Whether a `claude` of `chat` is on its way out, under one of `accounts` if its host was
+    /// removed. What it is told by then goes with it, and another beside it would write the same
+    /// record. A tab that says it closes counts until `deadline` (`Live::is_leaving`).
+    fn is_leaving(
+        &self,
+        chat: &ChatRef,
+        accounts: &[cm_model::InstanceId],
+        deadline: Instant,
+    ) -> bool {
+        if let Found::Live(live) = self.find(&self.resolve(chat)) {
+            if live.is_leaving(Instant::now() >= deadline) {
+                return true;
+            }
+            // It runs, whatever else of it ends.
+            if live.runner.status().borrow().ended.is_none() {
+                return false;
+            }
+        }
+        let hosts = &self.surroundings.hosts;
+        let is_removed = |account: &cm_model::InstanceId| {
+            let leaving = hosts.leaving(*account, &chat.session);
+            !leaving.is_empty()
+        };
+        // One whose runner was let go has nothing left to run for.
+        let is_let_go = |host: &Arc<Host>| {
+            !self.runs_in(&host.id) && host.has_claude() && host.lock().is_daemons()
+        };
+        accounts.iter().any(is_removed) || hosts.running(&chat.session).iter().any(is_let_go)
+    }
+
+    /// Waits until no `claude` of `chat` is on its way out any more ([`Self::is_leaving`]); in use
+    /// when one still is at `deadline`. Never under the lock of `starts`.
+    async fn until_left(
+        &self,
+        chat: &ChatRef,
+        accounts: &[cm_model::InstanceId],
+        deadline: Instant,
+    ) -> Result<(), ApiError> {
+        while self.is_leaving(chat, accounts, deadline) {
+            if Instant::now() >= deadline {
+                tracing::info!("a phone was kept from a conversation that did not end in time");
+                return Err(super::service::in_use());
+            }
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        Ok(())
+    }
+
     /// How `chat` would go on: under which account, in which folder, from what was kept.
     /// `ended` is the service's own conversation that ended, still readable.
     pub(super) async fn plan(
@@ -310,6 +398,7 @@ impl ChatService {
                 cwd,
                 kept: None,
                 last,
+                seen_by: vec![owner],
             });
         }
         let archive = &self.surroundings.archive;
@@ -344,6 +433,7 @@ impl ChatService {
             cwd,
             kept,
             last,
+            seen_by: sharing.accounts.iter().copied().map(model_id).collect(),
         })
     }
 
@@ -465,3 +555,7 @@ fn lowered(chat: &ChatRef) -> ChatRef {
         session: chat.session.to_ascii_lowercase(),
     }
 }
+
+#[cfg(test)]
+#[path = "take_up_tests.rs"]
+mod tests;

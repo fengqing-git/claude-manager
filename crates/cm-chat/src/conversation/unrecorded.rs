@@ -8,14 +8,25 @@ use super::events::prompt_key;
 use super::queue::Entry;
 use super::reach::holds;
 
+/// What the CLI said of a message since its Enter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Heard {
+    Nothing,
+    /// It took it: the conversation shows it.
+    Told,
+    /// Not to be known any more: its whole turn may be among what was lost.
+    Lost,
+}
+
 #[derive(Debug, Clone)]
 struct Message {
     /// The person's; what the daemon sent is the daemon's to follow.
     entries: Vec<Entry>,
     /// As it was entered.
     text: String,
-    /// The CLI told of it: the conversation shows it.
-    is_told: bool,
+    heard: Heard,
+    /// Nothing came of it in time. The person's own hooks may still be at it.
+    is_late: bool,
 }
 
 impl Message {
@@ -27,6 +38,16 @@ impl Message {
             holds(row, &self.text)
         }
     }
+
+    fn keys(&self) -> Vec<String> {
+        self.entries.iter().map(|entry| entry.key.clone()).collect()
+    }
+}
+
+/// A message nothing came of in time, which the CLI never told of.
+pub(super) struct Unstarted {
+    pub(super) text: String,
+    pub(super) keys: Vec<String>,
 }
 
 /// Oldest first.
@@ -34,8 +55,9 @@ impl Message {
 pub(super) struct Unrecorded(Vec<Message>);
 
 impl Unrecorded {
-    pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    /// Something of it still has its time to start a turn.
+    pub(super) fn is_awaited(&self) -> bool {
+        self.0.iter().any(|message| !message.is_late)
     }
 
     pub(super) fn entered(&mut self, mut entries: Vec<Entry>, text: &str) {
@@ -43,28 +65,31 @@ impl Unrecorded {
         self.0.push(Message {
             entries,
             text: text.to_owned(),
-            is_told: false,
+            heard: Heard::Nothing,
+            is_late: false,
         });
     }
 
     /// The CLI took a prompt of the person's: the message `row` holds, else the oldest it said
-    /// nothing of yet, since a plugin of theirs may change the words.
-    pub(super) fn told(&mut self, row: &str) {
-        let is_untold = |message: &Message| !message.is_told;
-        let at = self
+    /// nothing of yet, since a plugin of theirs may change the words. A late one comes last: the
+    /// person may have sent its words again. The keys it was sent under.
+    pub(super) fn told(&mut self, row: &str) -> Vec<String> {
+        let untold = self
             .0
-            .iter()
-            .position(|message| is_untold(message) && message.is_in(row))
-            .or_else(|| self.0.iter().position(is_untold));
-        if let Some(message) = at.and_then(|at| self.0.get_mut(at)) {
-            message.is_told = true;
-        }
+            .iter_mut()
+            .filter(|message| message.heard == Heard::Nothing);
+        let Some(message) = untold.min_by_key(|message| (!message.is_in(row), message.is_late))
+        else {
+            return Vec::new();
+        };
+        message.heard = Heard::Told;
+        message.keys()
     }
 
     /// Whether it took them is not to be known any more.
-    pub(super) fn all_told(&mut self) {
+    pub(super) fn all_lost(&mut self) {
         for message in &mut self.0 {
-            message.is_told = true;
+            message.heard = Heard::Lost;
         }
     }
 
@@ -76,21 +101,28 @@ impl Unrecorded {
     }
 
     /// A turn begins once the record holds its prompt, which the CLI told of before. One it told
-    /// nothing before is another's: a background task's end starts its own.
+    /// nothing before is another's: a background task's end starts its own. Whatever begins, a
+    /// late message is behind it.
     pub(super) fn turn_started(&mut self) {
-        self.0.retain(|message| !message.is_told);
+        self.0
+            .retain(|message| message.heard == Heard::Nothing && !message.is_late);
     }
 
-    /// Nothing came of them in time: the words of those the CLI never told of. What it told of
-    /// during a turn waits for that one's next step or its end, however long that takes.
-    pub(super) fn give_up(&mut self, is_turn_running: bool) -> Vec<String> {
-        let (told, untold): (Vec<_>, Vec<_>) = std::mem::take(&mut self.0)
-            .into_iter()
-            .partition(|message| message.is_told);
-        if is_turn_running {
-            self.0 = told;
+    /// Nothing came of them in time: those the CLI never told of, each once. All but what may have
+    /// had its turn are kept until one begins, should `claude` end before.
+    pub(super) fn give_up(&mut self) -> Vec<Unstarted> {
+        self.0.retain(|message| message.heard != Heard::Lost);
+        let mut untold = Vec::new();
+        for message in self.0.iter_mut().filter(|message| !message.is_late) {
+            message.is_late = true;
+            if message.heard == Heard::Nothing {
+                untold.push(Unstarted {
+                    text: message.text.clone(),
+                    keys: message.keys(),
+                });
+            }
         }
-        untold.into_iter().map(|message| message.text).collect()
+        untold
     }
 
     pub(super) fn entries(&self) -> impl Iterator<Item = &Entry> {

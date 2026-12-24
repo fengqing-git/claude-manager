@@ -7,6 +7,7 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { actAsViewer, patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { apiError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import type { InstanceView } from '@/ipc/types';
 import { movingAccount } from '@/test/disks';
@@ -135,6 +136,24 @@ describe('the conversation sidebar', () => {
     await user.click(within(folder).getByText('app'));
     expect(folder).toHaveAttribute('aria-expanded', 'false');
     expect(mark()).toBe('waiting');
+    expect(label(folder)).toMatch(/段對話，有對話等你回答$/);
+    unmount();
+  });
+
+  it('marks a folded folder while one in it waits for a sign-in, and says so', async () => {
+    const { openTab, updateTab } = useTerminalStore.getState();
+    const tabId = openTab(1, 'claude', APP, { chat: true, resume: SPEED });
+    const error = apiError('engine_signed_out', 'no', { engine: 'cli' });
+    updateTab(tabId, { phase: 'failed', error });
+    const { user, unmount } = render();
+    const tree = await list();
+    await within(tree).findByRole('row', { name: /^首頁載入速度，.*，等你回答$/ });
+    const folder = within(tree).getByRole('row', { name: /^app，Developer，/ });
+    expect(folder.querySelector('[data-activity]')).toBeNull();
+    expect(label(folder)).toMatch(/段對話$/);
+    await user.click(within(folder).getByText('app'));
+    expect(folder).toHaveAttribute('aria-expanded', 'false');
+    expect(folder.querySelector('[data-activity]')).toHaveAttribute('data-activity', 'waiting');
     expect(label(folder)).toMatch(/段對話，有對話等你回答$/);
     unmount();
   });

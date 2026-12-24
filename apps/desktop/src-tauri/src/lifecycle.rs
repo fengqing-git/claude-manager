@@ -1,15 +1,17 @@
 //! Starting and quitting. The window stays hidden until the interface has painted, so it
 //! never flashes empty; a launch by the login item may then stay in the background instead
 //! (`dock`). Quitting is the interface's decision: its quit dialog may ask whether running
-//! accounts keep going, and then calls back with the choice.
+//! accounts keep going, and then calls back with the choice. An interface that does not even
+//! say that it heard is stuck, and the app quits without it.
 
 use std::ffi::OsStr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use cm_proto::ApiError;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime};
+use tokio::sync::watch;
 
 use crate::link::DaemonLink;
 use crate::{dock, leaving, window};
@@ -17,6 +19,8 @@ use crate::{dock, leaving, window};
 pub(crate) const QUIT_EVENT: &str = "cm://quit";
 /// A page that hasn't painted by then is shown anyway: a visible error beats an invisible app.
 const FIRST_PAINT_TIMEOUT: Duration = Duration::from_secs(5);
+/// A page that has not said by then that it heard a request to quit is stuck.
+const HEARD_WAIT: Duration = Duration::from_secs(3);
 /// `--login-item`: the login item started this run (macOS; the LaunchAgent passes it).
 pub(crate) const LOGIN_ITEM_FLAG: &str = "--login-item";
 
@@ -38,6 +42,16 @@ pub(crate) struct Lifecycle {
     /// Asks for attention when it first shows behind whatever is in front: a linked window the
     /// person may be waiting for.
     asks_for_attention: bool,
+    /// The number of the last request to quit.
+    last_quit: AtomicU32,
+    /// The last of those requests the page said it heard.
+    heard_quit: watch::Sender<u32>,
+}
+
+/// A request to quit, on its way to the page.
+struct Asked {
+    number: u32,
+    heard: watch::Receiver<u32>,
 }
 
 impl Lifecycle {
@@ -51,6 +65,8 @@ impl Lifecycle {
             has_shown: AtomicBool::new(false),
             stays_hidden,
             asks_for_attention: false,
+            last_quit: AtomicU32::new(0),
+            heard_quit: watch::Sender::new(0),
         }
     }
 
@@ -70,6 +86,19 @@ impl Lifecycle {
 
     fn has_painted(&self) -> bool {
         self.has_painted.load(Ordering::SeqCst)
+    }
+
+    /// The next request to quit.
+    fn ask_to_quit(&self) -> Asked {
+        Asked {
+            number: self.last_quit.fetch_add(1, Ordering::SeqCst) + 1,
+            heard: self.heard_quit.subscribe(),
+        }
+    }
+
+    fn quit_heard(&self, number: u32) {
+        self.heard_quit
+            .send_modify(|heard| *heard = (*heard).max(number));
     }
 }
 
@@ -105,6 +134,8 @@ pub(crate) fn has_shown<R: Runtime>(app: &AppHandle<R>) -> bool {
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct QuitRequest {
+    /// Tells it from the others; the page says it back.
+    number: u32,
     stop_all: bool,
 }
 
@@ -186,22 +217,62 @@ pub(crate) fn holds_reveal<R: Runtime>(app: &AppHandle<R>) -> bool {
         || !lifecycle.is_reveal_pending.swap(false, Ordering::SeqCst)
 }
 
-/// ⌘Q, ⌥⌘Q, or Quit in the menu bar extra. Without a working page, quits at once and
-/// leaves the accounts running, which is what "keep running" does.
+/// ⌘Q, ⌥⌘Q, or Quit in the menu bar extra. Without a working page, quits by itself and leaves
+/// the accounts running, which is what "keep running" does: at once when the page never painted,
+/// and after [`HEARD_WAIT`] when it does not say that it heard.
 pub(crate) fn request_quit<R: Runtime>(app: &AppHandle<R>, stop_all: bool) {
-    if has_painted(app) {
-        match app.emit_to(window::MAIN, QUIT_EVENT, QuitRequest { stop_all }) {
-            Ok(()) => return,
-            Err(error) => tracing::warn!(%error, "could not ask the window about quitting"),
-        }
-    }
+    let asked = ask_page(app, stop_all);
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    let directly = async move {
         if let Err(error) = quit(&app, stop_all).await {
             tracing::warn!(code = %error.code, error = %error.message, "quitting without stopping the accounts");
             app.exit(0);
         }
+    };
+    tauri::async_runtime::spawn(async move {
+        match asked {
+            Some(asked) => unless_heard(asked, directly).await,
+            None => directly.await,
+        }
     });
+}
+
+/// Hands the page the next request to quit; `None` when there is no page to ask.
+fn ask_page<R: Runtime>(app: &AppHandle<R>, stop_all: bool) -> Option<Asked> {
+    if !has_painted(app) {
+        return None;
+    }
+    let asked = app.state::<Lifecycle>().ask_to_quit();
+    let request = QuitRequest {
+        number: asked.number,
+        stop_all,
+    };
+    match app.emit_to(window::MAIN, QUIT_EVENT, request) {
+        Ok(()) => Some(asked),
+        Err(error) => {
+            tracing::warn!(%error, "could not ask the window about quitting");
+            None
+        }
+    }
+}
+
+/// Quits with `directly` unless the page says in time that it heard `asked`, or a later request:
+/// from then on quitting is between the page and the person, however long they think about it.
+async fn unless_heard(mut asked: Asked, directly: impl Future<Output = ()>) {
+    let heard = asked.heard.wait_for(|heard| *heard >= asked.number);
+    let is_heard = tokio::time::timeout(HEARD_WAIT, heard)
+        .await
+        .is_ok_and(|heard| heard.is_ok());
+    if is_heard {
+        return;
+    }
+    tracing::warn!("the interface does not answer; quitting without it");
+    directly.await;
+}
+
+/// The page got the request to quit `number`, and sees to it from here.
+pub(crate) fn quit_heard<R: Runtime>(app: &AppHandle<R>, number: u32) {
+    app.state::<Lifecycle>().quit_heard(number);
 }
 
 /// Ends the app. With `stop_all`, the daemon stops every account and exits first; the
@@ -252,7 +323,179 @@ pub(crate) fn keep_daemon_on_quit() {}
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex, mpsc};
+
+    use serde_json::{Value, json};
+    use tauri::Listener;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+    use tauri::webview::InvokeRequest;
+    use tokio::time::Instant;
+
     use super::*;
+    use crate::commands;
+
+    /// An app that notes when it quits without its page.
+    struct App {
+        lifecycle: Lifecycle,
+        began: Instant,
+        quits: Arc<Mutex<Vec<(u32, Duration)>>>,
+    }
+
+    impl App {
+        fn new() -> Self {
+            Self {
+                lifecycle: Lifecycle::new(false, false),
+                began: Instant::now(),
+                quits: Arc::default(),
+            }
+        }
+
+        /// ⌘Q: the number of the request.
+        fn ask(&self) -> u32 {
+            let asked = self.lifecycle.ask_to_quit();
+            let (number, began) = (asked.number, self.began);
+            let quits = Arc::clone(&self.quits);
+            let directly = async move { quits.lock().unwrap().push((number, began.elapsed())) };
+            tokio::spawn(unless_heard(asked, directly));
+            number
+        }
+
+        /// The requests it quit for by itself.
+        fn quits(&self) -> Vec<u32> {
+            let quits = self.quits.lock().unwrap();
+            quits.iter().map(|(number, _)| *number).collect()
+        }
+    }
+
+    async fn after(millis: u64) {
+        tokio::time::sleep(Duration::from_millis(millis)).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn quits_by_itself_within_seconds_when_the_page_says_nothing() {
+        let app = App::new();
+        let request = app.ask();
+        after(2_900).await;
+        assert!(app.quits().is_empty(), "the page may only be busy");
+        after(3_600_000).await;
+        assert_eq!(app.quits(), [request], "once");
+        let (_, took) = app.quits.lock().unwrap()[0];
+        assert!(took < Duration::from_millis(3_100), "{took:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn never_quits_by_itself_while_the_page_asks_however_long_the_person_thinks() {
+        // Whether the page says so at once, or only just in time.
+        for heard_after in [0, 2_900] {
+            let app = App::new();
+            let request = app.ask();
+            after(heard_after).await;
+            app.lifecycle.quit_heard(request);
+            after(60_000).await;
+            assert!(app.quits().is_empty(), "a minute, {heard_after}");
+            // Asked again while the question is up.
+            let again = app.ask();
+            app.lifecycle.quit_heard(again);
+            after(3_600_000).await;
+            assert!(app.quits().is_empty(), "an hour, {heard_after}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_request_that_went_unheard_does_not_end_the_question_of_a_later_one() {
+        let app = App::new();
+        app.ask();
+        after(2_000).await;
+        let second = app.ask();
+        app.lifecycle.quit_heard(second);
+        after(60_000).await;
+        assert!(app.quits().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_stuck_since_it_last_heard_is_not_waited_for() {
+        let app = App::new();
+        let first = app.ask();
+        app.lifecycle.quit_heard(first);
+        after(60_000).await;
+        let second = app.ask();
+        // Said late, or once more: it is still about the first.
+        app.lifecycle.quit_heard(first);
+        after(2_900).await;
+        assert!(app.quits().is_empty());
+        after(200).await;
+        assert_eq!(app.quits(), [second]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_request_nobody_can_hear_any_more_is_not_waited_for() {
+        let app = App::new();
+        let request = app.ask();
+        let quits = Arc::clone(&app.quits);
+        drop(app);
+        after(1).await;
+        let quits = quits.lock().unwrap();
+        assert!(matches!(&quits[..], [(number, _)] if *number == request));
+    }
+
+    /// From the request to the page's word that it heard it, through the app's own permissions:
+    /// one that is refused has the app quit under the page's question.
+    #[test]
+    fn the_page_is_asked_by_number_and_may_say_that_it_heard() {
+        let app = mock_builder()
+            .manage(Lifecycle::new(true, false))
+            .invoke_handler(tauri::generate_handler![commands::app::app_quit_heard])
+            .build(tauri::generate_context!(test = true))
+            .unwrap();
+        let window = |label: &str| {
+            tauri::WebviewWindowBuilder::new(&app, label, Default::default())
+                .build()
+                .unwrap()
+        };
+        let (main, desktop) = (window("main"), window("desktop-7"));
+        let (tell, told) = mpsc::channel();
+        app.listen_any(QUIT_EVENT, move |event| {
+            tell.send(event.payload().to_owned()).unwrap();
+        });
+        let handle = app.handle();
+        assert!(ask_page(handle, false).is_none(), "it never painted");
+        painted(handle);
+        let first = ask_page(handle, false).unwrap();
+        let second = ask_page(handle, true).unwrap();
+        let requests: Vec<Value> = told
+            .try_iter()
+            .map(|payload| serde_json::from_str(&payload).unwrap())
+            .collect();
+        assert_eq!(
+            requests,
+            [
+                json!({"number": 1, "stopAll": false}),
+                json!({"number": 2, "stopAll": true}),
+            ]
+        );
+
+        let hears = |window: &tauri::WebviewWindow<MockRuntime>, number: u32| {
+            get_ipc_response(
+                window,
+                InvokeRequest {
+                    cmd: "app_quit_heard".to_owned(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: window.url().unwrap(),
+                    body: InvokeBody::Json(json!({ "number": number })),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_owned(),
+                },
+            )
+        };
+        assert!(hears(&desktop, 2).is_err());
+        assert_eq!(*first.heard.borrow(), 0);
+        assert!(hears(&main, first.number).is_ok());
+        assert_eq!(*second.heard.borrow(), 1);
+        assert!(hears(&main, second.number).is_ok());
+        assert_eq!(*second.heard.borrow(), 2);
+    }
 
     #[test]
     fn the_background_service_opens_the_app_out_of_the_way_by_its_flag_alone() {

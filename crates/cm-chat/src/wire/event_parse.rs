@@ -165,6 +165,7 @@ fn parse_turn_end(raw: &Object) -> Option<BridgeEvent> {
         duration_ms: count(raw.get("durationMs")),
         usage,
         cost_usd: number(raw.get("costUsd")).filter(|cost| *cost >= 0.0),
+        is_cut: is_true(raw.get("isCut")),
     })
 }
 

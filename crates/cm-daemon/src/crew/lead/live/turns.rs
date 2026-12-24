@@ -17,6 +17,8 @@ pub(super) struct Turns<'a> {
     is_on: bool,
     card_since: Option<Timestamp>,
     pub(super) owes_open_items: bool,
+    /// When Claude last began to put something out.
+    answered_at: Option<Timestamp>,
 }
 
 impl<'a> Turns<'a> {
@@ -27,6 +29,7 @@ impl<'a> Turns<'a> {
             is_on: false,
             card_since: None,
             owes_open_items: false,
+            answered_at: None,
         }
     }
 
@@ -46,6 +49,12 @@ impl<'a> Turns<'a> {
             self.leads.core.turn_state(&self.goal, is_on, card_since);
         }
     }
+
+    /// Claude put something out. Whether what is open is still to be told.
+    pub(super) fn answers(&mut self, at: Timestamp) -> bool {
+        self.answered_at = Some(at);
+        self.owes_open_items
+    }
 }
 
 /// However a run ends, its lead is in no turn after it.
@@ -58,10 +67,19 @@ impl Drop for Turns<'_> {
 }
 
 impl Follow<'_> {
-    /// Gives a lead whose context was compacted or cleared what is open, once it works again or
-    /// the person speaks to it.
+    /// Whether Claude put something out in the turn under way. By the time, as the turn's start
+    /// and what came in it are heard of in either order.
+    fn is_answering(&self) -> bool {
+        let status = self.started.live.runner.status();
+        let began = status.borrow().status.turn_started_at;
+        began.is_some_and(|began| self.turns.answered_at >= Some(began))
+    }
+
+    /// Gives a lead whose context was compacted or cleared what is open, once Claude answers
+    /// again: right behind the words that began the turn, it would have Claude Code cut the turn
+    /// short and begin another.
     pub(super) async fn give_open_items(&mut self, daemon: &Daemon, is_turn_on: bool) {
-        if !self.turns.owes_open_items || !(is_turn_on || self.is_person_heard) {
+        if !self.turns.owes_open_items || !is_turn_on || !self.is_answering() {
             return;
         }
         let goal = &self.slot.goal;

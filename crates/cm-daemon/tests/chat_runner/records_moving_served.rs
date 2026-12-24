@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use cm_daemon::testing::{ProbeLaunch, Records, records_in_linux};
+use cm_proto::chat::{ChatAction, ChatCommand, ChatEventBody, PermissionModeId};
 use cm_proto::{
     ChatHost, ChatHostEndedBy, ChatHostRoleState, ChatHostState, ChatHostTarget, ChatHostWait,
     ErrorCode, StopInstance, method,
@@ -13,10 +14,12 @@ use serde_json::json;
 
 use crate::record_gone_served::{args_of, taking_up, terminal_until};
 use crate::served::{Served, eventually};
-use crate::support::{NEXT, Run, SESSION, file_until};
+use crate::support::{NEXT, Run, SESSION, commands_until, file_until, hello, open};
 
 /// More than a start takes that waits for nothing.
 const A_WHILE: Duration = Duration::from_secs(1);
+/// More than a `claude` that is started again has to say `hello`.
+const PAST_HELLO: Duration = Duration::from_secs(90);
 /// One more conversation that this computer has no record of.
 const LATER: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 
@@ -198,5 +201,56 @@ async fn a_lead_is_not_stuck_while_it_waits() {
     finds(&run, &host, Records::Joined);
     file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
     eventually(|| async { probe.status().is_stuck }).await;
+    run.stop().await;
+}
+
+/// Nor does the wait use up the time a `claude` that is started again has to say `hello`. On one
+/// thread, whose clock can be moved.
+#[tokio::test]
+async fn a_switch_to_full_access_is_not_given_up_while_it_waits() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let launch = ProbeLaunch::Resume(SESSION.into());
+    let mut probe = run.chat(&host.id, launch).await;
+    let mut viewer = open(&mut probe).await;
+    file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    let bridge = run.bridge(&host.id);
+    commands_until(&bridge, |command| command["type"] == "read_modes").await;
+
+    finds(&run, &host, Records::Moving);
+    let switch = ChatCommand {
+        chat: probe.status().chat,
+        key: "full".into(),
+        action: ChatAction::SetMode {
+            mode: PermissionModeId::Bypass,
+            confirm_dangerous: true,
+        },
+        viewer: None,
+    };
+    let switched = probe.command(switch, Vec::new()).await;
+    assert!(switched.is_ok(), "{switched:?}");
+    let moving = Some(ChatHostWait::ConversationsMoving);
+    eventually(|| async { waits_for(&run, &host).await == moving }).await;
+    tokio::time::sleep(A_WHILE).await;
+    tokio::time::pause();
+    tokio::time::advance(PAST_HELLO).await;
+    tokio::time::resume();
+    tokio::time::sleep(A_WHILE).await;
+    assert_eq!(waits_for(&run, &host).await, moving);
+
+    finds(&run, &host, Records::Joined);
+    let args = file_until(&run.ctl_file("claude-2.args"), |bytes| !bytes.is_empty()).await;
+    let args: Vec<String> = serde_json::from_slice(&args).unwrap();
+    let is_full = args.contains(&"--dangerously-skip-permissions".into());
+    assert!(is_full && is_taking_up(&args, SESSION), "{args:?}");
+    run.say(&host.id, &[hello(SESSION)]);
+    let is_switched = |body: &ChatEventBody| {
+        matches!(body, ChatEventBody::ControlsChanged { controls }
+            if controls.mode == Some(PermissionModeId::Bypass) && controls.switching.is_none())
+    };
+    viewer
+        .until(&mut probe, |viewer| viewer.has(is_switched))
+        .await;
     run.stop().await;
 }

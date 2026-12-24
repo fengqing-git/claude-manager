@@ -44,7 +44,7 @@
       "body": "装了带设置的插件后，会显示在这里。"
     },
     "panelTabs": "右栏",
-    "crewTab": "任务",
+    "crewTab": "协作",
     "toolbarButton": "{page}（{plugin}）",
     "disconnected": {
       "title": "和后台服务的连接中断了",

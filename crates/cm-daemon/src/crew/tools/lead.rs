@@ -14,6 +14,7 @@ use super::lead_args::{
     Answer, ApplyLineup, Close, Goals, Land, Members, Move, Notes, OneTask, Send, Start, Tasks,
     Update, read,
 };
+use super::lead_decide::ONCE_ONLY;
 use super::lead_held;
 use super::lead_more::{Target, of, target};
 use super::lead_verify as verify;
@@ -525,6 +526,7 @@ impl Lead<'_> {
         let begun = self.call.begin().await?;
         let words = answer.answer.clone();
         let is_closing = is_menu(&question) && words.as_deref().is_some_and(is_close_menu);
+        let is_once_only = answer.always && question.is_once_only;
         let answered = if is_command {
             let approve = answer.approve.ok_or_else(|| {
                 invalid(
@@ -565,7 +567,13 @@ impl Lead<'_> {
         };
         match answered {
             Ok(task) if is_closing => Ok(answers::menu_closed(&task)),
-            Ok(task) => Ok(json!({"task": answers::row(&task), "next": answers::WAIT})),
+            Ok(task) => {
+                let mut said = json!({"task": answers::row(&task), "next": answers::WAIT});
+                if is_once_only {
+                    said["once_only"] = json!(ONCE_ONLY);
+                }
+                Ok(said)
+            }
             // What Claude Code's terminal holds takes no words.
             Err(error) if matches!(error.param("reason"), Some("in_terminal" | "menu_gone")) => {
                 drop(begun);

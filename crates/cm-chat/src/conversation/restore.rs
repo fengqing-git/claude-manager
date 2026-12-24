@@ -1,10 +1,12 @@
 //! What the service keeps of a conversation across a restart (`stage2.md`, daemon 重新啟動):
-//! the messages waiting in its queue, whole, and whether a turn's end went unseen. ［繼續］
-//! starts a conversation again with `--resume` and hands them back: they go once it is free.
+//! the messages waiting in its queue, whole, the keys of those taken back, and whether the last
+//! turn's end went unseen, or never came. ［繼續］ starts a conversation again with `--resume`
+//! and hands them back: what waits goes once it is free.
 
 use cm_chat_proto::desktop::DesktopUsageLimit;
 use cm_chat_proto::limits::{MAX_IMAGES, MAX_SEND_CHARS, is_valid_key};
 use cm_chat_proto::{ChatCommandResult, ChatImage, Timestamp, notice};
+use serde::{Deserialize, Serialize};
 
 use super::queue::Entry;
 use super::{Conversation, Effects, PersonMessages};
@@ -18,6 +20,16 @@ pub struct WaitingMessage {
     pub images: Vec<ChatImage>,
     /// It goes only once the person sends it again, and so does what stands behind it.
     pub is_held: bool,
+}
+
+/// A message taken back out of the queue, as the service keeps it: only that it went nowhere.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WithdrawnKey {
+    /// The key of the `send` that queued it.
+    pub key: String,
+    /// The hour a key is known for counts from then.
+    pub at: Timestamp,
 }
 
 impl From<&Entry> for WaitingMessage {
@@ -83,10 +95,38 @@ impl Conversation {
             .collect()
     }
 
+    /// What to keep for a restart of the messages taken back within the hour, oldest first.
+    pub fn withdrawn(&mut self, now: Timestamp) -> Vec<WithdrawnKey> {
+        match &mut self.successor {
+            Some(successor) => successor.withdrawn(now),
+            None => self.keys.withdrawn(now),
+        }
+    }
+
+    /// Goes on with those a restart kept: whoever asks is still told so, and none goes when its
+    /// `send` is repeated.
+    pub fn take_up_withdrawn(&mut self, now: Timestamp, kept: Vec<WithdrawnKey>) {
+        for WithdrawnKey { key, at } in kept {
+            if is_valid_key(&key) {
+                self.keys.withdraw(&key, at.min(now));
+            }
+        }
+    }
+
+    /// Whether the last turn did not finish: it runs, or what the conversation ran on ended under
+    /// it and none began since.
+    pub fn is_turn_unfinished(&self) -> bool {
+        match &self.successor {
+            Some(successor) => successor.is_turn_unfinished(),
+            None => self.turn.is_unfinished() || self.turn.was_cut_off,
+        }
+    }
+
     /// A turn ran as what the conversation runs on ended under it: nothing of that goes on, and
     /// the log says so before anything else.
     pub fn note_interrupted(&mut self, now: Timestamp) -> Effects {
         self.now = now;
+        self.turn.was_cut_off = true;
         self.add_notice(notice::TURN_INTERRUPTED, "");
         self.take_effects()
     }

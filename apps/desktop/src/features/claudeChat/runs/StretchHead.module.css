@@ -192,9 +192,18 @@
   }
 }
 
-/* Narrower still: what was done, how often, and how it went. */
+/* Narrower still: what was done, how often, and how it went. A stop on the way is read out only. */
 @container stretch (max-width: 420px) {
   .detail {
     display: none;
+  }
+
+  .stopped {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

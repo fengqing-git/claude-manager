@@ -90,6 +90,15 @@ fn check_mode(field: &'static str, mode: PermissionModeId) -> Result<(), Request
     }
 }
 
+/// A mode to go over to: never `dontAsk`, which no key of the CLI's leads back to.
+fn check_next_mode(field: &'static str, mode: PermissionModeId) -> Result<(), RequestError> {
+    if mode == PermissionModeId::DontAsk {
+        Err(RequestError::Unsupported(field))
+    } else {
+        check_mode(field, mode)
+    }
+}
+
 fn check_images(images: &[String]) -> Result<(), RequestError> {
     if images.len() > limits::MAX_IMAGES {
         return Err(RequestError::TooLong {
@@ -226,7 +235,7 @@ fn check_answer(answer: &CardAnswer) -> Result<(), RequestError> {
             PlanDecision::Approve { then } if *then == PermissionModeId::Bypass => {
                 Err(RequestError::Unconfirmed)
             }
-            PlanDecision::Approve { then } => check_mode("answer.then", *then),
+            PlanDecision::Approve { then } => check_next_mode("answer.then", *then),
             PlanDecision::KeepPlanning { note } => {
                 check_text("answer.note", note, limits::MAX_NOTE_CHARS)
             }
@@ -249,7 +258,7 @@ fn check_action(action: &ChatAction) -> Result<(), RequestError> {
             mode,
             confirm_dangerous,
         } => {
-            check_mode("mode", *mode)?;
+            check_next_mode("mode", *mode)?;
             if *mode == PermissionModeId::Bypass && !confirm_dangerous {
                 return Err(RequestError::Unconfirmed);
             }

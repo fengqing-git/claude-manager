@@ -13,6 +13,9 @@ use crate::crew::directory::validate::{self, invalid};
 const MAX_DECISIONS: usize = 20;
 /// The most of the lead's note to the person on a command it passes on.
 const MAX_ADVICE_BYTES: usize = 4 * 1024;
+/// Beside an approval that was to hold (`always`) and does not.
+pub(super) const ONCE_ONLY: &str = "approved this once, not always: the script it runs was not \
+     read, so the same command is asked about again";
 
 impl Lead<'_> {
     pub(super) async fn answer_any(&self, mut answer: Answer) -> Result<Value, ApiError> {
@@ -56,11 +59,17 @@ impl Lead<'_> {
             let task = crate::team::stream::clean(&decision.task, 20);
             let question = crate::team::stream::clean(&decision.question, 20);
             let row = match self.decide(decision).await {
-                Ok((title, result)) => json!({
-                    "task": {"id": task, "title": title},
-                    "question": question,
-                    "result": result,
-                }),
+                Ok((said, result)) => {
+                    let mut row = json!({
+                        "task": {"id": task, "title": said["task"]["title"]},
+                        "question": question,
+                        "result": result,
+                    });
+                    if let Some(once_only) = said.get("once_only") {
+                        row["once_only"] = once_only.clone();
+                    }
+                    row
+                }
                 Err(error) => json!({
                     "task": {"id": task},
                     "question": question,
@@ -73,7 +82,7 @@ impl Lead<'_> {
         Ok(json!({"results": results, "next": answers::WAIT}))
     }
 
-    /// The task's title and what became of the command.
+    /// What `answer` said, and what became of the command.
     async fn decide(&self, decision: Decision) -> Result<(Value, &'static str), ApiError> {
         let view = self.own(&decision.task).await?;
         let is_command = view
@@ -107,7 +116,7 @@ impl Lead<'_> {
             let why = said["why"].as_str().unwrap_or("nothing was decided");
             return Err(ApiError::invalid_request(why.to_owned()));
         }
-        Ok((said["task"]["title"].clone(), result))
+        Ok((said, result))
     }
 
     /// The person decides the command too, with the lead's advice; the lead may still deny it.

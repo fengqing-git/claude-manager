@@ -1,7 +1,13 @@
 // What the mock plays of Claude Code itself, beside its terminal: the permission mode its footer
 // shows, the prompts its session holds, and its input box.
 
-export type MockCliMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions';
+export type MockCliMode =
+  | 'default'
+  | 'acceptEdits'
+  | 'plan'
+  | 'auto'
+  | 'bypassPermissions'
+  | 'dontAsk';
 
 /** What Shift+Tab walks through; full access joins only a session launched with it. */
 const CYCLE: readonly MockCliMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
@@ -13,6 +19,7 @@ const LAUNCH_MODES: Record<string, MockCliMode> = {
   plan: 'plan',
   auto: 'auto',
   bypassPermissions: 'bypassPermissions',
+  dontAsk: 'dontAsk',
 };
 
 /** The mode a starting `claude` is asked for on its command line; null leaves the CLI's own. */

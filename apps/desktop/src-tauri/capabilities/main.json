@@ -37,6 +37,7 @@
     "allow-chat-watch-close",
     "allow-app-ready",
     "allow-app-quit",
+    "allow-app-quit-heard",
     "allow-update-install",
     "allow-update-outcome",
     "allow-app-move-to-applications",

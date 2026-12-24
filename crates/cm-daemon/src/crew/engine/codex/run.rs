@@ -1,5 +1,6 @@
 //! One run over the app server: its turns, steering, interrupting, pausing.
 
+mod commands;
 mod heard;
 
 use std::collections::{HashMap, VecDeque};
@@ -10,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+use self::commands::Commands;
 use super::super::host::{self, Host};
 use super::super::program::process::until;
 use super::super::steps::Steps;
@@ -50,6 +52,8 @@ enum Expecting {
     /// The message's id.
     Steer(String),
     Interrupt,
+    /// Which commands still run: these of them are ended.
+    Terminals(Vec<String>),
 }
 
 pub(super) struct Run<'a> {
@@ -79,6 +83,7 @@ pub(super) struct Run<'a> {
     is_untold: bool,
     items: Items,
     steps: Steps,
+    commands: Commands,
     last_words: String,
     tokens: (Option<u64>, Option<u64>),
     windows: Vec<TeamQuotaReading>,
@@ -126,6 +131,7 @@ impl<'a> Run<'a> {
             is_untold: false,
             items: Items::default(),
             steps: Steps::default(),
+            commands: Commands::default(),
             last_words: String::new(),
             tokens: (None, None),
             windows: Vec::new(),
@@ -466,6 +472,7 @@ impl<'a> Run<'a> {
         }
         self.turn = None;
         self.steps.clear();
+        self.commands = Commands::default();
         self.expecting.clear();
         self.steered_wait();
         if let Some(end) = self.reopen(input).await {

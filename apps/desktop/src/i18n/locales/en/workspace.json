@@ -402,7 +402,7 @@
       "notShared": "It only exists in {name}’s sandbox, so it can’t be opened here. Ask Claude to save it to a shared folder and read it again from there, then open it here.",
       "tooLarge": "This image is over 64 MB, so it can’t be opened here.",
       "notPicture": "This file is no longer an image that can be shown here.",
-      "unreadable": "Couldn’t read this image. Another program may be using it, or its permissions don’t allow reading it."
+      "unreadable": "Couldn’t read this image. It may still be downloading from iCloud, another program may be using it, or its permissions don’t allow reading it."
     },
     "file": {
       "add": "Add files or photos",
@@ -412,7 +412,7 @@
       "tooMany": "A message can carry 10 files at most",
       "failed": "The file was not sent. Try again.",
       "diskFull": "The sandbox is out of disk space. The message was not sent.",
-      "tooLong": "With the file paths the message is too long. Shorten the text or remove a file.",
+      "tooLong": "The message is too long, so it was not sent. Shorten the text, or remove a file if it has any.",
       "unreadable": "{name} couldn’t be read. Drag it here instead.",
       "notKept": "The attachments in the message box were not kept. Add them again."
     },
@@ -447,6 +447,8 @@
       "planDetail": "Research and propose a plan without changing files",
       "auto": "Auto",
       "autoDetail": "A classifier decides which actions need asking",
+      "dontAsk": "Don’t ask",
+      "dontAskDetail": "Refuse anything not allowed beforehand, without asking you",
       "bypass": "Full access",
       "bypassDetail": "Never ask. Use only in an environment you trust",
       "bypassTitle": "Give this tab full access?",
@@ -507,8 +509,8 @@
         "already": "All open sub-sessions are on {target} already",
         "none": "No sub-sessions are open any more",
         "modelOnly": "{count, plural, one {# sub-session is on {model}, but its effort didn’t change} other {# sub-sessions are on {model}, but their effort didn’t change}}",
-        "failed": "Couldn’t switch {count, plural, one {# sub-session} other {# sub-sessions}} to {target}",
-        "error": "Couldn’t switch the sub-sessions to {target}",
+        "failed": "{count, plural, one {# sub-session} other {# sub-sessions}} couldn’t switch to {target}",
+        "error": "The sub-sessions couldn’t switch to {target}",
         "unheard": "Couldn’t confirm whether the sub-sessions switched",
         "unheardDetail": "Some may be on {target} already. Open the model menu again to see how many are left",
         "moreWaiting": "{count, plural, one {# more switches once its turn ends} other {# more switch once their turns end}}",
@@ -580,6 +582,7 @@
       "failed": "{count} failed",
       "allFailed": "all {count} failed",
       "openFailed": "Open the one that failed",
+      "stopped": "{count} stopped",
       "earlier": "{count} earlier",
       "onHost": "{what} on this computer",
       "ranOnHost": "Ran {what} on this computer",
@@ -600,6 +603,20 @@
       "tasks": "looked at {count, plural, one {# task} other {# tasks}}",
       "inFile": "{name}: {line}",
       "about": "{name} ({about})"
+    },
+    "hostJobs": {
+      "live": {
+        "stop": "Stopping {what}",
+        "type": "Typing into {what}"
+      },
+      "done": {
+        "stop": "Told {what} to stop",
+        "type": "Typed into {what}"
+      },
+      "failed": {
+        "stop": "Couldn’t stop {what}",
+        "type": "Couldn’t type into {what}"
+      }
     },
     "done": {
       "run": "Ran {target}",
@@ -687,6 +704,8 @@
         "fork": "Fork into a new conversation",
         "takeOver": "Continue here too",
         "takeOverNote": "Continuing here doesn’t stop it there: both write at once, and their messages mix together. To write only here, stop it there first.",
+        "unsureBody": "Try again in a moment, or fork it: that starts a new conversation with everything so far and leaves the original as it is.",
+        "unsureNote": "If it’s open elsewhere too, both write at once, and their messages mix together.",
         "computer": "this Mac",
         "desktop": "Claude Desktop for {name}",
         "windows": {
@@ -760,7 +779,10 @@
       "notSharedTitle": "This file isn’t in a shared folder",
       "notShared": "It only exists in {name}’s sandbox, so an editor on this computer can’t open it. Share its folder with this account to open it from here.",
       "notFoundTitle": "File not found",
-      "notFound": "{path} doesn’t exist. It may have been moved or deleted."
+      "notFound": "{path} doesn’t exist. It may have been moved or deleted.",
+      "elsewhereTitle": "This file is on the computer of “{label}”",
+      "folderElsewhereTitle": "This folder is on the computer of “{label}”",
+      "elsewhere": "Open it on that computer."
     },
     "org": {
       "repaired": "The plugin folder had been changed, so it was reinstalled.",
@@ -911,7 +933,8 @@
       "discarded": "Waiting message deleted",
       "sent": "Waiting messages sent",
       "titleAsking": "{count, plural, one {# waiting} other {# waiting}} · sent once you answer the question above",
-      "imagesLost": "{count, plural, one {# photo} other {# photos}} couldn’t be brought back. Add {count, plural, one {it} other {them}} again."
+      "imagesLost": "{count, plural, one {# photo} other {# photos}} couldn’t be brought back. Add {count, plural, one {it} other {them}} again.",
+      "endLost": "Only the first 2,000 characters of this message came back. The rest couldn’t be recovered."
     },
     "rewind": {
       "menu": "Rewind",
@@ -1163,7 +1186,7 @@
       "until": "{used} · resets {time}",
       "kept": "{count, plural, one {# message is} other {# messages are}} kept here and won’t be sent automatically",
       "reset": "You can send again",
-      "unsent": "{count, plural, one {# message hasn’t} other {# messages haven’t}} been sent yet",
+      "unsent": "{count, plural, one {# message hasn’t} other {# messages haven’t}} been sent yet and will go with your next one. Take back or delete anything you don’t want sent.",
       "sendNowHint": "Sends them now, without waiting for the reset"
     },
     "turnFailed": {
@@ -1171,13 +1194,80 @@
       "server": "Something went wrong on Claude’s servers, so this turn wasn’t finished.",
       "busy": "Claude’s servers are limiting requests for now (this isn’t your usage limit), so this turn wasn’t finished.",
       "network": "There was a problem with the connection to Claude, so this turn wasn’t finished.",
+      "certificate": "This network uses a certificate that Claude Code doesn’t trust, so it couldn’t reach Claude and this turn wasn’t finished.",
       "signIn": "Claude’s sign-in has ended. Sign in again to go on.",
+      "signedIn": "Claude’s sign-in had ended, so this turn wasn’t finished.",
+      "signInAgain": "Sign in",
       "credit": "The account is out of credit. Add credit to go on.",
       "overLength": "There is more here than Claude can read at once, so this turn wasn’t finished. Send /compact to compact the conversation, or shorten your message, then try again.",
       "messageTooLong": "Your message with its attachments is more than Claude can read at once, so this turn wasn’t finished. Shorten it or attach less, then send it again.",
       "tooLong": "This conversation is too long to go on. Start a new one to continue.",
       "goOnHint": "Press Continue to go on from here. Your message isn’t sent again.",
       "goOnWords": "Continue"
+    },
+    "member": {
+      "live": {
+        "report": "Reporting back",
+        "askLead": "Asking the pilot",
+        "askYou": "Asking you",
+        "approveLead": "Asking the pilot to approve a command",
+        "approveYou": "Asking you to approve a command",
+        "wait": "Setting something to wait for",
+        "jobStart": "Starting a background job",
+        "jobStop": "Stopping a background job",
+        "jobList": "Looking at the background jobs",
+        "note": "Leaving a note",
+        "machines": "Checking the build slots and machines"
+      },
+      "done": {
+        "report": "Reported back",
+        "askLead": "Asked the pilot",
+        "askYou": "Asked you",
+        "approveLead": "Asked the pilot to approve a command",
+        "approveYou": "Asked you to approve a command",
+        "wait": "Set something to wait for",
+        "jobStart": "Started a background job",
+        "jobStop": "Stopped a background job",
+        "jobList": "Looked at the background jobs",
+        "note": "Left a note",
+        "machines": "Checked the build slots and machines"
+      },
+      "noted": "Noted: {text}",
+      "approvedAlready": "That command was approved already",
+      "nothingToWait": "Nothing left to wait for",
+      "what": {
+        "report": "the report",
+        "ask": "a question",
+        "wait": "setting something to wait for",
+        "job": "a background job",
+        "note": "a note",
+        "machines": "checking the build slots and machines"
+      }
+    },
+    "subSessions": {
+      "named": "the sub-session “{title}”",
+      "one": "a sub-session",
+      "live": {
+        "start": "Starting {which}",
+        "send": "Sending a message to {which}",
+        "list": "Checking on the sub-sessions"
+      },
+      "done": {
+        "start": "Started {which}",
+        "send": "Sent a message to {which}",
+        "list": "Checked on the sub-sessions"
+      },
+      "asked": {
+        "start": "Asked to start {which}",
+        "send": "Asked to send a message to {which}"
+      },
+      "failed": {
+        "start": "Couldn’t start {which}",
+        "send": "Couldn’t send a message to {which}",
+        "list": "Couldn’t check on the sub-sessions"
+      },
+      "skipped": "Skipped {which}",
+      "left": "Left a message for {which}"
     }
   },
   "meters": {

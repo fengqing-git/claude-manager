@@ -8,7 +8,7 @@ import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ApiError, ErrorCode, InstanceId } from '@/ipc/types';
 import { GROWS_FOR_MS, type Short } from './room';
-import { tabStarted } from './tabStart';
+import { accountSettled, isUp, type StartingAccount, tabStarted } from './tabStart';
 
 /** How many start at the same time. */
 export const AT_ONCE = 2;
@@ -26,11 +26,9 @@ export interface OpenItem {
   takesOver: boolean;
 }
 
-export interface OpenTools {
+export interface OpenTools extends StartingAccount {
   /** Whose memory is too short for one more, `growing` having started lately. */
   shortOf(growing: number): Promise<Short | null>;
-  /** The account's Linux, as far as it is known; `failed`: it did not come up, or broke down. */
-  accountState(): 'running' | 'starting' | 'failed' | 'down' | 'unknown';
 }
 
 export type StopReason =
@@ -51,6 +49,8 @@ export interface NotOpened {
   session: string;
   title: string;
   tabId: string;
+  /** It was not up in time, and may still come up. */
+  isSlow?: true;
 }
 
 export interface OpenEnd {
@@ -159,23 +159,34 @@ export async function openMany(
     stop ??= reason;
     stopNow();
   });
+  /** Ends what still watches the tabs and the account. */
+  const over = new AbortController();
+  /** How many failed, and wait for what the account says next: that may be why. */
+  let unexplained = 0;
   const count = () => {
     done += 1;
     if (!isOver) showRun({ ...subject, phase: 'opening', total, done });
   };
 
   const settle = async ({ session, title }: OpenItem, tabId: string, isNew: boolean) => {
-    const outcome = await tabStarted(tabId);
+    const outcome = await tabStarted(tabId, tools, over.signal);
     if (outcome.kind === 'opened') opened += 1;
     if (outcome.kind !== 'failed') {
       count();
       return;
     }
-    const { error } = outcome;
+    const { error, isSlow } = outcome;
     hadItsTry = true;
+    if (!refusesAll(error)) {
+      // It keeps its place until then: the next one would start again what was called off.
+      unexplained += 1;
+      await accountSettled(tools, over.signal);
+      if (isOver) return;
+      unexplained -= 1;
+    }
     const down = lookAtAccount();
     if (!down && !refusesAll(error)) {
-      failed.push({ session, title, tabId });
+      failed.push({ session, title, tabId, ...(isSlow ? { isSlow } : {}) });
       count();
       return;
     }
@@ -221,8 +232,15 @@ export async function openMany(
   isOver = true;
   stops.delete(instance);
   dropRun(instance);
-  // What the person left starting goes on opening by itself.
-  const end = { opened: opened + starting.size, failed, left: total - tried + refused };
+  /** Given up on, and up by now after all. */
+  const late = failed.filter(({ isSlow, tabId }) => isSlow && isUp(tabId));
+  const end = {
+    // What the person left starting goes on opening by itself.
+    opened: opened + late.length + starting.size - unexplained,
+    failed: failed.filter((one) => !late.includes(one)),
+    left: total - tried + refused + unexplained,
+  };
+  over.abort();
   // Stopped with nothing left to stop.
   return { ...end, stop: end.left === 0 && stop?.kind === 'person' ? null : stop };
 }

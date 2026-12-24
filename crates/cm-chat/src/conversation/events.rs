@@ -60,7 +60,7 @@ impl Conversation {
             self.turn.is_queued_handover = false;
         }
         if code == notice::SUBMIT_FAILED {
-            self.delivery.unrecorded.all_told();
+            self.delivery.unrecorded.all_lost();
         }
         let params = if detail.is_empty() {
             BTreeMap::new()
@@ -77,7 +77,9 @@ impl Conversation {
 
     fn on_user(&mut self, text: &str, origin: &str, images: u32) {
         if is_persons(origin) {
-            self.delivery.unrecorded.told(text);
+            for key in self.delivery.unrecorded.told(text) {
+                self.keys.unstarted(&key, false);
+            }
         }
         let count = (images as usize).min(self.delivery.sent_images.len());
         let images: Vec<_> = self.delivery.sent_images.drain(..count).collect();
@@ -237,8 +239,14 @@ impl Conversation {
             BridgeEvent::CommandOutput { name, args, text } => {
                 self.on_command_output(name, args, text);
             }
-            BridgeEvent::TurnEnd { .. } => {
-                let is_stopped = self.end_turn(event);
+            BridgeEvent::TurnEnd { is_cut, .. } => {
+                let is_stopped = if *is_cut {
+                    self.turn_cut_short(event);
+                    false
+                } else {
+                    self.end_turn(event)
+                };
+                self.wait_for_entered();
                 self.reach_turn_ended(is_stopped);
                 self.rest_before_switch();
                 // Whatever way a turn ends, what waits goes next, unless a limit keeps it.
@@ -278,7 +286,7 @@ impl Conversation {
                 self.desktop_mut().ultracode_unanswered = 0;
                 self.turn.is_awaiting = false;
                 self.turn.is_queued_handover = false;
-                self.delivery.unrecorded.all_told();
+                self.delivery.unrecorded.all_lost();
                 self.add_notice(notice::EVENTS_LOST, &lost.to_string());
                 self.compaction_told_over();
             }

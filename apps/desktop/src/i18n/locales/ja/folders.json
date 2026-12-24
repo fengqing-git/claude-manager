@@ -143,7 +143,8 @@
     },
     "failed": {
       "title": "「{repo}」の危険な変更を元に戻せませんでした",
-      "description": "「{path}」を確認するまで、このリポジトリで git を実行しないでください。"
+      "description": "「{path}」を確認するまで、このリポジトリで git を実行しないでください。",
+      "descriptionWithDetail": "「{path}」を確認するまで、このリポジトリで git を実行しないでください。詳細：{detail}"
     },
     "throttled": {
       "title": "共有リポジトリでさらに {count, plural, one {# 件の変更} other {# 件の変更}}を処理しました",

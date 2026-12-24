@@ -7,6 +7,7 @@ import { useFolders, useInstances } from '@/ipc/queries';
 import { Button } from '@/ui/Button';
 import { InlineError } from '@/ui/InlineError';
 import { Sheet } from '@/ui/Sheet';
+import { useSettledPress } from '@/ui/useSettledPress';
 import { DeveloperBadge } from '../badges';
 import { useInstallFlow } from '../data/useInstallFlow';
 import { useStoreStatus } from '../data/useStoreStatus';
@@ -95,6 +96,8 @@ export function InstallSheet({ slug, name, icon = null, isOpen, onOpenChange }: 
               : plan === undefined
                 ? 'preparing'
                 : 'ready';
+  const isInstalling = phase === 'installing';
+  const press = useSettledPress(isInstalling, isInstalling ? () => flow.cancel.mutate() : install);
 
   // Each step's buttons are new ones (hence the keys), and its main one takes the keyboard
   // from the button that started it, which is gone.
@@ -103,7 +106,7 @@ export function InstallSheet({ slug, name, icon = null, isOpen, onOpenChange }: 
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       size="medium"
-      isDismissable={phase !== 'installing'}
+      isDismissable={!isInstalling}
       leading={
         <PluginIcon
           path={plan?.icon ?? icon}
@@ -148,7 +151,7 @@ export function InstallSheet({ slug, name, icon = null, isOpen, onOpenChange }: 
                   isDisabled={!canInstall}
                   aria-describedby={isMissingAccounts ? hintId : undefined}
                   autoFocus={isQuietEnd}
-                  onPress={install}
+                  {...press}
                 >
                   {needsAccounts && chosen.length > 0
                     ? t('store.install.installTo', { count: chosen.length })
@@ -158,12 +161,7 @@ export function InstallSheet({ slug, name, icon = null, isOpen, onOpenChange }: 
             );
           case 'installing':
             return (
-              <Button
-                key="stop"
-                autoFocus
-                onPress={() => flow.cancel.mutate()}
-                isPending={flow.cancel.isPending}
-              >
+              <Button key="stop" autoFocus isPending={flow.cancel.isPending} {...press}>
                 {t('store.install.stop')}
               </Button>
             );

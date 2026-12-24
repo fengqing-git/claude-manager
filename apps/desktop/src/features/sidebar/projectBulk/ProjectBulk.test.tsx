@@ -6,17 +6,21 @@ import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
+import { holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
+import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { i18n, LANGUAGES } from '@/i18n';
 import { apiError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { InstanceState, InstanceView } from '@/ipc/types';
+import type { InstanceState, InstanceView, SetupState } from '@/ipc/types';
 import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { useSidebarStore } from '../sidebarStore';
 import { useOpenRuns } from './openRun';
+import { UP_WITHIN_MS } from './tabStart';
 
 vi.mock('@/features/terminal/TabContent', () => ({
   TabContent: () => <div data-testid="content" />,
@@ -54,7 +58,16 @@ function render(connection: MockConnection = connect(), view: InstanceView = wor
     await rendered.user.keyboard('{Shift>}{F10}{/Shift}');
     return within(await screen.findByRole('menu'));
   };
-  return { ...rendered, menuOf };
+  /** What the background service says of the account from now on. */
+  const accountIs = (state: InstanceState, setup: SetupState = { kind: 'done' }) =>
+    rendered.queryClient.setQueryData<InstanceView[]>(queryKeys.instances, (views) =>
+      views?.map((one) =>
+        one.instance.id === view.instance.id
+          ? { ...one, status: { ...one.status, state, setup } }
+          : one,
+      ),
+    );
+  return { ...rendered, menuOf, accountIs };
 }
 
 /** The conversation in the tab starts, as its program and its chat would say. */
@@ -73,11 +86,13 @@ function openHere(session: string, patch: Parameters<typeof showChat>[1] = {}) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   useSidebarStore.setState({ projects: {}, folded: {}, seen: {}, more: {}, query: {} });
   useOpenRuns.setState({ runs: {} });
   useChatStore.setState({ chats: {} });
   useDraftStore.setState({ drafts: {} });
   terminal().closeAll();
+  resetChatHosts();
   toastQueue.clear();
   screens.clear();
 });
@@ -167,7 +182,7 @@ describe('opening all of a folder’s conversations', () => {
     expect(within(asked).getByText('修正分頁參數')).toBeInTheDocument();
     expect(within(asked).getByText('Research')).toBeInTheDocument();
     const takeOver = within(asked).getByRole('checkbox', {
-      name: /^另外 1 段正開在別處，也在這裡接手/,
+      name: /^另外 1 段正開在別處，在這裡也繼續/,
     });
     expect(takeOver).not.toBeChecked();
     await user.click(takeOver);
@@ -176,6 +191,12 @@ describe('opening all of a folder’s conversations', () => {
     expect(terminal().tabs[order()[0] ?? '']?.takesOver).toBeUndefined();
     expect(terminal().tabs[order()[1] ?? '']?.takesOver).toBe(true);
     unmount();
+  });
+
+  it.each(LANGUAGES)('asks of those elsewhere in the words for one alone, in %s', (language) => {
+    const t = i18n.getFixedT(language);
+    const one = t('chat.history.inUse.takeOver');
+    expect(t('sidebar.bulk.ask.takeOver', { count: 2 })).toContain(one);
   });
 
   it('names the ones that did not open, and leads to the first', async () => {
@@ -207,15 +228,7 @@ describe('opening all of a folder’s conversations', () => {
       '「Work」的沙箱沒能啟動',
     ],
   ] as const)('says what became of a start that was %s', async (_, state, title) => {
-    const { user, menuOf, queryClient, unmount } = render();
-    const accountIs = (now: InstanceState) =>
-      queryClient.setQueryData<InstanceView[]>(queryKeys.instances, (views) =>
-        views?.map((view) =>
-          view.instance.id === work.instance.id
-            ? { ...view, status: { ...view.status, state: now } }
-            : view,
-        ),
-      );
+    const { user, menuOf, accountIs, unmount } = render();
     const menu = await menuOf(/^legacy-api，/);
     act(() => void accountIs({ kind: 'stopped' }));
     await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
@@ -227,6 +240,45 @@ describe('opening all of a folder’s conversations', () => {
     });
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.getByText('一段都沒有開啟，還有 2 段。')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('says once that its start was called off, though the tabs hear of it first', async () => {
+    const { user, menuOf, accountIs, unmount } = render();
+    const menu = await menuOf(/^legacy-api，/);
+    act(() => void accountIs({ kind: 'stopped' }));
+    await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
+    await waitFor(() => expect(order()).toHaveLength(2));
+    act(() => void accountIs({ kind: 'starting', phase: 'startingLinux' }));
+    await act(async () => {
+      for (const id of order()) terminal().updateTab(id, { phase: 'exited' });
+    });
+    act(() => void accountIs({ kind: 'stopping' }));
+    expect(await screen.findByText('「Work」的沙箱停了')).toBeInTheDocument();
+    expect(screen.getByText('一段都沒有開啟，還有 2 段。')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('names one that is not up in time, which counts from when the account is set up', async () => {
+    const { user, menuOf, accountIs, unmount } = render();
+    const menu = await menuOf(/^legacy-api，/);
+    await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
+    await waitFor(() => expect(order()).toHaveLength(2));
+    const [first, slow = ''] = order();
+    comesUp(first);
+    vi.useFakeTimers();
+    act(() => {
+      accountIs({ kind: 'running' }, { kind: 'pending' });
+      holdChatHost(slow, liveHost({ id: slow }, { terminal: null }), fakeClient().client);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(2 * UP_WITHIN_MS));
+    expect(useOpenRuns.getState().runs[work.instance.id]).toMatchObject({ done: 1 });
+    act(() => void accountIs({ kind: 'running' }));
+    await act(() => vi.advanceTimersByTimeAsync(UP_WITHIN_MS));
+    expect(toastQueue.visibleToasts[0]?.content).toMatchObject({
+      title: '1 段對話沒能開啟',
+      description: '等了兩分鐘還沒啟動好的：「修正分頁參數」。其餘 1 段已經開啟。',
+    });
     unmount();
   });
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FolderNotes, notesAfter } from '@/features/workspace/currentFolder';
 import { apiError, DaemonError } from '@/ipc/errors';
-import type { ChatHost, ErrorCode } from '@/ipc/types';
+import type { ChatHost, ChatHostQuery, ErrorCode } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { chatHostOf, holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost, type Stream, targetOf } from './heldTestKit';
@@ -30,11 +30,12 @@ let streams: Stream[] = [];
 const host = (tab: Record<string, unknown> & { id: string }, change: Partial<ChatHost> = {}) =>
   liveHost(tab, { instance: view.instance.id, ...change });
 
-async function restore(hosts: ChatHost[] | Error) {
-  const fake = fakeClient((method) => {
+/** From a service with `hosts`; one of them says `next` when it gives `older` for that. */
+async function restore(hosts: ChatHost[] | Error, older: ChatHost[] = []) {
+  const fake = fakeClient((method, params) => {
     if (method !== 'chatHost.list') return null;
     if (hosts instanceof Error) throw hosts;
-    return hosts;
+    return (params as ChatHostQuery).after ? older : hosts;
   });
   streams = fake.streams;
   await restoreHeldTabs({
@@ -49,10 +50,11 @@ async function restore(hosts: ChatHost[] | Error) {
 /** A service that holds `hosts` and can go out of reach. */
 function service(hosts: ChatHost[]) {
   const link = { isUp: true };
-  const { client } = fakeClient((method) => {
+  const { client, streams: opened } = fakeClient((method) => {
     if (!link.isUp) throw new Error('disconnected');
     return method === 'chatHost.list' ? hosts : null;
   });
+  streams = opened;
   const connect = () => {
     link.isUp = true;
     client.call.mockClear();
@@ -72,8 +74,9 @@ const ends = ({ client }: Calls) =>
 const attaches = () => streams.filter((stream) => stream.kind === 'attach');
 const state = () => useTerminalStore.getState();
 
-afterEach(() => {
-  // Attaches still out end, so the next test has the queue to itself.
+afterEach(async () => {
+  // Attaches still out end, those only on their way too, so the next test has the queue to itself.
+  await vi.dynamicImportSettled();
   for (const stream of attaches()) {
     stream.handlers.onEvent({ error: { code: 'internal', message: 'test over' } });
   }
@@ -168,6 +171,41 @@ describe('putting held chat tabs back', () => {
     expect(ends(alone)).toHaveLength(1);
     // The account stays in its folder, where the next one opens.
     expect(notes.noted[slot]?.path).toBe('/Users/me/Developer/app');
+  });
+
+  it('puts back a tab whose host the service gives in a second answer', async () => {
+    const over = { state: { kind: 'ended', endedBy: 'daemon_restarted' } } as const;
+    await restore(
+      [
+        host({ id: 'runs', order: 1, isActive: true }),
+        host({ id: 'newer', order: 2 }, { ...over, next: 'p1' }),
+      ],
+      [host({ id: 'older', order: 0 }, over)],
+    );
+    expect(state().order[slot]).toEqual(['older', 'runs', 'newer']);
+    expect(chatHostOf('older')?.id).toBe('host-older');
+    expect(state().tabs.older).toMatchObject({
+      phase: 'exited',
+      held: { kind: 'ended', reason: 'daemon_restarted' },
+    });
+  });
+
+  it('takes both answers together for a tab with several hosts, as if they came in one', async () => {
+    const over = { state: { kind: 'ended', endedBy: 'daemon_restarted' } } as const;
+    const older = host({ id: 'tab' }, { ...over, id: 'older' });
+    const newer = host({ id: 'tab' }, { ...over, id: 'newer', next: 'p1' });
+    const alone = await restore([newer], [older]);
+    expect(chatHostOf('tab')?.id).toBe('older');
+    expect(ends(alone)).toEqual([['chatHost.end', { host: 'newer' }]]);
+    state().closeAll();
+    resetChatHosts();
+
+    const beside = await restore([newer, host({ id: 'tab' }, { id: 'runs' })], [older]);
+    expect(chatHostOf('tab')?.id).toBe('runs');
+    expect(ends(beside)).toEqual([
+      ['chatHost.end', { host: 'older' }],
+      ['chatHost.end', { host: 'newer' }],
+    ]);
   });
 
   it('attaches at most four at once, the tab on screen first', async () => {
@@ -358,6 +396,28 @@ describe('putting held chat tabs back', () => {
       expect(Object.keys(state().tabs)).toEqual(['kept']);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(client.call).toHaveBeenCalledTimes(3);
+    });
+
+    it('are read again from the first answer on when a later one failed, no tab back before', async () => {
+      const over = { state: { kind: 'ended', endedBy: 'daemon_restarted' } } as const;
+      let isFailing = true;
+      const { client } = fakeClient((method, params) => {
+        if (method !== 'chatHost.list') return null;
+        const isFirst = !(params as ChatHostQuery).after;
+        if (isFirst) return [host({ id: 'newer' }, { ...over, next: 'p1' })];
+        if (isFailing) throw new DaemonError(apiError('internal', 'no hosts'));
+        return [host({ id: 'older' }, over)];
+      });
+      await restoreHeldTabs({
+        client,
+        appVersion: '1.0.0',
+        instances: [view],
+        targetFor: (instance) => targetOf(client, instance),
+      });
+      expect(state().tabs).toEqual({});
+      isFailing = false;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(Object.keys(state().tabs).sort()).toEqual(['newer', 'older']);
     });
 
     it.each(['invalid_request', 'disconnected'] as const)(

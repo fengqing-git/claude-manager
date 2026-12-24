@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import type { AwayFolder } from '../awayFolder';
 import type { ProjectAction, ProjectFacts } from '../sidebarMenuItems';
 import type { ProjectGroup } from '../sidebarTree';
 import type { ProjectBulk } from './useProjectBulk';
@@ -20,6 +21,7 @@ export interface BulkItem {
 export function useBulkMenu(
   project: ProjectGroup,
   bulk: ProjectBulk,
+  away: AwayFolder | null,
 ): {
   facts: Pick<ProjectFacts, 'openable' | 'closable' | 'opening'>;
   items: Record<BulkAction, BulkItem>;
@@ -29,7 +31,7 @@ export function useBulkMenu(
   const { openable, closable, running } = bulk.countsOf(project);
   const { done, total } = run ?? { done: 0, total: 0 };
   const whyNotOpen = () => {
-    if (project.isLinuxOnly) return t('sidebar.project.linuxOnlyShort');
+    if (project.isLinuxOnly) return away?.state ?? t('sidebar.project.linuxOnlyShort');
     if (openable === 0) return t(`sidebar.bulk.why.${running > 0 ? 'allOpen' : 'cannotOpen'}`);
     return run ? t('sidebar.bulk.why.opening', { name: run.name }) : undefined;
   };

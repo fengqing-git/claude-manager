@@ -172,8 +172,6 @@ fn dedupe(mut found: Vec<Source>) -> Vec<Source> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-
     use super::*;
 
     #[test]
@@ -203,6 +201,8 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn mac_reports_must_name_this_app() {
+        use std::fs;
+
         let home = tempfile::tempdir().unwrap();
         let dir = home.path().join("Library/Logs/DiagnosticReports");
         fs::create_dir_all(dir.join("Retired")).unwrap();

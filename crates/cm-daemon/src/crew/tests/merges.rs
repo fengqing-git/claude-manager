@@ -78,6 +78,20 @@ async fn merge_news(fixture: &Fixture, head: &str) -> String {
     panic!("no news of the merge: {}", fixture.news());
 }
 
+/// `author` warns `task` on the board, which does not read it; the thread of it.
+async fn warned(fixture: &Fixture, author: &str, task: &str, text: &str) -> String {
+    let post = json!({
+        "op": "post",
+        "kind": "warning",
+        "to": [task],
+        "text": text,
+        "paths": ["src/user.rs"],
+    });
+    let posted = fixture.member(author, "board", post).await.unwrap();
+    let thread = posted["thread"].as_str();
+    thread.unwrap_or_else(|| panic!("{posted}")).to_owned()
+}
+
 fn line(task: &str) -> String {
     format!("{task} “Do it”: merged as {}", "c".repeat(40))
 }
@@ -193,6 +207,65 @@ async fn a_long_merge_whose_first_answer_was_lost_tells_every_task() {
     for task in &tasks {
         assert!(news.contains(&line(task)), "{news}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_merges_after_the_answer_tells_the_warnings_it_never_read() {
+    let mut fixture = fixture().await;
+    let tasks = done(&fixture, 3).await;
+    let (author, _front) = fixture.playing("Front").await;
+    warned(&fixture, &author, &tasks[0], "The login moved.").await;
+    let text = "User::mail is gone.\nUse User::email.";
+    let thread = warned(&fixture, &author, &tasks[1], text).await;
+    let gate = fixture.places.close_gate();
+    gate.add_permits(1);
+    let (progress, listener) = testing::progress();
+    let answer = merging(&fixture, &tasks, progress).await.unwrap().unwrap();
+    assert_eq!(answer["pending"], json!(tasks[1..]));
+    assert_eq!(answer["unread_warnings"][0]["task"], json!(tasks[0]));
+    listener.settle(true);
+    gate.add_permits(10);
+
+    let news = merge_news(&fixture, LATE).await;
+    let told = format!(
+        "\n{} “Do it” never read these board warnings:\n- Front ({author}), thread {thread}: \
+         User::mail is gone. Use User::email. (paths: src/user.rs)\n</data ",
+        tasks[1]
+    );
+    assert!(news.contains(&told), "{news}");
+    let count = news.matches("never read these").count();
+    assert_eq!(count, 1, "the answer listed the other's: {news}");
+    // Listed now or later, neither is taken as read.
+    for task in &tasks[..2] {
+        assert_eq!(fixture.crew.unread_warnings(task).await.len(), 1);
+    }
+    fixture.restart().await;
+    let news = merge_news(&fixture, LATE).await;
+    assert!(news.contains(&told), "it is kept with them: {news}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_merge_whose_answer_did_not_get_out_tells_every_warning_never_read() {
+    let fixture = fixture().await;
+    let tasks = done(&fixture, 2).await;
+    let (author, _front) = fixture.playing("Front").await;
+    warned(&fixture, &author, &tasks[0], "The login moved.").await;
+    for number in 0..12 {
+        warned(&fixture, &author, &tasks[1], &format!("Change {number}.")).await;
+    }
+    let (progress, listener) = testing::progress();
+    let answer = merging(&fixture, &tasks, progress).await.unwrap().unwrap();
+    let rows = |at: usize| {
+        let rows = answer["unread_warnings"][at]["warnings"].as_array();
+        rows.map_or(0, Vec::len)
+    };
+    assert_eq!([rows(0), rows(1)], [1, 10], "{answer}");
+    listener.settle(false);
+    let news = merge_news(&fixture, LOST).await;
+    assert!(news.contains("The login moved."), "{news}");
+    // Of each task as many as the answer lists.
+    let last = "Change 9. (paths: src/user.rs)\n- … and 2 more\n</data ";
+    assert!(news.contains(last), "{news}");
 }
 
 #[tokio::test(start_paused = true)]

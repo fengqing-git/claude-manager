@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { CrewCounts, CrewGoal, CrewLanding } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { clockText } from '../model/when';
 import { useGoalWords } from './goalWords';
 
 const AT = '2026-12-05T10:00:00Z';
@@ -37,6 +38,13 @@ describe('a goal with nothing open left', () => {
   it('says its tasks ended, not that their work went in', async () => {
     renderWithProviders(<Line goal={idle({ closed: 2, landed: 1, unmerged: 1 })} />);
     expect(await screen.findByText('任務都結束了')).toBeInTheDocument();
+  });
+
+  it('says when its lead goes on by itself after a turn that failed', async () => {
+    const at = new Date();
+    renderWithProviders(<Line goal={{ ...idle({ closed: 2 }), goesOnAt: at.toISOString() }} />);
+    const words = `剛才出了點問題，${clockText(at.getTime(), Date.now(), 'zh-TW')} 會自己接著做`;
+    expect(await screen.findByText(words)).toHaveAttribute('data-tone', 'quiet');
   });
 
   it.each([

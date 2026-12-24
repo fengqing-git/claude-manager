@@ -10,6 +10,7 @@ const FOOTERS: Record<MockCliMode, string> = {
   plan: `${CYAN}⏸ plan mode on${RESET} ${DIM}(shift+tab to cycle)${RESET}`,
   auto: `${YELLOW}⏵⏵ auto mode on${RESET} ${DIM}(shift+tab to cycle)${RESET}`,
   bypassPermissions: `${RED}⏵⏵ bypass permissions on${RESET} ${DIM}(shift+tab to cycle)${RESET}`,
+  dontAsk: `${RED}⏵⏵ don't ask on${RESET} ${DIM}(shift+tab to cycle)${RESET}`,
 };
 
 /** The line under the box, which says the session's permission mode. */

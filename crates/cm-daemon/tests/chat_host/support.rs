@@ -19,7 +19,10 @@ use tempfile::TempDir;
 
 use crate::common::{TestDaemon, fast_timing, project_dir, ready_instance, share};
 
-pub const WAIT: Duration = Duration::from_secs(20);
+/// How long a busy computer may take over what a test here waits for. None of it can come from
+/// one of the daemon's own timers unnoticed: a bridge closed 30 seconds after its terminal ended
+/// gives another reason than any test expects.
+pub const WAIT: Duration = Duration::from_secs(60);
 
 pub struct Held {
     pub daemon: TestDaemon,

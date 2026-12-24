@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use cm_desktop_wire::ToGuest;
 
+use crate::close_button::Pointer;
 use crate::input_queue::InputQueue;
 use crate::linux::state::State;
 use crate::offer::Offer;
@@ -63,7 +64,7 @@ impl State {
                 }
             }
             ToGuest::CloseRequest { id } => {
-                self.closing.close_asked(Instant::now());
+                self.closing.close_asked(id, Instant::now());
                 if let Some(toplevel) = self
                     .window_from_wire(id)
                     .and_then(|key| self.window(key))
@@ -78,6 +79,7 @@ impl State {
                 }
             }
             ToGuest::PointerMotion { id, x, y, .. } => {
+                self.close_button.moved(Pointer { window: id, x, y });
                 if let Some(key) = self.window_from_wire(id) {
                     self.pointer_motion(key, x, y);
                 }
@@ -93,6 +95,7 @@ impl State {
                 pressed,
             } => {
                 if let Some(key) = self.window_from_wire(id) {
+                    self.note_close_click((id, key), (button, pressed));
                     self.pointer_button(key, button, pressed);
                 }
             }

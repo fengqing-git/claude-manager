@@ -83,28 +83,42 @@ pub(super) fn brief(
     } else {
         pick(language, of_group(notice.group)).to_owned()
     };
+    let who = who(notice, language);
     DeskNoticeBrief {
-        who: text::who(&who(notice, language)),
+        who: match sign_in_of(&notice.body) {
+            Some(sign_in) if *sign_in == who => text::whose_limit(&who),
+            _ => text::who(&who),
+        },
         what: text::what(&what),
     }
 }
 
 fn who(notice: &DeskNotice, language: Language) -> String {
     let source = &notice.source;
-    let named = source.plugin.as_ref().map(|plugin| &plugin.name);
-    let named = named.or(source.member.as_ref().map(|member| &member.name));
-    let named = named.or(source.account.as_ref().map(|account| &account.name));
-    if let Some(name) = named.filter(|name| !name.is_empty()) {
+    let names = [
+        source.plugin.as_ref().map(|plugin| &plugin.name),
+        source.member.as_ref().map(|member| &member.name),
+        sign_in_of(&notice.body),
+        source.account.as_ref().map(|account| &account.name),
+    ];
+    if let Some(name) = names.into_iter().flatten().find(|name| !name.is_empty()) {
         return name.clone();
     }
     match &notice.body {
-        DeskNoticeBody::QuotaNearlyFull { name, .. } => name.clone(),
         DeskNoticeBody::FilesLow { .. } => pick(
             language,
             ["這台電腦", "这台电脑", "このコンピュータ", "This computer"],
         )
         .to_owned(),
         _ => APP.to_owned(),
+    }
+}
+
+/// Whose usage limit it tells of, for an account can have two sign-ins.
+fn sign_in_of(body: &DeskNoticeBody) -> Option<&String> {
+    match body {
+        DeskNoticeBody::QuotaNearlyFull { name, .. } => Some(name),
+        _ => None,
     }
 }
 

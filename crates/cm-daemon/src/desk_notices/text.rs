@@ -67,6 +67,16 @@ pub(super) fn who(name: &str) -> String {
     plain_line(name, MAX_DESK_NOTICE_WHO_CHARS)
 }
 
+/// [`who`] of a usage limit, whose name says in brackets which sign-in, `Work (Claude Desktop)`:
+/// that comes on top, for only the name before it is cut.
+pub(super) fn whose_limit(name: &str) -> String {
+    let name = plain_line(name, usize::MAX);
+    match name.rsplit_once(" (") {
+        Some((own, which)) if which.ends_with(')') => format!("{} ({which}", who(own)),
+        _ => who(&name),
+    }
+}
+
 pub(super) fn what(words: &str) -> String {
     plain_line(words, MAX_DESK_NOTICE_WHAT_CHARS)
 }

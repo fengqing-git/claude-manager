@@ -120,13 +120,9 @@ impl Planned {
     /// What goes along when the goal moves, as planned or not: the person's words the ask put
     /// off, before those left unanswered since, and the note `by` wrote, once written.
     pub(super) fn pass_on(&self, handover: &mut Handover, by: &str) {
-        let mut said = self.heard.clone();
-        for words in std::mem::take(&mut handover.unanswered) {
-            if !said.contains(&words) {
-                said.push(words);
-            }
-        }
-        handover.unanswered = said;
+        let left = std::mem::take(&mut handover.unanswered);
+        let heard = self.heard.iter().filter(|words| !left.contains(words));
+        handover.unanswered = heard.cloned().chain(left.iter().cloned()).collect();
         handover.is_interrupted |= !self.heard.is_empty();
         if let Step::Written(Some(text)) = &self.step {
             handover.note = Some(CrewHandoverNote {
@@ -226,18 +222,9 @@ impl Follow<'_> {
         let core = &leads.core;
         let Some(usage) = nearly_full(&core.usage(lead.account, lead.engine)) else {
             self.looked_for_spare = None;
-            if matches!(
-                self.planned,
-                Some(Planned {
-                    why: Why::NearlyFull { .. },
-                    ..
-                })
-            ) {
-                tracing::info!(
-                    goal = self.slot.goal,
-                    "a goal's lead has usage again; it stays"
-                );
-                self.drop_plan();
+            // At its note it is let finish: what that turn puts off is its own to go on with then.
+            if !self.is_at_note() {
+                self.call_off();
             }
             return;
         };
@@ -256,6 +243,22 @@ impl Follow<'_> {
             Some(to) => self.plan(Why::NearlyFull { usage, to }),
             None => leads.tell_alone(&self.slot.goal, lead.account, usage),
         }
+    }
+
+    /// Whether a switch for the lead's usage is off, as it has some again: it stays.
+    fn call_off(&mut self) -> bool {
+        let lead = &self.started.lead;
+        let to = self.planned.as_ref().and_then(Planned::to);
+        let usage = self.leads.core.usage(lead.account, lead.engine);
+        if to.is_none() || nearly_full(&usage).is_some() {
+            return false;
+        }
+        tracing::info!(
+            goal = self.slot.goal,
+            "a goal's lead has usage again; it stays"
+        );
+        self.drop_plan();
+        true
     }
 
     /// Another lead card than the lead's account's that can take the goal over now, `first`
@@ -320,7 +323,10 @@ impl Follow<'_> {
             return None;
         }
         if is_due {
-            if self.leads.core.is_merging(&slot.goal) || !self.still_has_spare().await {
+            if self.leads.core.is_merging(&slot.goal)
+                || self.call_off()
+                || !self.still_has_spare().await
+            {
                 return None;
             }
             // What the runner gave out until now first (`catch_up`): the person's words a turn
@@ -342,10 +348,11 @@ impl Follow<'_> {
     }
 
     /// No turn is on, and none of the person's words wait to go in, which would begin one; for
-    /// the ask, nothing at all waits.
+    /// the ask, nothing at all waits, a turn cut short to go on with included.
     async fn is_quiet(&self, is_for_ask: bool) -> bool {
         let state = self.started.live.runner.status().borrow().status.state;
-        if self.is_turn_on || is_turn(state) || is_for_ask && !self.sent.is_empty() {
+        let is_waiting = !self.sent.is_empty() || self.again.at.is_some();
+        if self.is_turn_on || is_turn(state) || is_for_ask && is_waiting {
             return false;
         }
         let Ok(waiting) = self.started.live.runner.waiting().await else {
@@ -413,6 +420,25 @@ impl Follow<'_> {
         }
     }
 
+    /// The person waits for no answer to what the note put off.
+    pub(super) fn forget_heard(&mut self) {
+        if let Some(planned) = &mut self.planned {
+            planned.heard.clear();
+        }
+    }
+
+    /// Whether the lead was asked for its note, and that turn is not over.
+    fn is_at_note(&self) -> bool {
+        let step = self.planned.as_ref().map(|planned| &planned.step);
+        matches!(step, Some(Step::Asked | Step::Writing(_)))
+    }
+
+    /// Whether the turn under way is the one the lead writes its note in.
+    pub(super) fn is_writing_note(&self) -> bool {
+        let step = self.planned.as_ref().map(|planned| &planned.step);
+        matches!(step, Some(Step::Writing(_)))
+    }
+
     /// The lead's words while it writes its note.
     pub(super) fn hear_note(&mut self, body: &ChatEventBody) {
         let Some(Planned {
@@ -463,7 +489,6 @@ impl Follow<'_> {
         let cause = planned.why.cause();
         let mut handover = self.handover(cause, false);
         planned.pass_on(&mut handover, &self.started.lead.name);
-        handover.is_interrupted = !handover.unanswered.is_empty();
         tracing::info!(
             goal = self.slot.goal,
             ?cause,

@@ -70,7 +70,7 @@ pub use input::{
 pub use interest::{Interest, ScreenFact};
 pub use log::{Log, Page};
 pub use print::TextPrint;
-pub use restore::WaitingMessage;
+pub use restore::{WaitingMessage, WithdrawnKey};
 pub use send_state::SendState;
 pub use tasks::{Step, Task, TaskKind, TaskState};
 pub use text::BlockKind;
@@ -304,6 +304,7 @@ impl Conversation {
             self.pump();
         }
         self.climb();
+        self.settle_cut_short();
         self.refresh();
         let mut effects = self.take_effects();
         effects.reply = reply;

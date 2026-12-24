@@ -2,7 +2,7 @@
 // that ended. Here the two are put together: the command's own line says how it ended, and the row
 // that tells of the end says which command that was.
 import type { ChatItem, ToolItem } from '../chatModel';
-import { shellOf } from '../runs/commandWords';
+import { commandName, shellOf } from '../runs/commandWords';
 import { type TaskResultItem, taskKindOf } from '../tasks/taskModel';
 import { isFailed, isStopped } from '../toolActivity';
 import { toolLabel } from '../toolSummary';
@@ -19,6 +19,7 @@ import {
 const SERVER_TASK = /^MCP task \S+ \(([^/()]+)\/([^()]+)\)/;
 
 type End = Pick<ToolItem, 'state' | 'output' | 'endedAt'>;
+type Word = Pick<TaskResultItem, 'state' | 'summary' | 'output' | 'endedAt'>;
 
 /** A call by the CLI's id for it, which an item read from the record has behind a letter. */
 const callId = ({ id }: ToolItem) => id.replace(/^c-/, '');
@@ -28,11 +29,22 @@ function writtenBefore({ tool, output }: ToolItem): string {
   return tool === 'Bash' ? output.trimEnd().replace(/(?:^|\n)[^\n]*$/, '') : '';
 }
 
+/** What a call gave back; the record has line breaks around what a server answered. */
+const givenBack = (call: ToolItem) => (isOnHost(call) ? call.output.trim() : call.output);
+
+/** A past session's word on the task a call started: it comes with the call, not in a row. */
+function savedWord({ ended }: ToolItem): Word | null {
+  if (!ended) return null;
+  const { status, summary } = ended;
+  if (status === 'failed') return { state: 'failed', summary };
+  return { state: status === 'killed' || status === 'stopped' ? 'stopped' : 'done', summary };
+}
+
 /** What came of a moved command; null where nobody says. */
-function endOf(call: ToolItem, result: TaskResultItem): End | null {
+function endOf(call: ToolItem, result: Word): End | null {
   const { state, summary, endedAt } = result;
   // Read from the record, a call has what it gave back in the end in place of the CLI's word.
-  const output = result.output || (movedTo(call) === null ? call.output : '');
+  const output = result.output || (movedTo(call) === null ? givenBack(call) : '');
   if (state === 'stopped') return { state, output: output || writtenBefore(call), endedAt };
   // One on the computer says itself how it left, whatever the CLI or the record makes of that. To
   // the CLI it is completed as well where nothing says so: over, and no more than that.
@@ -84,19 +96,34 @@ function toldAs(result: TaskResultItem, call: ToolItem): TaskResultItem | null {
   };
 }
 
+/** The end of a command on the computer whose call nobody has here, by the words that are. */
+function toldRun(result: TaskResultItem, isNamed: boolean): TaskResultItem | null {
+  const output = result.output ?? '';
+  const code = exitCodeOnHost(output);
+  const isDone = result.state === 'done';
+  // Completed, the CLI calls it however it left: its own words tell, or who knows what it ran.
+  if (isDone && !isNamed && !saysHowItLeft(output)) return null;
+  const hasFailed = isDone && saysHowItLeft(output) && code !== 0 && !(isNamed && code === 1);
+  return {
+    ...result,
+    taskKind: 'shell',
+    title: isNamed ? commandName(result.title) : result.title,
+    state: hasFailed ? 'failed' : result.state,
+    ...(code === undefined ? {} : { exitCode: code }),
+  };
+}
+
 /** The end of a call nobody has here: by the tool, not by the CLI's sentence with an id in it. */
 function toldAlone(result: TaskResultItem): TaskResultItem | null {
-  const [, server, tool] = SERVER_TASK.exec(result.title) ?? [];
+  if (result.isUntold) return null;
+  const unnamed = SERVER_TASK.exec(result.title);
+  const [, server, tool] = unnamed ?? SERVER_TASK.exec(result.summary) ?? [];
   if (!server || !tool) return result;
   const name = `mcp__${server}__${tool}`;
-  const named = { ...result, title: toolLabel(name) };
-  if (!isOnHost({ tool: name }) || result.state !== 'done') return named;
-  // Completed, the CLI calls one however it left, and one that only began.
-  const output = name === 'mcp__host__run' ? (result.output ?? '') : '';
-  if (!saysHowItLeft(output)) return null;
-  const code = exitCodeOnHost(output);
-  const ended = code === undefined ? {} : { exitCode: code };
-  return { ...named, taskKind: 'shell', state: code === 0 ? 'done' : 'failed', ...ended };
+  const named = unnamed ? { ...result, title: toolLabel(name) } : result;
+  if (name === 'mcp__host__run') return toldRun(named, !unnamed);
+  // Completed, the CLI calls one as well that only began.
+  return name === 'mcp__host__job_start' && result.state === 'done' ? null : named;
 }
 
 const toldRows = new WeakMap<TaskResultItem, { call?: ToolItem; row: TaskResultItem | null }>();
@@ -129,18 +156,23 @@ const NONE: MovedCalls = { settled: (call) => call, told: (result) => result };
 /** Which commands of a conversation went on in the background, and what came of each. */
 export function movedCallsOf(items: readonly ChatItem[]): MovedCalls {
   const results = new Map<string, TaskResultItem>();
-  for (const item of items) if (item.kind === 'task_result') results.set(item.taskId, item);
-  if (results.size === 0) return NONE;
+  let isSaved = false;
+  for (const item of items) {
+    if (item.kind === 'task_result') results.set(item.taskId, item);
+    else if (item.kind === 'tool' && item.ended) isSaved = true;
+  }
+  if (results.size === 0 && !isSaved) return NONE;
   const over = new Map<ToolItem, ToolItem>();
   const callOf = new Map<string, ToolItem>();
   for (const item of items) {
     if (item.kind !== 'tool') continue;
     const result = results.get(movedTo(item) ?? '') ?? results.get(callId(item));
-    if (!result) continue;
-    const end = isCommand(item) ? endOf(item, result) : null;
+    const word = result ?? savedWord(item);
+    if (!word) continue;
+    const end = isCommand(item) ? endOf(item, word) : null;
     const shown = end ? settledAs(item, end) : item;
     over.set(item, shown);
-    callOf.set(result.taskId, shown);
+    if (result) callOf.set(result.taskId, shown);
   }
   return {
     settled: (call) => over.get(call) ?? call,

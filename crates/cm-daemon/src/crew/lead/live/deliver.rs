@@ -19,6 +19,7 @@ use super::super::prompt;
 use super::super::sending::{LEAD_KEY, NEWS_KEY, Sending, Sent, key};
 use super::entered::Row;
 use super::{Follow, Next, is_turn};
+use crate::crew::engine::without_pictures;
 use crate::daemon::Daemon;
 
 impl Follow<'_> {
@@ -30,9 +31,11 @@ impl Follow<'_> {
             return;
         };
         self.leads.let_news(&self.slot.goal).await;
-        if !said.words.is_empty() {
-            self.heard_meanwhile(&said.words);
-            self.unanswered.push(said.words);
+        // Told again only in a new conversation, which has none of the pictures.
+        let words = without_pictures(&said.words, row.pictures());
+        if !words.is_empty() {
+            self.heard_meanwhile(&words);
+            self.unanswered.push(words);
         }
         self.is_person_heard = true;
         self.leads.core.person_spoke(&self.slot.goal, said.at);
@@ -52,6 +55,7 @@ impl Follow<'_> {
             .iter()
             .all(|message| message.key.starts_with(NEWS_KEY))
         {
+            self.forget_heard();
             self.leads.hold_news(&self.slot.goal).await;
         }
     }
@@ -332,8 +336,10 @@ impl Follow<'_> {
         }
         let daemon = self.daemon()?;
         let idle = self.leads.timing().idle;
-        // A switch planned ahead keeps it running until it is made.
-        if self.is_turn_on || !self.went_live || self.close_after_turn || self.planned.is_some() {
+        // A switch planned ahead keeps it running until it is made, and a turn to go on with
+        // until it is told to, however long a pause lasts.
+        let is_kept = self.planned.is_some() || self.again.at.is_some();
+        if self.is_turn_on || !self.went_live || self.close_after_turn || is_kept {
             return None;
         }
         let now = Instant::now();

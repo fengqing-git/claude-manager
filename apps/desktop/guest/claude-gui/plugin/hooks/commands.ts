@@ -3,7 +3,7 @@
 import type { EngineInterface, SessionUsage, TurnCompleteInput } from 'claude-code';
 import { call, closeLink, cutText, freshStreak, hasLink, push, retryAfter } from './channel.ts';
 import { switchEffort } from './effort.ts';
-import { noteOwnWords } from './held.ts';
+import { noteOwnWords, noteStop } from './held.ts';
 import { answerMcp, reconnectMcp } from './mcp.ts';
 import { switchModel } from './model.ts';
 import { readModes, setFast, setOutputStyle } from './modes.ts';
@@ -44,6 +44,7 @@ export function setRunningTurn(turn: string | null) {
  * A note added as that turn starts would be too late: 2.1.333 carries it on the request after.
  */
 async function abortTurn($: EngineInterface, turnId: string, note: string | undefined) {
+  noteStop(turnId);
   try {
     await $.turn.abort({ turnId });
   } catch {
@@ -127,13 +128,22 @@ function turnNumbers(e: TurnCompleteInput, spent: number | null) {
   return numbers;
 }
 
-/** Tells the view a main turn ended, with its numbers, and the session's usage from one reading. */
-export function reportTurnEnd(e: TurnCompleteInput, detail: string, reading: TurnReading) {
+/**
+ * Tells the view a main turn ended, with its numbers, and the session's usage from one reading.
+ * `isCut`: Claude Code cut it short by itself, and nobody stopped it.
+ */
+export function reportTurnEnd(
+  e: TurnCompleteInput,
+  detail: string,
+  reading: TurnReading,
+  isCut: boolean,
+) {
   push({
     kind: 'turn_end',
     turn: e.turnId,
     reason: e.reason,
     detail,
+    ...(isCut ? { isCut } : {}),
     ...turnNumbers(e, reading.spent),
   });
   if (reading.usage) pushUsage(reading.usage);

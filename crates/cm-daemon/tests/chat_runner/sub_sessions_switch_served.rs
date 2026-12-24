@@ -22,6 +22,8 @@ const LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 const SWITCH_ALL: &str = "Switch all sub-sessions to Opus 5.6 at extra";
 /// Long enough for anything that should not happen to have happened.
 const QUIET: Duration = Duration::from_millis(700);
+/// As many sub-sessions show what chance may hide in one.
+const SEVERAL: usize = 5;
 
 /// A conversation that runs, and which of the test's Claude Codes is its own.
 struct Chat {
@@ -149,6 +151,18 @@ impl Parent {
         child
     }
 
+    /// Several of them, while the conversation is in a turn of its own: what they report waits.
+    async fn several_working(&mut self) -> Vec<Chat> {
+        let mut children = Vec::new();
+        for _ in 0..SEVERAL {
+            children.push(self.working_child().await);
+        }
+        self.person_says("Go on");
+        let is_working = |now: &ChatNow| now.status.state != ConversationState::Idle;
+        self.until(&self.own, is_working).await;
+        children
+    }
+
     /// The plugin of `chat` says so.
     fn says(&self, chat: &Chat, events: impl IntoIterator<Item = Value>) {
         let lines: Vec<Value> = events.into_iter().map(event).collect();
@@ -211,6 +225,24 @@ impl Parent {
             reports.any(|report| report["id"] == child.id() && report["reply"] == reply)
         })
         .await;
+    }
+
+    /// What the conversation hears of each of `children`, whose last words are `reply`, once the
+    /// turn of its own ends.
+    async fn hears_of(&self, children: &[Chat], reply: &str) -> Vec<String> {
+        for child in children {
+            self.is_to_hear(child, reply).await;
+        }
+        self.says(&self.own, [turn_end("p1")]);
+        eventually(|| async { !self.given(&self.own).is_empty() }).await;
+        let report = self.given(&self.own).remove(0);
+        let told_of = |child: &Chat| {
+            let mut parts = report.split("\n\n");
+            let part = parts.find(|part| part.contains(child.id()));
+            part.unwrap_or_else(|| panic!("nothing of it: {report}"))
+                .to_owned()
+        };
+        children.iter().map(told_of).collect()
     }
 
     fn answers_effort(&self, chat: &Chat, level: &str) {
@@ -329,10 +361,7 @@ async fn an_idle_one_switches_at_once_and_a_busy_one_before_its_next_message() {
     ];
     assert_eq!(parent.told("m-1").await, expected);
     let answers = &parent.answered("m-1").await["answers"];
-    assert_eq!(
-        (&answers["isWaiting"], &answers["isChanged"]),
-        (&json!(true), &json!(true))
-    );
+    assert_eq!(answers["isWaiting"], true);
     tokio::time::sleep(QUIET).await;
     assert!(parent.given(&busy).is_empty(), "its turn goes on as it was");
 
@@ -479,7 +508,7 @@ async fn reaches_the_open_ones_it_started_itself_and_says_which_are_not() {
     let expected = [pair(&open, "model Haiku 5.5: already so")];
     assert_eq!(parent.told("m-2").await, expected);
     let answers = &parent.answered("m-2").await["answers"];
-    assert_eq!(answers["isChanged"], false);
+    assert_eq!(answers["isWaiting"], false);
     assert_eq!(parent.given(&open), ["/model haiku"]);
     parent.stop().await;
 }
@@ -652,20 +681,38 @@ async fn a_switch_that_waited_and_failed_is_said_in_the_next_report() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn of_turns_that_end_at_once_the_parent_hears_of_the_last() {
     let mut parent = Parent::start().await;
-    let child = parent.working_child().await;
-    parent.person_says("Go on");
-    let is_working = |now: &ChatNow| now.status.state != ConversationState::Idle;
-    parent.until(&parent.own, is_working).await;
-    let turns = [("t2", "Half way."), ("t3", "Nearly."), ("t4", "All done.")];
-    let turns = turns
-        .into_iter()
-        .flat_map(|(turn, reply)| [turn_start(turn), words(turn, reply), turn_end(turn)]);
-    parent.says(&child, std::iter::once(turn_end("t1")).chain(turns));
-    parent.is_to_hear(&child, "All done.").await;
-    parent.says(&parent.own, [turn_end("p1")]);
-    eventually(|| async { !parent.given(&parent.own).is_empty() }).await;
-    let report = parent.given(&parent.own).remove(0);
-    assert!(report.ends_with("> All done."), "{report}");
+    let children = parent.several_working().await;
+    for child in &children {
+        let turns = [("t2", "Half way."), ("t3", "Nearly."), ("t4", "All done.")];
+        let turns = turns
+            .into_iter()
+            .flat_map(|(turn, reply)| [turn_start(turn), words(turn, reply), turn_end(turn)]);
+        parent.says(child, std::iter::once(turn_end("t1")).chain(turns));
+    }
+    for told in parent.hears_of(&children, "All done.").await {
+        let last = " finished a turn. Its last reply:\n> All done.";
+        assert!(told.ends_with(last), "{told}");
+    }
+    parent.stop().await;
+}
+
+/// That it can no longer run is known from its status, which goes ahead of its turn's end.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn of_those_that_break_as_their_turn_ends_the_parent_hears_that_they_did() {
+    let mut parent = Parent::start().await;
+    let children = parent.several_working().await;
+    for child in &children {
+        let lines = [
+            event(words("t1", "All done.")),
+            event(turn_end("t1")),
+            json!({"type": "failed", "reason": "the bridge broke"}),
+        ];
+        parent.served.run.say(&child.host, &lines);
+    }
+    for told in parent.hears_of(&children, "All done.").await {
+        assert!(told.contains(") fell back to a plain terminal: "), "{told}");
+        assert!(told.ends_with(" Its last reply:\n> All done."), "{told}");
+    }
     parent.stop().await;
 }
 

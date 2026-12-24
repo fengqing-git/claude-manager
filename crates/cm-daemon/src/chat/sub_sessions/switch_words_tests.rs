@@ -285,6 +285,8 @@ fn what_is_refused_fits_what_the_plugin_passes_on() {
         assert!(words.starts_with("Not switched: "), "{words}");
         assert!(words.chars().count() <= MAX_DENIAL_CHARS, "{words}");
     }
+    let crews = crate::chat::sub_sessions::replies::CREWS;
+    assert!(crews.chars().count() <= MAX_DENIAL_CHARS, "{crews}");
     let menu = own(None).controls.models;
     assert_eq!(
         no_such_model("gpt", &menu),

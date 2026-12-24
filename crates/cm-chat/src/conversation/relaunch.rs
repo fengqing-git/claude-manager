@@ -4,7 +4,8 @@
 //! `hello` makes it active again in the mode asked for. What waits is sent then.
 //!
 //! A new `claude` that ends before its `hello`, or says none in time, failed: the conversation
-//! says so and starts again in the mode it had, once. Only when that fails too does it end.
+//! says so and starts again in the mode it had, once. Only when that fails too does it end. Its
+//! time begins once its account's conversations are in place: it is not started before.
 
 use cm_chat_proto::{CardState, ChatEndReason, PermissionModeId, notice};
 
@@ -15,6 +16,9 @@ use super::{Conversation, Phase, Request};
 /// The new `claude` has this long to say `hello`. The account runs already: unlike a first
 /// start, nothing boots meanwhile.
 const RELAUNCH_WAIT_MS: u64 = 60_000;
+/// Its account's conversations may still be moved to this computer, which has no bound of its
+/// own: they are waited for this long, then no longer.
+const RECORDS_WAIT_MS: u64 = 600_000;
 /// After the new `hello`, the old `claude`'s exit is waited for this long, then no longer.
 const EXIT_WAIT_MS: u64 = 10_000;
 
@@ -25,6 +29,8 @@ pub(super) struct Relaunching {
     from: PermissionModeId,
     /// The `claude` this relaunch ends has ended (or there was none).
     has_exited: bool,
+    /// The new one is not started yet: it waits for its account's conversations.
+    awaits_records: bool,
     /// The new one said `hello`.
     has_hello: bool,
     /// It goes back to `from` after the relaunch to `mode` failed: nothing follows it.
@@ -35,7 +41,13 @@ pub(super) struct Relaunching {
 
 impl Conversation {
     pub(super) fn begin_relaunch(&mut self, mode: PermissionModeId) {
-        let from = self.launched_mode;
+        let (launched, now) = (self.launched_mode, self.controls.mode);
+        // Shift+Tab, or the account's settings, may have led on from the mode it was started in.
+        let from = if launched == PermissionModeId::Bypass || now == mode {
+            launched
+        } else {
+            now
+        };
         self.relaunch_to(mode, from, false, false, false);
     }
 
@@ -81,6 +93,7 @@ impl Conversation {
             mode,
             from,
             has_exited,
+            awaits_records: false,
             has_hello: false,
             is_fallback,
             is_restart,
@@ -93,7 +106,39 @@ impl Conversation {
     /// Whether `claude` is being started again: its programs ending meanwhile are the
     /// relaunch's to judge, not a breakage.
     pub fn is_relaunching(&self) -> bool {
-        self.relaunch.is_some()
+        match &self.successor {
+            Some(successor) => successor.is_relaunching(),
+            None => self.relaunch.is_some(),
+        }
+    }
+
+    /// Whether the new `claude` waits for its account's conversations, as last told; none while
+    /// no `hello` is waited for.
+    pub fn relaunch_awaits_records(&self) -> Option<bool> {
+        if let Some(successor) = &self.successor {
+            return successor.relaunch_awaits_records();
+        }
+        self.relaunch
+            .as_ref()
+            .filter(|relaunch| !relaunch.has_hello)
+            .map(|relaunch| relaunch.awaits_records)
+    }
+
+    /// `Fact::AwaitsRecords`: the time for its `hello` stands still meanwhile, then begins anew.
+    pub(super) fn relaunch_awaits(&mut self, is_waiting: bool) {
+        let Some(relaunch) = &mut self.relaunch else {
+            return;
+        };
+        if relaunch.has_hello || relaunch.awaits_records == is_waiting {
+            return;
+        }
+        relaunch.awaits_records = is_waiting;
+        let wait = if is_waiting {
+            RECORDS_WAIT_MS
+        } else {
+            RELAUNCH_WAIT_MS
+        };
+        self.start_timer(Purpose::Relaunch, wait);
     }
 
     /// Whether this exit was the relaunch's: the old `claude`'s, which the relaunch ended, or

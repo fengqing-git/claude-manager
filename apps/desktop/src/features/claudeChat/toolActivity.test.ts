@@ -1,5 +1,6 @@
+import type { TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { i18n } from '@/i18n';
+import { i18n, LANGUAGES } from '@/i18n';
 import type { ToolItem } from './chatModel';
 import {
   inputDiff,
@@ -32,6 +33,24 @@ describe('tool activity lines', () => {
     expect(toolTitle(tool('mcp__x__y', {}), false, t)).toBe('使用了 x · y');
   });
 
+  it('names a command on the computer by what it runs, and never as done that only began', () => {
+    const run = tool('mcp__host__run', { command: 'cd /w/app && cargo test' });
+    expect(toolTitle(run, true, t)).toBe('正在電腦上執行 cargo test');
+    expect(toolTitle({ ...run, output: 'exit code 0 · 9 s' }, false, t)).toBe(
+      '在電腦上執行了 cargo test',
+    );
+    const output = 'MCP tool "host/run" was moved to the background as task k1.';
+    const start = tool('mcp__host__job_start', run.input);
+    for (const begun of [{ ...run, output }, start]) {
+      expect(toolTitle(begun, false, t)).toBe('在電腦上開始執行 cargo test');
+    }
+    const moved = 'Command was manually backgrounded by user with ID: b1';
+    const bash = { ...tool('Bash', { command: 'cargo test' }), output: moved };
+    expect(toolTitle(bash, false, t)).toBe('開始執行 cargo test');
+    // It brought no command: nothing but the tool is known.
+    expect(toolTitle(tool('mcp__host__run', {}), false, t)).toBe('使用了 host · run');
+  });
+
   it('does not say a file was created, edited or read when the call failed or the person refused it', () => {
     expect(toolTitle(tool('Write', { file_path: '/w/hello.txt' }, 'error'), false, t)).toBe(
       '沒有建立 hello.txt',
@@ -58,6 +77,88 @@ describe('tool activity lines', () => {
     } finally {
       await i18n.changeLanguage('zh-TW');
     }
+  });
+});
+
+describe('Claude’s own tools for its sub-sessions', () => {
+  const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
+
+  function call(name: string, input: object, output = '', state?: ToolItem['state']): ToolItem {
+    return { ...tool(`mcp__cm__${name}`, input, state), output };
+  }
+
+  const said = (item: ToolItem, words: TFunction = t) =>
+    toolTitle(item, item.state === 'running', words);
+
+  /** What a call is called in each language: in none by the tool's own name, or with an id. */
+  function everywhere(item: ToolItem) {
+    const titles: Record<string, string> = {};
+    for (const language of LANGUAGES) {
+      const title = said(item, i18n.getFixedT(language));
+      expect(title, language).not.toMatch(/\bcm\b|_|0f8f/);
+      titles[language] = title;
+    }
+    return titles;
+  }
+
+  beforeAll(async () => {
+    await i18n.changeLanguage('zh-TW');
+  });
+
+  it('says that one was started, by its name, and only once it was', () => {
+    const input = { title: 'Login', prompt: 'Fix the form' };
+    const started = `Started the sub-session "Login" (id ${ID}) in /Users/me/app. It works`;
+    expect(everywhere(call('start_session', input, started))).toEqual({
+      'zh-TW': '開了子對話「Login」',
+      'zh-CN': '开了子对话“Login”',
+      ja: 'サブセッション「Login」を開始',
+      en: 'Started the sub-session “Login”',
+    });
+    expect(said(call('start_session', input, '', 'running'))).toBe('正在開子對話「Login」');
+    expect(said(call('start_session', input, 'It could not start.', 'error'))).toBe(
+      '沒能開成子對話「Login」',
+    );
+    const skipped = 'The person chose Skip: the sub-session "Login" was not started. Do not';
+    expect(said(call('start_session', input, skipped))).toBe('已略過子對話「Login」');
+    // The turn ended before an answer, or the record has none.
+    expect(said(call('start_session', input, '', 'stopped'))).toBe('要求開子對話「Login」');
+    expect(said(call('start_session', {}, '', 'stopped'))).toBe('要求開一段子對話');
+  });
+
+  it('says whom a message went to, by the name in the answer and never by an id', () => {
+    const input = { session: ID, message: 'Go on with the settings page' };
+    const sent = 'Sent to "Login". Its reply comes back here when it finishes the turn.';
+    expect(everywhere(call('send_to_session', input, sent))).toEqual({
+      'zh-TW': '給子對話「Login」傳了一句話',
+      'zh-CN': '给子对话“Login”传了一句话',
+      ja: 'サブセッション「Login」にメッセージを送信',
+      en: 'Sent a message to the sub-session “Login”',
+    });
+    const queued = 'Queued for "Login": it goes in as soon as that session is free, and its reply';
+    expect(said(call('send_to_session', input, queued))).toBe('留言給子對話「Login」');
+    expect(everywhere(call('send_to_session', input, '', 'running'))).toEqual({
+      'zh-TW': '正在傳話給一段子對話',
+      'zh-CN': '正在传话给一段子对话',
+      ja: 'サブセッションにメッセージを送信中',
+      en: 'Sending a message to a sub-session',
+    });
+    const refused = 'session must be an id that start_session or list_sessions gave.';
+    expect(said(call('send_to_session', input, refused, 'error'))).toBe('沒能傳話給一段子對話');
+    expect(said(call('send_to_session', input, '', 'stopped'))).toBe('要求傳話給一段子對話');
+  });
+
+  it('says that their progress was looked at', () => {
+    const listed = `Open sub-sessions of this conversation:\n- ${ID}: "Login" — working`;
+    expect(everywhere(call('list_sessions', {}, listed))).toEqual({
+      'zh-TW': '看了子對話的進度',
+      'zh-CN': '看了子对话的进度',
+      ja: 'サブセッションの進捗を確認',
+      en: 'Checked on the sub-sessions',
+    });
+    expect(said(call('list_sessions', {}, '', 'running'))).toBe('正在看子對話的進度');
+    expect(said(call('list_sessions', {}, 'It could not be listed.', 'error'))).toBe(
+      '沒能看到子對話的進度',
+    );
   });
 });
 

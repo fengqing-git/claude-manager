@@ -150,6 +150,7 @@ impl Doing {
                 text: "fix the login page".to_owned(),
                 images: Vec::new(),
             }),
+            left: None,
         })
     }
 

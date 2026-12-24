@@ -4,11 +4,11 @@
 
 mod support;
 
-use cm_chat::conversation::{CommandRefused, Fact, Request};
+use cm_chat::conversation::{CommandRefused, Fact, Input, Observation, Request};
 use cm_chat_proto::{ChatCommandResult, ChatEndReason, ChatEventBody, ItemBody, PermissionModeId};
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use support::Harness;
+use support::{Harness, NEXT_SESSION, SESSION, chat_ref, event};
 
 fn bypass(harness: &mut Harness, key: &str) -> cm_chat::conversation::CommandOutcome {
     harness.command(
@@ -146,6 +146,27 @@ fn a_new_claude_that_ends_before_its_hello_starts_again_in_the_mode_it_had() {
 }
 
 #[test]
+fn goes_back_to_the_mode_it_was_in_rather_than_the_one_it_started_in() {
+    use PermissionModeId::{AcceptEdits, Bypass, Default, DontAsk};
+    // Full access that only the account's settings gave is what could not be started.
+    for (was, back) in [
+        (AcceptEdits, AcceptEdits),
+        (DontAsk, DontAsk),
+        (Bypass, Default),
+    ] {
+        let mut harness = Harness::started();
+        harness.screen(Observation::Mode(Some(was)));
+        assert_eq!(mode(&harness), Some(was));
+        bypass(&mut harness, "k1").ok();
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert_eq!(relaunches(&harness), [Bypass, back], "{was:?}");
+        harness.line(support::hello());
+        assert_eq!(mode(&harness), Some(back), "{was:?}");
+    }
+}
+
+#[test]
 fn a_new_claude_that_never_says_hello_is_ended_and_the_mode_before_comes_back() {
     let mut harness = Harness::started();
     bypass(&mut harness, "k1").ok();
@@ -191,6 +212,125 @@ fn ends_the_conversation_only_when_going_back_fails_too() {
     ));
 }
 
+/// The daemon says whether the new `claude` waits for its account's conversations.
+fn awaits_records(harness: &mut Harness, is_waiting: bool) {
+    harness.fact(Fact::AwaitsRecords { is_waiting });
+}
+
+#[test]
+fn the_new_claudes_minute_begins_once_the_records_are_in_place() {
+    let mut full_access = Harness::started();
+    assert_eq!(full_access.conversation.relaunch_awaits_records(), None);
+    bypass(&mut full_access, "k1").ok();
+    let mut signs_in = Harness::started();
+    signs_in.input(Input::Restart);
+    for mut harness in [full_access, signs_in] {
+        let asked = relaunches(&harness);
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        let waits = |harness: &Harness| harness.conversation.relaunch_awaits_records();
+        assert_eq!(waits(&harness), Some(false));
+        awaits_records(&mut harness, true);
+        assert_eq!(waits(&harness), Some(true));
+        harness.advance(90_000);
+        awaits_records(&mut harness, false);
+        harness.advance(59_999);
+        assert_eq!(relaunches(&harness), asked, "its minute is not over");
+        harness.line(support::hello());
+        assert_eq!(waits(&harness), None);
+        assert_eq!(mode(&harness), asked.first().copied());
+        // Nothing of the wait is left.
+        harness.advance(700_000);
+        assert!(!harness.conversation.is_ended());
+        assert_eq!(relaunches(&harness), asked);
+        for code in ["mode_switch_failed", "engine_switch_failed"] {
+            assert!(notices(&harness, code).is_empty(), "{code}");
+        }
+    }
+}
+
+#[test]
+fn a_minute_without_hello_fails_it_whether_or_not_it_waited_before() {
+    for has_waited in [false, true] {
+        let mut harness = Harness::started();
+        bypass(&mut harness, "k1").ok();
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        if has_waited {
+            awaits_records(&mut harness, true);
+            harness.advance(90_000);
+            awaits_records(&mut harness, false);
+        }
+        harness.advance(59_999);
+        let failed = notices(&harness, "mode_switch_failed");
+        assert!(failed.is_empty(), "{has_waited}");
+        harness.advance(1);
+        let failed = notices(&harness, "mode_switch_failed");
+        assert_eq!(failed, ["bypass"], "{has_waited}");
+        assert_eq!(
+            relaunches(&harness),
+            [PermissionModeId::Bypass, PermissionModeId::Default],
+            "{has_waited}"
+        );
+    }
+}
+
+#[test]
+fn going_back_waits_for_the_records_as_well() {
+    let failed_as_it_waited = || {
+        let mut harness = Harness::started();
+        bypass(&mut harness, "k1").ok();
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        awaits_records(&mut harness, true);
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert_eq!(notices(&harness, "mode_switch_failed"), ["bypass"]);
+        harness
+    };
+    let mut harness = failed_as_it_waited();
+    awaits_records(&mut harness, true);
+    harness.advance(90_000);
+    awaits_records(&mut harness, false);
+    assert!(harness.viewer().end.is_none());
+    harness.line(support::hello());
+    assert_eq!(mode(&harness), Some(PermissionModeId::Default));
+
+    // Whatever the failed one waited for, it has a minute where it does not wait.
+    let mut stuck = failed_as_it_waited();
+    stuck.advance(60_000);
+    assert!(stuck.conversation.is_ended());
+}
+
+#[test]
+fn records_that_never_come_fail_it_after_ten_minutes() {
+    let mut harness = Harness::started();
+    bypass(&mut harness, "k1").ok();
+    harness.fact(Fact::ProgramExited { is_failure: true });
+    awaits_records(&mut harness, true);
+    harness.advance(300_000);
+    // Said once more, it is no new wait.
+    awaits_records(&mut harness, true);
+    harness.advance(299_999);
+    assert_eq!(relaunches(&harness), [PermissionModeId::Bypass]);
+    harness.advance(1);
+    assert_eq!(notices(&harness, "mode_switch_failed"), ["bypass"]);
+    // The one going back ends it first, and waits for the same.
+    harness.fact(Fact::ProgramExited { is_failure: true });
+    awaits_records(&mut harness, true);
+    harness.advance(599_999);
+    assert!(!harness.conversation.is_ended());
+    harness.advance(1);
+    assert!(matches!(
+        harness.viewer().end,
+        Some(ChatEventBody::Ended {
+            reason: ChatEndReason::Failed
+        })
+    ));
+    // An ended conversation waits for nothing any more.
+    awaits_records(&mut harness, false);
+    assert!(matches!(
+        harness.requests.last(),
+        Some(Request::CloseBridge)
+    ));
+}
+
 #[test]
 fn leaves_full_access_the_same_way() {
     let mut config = support::config();
@@ -221,4 +361,45 @@ fn leaves_full_access_the_same_way() {
         )),
         "a plain switch from now on"
     );
+}
+
+/// `/clear` ran and nothing was said since: the conversation that goes on has no name yet.
+fn cleared() -> Harness {
+    let mut harness = Harness::started();
+    harness.line(event(
+        json!({ "kind": "command_output", "name": "clear", "args": "", "text": "" }),
+    ));
+    assert!(harness.conversation.is_clearing());
+    assert!(bypass(&mut harness, "k1").is_ok());
+    assert!(harness.conversation.is_relaunching());
+    harness.fact(Fact::ProgramExited { is_failure: false });
+    assert!(!harness.conversation.is_ended(), "it ended as asked");
+    harness
+}
+
+#[test]
+fn right_after_clear_the_new_claude_names_the_conversation_that_goes_on() {
+    let mut harness = cleared();
+    awaits_records(&mut harness, true);
+    assert_eq!(harness.conversation.relaunch_awaits_records(), Some(true));
+    let mut hello = support::hello();
+    hello["session"] = json!(NEXT_SESSION);
+    harness.line(hello);
+    assert_eq!(harness.conversation.chat(), &chat_ref(NEXT_SESSION));
+    assert_eq!(mode(&harness), Some(PermissionModeId::Bypass));
+    let (before, _) = harness.cleared.pop().expect("the one that was cleared");
+    assert_eq!(before.chat(), &chat_ref(SESSION));
+}
+
+#[test]
+fn right_after_clear_the_conversation_ends_once_no_claude_starts_again() {
+    let mut harness = cleared();
+    harness.send("k2", "still here").ok();
+    harness.advance(60_000);
+    assert!(!harness.conversation.is_ended(), "it goes back first");
+    harness.advance(60_000);
+    assert!(harness.conversation.is_ended());
+    assert!(!harness.conversation.is_clearing());
+    assert_eq!(harness.conversation.chat(), &chat_ref(SESSION));
+    assert_eq!(harness.viewer().queue.len(), 1);
 }

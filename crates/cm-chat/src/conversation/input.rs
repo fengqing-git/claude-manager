@@ -137,6 +137,9 @@ pub enum Fact {
     BridgeExited,
     /// The conversation's `claude` ended.
     ProgramExited { is_failure: bool },
+    /// The `claude` that is started again waits for its account's conversations to be in place
+    /// before it runs, or no longer does.
+    AwaitsRecords { is_waiting: bool },
     /// The account is stopping, and everything in it with it.
     AccountStopping,
     /// The conversation's title, as the daemon names it.

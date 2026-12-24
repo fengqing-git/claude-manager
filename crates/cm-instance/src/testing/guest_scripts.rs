@@ -104,8 +104,11 @@ enum Script {
     DesktopInstall,
     DesktopUpdate,
     AptStop,
+    DiskIdentity,
 }
 
+/// Words only the disk initializer has, which brings `cm_disk_boot.py` along.
+const DISK_IDENTITY_SCRIPT: &str = "cm_disk_boot = types.ModuleType(";
 /// Words only `conversation.py`, `list.py` and `clear.py` have.
 const CONVERSATION_SCRIPT: &str = "def show_open():";
 const LIST_SCRIPT: &str = "def known_transcripts():";
@@ -114,6 +117,9 @@ const SCRATCH_SCRIPT: &str = "def folders_in(base, uid):";
 impl Script {
     fn recognise(script: &str) -> Option<Self> {
         // First: they mention other scripts' words. Only `open` of `conversation.py` is faked.
+        if script.contains(DISK_IDENTITY_SCRIPT) {
+            return Some(Self::DiskIdentity);
+        }
         if script.contains(CONVERSATION_SCRIPT) {
             return script
                 .trim_end()
@@ -613,6 +619,7 @@ pub(super) fn answer(
             }
         }
         Script::AptStop => Reply::ok("stopped\n"),
+        Script::DiskIdentity => disk_identity(os),
         Script::ArchiveCopier => archive_copier(os, script),
         Script::OpenConversations if os.open_conversations_unreadable => Reply {
             stderr:
@@ -641,6 +648,45 @@ pub(super) fn answer(
             )
         }
     }
+}
+
+/// Like the disk initializer on a copy of the base image, whose identities are the same for
+/// every account: each of the copy's is new.
+fn disk_identity(os: &mut GuestOs) -> Reply {
+    if os.disk_identity_failures > 0 {
+        os.disk_identity_failures -= 1;
+        let report = serde_json::json!({
+            "schema": 1,
+            "complete": false,
+            "error": "filesystem_tool_failed",
+            "tool": "tune2fs",
+        });
+        return Reply {
+            stdout: format!("{report}\n"),
+            ..Reply::code(1)
+        };
+    }
+    let partition = |number: u32| {
+        serde_json::json!({
+            "number": number,
+            "previousGuid": Uuid::from_u128(u128::from(number)),
+            "guid": Uuid::new_v4(),
+        })
+    };
+    let efi = Uuid::new_v4().simple().to_string().to_uppercase();
+    let report = serde_json::json!({
+        "schema": 1,
+        "complete": true,
+        "previousRootUuid": Uuid::from_u128(101),
+        "rootUuid": Uuid::new_v4(),
+        "previousEfiUuid": "8244-AC0B",
+        "efiUuid": format!("{}-{}", &efi[..4], &efi[4..8]),
+        "previousDiskGuid": Uuid::from_u128(102),
+        "diskGuid": Uuid::new_v4(),
+        "partitions": [partition(1), partition(15)],
+        "bootReferencesUpdated": 8,
+    });
+    Reply::ok(format!("{report}\n"))
 }
 
 const ARCHIVE_CONFIG_START: &str = "<<'CM_ARCHIVE_CONFIG'\n";

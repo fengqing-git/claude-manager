@@ -93,7 +93,11 @@ pub(super) fn is_unchanged(folder: &Path, before: &[Original]) -> io::Result<boo
 
 /// Whether nothing changed the folder's files after `time`.
 pub(super) fn is_untouched_since(folder: &Path, time: SystemTime) -> io::Result<bool> {
-    Ok(survey(folder)?.iter().all(|file| file.modified <= time))
+    match survey(folder) {
+        // No move left what is no plain file.
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(false),
+        found => Ok(found?.iter().all(|file| file.modified <= time)),
+    }
 }
 
 /// Whether `copy` has a file for every original and no other, each as long.

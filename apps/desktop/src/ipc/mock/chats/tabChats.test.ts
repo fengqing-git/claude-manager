@@ -73,6 +73,19 @@ describe('a chat tab on the mock daemon’s engine', () => {
     expect(live).toContainEqual(expect.objectContaining({ chat: tab.chat, title: 'hello' }));
   });
 
+  it('starts as the account’s settings say, and nobody switches back to that', async () => {
+    window.history.replaceState(null, '', '/?accountMode=dontAsk');
+    const tab = await readyTab().finally(() => window.history.replaceState(null, '', '/'));
+    expect(tab.watch.controls?.mode).toBe('dontAsk');
+    expect(tab.pane.text()).toContain("don't ask on");
+    const setMode = (mode: 'default' | 'dontAsk') =>
+      command(connection, tab.chat, { kind: 'setMode', mode, confirmDangerous: false });
+    expect(await setMode('default')).toEqual({ outcome: 'done' });
+    expect(tab.watch.controls?.mode).toBe('default');
+    expect(await refusalOf(setMode('dontAsk'))).toMatchObject({ params: { reason: 'notOffered' } });
+    expect(tab.watch.controls?.mode).toBe('default');
+  });
+
   it('sends the first message once claude said hello, from the queue', async () => {
     const tab = await openTab(connection, { text: '開始吧' });
     const watch = new TabWatch(connection, tab.chat);

@@ -76,6 +76,7 @@ my %footer = (
     acceptEdits => "\x{23f5}\x{23f5} accept edits on (shift+tab to cycle)",
     plan => "\x{23f8} plan mode on (shift+tab to cycle)",
     auto => "\x{23f5}\x{23f5} auto mode on (shift+tab to cycle)",
+    dontAsk => "\x{23f5}\x{23f5} don't ask on (shift+tab to cycle)",
 );
 my $mode = 'default';
 for my $index (0 .. $#ARGV - 1) {

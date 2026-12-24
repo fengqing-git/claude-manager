@@ -2,11 +2,14 @@
 //! the mark last, what cannot go yet left for the next time; and the whole of it as a clean-up
 //! asks for it, with Linux only marking.
 
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
+use std::io;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::remove::{self, Outcome};
+use super::remove::{self, Entry, Outcome};
 use super::*;
 use crate::team::integration::tests::local::LocalLinux;
 
@@ -44,6 +47,94 @@ fn fill(folder: &Path, theirs: &Path) {
     mode(&read_only, 0o444);
     symlink(theirs, folder.join("folder-link")).unwrap();
     symlink(theirs.join("keep.txt"), folder.join("src/file-link")).unwrap();
+}
+
+/// A disk is mounted in a folder that holds this file.
+const MOUNTED: &str = ".another-disk";
+/// One is mounted there right after the folder was looked at.
+const SOON: &str = ".another-disk-soon";
+
+/// The real folders, but for the disk they are on: mounting one takes an administrator.
+struct WithDisks {
+    folder: Folder,
+    path: PathBuf,
+    is_mounted: bool,
+}
+
+impl remove::Folder for WithDisks {
+    type Other = <Folder as remove::Folder>::Other;
+    type Disk = bool;
+
+    fn open(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            folder: Folder::open(path)?,
+            path: path.to_owned(),
+            is_mounted: false,
+        })
+    }
+
+    fn disk(&self) -> bool {
+        self.is_mounted
+    }
+
+    fn names(&self) -> io::Result<Vec<OsString>> {
+        self.folder.names()
+    }
+
+    fn entry(&self, name: &OsStr) -> io::Result<Entry<Self>> {
+        let folder = match self.folder.entry(name)? {
+            Entry::Missing => return Ok(Entry::Missing),
+            Entry::Other(other) => return Ok(Entry::Other(other)),
+            Entry::Folder(folder) => folder,
+        };
+        let path = self.path.join(name);
+        let mounted = path.join(MOUNTED);
+        let is_mounted = self.is_mounted || mounted.exists();
+        let _ = std::fs::rename(path.join(SOON), mounted);
+        Ok(Entry::Folder(Self {
+            folder,
+            path,
+            is_mounted,
+        }))
+    }
+
+    fn remove(&self, name: &OsStr, entry: Entry<Self>) -> io::Result<()> {
+        let entry = match entry {
+            Entry::Missing => Entry::Missing,
+            Entry::Other(other) => Entry::Other(other),
+            Entry::Folder(folder) => Entry::Folder(folder.folder),
+        };
+        self.folder.remove(name, entry)
+    }
+}
+
+/// Everything below `folder`.
+fn all(folder: &Path) -> BTreeSet<PathBuf> {
+    let mut found = BTreeSet::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let entry = entry.unwrap();
+        if entry.file_type().unwrap().is_dir() {
+            found.extend(all(&entry.path()));
+        }
+        found.insert(entry.path());
+    }
+    found
+}
+
+/// [`all`] of it but what is in `closed`, which cannot be listed.
+fn all_but(folder: &Path, closed: &Path) -> BTreeSet<PathBuf> {
+    mode(closed, 0o700);
+    let found = all(folder);
+    mode(closed, 0o000);
+    found
+}
+
+#[track_caller]
+fn assert_other_disk(outcome: &Outcome) {
+    let Outcome::Refused(error) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(error.kind(), io::ErrorKind::CrossesDevices);
 }
 
 fn clear(worktrees: &Path, name: &str) -> Outcome {
@@ -139,6 +230,78 @@ fn files_set_aside_that_are_not_marked_are_never_deleted() {
     assert!(remove::probe::<Folder>(&worktrees, &target).is_err());
     assert!(matches!(clear(&worktrees, ASIDE), Outcome::Refused(_)));
     assert!(aside.join("src/deep/er/a.rs").exists());
+}
+
+#[test]
+fn nothing_goes_while_another_disk_is_mounted_in_it() {
+    let (_dir, worktrees, theirs) = folders();
+    for (name, mounted) in [(GONE, "mounted"), (ASIDE, "src/deep/er/mounted")] {
+        let folder = worktrees.join(name);
+        fill(&folder, &theirs);
+        write(&folder.join(MARK), "");
+        let mounted = folder.join(mounted);
+        write(&mounted.join("photos/one.jpg"), "theirs\n");
+        write(&mounted.join(MOUNTED), "");
+        // Nobody may open this one, and nothing in it goes.
+        let closed = folder.join("closed");
+        std::fs::create_dir(&closed).unwrap();
+        mode(&closed, 0o000);
+        let before = all_but(&folder, &closed);
+        let target = Target::named(name).unwrap();
+        let clear =
+            || remove::clear::<WithDisks>(&worktrees, &target, &[Duration::ZERO; 2], &|| false);
+        assert_other_disk(&clear());
+        assert_other_disk(&clear());
+        assert_eq!(all_but(&folder, &closed), before);
+        let for_linux = remove::probe_for_linux::<WithDisks>(&worktrees, &target);
+        assert_eq!(for_linux.unwrap_err().kind(), io::ErrorKind::CrossesDevices);
+
+        // Once it is taken off, the rest goes at the next clean-up.
+        std::fs::remove_dir_all(&mounted).unwrap();
+        mode(&closed, 0o700);
+        remove::probe_for_linux::<WithDisks>(&worktrees, &target).unwrap();
+        assert!(matches!(clear(), Outcome::Gone));
+        assert!(!folder.exists());
+    }
+    assert_eq!(names(&theirs), ["keep.txt"]);
+}
+
+/// The folder itself is one, or the worktrees' folder is a link that only Linux goes through.
+#[test]
+fn neither_this_computer_nor_linux_deletes_what_is_on_another_disk() {
+    let (dir, worktrees, _) = folders();
+    let folder = worktrees.join(GONE);
+    write(&folder.join("photos/one.jpg"), "theirs\n");
+    write(&folder.join(MOUNTED), "");
+    let target = Target::named(GONE).unwrap();
+    let link = dir.path().canonicalize().unwrap().join("link");
+    symlink(&worktrees, &link).unwrap();
+    for place in [&worktrees, &link] {
+        remove::probe::<WithDisks>(place, &target).unwrap_err();
+        let for_linux = remove::probe_for_linux::<WithDisks>(place, &target);
+        assert_eq!(for_linux.unwrap_err().kind(), io::ErrorKind::CrossesDevices);
+    }
+    let cleared = remove::clear::<WithDisks>(&worktrees, &target, &[], &|| false);
+    assert_other_disk(&cleared);
+    assert!(folder.join("photos/one.jpg").exists());
+
+    std::fs::remove_file(folder.join(MOUNTED)).unwrap();
+    remove::probe_for_linux::<WithDisks>(&link, &target).unwrap();
+}
+
+#[test]
+fn a_disk_mounted_while_the_rest_goes_loses_nothing() {
+    let (_dir, worktrees, theirs) = folders();
+    let folder = worktrees.join(GONE);
+    fill(&folder, &theirs);
+    let mounted = folder.join("src/mounted");
+    write(&mounted.join("photos/one.jpg"), "theirs\n");
+    write(&mounted.join(SOON), "");
+    let target = Target::named(GONE).unwrap();
+    let left = remove::clear::<WithDisks>(&worktrees, &target, &[Duration::ZERO; 2], &|| false);
+    assert!(matches!(left, Outcome::Left(1)), "{left:?}");
+    assert_eq!(names(&mounted), [MOUNTED, "photos"]);
+    assert!(mounted.join("photos/one.jpg").exists());
 }
 
 /// A folder that cannot be gone into stands for what a program on Windows holds open.

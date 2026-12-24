@@ -246,6 +246,9 @@ pub enum PermissionModeId {
     Plan,
     Auto,
     Bypass,
+    /// Whatever was not allowed beforehand is refused, never asked about. Only the CLI's settings
+    /// or a launch start a session in it: no viewer switches to it.
+    DontAsk,
     #[serde(other)]
     Unknown,
 }

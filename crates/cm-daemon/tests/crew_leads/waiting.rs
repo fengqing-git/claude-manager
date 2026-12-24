@@ -2,15 +2,17 @@
 
 use std::time::Duration;
 
+use cm_model::InstanceId;
 use cm_proto::{
-    CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, InstanceState,
+    CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, CrewShortage,
+    InstanceState,
 };
 
 use crate::common::{project_dir, share};
 use crate::missing::{state_of, stop, waits};
 use crate::support::{
     Crew, GOAL, LIMIT, OTHER, PERSONAL_CARD, Setup, WORK_CARD, answered, entered, failed,
-    failed_end, hello, settle,
+    failed_end, filled, hello, settle,
 };
 
 /// Time enough to see a goal wait.
@@ -27,6 +29,28 @@ async fn why(crew: &Crew, id: &str) -> CrewGoalWaiting {
     let goal = crew.until_waiting(id).await;
     assert!(goal.chat.is_none() && goal.host.is_none(), "{goal:?}");
     goal.waiting.unwrap()
+}
+
+/// The person stops the goal, which waits. Once they hear of it, it waits for them, and for
+/// nothing else.
+pub async fn stop_waiting(crew: &Crew) {
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+    crew.leads.interrupt(GOAL).await;
+    waits_for_the_person(crew);
+}
+
+pub fn waits_for_the_person(crew: &Crew) {
+    let goal = crew.goal(GOAL);
+    let stands = (goal.state, goal.waiting, goal.chat);
+    assert_eq!(stands, (CrewGoalState::Waiting, None, None));
+}
+
+/// What both goals waited for is over: the one nobody stopped goes on, as [`GOAL`] would have.
+pub async fn only_the_other_goes_on(crew: &Crew, account: InstanceId) {
+    crew.leads.recheck();
+    crew.until_on(OTHER, account).await;
+    settle().await;
+    waits_for_the_person(crew);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -345,20 +369,112 @@ async fn a_lead_the_person_stopped_meanwhile_is_not_started_again_by_itself() {
     tokio::time::sleep(LATER * 3 / 2).await;
     assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
 
-    // Nor is one stopped while it starts.
+    // Nor is one stopped while it starts, which waits for them alone.
     crew.leads.open(GOAL).await.unwrap();
     let work = crew.conversation(&crew.goal(GOAL).chat.unwrap()).await;
     crew.leads.interrupt(GOAL).await;
-    work.claude_stuck();
-    assert_eq!(why(&crew, GOAL).await.until, None);
+    waits_for_the_person(&crew);
+    assert!(work.is_closed());
     tokio::time::sleep(LATER * 3 / 2).await;
-    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Waiting);
+    waits_for_the_person(&crew);
 
     // Opened again, it is tried by itself as before.
     crew.leads.open(GOAL).await.unwrap();
     let work = crew.conversation(&crew.goal(GOAL).chat.unwrap()).await;
     work.claude_stuck();
     assert!(why(&crew, GOAL).await.until.is_some());
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_stopped_while_its_leads_rest_waits_for_the_person() {
+    let crew = Crew::start(Setup::default()).await;
+    let hold = |is_held| {
+        crew.core
+            .edit_card(PERSONAL_CARD, |card| card.is_held = is_held);
+    };
+    hold(true);
+    let (goal, work) = crew.mid_turn(GOAL).await;
+    crew.record(goal.session.as_deref().unwrap());
+    work.line(failed_end("t1", LIMIT));
+    assert_eq!(why(&crew, GOAL).await.reason, CrewGoalWaitReason::Resting);
+    crew.start_goal(OTHER, "Write the release notes").await;
+    assert_eq!(why(&crew, OTHER).await.reason, CrewGoalWaitReason::Resting);
+    stop_waiting(&crew).await;
+
+    hold(false);
+    only_the_other_goes_on(&crew, crew.personal).await;
+    crew.core
+        .add_news(GOAL, 41, "[Crew] Fix the redirect: done");
+    crew.leads.news(GOAL);
+    crew.until(GOAL, "saying that news waits", |goal| goal.news_waits)
+        .await;
+    waits_for_the_person(&crew);
+
+    // Opened, it goes on from where the limit cut it short.
+    crew.leads.open(GOAL).await.unwrap();
+    let moved = crew.until_on(GOAL, crew.personal).await;
+    let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
+    personal.lines(hello());
+    let words = entered(&personal, "[Pilot handed over from 駕駛員 to 駕駛員 2").await;
+    assert!(words.contains("Continue where you left off."), "{words}");
+    crew.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_stopped_while_it_waits_for_memory_waits_for_the_person() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.core.set_short(Some(CrewShortage::Computer));
+    for goal in [GOAL, OTHER] {
+        crew.start_goal(goal, "Fix the login page").await;
+        assert_eq!(why(&crew, goal).await.reason, CrewGoalWaitReason::Memory);
+    }
+    stop_waiting(&crew).await;
+
+    crew.core.set_short(None);
+    only_the_other_goes_on(&crew, crew.work).await;
+
+    // So does something they start in it.
+    crew.leads.acted(GOAL);
+    let goal = crew.until_on(GOAL, crew.work).await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.lines(hello());
+    entered(&work, "Fix the login page").await;
+    crew.stop().await;
+}
+
+/// Its Claude Code got going no further, so it began on nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_stopped_while_its_lead_starts_waits_for_the_person() {
+    let crew = Crew::start(Setup::default()).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Starting);
+    crew.leads.interrupt(GOAL).await;
+    waits_for_the_person(&crew);
+    assert!(work.is_closed(), "nobody is there to begin");
+    crew.leads.recheck();
+    settle().await;
+    waits_for_the_person(&crew);
+
+    // Both what they began it with and what they say now go in, each once.
+    crew.leads.say(GOAL, "k1", "And the footer.").await.unwrap();
+    let goal = crew.until_on(GOAL, crew.work).await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.lines(hello());
+    let first = entered(&work, "Fix the login page").await;
+    if !first.contains("And the footer.") {
+        work.lines(answered("t1", &first, "On it."));
+        entered(&work, "And the footer.").await;
+    }
+    settle().await;
+    for words in ["Fix the login page", "And the footer."] {
+        let times: usize = filled(&work)
+            .iter()
+            .map(|filled| filled.matches(words).count())
+            .sum();
+        assert_eq!(times, 1, "{words}: {:?}", filled(&work));
+    }
     crew.stop().await;
 }
 

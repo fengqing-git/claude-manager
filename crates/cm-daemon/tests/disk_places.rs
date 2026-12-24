@@ -8,18 +8,18 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use cm_client::Client;
+use cm_client::{Client, EventStream};
 use cm_daemon::Endpoints;
 use cm_daemon::testing::{MovePoint, stop_moves_at};
 use cm_model::{DiskLocationId, InstanceId};
 use cm_proto::{
     AddFolder, ApiError, CheckDiskFolder, DiskFolderCheck, DiskLocations, DiskTarget, ErrorCode,
-    InstanceState, InstanceStatus, InstanceTarget, InstanceView, MoveDisk, RelocateDisks,
+    Event, InstanceState, InstanceStatus, InstanceTarget, InstanceView, MoveDisk, RelocateDisks,
     SetDefaultDiskLocation, StartInstance, StopInstance, method,
 };
 use cm_store::DiskLocationRecord;
 use common::real::{RealDaemon, exit_ip_service};
-use common::{WAIT, canonical, create_instance};
+use common::{WAIT, canonical, create_instance, next_event};
 use tempfile::TempDir;
 
 /// The folder name of a development build.
@@ -136,6 +136,19 @@ async fn work_becomes(client: &Client, as_wanted: impl Fn(&InstanceView) -> bool
 
 async fn list(client: &Client) -> DiskLocations {
     client.call::<method::DiskLocationList>(()).await.unwrap()
+}
+
+/// The places as clients are told of them next, once they are `as_wanted`.
+async fn told(
+    events: &mut EventStream,
+    as_wanted: impl Fn(&DiskLocations) -> bool,
+) -> DiskLocations {
+    let is_wanted =
+        |event: &Event| matches!(event, Event::DiskLocationsChanged(places) if as_wanted(places));
+    match next_event(events, is_wanted).await {
+        Event::DiskLocationsChanged(places) => *places,
+        other => panic!("{other:?}"),
+    }
 }
 
 async fn check(client: &Client, folder: &Path) -> Result<DiskFolderCheck, ApiError> {
@@ -382,5 +395,40 @@ async fn disks_that_traded_names_are_both_found() {
     assert_eq!(paths, [(id, second.join(NAME)), (other, first.join(NAME))]);
     assert!(found.locations.iter().all(|place| place.missing.is_none()));
     assert_eq!(start(&client).await.unwrap().state, InstanceState::Running);
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_disk_that_goes_away_has_no_other_measured_again() {
+    let volumes = Volumes::new();
+    let (first, second) = (volumes.mount("First"), volumes.mount("Second"));
+    let (daemon, client, _, _) = with_disk_on(&first).await;
+    let mut events = client.subscribe(None).await.unwrap();
+    set_default(&client, to_folder(&second)).await.unwrap();
+    // Told when it is known, and again when it is the default.
+    for _ in 0..2 {
+        told(&mut events, |places| places.locations.len() == 2).await;
+    }
+    let next = create_instance(&client, "Next", None).await.instance;
+    let known = list(&client).await;
+    assert_eq!(known.locations[1].accounts[0].instance, next.id);
+
+    let own = second.join(NAME).join(next.id.to_string());
+    let file = own.join("grown");
+    std::fs::create_dir(&own).unwrap();
+    std::fs::write(&file, vec![1u8; 1 << 20]).unwrap();
+    std::fs::File::open(&file).unwrap().sync_all().unwrap();
+    volumes.rename("First", "away");
+    let failed = start(&client).await.unwrap_err();
+    assert_eq!(failed.code, ErrorCode::DiskMissing);
+    let gone = told(&mut events, |places| places.locations[0].missing.is_some()).await;
+    assert_eq!(gone.locations[0].available_bytes, None);
+    assert_eq!(gone.locations[0].accounts[0].bytes, None);
+    assert_eq!(gone.locations[1], known.locations[1], "its disk may sleep");
+    assert_eq!(gone.new_accounts, known.new_accounts);
+
+    volumes.rename("away", "First");
+    let back = told(&mut events, |places| places.locations[0].missing.is_none()).await;
+    assert!(back.locations[0].accounts[0].bytes.is_some());
     daemon.stop().await;
 }

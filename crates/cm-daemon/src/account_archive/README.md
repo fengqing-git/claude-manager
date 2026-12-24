@@ -103,10 +103,11 @@ containing a new sparse disk. The host creates that disk exclusively and retains
 its file identity; the worker opens only that prepared file, and the host rejects
 replacement, links or unexpected size after completion. This also prevents Windows
 SFTP from allocating the entire logical disk before copying begins.
-On Windows, input and output copies use a newly created private workspace on the
-selected archive's local fixed volume, if the destination is outside folders
-that account VMs may share; the worker's boot disk stays in App data. Shareable,
-network and removable destinations keep the unencrypted workspace in local App
+Input and output copies use a newly created private workspace. If the account's
+Linux disk is in a folder on another, writable disk that has the room, it is a
+`.cm-export-<uuid>` folder there, beside the account's own; otherwise it is in
+local App data. On Windows, a destination on a local fixed volume outside folders
+that account VMs may share comes before both. The worker's boot disk stays in App
 data. Workspace parents are created with a private DACL atomically and refuse an
 existing path. Read-only ancestor and root handles prevent path replacement while
 remaining compatible with the guest's directory pins. Cleanup retains unexpected

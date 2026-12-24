@@ -1,10 +1,15 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { createMockConnection } from '@/ipc/mock';
+import type { MockEngineCase } from '@/ipc/mock/engines';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem, ChatState } from '../chatModel';
+import { useChatStore } from '../chatStore';
 import { showChat } from '../chatTestKit';
 import { FindRevealContext } from '../find/findReveal';
+import { ReadOnlyContext } from '../stopped/readOnly';
 import { NoticeRow } from './SystemRows';
 
 type Notice = Extract<ChatItem, { kind: 'notice' }>;
@@ -165,4 +170,96 @@ describe('a turn that ended in an error', () => {
     );
     expect(goOn()).toBeNull();
   });
+});
+
+describe('a turn that ended with its sign-in', () => {
+  const ENDED = 'Login expired · Please run /login';
+  let tab = '';
+  let dispose = () => {};
+
+  beforeEach(() => {
+    tab = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
+  });
+
+  afterEach(() => {
+    dispose();
+    dispose = () => {};
+    useChatStore.getState().remove(tab);
+    useTerminalStore.getState().closeTab(tab);
+  });
+
+  function open(
+    which: MockEngineCase,
+    { detail = ENDED, isReadOnly = false, isOld = false, reads = true } = {},
+  ) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.engines(2, which);
+    connection.scenarios.authorizationEnds('done');
+    if (!reads) {
+      const call = connection.client.call.bind(connection.client);
+      vi.spyOn(connection.client, 'call').mockImplementation(async (method, params) =>
+        method === 'engine.refresh' ? new Promise<never>(() => {}) : call(method, params as never),
+      );
+    }
+    const item = failed(detail);
+    showChat(tab, { items: isOld ? [item, summary, said('u2')] : [said('u1'), item, summary] });
+    const view = renderWithProviders(
+      <ReadOnlyContext.Provider value={isReadOnly}>
+        <NoticeRow tabId={tab} item={item} onShowTerminal={vi.fn()} />
+      </ReadOnlyContext.Provider>,
+      { connection },
+    );
+    dispose = view.unmount;
+    return view;
+  }
+
+  const signIn = () => screen.queryByRole('button', { name: '登入' });
+
+  it('signs in right there, then goes on in the same row', async () => {
+    const { user } = open('cliEnded');
+    await user.click(await screen.findByRole('button', { name: '登入' }));
+    expect(screen.getByText('Claude 的登入失效了，要重新登入才能接著做。')).toBeInTheDocument();
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('登入 CLI');
+    await user.type(await screen.findByRole('textbox', { name: '驗證碼' }), 'code{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4000 });
+    await user.click(await screen.findByRole('button', { name: '繼續' }));
+    expect(signIn()).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('因為 Claude 的登入失效，這一輪沒有做完。');
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith(tab, '繼續', []);
+  });
+
+  it('goes on at once where somebody signed in elsewhere', async () => {
+    open('cliOnly');
+    expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();
+    expect(signIn()).toBeNull();
+  });
+
+  it('offers nothing to go on with before the sign-in was read after the failure', async () => {
+    const { queryClient } = open('cliOnly', { reads: false });
+    expect(await screen.findByRole('button', { name: '到終端機看' })).toBeVisible();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(goOn()).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('要重新登入才能接著做');
+  });
+
+  it.each([
+    ['the conversation is only read here', { isReadOnly: true }],
+    ['more was said since', { isOld: true }],
+    ['it is a key that was refused', { detail: 'Invalid API key · Fix external API key' }],
+  ] as const)('leaves it to the terminal while %s', async (_, options) => {
+    const { queryClient } = open('cliEnded', options);
+    expect(await screen.findByRole('button', { name: '到終端機看' })).toBeVisible();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(signIn()).toBeNull();
+    expect(goOn()).toBeNull();
+  });
+});
+
+it('says that a certificate is not trusted, with nothing to press', async () => {
+  show(failed('API Error: Unable to connect to API: SSL certificate has expired'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '這個網路用了 Claude Code 不信任的憑證，連不上 Claude，這一輪沒有做完。',
+  );
+  expect(goOn()).toBeNull();
+  expect(screen.queryByRole('button', { name: '到終端機看' })).toBeNull();
 });

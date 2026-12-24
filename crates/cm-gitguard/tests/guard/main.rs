@@ -4,6 +4,8 @@
 #![allow(clippy::unwrap_used)]
 
 #[cfg(unix)]
+mod across;
+#[cfg(unix)]
 mod bases;
 #[cfg(unix)]
 mod bursts;
@@ -13,6 +15,8 @@ mod config;
 mod git;
 #[cfg(unix)]
 mod global;
+#[cfg(unix)]
+mod global_restart;
 #[cfg(unix)]
 mod harness;
 #[cfg(unix)]

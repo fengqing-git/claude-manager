@@ -46,7 +46,27 @@ pub(crate) struct PersonMessage<'a> {
 
 /// [`person_prompt`] with the message's image blocks.
 pub(crate) fn person_message(record: &Value) -> Option<PersonMessage<'_>> {
-    let (text, images) = sent(record)?;
+    message_of(sent(record)?)
+}
+
+/// What a person wrote while Claude was working, when Claude Code says it was them: it puts that
+/// in among the work, in a record of a kind of its own. No conversation opens with one, so
+/// [`person_prompt`] leaves it out.
+pub(crate) fn put_in_message(record: &Value) -> Option<PersonMessage<'_>> {
+    let put_in = record.get("attachment")?;
+    let says = |field: &str, word: &str| put_in.get(field).and_then(Value::as_str) == Some(word);
+    if !says("type", "queued_command")
+        || !says("commandMode", "prompt")
+        || is_flagged(record)
+        || is_flagged(put_in)
+        || !is_persons(put_in)
+    {
+        return None;
+    }
+    message_of(written(put_in.get("prompt"))?)
+}
+
+fn message_of((text, images): (String, Vec<&Value>)) -> Option<PersonMessage<'_>> {
     if is_hidden(&text) || STOPPED.contains(&text.trim()) {
         return None;
     }
@@ -63,17 +83,34 @@ pub(crate) fn person_message(record: &Value) -> Option<PersonMessage<'_>> {
 /// what Claude Code writes down for their command, its output or an interruption.
 pub(crate) fn sent(record: &Value) -> Option<(String, Vec<&Value>)> {
     if record.get("type").and_then(Value::as_str) != Some("user")
-        || HIDDEN_FLAGS
-            .iter()
-            .any(|flag| record.get(*flag).is_some_and(is_truthy))
+        || is_flagged(record)
         || is_from_elsewhere(record)
     {
         return None;
     }
-    let content = record
-        .get("message")
-        .and_then(Value::as_object)
-        .and_then(|message| message.get("content"));
+    let message = record.get("message").and_then(Value::as_object)?;
+    written(message.get("content"))
+}
+
+/// Whether Claude Code marks it as its own note, a sidechain or a summary.
+fn is_flagged(said: &Value) -> bool {
+    HIDDEN_FLAGS
+        .iter()
+        .any(|flag| said.get(*flag).is_some_and(is_truthy))
+}
+
+/// Whether Claude Code says a person wrote it, themselves or through the app.
+fn is_persons(said: &Value) -> bool {
+    let origin = said.get("origin").and_then(Value::as_object);
+    origin.is_some_and(|origin| match origin.get("kind").and_then(Value::as_str) {
+        Some("human") => true,
+        Some("plugin") => origin.get("asUser") == Some(&Value::Bool(true)),
+        _ => false,
+    })
+}
+
+/// The text and image blocks of a message's content, unless it brings a tool result.
+fn written(content: Option<&Value>) -> Option<(String, Vec<&Value>)> {
     let mut texts: Vec<&str> = Vec::new();
     let mut images = Vec::new();
     match content {
@@ -234,6 +271,51 @@ mod tests {
             person_prompt(&user(json!("<command-names> are tags"))).as_deref(),
             Some("<command-names> are tags")
         );
+    }
+
+    #[test]
+    fn hears_what_a_person_said_while_claude_worked() {
+        let put_in = |prompt: Value| {
+            json!({"type": "attachment", "attachment": {"type": "queued_command",
+                "commandMode": "prompt", "prompt": prompt, "origin": {"kind": "human"}}})
+        };
+        let but = |field: &str, value: Value| {
+            let mut record = put_in(json!("and the docs"));
+            record["attachment"][field] = value;
+            record
+        };
+        let said = |record: &Value| {
+            put_in_message(record).map(|message| (message.text, message.images.len()))
+        };
+        let docs = Some(("and the docs".to_owned(), 0));
+        let typed = put_in(json!("and the docs"));
+        assert_eq!(said(&typed), docs);
+        assert_eq!(person_prompt(&typed), None, "it opens no conversation");
+        let through_the_app = json!({"kind": "plugin", "asUser": true});
+        assert_eq!(said(&but("origin", through_the_app)), docs);
+        let content = json!([
+            {"type": "text", "text": "like this [Image #1]"},
+            {"type": "image", "source": {"data": "QUJD"}}
+        ]);
+        assert_eq!(said(&put_in(content)), Some(("like this".to_owned(), 1)));
+        for not_theirs in [
+            but("origin", json!({"kind": "task-notification"})),
+            but("origin", json!({"kind": "peer"})),
+            but("origin", json!({"kind": "plugin"})),
+            // As an older Claude Code wrote it, without a word on whose it is.
+            but("origin", Value::Null),
+            but("commandMode", json!("task-notification")),
+            but("type", json!("file")),
+            but("isMeta", json!(true)),
+            but("prompt", json!("<system-reminder>brief</system-reminder>")),
+            but("prompt", json!("[Request interrupted by user]")),
+            but("prompt", json!("[Image #1]")),
+            but("prompt", Value::Null),
+            with(put_in(json!("dig")), "isSidechain", json!(true)),
+            json!({"type": "attachment"}),
+        ] {
+            assert_eq!(said(&not_theirs), None, "{not_theirs}");
+        }
     }
 
     #[test]

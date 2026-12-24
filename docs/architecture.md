@@ -39,32 +39,46 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 |---|---|
 | `cm-model` | 領域型別與驗證（不做 I/O） |
 | `cm-proto` | IPC 框架、方法、事件、錯誤碼與雙語錯誤訊息、TypeScript 型別匯出 |
+| `cm-chat-proto` | 對話的契約：daemon 送給檢視者（App 與手機）的內容與事件、檢視者能送的要求，以及各種上限（`docs/daemon-chat/protocol.md`） |
 | `cm-store` | SQLite 開啟、遷移、存取 |
 | `cm-platform` | 路徑、單例鎖、背景啟動、Keychain、資料夾身分、資料夾變動通知（FSEvents／`ReadDirectoryChangesW`） |
 | `cm-client` | 客戶端連線（必要時啟動 daemon）、握手、呼叫、事件、串流 |
 | `cm-netstack` | 使用者態網路閘道：SOCKS5、DNS、SNTP、目的地政策、健康度 |
+| `cm-proxy-link` | 把代理的分享連結、WireGuard 設定檔與 Xray outbound JSON 讀成不含機密的摘要，加上 SOCKS5 帳密或檢查過的 Xray 設定片段（不做 I/O，`docs/proxies.md`） |
 | `cm-vm` | Hypervisor 介面、基底映像、磁碟、cloud-init seed、QEMU 後端（macOS HVF、Windows WHPX） |
 | `cm-vmhelper` | macOS 的 VM helper 程式，與它和 daemon 之間的協定 |
+| `cm-runtime-service` | Windows 的 SYSTEM 服務：核對安裝檔、以受限權杖啟動 QEMU，與它和 daemon 之間的協定（`docs/windows/BUILD.md`） |
 | `cm-virtiofs` | macOS 的 virtio-fs 裝置：vhost-user、FUSE、共用資料夾的檔案系統 |
 | `cm-guest-bridge` | 走 virtio-serial 的管理通道（兩個平台）與 Windows 的 SFTP 共用資料夾 |
+| `cm-conversations` | 帳號看到的對話：哪些專案資料夾來自這台電腦的對話庫、哪些是帳號自己的、什麼不能刪，以及怎麼把一份紀錄讀成清單的一列與對話內容（`cm-virtiofs` 與 `cm-guest-bridge` 都照它，`docs/conversation-sync.md`） |
+| `cm-gitguard` | Git 防護：帳號執行時監看共用資料夾裡的 git 檔案，撤銷危險的設定、移走新的 hook，都能放回（`docs/git-guard.md`） |
 | `cm-guest` | SSH 連線、PTY 與 exec 工作階段、登入連結與剪貼簿寫入攔截、掛載規劃 |
 | `cm-ssh` | 連到使用者登記的 SSH 伺服器：直連／代理／跳板、主機金鑰、連線池、指令與 PTY、管線化 SFTP、tar 串流傳輸與同步、金鑰產生與匯入（`docs/ssh-servers.md`） |
 | `cm-instance` | 單一帳號的執行協調：VM＋網路＋SSH（M2） |
+| `cm-desktop-wire` | `cm-desktop-display` 與 App 桌面視窗之間的訊息：格式、上限與檢查 |
+| `cm-desktop-display` | 在帳號的 Linux 裡執行的 Wayland 伺服器，沒有螢幕：Claude Desktop 或 Google Chrome 的每個視窗，在這台電腦上各是一個視窗（`docs/claude-desktop.md`） |
+| `cm-chat-screen` | 讀對話分頁的終端機：由 CLI 的輸出留住畫面，認出選單、確認視窗與模式列，並給出要打進終端機的按鍵；規則和 App 的一致，手機也用它 |
+| `cm-chat` | daemon 的對話邏輯（不做 I/O）：讀寫橋接程式的訊息、換成 `cm-chat-proto` 的契約、保管整段對話、看它的終端機畫面 |
+| `cm-crew-news` | 把駕駛員對話裡的 `[Crew update]` 讀回一則則消息，讓手機用使用者的語言顯示；和 App 照同一份 `newsLines.json`，也放著兩邊共用的指令風險提示規則 `command_risk.json`（`docs/crew.md`） |
+| `cm-remote` | 手機遙控兩端共用的部分（不做 I/O）：配對、端對端加密的工作階段、手機的 API、推播內容的加密（`docs/daemon-chat/remote.md`） |
 | `cm-daemon` | 背景服務本體 |
 | `cm-cli` | `cm` 與 `claudeN` |
+| `cm-plugin-channel` | daemon 與插件程序之間的通道：框架、訊息與保留給官方插件的名稱 |
 | `cm-plugin-host` | 插件執行程式：載入預先編譯的元件、宿主函式、上限與沙箱 |
 | `cm-plugin-cli` | `cm-plugin`：插件的檢查、建置與打包 |
 | `cm-hostctl` | 內建的 `host` MCP 伺服器：讓每個帳號控制這台電腦（指令、截圖、介面、輸入），以及操作中的圖示與停止快速鍵 |
+| `cm-api-gen` | 開發工具：從 `cm-proto` 的方法表產生插件 API（`api/` 與 `wit/plugin/`，見 `api/README.md`） |
+| `cm-patch` | App 增量更新的補丁（`.cmpatch`）：做出、檢查、套用，Windows 安裝程式也用它就地更新（`docs/release.md`〈增量更新〉） |
 
-另有不屬於 Rust workspace 的部分：
-- `apps/desktop/`：Tauri 殼與 React 前端。
+另有不在 `crates/` 裡的部分：
+- `apps/desktop/`：Tauri 殼（`src-tauri/`，也在 Rust workspace 裡，套件名稱是 `cm-desktop`）與 React 前端。
 - `scripts/macos/build-qemu.sh`：依 `qemu-lock.json` 建置 macOS 版 QEMU。
 - `scripts/xray/build.py`：依 `xray-lock.json` 可重現地建置內附、未修改的 Xray-core（macOS 與 Windows，和 XTLS 發布的程式逐位元組相同），並產生它的授權檔與原始碼包；daemon 為不是 SOCKS5 的代理、以及經前置節點的 SOCKS5 啟動它（`docs/proxies.md`）。
 
 ### 相依規則
 
 - 只有 `cm-daemon` 可以連結 `cm-store` 與各子系統 crate。
-- `cm-cli` 與 Tauri 殼只依賴 `cm-proto`、`cm-client`、`cm-model`。
+- `cm-cli` 只依賴 `cm-proto`、`cm-client`、`cm-model` 與 `cm-platform`；Tauri 殼另外用 `cm-desktop-wire`，macOS 再加 `cm-patch`。只有 `cm-cli` 的測試會連結 `cm-daemon`。
 - `cm-netstack`、`cm-vm`、`cm-guest` 彼此互不依賴，由 `cm-instance` 組合。
   - 例如 `cm-vm` 只交出網卡的 fd，不知道 `cm-netstack` 的存在。
 

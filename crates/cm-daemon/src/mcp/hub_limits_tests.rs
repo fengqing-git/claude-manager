@@ -20,8 +20,11 @@ use crate::feedback::ClaudeReports;
 const CONVERSATION_FULL: &str = "this conversation has too many MCP connections open";
 const ACCOUNT_FULL: &str = "this account has too many MCP connections open";
 const COMPUTER_FULL: &str = "this computer has too many MCP programs running";
-/// How long the bridge may take to carry or refuse a connection, or to give its place back.
-const WAIT: Duration = Duration::from_secs(10);
+/// How long a busy computer may take to carry or refuse a connection.
+const WAIT: Duration = Duration::from_secs(60);
+/// The same for what the bridge's own timers would bring about later anyway: it looks at the
+/// ports again every 20 seconds, and gives up on a connection only half ended after 30.
+const SOON: Duration = Duration::from_secs(18);
 
 fn session(index: usize) -> String {
     format!("00000000-0000-4000-8000-{index:012}")
@@ -69,14 +72,14 @@ impl Hub {
             cwd: cwd.to_str().unwrap().to_owned(),
             conn: 0,
         };
-        let listen = hub.next_line().await;
+        let listen = hub.next_line(SOON).await;
         assert!(listen["listen"].is_array(), "{listen}");
         hub.answer_listen(&listen).await;
         hub
     }
 
-    async fn next_line(&mut self) -> Value {
-        tokio::time::timeout(WAIT, line(&mut self.hub))
+    async fn next_line(&mut self, limit: Duration) -> Value {
+        tokio::time::timeout(limit, line(&mut self.hub))
             .await
             .expect("the bridge said nothing")
     }
@@ -133,7 +136,7 @@ impl Hub {
     /// Why the hub was told to refuse `conn`.
     async fn refused(&mut self, conn: u64) -> String {
         loop {
-            let message = self.next_line().await;
+            let message = self.next_line(WAIT).await;
             if message["listen"].is_array() {
                 self.answer_listen(&message).await;
                 continue;
@@ -159,7 +162,7 @@ impl Hub {
 
 /// Waits until no connection of the account's holds a place.
 async fn all_given_back(bridge: &AccountBridge) {
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + SOON;
     while bridge.taken().open > 0 {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -172,7 +175,7 @@ async fn all_given_back(bridge: &AccountBridge) {
 
 /// Waits until `expected` programs hold this computer's places.
 async fn programs_running(host: &McpHost, expected: usize) {
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + SOON;
     while host.programs().running() != expected {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -227,16 +230,25 @@ impl Write for Captured {
     }
 }
 
-/// Captures this thread's log, where a test's tasks run.
-fn capture() -> (Captured, tracing::subscriber::DefaultGuard) {
+/// Captures this thread's log, where a test's tasks run. The subscriber is registered twice:
+/// with only one in the program, the first thread to reach a log line decides for all of them
+/// whether anyone wants it, and other tests' threads have no subscriber.
+fn capture() -> (
+    Captured,
+    (tracing::subscriber::DefaultGuard, tracing::Dispatch),
+) {
     let captured = Captured::default();
     let writer = captured.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::INFO)
-        .with_ansi(false)
-        .with_writer(move || writer.clone())
-        .finish();
-    (captured, tracing::subscriber::set_default(subscriber))
+    let subscriber = Arc::new(
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish(),
+    );
+    let second = tracing::Dispatch::new(Arc::clone(&subscriber));
+    let guard = tracing::subscriber::set_default(subscriber);
+    (captured, (guard, second))
 }
 
 fn assert_parts(line: &str, present: &[&str], absent: &[&str]) {

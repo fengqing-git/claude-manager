@@ -24,9 +24,15 @@ export function awaitsTimezone(instance: Instance): boolean {
   return followsProxy(instance) && !instance.isTimezoneSettled;
 }
 
+/**
+ * The person's correction, when it is of this exit. Other sites may see another address of it than
+ * Claude does, and the background service goes by a correction of either.
+ */
 export function matchingLocationOverride(instance: Instance, report: ProxyReport | undefined) {
   const override = instance.proxyLocationOverride;
-  return override && report?.exitIp && override.exitIp === report.exitIp ? override : null;
+  if (!override || !report?.exitIp) return null;
+  const isOfThisExit = override.exitIp === report.exitIp || override.exitIp === report.othersIp;
+  return isOfThisExit ? override : null;
 }
 
 /** The background service's rule for an account that follows its proxy, for the sample data. */

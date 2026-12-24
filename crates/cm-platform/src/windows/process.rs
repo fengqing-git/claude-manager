@@ -131,6 +131,7 @@ pub fn terminate(recorded: &ProcessIdentity, grace: Duration) -> io::Result<Term
     Ok(Termination::Killed)
 }
 
+/// The live children of `parent`. One that may not be looked at, as an elevated one, is left out.
 pub fn child_processes(parent: u32) -> io::Result<Vec<ProcessIdentity>> {
     let Some(parent_identity) = ProcessIdentity::of(parent)? else {
         return Ok(Vec::new());
@@ -148,7 +149,7 @@ pub fn child_processes(parent: u32) -> io::Result<Vec<ProcessIdentity>> {
             return Ok(children);
         }
         if entry.th32ParentProcessID == parent
-            && let Some(child) = ProcessIdentity::of(entry.th32ProcessID)?
+            && let Ok(Some(child)) = ProcessIdentity::of(entry.th32ProcessID)
             && child.start_time_us >= parent_identity.start_time_us
         {
             children.push(child);

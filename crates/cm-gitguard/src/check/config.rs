@@ -29,15 +29,20 @@ pub(super) fn check(
     owner: &Owner,
 ) -> Vec<Approved> {
     if !env.pass.checked.insert(path.to_owned()) {
-        return approved(env, path);
+        return match env.followed(path, owner) {
+            Some(end) => approved(env, &end),
+            None => Vec::new(),
+        };
     }
     let contents = match fsops::read(path, MAX_CONFIG) {
         Ok(contents) => contents,
         Err(error) => {
             match links::check_above(env, path, repo) {
                 Above::Through(resolved) => {
-                    env.add_extra(&resolved, owner);
-                    return check(env, &resolved, repo, context, owner);
+                    return match env.follow_link(path, resolved, owner) {
+                        Some(resolved) => check(env, &resolved, repo, context, owner),
+                        None => Vec::new(),
+                    };
                 }
                 Above::Handled => {}
                 Above::Unknown => {
@@ -55,11 +60,10 @@ pub(super) fn check(
             Vec::new()
         }
         Contents::Link { target, meta } => {
-            match links::check_symlinked(env, path, repo, &target, meta) {
-                Some(resolved) => {
-                    env.add_extra(&resolved, owner);
-                    check(env, &resolved, repo, context, owner)
-                }
+            let resolved = links::check_symlinked(env, path, repo, &target, meta)
+                .and_then(|resolved| env.follow_link(path, resolved, owner));
+            match resolved {
+                Some(resolved) => check(env, &resolved, repo, context, owner),
                 None => Vec::new(),
             }
         }
@@ -112,6 +116,11 @@ fn check_file(
     let parsed = parse(bytes);
     if !env.is_suspect(path) {
         return adopt(env, path, bytes, mode, &parsed, context);
+    }
+    if bytes.is_empty() {
+        // A program writing it in place empties it first: the user's own version stays known.
+        env.keep(path);
+        return Vec::new();
     }
     let before = approved(env, path);
     let entries = match parsed {

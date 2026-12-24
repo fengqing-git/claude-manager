@@ -1,0 +1,26 @@
+//! A `claude` that goes on with a conversation is not started before its account's are in place
+//! (`chat_host::opening`), which may take minutes while they are still moved to this computer.
+//! The engine gives one it starts again only so long to say `hello`: told of that wait, it does
+//! not take the new `claude` for one that does not start.
+
+use cm_chat::conversation::{Fact, Input};
+
+use super::Runner;
+use crate::chat_host::TapRole;
+
+impl Runner {
+    /// Tells the engine once the `claude` it starts again waits, and once it no longer does.
+    pub(super) async fn tell_records(&mut self) {
+        let Some(was_waiting) = self.conversation.relaunch_awaits_records() else {
+            return;
+        };
+        let terminal = self.tap.borrow().terminal;
+        // One that was stopped while it waited still says that it does.
+        let is_waiting =
+            terminal.is_some_and(|role| role.awaits_records && role.state == TapRole::Starting);
+        if is_waiting != was_waiting {
+            self.feed(Input::Fact(Fact::AwaitsRecords { is_waiting }))
+                .await;
+        }
+    }
+}

@@ -59,7 +59,7 @@ pub(crate) async fn read_client(mut frames: Frames, reading: Reading) -> Leaving
         };
         let message = match frame {
             Ok(Frame::Data(bytes)) => {
-                typed.touch();
+                typed.note(&bytes);
                 SessionInput::Data(bytes)
             }
             Ok(Frame::Control(json)) => match serde_json::from_slice::<StreamCommand>(&json) {

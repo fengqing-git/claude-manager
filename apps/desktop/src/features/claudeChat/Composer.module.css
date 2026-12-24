@@ -20,6 +20,7 @@
 .box {
   position: relative;
   display: flex;
+  flex: 0 1 content;
   flex-direction: column;
   min-width: 0;
   border: 1px solid var(--cc-border-strong);
@@ -36,9 +37,25 @@
   border-color: var(--color-border-strong);
 }
 
+/*
+ * Not how tall it is (`flex-basis`) but how far it gives way on a page with too little height for
+ * it: some three lines of the text, which scrolls, with the controls, the padding and a row of
+ * photos around them whole.
+ */
+.box:has(.input[data-tall]) {
+  height: calc(3 * var(--leading-callout) + var(--composer-line) + 24px);
+}
+
+.box:has(.input[data-tall] > .images) {
+  height: calc(3 * var(--leading-callout) + var(--composer-line) + 92px);
+}
+
 .anchor {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 /*
@@ -58,6 +75,7 @@
 /* The field and, while the box is empty, the suggested prompt lying over it in the same cell. */
 .slot {
   flex: 1 1 0;
+  grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -71,7 +89,8 @@
   width: 100%;
   min-width: 0;
   min-height: var(--composer-line);
-  max-height: 240px;
+  /* Less in a low window: what the conversation says of the message stays in sight above it. */
+  max-height: clamp(120px, 100vh - 380px, 240px);
   margin: 0;
   padding: calc((var(--composer-line) - var(--leading-callout)) / 2) 4px;
   box-sizing: border-box;
@@ -90,13 +109,28 @@
   color: var(--cc-text-muted);
 }
 
+/* Rows of a grid then, not wrapped lines: the text's is the one that can give way. */
 .input[data-tall] {
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto 1fr repeat(3, auto);
+  column-gap: 0;
+  min-height: 0;
 }
 
-.input[data-tall] .slot {
-  flex-basis: 100%;
+.input[data-tall] > .slot {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
   order: -1;
+  min-height: var(--composer-line);
+}
+
+.input[data-tall] > .slot + * {
+  margin-inline-start: auto;
+}
+
+.input[data-tall] > .slot + * ~ :not(.dropHint) {
+  margin-inline-start: 4px;
 }
 
 .field::-webkit-scrollbar {
@@ -160,6 +194,7 @@
 .images {
   order: -2;
   flex-basis: 100%;
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -214,6 +249,7 @@
 .files {
   order: -2;
   flex-basis: 100%;
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

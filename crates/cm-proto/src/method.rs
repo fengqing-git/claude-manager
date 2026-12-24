@@ -380,7 +380,7 @@ methods! {
     "sharePage.delete" => SharePageDelete(SharePageTarget) -> (),
         plugin(SharePages, Write, "sharePages.delete");
     /// Whether the plugin store is shown, and whether this build can install from it;
-    /// `store.changed` tells when either changes.
+    /// `store.changed` tells it when it is first known and each time it changes.
     "store.status" => StoreStatusGet(()) -> StoreStatus, never;
     /// A page of the store's catalog, most installed first unless another order is asked for.
     /// `store_closed` while the store is not open to the signed-in person, `auth_required` when
@@ -1151,7 +1151,9 @@ methods! {
     "crew.pauseState" => CrewPauseStateGet(()) -> TeamsPauseState,
         plugin(CrewRead, Read, "crew.pauseState");
     /// The chat tabs whose programs the daemon holds, with each role's state; the app asks
-    /// first after it starts and after every reconnect.
+    /// first after it starts and after every reconnect. Every live one and the newest of
+    /// those that ended, as many as an answer holds: one that says `next` left older ones
+    /// out.
     "chatHost.list" => ChatHostList(ChatHostQuery) -> Vec<ChatHost>, never;
     /// Opens a host for a new chat tab; its sessions follow as `terminal.attach` with `host`.
     /// Checks the folder is shared with the account and the number of hosts.

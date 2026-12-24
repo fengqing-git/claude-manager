@@ -7,6 +7,7 @@ mod vocabulary;
 mod worker;
 
 pub use refusal::export_found_damaged_disk;
+pub use space::export_space_needed;
 
 use std::path::PathBuf;
 use std::sync::Arc;

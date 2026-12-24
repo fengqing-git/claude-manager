@@ -2,7 +2,7 @@
 // tab's host becomes the daemon's, the account starts if it must, and `claude` starts in the
 // host's terminal in the mode asked for, in the worktree asked for, taking up the conversation
 // asked for. It says hello a moment later; a `claude` the CLI would not start ends before that.
-import type { ApiError, ChatRef, StartChat } from '@/gen/proto';
+import type { ApiError, ChatRef, PermissionModeId, StartChat } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatHosts } from '../chatHosts';
 import type { ClaudeLaunch } from '../claudeLaunch';
@@ -34,6 +34,13 @@ export interface StartDeps {
   isUnspoken(session: string): boolean;
   /** Its `claude` started in the tab's host. */
   claudeStarted(tab: TabChat): void;
+}
+
+/** The mode the account's settings start Claude in: `?accountMode=dontAsk`, else the CLI's own. */
+function accountModeFromUrl(): PermissionModeId {
+  if (typeof window === 'undefined') return 'default';
+  const value = new URLSearchParams(window.location.search).get('accountMode');
+  return value === 'dontAsk' ? 'dontAsk' : 'default';
 }
 
 /** What `claude --worktree` and `--resume` were asked, as the mock's git takes it. */
@@ -118,7 +125,7 @@ export function startTab(
   const isFork = start.resume?.isFork === true;
   const session = start.resume && !isFork ? start.resume.session : crypto.randomUUID();
   const chat: ChatRef = { instance: entry.instance.id, session };
-  const mode = start.mode ?? 'default';
+  const mode = start.mode ?? accountModeFromUrl();
   const cli = new MockCliSession();
   cli.launch(cliModeOf(mode));
   const launch = deps.worktrees.launch(start.folder, launchOf(start));

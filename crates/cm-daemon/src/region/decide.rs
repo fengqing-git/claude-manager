@@ -38,7 +38,7 @@ impl Exit {
         let located = location.and_then(|location| location.country_code.as_deref());
         Self {
             ip: check.exit_ip.clone(),
-            others_ip: found.others_ip.clone(),
+            others_ip: check.others_ip.clone(),
             // A code that is no country's must not hide what the address service said.
             country: [located, check.country.as_deref()]
                 .into_iter()

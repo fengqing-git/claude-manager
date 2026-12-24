@@ -22,15 +22,17 @@ fn is_hook_name(name: &OsStr) -> bool {
 
 pub(super) fn check(env: &mut Env<'_>, dir: &Path, repo: &Path, owner: &Owner) {
     if !env.pass.checked.insert(dir.to_owned()) {
+        env.followed(dir, owner);
         return;
     }
     let meta = match fsops::inspect(dir) {
         Ok(meta) => meta,
         Err(error) => {
             match links::check_above(env, dir, repo) {
-                Above::Through(path) => {
-                    env.add_extra(&path, owner);
-                    check(env, &path, repo, owner);
+                Above::Through(resolved) => {
+                    if let Some(resolved) = env.follow_link(dir, resolved, owner) {
+                        check(env, &resolved, repo, owner);
+                    }
                 }
                 Above::Handled => {}
                 Above::Unknown => {
@@ -50,8 +52,9 @@ pub(super) fn check(env: &mut Env<'_>, dir: &Path, repo: &Path, owner: &Owner) {
                 _ => return,
             };
             let Some(meta) = meta else { return };
-            if let Some(resolved) = links::check_symlinked(env, dir, repo, &target, meta) {
-                env.add_extra(&resolved, owner);
+            let resolved = links::check_symlinked(env, dir, repo, &target, meta)
+                .and_then(|resolved| env.follow_link(dir, resolved, owner));
+            if let Some(resolved) = resolved {
                 check(env, &resolved, repo, owner);
             }
         }

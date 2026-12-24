@@ -1,11 +1,14 @@
 //! `conversations.inUse`: where a conversation is open, as a window asks before it takes one up.
 
+use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use cm_conversations::Registered;
 use cm_daemon::testing::{open_in_linux, slow_to_say_in_linux};
 use cm_daemon::{Endpoints, Options, RuntimeChoice};
-use cm_proto::{ChatHostRole, ChatHostTarget, ConversationTarget, OpenConversation, method};
+use cm_proto::{
+    ApiError, ChatHostRole, ChatHostTarget, ConversationTarget, ErrorCode, OpenConversation, method,
+};
 use serde_json::json;
 use tempfile::TempDir;
 use tokio::time::Instant;
@@ -14,7 +17,7 @@ use crate::common::{TestDaemon, fast_timing, ready_instance, test_shortcuts};
 use crate::support::{Held, contains, output_until};
 
 const SESSION: &str = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
-/// The window goes on without an answer after 4 s; the rest is for a busy computer.
+/// The window waits 4 s for an answer; the rest is for a busy computer.
 const WINDOW_WAITS: Duration = Duration::from_millis(4500);
 
 /// As Claude Code says that it has [`SESSION`] open.
@@ -45,12 +48,15 @@ async fn held() -> Held {
     Held::on(daemon, None).await
 }
 
-async fn places(held: &Held) -> Vec<OpenConversation> {
+async fn ask(held: &Held) -> Result<Vec<OpenConversation>, ApiError> {
     let target = ConversationTarget {
         session: SESSION.into(),
     };
-    let asked = held.client.call::<method::ConversationsInUse>(target);
-    asked.await.unwrap()
+    held.client.call::<method::ConversationsInUse>(target).await
+}
+
+async fn places(held: &Held) -> Vec<OpenConversation> {
+    ask(held).await.unwrap()
 }
 
 #[tokio::test]
@@ -70,6 +76,34 @@ async fn a_slow_account_does_not_keep_what_is_known_from_the_window() {
     assert!(asked.elapsed() < WINDOW_WAITS, "{:?}", asked.elapsed());
     let open: Vec<_> = open.iter().map(|place| place.instance).collect();
     assert_eq!(open, [None, Some(held.instance)], "this computer's too");
+    held.stop().await;
+}
+
+#[tokio::test]
+async fn a_place_that_cannot_say_is_not_taken_for_one_without_the_conversation() {
+    let held = held().await;
+    let data = held.daemon.paths.data_dir();
+    let slow = ready_instance(&held.client, "Home").await.instance.id;
+    assert!(places(&held).await.is_empty(), "open nowhere, all said");
+
+    slow_to_say_in_linux(data, slow, Duration::from_secs(60)).unwrap();
+    let asked = Instant::now();
+    let unsure = ask(&held).await.unwrap_err();
+    assert!(asked.elapsed() < WINDOW_WAITS, "{:?}", asked.elapsed());
+    assert_eq!(unsure.code, ErrorCode::GuestUnreachable);
+    assert_eq!(unsure.param("place"), Some("account"));
+
+    slow_to_say_in_linux(data, slow, Duration::ZERO).unwrap();
+    let sessions = held.daemon.home().join(".claude").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let readable = |mode| {
+        std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    readable(0o000);
+    let unsure = ask(&held).await;
+    readable(0o700);
+    assert_eq!(unsure.unwrap_err().param("place"), Some("thisComputer"));
+    assert!(places(&held).await.is_empty(), "it says so again");
     held.stop().await;
 }
 

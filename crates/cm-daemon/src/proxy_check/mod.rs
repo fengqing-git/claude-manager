@@ -75,8 +75,6 @@ impl<'a> Question<'a> {
 #[derive(Debug)]
 pub(crate) struct Checked {
     pub(crate) check: ProxyCheck,
-    /// Another address of the same way out: the one other sites see.
-    pub(crate) others_ip: Option<String>,
     /// Claude's site has not told yet, so `check` only says what other sites see.
     pub(crate) awaits_claude: bool,
 }
@@ -86,9 +84,9 @@ impl Checked {
     pub(crate) fn hidden(self, token: impl Fn(IpAddr) -> String) -> Self {
         let hide = |ip: &str| ip.parse::<IpAddr>().map(&token).unwrap_or_default();
         Self {
-            others_ip: self.others_ip.as_deref().map(hide),
             check: ProxyCheck {
                 exit_ip: hide(&self.check.exit_ip),
+                others_ip: self.check.others_ip.as_deref().map(hide),
                 ..self.check
             },
             awaits_claude: self.awaits_claude,
@@ -205,8 +203,8 @@ async fn checked(
             latency_ms,
             location,
             is_split,
+            others_ip,
         },
-        others_ip,
         awaits_claude,
     })
 }

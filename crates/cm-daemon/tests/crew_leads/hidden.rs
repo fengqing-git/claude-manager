@@ -81,6 +81,7 @@ async fn goals_conversations_are_in_no_accounts_lists() {
             .cli
             .call::<method::ChatHostList>(ChatHostQuery {
                 instance: Some(account.to_string()),
+                ..ChatHostQuery::default()
             })
             .await
             .unwrap();

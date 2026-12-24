@@ -46,8 +46,8 @@ describe('a message the terminal did not take', () => {
   it.each([
     ['file_failed', '檔案沒有送出，請再試一次。'],
     ['disk_full', '沙箱的磁碟空間不足，附件沒有送出。'],
-    ['message_too_long', '加上檔案路徑後訊息太長了。請縮短文字，或移除一個檔案。'],
-  ] as const)('says why a message with files was not sent: %s', async (code, words) => {
+    ['message_too_long', '訊息太長，沒有送出。請縮短文字；附了檔案的話，也可以移除一個。'],
+  ] as const)('says why a message was not sent: %s', async (code, words) => {
     renderWithProviders(<NoticeRow item={notice(code, '')} onShowTerminal={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(words);
   });

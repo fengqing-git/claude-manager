@@ -1,7 +1,7 @@
 // What the bridge answers about past sessions (guest/claude-gui/history.py). Like every other line
 // from Linux it is untrusted: checked and bounded here, and only ever drawn as text.
 import { withoutAttachmentNote } from '../attachmentNote';
-import type { ChatItem } from '../chatModel';
+import type { ChatItem, SavedImages } from '../chatModel';
 import type { AgentRun } from '../tasks/taskModel';
 import { isRecord, name, number, text } from '../wireValues';
 import { worktreeMoveOf } from '../worktree/worktreeModel';
@@ -13,6 +13,7 @@ const MAX_SESSIONS = 200;
 const MAX_CHUNK_ITEMS = 2000;
 const MAX_OUTPUT_CHARS = 16 * 1024;
 const MAX_IMAGES = 100;
+const MAX_IMAGE_SIDE = 65_535;
 const MAX_IMAGE_CHUNK_CHARS = 1024 * 1024;
 const IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/png',
@@ -32,8 +33,10 @@ export interface SessionSummary {
   isHeadless?: boolean;
 }
 
+type ImageSizes = NonNullable<SavedImages['sizes']>;
+
 export type HistoryItem =
-  | { k: 'user'; text: string; images: number; ref: string | null }
+  | { k: 'user'; text: string; images: number; ref: string | null; sizes?: ImageSizes }
   | { k: 'text'; text: string }
   | { k: 'thinking'; text: string }
   | {
@@ -106,16 +109,35 @@ function parseAgentRun(model: unknown, effort: unknown): AgentRun | null {
   return known === null ? null : { model: known, effort: name(effort) };
 }
 
+function isSide(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) > 0 && Number(value) <= MAX_IMAGE_SIDE;
+}
+
+function parseSize(raw: unknown): ImageSizes[number] {
+  if (!Array.isArray(raw) || raw.length !== 2) return null;
+  const [width, height] = raw;
+  return isSide(width) && isSide(height) ? { width, height } : null;
+}
+
+/** One for each of `count` images, or none: which is whose goes by their order alone. */
+function parseSizes(raw: unknown, count: number): ImageSizes | null {
+  if (!Array.isArray(raw) || raw.length !== count) return null;
+  const sizes = raw.map(parseSize);
+  return sizes.some(present) ? sizes : null;
+}
+
 function parseItem(raw: unknown): HistoryItem | null {
   if (!isRecord(raw)) return null;
   switch (raw.k) {
     case 'user': {
-      const images = number(raw.images) ?? 0;
+      const images = Math.min(MAX_IMAGES, Math.max(0, Math.floor(number(raw.images) ?? 0)));
+      const sizes = parseSizes(raw.sizes, images);
       return {
         k: 'user',
         text: text(raw.text) ?? '',
-        images: Math.min(MAX_IMAGES, Math.max(0, Math.floor(images))),
+        images,
         ref: parseSessionId(raw.ref),
+        ...(sizes ? { sizes } : {}),
       };
     }
     case 'text': {
@@ -239,7 +261,14 @@ function chatItem(item: HistoryItem, id: string, session: string): ChatItem {
         images: [],
         ...(item.ref ? { ref: item.ref } : {}),
         ...(item.images > 0 && item.ref
-          ? { savedImages: { session, ref: item.ref, count: item.images } }
+          ? {
+              savedImages: {
+                session,
+                ref: item.ref,
+                count: item.images,
+                ...(item.sizes ? { sizes: item.sizes } : {}),
+              },
+            }
           : {}),
       };
     case 'text':

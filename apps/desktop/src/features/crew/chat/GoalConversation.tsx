@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { LinkAccountProvider } from '@/features/accounts/browser/webLinks';
 import { PaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { CrewCardsScope } from '@/features/claudeChat/crew/crewCardsScope';
+import { useTasksPanelStore } from '@/features/claudeChat/tasks/tasksPanelStore';
 import { useCrewPause } from '@/ipc/crewQueries';
 import { useConnection } from '@/ipc/DaemonProvider';
 import type { CrewGoal, CrewProject } from '@/ipc/types';
@@ -23,7 +24,7 @@ import { rulesOf } from '../rules/ruleModel';
 import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
-import { ChatWaits, MenuNotice } from './ChatWaits';
+import { ChatWaits, MenuNotice, useIsAsking } from './ChatWaits';
 import styles from './Conversation.module.css';
 import { showPane, useOwnTerminal, usePaneView } from './chatPane';
 import { FlowCard } from './flow/FlowCard';
@@ -71,6 +72,14 @@ function useLeadLine(goal: CrewGoal): string {
   return goal.lead?.name ?? '';
 }
 
+/** Where it says what it waits on the person for: in the conversation's place or over its box. */
+function useWaits(goal: CrewGoal, chatKey: string): 'place' | 'box' | undefined {
+  const isAsking = useIsAsking(chatKey);
+  if (!goal.chat) return goal.state === 'waiting' ? 'place' : undefined;
+  const hasQuestion = goal.asks?.some((ask) => ask.kind === 'question') === true;
+  return isAsking || hasQuestion || goal.menuSince !== undefined ? 'box' : undefined;
+}
+
 /**
  * One goal's conversation: its title and state, where its branch stands, how its work flows into
  * the work branch, the conversation with 駕駛員 as the chat keeps it, and the box to talk to it; or,
@@ -104,6 +113,8 @@ export function GoalConversation({
   const showTerminal = useOwnTerminal(chatKey);
   const focusBox = () => requestLeadFocus(goal.id);
   const { pane, showsTerminal, hasTerminal, hasSwitched } = usePaneView(chatKey, focusBox);
+  const waits = useWaits(goal, chatKey);
+  const isListingTasks = useTasksPanelStore((state) => state.tabs[chatKey]?.isOpen === true);
 
   const { connection } = useConnection();
 
@@ -129,7 +140,11 @@ export function GoalConversation({
   const name = goal.lead?.name ?? t('crew.lead.name');
   const title = goal.title || t('crew.goals.untitled');
   return (
-    <section className={styles.panel} aria-label={t('crew.lead.panel', { title })}>
+    <section
+      className={styles.panel}
+      data-waits={waits}
+      aria-label={t('crew.lead.panel', { title })}
+    >
       <div className={styles.head}>
         <h2 className={styles.title} title={title}>
           {title}
@@ -220,7 +235,11 @@ export function GoalConversation({
       </div>
       <LandingLine goal={goal} isHandedIn={isHandedIn} />
       <RecordLine goal={goal} />
-      <FlowCard project={project} goal={goal} />
+      <FlowCard
+        project={project}
+        goal={goal}
+        makesRoomFor={isListingTasks ? 'tasks' : waits && 'wait'}
+      />
       <GoalDashboard project={project} />
       <TakeOverDialog goal={goal} isOpen={isAskingAnew} onOpenChange={setAskingAnew} />
       {isShowingDecisions && (
@@ -278,7 +297,7 @@ export function GoalConversation({
                 </>
               )}
             </div>
-            <div ref={keepsToastsAbove} className={styles.composerSlot}>
+            <div ref={showsTerminal ? undefined : keepsToastsAbove} className={styles.composerSlot}>
               <LeadAsks project={project.id} goal={goal} />
               {goal.chat && <LineupPin project={project.id} goal={goal.id} />}
               {goal.chat && (

@@ -8,10 +8,34 @@
   flex: none;
 }
 
+/*
+ * With too little height for the card, the conversation and the box, an open card is the first to
+ * give way: down to its first line (--_first) and a line of the rest, which scrolls. It does until
+ * the rest has folded away, so that a press on the fold never makes the card taller first.
+ */
+.frame:has(> .card > .details > *) {
+  --_first: 98px;
+  flex: 0 1000000 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: var(--_first);
+  transition: min-height var(--duration-short) var(--ease-out);
+}
+
+.frame:has(> .card[data-crowded] > .details > *) {
+  --_first: 46px;
+}
+
+.frame:has(> .card[data-fold="open"]) {
+  min-height: calc(var(--_first) + 45px);
+}
+
 .card {
   container: flow / inline-size;
+  display: flex;
+  flex-direction: column;
   margin: 12px var(--head-end, 22px) 6px var(--head-start, 28px);
   padding: 14px 14px 14px 18px;
+  overflow: hidden;
   border-radius: var(--radius-tile);
   background: var(--crew-pane);
   box-shadow: var(--crew-shadow-card);
@@ -177,6 +201,18 @@
   transform: rotate(-90deg);
 }
 
+/* Wide enough around the rest for its buttons' rings. */
+.details {
+  margin: 0 -6px -5px;
+  padding: 0 6px 5px;
+}
+
+.details:focus-visible {
+  border-radius: 6px;
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+
 .rest {
   display: flex;
   flex-direction: column;
@@ -245,6 +281,76 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: 16px;
   }
+}
+
+/* Crowded, its first line is one line: today's merges, then as many of the facts as fit. */
+.card[data-crowded] {
+  margin-top: 8px;
+  margin-bottom: 2px;
+  padding: 6px 8px 6px 14px;
+}
+
+.card[data-crowded] .summary {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  column-gap: 12px;
+}
+
+.card[data-crowded] .landed {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 1px;
+}
+
+.card[data-crowded] .landedLine {
+  flex: none;
+  gap: 8px;
+}
+
+.card[data-crowded] .number {
+  font-size: 17px;
+  line-height: 20px;
+}
+
+/*
+ * Each fact whole or not there at all: it wraps onto a second line, which is clipped (an empty
+ * first item as tall as the line lets even the first one go, and gives the line its baseline).
+ */
+.card[data-crowded] .facts {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 16px;
+  min-width: 0;
+  height: 20px;
+  overflow: hidden;
+}
+
+.card[data-crowded] .facts::before {
+  content: "\200b";
+  width: 0;
+  line-height: 20px;
+}
+
+.card[data-crowded] .fact {
+  flex: none;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.card[data-crowded] .fact dd {
+  font-size: 13px;
+}
+
+.card[data-crowded] .fold {
+  align-self: center;
+  margin: 0;
 }
 
 @media (prefers-contrast: more) {

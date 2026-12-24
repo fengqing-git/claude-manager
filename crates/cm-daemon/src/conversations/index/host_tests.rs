@@ -3,6 +3,7 @@ use std::io::Write;
 use std::time::Duration;
 
 use cm_conversations::{Folder, project_key};
+use cm_platform::folder_events::{KERNEL_DROPPED, MUST_SCAN_SUBDIRS, ROOT_CHANGED, USER_DROPPED};
 
 use super::*;
 
@@ -14,9 +15,18 @@ const FOURTH: &str = "3eaf9c51-b04d-4f6e-8182-4d5e6f708192";
 const LATER: &str = "aaaaaaaa-b04d-4f6e-8182-4d5e6f708192";
 const LAST: &str = "ffffffff-b04d-4f6e-8182-4d5e6f708192";
 
+/// What the watch says when events were lost or its folder was moved.
+const LOST: u32 = MUST_SCAN_SUBDIRS | USER_DROPPED | KERNEL_DROPPED | ROOT_CHANGED;
+/// How long a test waits before it calls the watch broken; how soon it tells is never checked.
+const PATIENCE: Duration = Duration::from_secs(5 * 60);
+/// Time to read that no read uses up, however busy the computer is.
+const AMPLE: Duration = Duration::from_secs(60 * 60);
+
 struct Scratch {
     _directory: tempfile::TempDir,
     layout: HostLayout,
+    /// When its lists are built, so that a slow test alone never makes one a minute old.
+    now: Instant,
 }
 
 impl Scratch {
@@ -33,6 +43,7 @@ impl Scratch {
                 rules: Rules::new(vec![Folder::new(APP, APP)]),
             },
             _directory: directory,
+            now: Instant::now(),
         }
     }
 
@@ -65,7 +76,7 @@ impl Scratch {
     }
 
     fn scan(&self, memo: &mut HostMemo) -> HostScan {
-        scan(&self.layout, memo, Instant::now() + Duration::from_secs(10))
+        scan(&self.layout, memo, AMPLE)
     }
 }
 
@@ -310,20 +321,32 @@ fn out_of_time_the_list_is_partial_and_keeps_what_it_had() {
     let path = scratch.library(APP, FIRST);
     scratch.transcript(&path, Some(APP), "Before", 100);
     let mut memo = HostMemo::default();
-    let late = scan(&scratch.layout, &mut memo, Instant::now());
+    let late = scan(&scratch.layout, &mut memo, Duration::ZERO);
     assert!(late.is_partial);
     assert!(late.found.is_empty());
 
     let read = scratch.scan(&mut memo);
     assert!(!read.is_partial);
     scratch.transcript(&path, Some(APP), "After", 200);
-    let stale = scan(&scratch.layout, &mut memo, Instant::now());
+    let stale = scan(&scratch.layout, &mut memo, Duration::ZERO);
     assert!(stale.is_partial);
     assert_eq!(stale.found[0].prompt.as_deref(), Some("Before"));
     assert_eq!(
         scratch.scan(&mut memo).found[0].prompt.as_deref(),
         Some("After")
     );
+}
+
+#[test]
+fn waiting_to_hear_what_changed_takes_nothing_from_the_time_to_read() {
+    let scratch = Scratch::new();
+    scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
+    let budget = Duration::from_secs(30);
+    let long_ago = Instant::now().checked_sub(2 * budget).unwrap();
+    let (mut memo, changes) = (HostMemo::default(), FolderChanges::default());
+    let list = scan_if_changed(&scratch.layout, &mut memo, &changes, budget, long_ago);
+    assert!(!list.is_partial);
+    assert_eq!(sessions(&list), [FIRST]);
 }
 
 #[cfg(unix)]
@@ -399,7 +422,7 @@ fn a_folder_swapped_after_it_was_listed_is_not_read() {
     let listed = list(&scratch.layout, &mut memo);
     fs::rename(&project, &moved).unwrap();
     symlink(&elsewhere, &project).unwrap();
-    let swapped = read(&scratch.layout, &mut memo, listed, far_off());
+    let swapped = read(&scratch.layout, &mut memo, listed, AMPLE);
     assert!(swapped.found.is_empty(), "{:?}", swapped.found);
 
     // Nor when another folder takes its name.
@@ -409,7 +432,7 @@ fn a_folder_swapped_after_it_was_listed_is_not_read() {
     fs::rename(&project, &elsewhere).unwrap();
     fs::rename(&moved, &project).unwrap();
     assert!(
-        read(&scratch.layout, &mut memo, listed, far_off())
+        read(&scratch.layout, &mut memo, listed, AMPLE)
             .found
             .is_empty()
     );
@@ -419,59 +442,96 @@ fn a_folder_swapped_after_it_was_listed_is_not_read() {
     );
 }
 
-#[cfg(unix)]
-fn far_off() -> Instant {
-    Instant::now() + Duration::from_secs(10)
-}
-
 /// Builds the list as the daemon does every few seconds.
 fn again(scratch: &Scratch, memo: &mut HostMemo, changes: &FolderChanges) -> HostScan {
-    let now = Instant::now();
-    scan_if_changed(
-        &scratch.layout,
-        memo,
-        changes,
-        now + Duration::from_secs(10),
-        now,
-    )
+    scan_if_changed(&scratch.layout, memo, changes, AMPLE, scratch.now)
 }
 
-/// Builds the list until a build reads nothing: what was changed before has been told.
-fn settled(scratch: &Scratch, memo: &mut HostMemo, changes: &FolderChanges) -> HostScan {
-    for _ in 0..250 {
-        let reads = memo.reads;
-        let scan = again(scratch, memo, changes);
-        if memo.reads == reads {
-            return scan;
+/// Waits until the watch told of everything done in its folders so far, however late it is. It
+/// tells of things in the order they were done, so once it told of a mark made now, nothing
+/// older is still to come. Only that events were lost may follow the first mark: hence a second.
+fn told_so_far(scratch: &Scratch, changes: &FolderChanges) {
+    for side in [&scratch.layout.library, &scratch.layout.private] {
+        if changes.is_watching(side) {
+            told_of_a_mark(scratch, changes, side);
+            told_of_a_mark(scratch, changes, side);
         }
+    }
+}
+
+/// Makes marks in `side`, too deep to count as changes, until the watch told of one.
+fn told_of_a_mark(scratch: &Scratch, changes: &FolderChanges, side: &Path) {
+    let deep = side.join("marks/too/deep");
+    fs::create_dir_all(&deep).unwrap();
+    let marks = tempfile::tempdir_in(deep.canonicalize().unwrap()).unwrap();
+    let started = Instant::now();
+    let mut pause = Duration::from_millis(20);
+    for mark in 0_u32.. {
+        // A new one each time, as one may be lost.
+        fs::write(marks.path().join(mark.to_string()), "").unwrap();
+        std::thread::sleep(pause);
+        // Asks for what the system still holds back.
+        changes.mark(&[side], scratch.now);
+        let told = changes.told();
+        if told.iter().any(|(path, _)| path.starts_with(marks.path())) {
+            return;
+        }
+        assert!(started.elapsed() < PATIENCE, "never told of {side:?}");
+        pause = (pause * 2).min(Duration::from_secs(1));
+    }
+}
+
+/// Builds the list once everything done so far was told: from here on only a new change makes a
+/// build read.
+fn settled(scratch: &Scratch, memo: &mut HostMemo, changes: &FolderChanges) -> HostScan {
+    let sides: [&Path; 2] = [&scratch.layout.library, &scratch.layout.private];
+    let started = Instant::now();
+    // The first mark starts the watch, unless the system refuses for now.
+    while changes.mark(&sides, scratch.now).is_none() {
+        assert!(started.elapsed() < PATIENCE, "the folders are not watched");
         std::thread::sleep(Duration::from_millis(20));
     }
-    panic!("the list kept being read again");
+    told_so_far(scratch, changes);
+    again(scratch, memo, changes)
 }
 
-/// Builds the list until it shows a change, which it must within the 4 seconds between two
-/// builds; the change must have been read, not reused.
+/// How many of `builds`, made on a settled list, read the folders. When the system lost events
+/// meanwhile, all of it is done again: a list is rightly read then.
+fn reads_of(
+    scratch: &Scratch,
+    changes: &FolderChanges,
+    mut builds: impl FnMut(&HostScan, &mut HostMemo),
+) -> usize {
+    let started = Instant::now();
+    while started.elapsed() < PATIENCE {
+        let mut memo = HostMemo::default();
+        let earlier = changes.told().len();
+        let first = settled(scratch, &mut memo, changes);
+        let (reads, before) = (memo.reads, changes.told().len());
+        builds(&first, &mut memo);
+        let told = changes.told();
+        if told[earlier..].iter().all(|(_, flags)| flags & LOST == 0) {
+            // Seen when the test fails: what made a build read.
+            eprintln!("told meanwhile: {:?}", &told[before..]);
+            return memo.reads - reads;
+        }
+    }
+    panic!("the system kept losing events");
+}
+
+/// The first build after the watch told of a change, which must show it, read and not reused.
 fn shown(
     scratch: &Scratch,
     memo: &mut HostMemo,
     changes: &FolderChanges,
     is_shown: impl Fn(&HostScan) -> bool,
 ) -> HostScan {
+    told_so_far(scratch, changes);
     let reads = memo.reads;
-    let deadline = Instant::now() + Duration::from_secs(4);
-    loop {
-        let scan = again(scratch, memo, changes);
-        if is_shown(&scan) {
-            assert!(memo.reads > reads, "shown without reading");
-            return scan;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "not shown in time: {:?}",
-            sessions(&scan)
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let scan = again(scratch, memo, changes);
+    assert!(is_shown(&scan), "not shown: {:?}", sessions(&scan));
+    assert!(memo.reads > reads, "shown without reading");
+    scan
 }
 
 fn has(scan: &HostScan, session: &str) -> bool {
@@ -485,16 +545,18 @@ fn a_list_built_again_while_nothing_changed_reads_nothing() {
     let notes = "/home/zoe/notes";
     scratch.transcript(&scratch.own(notes, SECOND), Some(notes), "Plan", 200);
     let changes = FolderChanges::default();
-    let mut memo = HostMemo::default();
-    let first = settled(&scratch, &mut memo, &changes);
-    assert_eq!(sessions(&first), [SECOND, FIRST]);
-    let reads = memo.reads;
-    for _ in 0..5 {
-        assert_eq!(again(&scratch, &mut memo, &changes).found, first.found);
-    }
-    assert_eq!(memo.reads, reads, "nothing was read");
-    let fresh = scratch.scan(&mut HostMemo::default());
-    assert_eq!(first.found, fresh.found, "what a new read gives");
+    let reads = reads_of(&scratch, &changes, |first, memo| {
+        assert_eq!(sessions(first), [SECOND, FIRST]);
+        for _ in 0..5 {
+            assert_eq!(again(&scratch, memo, &changes).found, first.found);
+        }
+        // Nor does building the list change the folders: that would be told by now.
+        told_so_far(&scratch, &changes);
+        assert_eq!(again(&scratch, memo, &changes).found, first.found);
+        let fresh = scratch.scan(&mut HostMemo::default());
+        assert_eq!(first.found, fresh.found, "what a new read gives");
+    });
+    assert_eq!(reads, 0, "nothing was read");
 }
 
 #[test]
@@ -546,6 +608,19 @@ fn every_change_a_list_can_show_is_read_at_the_next_build() {
 }
 
 #[test]
+fn a_change_the_daemon_made_is_read_before_the_system_tells_of_it() {
+    let scratch = Scratch::new();
+    scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
+    let changes = FolderChanges::default();
+    let reads = reads_of(&scratch, &changes, |_, memo| {
+        changes.count_own();
+        again(&scratch, memo, &changes);
+        again(&scratch, memo, &changes);
+    });
+    assert_eq!(reads, 1, "only the next list reads the folders");
+}
+
+#[test]
 fn changes_below_the_transcripts_read_nothing() {
     let scratch = Scratch::new();
     let first = scratch.library(APP, FIRST);
@@ -553,16 +628,15 @@ fn changes_below_the_transcripts_read_nothing() {
     let below = first.with_extension("");
     fs::create_dir_all(below.join("subagents")).unwrap();
     let changes = FolderChanges::default();
-    let mut memo = HostMemo::default();
-    let before = settled(&scratch, &mut memo, &changes);
-    let reads = memo.reads;
-    // A sub-agent's transcript and a tool's output, as Claude Code keeps them.
-    fs::write(below.join("subagents/agent-1.jsonl"), "{}\n").unwrap();
-    fs::create_dir_all(below.join("subagents/tool-results")).unwrap();
-    fs::write(below.join("subagents/tool-results/out.txt"), "x").unwrap();
-    std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(again(&scratch, &mut memo, &changes).found, before.found);
-    assert_eq!(memo.reads, reads);
+    let reads = reads_of(&scratch, &changes, |before, memo| {
+        // A sub-agent's transcript and a tool's output, as Claude Code keeps them.
+        fs::write(below.join("subagents/agent-1.jsonl"), "{}\n").unwrap();
+        fs::create_dir_all(below.join("subagents/tool-results")).unwrap();
+        fs::write(below.join("subagents/tool-results/out.txt"), "x").unwrap();
+        told_so_far(&scratch, &changes);
+        assert_eq!(again(&scratch, memo, &changes).found, before.found);
+    });
+    assert_eq!(reads, 0);
 }
 
 #[test]
@@ -595,16 +669,15 @@ fn a_list_is_read_again_after_a_minute_whatever_the_watch_says() {
     let scratch = Scratch::new();
     scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
     let changes = FolderChanges::default();
-    let mut memo = HostMemo::default();
-    settled(&scratch, &mut memo, &changes);
-    let reads = memo.reads;
-    let later = Instant::now() + REREAD_EVERY;
-    let deadline = later + Duration::from_secs(10);
-    scan_if_changed(&scratch.layout, &mut memo, &changes, deadline, later);
-    assert_eq!(memo.reads, reads + 1);
-    let soon = later + Duration::from_secs(1);
-    scan_if_changed(&scratch.layout, &mut memo, &changes, deadline, soon);
-    assert_eq!(memo.reads, reads + 1, "and reused from then on");
+    let later = scratch.now + REREAD_EVERY;
+    let reads = reads_of(&scratch, &changes, |_, memo| {
+        let reads = memo.reads;
+        scan_if_changed(&scratch.layout, memo, &changes, AMPLE, later);
+        assert_eq!(memo.reads, reads + 1);
+        let soon = later + Duration::from_secs(1);
+        scan_if_changed(&scratch.layout, memo, &changes, AMPLE, soon);
+    });
+    assert_eq!(reads, 1, "and reused from then on");
 }
 
 #[test]
@@ -612,18 +685,18 @@ fn a_list_left_short_or_read_with_new_rules_is_read_again() {
     let mut scratch = Scratch::new();
     scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
     let changes = FolderChanges::default();
+    // Everything is told first, so no late event is what makes a build below read.
+    settled(&scratch, &mut HostMemo::default(), &changes);
     let mut memo = HostMemo::default();
-    let now = Instant::now();
-    let late = scan_if_changed(&scratch.layout, &mut memo, &changes, now, now);
+    let none = Duration::ZERO;
+    let late = scan_if_changed(&scratch.layout, &mut memo, &changes, none, scratch.now);
     assert!(late.is_partial && late.found.is_empty(), "out of time");
-    let read = settled(&scratch, &mut memo, &changes);
-    assert_eq!(sessions(&read), [FIRST]);
-    assert!(memo.reads >= 2);
+    assert_eq!(sessions(&again(&scratch, &mut memo, &changes)), [FIRST]);
+    assert_eq!(memo.reads, 2);
 
-    let reads = memo.reads;
     scratch.layout.rules = Rules::new(vec![Folder::new("/Users/me/other", "/Users/me/other")]);
     assert!(again(&scratch, &mut memo, &changes).found.is_empty());
-    assert_eq!(memo.reads, reads + 1);
+    assert_eq!(memo.reads, 3);
 }
 
 #[test]
@@ -639,13 +712,12 @@ fn a_list_cut_at_its_limit_is_reused() {
         scratch.transcript(&path, Some(APP), "Hello", 1_700_000_000 + conversation);
     }
     let changes = FolderChanges::default();
-    let mut memo = HostMemo::default();
-    let cut = settled(&scratch, &mut memo, &changes);
-    assert!(cut.is_partial);
-    assert_eq!(cut.found.len(), MAX_INDEXED_CONVERSATIONS);
-    let reads = memo.reads;
-    assert!(again(&scratch, &mut memo, &changes).is_partial);
-    assert_eq!(memo.reads, reads);
+    let reads = reads_of(&scratch, &changes, |cut, memo| {
+        assert!(cut.is_partial);
+        assert_eq!(cut.found.len(), MAX_INDEXED_CONVERSATIONS);
+        assert!(again(&scratch, memo, &changes).is_partial);
+    });
+    assert_eq!(reads, 0);
 }
 
 /// What building the list again every 4 seconds costs while nothing changed, on a library the

@@ -6,13 +6,14 @@ use std::time::Duration;
 
 use cm_chat::wire::Decision;
 use cm_chat_proto::{ChatEndReason, ConversationState, ModelChoice};
+use cm_proto::chat::desktop::{AppRequestKind, ChatAppRequest};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
 use super::answers::answer_bridge;
 use super::model::{SessionStatus, parent_message, parse_message};
 use super::outbox::Parcel;
-use super::switch_words::{name_of, said};
+use super::switch_words::{NONE_OPEN, name_of, said};
 use super::switching::run_with;
 use super::{SubSessions, delivery, family};
 use crate::chat::runners::{RunnerStatus, RunsWith};
@@ -23,6 +24,10 @@ use crate::chat::worktree_paths::guest_folder;
 const MAX_MESSAGES: usize = 10;
 const MESSAGE_WINDOW: Duration = Duration::from_secs(10 * 60);
 const MAX_LISTED: usize = 32;
+/// What a goal's 駕駛員 and a task's member are told of these tools: their own do the same for them.
+pub(super) const CREWS: &str = "This conversation belongs to a crew, which starts no sub-sessions \
+     and has none to list or message. A pilot hands work out with the crew tools; a member does \
+     its own task and reaches its pilot and teammates with the task tools.";
 
 /// How a sub-session is doing, as `list_sessions` says it.
 pub(super) fn status_of(status: &RunnerStatus) -> SessionStatus {
@@ -59,6 +64,15 @@ pub(super) async fn deny(live: &Live, bridge: &str, message: &str) {
         None,
     )
     .await;
+}
+
+/// Whatever a crew's conversation asks of these rules, it hears at once that they are not for it.
+pub(super) async fn refuse_crews(live: &Live, request: &ChatAppRequest) {
+    let words = match request.kind {
+        AppRequestKind::SessionModel => NONE_OPEN,
+        _ => CREWS,
+    };
+    deny(live, &request.id, words).await;
 }
 
 /// What a conversation runs with, as Claude is told it.

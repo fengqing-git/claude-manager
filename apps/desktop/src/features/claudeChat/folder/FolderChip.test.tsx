@@ -142,6 +142,18 @@ describe('the folder chip before the first message', () => {
     expect(opened).toMatchObject({ cwd: WEBSITE, mode: 'auto' });
   });
 
+  it('takes no mode along that only the account’s settings start Claude in', async () => {
+    useChatStore.setState({
+      chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', mode: 'dontAsk' } },
+    });
+    const { user } = await row();
+    const menu = await openMenu(user);
+    await user.click(within(menu).getByRole('menuitemradio', { name: /website/ }));
+    const [opened] = Object.values(useTerminalStore.getState().tabs);
+    expect(opened?.cwd).toBe(WEBSITE);
+    expect(opened?.mode).toBeUndefined();
+  });
+
   it('takes the mode a switch is on its way to along', async () => {
     useChatStore.setState({
       chats: { [TAB]: { ...INITIAL_CHAT, phase: 'active', pane: 'chat', switchingMode: 'plan' } },

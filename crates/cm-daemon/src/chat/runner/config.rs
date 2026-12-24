@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use cm_chat::conversation::{SessionWorktree, SwitchReport};
+use cm_chat::conversation::{SessionWorktree, SwitchReport, WithdrawnKey};
 use cm_proto::TtySize;
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
@@ -155,7 +155,11 @@ pub(crate) struct RunnerConfig {
     pub(crate) limit: Option<DesktopUsageLimit>,
     /// Another model or effort its opener asked for, which a restart came before.
     pub(crate) switch: Option<SwitchReport>,
+    /// Messages taken back before the restart, by their keys.
+    pub(crate) withdrawn: Vec<WithdrawnKey>,
     pub(crate) is_unseen: bool,
+    /// The last turn of the conversation it takes up did not finish.
+    pub(crate) is_turn_unfinished: bool,
     /// The sessions the host ran before this one, oldest first.
     pub(crate) chain: Vec<String>,
     /// How what ends under the conversation is rebuilt.
@@ -239,7 +243,9 @@ impl RunnerConfig {
             queue: Vec::new(),
             limit: None,
             switch: None,
+            withdrawn: Vec::new(),
             is_unseen: false,
+            is_turn_unfinished: false,
             chain: Vec::new(),
             recovery: RecoveryPolicy::default(),
             rebuild: None,

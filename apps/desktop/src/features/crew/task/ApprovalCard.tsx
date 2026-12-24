@@ -31,8 +31,8 @@ const TOASTS = {
  * A member asks to run a command: what it says the command does and 駕駛員's advice first, the
  * whole of it a press away with what is not seen in it named, then run it or not. With no
  * summary the command itself comes first. A command that runs a project's script shows the
- * script as read when asked. One asked of 駕駛員 only says so, until the person decides it
- * instead or it is passed on to them.
+ * script as read when asked; where it was not read, a yes is for this once and says so. One
+ * asked of 駕駛員 only says so, until the person decides it instead or it is passed on to them.
  */
 export function ApprovalCard({ task, question }: { task: CrewTask; question: CrewQuestion }) {
   const { t } = useTranslation();
@@ -55,7 +55,7 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
   const isYours = isForPerson(question);
   const isMine = isYours || hasSteppedIn;
 
-  const { script } = question;
+  const { script, isOnceOnly = false } = question;
   const decide = (approve: boolean) => {
     if (deciding.isPending) return;
     setDecision(approve);
@@ -141,12 +141,16 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
       </p>
       {isMine ? (
         <>
-          <AlwaysAllow
-            isSelected={always}
-            isDisabled={deciding.isPending}
-            isScript={script !== undefined}
-            onChange={setAlways}
-          />
+          {isOnceOnly ? (
+            <p className={styles.once}>{t('crewTask.approval.onceOnly')}</p>
+          ) : (
+            <AlwaysAllow
+              isSelected={always}
+              isDisabled={deciding.isPending}
+              isScript={script !== undefined}
+              onChange={setAlways}
+            />
+          )}
           <div className={styles.decide}>
             <input
               id={noteId}

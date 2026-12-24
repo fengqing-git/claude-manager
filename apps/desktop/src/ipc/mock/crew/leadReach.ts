@@ -8,8 +8,8 @@ import { settledReply } from '../chats/chatReply';
 import type { MockRuntime } from '../runtime';
 import type { Conversation } from './leadLog';
 
-/** What the preview's Claude does that keeps it from its next step. */
-export type Busy = 'command' | 'thinking' | 'compacting';
+/** What the preview's Claude does that keeps it from its next step: `held` until it is stopped. */
+export type Busy = 'command' | 'thinking' | 'compacting' | 'held';
 
 const LIVE = {
   handed: 300,
@@ -84,7 +84,7 @@ export class LeadReach {
         });
       } else if (busy === 'thinking') {
         this.later(conversation, entry, this.after.thinking, () => this.interrupt(conversation));
-      } else {
+      } else if (busy !== 'held') {
         this.later(conversation, entry, this.after.step, () => this.read(conversation));
       }
     });

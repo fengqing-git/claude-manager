@@ -100,6 +100,8 @@ impl Reader<'_> {
                         .collect();
                     let total = bounded.total;
                     let is_report = cm_chat_proto::is_report_text(&bounded.text);
+                    // What was put in among Claude's work opens no turn to go back to.
+                    let is_prompt = record::kind(&record) == Some("user");
                     let body = ItemBody::User {
                         text: bounded.text,
                         text_total: total,
@@ -107,7 +109,7 @@ impl Reader<'_> {
                         from_queue: false,
                         is_automatic: false,
                         is_report,
-                        reference: base.map(str::to_owned), // chat:
+                        reference: base.filter(|_| is_prompt).map(str::to_owned), // chat:
                     };
                     let full = total.map(|_| full);
                     (id('u', base, entry.offset, None), Joined { body, full })
@@ -239,17 +241,21 @@ impl Reader<'_> {
             .flatten())
     }
 
-    /// What the first call with this id acts on.
-    pub(crate) fn target_of(&mut self, call: &str) -> Result<Option<String>, HistoryError> {
+    /// What the first call with this id acts on, in one line, and the whole command it gave.
+    pub(crate) fn given_to(
+        &mut self,
+        call: &str,
+    ) -> Result<(Option<String>, Option<String>), HistoryError> {
         let Some((at, position)) = self.index.first_call(call) else {
-            return Ok(None);
+            return Ok((None, None));
         };
         let record = self.record(at)?;
         let found = drafts(&record).into_iter().nth(usize::from(position));
-        Ok(match found {
-            Some(Draft::Tool { input, .. }) => tool::target(input),
-            _ => None,
-        })
+        let Some(Draft::Tool { input, .. }) = found else {
+            return Ok((None, None));
+        };
+        let command = input.and_then(|input| input.get("command")?.as_str());
+        Ok((tool::target(input), command.map(str::to_owned)))
     }
 
     /// The call shown at `position` of entry `at`, for the group of a run that starts there.

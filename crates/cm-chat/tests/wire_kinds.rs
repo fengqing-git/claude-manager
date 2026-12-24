@@ -291,6 +291,10 @@ fn reads_past_sessions() {
             "requestId": "h-1",
             "items": [
                 { "k": "user", "text": "hi", "images": 300, "ref": SESSION },
+                {
+                    "k": "user", "text": "look", "images": 4, "ref": SESSION,
+                    "sizes": [[1600, 1000], null, [0, 5], [3, 4, 5]],
+                },
                 { "k": "text", "text": "" },
                 { "k": "tool", "id": "c", "name": "Bash", "isOpen": true, "agentModel": "opus", "ended": { "status": "done" } },
                 { "k": "stopped" },
@@ -302,6 +306,10 @@ fn reads_past_sessions() {
             "requestId": "h-1",
             "items": [
                 { "k": "user", "text": "hi", "images": 100, "ref": SESSION },
+                {
+                    "k": "user", "text": "look", "images": 4, "ref": SESSION,
+                    "sizes": [[1600, 1000], null, null, null],
+                },
                 {
                     "k": "tool", "id": "c", "name": "Bash", "isError": false, "output": "", "isOpen": true,
                     "ended": { "status": "done", "summary": "" }, "agentRun": { "model": "opus", "effort": null },

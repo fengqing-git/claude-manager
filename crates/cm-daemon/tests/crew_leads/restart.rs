@@ -1,9 +1,14 @@
 //! A daemon that stops and starts again: a goal that ran is idle on its lead and stays hidden,
 //! one that waited for a lead waits again and goes on from where it was, with what waited.
 
+use cm_daemon::testing::FakeCore;
 use cm_proto::{CrewGoalState, CrewGoalWaitReason};
 
-use crate::support::{Crew, GOAL, LIMIT, Setup, WORK_CARD, entered, failed_end, hello, settle};
+use crate::support::{
+    Crew, GOAL, LIMIT, OTHER, PERSONAL_CARD, Setup, WORK_CARD, entered, failed_end, hello, settle,
+    until_closed,
+};
+use crate::waiting::{only_the_other_goes_on, stop_waiting};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_that_ran_is_idle_on_its_lead_and_hidden() {
@@ -114,6 +119,44 @@ async fn a_change_of_leads_that_waited_goes_on_after_the_restart() {
     personal.lines(hello());
     entered(&personal, "[Pilot handed over from 駕駛員 to 駕駛員 2").await;
     settle().await;
+    crew.stop().await;
+}
+
+/// Nothing starts, neither its account nor its conversation, and what waited for it stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_the_person_stopped_while_it_waited_stays_stopped_after_the_restart() {
+    let crew = Crew::start(Setup::default()).await;
+    let cards = [WORK_CARD, PERSONAL_CARD];
+    let hold = |core: &FakeCore, is_held| {
+        for id in cards {
+            core.edit_card(id, |card| card.is_held = is_held);
+        }
+    };
+    let (goal, work) = crew.answered(GOAL).await;
+    crew.record(goal.session.as_deref().unwrap());
+    hold(&crew.core, true);
+    crew.leads.recheck();
+    until_closed(&work).await;
+    crew.until_waiting(GOAL).await;
+    crew.leads.say(GOAL, "k1", "Where are we?").await.unwrap();
+    crew.start_goal(OTHER, "Fix the tests").await;
+    crew.until_waiting(OTHER).await;
+    stop_waiting(&crew).await;
+
+    // As if the earlier daemon had left without a word.
+    crew.core
+        .edit_goal(GOAL, |goal| goal.state = CrewGoalState::Running);
+    let crew = crew.restarted().await;
+    crew.until_waiting(GOAL).await;
+    hold(&crew.core, false);
+    only_the_other_goes_on(&crew, crew.work).await;
+
+    crew.leads.open(GOAL).await.unwrap();
+    let moved = crew.until_on(GOAL, crew.personal).await;
+    assert_eq!(moved.session, goal.session);
+    let personal = crew.conversation(moved.chat.as_ref().unwrap()).await;
+    personal.lines(hello());
+    entered(&personal, "Where are we?").await;
     crew.stop().await;
 }
 

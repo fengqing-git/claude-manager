@@ -5,8 +5,9 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
-use crate::check::outside::{Route, Stamp, stamp};
+use crate::check::outside::{Looked, Route, stamp};
 use crate::config::parse::{Entry, parse};
 use crate::config::value::expand_path;
 use crate::config::{includes, values};
@@ -16,6 +17,9 @@ const MAX_FILE: u64 = 1024 * 1024;
 const MAX_DEPTH: usize = 10;
 /// Files read at most; git has no such limit, so more counts as not read.
 const MAX_FILES: usize = 64;
+/// Of a value git takes only the last of, the last ones in each file that count: no account
+/// makes the guard look after more folders than it can.
+const MAX_VALUES: usize = 128;
 /// At most this many relative `core.hooksPath` values are remembered while folders are in
 /// epochs.
 const MAX_REMEMBERED_HOOKS: usize = 64;
@@ -30,22 +34,15 @@ pub(crate) struct GlobalPaths {
     /// outside shared folders lead): git takes them from where it runs a repository's hooks,
     /// so they name a folder in every repository.
     pub(crate) relative_hooks: Vec<(Vec<u8>, PathBuf)>,
-    /// Every file read or looked for, as it was then: a change means reading again.
-    files: Vec<(PathBuf, Stamp)>,
-    /// The paths that led to them: leading elsewhere means reading again.
-    routes: Vec<Route>,
+    /// What was looked at: a change means reading again.
+    pub(crate) looked: Arc<Looked>,
+    /// The files did not answer when they were to be read again.
+    pub(crate) is_due: bool,
     /// Some file git would read could not be read as git reads it.
     is_partial: bool,
 }
 
 impl GlobalPaths {
-    /// Whether the configuration may say something else now; `shared` are the guarded
-    /// folders.
-    pub(crate) fn is_stale(&self, shared: &[PathBuf]) -> bool {
-        self.files.iter().any(|(path, seen)| stamp(path) != *seen)
-            || self.routes.iter().any(|route| !route.is_current(shared))
-    }
-
     /// Whether git is sent anywhere `before` did not send it, or no longer sent somewhere.
     pub(crate) fn leads_elsewhere_than(&self, before: &Self) -> bool {
         self.config_files != before.config_files
@@ -79,17 +76,15 @@ impl GlobalPaths {
     /// them.
     fn follow(&mut self, named: &Path, shared: &[PathBuf]) -> PathBuf {
         let route = Route::outside(named.to_owned(), shared);
-        let leads_to = route.leads_to.clone();
-        if !self.routes.contains(&route) {
-            self.routes.push(route);
-        }
-        leads_to
+        Arc::make_mut(&mut self.looked).went(route)
     }
 
     /// A configuration file's entries as git reads them; `None` when it is missing (git
     /// reads nothing then) or cannot be read.
     fn read_config(&mut self, file: &Path) -> Option<Vec<Entry>> {
-        self.files.push((file.to_owned(), stamp(file)));
+        Arc::make_mut(&mut self.looked)
+            .files
+            .push((file.to_owned(), stamp(file)));
         match read_followed(file) {
             Ok(Some(bytes)) => match parse(&bytes) {
                 Ok(entries) => Some(entries),
@@ -212,7 +207,7 @@ pub(crate) fn read(home: &Path, files: &[PathBuf], shared: &[PathBuf]) -> Global
         let Some(entries) = found.read_config(&file) else {
             continue;
         };
-        for value in values(&entries, b"core.hookspath") {
+        for value in last_values(&entries, b"core.hookspath") {
             if let Some(dir) = absolute(value, home) {
                 let dir = found.follow(&dir, shared);
                 found.hooks_dirs.push((dir, named.clone()));
@@ -220,7 +215,7 @@ pub(crate) fn read(home: &Path, files: &[PathBuf], shared: &[PathBuf]) -> Global
                 found.relative_hooks.push((value.to_vec(), file.clone()));
             }
         }
-        for value in values(&entries, b"init.templatedir") {
+        for value in last_values(&entries, b"init.templatedir") {
             if let Some(dir) = absolute(value, home) {
                 let hooks = found.follow(&dir.join("hooks"), shared);
                 found.hooks_dirs.push((hooks, named.clone()));
@@ -232,6 +227,27 @@ pub(crate) fn read(home: &Path, files: &[PathBuf], shared: &[PathBuf]) -> Global
             queue.push_back((paths::normalize(&target), named.clone(), depth + 1));
         }
     }
+    found
+}
+
+/// The relative `core.hooksPath` values in the file at `path`, as [`read`] takes them.
+pub(crate) fn relative_hooks(path: &Path) -> Vec<Vec<u8>> {
+    let Ok(Some(bytes)) = read_followed(path) else {
+        return Vec::new();
+    };
+    let Ok(entries) = parse(&bytes) else {
+        return Vec::new();
+    };
+    last_values(&entries, b"core.hookspath")
+        .into_iter()
+        .filter(|value| is_relative(value))
+        .map(<[u8]>::to_vec)
+        .collect()
+}
+
+fn last_values<'a>(entries: &'a [Entry], name: &[u8]) -> Vec<&'a [u8]> {
+    let mut found = values(entries, name);
+    found.drain(..found.len().saturating_sub(MAX_VALUES));
     found
 }
 
@@ -349,6 +365,24 @@ mod tests {
         );
         assert_eq!(found.relative_hooks, [(b"relative".to_vec(), extra)]);
         assert!(!found.is_partial);
+    }
+
+    #[test]
+    fn of_very_many_hooks_paths_in_a_file_the_last_ones_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let gitconfig = home.join(".gitconfig");
+        let lines: String = (0..1000)
+            .map(|n| format!("\thooksPath = .hooks{n}\n\thooksPath = /hooks/{n}\n"))
+            .collect();
+        std::fs::write(&gitconfig, format!("[core]\n{lines}")).unwrap();
+
+        let found = read(&home, std::slice::from_ref(&gitconfig), &[]);
+        assert_eq!(found.relative_hooks.len(), MAX_VALUES / 2);
+        assert_eq!(found.hooks_dirs.len(), MAX_VALUES / 2);
+        let last = (b".hooks999".to_vec(), gitconfig.clone());
+        assert_eq!(found.relative_hooks.last(), Some(&last));
+        assert_eq!(relative_hooks(&gitconfig).last(), Some(&last.0));
     }
 
     #[test]
@@ -476,11 +510,11 @@ mod tests {
                 (root.join("shared/tpl/hooks"), gitconfig),
             ]
         );
-        assert!(!found.is_stale(&shared));
+        assert!(!found.looked.is_stale(&shared));
 
         std::fs::remove_file(home.join("team")).unwrap();
         symlink("../shared/other", &home.join("team"));
-        assert!(found.is_stale(&shared));
+        assert!(found.looked.is_stale(&shared));
         let moved = read(&home, &[home.join(".gitconfig")], &shared);
         assert!(moved.leads_elsewhere_than(&found));
     }
@@ -493,15 +527,15 @@ mod tests {
         std::fs::write(&files[0], "[user]\n\tname = Someone\n").unwrap();
 
         let found = read(&home, &files, &[]);
-        assert!(!found.is_stale(&[]));
+        assert!(!found.looked.is_stale(&[]));
         std::fs::create_dir_all(home.join(".config/git")).unwrap();
         std::fs::write(&files[1], "[core]\n\thooksPath = /x\n").unwrap();
-        assert!(found.is_stale(&[]));
+        assert!(found.looked.is_stale(&[]));
 
         let found = read(&home, &files, &[]);
-        assert!(!found.is_stale(&[]));
+        assert!(!found.looked.is_stale(&[]));
         std::fs::write(&files[0], "[user]\n\tname = Someone Else\n").unwrap();
-        assert!(found.is_stale(&[]));
+        assert!(found.looked.is_stale(&[]));
     }
 
     #[test]

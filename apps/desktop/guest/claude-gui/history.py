@@ -6,10 +6,12 @@ text: the app draws it and never runs it. A session kept in one of the repositor
 found with worktrees.py's `session_folder`.
 """
 
+import base64
 import json
 import os
 import re
 import stat
+import struct
 import threading
 import time
 
@@ -32,18 +34,30 @@ MAX_INPUT_TEXT = 16 * 1024
 MAX_INPUT_ITEMS = 100
 MAX_INPUT_DEPTH = 6
 MAX_ITEMS = 2000
+# Records other than messages looked through between what a person said while Claude was working
+# and the message it follows.
+MAX_BETWEEN = 256
 MAX_ANSWER_CHARS = 24 * 1024 * 1024
 CHUNK_CHARS = 512 * 1024
 MAX_RUNNING = 2
 MAX_IMAGE_CHARS = 16 * 1024 * 1024
 MAX_IMAGE_INDEX = 100
 SAVED_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+MAX_IMAGE_SIDE = 65535
+# How much of an image is looked through for its size, all of it ahead of the pixels.
+MAX_IMAGE_PARTS = 100
+MAX_EXIF = 64 * 1024
 BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 
 NOTIFIED_TOOL = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>")
+NOTIFIED_TASK = re.compile(r"<task-id>([^<]+)</task-id>")
 NOTIFIED_STATUS = re.compile(r"<status>([^<]+)</status>")
 NOTIFIED_SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.DOTALL)
 NOTIFIED_RESULT = re.compile(r"<result>(.*)</result>", re.DOTALL)
+# What Claude Code answers for a call to a server that it waits for no longer.
+MOVED_CALL = re.compile(
+    r'MCP tool "[^"\n]+" (?:is still running after [\d.]+ ?s\. It )?was moved to the background as task ([\w-]+)'
+)
 
 HIDDEN_FLAGS = ("isMeta", "isSidechain", "isCompactSummary", "isVisibleInTranscriptOnly")
 HIDDEN_ORIGINS = ("peer", "task-notification")
@@ -157,15 +171,30 @@ def is_from_elsewhere(record):
     return isinstance(origin, dict) and origin.get("kind") in HIDDEN_ORIGINS
 
 
+def is_flagged(said):
+    """Whether Claude Code marks it as its own note, a sidechain or a summary."""
+    return any(said.get(flag) for flag in HIDDEN_FLAGS)
+
+
+def is_persons(said):
+    """Whether Claude Code says a person wrote it, themselves or through the app."""
+    origin = said.get("origin")
+    if not isinstance(origin, dict):
+        return False
+    return origin.get("kind") == "human" or (origin.get("kind") == "plugin" and origin.get("asUser") is True)
+
+
 def sent(record):
     """(text, images) of a user record that Claude Code does not mark as its own and that brings
     no tool result, else None."""
-    if record.get("type") != "user" or any(record.get(flag) for flag in HIDDEN_FLAGS):
-        return None
-    if is_from_elsewhere(record):
+    if record.get("type") != "user" or is_flagged(record) or is_from_elsewhere(record):
         return None
     message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+    return written(message.get("content") if isinstance(message, dict) else None)
+
+
+def written(content):
+    """(text, images) of a message's content, or None when it brings a tool result."""
     texts, images = [], 0
     if isinstance(content, str):
         texts.append(content)
@@ -185,11 +214,28 @@ def sent(record):
 
 def person_prompt(record):
     """(text, images) when a person wrote this record, else None."""
-    text, images = sent(record) or ("", 0)
+    return persons_words(sent(record))
+
+
+def persons_words(said):
+    """`said` (text, images) without image markers, or None when no person wrote it."""
+    text, images = said or ("", 0)
     if HIDDEN_TEXT.match(text) or STOPPED_TEXT.fullmatch(text):
         return None
     text = IMAGE_MARK.sub("", text).strip()
     return (text, images) if text or images else None
+
+
+def put_in_content(record):
+    """The content of what a person said while Claude was working, when Claude Code says it was them:
+    it puts that in among the work, in a record of a kind of its own. No conversation opens with
+    one, so `person_prompt` leaves it out."""
+    put_in = record.get("attachment") if record.get("type") == "attachment" else None
+    if not isinstance(put_in, dict) or is_flagged(record) or is_flagged(put_in) or not is_persons(put_in):
+        return None
+    if put_in.get("type") != "queued_command" or put_in.get("commandMode") != "prompt":
+        return None
+    return put_in.get("prompt")
 
 
 def without_wrappers(text):
@@ -360,29 +406,31 @@ def last_title(data, kinds=TITLE_KINDS):
 
 
 def summarize(folder, key):
-    """A session's row, or None when nobody wrote in it nor gave a command Claude answered."""
+    """A session's row, or None when nobody wrote in it, gave a command Claude answered, or gave
+    it a name."""
     entrypoints = set()
     with open_session(folder, key) as file:
         info = os.fstat(file.fileno())
         prompt, command, is_answered = read_opening(file, entrypoints)
-        if prompt is None and command is None:
-            return None
         head_end = file.tell()
         tail_start = max(0, info.st_size - TAIL_SCAN)
         file.seek(tail_start)
         tail = file.read(TAIL_SCAN)
     # The reply may come after the head, as to a command with large pictures.
-    if prompt is None and not is_answered and not has_reply(tail, head_end - tail_start):
+    if command and not is_answered and not has_reply(tail, head_end - tail_start):
+        command = None
+    given = last_title(tail, TITLE_KINDS[:1])
+    if prompt is None and command is None and given is None:
         return None
-    title = last_title(tail)
     # A session taken up at a terminal later says so near its end.
     entrypoints.update(found.decode("ascii", "replace") for found in ENTRYPOINT.findall(tail))
-    shown = command if prompt is None else one_line(prompt, MAX_TITLE)
+    shown = (command or "") if prompt is None else one_line(prompt, MAX_TITLE)
     row = {
         "id": key,
-        "title": title or prompt_title(prompt or "") or shown,
+        "title": given or last_title(tail, TITLE_KINDS[1:]) or prompt_title(prompt or "") or shown,
         "prompt": shown,
-        "updatedAt": int(info.st_mtime * 1000),
+        # As a fraction the time would now and then be rounded up.
+        "updatedAt": info.st_mtime_ns // 1_000_000,
     }
     if is_headless(entrypoints):
         row["headless"] = True
@@ -523,6 +571,121 @@ def has_reply(data, seen):
     return any(is_reply(parse_record(line) or {}) for line in lines)
 
 
+def lies_on_side(exif):
+    """Whether Exif data has its image drawn turned a quarter, as a phone's photo often is. Fails
+    on data that does not make it plain."""
+    order = {b"II*\0": "<", b"MM\0*": ">"}[exif[:4]]
+    (start,) = struct.unpack_from(order + "I", exif, 4)
+    (count,) = struct.unpack_from(order + "H", exif, start)
+    for entry in range(start + 2, start + 2 + 12 * count, 12):
+        tag, kind, amount, value = struct.unpack_from(order + "HHIH", exif, entry)
+        if tag == 0x0112:
+            if (kind, amount) != (3, 1) or not 1 <= value <= 8:
+                raise ValueError("no orientation")
+            return value > 4
+    return False
+
+
+def png_size(read):
+    is_turned, at = False, 8
+    for _ in range(MAX_IMAGE_PARTS):
+        length, kind = struct.unpack(">I4s", read(at, 8))
+        if kind == b"IDAT":
+            size = struct.unpack(">II", read(16, 8))
+            return size[::-1] if is_turned else size
+        if kind == b"eXIf":
+            is_turned = lies_on_side(read(at + 8, min(length, MAX_EXIF)))
+        at += 12 + length
+    return None
+
+
+def jpeg_size(read):
+    size, is_turned, at = None, None, 2
+    for _ in range(MAX_IMAGE_PARTS):
+        mark, kind, length = struct.unpack(">BBH", read(at, 4))
+        if mark != 0xFF:
+            return None
+        if kind == 0xDA:
+            # It was written height first.
+            return size and (size if is_turned else size[::-1])
+        if kind == 0xFF:
+            at += 1
+            continue
+        if kind == 0xE1 and is_turned is None and read(at + 4, 4) == b"Exif":
+            is_turned = lies_on_side(read(at + 8, length - 6).removeprefix(b"\0\0"))
+        elif 0xC0 <= kind <= 0xCF and kind not in (0xC4, 0xC8, 0xCC):
+            size = struct.unpack(">HH", read(at + 5, 4))
+        at += 2 + length
+    return None
+
+
+def gif_size(read):
+    width, height, flags = struct.unpack("<HHB", read(6, 5))
+    is_extension, at = False, 13 + (6 << (flags & 7) if flags & 0x80 else 0)
+    for _ in range(MAX_IMAGE_PARTS):
+        (mark,) = read(at, 1)
+        if is_extension:
+            is_extension, at = mark > 0, at + 1 + mark
+        elif mark == 0x21:
+            is_extension, at = True, at + 2
+        elif mark == 0x2C and struct.unpack("<HHHH", read(at + 1, 8)) == (0, 0, width, height):
+            return width, height
+        else:
+            # Browsers do not agree on one whose first frame is not as large as it says it is.
+            return None
+    return None
+
+
+def webp_size(read):
+    start = read(0, 30)
+    if start[12:16] == b"VP8 " and start[23:26] == b"\x9d\x01\x2a":
+        width, height = struct.unpack("<HH", start[26:30])
+        return width & 0x3FFF, height & 0x3FFF
+    if start[12:16] == b"VP8L" and start[20] == 0x2F:
+        (sides,) = struct.unpack("<I", start[21:25])
+        return (sides & 0x3FFF) + 1, (sides >> 14 & 0x3FFF) + 1
+    # Browsers do not agree on turning one by its Exif.
+    if start[12:16] == b"VP8X" and not start[20] & 0x08 and len(start) == 30:
+        return tuple(int.from_bytes(side, "little") + 1 for side in (start[24:27], start[27:30]))
+    return None
+
+
+def image_size(data):
+    """(width, height) an image is drawn at, by the few places of its base64 `data` that say so,
+    the only ones decoded. None when they do not: a wrong size would be worse than none."""
+
+    def read(start, length):
+        part = base64.b64decode(data[start // 3 * 4 : (start + length + 2) // 3 * 4], validate=True)
+        return part[start % 3 :][:length]
+
+    size = None
+    try:
+        start = read(0, 16)
+        if start == b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR":
+            size = png_size(read)
+        elif start[:3] == b"\xff\xd8\xff":
+            size = jpeg_size(read)
+        elif start[:6] in (b"GIF87a", b"GIF89a"):
+            size = gif_size(read)
+        elif start[:4] == b"RIFF" and start[8:12] == b"WEBP":
+            size = webp_size(read)
+    except (ValueError, KeyError, IndexError, struct.error):
+        return None
+    return size if size and all(0 < side <= MAX_IMAGE_SIDE for side in size) else None
+
+
+def image_sizes(content):
+    """The size of each image of a message, in the order `read_image` counts them; None for one
+    that does not say."""
+    sizes = []
+    for block in content if isinstance(content, list) else []:
+        if isinstance(block, dict) and block.get("type") == "image" and len(sizes) < MAX_IMAGE_INDEX:
+            source = block.get("source")
+            data = source.get("data") if isinstance(source, dict) else None
+            sizes.append(image_size(data) if isinstance(data, str) else None)
+    return sizes
+
+
 def user_items(record):
     if not record.get("isSidechain") and not record.get("isMeta"):
         message = record.get("message")
@@ -537,12 +700,24 @@ def user_items(record):
         if isinstance(content, str) and STOPPED_TEXT.fullmatch(content):
             return [{"k": "stopped"}]
     found = person_prompt(record)
-    if not found:
-        return []
+    return [message_item(record, found, record["message"]["content"])] if found else []
+
+
+def put_in_items(record):
+    content = put_in_content(record)
+    found = persons_words(written(content))
+    return [message_item(record, found, content)] if found else []
+
+
+def message_item(record, found, content):
     item = {"k": "user", "text": clean(found[0], MAX_TEXT), "images": found[1]}
     if isinstance(record.get("uuid"), str):
         item["ref"] = record["uuid"]
-    return [item]
+    sizes = image_sizes(content)
+    if any(sizes):
+        # They let the view keep an image's room until its bytes are there.
+        item["sizes"] = sizes
+    return item
 
 
 def handed_back(record):
@@ -555,13 +730,27 @@ def handed_back(record):
     return clean(text, MAX_OUTPUT) if isinstance(text, str) else ""
 
 
-def task_notification(record):
-    """(the call that started it, what it says) when this record is a background task's last word."""
-    origin = record.get("origin")
+def told_of_task(record):
+    """What Claude Code itself told Claude of a background task: in a message of its own when Claude
+    had nothing to do, else put in among what Claude was working on."""
+    kind = record.get("type")
+    if kind == "user":
+        told, words, field = record, record.get("message"), "content"
+    elif kind == "attachment":
+        told = words = record.get("attachment")
+        field = "prompt"
+    else:
+        return None
+    origin = told.get("origin") if isinstance(told, dict) else None
     if not isinstance(origin, dict) or origin.get("kind") != "task-notification":
         return None
-    message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+    return words.get(field) if isinstance(words, dict) else None
+
+
+def task_notification(record):
+    """(the call that started it, or its task where the word names no call, what it says) when this
+    record is a background task's last word."""
+    content = told_of_task(record)
     if isinstance(content, list):
         content = "\n".join(
             block["text"]
@@ -571,17 +760,29 @@ def task_notification(record):
     if not isinstance(content, str):
         return None
     head = content.split("<result>", 1)[0]
-    tool = NOTIFIED_TOOL.search(head)
+    named = NOTIFIED_TOOL.search(head) or NOTIFIED_TASK.search(head)
     status = NOTIFIED_STATUS.search(head)
-    if not tool or not status:
+    if not named or not status:
         return None
     summary = NOTIFIED_SUMMARY.search(head)
     result = NOTIFIED_RESULT.search(content)
-    return tool.group(1)[:100], {
+    return named.group(1)[:100], {
         "status": status.group(1)[:40],
         "summary": clean(summary.group(1), MAX_TITLE * 10) if summary else "",
         "result": clean(result.group(1), MAX_OUTPUT) if result else None,
     }
+
+
+def follows(parents, uuid, leaf):
+    """Whether the conversation went on from its last message `leaf` to the record `uuid`, with no
+    other message in between."""
+    for _ in range(MAX_BETWEEN):
+        if not isinstance(uuid, str):
+            return False
+        if uuid == leaf:
+            return True
+        uuid = parents.get(uuid)
+    return False
 
 
 def active_branch(parents, leaf):
@@ -610,10 +811,10 @@ def read_session(folder, key):
             if isinstance(uuid, str):
                 parents[uuid] = record.get("parentUuid") or record.get("logicalParentUuid")
             kind = record.get("type")
+            notified = task_notification(record)
+            if notified:
+                ended[notified[0]] = notified[1]
             if kind == "user":
-                notified = task_notification(record)
-                if notified:
-                    ended[notified[0]] = notified[1]
                 message = record.get("message")
                 content = message.get("content") if isinstance(message, dict) else None
                 for block in content if isinstance(content, list) else []:
@@ -634,8 +835,12 @@ def read_session(folder, key):
                 message = record.get("message")
                 message_id = message.get("id") if isinstance(message, dict) else None
             else:
-                continue
-            leaf = uuid if isinstance(uuid, str) else leaf
+                items = put_in_items(record)
+                message_id = None
+                if not items:
+                    continue
+            if isinstance(uuid, str) and (kind != "attachment" or follows(parents, uuid, leaf)):
+                leaf = uuid
             if items:
                 rows.append((uuid, message_id, items))
     branch = active_branch(parents, leaf)
@@ -655,6 +860,9 @@ def read_session(folder, key):
             else:
                 item["isOpen"] = True
             word = ended.get(item["id"])
+            moved = MOVED_CALL.match(item.get("output", ""))
+            if not word and moved:
+                word = ended.get(moved.group(1))
             if word:
                 item["ended"] = {"status": word["status"], "summary": word["summary"]}
                 if word["result"] is not None:
@@ -705,10 +913,10 @@ def read_image(folder, key, ref, index):
             if mark not in line:
                 continue
             record = parse_record(line)
-            if record and record.get("uuid") == ref and record.get("type") == "user":
+            if record and record.get("uuid") == ref and record.get("type") in ("user", "attachment"):
                 break
     message = record.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+    content = message.get("content") if isinstance(message, dict) else put_in_content(record)
     images = [block for block in content if isinstance(block, dict) and block.get("type") == "image"]
     source = images[index].get("source")
     kind = source.get("media_type")

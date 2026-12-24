@@ -9,6 +9,7 @@
 mod back;
 mod files;
 mod gate;
+mod late;
 mod leftovers;
 mod marker;
 mod mover;
@@ -37,13 +38,15 @@ pub use gate::{
     FlushFault, Impatience, MoveGate, MovePoint, copy_in_full, fail_flushes_of, give_up_soon,
     stop_moves_at,
 };
-pub(crate) use leftovers::{is_original, look_again, recover};
-pub(crate) use marker::{is_copy_of, is_made_by, is_marker};
+pub(crate) use leftovers::{is_original, is_unused_copy, look_again, recover};
+pub(crate) use marker::{is_copy_of, is_in_use, is_made_by, is_marker, is_unused};
 
+use self::late::Outlasting;
 use self::mover::Move;
 use self::place::Place;
 use crate::daemon::Daemon;
-use crate::errors::api;
+use crate::disk_locations::DiskLocations;
+use crate::errors::{Chain, api};
 use crate::instance::InstanceHandle;
 use crate::runtime::Account;
 use crate::runtime::real::mapping;
@@ -62,8 +65,7 @@ pub(crate) struct DiskMoves {
     turn: tokio::sync::Mutex<()>,
     /// To call off the moves that have begun.
     cancels: Mutex<HashMap<InstanceId, CancellationToken>>,
-    /// Accounts with file work that outlasted its move, each cancelled as that work ends.
-    outlasting: Mutex<HashMap<InstanceId, CancellationToken>>,
+    outlasting: Outlasting,
     tasks: TaskTracker,
     /// Moves an earlier daemon did not finish, and where they went.
     unfinished: Mutex<Vec<(InstanceId, String)>>,
@@ -76,16 +78,11 @@ impl DiskMoves {
         self.cancels.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn outlasting(&self) -> MutexGuard<'_, HashMap<InstanceId, CancellationToken>> {
-        self.outlasting
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// File work that the account's last move gave up on and that still goes on: it may yet
-    /// change the folders of that move, so nobody else touches them before it ends.
+    /// File work of the account that was given up on and still goes on: it may yet change the
+    /// folders of its last move, so nobody else touches them before this is cancelled. Only sure
+    /// for who holds the account's update lock.
     fn late_work(&self, id: InstanceId) -> Option<CancellationToken> {
-        self.outlasting().get(&id).cloned()
+        self.outlasting.of(id)
     }
 
     fn unfinished(&self) -> MutexGuard<'_, Vec<(InstanceId, String)>> {
@@ -122,24 +119,6 @@ impl DiskMoves {
             tracing::warn!("a disk move did not come to a halt in time");
         }
     }
-}
-
-/// Lets file work go on that a move gave up on, as its disk does not answer: see
-/// [`DiskMoves::late_work`].
-fn outlast(daemon: &Arc<Daemon>, id: InstanceId, work: impl Future<Output = ()> + Send + 'static) {
-    let ended = CancellationToken::new();
-    daemon.disk_moves.outlasting().insert(id, ended.clone());
-    tracing::warn!(instance = %id, "a disk does not answer; what a move began there goes on without it");
-    let owned = Arc::clone(daemon);
-    daemon.disk_moves.spawn(async move {
-        tokio::select! {
-            () = work => {
-                owned.disk_moves.outlasting().remove(&id);
-                ended.cancel();
-            }
-            () = owned.shutdown.cancelled() => {}
-        }
-    });
 }
 
 /// `instance.moveDisk`: answers once the move waits its turn; the account's state and events
@@ -262,6 +241,31 @@ async fn keep_stopped(handle: &InstanceHandle) -> Result<Option<KeptStopped>, Ap
         Err(error) if error.code == ErrorCode::Busy => Err(stop_first()),
         kept => kept,
     }
+}
+
+/// Linux is about to start from the account's disk. On another disk the folder may be one that a
+/// move of another computer made or left behind, and says from now on that it is in use
+/// ([`marker::note_start`]). Linux starts all the same when that cannot be written.
+pub(crate) async fn note_starting(
+    store: &StoreHandle,
+    locations: &DiskLocations,
+    id: InstanceId,
+) -> Result<(), ApiError> {
+    let instance = read_instance(store, id).await?;
+    let dir = locations.dir(&instance);
+    // The data folder is this computer's alone.
+    let Some(location) = dir.location().cloned() else {
+        return Ok(());
+    };
+    let own = record_of(store, id).await?.map(|record| record.move_id);
+    let noted = in_time(move || {
+        location.check().map_err(io::Error::other)?;
+        marker::note_start(&dir.vm(), id, own)
+    });
+    if let Err(error) = noted.await {
+        tracing::warn!(instance = %id, error = %Chain(&error), "an account's disk does not say that it is in use");
+    }
+    Ok(())
 }
 
 /// Linux came up from the account's disk. What a move left where the disk was is out of date

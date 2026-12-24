@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button, Dialog, Modal, ModalOverlay } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useLinkedWindow } from '@/features/linkedWindow/linkedWindow';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { isWindows, shortcutLabel } from '@/lib/platform';
@@ -82,6 +83,7 @@ function isCopyShortcut(event: KeyboardEvent): boolean {
 export function ImageViewer({ images, captions, index, onIndexChange, onClose }: ImageViewerProps) {
   const { t } = useTranslation();
   const host = useHost();
+  const isLinked = useLinkedWindow() !== null;
   const url = images[index] ?? '';
   const caption = captions?.[index]?.trim() || null;
   const stage = useRef<HTMLDivElement>(null);
@@ -229,10 +231,15 @@ export function ImageViewer({ images, captions, index, onIndexChange, onClose }:
         showToast({
           title: t('chat.image.saved'),
           tone: 'success',
-          action: {
-            label: t(isWindows() ? 'common.windows.showInFinder' : 'common.showInFinder'),
-            onAction: () => void host.revealInFinder(path),
-          },
+          // A window that shows another computer saves on this one, but may not open Finder.
+          ...(isLinked
+            ? {}
+            : {
+                action: {
+                  label: t(isWindows() ? 'common.windows.showInFinder' : 'common.showInFinder'),
+                  onAction: () => void host.revealInFinder(path),
+                },
+              }),
         });
       }
     } catch {

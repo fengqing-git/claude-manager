@@ -34,6 +34,7 @@ import { SendControls } from '@/features/claudeChat/SendControls';
 import { slashRoute } from '@/features/claudeChat/slashRoutes';
 import { UsagePanel } from '@/features/claudeChat/UsageMeter';
 import usage from '@/features/claudeChat/UsageMeter.module.css';
+import { useComposition } from '@/features/claudeChat/useComposition';
 import { useFieldLayout } from '@/features/claudeChat/useFieldLayout';
 import { useSendHold } from '@/features/claudeChat/useSendHold';
 import * as daemon from '@/features/claudeChat/viewer/daemonChat';
@@ -112,7 +113,9 @@ export function LeadComposer({
   const needsChat = target.kind === 'chat' && isCommand(text);
   const canSend = isOpen && !isPending && hasContent && (!needsChat || isLive);
   const sendGoal = useSendGoal(target.kind === 'chat' ? target.goal : null, key);
-  const isTall = useFieldLayout(field, text);
+  // An input method holds the field's text until it is done with it.
+  const composition = useComposition(key, text);
+  const isTall = useFieldLayout(field, composition.shown);
   useLeadFocusTarget(field, target.kind === 'chat' ? target.goal.id : NEW_GOAL_BOX);
 
   const people = useCrewMentions(project);
@@ -138,8 +141,9 @@ export function LeadComposer({
   useLayoutEffect(() => {
     const at = caret.current;
     caret.current = null;
-    if (at !== null) field.current?.setSelectionRange(at, at);
-  }, [text]);
+    // Moved while an input method has letters there, it would break them off.
+    if (at !== null && !composition.isOpen) field.current?.setSelectionRange(at, at);
+  }, [text, composition.isOpen]);
 
   const takesImages = isOpen && !isPending;
   const addImages = (files: readonly Blob[], others = 0) => {
@@ -215,6 +219,12 @@ export function LeadComposer({
       isSending.current = false;
       focusField();
     }
+  };
+
+  /** Takes up what the field holds; `isDone` once no input method has letters in it. */
+  const takeTyped = (element: HTMLTextAreaElement, isDone: boolean) => {
+    composition.take(element, isDone);
+    mention.track();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -331,7 +341,7 @@ export function LeadComposer({
                 className={chat.field}
                 rows={1}
                 maxLength={MAX_PROMPT_CHARS}
-                value={text}
+                value={composition.shown}
                 placeholder={isDropping ? dropHint : placeholder}
                 disabled={!isOpen && text === ''}
                 readOnly={isPending}
@@ -344,10 +354,15 @@ export function LeadComposer({
                   target.kind === 'start' ? t('crew.composer.startLabel') : t('crew.composer.label')
                 }
                 {...mention.fieldProps}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  mention.track();
+                onCompositionStart={(event) => {
+                  composition.begin(event.currentTarget);
+                  mention.fieldProps.onCompositionStart();
                 }}
+                onCompositionEnd={(event) => {
+                  mention.fieldProps.onCompositionEnd();
+                  takeTyped(event.currentTarget, true);
+                }}
+                onChange={(event) => takeTyped(event.target, !composition.isOpen)}
                 onKeyDown={onKeyDown}
                 onPaste={onPaste}
               />

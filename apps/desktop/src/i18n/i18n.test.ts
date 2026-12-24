@@ -159,10 +159,8 @@ describe('translations', () => {
     }
   });
 
-  it('call sending 发送 in the Simplified conversation view', () => {
-    for (const [key, text] of texts['zh-CN']) {
-      if (key.startsWith('chat.')) expect(text, key).not.toContain('送出');
-    }
+  it('call sending 发送 in Simplified Chinese', () => {
+    for (const [key, text] of texts['zh-CN']) expect(text, key).not.toContain('送出');
   });
 });
 

@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, ApproveCrewCommand, CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewSpeaker,
-    CrewTask, MAX_CREW_MESSAGE_BYTES,
+    ApiError, ApproveCrewCommand, CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewScript,
+    CrewSpeaker, CrewTask, MAX_CREW_MESSAGE_BYTES,
 };
 use cm_store::CrewAskRecord;
 use jiff::Timestamp;
@@ -19,6 +19,16 @@ use crate::crew::allow::runs_script;
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::messages::{Decision, answered_already};
 use crate::crew::persist::task_not_found;
+
+/// How long an approval of `command` that is to hold (`always`) does: a script's by what it is
+/// now; where the script was not read, this once only.
+pub(in crate::crew) fn held_always(command: &str, script: Option<&CrewScript>) -> Held {
+    match script {
+        Some(_) => Held::Script,
+        None if runs_script(command) => Held::Unchecked,
+        None => Held::Task,
+    }
+}
 
 impl Crew {
     /// Whether a decision on question `read` counts for the task's open question `open`: that
@@ -100,12 +110,10 @@ impl Crew {
                  them, or deny it",
             ));
         }
-        // A script holds by what it is now; one that cannot be read, this once only.
-        let held = match (params.always, &question.script) {
-            (false, _) => Held::Once,
-            (true, Some(_)) => Held::Script,
-            (true, None) if runs_script(&command) => Held::Unchecked,
-            (true, None) => Held::Task,
+        let held = if params.always {
+            held_always(&command, question.script.as_ref())
+        } else {
+            Held::Once
         };
         let (text, decision) = if params.approve {
             (

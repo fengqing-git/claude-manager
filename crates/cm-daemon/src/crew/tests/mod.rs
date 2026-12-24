@@ -43,8 +43,8 @@ use cm_model::{
     Resources, Timezone,
 };
 use cm_proto::{
-    AddCrewMember, CrewTask, CrewTaskState, NewCrewMember, NewCrewProject, StartCrewGoal,
-    TeamMemberRef,
+    AddCrewMember, CrewActivityKind, CrewTask, CrewTaskState, NewCrewMember, NewCrewProject,
+    StartCrewGoal, TeamMemberRef,
 };
 use cm_store::{HostAgentRecord, NewInstanceRecord, Store};
 use jiff::Timestamp;
@@ -309,12 +309,17 @@ impl Fixture {
         answer["tasks"][0].clone()
     }
 
-    /// A task of `member` whose run the test plays.
+    /// A task of `member` whose run the test plays, in its first turn: the crew knows of it.
     pub(super) async fn playing(&self, member: &str) -> (String, Played) {
         let task = self.start(member).await;
         let run = self.engines.next().await;
         assert_eq!(run.spec.task, task);
         run.started("s-1").await;
+        self.until_that(&task, |view| {
+            let doing = view.activity.as_ref().map(|doing| doing.kind);
+            doing == Some(CrewActivityKind::Thinking)
+        })
+        .await;
         (task, run)
     }
 

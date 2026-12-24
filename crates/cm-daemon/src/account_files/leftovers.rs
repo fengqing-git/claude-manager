@@ -338,7 +338,7 @@ fn is_as_left(folder: &Path, leftover: &DiskLeftoverRecord) -> io::Result<bool> 
     let is_expected = match leftover.move_id {
         Some(move_id) => {
             copy_folders(leftover.instance).contains(&leftover.folder)
-                && disk_move::is_copy_of(folder, move_id)?
+                && disk_move::is_unused(folder, move_id)?
         }
         None => leftover.folder == leftover.instance.to_string(),
     };
@@ -446,7 +446,7 @@ async fn settle(
             Some(record) if can_go_back_here => disk_move::is_original(folder, record),
             Some(record) if disk_move::is_copy_of(folder, record.move_id)? => Ok(true),
             // One that a move had a part in may be an unfinished copy.
-            _ => Ok(!trash::is_marked(folder)?),
+            _ => Ok(!trash::is_marked(folder)? || disk_move::is_in_use(folder, id)?),
         })
     })
     .await

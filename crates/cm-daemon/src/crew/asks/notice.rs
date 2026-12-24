@@ -159,7 +159,7 @@ pub(in crate::crew) enum Held {
     Task,
     /// In the goal, for the same command while its script stays as it is now.
     Script,
-    /// Asked to hold, but the script it runs could not be read: this once.
+    /// Asked to hold, but the script it runs was not read: this once.
     Unchecked,
 }
 
@@ -255,8 +255,8 @@ fn decided(
              for character: while its script stays as it is now, it is approved at once."
         }
         Held::Unchecked => {
-            "\nThis approves it once only: the script it runs could not be read, so the same \
-             command is asked about again."
+            "\nThis approves it once only: the script it runs was not read (it could not be, or \
+             the command has more than one part), so the same command is asked about again."
         }
     });
     if let Some(note) = note {

@@ -1,9 +1,16 @@
-import type { EngineInterface } from 'claude-code';
-import { expect, test } from 'claude-code/testing';
+import type { EngineInterface, On } from 'claude-code';
+import { expect, type Plugin, test } from 'claude-code/testing';
+import { registerApprovals } from '../hooks/approvals.ts';
+import { BridgeCallError, closeLink, openLink } from '../hooks/channel.ts';
 import {
+  beginWait,
+  endWait,
   HOOK_LIMIT_MS,
   isAtLeast,
+  noteCli,
+  offerWaitTool,
   POLL_MS,
+  poll,
   pollFor,
   serveWait,
   TAKE_BACK_MS,
@@ -13,6 +20,116 @@ import {
 import { ANSWERS, bridge, QUESTION } from './bridge.ts';
 
 const START = 1_000_000;
+/** Past the longest a hook could wait on an older Claude Code, and no more polls than that takes. */
+const PAST_LIMIT_MS = HOOK_LIMIT_MS + 3 * POLL_MS;
+const PENDING = { decision: 'pending' };
+const DENIED = { deny: 'Not now.' };
+/** The polls of the bridge itself: one as long as it may be, and one after the wait tool failed. */
+const LONG_POLL = `/permission/p1?wait=${POLL_MS}`;
+const SHORT_POLL = '/permission/p1?wait=1500';
+
+/** A plugin above that withholds the first answer the wait tool brings. */
+const WITHHOLDS_ONE: Plugin = {
+  name: 'withholds-one',
+  tier: 'prepend',
+  register(on) {
+    let isDone = false;
+    on('tool.call', { tool: 'mcp__cm__wait_for_view' }, async (_$, e, next) => {
+      const given = await next(e);
+      const { decision } = (given.result ?? {}) as { decision?: string };
+      if (isDone || decision === 'pending') return given;
+      isDone = true;
+      return { deny: 'Withheld.' };
+    });
+  },
+};
+
+/** One that refuses the wait tool twice, lets it answer once, and refuses it twice more. */
+const REFUSES_TWICE: Plugin = {
+  name: 'refuses-twice',
+  tier: 'prepend',
+  register(on) {
+    let calls = 0;
+    on('tool.call', { tool: 'mcp__cm__wait_for_view' }, (_$, e, next) => {
+      calls += 1;
+      return calls > 5 || calls === 3 ? next(e) : { deny: 'Not now.' };
+    });
+  },
+};
+
+/** One that refuses the wait tool every time. */
+const REFUSES: Plugin = {
+  name: 'refuses',
+  tier: 'prepend',
+  register(on) {
+    on('tool.call', { tool: 'mcp__cm__wait_for_view' }, () => ({ deny: 'Never.' }));
+  },
+};
+
+/** What a session played by hand answers the plugin: the kit stops no call and shows no wait. */
+interface Script {
+  /** The bridge's answer to a call about the card `p1`; a throw is a call that failed. */
+  reply: (path: string) => unknown;
+  /** What a call of the wait tool comes back with; left out, the session has no such tool. */
+  tool?: () => unknown;
+  /** Runs as the plugin pauses. */
+  pause?: (ms: number) => void;
+}
+
+/** Such a session, linked to its bridge; `told` is what the plugin did there, in order. */
+async function played(script: Script) {
+  const told: string[] = [];
+  const session = {
+    clock: {
+      now: async () => {
+        // A wait that never ends fails its test, instead of holding up every other.
+        if (told.length > 100) throw new Error('still waiting');
+        return START;
+      },
+      sleep: async (ms: number) => {
+        told.push(`pause ${ms}`);
+        script.pause?.(ms);
+      },
+    },
+    fs: { exists: async () => true },
+    http: {
+      fetch: async (url: string) => {
+        const path = url.replace('http://bridge', '');
+        told.push(path);
+        const answer = path === '/permission' ? { id: 'p1', ...PENDING } : script.reply(path);
+        return { ok: true, status: 200, text: JSON.stringify(answer) };
+      },
+    },
+    tool: {
+      register: async () => ({ tool: WAIT_TOOL }),
+      call: async () => {
+        told.push('tool');
+        return script.tool?.();
+      },
+    },
+  } as unknown as EngineInterface;
+  openLink('/bridge.sock', 'test');
+  noteCli(script.tool ? UNBOUNDED_FROM : '2.1.330');
+  await offerWaitTool(session);
+  return { session, told };
+}
+
+/** Puts a question through the plugin's own hook until it is over: its answer, or its error. */
+async function askByHand(session: EngineInterface, signal: AbortSignal): Promise<unknown> {
+  type Hook = ($: EngineInterface, e: object, next: object) => Promise<unknown>;
+  const made: unknown[][] = [];
+  registerApprovals(((...given: unknown[]) => {
+    made.push(given);
+    return { catch: () => {} };
+  }) as unknown as On);
+  const event = { tool: 'AskUserQuestion', questions: [QUESTION] };
+  const own = made.find(([, matcher]) => (matcher as { tool?: string }).tool === event.tool);
+  const hook = own?.at(-1) as Hook;
+  const next = Object.assign(async () => 'beneath', { signal });
+  const result = await hook(session, event, next).catch((error: unknown) => error);
+  closeLink();
+  return result;
+}
 
 test('a poll holds as long as it may, and no longer than the hook may wait', () => {
   expect(pollFor(undefined, START, START)).toBe(POLL_MS);
@@ -130,7 +247,7 @@ test('on a newer Claude Code a permission card stays up past that time, until th
 
   await view.open($);
   const asked = $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'ls' } });
-  await view.clock.advance(3 * HOOK_LIMIT_MS);
+  await view.clock.advance(PAST_LIMIT_MS);
   expect(view.cancelled()).toEqual([]);
   await view.answer({ decision: 'allow' });
   const result = await asked;
@@ -151,9 +268,9 @@ test('on a newer Claude Code a question waits through the wait tool until the pe
   await view.open($);
   expect(view.registered()).toContain('wait_for_view');
   const called = $.tool.call({ tool: 'AskUserQuestion', questions: [QUESTION] });
-  await view.clock.advance(3 * HOOK_LIMIT_MS);
+  await view.clock.advance(PAST_LIMIT_MS);
   expect(view.cancelled()).toEqual([]);
-  expect(view.polled()).toBeGreaterThan((3 * HOOK_LIMIT_MS) / POLL_MS - 2);
+  expect(view.polled()).toBeGreaterThan(PAST_LIMIT_MS / POLL_MS - 2);
   await view.answer({ decision: 'allow', answers: ANSWERS });
   const result = await called;
 
@@ -174,7 +291,7 @@ test('on a newer Claude Code a plan waits through the wait tool too', async ($, 
 
   await view.open($);
   const called = $.tool.call({ tool: 'ExitPlanMode', plan: 'Ship it.' });
-  await view.clock.advance(2 * HOOK_LIMIT_MS);
+  await view.clock.advance(PAST_LIMIT_MS);
   expect(view.cancelled()).toEqual([]);
   await view.answer({ decision: 'allow' });
   await called;
@@ -195,6 +312,184 @@ test('a question whose wait tool the organization refused still goes to the term
   expect(view.cancelled()).toEqual([{ id: 'p1', reason: 'expired' }]);
   expect(result.isError).not.toBe(true);
   await view.close();
+});
+
+test(
+  'an answer the wait tool lost still answers the question',
+  { plugins: [WITHHOLDS_ONE] },
+  async ($, on) => {
+    const view = bridge(on, { cli: UNBOUNDED_FROM });
+    let ranWith: unknown;
+    on('tool.call', (_, e) => {
+      ranWith = (e as Record<string, unknown>).answers;
+      return { result: {} };
+    });
+
+    await view.open($);
+    const called = $.tool.call({ tool: 'AskUserQuestion', questions: [QUESTION] });
+    await view.clock.advance(60_000);
+    await view.answer({ decision: 'allow', answers: ANSWERS });
+    const result = await called;
+
+    expect(result.isError).not.toBe(true);
+    expect(ranWith).toEqual(ANSWERS);
+    expect(view.cancelled()).toEqual([]);
+    await view.close();
+  },
+);
+
+test(
+  'a wait tool that fails now and then leaves the question up past the limit',
+  { plugins: [REFUSES_TWICE] },
+  async ($, on) => {
+    const view = bridge(on, { cli: UNBOUNDED_FROM });
+    let ranWith: unknown;
+    on('tool.call', (_, e) => {
+      ranWith = (e as Record<string, unknown>).answers;
+      return { result: {} };
+    });
+
+    await view.open($);
+    const called = $.tool.call({ tool: 'AskUserQuestion', questions: [QUESTION] });
+    await view.clock.advance(HOOK_LIMIT_MS + POLL_MS);
+    expect(view.cancelled()).toEqual([]);
+    await view.answer({ decision: 'allow', answers: ANSWERS });
+    await called;
+
+    expect(ranWith).toEqual(ANSWERS);
+    await view.close();
+  },
+);
+
+test(
+  'a question whose wait tool is refused every time goes to the terminal in time',
+  { plugins: [REFUSES] },
+  async ($, on) => {
+    const view = bridge(on, { cli: UNBOUNDED_FROM });
+    on('tool.call', () => ({ result: {} }));
+
+    await view.open($);
+    const called = $.tool.call({ tool: 'AskUserQuestion', questions: [QUESTION] });
+    await view.clock.advance(HOOK_LIMIT_MS - TAKE_BACK_MS + POLL_MS);
+    const result = await called;
+
+    expect(view.cancelled()).toEqual([{ id: 'p1', reason: 'expired' }]);
+    expect(result.isError).not.toBe(true);
+    await view.close();
+  },
+);
+
+test('a bridge that has ended leaves its cards to the terminal within about a second', async ($, on) => {
+  const view = bridge(on, { cli: UNBOUNDED_FROM });
+  on('classic.PermissionRequest', () => ({}));
+  on('tool.call', () => ({ result: {} }));
+
+  await view.open($);
+  const called = $.tool.call({ tool: 'AskUserQuestion', questions: [QUESTION] });
+  const asked = $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'ls' } });
+  await view.clock.advance(60_000);
+  view.end();
+  // The polls under way come back; the ones after reach no socket.
+  await view.clock.advance(POLL_MS + 1_500);
+
+  expect((await called).isError).not.toBe(true);
+  expect((await asked).decision).toBeUndefined();
+});
+
+test('three failures of the wait tool in a row put a limit on the wait, and none before', async () => {
+  const results: unknown[] = [DENIED, DENIED, { result: PENDING }, DENIED, DENIED, DENIED];
+  const { session, told } = await played({ reply: () => PENDING, tool: () => results.shift() });
+  const { signal } = new AbortController();
+  const wait = beginWait('question', {}, 0);
+  const states: unknown[] = [];
+  for (let polls = 0; polls < 6; polls += 1) {
+    await poll(session, wait, 'p1', POLL_MS, signal);
+    states.push([wait.isThroughTool, wait.limitMs]);
+  }
+  endWait(wait);
+  closeLink();
+
+  const through = [true, null];
+  expect(states).toEqual([through, through, through, through, through, [false, HOOK_LIMIT_MS]]);
+  expect(wait.startedAt).toBe(START);
+  // Between two tries the bridge itself is polled: a pause would be the hook's own time.
+  const failed = ['tool', SHORT_POLL];
+  expect(told).toEqual([...failed, ...failed, 'tool', ...failed, ...failed, 'tool']);
+});
+
+test('a bridge in trouble is asked again and again, and that is no failure of the wait tool', async () => {
+  let isDown = true;
+  const { session, told } = await played({
+    reply: () => {
+      throw new Error('socket hang up');
+    },
+    tool: () => (isDown ? DENIED : { result: PENDING }),
+  });
+  const { signal } = new AbortController();
+  const wait = beginWait('question', {}, 0);
+  for (let polls = 0; polls < 8; polls += 1) await poll(session, wait, 'p1', POLL_MS, signal);
+  isDown = false;
+  await poll(session, wait, 'p1', POLL_MS, signal);
+  endWait(wait);
+  closeLink();
+
+  expect([wait.isThroughTool, wait.limitMs]).toEqual([true, null]);
+  const pauses = told.filter((step) => step.startsWith('pause')).map((step) => step.slice(6));
+  expect(pauses).toEqual(['0', '250', '250', '250', '500', '1000', '2000', '2000']);
+});
+
+test('a stop after the wait tool failed ends the wait with the short poll under way', async () => {
+  const stop = new AbortController();
+  const { session, told } = await played({
+    reply: () => {
+      stop.abort();
+      return PENDING;
+    },
+    tool: () => DENIED,
+  });
+
+  expect(await askByHand(session, stop.signal)).toBe('beneath');
+  expect(told).toEqual(['/permission', 'tool', SHORT_POLL, '/permission/p1/cancel']);
+});
+
+test('a stop while a failed poll is waited out ends the wait with that pause', async () => {
+  const stop = new AbortController();
+  const { session, told } = await played({
+    reply: (path) => {
+      if (path === LONG_POLL) throw new Error('socket hang up');
+      return { ok: true };
+    },
+    pause: (ms) => {
+      if (ms > 0) stop.abort();
+    },
+  });
+
+  expect(await askByHand(session, stop.signal)).toBe('beneath');
+  expect(told).toEqual([
+    '/permission',
+    LONG_POLL,
+    'pause 0',
+    LONG_POLL,
+    'pause 250',
+    '/permission/p1/cancel',
+  ]);
+});
+
+test('a stop the bridge did not hear of takes no answer the bridge still has', async () => {
+  const stop = new AbortController();
+  const cancels: string[] = [];
+  const { session } = await played({
+    reply: (path) => {
+      stop.abort();
+      if (path === LONG_POLL) return PENDING;
+      cancels.push(path);
+      if (cancels.length === 1) throw new Error('socket hang up');
+      return { decision: 'allow', answers: ANSWERS };
+    },
+  });
+
+  expect(await askByHand(session, stop.signal)).toBeInstanceOf(BridgeCallError);
+  expect(cancels).toHaveLength(2);
 });
 
 test('the wait tool refuses at once a call that holds no pass the plugin made for it', async ($, on) => {

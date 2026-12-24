@@ -1,10 +1,14 @@
 use std::io::Write;
 
+use futures::future::BoxFuture;
 use serde_json::json;
+use tokio::time::Instant;
 
 use super::*;
 
 const SESSION: &str = "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f";
+/// Whom a `claude` runs as when that cannot be told.
+const UNKNOWN: Option<RunsAs> = None;
 
 fn id(n: u8) -> Uuid {
     Uuid::from_bytes([n; 16])
@@ -17,9 +21,20 @@ fn login(account: u8, organization: u8) -> Login {
     }
 }
 
+fn signed_in_as(account: u8, organization: u8) -> Option<RunsAs> {
+    Some(RunsAs::SignIn(login(account, organization)))
+}
+
 fn owned_by(logins: &[Login]) -> Owners {
     Owners {
         logins: logins.to_vec(),
+        ..Owners::default()
+    }
+}
+
+fn owned_by_a_key() -> Owners {
+    Owners {
+        names_key: true,
         ..Owners::default()
     }
 }
@@ -43,6 +58,11 @@ fn owner_line(login: Login) -> String {
     .to_string()
 }
 
+/// An owner line as Claude Code writes it while it works with an API key.
+fn key_line() -> String {
+    json!({"type": "session-owner", "accountUuid": "ANTHROPIC_API_KEY"}).to_string()
+}
+
 fn user_line(text: &str) -> String {
     json!({"type": "user", "sessionId": SESSION, "message": {"role": "user", "content": text}})
         .to_string()
@@ -61,11 +81,13 @@ fn the_same_sign_in_or_nobodys_record_goes_on() {
         judge(&owned_by(&[me]), Some(me), false, &NoConsent),
         Crossing::Resume
     );
-    assert_eq!(
-        judge(&Owners::default(), None, false, &NoConsent),
-        Crossing::Resume,
-        "an API key's record names nobody"
-    );
+    for taker in [signed_in_as(1, 9), Some(RunsAs::Key), UNKNOWN] {
+        assert_eq!(
+            judge(&Owners::default(), taker, false, &NoConsent),
+            Crossing::Resume,
+            "an older Claude Code's record names nobody: {taker:?}"
+        );
+    }
     assert_eq!(
         judge(&owned_by(&[me, me]), Some(me), false, &NoConsent),
         Crossing::Resume
@@ -106,11 +128,78 @@ fn another_sign_in_starts_anew_unless_the_person_agreed_for_its_organization() {
 }
 
 #[test]
+fn from_one_key_to_another_it_goes_on() {
+    for is_own in [true, false] {
+        assert_eq!(
+            judge(&owned_by_a_key(), Some(RunsAs::Key), is_own, &NoConsent),
+            Crossing::Resume,
+            "own: {is_own}"
+        );
+    }
+}
+
+#[test]
+fn between_a_key_and_a_sign_in_it_starts_anew_under_its_own_account_too() {
+    let me = login(1, 9);
+    let agreed = Agreed(vec![id(9)]);
+    for is_own in [true, false] {
+        assert_eq!(
+            judge(&owned_by_a_key(), Some(me), is_own, &agreed),
+            Crossing::Anew,
+            "a key's, taken up by a sign-in; own: {is_own}"
+        );
+        assert_eq!(
+            judge(&owned_by(&[me]), Some(RunsAs::Key), is_own, &agreed),
+            Crossing::Anew,
+            "a sign-in's, taken up by a key; own: {is_own}"
+        );
+    }
+}
+
+#[test]
+fn what_a_key_and_a_sign_in_both_wrote_never_goes_on() {
+    let both = Owners {
+        names_key: true,
+        ..owned_by(&[login(1, 9)])
+    };
+    for taker in [signed_in_as(1, 9), Some(RunsAs::Key), UNKNOWN] {
+        for is_own in [true, false] {
+            assert_eq!(
+                judge(&both, taker, is_own, &Agreed(vec![id(9)])),
+                Crossing::Anew,
+                "{taker:?}, own: {is_own}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_keys_record_that_cannot_be_compared_goes_on_only_under_its_own_account() {
+    let of_an_organization = Owners {
+        organizations: vec![id(9)],
+        ..owned_by_a_key()
+    };
+    let partly = Owners {
+        is_unreadable: true,
+        ..owned_by_a_key()
+    };
+    let key = Some(RunsAs::Key);
+    for (owners, taker) in [
+        (owned_by_a_key(), UNKNOWN),
+        (of_an_organization, key),
+        (partly, key),
+    ] {
+        assert_eq!(judge(&owners, taker, true, &NoConsent), Crossing::Resume);
+        assert_eq!(judge(&owners, taker, false, &NoConsent), Crossing::Anew);
+    }
+}
+
+#[test]
 fn what_cannot_be_read_starts_anew_except_under_its_own_account() {
     let (them, me) = (login(1, 9), login(2, 9));
     let owners = owned_by(&[them]);
-    assert_eq!(judge(&owners, None, false, &NoConsent), Crossing::Anew);
-    assert_eq!(judge(&owners, None, true, &NoConsent), Crossing::Resume);
+    assert_eq!(judge(&owners, UNKNOWN, false, &NoConsent), Crossing::Anew);
+    assert_eq!(judge(&owners, UNKNOWN, true, &NoConsent), Crossing::Resume);
     let unreadable = Owners::unreadable();
     assert_eq!(
         judge(&unreadable, Some(me), false, &NoConsent),
@@ -179,6 +268,25 @@ fn a_record_says_whose_it_is_in_its_owner_lines() {
 }
 
 #[test]
+fn a_record_says_that_a_key_wrote_it() {
+    let me = login(1, 9);
+    let of_a_key = format!("{}\n{}\n", key_line(), user_line("hello"));
+    assert_eq!(owners_of(&of_a_key), owned_by_a_key());
+    let no_organization = json!({
+        "type": "session-owner",
+        "accountUuid": "ANTHROPIC_API_KEY",
+        "organizationUuid": null,
+    });
+    assert_eq!(owners_of(&no_organization.to_string()), owned_by_a_key());
+    let copied = format!("{of_a_key}{}\n", owner_line(me));
+    let both = Owners {
+        names_key: true,
+        ..owned_by(&[me])
+    };
+    assert_eq!(owners_of(&copied), both);
+}
+
+#[test]
 fn only_a_line_of_its_own_kind_names_an_owner() {
     let me = login(1, 9);
     let quoted = user_line(&owner_line(me));
@@ -202,12 +310,19 @@ fn an_owner_line_that_cannot_be_read_is_said() {
     assert!(owners_of(&format!("{broken}\n")).is_unreadable);
     let no_organization = json!({"type": "session-owner", "accountUuid": id(1).to_string()});
     assert!(owners_of(&format!("{no_organization}\n")).is_unreadable);
-    let not_an_id = json!({
-        "type": "session-owner",
-        "accountUuid": "someone",
-        "organizationUuid": id(9).to_string(),
-    });
-    assert!(owners_of(&format!("{not_an_id}\n")).is_unreadable);
+    // No id, nor a key's line as it is known: that names no organization.
+    for account in ["someone", "apiKeyHelper", "ANTHROPIC_API_KEY"] {
+        let not_an_id = json!({
+            "type": "session-owner",
+            "accountUuid": account,
+            "organizationUuid": id(9).to_string(),
+        });
+        let owners = owners_of(&format!("{not_an_id}\n"));
+        assert_eq!(owners, Owners::unreadable(), "{account}");
+    }
+    let without_organization = json!({"type": "session-owner", "accountUuid": "apiKeyHelper"});
+    let owners = owners_of(&format!("{without_organization}\n"));
+    assert_eq!(owners, Owners::unreadable());
 }
 
 #[test]
@@ -282,17 +397,72 @@ fn a_line_too_long_to_read_is_said() {
 #[test]
 fn linux_answers_whom_claude_code_runs_as() {
     assert_eq!(
-        parse_login(
+        parse_answer(
             json!({"account": id(1).to_string(), "organization": id(9).to_string()})
                 .to_string()
                 .as_bytes()
         ),
-        Some(login(1, 9))
+        signed_in_as(1, 9)
     );
-    assert_eq!(parse_login(b"{}\n"), None);
+    assert_eq!(parse_answer(b"{\"key\": true}\n"), Some(RunsAs::Key));
+    assert_eq!(parse_answer(b"{\"key\": false}\n"), None);
+    assert_eq!(parse_answer(b"{}\n"), None);
     let someone = json!({"account": "someone", "organization": id(9).to_string()});
-    assert_eq!(parse_login(someone.to_string().as_bytes()), None);
-    assert_eq!(parse_login(b""), None);
+    assert_eq!(parse_answer(someone.to_string().as_bytes()), None);
+    assert_eq!(parse_answer(b""), None);
+}
+
+fn account(n: u8) -> InstanceId {
+    InstanceId::from(id(n))
+}
+
+/// What an account's Linux says after so many seconds.
+fn says(runs_as: Option<RunsAs>, seconds: u64) -> BoxFuture<'static, Option<RunsAs>> {
+    Box::pin(async move {
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+        runs_as
+    })
+}
+
+/// One whose Linux hangs, until the daemon gives up on it.
+fn hangs() -> BoxFuture<'static, Option<RunsAs>> {
+    says(None, PROBE_TIME.as_secs())
+}
+
+#[tokio::test(start_paused = true)]
+async fn all_are_asked_at_once_and_one_that_hangs_holds_up_nobody() {
+    let asked = vec![
+        (account(1), says(signed_in_as(2, 9), 4)),
+        (account(2), hangs()),
+        (account(3), says(signed_in_as(1, 9), 3)),
+    ];
+    let began = Instant::now();
+    let found = those_of_its_owner(&owned_by(&[login(1, 9)]), asked).await;
+    assert_eq!(found, [account(3)]);
+    assert_eq!(began.elapsed().as_secs(), SAYS_WITHIN.as_secs());
+}
+
+#[tokio::test(start_paused = true)]
+async fn those_that_say_so_in_time_keep_their_order() {
+    let too_late = SAYS_WITHIN.as_secs() + 1;
+    let asked = vec![
+        (account(1), says(signed_in_as(1, 9), 4)),
+        (account(2), says(signed_in_as(1, 9), too_late)),
+        (account(3), says(signed_in_as(1, 9), 1)),
+    ];
+    let found = those_of_its_owner(&owned_by(&[login(1, 9)]), asked).await;
+    assert_eq!(found, [account(1), account(3)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_keys_record_is_for_the_accounts_that_work_with_one() {
+    let asked = vec![
+        (account(1), says(signed_in_as(1, 9), 1)),
+        (account(2), says(Some(RunsAs::Key), 1)),
+        (account(3), says(UNKNOWN, 1)),
+    ];
+    let found = those_of_its_owner(&owned_by_a_key(), asked).await;
+    assert_eq!(found, [account(2)]);
 }
 
 #[cfg(unix)]
@@ -301,29 +471,40 @@ mod probe {
 
     use super::*;
 
+    /// Made up. Claude Code keeps the last twenty characters of one it asked about.
+    const KEY: &str = "a-made-up-key-0123456789abcdefghij";
+    const KEY_END: &str = "0123456789abcdefghij";
+    const KEY_SET: (&str, &str) = ("ANTHROPIC_API_KEY", KEY);
+
     fn write(path: &Path, value: &Value) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, value.to_string()).unwrap();
     }
 
-    fn signed_in(home: &Path, place: &str, login: Login) {
-        let (config, credentials) = match place {
-            "own" => (
+    /// The config and the credentials of `place`.
+    fn files(home: &Path, place: EnginePlace) -> (PathBuf, PathBuf) {
+        match place {
+            EnginePlace::Own => (
                 home.join(".claude.json"),
                 home.join(".claude/.credentials.json"),
             ),
-            _ => (
+            EnginePlace::Second => (
                 home.join(".claude-desktop/.claude.json"),
                 home.join(".claude-desktop/.credentials.json"),
             ),
-        };
+        }
+    }
+
+    /// Signs `login` in there, where the person answered so about keys.
+    fn answered(home: &Path, place: EnginePlace, login: Login, about_keys: &Value) {
+        let (config, credentials) = files(home, place);
         write(
             &config,
             &json!({"oauthAccount": {
                 "accountUuid": login.account.to_string(),
                 "organizationUuid": login.organization.to_string(),
                 "emailAddress": "seat@example.com",
-            }, "projects": {}}),
+            }, "projects": {}, "customApiKeyResponses": about_keys}),
         );
         write(
             &credentials,
@@ -331,7 +512,17 @@ mod probe {
         );
     }
 
-    fn ask(home: &Path, place: EnginePlace, env: &[(&str, &str)]) -> Option<Login> {
+    fn signed_in(home: &Path, place: EnginePlace, login: Login) {
+        answered(home, place, login, &json!({"approved": [], "rejected": []}));
+    }
+
+    /// Signed in as (1, 9), the key approved.
+    fn approved(home: &Path, place: EnginePlace) {
+        let answers = json!({"approved": [KEY_END], "rejected": []});
+        answered(home, place, login(1, 9), &answers);
+    }
+
+    fn printed(home: &Path, place: EnginePlace, env: &[(&str, &str)]) -> String {
         let argv = probe_argv(place);
         let mut command = std::process::Command::new(&argv[0]);
         command.args(&argv[1..]).env_clear().env("HOME", home);
@@ -341,7 +532,11 @@ mod probe {
         command.envs(env.iter().copied());
         let output = cm_platform::std_child_output(&mut command).unwrap();
         assert!(output.status.success(), "{output:?}");
-        parse_login(&output.stdout)
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn ask(home: &Path, place: EnginePlace, env: &[(&str, &str)]) -> Option<RunsAs> {
+        parse_answer(printed(home, place, env).as_bytes())
     }
 
     #[test]
@@ -349,12 +544,12 @@ mod probe {
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
         assert_eq!(ask(home, EnginePlace::Own, &[]), None, "nobody signed in");
-        signed_in(home, "own", login(1, 9));
-        signed_in(home, "second", login(2, 8));
-        assert_eq!(ask(home, EnginePlace::Own, &[]), Some(login(1, 9)));
-        assert_eq!(ask(home, EnginePlace::Second, &[]), Some(login(2, 8)));
+        signed_in(home, EnginePlace::Own, login(1, 9));
+        signed_in(home, EnginePlace::Second, login(2, 8));
+        assert_eq!(ask(home, EnginePlace::Own, &[]), signed_in_as(1, 9));
+        assert_eq!(ask(home, EnginePlace::Second, &[]), signed_in_as(2, 8));
         let elsewhere = home.join("elsewhere");
-        signed_in(&elsewhere, "own", login(3, 7));
+        signed_in(&elsewhere, EnginePlace::Own, login(3, 7));
         let config = elsewhere.to_str().unwrap().to_owned();
         std::fs::rename(
             elsewhere.join(".claude/.credentials.json"),
@@ -363,21 +558,17 @@ mod probe {
         .unwrap();
         assert_eq!(
             ask(home, EnginePlace::Own, &[("CLAUDE_CONFIG_DIR", &config)]),
-            Some(login(3, 7)),
+            signed_in_as(3, 7),
             "Claude Code's own variable moves its place"
         );
     }
 
     #[test]
-    fn a_key_an_ended_or_missing_sign_in_says_nothing() {
+    fn an_ended_or_missing_sign_in_says_nothing() {
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
-        signed_in(home, "own", login(1, 9));
-        assert_eq!(
-            ask(home, EnginePlace::Own, &[("ANTHROPIC_API_KEY", "k")]),
-            None
-        );
-        let credentials = home.join(".claude/.credentials.json");
+        signed_in(home, EnginePlace::Own, login(1, 9));
+        let (config, credentials) = files(home, EnginePlace::Own);
         write(
             &credentials,
             &json!({"claudeAiOauth": {"accessToken": "a", "loginEnded": true}}),
@@ -394,11 +585,113 @@ mod probe {
             None,
             "a copy of another's"
         );
-        signed_in(home, "own", login(1, 9));
+        signed_in(home, EnginePlace::Own, login(1, 9));
         write(
-            &home.join(".claude.json"),
+            &config,
             &json!({"oauthAccount": {"accountUuid": id(1).to_string()}}),
         );
         assert_eq!(ask(home, EnginePlace::Own, &[]), None, "no organization");
+    }
+
+    #[test]
+    fn a_key_the_person_approved_is_told_but_never_printed() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        approved(home, EnginePlace::Own);
+        let printed = printed(home, EnginePlace::Own, &[KEY_SET]);
+        assert_eq!(printed, "{\"key\": true}\n");
+        assert_eq!(parse_answer(printed.as_bytes()), Some(RunsAs::Key));
+        assert_eq!(ask(home, EnginePlace::Own, &[]), signed_in_as(1, 9));
+    }
+
+    #[test]
+    fn a_key_counts_by_what_the_person_answered_in_that_place() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let rejected = json!({"approved": ["another-key's-end"], "rejected": [KEY_END]});
+        answered(home, EnginePlace::Own, login(1, 9), &rejected);
+        assert_eq!(
+            ask(home, EnginePlace::Own, &[KEY_SET]),
+            signed_in_as(1, 9),
+            "as without the key"
+        );
+        let (_, credentials) = files(home, EnginePlace::Own);
+        std::fs::remove_file(credentials).unwrap();
+        assert_eq!(ask(home, EnginePlace::Own, &[KEY_SET]), None);
+
+        approved(home, EnginePlace::Own);
+        signed_in(home, EnginePlace::Second, login(2, 8));
+        assert_eq!(
+            ask(home, EnginePlace::Second, &[KEY_SET]),
+            None,
+            "Claude Code would ask about it there first"
+        );
+        approved(home, EnginePlace::Second);
+        let second = ask(home, EnginePlace::Second, &[KEY_SET]);
+        assert_eq!(second, Some(RunsAs::Key));
+    }
+
+    #[test]
+    fn what_comes_before_a_key_says_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        approved(home, EnginePlace::Own);
+        for before in [
+            "ANTHROPIC_AUTH_TOKEN",
+            "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+            "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_USE_FOUNDRY",
+            "CLAUDE_CODE_USE_MANTLE",
+            "CLAUDE_CODE_USE_VERTEX",
+        ] {
+            let env = [KEY_SET, (before, "1")];
+            assert_eq!(ask(home, EnginePlace::Own, &env), None, "{before}");
+        }
+    }
+
+    #[test]
+    fn what_comes_after_a_key_says_nothing_without_one() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        approved(home, EnginePlace::Own);
+        for after in [
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "ANTHROPIC_PROFILE",
+            "ANTHROPIC_FEDERATION_RULE_ID",
+        ] {
+            let with_key = ask(home, EnginePlace::Own, &[KEY_SET, (after, "x")]);
+            assert_eq!(with_key, Some(RunsAs::Key), "{after}");
+            let without = ask(home, EnginePlace::Own, &[(after, "x")]);
+            assert_eq!(without, None, "{after}");
+        }
+        let settings = home.join(".claude/settings.json");
+        write(&settings, &json!({"apiKeyHelper": "/bin/print-a-key"}));
+        let with_key = ask(home, EnginePlace::Own, &[KEY_SET]);
+        assert_eq!(with_key, Some(RunsAs::Key));
+        assert_eq!(ask(home, EnginePlace::Own, &[]), None);
+    }
+
+    #[test]
+    fn what_the_users_settings_set_counts_in_both_places() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        approved(home, EnginePlace::Own);
+        approved(home, EnginePlace::Second);
+        let settings = home.join(".claude/settings.json");
+        let kept = home.join("kept/settings.json");
+        write(&kept, &json!({"env": {"ANTHROPIC_API_KEY": KEY}}));
+        std::os::unix::fs::symlink(&kept, &settings).unwrap();
+        for place in [EnginePlace::Own, EnginePlace::Second] {
+            assert_eq!(ask(home, place, &[]), Some(RunsAs::Key), "{place:?}");
+        }
+        write(&kept, &json!({"env": {"ANTHROPIC_API_KEY": ""}}));
+        assert_eq!(
+            ask(home, EnginePlace::Own, &[KEY_SET]),
+            signed_in_as(1, 9),
+            "an empty one cancels the key"
+        );
+        std::fs::write(&kept, "no settings").unwrap();
+        assert_eq!(ask(home, EnginePlace::Own, &[]), None, "unreadable");
     }
 }

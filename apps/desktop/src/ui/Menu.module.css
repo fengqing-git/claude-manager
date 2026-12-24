@@ -134,6 +134,13 @@
   color: inherit;
 }
 
-.item[data-destructive]:not([data-disabled]) .icon {
+.item[data-destructive] .icon {
+  color: inherit;
+}
+
+/* So they do in one that can't be chosen, all but its detail: that often says why. */
+.item[data-disabled] .icon,
+.item[data-disabled] .trailing,
+.item[data-disabled] .shortcut {
   color: inherit;
 }

@@ -17,12 +17,16 @@ use cm_proto::{PairedPhone, RemoteOutcome, UpdatePairedPhone, method};
 use cm_remote::api::{ApiError, BusyReason, Missing, PhoneCapability};
 use serde_json::{Value, json};
 
-use crate::common::WAIT;
+use crate::common::patience;
 use crate::setup::{Computer, PhoneLink};
 use crate::support::{NEXT, SESSION, commands_until, contains, event, file_until};
 
 const THIRD: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 pub(crate) const DRAWN: &str = "? for shortcuts";
+/// For the whole flood to be printed, read and drawn, which takes a debug build several seconds
+/// even on an idle computer. Its end always comes: the daemon looks four times a second for
+/// output the phone's copy has not taken, and a fresh screen shows all that it took.
+const FLOOD_LIMIT: Duration = Duration::from_secs(120);
 
 pub(crate) async fn set(
     computer: &Computer,
@@ -149,7 +153,11 @@ impl Seen {
 
     /// Follows the stream until the screen shows `wanted`.
     pub(crate) async fn until_shown(&mut self, phone: &mut PhoneLink, wanted: &str) {
-        let deadline = tokio::time::Instant::now() + WAIT;
+        self.until_shown_within(patience(), phone, wanted).await;
+    }
+
+    async fn until_shown_within(&mut self, limit: Duration, phone: &mut PhoneLink, wanted: &str) {
+        let deadline = tokio::time::Instant::now() + limit;
         while !self.text().contains(wanted) {
             assert!(
                 tokio::time::Instant::now() < deadline,
@@ -333,7 +341,10 @@ async fn a_phone_given_the_terminal_sees_it_presses_keys_and_pastes_whole_text()
     // The computer's window kept its pane and its size all along, and saw what the phone typed.
     let mut pane_text = Vec::new();
     while !contains(&pane_text, b"> !ls") {
-        match tokio::time::timeout(WAIT, pane.next_event()).await.unwrap() {
+        match tokio::time::timeout(patience(), pane.next_event())
+            .await
+            .unwrap()
+        {
             Some(HeldEvent::Stdout(bytes)) => pane_text.extend_from_slice(&bytes),
             Some(HeldEvent::Detached(reason)) => panic!("the pane was let go: {reason:?}"),
             Some(_) => {}
@@ -346,7 +357,7 @@ async fn a_phone_given_the_terminal_sees_it_presses_keys_and_pastes_whole_text()
         .call("chatTerminal.close", json!({"terminal": seen.terminal}))
         .await
         .unwrap();
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + patience();
     loop {
         let recorded = activity(&computer, &phone).await;
         let done = |action: &str| {
@@ -573,7 +584,7 @@ async fn a_phone_that_did_not_declare_the_terminal_hears_nothing_of_it() {
             .unwrap()
             .contains(&json!("chatTerminal"))
     );
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + patience();
     loop {
         let status = computer
             .served
@@ -628,7 +639,8 @@ async fn a_flood_of_output_gives_way_to_fresh_screens() {
     seen.until_shown(&mut phone, DRAWN).await;
     let screens = seen.screens;
     computer.served.run.screen(1, "big.flood", "8");
-    seen.until_shown(&mut phone, "FLOOD-DONE").await;
+    seen.until_shown_within(FLOOD_LIMIT, &mut phone, "FLOOD-DONE")
+        .await;
     assert!(
         seen.screens > screens,
         "fresh screens in place of what waited"
@@ -733,7 +745,7 @@ async fn the_person_at_the_computer_sends_a_phone_away_and_it_may_come_back() {
             what: Missing::Terminal
         })
     );
-    let deadline = tokio::time::Instant::now() + WAIT;
+    let deadline = tokio::time::Instant::now() + patience();
     while !host_view(&computer, &host).await.phone_terminals.is_empty() {
         assert!(tokio::time::Instant::now() < deadline, "still named");
         tokio::time::sleep(Duration::from_millis(50)).await;

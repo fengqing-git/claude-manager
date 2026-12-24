@@ -48,6 +48,8 @@ pub(crate) struct LeadUpdate {
     pub(crate) waiting: Option<Option<CrewGoalWaiting>>,
     /// What an answer waits for just now; it is kept nowhere.
     pub(crate) delay: Option<Option<CrewGoalDelay>>,
+    /// When its lead goes on by itself after a turn a passing failure cut short; kept nowhere.
+    pub(crate) goes_on_at: Option<Option<Timestamp>>,
     /// What the person said that is in no conversation; the lead step keeps it, and tells it
     /// again as the daemon starts.
     pub(crate) waiting_messages: Option<Vec<CrewWaitingMessage>>,

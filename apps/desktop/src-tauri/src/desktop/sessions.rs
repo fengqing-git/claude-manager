@@ -80,6 +80,14 @@ struct Entry {
     is_wanted: Option<bool>,
 }
 
+impl Entry {
+    /// Whether the session was raised for the daemon just now.
+    fn was_raised_lately(&self) -> bool {
+        self.raised_at
+            .is_some_and(|at| at.elapsed() < RAISED_LATELY)
+    }
+}
+
 /// A session about to open.
 struct Begun {
     key: AppKey,
@@ -88,6 +96,16 @@ struct Begun {
     wanted: Wanted,
     /// It follows another at once.
     is_next: bool,
+}
+
+/// What follows a session that is over.
+enum After {
+    /// The next one: the app is still wanted.
+    Next(Begun),
+    /// Nothing. `was_raised`: it closed right after it was raised for the daemon.
+    Over { was_raised: bool },
+    /// It was replaced already.
+    Replaced,
 }
 
 enum Opening {
@@ -119,6 +137,30 @@ impl Route {
             .send(command)
             .await
             .map_err(|_| ApiError::not_found("desktop window", self.toplevel))
+    }
+}
+
+impl Inner {
+    /// Records how a session ended, and whether it closed right after it was raised for the
+    /// daemon; `None` for one already replaced.
+    fn settle(&mut self, key: AppKey, number: u64, status: &DesktopStatus) -> Option<bool> {
+        let entry = self
+            .sessions
+            .get_mut(&key)
+            .filter(|entry| entry.number == number)?;
+        self.routes
+            .retain(|_, route| !(route.key == key && route.number == number));
+        entry.ended.send_replace(true);
+        if status.phase == Phase::Closed {
+            let was_raised = entry.was_raised_lately();
+            self.sessions.remove(&key);
+            return Some(was_raised);
+        }
+        entry.status = status.clone();
+        entry.commands = None;
+        entry.is_ending = false;
+        entry.task = None;
+        Some(false)
     }
 }
 
@@ -265,7 +307,7 @@ impl DesktopSessions {
             Err(error) => {
                 tracing::info!(instance = %key.instance, app = %key.app, code = %error.code, "could not open the desktop app");
                 let (status, error) = elsewhere::not_opened(key, &asked, error);
-                self.finish(app, key, number, status);
+                self.finish(app, key, number, &status);
                 return Err(error);
             }
         };
@@ -330,8 +372,13 @@ impl DesktopSessions {
 
     /// Begins the next session of `key` in the place of `number`, which is over, when the app is
     /// still wanted: for `wanted`, unless the person said something since.
-    fn begin_next(&self, key: AppKey, number: u64, mut wanted: Wanted) -> Option<Begun> {
-        let mut inner = self.lock();
+    fn begin_next(
+        &self,
+        inner: &mut Inner,
+        key: AppKey,
+        number: u64,
+        mut wanted: Wanted,
+    ) -> Option<Begun> {
         let entry = inner
             .sessions
             .get(&key)
@@ -346,7 +393,7 @@ impl DesktopSessions {
         inner
             .routes
             .retain(|_, route| !(route.key == key && route.number == number));
-        let (number, commands) = self.add(&mut inner, key);
+        let (number, commands) = self.add(inner, key);
         Some(Begun {
             key,
             number,
@@ -354,6 +401,19 @@ impl DesktopSessions {
             wanted,
             is_next: true,
         })
+    }
+
+    /// Decides what follows a session that is over and carries it out, in one step: whoever opens
+    /// the app just then has the next one begin (`open_next`), or finds this one gone.
+    fn conclude(&self, key: AppKey, number: u64, status: &DesktopStatus, wanted: Wanted) -> After {
+        let mut inner = self.lock();
+        if let Some(begun) = self.begin_next(&mut inner, key, number, wanted) {
+            return After::Next(begun);
+        }
+        match inner.settle(key, number, status) {
+            Some(was_raised) => After::Over { was_raised },
+            None => After::Replaced,
+        }
     }
 
     /// Ends the session as quitting it from one of its windows does: its windows
@@ -527,9 +587,13 @@ impl DesktopSessions {
         status: DesktopStatus,
         wanted: Wanted,
     ) {
-        let Some(begun) = self.begin_next(key, number, wanted) else {
-            self.finish(app, key, number, status);
-            return;
+        let begun = match self.conclude(key, number, &status, wanted) {
+            After::Next(begun) => begun,
+            After::Over { was_raised } => {
+                self.tell_over(app, key, &status, was_raised);
+                return;
+            }
+            After::Replaced => return,
         };
         tracing::info!(instance = %key.instance, app = %key.app, links = begun.wanted.links.len(), "opening a desktop app again that was wanted as it ended");
         let (app, link) = (app.clone(), link.clone());
@@ -541,15 +605,20 @@ impl DesktopSessions {
         });
     }
 
-    /// A session ended, closed or failed.
-    fn finish(&self, app: &AppHandle, key: AppKey, number: u64, status: DesktopStatus) {
-        let was_raised = status.phase == Phase::Closed && self.was_raised_lately(key, number);
-        if self.settle(key, number, status.clone()) {
-            self.emit(app, &status);
-            // A helper's own sessions leave that to Claude Manager, which sees the helper go.
-            if was_raised && self.hosted.is_none() {
-                super::wanted::check_again(app, key);
-            }
+    /// A session that never opened is over.
+    fn finish(&self, app: &AppHandle, key: AppKey, number: u64, status: &DesktopStatus) {
+        let settled = self.lock().settle(key, number, status);
+        if let Some(was_raised) = settled {
+            self.tell_over(app, key, status, was_raised);
+        }
+    }
+
+    /// Says how a session ended, closed or failed.
+    fn tell_over(&self, app: &AppHandle, key: AppKey, status: &DesktopStatus, was_raised: bool) {
+        self.emit(app, status);
+        // A helper's own sessions leave that to Claude Manager, which sees the helper go.
+        if was_raised && self.hosted.is_none() {
+            super::wanted::check_again(app, key);
         }
     }
 
@@ -565,41 +634,10 @@ impl DesktopSessions {
         }
     }
 
-    /// Whether the session was raised for the daemon just before it ended.
-    fn was_raised_lately(&self, key: AppKey, number: u64) -> bool {
-        self.lock()
-            .sessions
-            .get(&key)
-            .filter(|entry| entry.number == number)
-            .and_then(|entry| entry.raised_at)
-            .is_some_and(|at| at.elapsed() < RAISED_LATELY)
-    }
-
     /// Records how a session ended; false for one already replaced.
+    #[cfg(test)]
     fn settle(&self, key: AppKey, number: u64, status: DesktopStatus) -> bool {
-        let mut inner = self.lock();
-        if !inner
-            .sessions
-            .get(&key)
-            .is_some_and(|entry| entry.number == number)
-        {
-            return false;
-        }
-        inner
-            .routes
-            .retain(|_, route| !(route.key == key && route.number == number));
-        if let Some(entry) = inner.sessions.get(&key) {
-            entry.ended.send_replace(true);
-        }
-        if status.phase == Phase::Closed {
-            inner.sessions.remove(&key);
-        } else if let Some(entry) = inner.sessions.get_mut(&key) {
-            entry.status = status;
-            entry.commands = None;
-            entry.is_ending = false;
-            entry.task = None;
-        }
-        true
+        self.lock().settle(key, number, &status).is_some()
     }
 
     /// A desktop window's page is loading (again). Queued at once, so it stays ahead of the
@@ -706,7 +744,14 @@ pub(super) fn emit_to_main(app: &AppHandle, status: &DesktopStatus) {
 mod elsewhere_tests;
 
 #[cfg(test)]
+#[cfg(unix)]
+mod release_tests;
+
+#[cfg(test)]
 mod tests {
+    use std::sync::Barrier;
+    use std::sync::atomic::AtomicBool;
+
     use cm_model::InstanceId;
 
     use super::*;
@@ -875,6 +920,16 @@ mod tests {
         number
     }
 
+    /// The session `number` is over: the next one, unless nothing follows it.
+    fn next(sessions: &DesktopSessions, key: AppKey, number: u64, wanted: Wanted) -> Option<Begun> {
+        let closed = DesktopStatus::new(key, Phase::Closed);
+        match sessions.conclude(key, number, &closed, wanted) {
+            After::Next(begun) => Some(begun),
+            After::Over { .. } => None,
+            After::Replaced => panic!("it was the last one"),
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_app_opened_as_it_ends_opens_again_once_it_is_over() {
         let sessions = DesktopSessions::new();
@@ -882,7 +937,7 @@ mod tests {
         assert!(sessions.open_next(key).is_none(), "none is ending");
         let number = ending(&sessions, key);
         let over = sessions.open_next(key).unwrap();
-        let begun = sessions.begin_next(key, number, Wanted::default()).unwrap();
+        let begun = next(&sessions, key, number, Wanted::default()).unwrap();
         wait_over(key, over).await.unwrap();
         assert!(begun.is_next && begun.wanted.is_asked);
         assert_ne!(begun.number, number);
@@ -899,35 +954,73 @@ mod tests {
         let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
         let number = ending(&sessions, key);
         assert!(
-            sessions
-                .begin_next(key, number, Wanted::default())
-                .is_none(),
+            next(&sessions, key, number, Wanted::default()).is_none(),
             "nobody wants it"
         );
+        let number = ending(&sessions, key);
         let mut wanted = Wanted::default();
         wanted.add("https://example.com/a".to_owned(), false);
-        let begun = sessions.begin_next(key, number, wanted).unwrap();
+        let begun = next(&sessions, key, number, wanted).unwrap();
         assert_eq!(begun.wanted.links.len(), 1);
+    }
+
+    /// Someone opens the app again and again while its session ends: at whatever moment, either
+    /// the next one follows for them, or this one is gone and they open their own.
+    #[test]
+    fn opening_an_app_right_as_its_session_goes_is_never_lost() {
+        let key = AppKey::claude(InstanceId::generate());
+        let closed = DesktopStatus::new(key, Phase::Closed);
+        for _ in 0..200 {
+            let sessions = DesktopSessions::new();
+            let Opening::New(number, _commands) = sessions.begin(key) else {
+                panic!("a first session");
+            };
+            let (start, is_over) = (Barrier::new(2), AtomicBool::new(false));
+            let click = || {
+                start.wait();
+                while !is_over.load(Ordering::SeqCst) {
+                    if sessions.open_next(key).is_some() {
+                        return true;
+                    }
+                }
+                false
+            };
+            std::thread::scope(|scope| {
+                let clicking = scope.spawn(click);
+                start.wait();
+                sessions.ending(key, number);
+                let after = sessions.conclude(key, number, &closed, Wanted::default());
+                is_over.store(true, Ordering::SeqCst);
+                let is_followed = matches!(after, After::Next(_));
+                assert_eq!(clicking.join().unwrap(), is_followed);
+                assert!(sessions.open_next(key).is_none());
+                let is_gone = matches!(sessions.begin(key), Opening::New(..));
+                assert_eq!(is_gone, !is_followed);
+            });
+        }
     }
 
     #[tokio::test]
     async fn the_person_has_the_last_word_on_an_app_that_ends() {
         let sessions = std::sync::Arc::new(DesktopSessions::new());
         let key = AppKey::claude(InstanceId::generate());
+        let close = || {
+            let sessions = std::sync::Arc::clone(&sessions);
+            tokio::spawn(async move { sessions.close(key).await })
+        };
         // Opened again, then closed after all.
         let number = ending(&sessions, key);
         assert!(sessions.open_next(key).is_some());
-        let closing = std::sync::Arc::clone(&sessions);
-        let closed = tokio::spawn(async move { closing.close(key).await });
+        let closed = close();
         tokio::task::yield_now().await;
-        assert!(sessions.begin_next(key, number, Wanted::asked()).is_none());
+        assert!(next(&sessions, key, number, Wanted::asked()).is_none());
+        closed.await.unwrap().unwrap();
         // Closed, then opened again.
+        let number = ending(&sessions, key);
+        let closed = close();
+        tokio::task::yield_now().await;
         assert!(sessions.open_next(key).is_some());
-        assert!(
-            sessions
-                .begin_next(key, number, Wanted::default())
-                .is_some()
-        );
+        assert!(next(&sessions, key, number, Wanted::default()).is_some());
         closed.await.unwrap().unwrap();
     }
 
@@ -952,16 +1045,27 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_session_that_ends_right_after_it_was_raised_is_checked_again() {
         let key = AppKey::new(InstanceId::generate(), DesktopApp::Chrome);
-        for (wait, expected) in [(Duration::ZERO, true), (RAISED_LATELY, false)] {
+        let closed = DesktopStatus::new(key, Phase::Closed);
+        let failed = DesktopStatus::failed(key, ApiError::disconnected());
+        for (raised, status, expected) in [
+            (Some(Duration::ZERO), &closed, true),
+            (Some(RAISED_LATELY), &closed, false),
+            (Some(Duration::ZERO), &failed, false),
+            (None, &closed, false),
+        ] {
             let sessions = DesktopSessions::new();
             let Opening::New(number, _commands) = sessions.begin(key) else {
                 panic!("a first session");
             };
-            assert!(!sessions.was_raised_lately(key, number));
-            sessions.asked_again(key, &Command::Raise);
-            tokio::time::advance(wait).await;
-            assert_eq!(sessions.was_raised_lately(key, number), expected);
-            assert!(!sessions.was_raised_lately(key, number + 1), "a later one");
+            if let Some(ago) = raised {
+                sessions.asked_again(key, &Command::Raise);
+                tokio::time::advance(ago).await;
+            }
+            sessions.ending(key, number);
+            let after = sessions.conclude(key, number + 1, status, Wanted::default());
+            assert!(matches!(after, After::Replaced), "a later one");
+            let after = sessions.conclude(key, number, status, Wanted::default());
+            assert!(matches!(after, After::Over { was_raised } if was_raised == expected));
         }
     }
 
@@ -976,9 +1080,10 @@ mod tests {
         let session = std::sync::Arc::clone(&sessions);
         let quitting = tokio::spawn(async move {
             assert!(matches!(commands.recv().await, Some(Command::Quit)));
-            assert!(!session.was_raised_lately(key, number));
             session.ending(key, number);
-            session.settle(key, number, DesktopStatus::new(key, Phase::Closed));
+            let closed = DesktopStatus::new(key, Phase::Closed);
+            let after = session.conclude(key, number, &closed, Wanted::default());
+            assert!(matches!(after, After::Over { was_raised: false }));
         });
         sessions.close(key).await.unwrap();
         quitting.await.unwrap();

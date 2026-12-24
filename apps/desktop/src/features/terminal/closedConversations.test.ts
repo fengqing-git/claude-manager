@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ChatState, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { apiError } from '@/ipc/errors';
+import type { ErrorCode } from '@/ipc/types';
 import { forgetAllClosed, forgetClosed, useClosedConversations } from './closedConversations';
 import { closeAccountTabs, closeTab, closeTabByPerson, closeTabs } from './tabActions';
 import { useTerminalStore } from './terminalStore';
@@ -80,6 +82,23 @@ describe('what counts as closed', () => {
     closeTabByPerson(open('b'));
     closeTabByPerson(open('a'));
     expect(closed()).toEqual(['b', 'a']);
+  });
+
+  it('comes back after the others when its folder could not be reached', () => {
+    const fail = (session: string, code: ErrorCode) => {
+      const id = open(session);
+      store().updateTab(id, { phase: 'failed', error: apiError(code, 'no') });
+      closeTabByPerson(id);
+    };
+    closeTabByPerson(open('a'));
+    closeTabByPerson(open('b'));
+    fail('deleted', 'folder_missing');
+    expect(closed()).toEqual(['deleted', 'a', 'b']);
+    fail('unshared', 'folder_not_shared');
+    expect(closed()).toEqual(['unshared', 'deleted', 'a', 'b']);
+    // What else failed may work the next time.
+    fail('late', 'proxy_timeout');
+    expect(closed()).toEqual(['unshared', 'deleted', 'a', 'b', 'late']);
   });
 
   it('is of each account alone, and goes with the conversation or the account', () => {

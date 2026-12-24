@@ -35,7 +35,7 @@ describe('folder preferences', () => {
 
   it('never keep plan mode or full access', () => {
     rememberFolderPrefs('acct-1', '/work/app', { mode: 'auto' });
-    for (const mode of ['plan', 'bypass', 'bypassPermissions', 'nonsense']) {
+    for (const mode of ['plan', 'bypass', 'bypassPermissions', 'dontAsk', 'nonsense']) {
       rememberFolderPrefs('acct-1', '/work/app', { mode: mode as 'auto' });
     }
     expect(readFolderPrefs('acct-1', '/work/app').mode).toBe('auto');

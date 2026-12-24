@@ -42,7 +42,7 @@
 
 | 方法 | 參數 → 結果 | 說明 |
 |---|---|---|
-| `chatHost.list` | `{instance?}` → `ChatHost[]` | App 啟動與重連後先叫：每個角色的狀態、`first`／`next`、尺寸、有沒有觀看者 |
+| `chatHost.list` | `{instance?, after?}` → `ChatHost[]` | App 啟動與重連後先叫：每個角色的狀態、`first`／`next`、尺寸、有沒有觀看者。一次回覆約 8 MiB 為限：執行中的全部在第一次，放不下的已結束對話以回覆裡某個 host 的 `next` 當 `after` 再問（2026-12-23） |
 | `chatHost.create` | `{instance, cwd, record}` → `ChatHost` | 開分頁時；檢查資料夾共用與數量上限 |
 | `chatHost.update` | `{host, record, revision}` → `ChatHost` | revision 不符回 `conflict`，留給多個觀看者 |
 | `chatHost.end` | `{host}` → `()` | 關分頁：結束兩個程式，刪掉紀錄、`record` 與圖片 |

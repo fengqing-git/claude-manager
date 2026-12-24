@@ -204,7 +204,11 @@ impl HostJobs {
         if job.state != HostJobState::Running && !job.is_lingering {
             return Err(StopJobError::NotRunning);
         }
-        set_marker(&folder.path, &key.name, Marker::Stopped)?;
+        // Not once the command ended: one that an earlier stop did end would then read as having
+        // ended before it was stopped, by itself. What a `run` left running is all there is of it.
+        if job.ended_at.is_none() || job.kind == HostJobKind::Run {
+            set_marker(&folder.path, &key.name, Marker::Stopped)?;
+        }
         if job.state == HostJobState::Running && folder.instance.is_some() {
             note_told_to_stop(&folder.path, &record);
         }

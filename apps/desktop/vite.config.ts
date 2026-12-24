@@ -65,6 +65,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // Longer than one wait in a test may take (see setup.ts), so that a failure says which it was.
+    testTimeout: 20_000,
     restoreMocks: true,
     // The plugin's own tests run under `claude plugin test`, not here.
     exclude: [...configDefaults.exclude, 'guest/**'],

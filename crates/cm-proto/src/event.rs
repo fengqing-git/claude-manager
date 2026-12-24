@@ -191,8 +191,9 @@ pub enum Event {
     /// Adding a phone moved along; `remote.changed` follows with the same pairing.
     #[serde(rename = "remote.pairing")]
     RemotePairing(Box<PairingView>),
-    /// An open conversation's list entry, whole: at once when it comes to need the person,
-    /// else at most once a second for each conversation (`docs/daemon-chat/stage2.md`).
+    /// An open conversation's list entry, whole: at once when it comes to need the person or is
+    /// unseen no more, else at most once a second for each conversation
+    /// (`docs/daemon-chat/stage2.md`).
     #[serde(rename = "chat.listChanged")]
     ChatListChanged(Box<crate::chat::ChatListChanged>),
     /// A live conversation's running tasks, whole (`docs/protocol.md`, 背景任務): at once when
@@ -597,6 +598,7 @@ mod tests {
             recovery: None,
             phone_terminals: Vec::new(),
             terminal_fit: None,
+            next: None,
         };
         let changed = Event::ChatHostChanged(Box::new(host));
         assert_eq!(changed.instance(), Some(instance));

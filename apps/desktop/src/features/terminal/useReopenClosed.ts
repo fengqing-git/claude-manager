@@ -11,6 +11,7 @@ import type { ConversationIndex } from '@/ipc/types';
 import {
   type ClosedConversation,
   noteListed,
+  noteToldLinuxOnly,
   useClosedConversations,
   wasListed,
 } from './closedConversations';
@@ -18,16 +19,21 @@ import { isInListField } from './listFocus';
 
 const NONE: readonly ClosedConversation[] = [];
 
-/** The one to open: not one a tab has, nor one that `isPassedOver`. */
+/**
+ * The one to open: not one a tab has, nor one that `isPassedOver`, nor one the person was told
+ * opens in the account's Linux alone, for as long as it does.
+ */
 function lastClosed(
   closed: readonly ClosedConversation[],
   tree: SidebarTree,
   isPassedOver: (session: string) => boolean,
 ): ClosedConversation | undefined {
-  return closed.findLast(({ session }) => {
+  return closed.findLast(({ session, isToldLinuxOnly }) => {
     if (isPassedOver(session)) return false;
     const node = tree.byKey.get(session);
-    return node === undefined || isTaskRow(node) || node.tab === null;
+    if (node === undefined || isTaskRow(node)) return true;
+    if (isToldLinuxOnly && node.kind === 'conversation' && node.isLinuxOnly) return false;
+    return node.tab === null;
   });
 }
 
@@ -87,11 +93,12 @@ export function useReopenClosed(
     const active = document.activeElement;
     if (isInListField() && active instanceof HTMLElement) active.blur();
     const row = tree.byKey.get(session);
+    const node = row?.kind === 'conversation' ? row : rowOf(last);
     opening.current.add(session);
     // Open elsewhere and left there, it stays the one to open.
-    void opener
-      .open(row?.kind === 'conversation' ? row : rowOf(last))
-      .finally(() => opening.current.delete(session));
+    void opener.open(node).finally(() => opening.current.delete(session));
+    // That only said where it opens. Its folder may be shared again: passed over, not forgotten.
+    if (node.isLinuxOnly) noteToldLinuxOnly(slot, last.cwd);
   };
   useShortcuts([{ shortcut: SHORTCUTS.reopenTab, run: reopen }]);
 

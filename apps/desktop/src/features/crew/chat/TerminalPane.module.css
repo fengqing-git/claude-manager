@@ -56,6 +56,16 @@
   display: none;
 }
 
+/* The rows Claude Code's own message box is in: toasts that leave it free stand above them. */
+.typed {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: min(112px, 100%);
+  pointer-events: none;
+}
+
 /* What the card says instead of a live terminal, in the terminal's own ink. */
 .cover {
   position: absolute;

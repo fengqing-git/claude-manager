@@ -2,7 +2,8 @@
 
 Loaded by those tests and never sent to Linux. Git runs here on folders made for one test, with a
 made-up identity and no configuration but what the test gives it: nothing of this machine's is
-read, and the repository the tests are run from is out of its reach.
+read, and the repository the tests are run from is out of its reach. The locks `claude` puts on its
+worktrees, and the /proc of a Linux that was started again since, are made up here too.
 """
 
 import os
@@ -14,6 +15,11 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = ("history.py", "subagents.py", "branch.py", "gitrepo.py", "worktrees.py", "files.py", "notes.py", "mcpsources.py", "bridge.py")
 KEY = "11111111-2222-4333-8444-555555555555"
+PID, START = 4242, 54063
+# The start of Linux that was cut short, the one that runs, and when that was.
+STOPPED = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+RUNNING = "22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+BOOTED = 1000000
 
 
 SOURCE = ""
@@ -29,6 +35,19 @@ PROGRAM.update(
     MARKETPLACE=os.path.join(os.devnull, "marketplace"),
     NOTES_HOME=os.devnull,
 )
+# The real one asks git about the folder a bridge was started in: here, where the tests are run from.
+START_CLAUDE_NOTE = PROGRAM["start_claude_note"]
+PROGRAM["start_claude_note"] = lambda claude: None
+
+
+def lock_reason(pid=PID, start=START, name="fix-login"):
+    """The reason `claude --worktree <name>` gives the lock it puts on its worktree."""
+    return f"claude session {name} (pid {pid} start {start})"
+
+
+def stat_line(pid, start, name="claude"):
+    """/proc/<pid>/stat as Linux writes it: the start is field 22."""
+    return f"{pid} ({name}) S " + " ".join(["1"] * 18) + f" {start} 0 0\n"
 
 
 class ScratchCase(unittest.TestCase):
@@ -94,6 +113,13 @@ class ScratchCase(unittest.TestCase):
         self.git(root, "worktree", "add", "--quiet", "-b", branch or f"worktree-{name}", path)
         return path
 
+    def lock_of(self, path):
+        """The reason of the lock git tells of on a worktree; None for one that is not locked."""
+        for entry in PROGRAM["listed_worktrees"](path):
+            if entry["worktree"] == path:
+                return entry.get("locked")
+        raise AssertionError(f"git lists no {path}")
+
     def session(self, folder, key=KEY, prompt="fix it", mtime=None):
         """A conversation the CLI saved for `folder`, as history.py finds one."""
         path = os.path.join(PROGRAM["project_folder"](folder), f"{key}.jsonl")
@@ -102,3 +128,45 @@ class ScratchCase(unittest.TestCase):
         if mtime:
             os.utime(path, (mtime, mtime))
         return path
+
+
+class RestartedCase(ScratchCase):
+    """A Linux that was stopped under its `claude`s and has started again: a /proc that tells so, and
+    a folder for the bridge's notes, in the account's own home."""
+
+    def setUp(self):
+        super().setUp()
+        self.proc = os.path.join(self.scratch, "proc")
+        self.base = os.path.join(self.scratch, "home", ".cache", "cm")
+        os.makedirs(self.base)
+        patcher = mock.patch.dict(PROGRAM, {"BASE": self.base})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.boot()
+
+    def boot(self, name=RUNNING, slept=0):
+        """What /proc tells of a start of Linux at BOOTED. After the computer slept, the clock is
+        set forward, and what the kernel says of the start goes with it."""
+        self.write(self.proc, "sys/kernel/random/boot_id", name + "\n")
+        self.write(self.proc, "stat", f"cpu  5 0 5 90 0 0 0 0 0 0\nintr 7 0 1\nbtime {BOOTED + slept}\nprocesses 99\n")
+        os.utime(self.proc, (BOOTED, BOOTED))
+
+    def notes(self):
+        return sorted(os.listdir(self.base))
+
+    def note(self, root, claude=(PID, START), boot=STOPPED):
+        """The name of the note made when a bridge in `root` hears from a `claude`, in that start of
+        Linux; the one after it runs again."""
+        before = self.notes()
+        self.boot(boot)
+        with mock.patch.object(os, "getcwd", lambda: root):
+            PROGRAM["note_claude"](claude, self.proc)
+        self.boot()
+        [made] = set(self.notes()) - set(before)
+        return made
+
+    def hold(self, path, reason=lock_reason(), written=BOOTED - 100):
+        """The lock a `claude` put on a worktree, by default before Linux started again."""
+        self.git(path, "worktree", "lock", "--reason", reason, path)
+        locked = self.git(path, "rev-parse", "--path-format=absolute", "--git-path", "locked")
+        os.utime(locked, (written, written))

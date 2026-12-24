@@ -3,12 +3,12 @@
 
 mod support;
 
-use cm_chat::conversation::{Fact, SendState};
+use cm_chat::conversation::{Fact, SendState, WithdrawnKey};
 use cm_chat_proto::ChatCommandResult;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use support::typing::{entered, filled, queue_texts, queued};
-use support::{Harness, at, event, turn_end, turn_start, user};
+use support::{Harness, NEXT_SESSION, at, event, turn_end, turn_start, user};
 
 fn state_of(harness: &mut Harness, key: &str) -> SendState {
     let now = at(harness.now);
@@ -97,6 +97,50 @@ fn one_taken_back_went_nowhere_and_does_not_go_when_its_send_is_repeated() {
     assert_eq!(state_of(&mut harness, "k2"), SendState::Waiting);
 }
 
+/// The daemon keeps its key, and hands it to the engine that goes on.
+#[test]
+fn one_taken_back_before_a_restart_went_nowhere_for_the_rest_of_its_hour() {
+    let mut harness = Harness::started();
+    harness.line(turn_start("t1"));
+    harness.send("k1", "one").ok();
+    harness.send("k2", "two").ok();
+    let sent = harness.now;
+    harness.advance(10 * 60_000);
+    take_back(&mut harness, "k1");
+    let kept = harness.conversation.withdrawn(at(harness.now));
+    let taken_back = WithdrawnKey {
+        key: "k1".to_owned(),
+        at: at(sent),
+    };
+    assert_eq!(kept, [taken_back]);
+
+    let mut resumed = Harness::new();
+    resumed.now = harness.now;
+    let odd = WithdrawnKey {
+        key: "bad key!".to_owned(),
+        at: at(sent),
+    };
+    let given = kept.iter().cloned().chain([odd]).collect();
+    let now = at(resumed.now);
+    resumed.conversation.take_up_withdrawn(now, given);
+    assert_eq!(state_of(&mut resumed, "k1"), SendState::Withdrawn);
+    assert_eq!(state_of(&mut resumed, "k2"), SendState::Unknown);
+    assert_eq!(
+        resumed.send("k1", "one").ok(),
+        Some(ChatCommandResult::Done)
+    );
+    assert!(queue_texts(&resumed).is_empty(), "it still goes nowhere");
+    assert_eq!(state_of(&mut resumed, "k1"), SendState::Withdrawn);
+    assert_eq!(resumed.conversation.withdrawn(now), kept, "for the next");
+
+    let an_hour_on = at(sent + 60 * 60_000);
+    assert!(harness.conversation.withdrawn(an_hour_on).is_empty());
+    let mut late = Harness::new();
+    late.conversation.take_up_withdrawn(an_hour_on, kept);
+    let told = late.conversation.send_state(an_hour_on, "k1");
+    assert_eq!(told, SendState::Unknown);
+}
+
 #[test]
 fn is_known_for_an_hour() {
     let mut harness = Harness::started();
@@ -131,4 +175,31 @@ fn after_clear_it_is_looked_for_in_the_conversation_that_goes_on_too() {
     assert!(harness.conversation.is_clearing());
     assert_eq!(entered(&harness), ["/clear"]);
     assert_eq!(state_of(&mut harness, "k1"), SendState::Taken);
+}
+
+#[test]
+fn one_taken_back_on_either_side_of_clear_went_nowhere_whichever_conversation_goes_on() {
+    for is_named in [false, true] {
+        let mut harness = Harness::started();
+        harness.line(turn_start("t1"));
+        harness.send("k1", "one").ok();
+        harness.send("k2", "two").ok();
+        take_back(&mut harness, "k1");
+        harness.line(cleared());
+        take_back(&mut harness, "k2");
+        if is_named {
+            let start = json!({ "kind": "turn_start", "turn": "t2", "session": NEXT_SESSION });
+            harness.line(event(start));
+        } else {
+            harness.fact(Fact::BridgeExited);
+        }
+        assert!(!harness.conversation.is_clearing());
+        for key in ["k1", "k2"] {
+            let state = state_of(&mut harness, key);
+            assert_eq!(state, SendState::Withdrawn, "{key}, named: {is_named}");
+        }
+        let kept = harness.conversation.withdrawn(at(harness.now));
+        let keys: Vec<&str> = kept.iter().map(|kept| kept.key.as_str()).collect();
+        assert_eq!(keys, ["k1", "k2"], "named: {is_named}");
+    }
 }

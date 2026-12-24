@@ -5,7 +5,15 @@ import { quotableLine } from '@/lib/plainText';
 import { type Card, isWaiting } from '../model/desk';
 import { hasWords } from '../model/entry';
 import type { DeskActs } from '../useDesk';
-import { briefOf, MOST_PLACE, nameOf, placeOf, spokenNameOf, toneOf } from '../words/who';
+import {
+  briefOf,
+  MOST_PLACE,
+  nameOf,
+  namePartsOf,
+  placeOf,
+  spokenNameOf,
+  toneOf,
+} from '../words/who';
 import type { Speech } from '../words/words';
 import styles from './CardHead.module.css';
 import { SourceMark } from './SourceMark';
@@ -29,7 +37,7 @@ export interface CardHeadProps {
 export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardHeadProps) {
   const { t } = useTranslation();
   const { id, notice, entry } = card;
-  const name = nameOf(notice);
+  const { own, which } = namePartsOf(notice);
   const place = placeOf(notice.source);
   const what = standingOf(card, t) ?? briefOf(notice);
   const when = formatRelativeTime(notice.at, speech.now, speech.locale, t, 'narrow');
@@ -45,7 +53,7 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
         type="button"
         className={styles.who}
         data-all={isAllOfIt || undefined}
-        data-stop={isOpen ? undefined : ''}
+        data-stop={isOpen && !isAllOfIt ? undefined : ''}
         aria-label={isOpen ? leads : t('notices.card', { who: spokenNameOf(notice, t), what })}
         aria-expanded={isOpen ? undefined : false}
         onClick={() => (isOpen ? acts.go(id) : acts.expand(id))}
@@ -57,12 +65,13 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
       >
         <SourceMark
           source={notice.source}
-          name={name}
+          name={nameOf(notice)}
           tone={toneOf(notice)}
           pictures={acts.pictures}
         />
         <span className={styles.from}>
-          <span className={styles.name}>{name}</span>
+          <span className={styles.name}>{own}</span>
+          {which && <span className={styles.which}>{which}</span>}
           {notice.source.plugin && <span className={styles.kind}>{t('notices.plugin')}</span>}
           {isOpen
             ? place && <span className={styles.place}>{place}</span>

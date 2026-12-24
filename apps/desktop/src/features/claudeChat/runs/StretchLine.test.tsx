@@ -109,6 +109,21 @@ describe('calls of a kind in one line', () => {
     expect(failed).toHaveFocus();
   });
 
+  it('says that one on the way was stopped, and of the last one only once', async () => {
+    const [first, second, last] = TRIES as [ToolItem, ToolItem, ToolItem];
+    const stopped = { ...second, state: 'stopped', output: '' } as const;
+    const { unmount } = renderWithProviders(run([first, stopped, last]));
+    const line = await screen.findByRole('button', { name: LINE });
+    expect(line).toHaveAccessibleName(/^執行了 pnpm vitest\s*1 次已停止\s*3 次\s*6s\s*成功$/);
+    // It leads nowhere, so it is no button.
+    expect(screen.getAllByRole('button')).toEqual([line]);
+    unmount();
+    renderWithProviders(run([first, last, stopped]));
+    expect(await screen.findByRole('button', { name: LINE })).toHaveAccessibleName(
+      /^執行了 pnpm vitest\s*3 次\s*6s\s*已停止$/,
+    );
+  });
+
   it('says so when every one of them failed', async () => {
     renderWithProviders(run(TRIES.map((each) => ({ ...each, state: 'error' as const }))));
     expect(await screen.findByRole('button', { name: LINE })).toHaveAccessibleName(
@@ -242,19 +257,39 @@ describe('a background command under way', () => {
     expect(screen.queryByText('成功')).toBeNull();
   });
 
+  it('is named where it is told to stop', async () => {
+    const signal = { job: 'j1', signal: 'terminate' };
+    renderWithProviders(run([start, tool('k', 'mcp__host__job_signal', signal)]));
+    expect(await screen.findByRole('button', { name: /^叫停了 pnpm build\s*成功$/ })).toBeVisible();
+  });
+
   it.each(['pnpm install', 'git push'])(
     'stands as begun, not as done, when the CLI moved %s there',
     async (command) => {
       const output =
         'MCP tool "host/run" is still running after 120s. It was moved to the background as task k1.';
-      const moved = tool('m', 'mcp__host__run', { command }, { output });
+      const times = { startedAt: START, endedAt: START + 120_000 };
+      const moved = tool('m', 'mcp__host__run', { command }, { output, ...times });
       const { unmount } = renderWithProviders(run([moved]));
+      // Nor does it say how long it took: so long it was only waited for.
       const name = new RegExp(`^在電腦上開始執行 ${command}$`);
       expect(await screen.findByRole('button', { name })).toBeVisible();
       unmount();
-      renderWithProviders(run([{ ...moved, output: 'exit code 0 · 9 s' }]));
-      const done = new RegExp(`^在電腦上執行了 ${command}\\s*成功$`);
+      renderWithProviders(run([{ ...moved, output: 'exit code 0 · 120 s' }]));
+      const done = new RegExp(`^在電腦上執行了 ${command}\\s*2m 0s\\s*成功$`);
       expect(await screen.findByRole('button', { name: done })).toBeVisible();
+    },
+  );
+
+  it.each(['pnpm install', 'git push'])(
+    'says no more than that %s began, however long it waited for its turn',
+    async (command) => {
+      const output = 'started job j1 (pid 1)';
+      const times = { startedAt: START, endedAt: START + 120_000 };
+      const begun = { output, isBack: true, ...times } as const;
+      renderWithProviders(run([tool('j', 'mcp__host__job_start', { command }, begun)]));
+      const name = new RegExp(`^在電腦上開始執行 ${command}$`);
+      expect(await screen.findByRole('button', { name })).toBeVisible();
     },
   );
 

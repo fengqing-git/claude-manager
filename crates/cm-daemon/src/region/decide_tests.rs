@@ -335,8 +335,8 @@ fn check(country: Option<&str>, location: Option<ProxyLocation>) -> Checked {
             latency_ms: 1,
             location,
             is_split: false,
+            others_ip: None,
         },
-        others_ip: None,
         awaits_claude: false,
     }
 }
@@ -370,11 +370,9 @@ fn a_check_says_where_the_proxy_exits() {
 #[test]
 fn an_exit_keeps_what_is_not_known_of_claude_yet() {
     let others_ip = || Some("203.0.113.1".to_owned());
-    let found = Checked {
-        others_ip: others_ip(),
-        awaits_claude: true,
-        ..check(Some("US"), None)
-    };
+    let mut found = check(Some("US"), None);
+    found.check.others_ip = others_ip();
+    found.awaits_claude = true;
     let expected = Exit {
         others_ip: others_ip(),
         awaits_claude: true,

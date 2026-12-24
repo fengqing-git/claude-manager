@@ -9,7 +9,7 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::time::Instant;
 
 use super::pending::{self, Stood};
-use super::run::{Command, idle};
+use super::run::{Command, idle, starting};
 use super::{By, Leads, files, pictures};
 use crate::daemon::Daemon;
 
@@ -120,6 +120,10 @@ impl Leads {
             let waits = kept.stood == Some(Stood::Waiting)
                 || (has_first && kept.stood != Some(Stood::Running));
             if waits && !goal.is_archived {
+                // Without a reason a goal that waits says that the person stopped it.
+                if !kept.is_held {
+                    self.update(&goal.id, starting()).await;
+                }
                 self.ensure_slot(&goal, None, By::Itself);
             } else if kept.stood.is_some() {
                 self.change_pending(&goal.id, |pending| pending.stood = None)

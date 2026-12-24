@@ -241,9 +241,8 @@ fn an_included_file_saved_again_just_before_an_account_starts_keeps_the_users_se
     ));
     std::fs::write(&config, text).unwrap();
     hook_runs_unguarded(&harness, &app, &hooks);
-    // Changes made just before a folder is watched can still come in as its events; a second
-    // later they no longer do, and the guard knows the file only from its first look.
-    std::thread::sleep(Duration::from_secs(1));
+    // So that the guard knows the file only from its first look.
+    harness.wait_until_told();
 
     // Shared while no account can write: what the file holds is the user's.
     let folders = [app.as_path(), team.as_path()];

@@ -84,18 +84,31 @@ class RunTest(ScratchCase):
         self.assertEqual(os.listdir(self.scratch).count("pwned"), 0)
 
     def test_a_git_that_does_not_end_is_killed_and_what_it_printed_is_kept(self):
+        waiting = os.path.join(self.scratch, "waiting")
+        limited, real = [], subprocess.Popen
+
+        def popen(command, **options):
+            # A busy machine may take longer than the limit to get the stand-in there, so the limit
+            # counts from then on.
+            process, deadline = real(command, **options), time.monotonic() + 30
+            while not os.path.exists(waiting) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            limited.append(time.monotonic())
+            return process
+
         # The wait is the stand-in itself, so the kill leaves nothing behind.
         for script, printed in (
-            ("exec sleep 30\n", b""),
-            ("printf partial\nexec sleep 30\n", b"partial"),
+            ("", b""),
+            ("printf partial\n", b"partial"),
             # Done printing, but it never goes.
-            ("exec >&-\nexec sleep 30\n", b""),
+            ("exec >&-\n", b""),
         ):
             shutil.rmtree(os.path.join(self.scratch, "bin"), ignore_errors=True)
-            self.stand_in(script)
-            started = time.monotonic()
-            self.assertEqual(run_git(self.scratch, ["status"], 0.3), (None, printed), script)
-            self.assertLess(time.monotonic() - started, 5)
+            self.stand_in(f'{script}: > "{waiting}"\nexec sleep 30\n')
+            with mock.patch.object(subprocess, "Popen", popen):
+                self.assertEqual(run_git(self.scratch, ["status"], 0.3), (None, printed), script)
+            self.assertLess(time.monotonic() - limited.pop(), 5)
+            os.remove(waiting)
 
     def test_a_run_is_known_as_the_bridges_own_while_it_lasts(self):
         notes = self.write(self.scratch, "notes/pid", "")

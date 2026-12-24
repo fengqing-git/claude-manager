@@ -18,6 +18,8 @@ use crate::setup::{Computer, PhoneLink};
 use crate::support::{NEXT, commands_until, event};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
+/// How long a busy computer may take to notify a phone once it is time to.
+const LIMIT: Duration = Duration::from_secs(60);
 
 fn is_added(kind: &'static str) -> impl Fn(&Value) -> bool {
     move |event| event["kind"] == "itemAdded" && event["item"]["body"]["kind"] == kind
@@ -29,6 +31,18 @@ fn approvals(computer: &Computer, phone: &PhoneLink) -> usize {
         .iter()
         .filter(|message| message.kind == PushMessageKind::Approval)
         .count()
+}
+
+/// Waits until the phone was notified of `count` cards, the last one due within `due`.
+async fn until_notified(computer: &Computer, phone: &mut PhoneLink, count: usize, due: Duration) {
+    let deadline = tokio::time::Instant::now() + due + LIMIT;
+    while approvals(computer, phone) < count {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the phone never heard of card {count}"
+        );
+        phone.idle(Duration::from_millis(200)).await;
+    }
 }
 
 fn answer(chat: &Value, key: &str, card: &str, decision: &str) -> Value {
@@ -156,6 +170,8 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
     assert_eq!(switched["outcome"], "done");
 
     // Nobody at the computer: the card waits five seconds, then the phone hears of it.
+    let five_seconds = Duration::from_secs(5);
+    let asked = tokio::time::Instant::now();
     computer.served.run.say(
         &host,
         &[
@@ -164,7 +180,8 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
         ],
     );
     let card = next_card(&mut phone, stream).await;
-    phone.idle(Duration::from_secs(7)).await;
+    until_notified(&computer, &mut phone, 1, five_seconds).await;
+    assert!(asked.elapsed() >= five_seconds, "not before five seconds");
     let pushed = computer.pushes(&phone.push_key);
     let approval = pushed
         .iter()
@@ -200,14 +217,7 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
     computer.served.run.say(&host, &[permission("p2", "ls")]);
     let second = next_card(&mut phone, stream).await;
     assert_ne!(second, card);
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30) + crate::common::WAIT;
-    while approvals(&computer, &phone) < 2 {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "a card reaches the phone while someone looks"
-        );
-        phone.idle(Duration::from_millis(200)).await;
-    }
+    until_notified(&computer, &mut phone, 2, Duration::from_secs(30)).await;
     let deny = json!({"kind": "answer", "card": second,
         "answer": {"kind": "permission", "decision": "deny"}});
     computer
@@ -229,6 +239,8 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
             json!({"kind": "turn_end", "turn": "t2", "reason": "end_turn", "detail": ""}),
         )],
     );
+    // The answer let this turn go on: that reply is over before the next one is waited for.
+    phone.until(stream, is_added("turnEnd")).await;
 
     // A message queued while Claude works comes back whole, with its image, to the phone.
     computer.served.run.say(
@@ -302,7 +314,7 @@ async fn a_phone_follows_answers_and_takes_back_on_a_conversation_of_the_daemons
         .until(stream, |event| event["kind"] == "cleared")
         .await;
     assert_eq!(cleared.last().unwrap()["next"]["session"], NEXT);
-    let deadline = tokio::time::Instant::now() + crate::common::WAIT;
+    let deadline = tokio::time::Instant::now() + crate::common::patience();
     let successor = loop {
         let list = phone.call("chat.list", json!({})).await.unwrap();
         let found = list["live"]

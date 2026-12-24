@@ -129,7 +129,7 @@
         "titleElsewhere": "{count, plural, one {# conversation is} other {# conversations are}} open elsewhere",
         "each": "Each one runs a Claude Code of its own and takes some memory. They open one after another, and you can stop along the way.",
         "start": "{name}’s sandbox isn’t running. It starts first, which can take a moment.",
-        "takeOver": "Also take over {count, plural, one {# that is} other {# that are}} open elsewhere",
+        "takeOver": "Continue here too with {count, plural, one {# that is} other {# that are}} open elsewhere",
         "interleaved": "Writing in one from two places mixes the two together.",
         "confirm": "Open {count, plural, other {#}}",
         "confirmStart": "Start and open {count, plural, other {#}}"
@@ -141,6 +141,7 @@
         "allOpen": "The conversations in “{name}” are all open",
         "failed": "{count, plural, one {# conversation} other {# conversations}} couldn’t open",
         "names": "Couldn’t open: {names}.",
+        "slow": "Still not started after two minutes: {names}.",
         "show": "Show",
         "stopped": "Stopped",
         "memory": {

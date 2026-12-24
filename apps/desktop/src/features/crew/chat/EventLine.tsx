@@ -1,6 +1,6 @@
 import { Clock, Flag, MessageSquarePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { TeamHandoverCause } from '@/ipc/types';
+import type { TeamHandoverCause, TeamLeadChange } from '@/ipc/types';
 import { workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
 import styles from './EventLine.module.css';
@@ -14,9 +14,18 @@ const LIMITS: ReadonlySet<TeamHandoverCause> = new Set([
   'nearly_full',
 ]);
 
+/** Which of `crew.lead.anew` tells of the new conversation, if one does. */
+function anewWords({ cause, contextLost }: TeamLeadChange, isSameLead = false) {
+  if (isAnewCause(cause)) return cause;
+  if (!isSameLead || !contextLost) return undefined;
+  // No cause: the current Claude sign-in may not take the record up.
+  return cause ? 'other' : 'sign_in';
+}
+
 /**
  * A line set into the conversation between its rows, hairlines either side: another account leads
- * from here on (「Work 5 小時額度用完，改由 Personal 擔任駕駛員」).
+ * from here on (「Work 5 小時額度用完，改由 Personal 擔任駕駛員」), or the same one does in a new
+ * conversation.
  */
 export function EventLine({
   event,
@@ -31,12 +40,12 @@ export function EventLine({
   const { change } = event;
   const time = when.clock(event.at);
   const cause = t(`crew.cause.${change.cause ?? 'other'}`);
-  const anew = isAnewCause(change.cause) ? change.cause : undefined;
   const isSameLead = change.from && workerKey(change.from.worker) === workerKey(change.to.worker);
+  const anew = anewWords(change, isSameLead);
   let text: string;
   if (!change.from) text = t('crew.lead.took', { to: change.to.name, time });
   else if (anew && isSameLead) {
-    text = t(`crew.lead.anew.${anew}`, { to: change.to.name, time });
+    text = t(`crew.lead.anew.${anew}`, { to: change.to.name, cause, time });
   } else {
     text = t(change.contextLost ? 'crew.lead.changedFresh' : 'crew.lead.changed', {
       from: change.from.name,

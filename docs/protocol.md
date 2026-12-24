@@ -4,9 +4,16 @@
 
 ## 傳輸
 
-- Unix socket：`<資料根目錄>/run/cm.sock`，權限 0600，所在的 `run/` 資料夾為 0700。
+- macOS 走 Unix socket：`<資料根目錄>/run/cm.sock`，權限 0600，所在的 `run/` 資料夾為 0700。
   - 路徑必須短於 104 bytes（macOS 的 `sun_path` 限制），太長時 daemon 與用戶端都會直接報錯。
-- daemon 接受連線後先檢查對方的 uid（`peer_cred`）。不是同一位使用者就立刻關閉連線，不回任何訊息。
+- Windows 走具名管道，由 daemon 建立（`crates/cm-platform/src/ipc/windows.rs`、`crates/cm-platform/src/windows/named_pipe.rs`）：
+  - 名稱是 `\\.\pipe\claude-manager-<雜湊>`：把這位使用者的 SID（文字形式）和 `<資料根目錄>\run\cm.sock` 的完整路徑（UTF-16LE）接在一起算 SHA-256，寫成 64 個十六進位字。用戶端照同一條規則算出名稱。磁碟上沒有 `cm.sock` 這個檔案，也沒有上面的長度限制。
+  - 只有這位使用者開得到：擁有者、群組與 DACL 都只寫這位使用者，並拒絕經網路來的連線。
+  - daemon 只在名稱沒有人用時建得成（`FILE_FLAG_FIRST_PIPE_INSTANCE`），不會接在別人的管道後面；每接一條連線就先建好下一個實例，名稱不會空出來讓別人占走。
+  - 所有實例剛好都有人在用時，用戶端得到 `ERROR_PIPE_BUSY`（231），稍後再試。
+- 兩端都在送出任何訊息之前核對對方是不是同一位使用者，不是就立刻關閉連線：
+  - macOS 比對對方的有效 uid（`peer_cred`）。
+  - Windows 問出管道另一端的程序編號（daemon 用 `GetNamedPipeClientProcessId`，用戶端用 `GetNamedPipeServerProcessId`），比對那個程序的使用者 SID，再問一次編號，確定還是同一個程序。
 - 官方插件的授權會話有自己的端點，只在授權期間存在（`docs/plugins.md`〈授權會話〉）。走的是同一套協定，差別在握手版本不同時直接關閉，以及有些方法留給這台電腦前的人。
 - 每條連線只做一件事：
   - **請求連線**：送多個請求、收回應，訂閱後也會收到事件。
@@ -133,7 +140,7 @@ daemon 回覆其中一種：
 | `chatHost.removed` | `{id}`：host 刪除了（`chatHost.end`、帳號刪除、太久沒接上）。只剩 id，不屬於任何帳號 |
 | `remote.changed` | `RemoteStatus`：手機遙控的任何部分變了（開關、連線狀態與原因、手機的在線與連線、名稱、開關、配對進度、提醒、不讓電腦睡著），帶整份，見下方「手機遙控」。不屬於任何帳號 |
 | `remote.pairing` | `PairingView`：加入手機的進度變了，之後緊接著帶同一份配對的 `remote.changed`，見下方「手機遙控」。不屬於任何帳號 |
-| `chat.listChanged` | `ChatListChanged`：`{entry}`，一段 daemon 執行中的對話在列表上的整筆資料（`chat.list` 的 `live`）變了：變成需要你時立刻送，其他每段每秒最多一則，見下方「daemon 執行的對話」。`recent` 照舊看 `conversations.indexChanged`。屬於對話的帳號 |
+| `chat.listChanged` | `ChatListChanged`：`{entry}`，一段 daemon 執行中的對話在列表上的整筆資料（`chat.list` 的 `live`）變了：變成需要你、或 `isUnseen` 變回沒有時立刻送，其他每段每秒最多一則，見下方「daemon 執行的對話」。`recent` 照舊看 `conversations.indexChanged`。屬於對話的帳號 |
 | `chat.tasks` | `ChatRunningTasks`：`{chat, tasks}`，一段 daemon 執行中的對話現在在跑的子代理與背景任務，整份（`DesktopRunningTask`，最舊的在前）。有任務開始或結束時立刻送，只有最新的一步或模型變了時每段每 2 秒最多一則（`RUNNING_TASKS_EVERY`）；一個都沒跑過的對話不送，跑過的在全部結束、`/clear` 接班或對話不再執行時補送一則空的。見下方「daemon 執行的對話」的「側邊欄的任務」。屬於對話的帳號 |
 | `deskNotice.changed` | `DeskNotices`：App 自己的通知小窗現在該顯示的整份清單（`docs/daemon-chat/remote.md`〈桌面的通知小窗〉）。只給這台電腦的 App，不屬於任何帳號 |
 | `desktop.wanted` | `{instance, app, fromGuest?}`：有網頁等著開在帳號的 Google Chrome（`app` 為 `chrome`），App 開啟或帶出它。`fromGuest: true`（沒有時省略）表示只有 Linux 裡的程式要開、不是使用者：App 不自己開，改跳通知讓使用者按「開啟 Chrome」（焦點見 `docs/browser.md`）；快照的 `desktopWanted` 也帶這個欄位 |
@@ -319,7 +326,7 @@ daemon 回覆其中一種：
 | `team.removeAgent` | `{agent}` | 無 | 它有任務在跑時回 `invalid_request`。移除後送 `team.agents`，它的成員卡跟著消失；它做過的任務保留。不認得的 agent 回 `not_found` |
 | `team.checkAgent` | `{agent}` | `HostAgent` | 只重新檢查這一個（同 `team.agents`），送 `team.agents`；檢查沒有問題時，它因用量上限的休息一併結束（同 `crew.endRest`） |
 | `team.agentOptions` | `AgentOptionsQuery` | `AgentOptions` | `{kind, cli?, program, refresh, codexHome?}` → `{models: [{id, label, description?, efforts, defaultEffort?, isDefault}], problem?}`：直接問 agent 本身提供哪些模型與推理強度，登記前也能用。`cli` 是 `kind: cli` 的目錄 id，只有它要給、而且必須是目錄裡的（否則回 `invalid_request`，`param` 是 `cli`）。`codexHome` 只有 `codex` 能給、要是絕對路徑（否則回 `invalid_request`，`param` 是 `codexHome`）：列那個 `CODEX_HOME` 的登入提供的模型，沒給時是 Codex 自己的。Codex：執行 `<program> app-server`，依序送 `initialize`、`initialized`、`model/list`（跟著 `nextCursor` 最多 5 頁），略過 `hidden` 的模型。Claude Code：在空的暫存資料夾執行 `<program> -p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --no-session-persistence`，送 `initialize` 控制請求，只讀回應裡的 `models`（回應也帶帳號資料，一律不讀、不記、不存），不送任何訊息、不消耗用量。Antigravity CLI：執行 `<program> models`（每行 `<id><Tab><名稱>`）與 `<program> --help`（每個模型的強度取自 `--effort` 那行括號內的值），不建立對話、不消耗用量，沒有標出預設模型。目錄 CLI：在空的暫存資料夾執行它列出模型的指令（`docs/delegation.md`〈目錄 CLI 的模型與推理強度〉），最多 3000 個；`efforts` 是清單說的，清單沒說時是這個 CLI 認得的全部；沒有這種指令的（`listsModels` 沒有出現）`models` 是空的、也沒有 `problem`。每次最多 15 秒，結束後整個程序樹一起結束；每種 kind（目錄 CLI 是每個 CLI）、程式與 `codexHome` 的答案保留 5 分鐘，`refresh` 時重問。Gemini CLI 與 `custom` 的 `models` 是空的，`problem` 說明它沒有提供模型清單。`program` 不是絕對路徑時回 `invalid_request`；找不到、不是可執行檔、逾時、沒登入、讀不懂時 `problem` 依介面語言說明 |
-| `chatHost.list` | `{instance?}` | `ChatHost[]` | daemon 保管的對話分頁，每個角色的狀態、`first`／`next`、尺寸與有沒有觀看者；App 啟動與重新連上後先叫。沒給 `instance` 時是所有帳號的，見下方「保管中的對話分頁」 |
+| `chatHost.list` | `{instance?, after?}` | `ChatHost[]` | daemon 保管的對話分頁，每個角色的狀態、`first`／`next`、尺寸與有沒有觀看者；App 啟動與重新連上後先叫。沒給 `instance` 時是所有帳號的，見下方「保管中的對話分頁」。一次回覆約 8 MiB 為限（2026-12-23）：執行中的全部在第一次，已結束的從最新建立的放起；放不下時其中一個 host 帶 `next`，以它當 `after` 再問，直到沒有 `next`。讀不懂的 `after` 回 `invalid_request` |
 | `chatHost.create` | `{instance, cwd, record}` | `ChatHost` | 開對話分頁時建立 host；之後兩個角色以帶 `host` 的 `terminal.attach` 開啟。`cwd` 不在共用給帳號的資料夾內時錯誤同 `terminal.attach`；已有 32 個時回 `busy` |
 | `chatHost.update` | `{host, record, revision}` | `ChatHost` | host 仍在 `revision` 時整份取代 `record`，`revision` 隨之改變；不符時什麼都不改，回 `conflict`（見下方） |
 | `chatHost.end` | `{host}` | `null` | 關分頁：結束兩個程式，刪掉 host、`record` 與圖片，之後送 `chatHost.removed` |
@@ -379,7 +386,7 @@ daemon 回覆其中一種：
 
 ### CLI 的 `--json`
 
-下面的指令加上 `--json` 時，把方法的回應原樣印成 JSON，給腳本讀：欄位名稱、時間與空值的寫法就是協定的，不隨介面語言改變；沒有項目時印出 `[]`。
+下面的指令加上 `--json` 時，把方法的回應原樣印成 JSON，給腳本讀：欄位名稱、時間與空值的寫法就是協定的，不隨介面語言改變；清單沒有項目時印出 `[]`。
 
 | 指令 | 印出的回應 |
 |---|---|
@@ -815,7 +822,7 @@ daemon 回覆其中一種：
 | `download_failed`／`checksum_mismatch` | 自動安裝基底映像失敗 |
 | `not_enough_disk` | 建立或擴大磁碟時空間不足 |
 | `disk_missing` | 帳號的磁碟所在的位置讀不到（見「帳號磁碟的位置」）；不會開機，也不會另外建立磁碟 |
-| `disk_move_in_progress` | 帳號的磁碟正在搬移，或排著隊；再搬一次時，也可能是上一次搬過去以後還沒啟動過，或上一次失敗、取消後那個磁碟還沒有回應（見「搬移帳號的磁碟」） |
+| `disk_move_in_progress` | 帳號的磁碟正在搬移，或排著隊；再搬一次時，也可能是上一次搬過去以後還沒啟動過，或上一次還有一步卡在沒有回應的磁碟上（失敗、取消、刪舊的或搬回時；見「搬移帳號的磁碟」） |
 | `invalid_timezone`／`invalid_locale` | Linux 不認得帳號的時區或語系（參數 `timezone`／`locale`） |
 | `proxy_location_unknown` | 代理伺服器（`proxy`）能用，卻查不出它的出口在哪裡，帳號的時區因此還沒確認；再試一次，或自己選時區 |
 | `folder_changed`／`folder_unresponsive`／`folder_missing`／`folder_access_denied`／`folder_forbidden`／`folder_replaces_linux` | Linux 拒絕一個共用資料夾（參數 `path`）：已搬走或被換掉、磁碟 5 秒沒回應、不存在、打不開、規則不允許、會蓋住 Linux 自己的資料夾（另有 `linux_path`） |
@@ -1025,7 +1032,7 @@ App 介面後面可以放一張使用者選的圖，只存在這台電腦。圖�
  "isSplit":true}
 ```
 
-- `exitIp`、`country` 與 `location` 是 Claude 看到的出口；還沒看到時是一般網站看到的。`isSplit` 是 `true` 表示代理按網站分流，一般網站看到的在另一個國家；只有 `true` 時才出現。見 [proxies.md](proxies.md)〈以 Claude 看到的出口為準〉。
+- `exitIp`、`country` 與 `location` 是 Claude 看到的出口；還沒看到時是一般網站看到的。`isSplit` 是 `true` 表示代理按網站分流，一般網站看到的在另一個國家；只有 `true` 時才出現。`othersIp` 是一般網站看到的位址，只有代理沒有分流、Claude 看到的又是另一個位址時才出現；使用者替兩個位址中任何一個做的修正，對這個出口都算數。見 [proxies.md](proxies.md)〈以 Claude 看到的出口為準〉。
 - `location` 是出口位址所在的地方，經同一個代理問位置服務，只給它出口位址；`source` 是回答的服務。查不到時是 `null`，測試照樣算成功。見 [proxies.md](proxies.md)〈問誰、給它什麼〉。
 - 先以 SOCKS5 對查詢服務做一次 CONNECT（名稱交給代理解析），用來分辨代理本身的問題；不是 SOCKS5 的、經前置節點的與先經過別的代理伺服器的，經它的 Xray-core 做同樣的事，Xray-core 起不來回 `proxy_core_failed`，節點連不上（CONNECT 回了成功卻立刻關閉）回 `proxy_unreachable`（不是 `proxy_rejected`）；再以 HTTPS 查詢 `https://www.cloudflare.com/cdn-cgi/trace`，失敗時依序改問 `https://api.ipify.org`、`https://checkip.amazonaws.com`（都沒有國家）。
 - 同時問 `https://claude.ai/cdn-cgi/trace`：`proxy.test` 與 `proxy.testDraft` 一律問，`proxy.recheck` 該問的時候才問。名稱照帳號的方式經代理問 resolver，再連 IPv4 位址；它沒有回應不算失敗，最多多等 10 秒。
@@ -1325,6 +1332,7 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 - `recovery`（可省略，舊版 daemon 沒有，只在 `daemon` 的 host 出現）：daemon 執行的對話底下的執行者或程式意外結束時，daemon 自己重建它（`docs/daemon-chat/stage2.md`〈執行者當掉後的重建〉）。`{state, cause, attempt, at}`：`state` 是 `rebuilding`（重建中，新的 `claude` 說 `hello` 後這欄就拿掉）或 `stopped`（短時間內連續壞太多次，對話停在已結束，host 在程式結束後跟著結束，等［繼續］）；`cause` 是最後一次壞掉的原因：`runnerFailed`（daemon 執行對話的工作本身出錯）、`bridgeEnded`、`claudeEnded`、`startFailed`（重建時程式開不起來）；`attempt` 是連續第幾次重建；不認得的值讀成 `unknown`。不存進 `record.json`，daemon 重新啟動後沒有這欄。
 - `phoneTerminals`（可省略，沒有時省略，舊版 daemon 沒有；2026-12-09，第三期）：正開著這個 host 終端機的手機，依打開的順序，`[{phone, name, typedAt?}]`；`typedAt` 是它最後在這裡按鍵或送出文字的時間。手機不登記成觀看者，所以 `terminal.hasViewer` 照舊只說電腦這邊。App 在終端機窗格上方與選單列顯示（`docs/ux/screens.md`）。
 - `terminalFit`（可省略；2026-12-11）：`{phone, cols, rows}`，`phoneTerminals` 裡的一支手機讓終端機用它的大小時才有，`cols`、`rows` 是終端機現在的大小（每次改都重送 `chatHost.changed`）；窗格或沒有人拿著時省略。窗格照這個大小置中顯示，見 `docs/daemon-chat/remote.md`〈終端機跟著手機〉。
+- `next`（可省略；2026-12-23；舊版 daemon 沒有）：只在 `chatHost.list` 說，`chatHost.changed` 與其他方法的回應沒有。一次回覆放不下全部時，其中一個 host 帶著它：以它當 `after` 再問，就得到還沒給的，都是已經結束、建立時間更早的。內容不透明；說出它的 host 後來刪掉了也照樣能用。沒有 host 帶它就是全部給完了。沒收到過 `next` 就不要送 `after`：舊版 daemon 不認得，回 `invalid_request`。執行中的 host 一定都在第一次回覆裡，只找執行中的不必再問。
 - `ChatHost` 是程序的容器，不是對話：裡面的 Claude Code 工作階段 id 會因 `/clear`、續接而換。`id` 由 daemon 產生，分頁自己的 id 放在 `record`。`appVersion` 是建立它的 App 在握手時報的版本；和現在的 App 不同時，App 不接回、改走續接。
 - 兩個角色（`role`）：`terminal`（`claude` 的 PTY）與 `bridge`（橋接的管線）。還沒開過，或 daemon 重新啟動之後，該角色是 `null`。
   - 角色狀態 `state.kind`：`starting` → `running` → `exited`（`status?`：同串流的 `exit`；跟著帳號結束時沒有）或 `failed`（`error`）。
@@ -1569,7 +1577,7 @@ DATA 框架                    輸入
 - 訊號名稱只用 macOS 與 Linux 編號相同的訊號：`HUP INT QUIT ILL TRAP ABRT FPE KILL SEGV PIPE ALRM TERM`。其他訊號結束時，以 `{"exit":{"code":128+N}}` 表示。
 - Linux 裡的拷貝（OSC 52，終端模式才有；cm-guest 怎麼從輸出中挑出來見 `docs/vm.md`）。daemon 依序判斷：
   1. 用戶端沒宣告 `clipboard`，或偏好 `copyFromLinux` 關閉：原本的序列照樣以 DATA 送出，和以前一樣交給終端機。
-  2. 用戶端最近 10 秒內沒送過輸入給這個工作階段（DATA 框架：按鍵、貼上、滑鼠回報都算；尺寸變更與開機期間暫存的輸入不算）：丟棄，剪貼簿和終端機都看不到。
+  2. 用戶端最近 10 秒內沒送過輸入給這個工作階段（DATA 框架：按鍵、貼上、滑鼠與焦點回報都算；整段都是終端機自動回答程式的，例如游標位置、終端機型號、顏色，還有尺寸變更與開機期間暫存的輸入，都不算）：丟棄，剪貼簿和終端機都看不到。
   3. 超過頻率上限（連續 5 次，之後每 500 ms 補 1 次，也就是每秒 2 次）或文字超過 1 MiB：丟棄。
   4. 其餘以 `{"clipboard":{"text":"…"}}` 送出，原本的序列不再送出。
   - 讀取剪貼簿的查詢（`?`）一律移除、從不回答，也不交給終端機；剪貼簿的內容從不送進 Linux。log 只記長度，不記內容。

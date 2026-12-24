@@ -3,16 +3,20 @@
 Sent after gitrepo.py, between branch.py and bridge.py, as one program; it uses gitrepo.py's git
 and history.py's session helpers. Reading is all most of it does. The commands that change
 something are narrow: only a worktree under <root>/.claude/worktrees/ that git itself lists is ever
-removed, locked or unlocked; it is unlocked only of the lock the tab's own `claude` left behind or
-of KEEP_REASON's, and locked only with KEEP_REASON, on a Windows shared folder, when it holds no
-lock and is on the CLI's own branch for it. Only one fixed line is ever added to the repository's
-own exclude file, and only the `.git` link of such a worktree is made relative (gitrepo.py's
-`relink_worktree`). A removal first renames what the worktree holds into a folder of its own
-beside it, <root>/.claude/worktrees/.cm-removing-*, which is deleted after git is done; only such
-folders are ever deleted that way.
+removed, locked or unlocked; it is unlocked only of the lock the tab's own `claude` left behind, of
+one a `claude` of this account left when its whole Linux was stopped, or of KEEP_REASON's, and
+locked only with KEEP_REASON, on a Windows shared folder, when it holds no lock and is on the CLI's
+own branch for it. Only one fixed line is ever added to the repository's own exclude file, and only
+the `.git` link of such a worktree is made relative (gitrepo.py's `relink_worktree`). A removal
+first renames what the worktree holds into a folder of its own beside it,
+<root>/.claude/worktrees/.cm-removing-*, which is deleted after git is done; only such folders are
+ever deleted that way. What tells this account's `claude`s from others are notes in its own home, in
+bridge.py's BASE, and never in the shared folder.
 """
 
+import collections
 import contextlib
+import hashlib
 import itertools
 import os
 import re
@@ -69,7 +73,16 @@ MAX_LOCK_BYTES = 4096
 START_TICKS = re.compile(rb"[0-9]{1,20}")
 # How `claude` ends the reason of the lock it puts on its worktree, or on a subagent's.
 LOCK_OWNER = re.compile(r"\(pid ([1-9][0-9]{0,9}) start ([0-9]{1,20})\)\Z")
+# The lock does not say in which account's Linux that was. So every `claude` a bridge hears from is
+# noted in BASE, as an empty file whose name tells the start of Linux, the pid, its start and the
+# repository: a Linux stopped by force leaves no note half written.
+BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+CLAUDE_NOTE = re.compile("claude-(" + BOOT_ID.pattern + r")-([1-9][0-9]{0,9})-([0-9]{1,20})-([0-9a-f]{24})")
+MAX_CLAUDE_NOTES = 256
+BOOT_TIME = re.compile(rb"^btime ([0-9]{1,12})$", re.MULTILINE)
+MAX_KERNEL_STAT_BYTES = 64 * 1024
 
+ClaudeNote = collections.namedtuple("ClaudeNote", "path boot claude repository")
 worktree_slots = {lane: threading.BoundedSemaphore(MAX_WORKTREE_RUNS) for lane in LANES}
 worktree_queue = {lane: threading.BoundedSemaphore(MAX_WORKTREE_RUNS + MAX_WORKTREE_QUEUE) for lane in LANES}
 # The threads that remove or release a worktree, those that are done among them.
@@ -129,8 +142,9 @@ def is_occupied(path, standing):
     return any(folder == real or folder.startswith(real + "/") for folder in standing)
 
 
-def head_time(path, common):
-    """When a worktree's HEAD was last written, in ms: all that tells of one nobody talked in."""
+def written_at(path, common, name):
+    """When a file git keeps about a worktree was last written, in seconds; None when that cannot
+    be told."""
     try:
         descriptor = os.open(os.path.join(path, ".git"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
@@ -144,9 +158,15 @@ def head_time(path, common):
         # The worktree's own file names this folder, so it is believed only inside the repository.
         if os.path.dirname(git_dir) != os.path.realpath(os.path.join(common, "worktrees")):
             return None
-        return int(os.lstat(os.path.join(git_dir, "HEAD")).st_mtime * 1000)
+        return os.lstat(os.path.join(git_dir, name)).st_mtime
     except (OSError, ValueError):
         return None
+
+
+def head_time(path, common):
+    """When a worktree's HEAD was last written, in ms: all that tells of one nobody talked in."""
+    written = written_at(path, common, "HEAD")
+    return None if written is None else int(written * 1000)
 
 
 def last_activity(path, common):
@@ -174,10 +194,13 @@ def last_activity(path, common):
 
 
 def list_worktrees(folder, has_detail, proc="/proc", clock=time.monotonic):
-    """The worktrees the CLI keeps for the folder's repository, as the list's rows."""
+    """The worktrees the CLI keeps for the folder's repository, as the list's rows. A lock left by
+    this account's `claude`s when their Linux was stopped is taken off on the way."""
     repository = find_repository(folder)
     entries = listed_worktrees(repository.root)[1:] if repository else []
     own = os.path.realpath(repository.top) if repository else None
+    earlier = earlier_claudes(repository.common, proc) if repository else {}
+    forget_done_claudes(earlier, entries)
     standing = working_directories(proc)
     deadline = clock() + DETAIL_BUDGET_S
     rows, is_partial = [], False
@@ -190,6 +213,11 @@ def list_worktrees(folder, has_detail, proc="/proc", clock=time.monotonic):
         if len(rows) >= MAX_WORKTREES:
             is_partial = True
             break
+        is_busy, is_late = is_occupied(path, standing), clock() > deadline
+        # While something stands in a worktree its lock stays: that is all another account sees of it.
+        if not is_busy and not is_late:
+            with contextlib.suppress(OSError, ValueError):
+                entry = take_off_earlier_lock(repository, path, entry, earlier, proc) or entry
         row = {
             "path": path,
             "name": name,
@@ -198,14 +226,14 @@ def list_worktrees(folder, has_detail, proc="/proc", clock=time.monotonic):
             "ahead": None,
             "lastActiveAt": None,
             "session": None,
-            "isBusy": is_occupied(path, standing),
+            "isBusy": is_busy,
             "isLocked": "locked" in entry and not is_kept(entry),
         }
-        if clock() > deadline:
+        if is_late:
             is_partial = True
         else:
             relink_worktree(repository.root, path)
-            if not row["isBusy"] and is_settled(path, repository.common):
+            if not is_busy and is_settled(path, repository.common):
                 keep_locked(repository, path, name, entry)
             row["session"], row["lastActiveAt"] = last_activity(path, repository.common)
             if has_detail:
@@ -264,15 +292,20 @@ def is_still_used(path, is_plugin_alive, proc, has_wait):
     return outlasts_wait(lambda: is_plugin_alive() or is_occupied(path, working_directories(proc)))
 
 
+def read_proc(proc, name, most=MAX_STAT_BYTES):
+    """The start of one of /proc's files."""
+    descriptor = os.open(os.path.join(proc, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        return os.read(descriptor, most)
+    finally:
+        os.close(descriptor)
+
+
 def process_start(pid, proc="/proc"):
     """When a process started, in clock ticks after boot: field 22 of /proc/<pid>/stat. None when
     that cannot be read."""
     try:
-        descriptor = os.open(os.path.join(proc, str(pid), "stat"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        try:
-            text = os.read(descriptor, MAX_STAT_BYTES)
-        finally:
-            os.close(descriptor)
+        text = read_proc(proc, os.path.join(str(pid), "stat"))
         # The name in parentheses may hold spaces and parentheses of its own; field 3 follows it.
         start = text[text.rindex(b")") + 1 :].split()[19]
         return int(start) if START_TICKS.fullmatch(start) else None
@@ -280,12 +313,38 @@ def process_start(pid, proc="/proc"):
         return None
 
 
+def boot_id(proc="/proc"):
+    """The kernel's name for this start of Linux, a new one each time; None when it cannot be read."""
+    try:
+        name = read_proc(proc, "sys/kernel/random/boot_id").decode("ascii", "replace").strip()
+    except OSError:
+        return None
+    return name if BOOT_ID.fullmatch(name) else None
+
+
+def booted_at(proc="/proc"):
+    """When this Linux started, in seconds; None when it cannot be read. The kernel's `btime` moves
+    with the clock, which is set forward after the computer slept; /proc keeps the time it was
+    mounted at. The earlier of the two is never too late."""
+    try:
+        told = BOOT_TIME.search(read_proc(proc, "stat", MAX_KERNEL_STAT_BYTES))
+        return min(int(told[1]), os.lstat(proc).st_mtime) if told else None
+    except OSError:
+        return None
+
+
+def lock_owner(reason):
+    """(pid, start) of the `claude` a lock's reason names; None for one that names none."""
+    owner = LOCK_OWNER.search(reason) if isinstance(reason, str) else None
+    return (int(owner[1]), int(owner[2])) if owner else None
+
+
 def is_held_by(reason, plugin):
     """Whether a lock's reason names the tab's own `claude`, (pid, start) as the bridge learned
     them. A lock another account's VM or the Mac put on the shared folder never does, and nothing
     does when the start could not be read."""
-    owner = LOCK_OWNER.search(reason) if isinstance(reason, str) else None
-    return owner is not None and (int(owner[1]), int(owner[2])) == plugin
+    owner = lock_owner(reason)
+    return owner is not None and owner == plugin
 
 
 def is_gone(plugin, is_plugin_alive, proc):
@@ -346,12 +405,104 @@ def is_settled(path, common, clock=time.time):
     return written is not None and written < (clock() - KEEP_AFTER_S) * 1000
 
 
+def take_off_lock(repository, path, reason):
+    """Unlocks a worktree if its lock still gives the reason it was judged by: a `claude` that came
+    meanwhile puts its own there. Git's entry as it then is, None when it lists none."""
+    entry = listed_entry(repository, path)
+    is_same = entry is not None and entry.get("locked") == reason
+    if is_same and run_git(repository.root, ["worktree", "unlock", "--", path], is_detached=True)[0] == 0:
+        del entry["locked"]
+    return entry
+
+
 def take_off_left_lock(repository, path, entry, plugin, is_plugin_alive, proc):
     """Unlocks a worktree whose lock the tab's own `claude` did not take off on its way out, which
-    it never does when it is hung up. True when git did."""
-    if not is_held_by(entry.get("locked"), plugin) or not is_gone(plugin, is_plugin_alive, proc):
-        return False
-    return run_git(repository.root, ["worktree", "unlock", "--", path], is_detached=True)[0] == 0
+    it never does when it is hung up. Git's entry as it then is, None when it lists none."""
+    reason = entry.get("locked")
+    if not is_held_by(reason, plugin) or not is_gone(plugin, is_plugin_alive, proc):
+        return entry
+    return take_off_lock(repository, path, reason)
+
+
+def repository_key(common):
+    """The repository's part of a note's name."""
+    return hashlib.sha256(common.encode()).hexdigest()[:24]
+
+
+def claude_notes():
+    """The notes in BASE, by their names alone."""
+    found = []
+    with contextlib.suppress(OSError), os.scandir(BASE) as entries:
+        for entry in itertools.islice(entries, MAX_NAMES_SCANNED):
+            told = CLAUDE_NOTE.fullmatch(entry.name)
+            if told:
+                found.append(ClaudeNote(entry.path, told[1], (int(told[2]), int(told[3])), told[4]))
+    return found
+
+
+def note_claude(claude, proc="/proc"):
+    """Notes a `claude`, (pid, start), that runs in this Linux now. There is no note without its
+    repository or the name of this start of Linux."""
+    with contextlib.suppress(Exception):
+        boot = boot_id(proc)
+        repository = find_repository(os.getcwd()) if boot else None
+        if repository is None:
+            return
+        name = f"claude-{boot}-{claude[0]}-{claude[1]}-{repository_key(repository.common)}"
+        os.close(os.open(os.path.join(BASE, name), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+        forget_spare_claudes(boot, proc)
+
+
+def start_claude_note(claude):
+    """Notes the tab's own `claude` on a thread of its own: git has to be asked for the repository,
+    and the plugin's request does not wait for that."""
+    if None not in claude:
+        threading.Thread(target=note_claude, args=(claude,), daemon=True).start()
+
+
+def forget_spare_claudes(boot, proc):
+    """Deletes the notes past MAX_CLAUDE_NOTES, never that of a `claude` that runs. First go those
+    that ended in this start of Linux, whose bridges took their locks off; the oldest ahead."""
+    notes = claude_notes()
+    spare = len(notes) - MAX_CLAUDE_NOTES
+    if spare <= 0:
+        return
+    ended = [note for note in notes if note.boot != boot or process_start(note.claude[0], proc) != note.claude[1]]
+    ended.sort(key=lambda note: (note.boot != boot, os.lstat(note.path).st_mtime))
+    for note in ended[:spare]:
+        os.unlink(note.path)
+
+
+def earlier_claudes(common, proc):
+    """This account's `claude`s of a repository that went with an earlier start of its Linux: the
+    path of each one's note, and its (pid, start)."""
+    key = repository_key(common)
+    noted = [note for note in claude_notes() if note.repository == key]
+    boot = boot_id(proc) if noted else None
+    return {note.path: note.claude for note in noted if boot is not None and note.boot != boot}
+
+
+def forget_done_claudes(earlier, entries):
+    """Deletes the notes of `claude`s of an earlier start of Linux that no lock names any more."""
+    owners = {lock_owner(entry.get("locked")) for entry in entries}
+    for path, claude in earlier.items():
+        if claude not in owners:
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+
+
+def take_off_earlier_lock(repository, path, entry, earlier, proc):
+    """Unlocks a worktree whose lock one of the `earlier` `claude`s left. A later one, here or in
+    another account's Linux, may have the same pid and start by chance: a lock written since this
+    Linux started stays. Git's entry as it then is, None when it lists none."""
+    reason = entry.get("locked")
+    owner = lock_owner(reason)
+    if owner not in earlier.values() or process_start(owner[0], proc) == owner[1]:
+        return entry
+    written, booted = written_at(path, repository.common, "locked"), booted_at(proc)
+    if written is None or booted is None or written >= booted:
+        return entry
+    return take_off_lock(repository, path, reason)
 
 
 def removal_answer(reason, is_branch_deleted=False):
@@ -370,10 +521,12 @@ def remove_worktree(folder, path, is_forced, has_wait, is_plugin_alive, plugin_p
     if has_wait:
         # The tab's own `claude` may have removed or unlocked it on its way out, or left its lock.
         entry = listed_entry(repository, path)
-        if entry is not None and take_off_left_lock(repository, path, entry, plugin_process(), is_plugin_alive, proc):
-            entry = listed_entry(repository, path)
-        if entry is None:
-            return removal_answer("gone")
+        if entry is not None:
+            entry = take_off_left_lock(repository, path, entry, plugin_process(), is_plugin_alive, proc)
+    if entry is not None and not is_used:
+        entry = take_off_earlier_lock(repository, path, entry, earlier_claudes(repository.common, proc), proc)
+    if entry is None:
+        return removal_answer("gone")
     was_kept = is_kept(entry)
     if "locked" in entry and not was_kept:
         return removal_answer("locked")
@@ -511,8 +664,8 @@ def release_worktree(folder, path, has_wait, is_plugin_alive, plugin_process, pr
         outlasts_wait(is_plugin_alive)
         entry = listed_entry(repository, path)
     plugin = plugin_process()
-    if entry is not None and take_off_left_lock(repository, path, entry, plugin, is_plugin_alive, proc):
-        entry = listed_entry(repository, path)
+    if entry is not None:
+        entry = take_off_left_lock(repository, path, entry, plugin, is_plugin_alive, proc)
     if entry is not None:
         keep_locked(repository, path, name, entry)
     return {"type": "worktree_released", "ok": entry is None or not is_held_by(entry.get("locked"), plugin)}

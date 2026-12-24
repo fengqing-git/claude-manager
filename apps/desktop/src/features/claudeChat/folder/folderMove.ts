@@ -33,8 +33,9 @@ export function moveToFolder(tabId: string, folder: string, draft: Draft | null)
   if (!tab || !chat || tab.cwd === folder || !isMovable(tabId)) return false;
   // Until the CLI's mode is known, the one the tab was opened in goes along.
   const mode = chat.isModeKnown ? modeAhead(tabId) : tab.mode;
-  // Manual approval nobody chose is the CLI's own choice, which the account's settings may make.
-  const isModeChosen = tab.mode !== undefined || mode !== 'default';
+  // Manual approval nobody chose is the CLI's own choice, which the account's settings may make,
+  // and `dontAsk` is never anybody's choice here.
+  const isModeChosen = tab.mode !== undefined || (mode !== 'default' && mode !== 'dontAsk');
   const opened = useTerminalStore.getState().openTab(tab.slot, 'claude', folder, {
     chat: true,
     after: tabId,

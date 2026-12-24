@@ -1,17 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { SendState } from '@/gen/proto';
+import type { ChatImage, QueuedMessage, SendState } from '@/gen/proto';
 import { toastQueue } from '@/ui/Toast';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { sendDraft, sendMessage } from '../composerSend';
 import { addDraftImages, readDraft, setDraftText } from '../draft/draftStore';
-import { takeBack } from '../queue/waitingQueue';
+import { discard, takeBack, takeBackAll } from '../queue/waitingQueue';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost } from './daemonTestKit';
-import { chatRef, DaemonLog, INSTANCE, START_MS } from './fixtures/daemonLog';
+import { chatRef, DaemonLog, IDLE, INSTANCE, SESSION, START_MS } from './fixtures/daemonLog';
 import { userBody } from './fixtures/messages';
+import { MAX_QUEUE_PREVIEW_CHARS } from './limits';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   terminalSizeOf: () => null,
@@ -156,6 +157,41 @@ describe('a message the connection dropped under', () => {
     expect(readDraft(tabId).text).toBe('');
   });
 
+  describe('once the conversation is read anew, dated by the sandbox’s own clock', () => {
+    const say = (words: string, ago: number) =>
+      log.at(START_MS - ago).add('user-1', userBody(words));
+
+    /** Sends it after what `said` shows, on a connection that comes back to it, dated `ago`. */
+    async function readAnew(said: () => void, ago: number): Promise<void> {
+      said();
+      fake.watch.push('events', log.batch());
+      await sendIntoTheDrop();
+      log = new DaemonLog(chatRef(), 'epoch2');
+      log.at(START_MS - ago).add('u-1', userBody(WORDS));
+      await comeBack();
+    }
+
+    it.each([
+      ['with nothing like it before', () => {}],
+      ['with the same words said over a minute before', () => say(WORDS, 61_000)],
+      ['with other words said just before', () => say('go on', 1000)],
+    ])('is found though that clock is seconds behind, %s', async (_, said) => {
+      await readAnew(said, 2000);
+      expect(readDraft(tabId).text).toBe('');
+      expect(toasts()).toEqual([SENT]);
+    });
+
+    it.each([
+      ['the same words that showed just before it went', () => say(WORDS, 2000), 4500],
+      ['any said longer before it', () => {}, 5001],
+    ])('is not taken for %s', async (_, said, ago) => {
+      await readAnew(said, ago);
+      expect(readDraft(tabId).text).toBe(WORDS);
+      expect(notices()).toEqual(['disconnected']);
+      expect(toasts()).toEqual([]);
+    });
+  });
+
   it('stays when changed, and is said to have gone', async () => {
     await sendIntoTheDrop();
     setDraftText(tabId, 'fix the sign-up');
@@ -169,6 +205,7 @@ describe('a message the connection dropped under', () => {
   it('did not go when it is not there, and goes again under its key', async () => {
     // The same words, said before it.
     log.at(START_MS - 1).add('user-1', userBody(WORDS));
+    fake.watch.push('events', log.batch());
     await sendIntoTheDrop();
     await comeBack();
     expect(readDraft(tabId).text).toBe(WORDS);
@@ -475,17 +512,35 @@ describe('a message that surely did not go', () => {
 });
 
 describe('a message taken back as the connection dropped', () => {
-  /** Asked for while it waited, on a connection that drops under that and comes back later. */
-  async function takeBackIntoTheDrop(answer: unknown): Promise<void> {
-    setDraftText(tabId, 'and run the tests');
-    log.setQueue([{ id: 'q1', key: 'k1', text: WORDS, images: [], isFailed: false }]);
+  const TYPED = 'and run the tests';
+  const waiting = (id: string, text: string, images: ChatImage[] = []): QueuedMessage => ({
+    id,
+    key: `key-${id}`,
+    text,
+    images,
+    isFailed: false,
+  });
+
+  /** `press` asks for all that waits, on a connection that drops under it; `answer` is next. */
+  async function pressIntoTheDrop(
+    answer: unknown,
+    press: () => void = () => takeBack(tabId, 'q1'),
+    queue = [waiting('q1', WORDS)],
+  ): Promise<void> {
+    setDraftText(tabId, TYPED);
+    log.setQueue(queue);
     fake.watch.push('events', log.batch());
-    replies = [DROPPED, DROPPED, answer];
-    takeBack(tabId, 'q1');
+    replies = [...queue, ...queue].map(() => DROPPED);
+    press();
     await vi.advanceTimersByTimeAsync(0);
     fake.connect('reconnecting');
     await vi.advanceTimersByTimeAsync(1500);
-    expect(readDraft(tabId).text).toBe('and run the tests');
+    expect(readDraft(tabId).text).toBe(TYPED);
+    replies = queue.map(() => answer);
+  }
+
+  async function takeBackIntoTheDrop(answer: unknown, text = WORDS): Promise<void> {
+    await pressIntoTheDrop(answer, undefined, [waiting('q1', text)]);
     fake.connect('connected');
     await vi.advanceTimersByTimeAsync(0);
     expect(new Set(keys()).size).toBe(1);
@@ -493,13 +548,131 @@ describe('a message taken back as the connection dropped', () => {
 
   it('is in the box once the daemon was asked again', async () => {
     await takeBackIntoTheDrop({ outcome: 'withdrawn', text: WORDS, images: [] });
-    expect(readDraft(tabId).text).toBe(`${WORDS}\nand run the tests`);
+    expect(readDraft(tabId).text).toBe(`${WORDS}\n${TYPED}`);
     expect(chat()?.waiting).toEqual([]);
   });
 
   it('is in the list again when the daemon would not let it go', async () => {
     await takeBackIntoTheDrop({ code: 'not_found', message: 'gone' });
-    expect(readDraft(tabId).text).toBe('and run the tests');
+    expect(readDraft(tabId).text).toBe(TYPED);
     expect(chat()?.waiting).toHaveLength(1);
+  });
+
+  it('is in the box as the list showed it when the daemon knows only that it left', async () => {
+    await takeBackIntoTheDrop({ outcome: 'done' });
+    expect(readDraft(tabId).text).toBe(`${WORDS}\n${TYPED}`);
+    expect(chat()?.waiting).toEqual([]);
+    expect(toasts()).toEqual([]);
+  });
+
+  it('is said to be back as its start alone when the list showed no more of it', async () => {
+    const start = '字'.repeat(MAX_QUEUE_PREVIEW_CHARS);
+    await takeBackIntoTheDrop({ outcome: 'done' }, start);
+    expect(readDraft(tabId).text).toBe(`${start}\n${TYPED}`);
+    expect(toasts()).toEqual(['只取回了這則訊息開頭的 2000 個字，後面的沒能取回。']);
+  });
+
+  describe('since the daemon stopped', () => {
+    const GONE = { code: 'not_found', message: 'gone' };
+
+    /** The daemon is back and runs nothing: the conversation is over in the tab. */
+    async function stopUnderIt(press?: () => void, queue?: QueuedMessage[]): Promise<void> {
+      await pressIntoTheDrop(GONE, press, queue);
+      fake.watch.end(DROPPED as never);
+      fake.connect('connected');
+      await vi.advanceTimersByTimeAsync(0);
+      fake.watch.end(GONE as never);
+      expect(readDraft(tabId).text).toBe(TYPED);
+    }
+
+    /** The person goes on with it in the tab, with what the daemon kept of its queue. */
+    async function goOn(queue: QueuedMessage[] = [], status = IDLE): Promise<void> {
+      await startDaemonTab(tabId, fake as never, freshHost('h2', INSTANCE), { resume: SESSION });
+      log = new DaemonLog(chatRef(), 'epoch2');
+      log.queue = queue;
+      log.status = status;
+      fake.watch.watching('main:tab').push('opened', log.opened());
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it.each<SendState>(['withdrawn', 'unknown'])(
+      'is in the box once the conversation goes on: %s',
+      async (state) => {
+        await stopUnderIt();
+        knows(state, 'epoch2');
+        await goOn();
+        expect(fake.sent('chat.sendState')).toEqual([{ chat: chatRef(), key: 'key-q1' }]);
+        expect(readDraft(tabId).text).toBe(`${WORDS}\n${TYPED}`);
+        // Opened once more, it does not come back twice.
+        await comeBack();
+        expect(fake.sent('chat.sendState')).toHaveLength(1);
+        expect(readDraft(tabId).text).toBe(`${WORDS}\n${TYPED}`);
+      },
+    );
+
+    it('comes back in order with the others taken back with it', async () => {
+      const both = [waiting('q1', 'first'), waiting('q2', 'second')];
+      await stopUnderIt(() => takeBackAll(tabId), both);
+      knows('withdrawn', 'epoch2');
+      await goOn();
+      expect(readDraft(tabId).text).toBe(`first\nsecond\n${TYPED}`);
+    });
+
+    it('comes back with the pictures this window sent, though the daemon has them no more', async () => {
+      const file = new Blob(['png-bytes'], { type: 'image/png' });
+      addDraftImages(tabId, [{ id: 'local', ext: 'png', preview: 'blob:local', file }]);
+      await sendDraft(tabId);
+      const picture: ChatImage = { id: 'img-1', mediaType: 'image/png', bytes: 9 };
+      await stopUnderIt(undefined, [waiting('q1', WORDS, [picture])]);
+      knows('withdrawn', 'epoch2');
+      await goOn();
+      const { text, images } = readDraft(tabId);
+      expect(text).toBe(`${WORDS}\n${TYPED}`);
+      expect(images.map((image) => image.file)).toEqual([file]);
+      expect(toasts()).toEqual([]);
+    });
+
+    it.each<[SendState, QueuedMessage[]]>([
+      ['waiting', [waiting('q1', WORDS)]],
+      ['taken', []],
+    ])('is left where it is when the daemon has it: %s', async (state, queue) => {
+      await stopUnderIt();
+      knows(state, 'epoch2');
+      await goOn(queue);
+      expect(readDraft(tabId).text).toBe(TYPED);
+      expect(chat()?.waiting).toHaveLength(queue.length);
+    });
+
+    it('stays out of the box when it was deleted', async () => {
+      await stopUnderIt(() => discard(tabId, 'q1'));
+      knows('withdrawn', 'epoch2');
+      await goOn();
+      expect(readDraft(tabId).text).toBe(TYPED);
+    });
+
+    it('waits for a turn that is about to begin, which may be its own', async () => {
+      await stopUnderIt();
+      knows('unknown', 'epoch2');
+      await goOn([], { ...IDLE, state: 'replying' });
+      expect(readDraft(tabId).text).toBe(TYPED);
+      log.add('user-1', userBody('what the phone said'));
+      log.setStatus({ turnStartedAt: new Date().toISOString() });
+      fake.watch.push('events', log.batch());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(readDraft(tabId).text).toBe(`${WORDS}\n${TYPED}`);
+    });
+
+    it('is asked after again when nobody could say yet', async () => {
+      await stopUnderIt();
+      fake.answer('chat.sendState', () => {
+        throw DROPPED;
+      });
+      await goOn();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(readDraft(tabId).text).toBe(TYPED);
+      knows('withdrawn', 'epoch2');
+      await comeBack();
+      expect(readDraft(tabId).text).toBe(`${WORDS}\n${TYPED}`);
+    });
   });
 });

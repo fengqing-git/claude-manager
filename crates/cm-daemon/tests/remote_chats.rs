@@ -15,6 +15,8 @@ mod accounts;
 mod answers;
 #[path = "chat/claude_desktop.rs"]
 mod claude_desktop;
+#[path = "remote_chats/closing.rs"]
+mod closing;
 #[path = "remote_chats/computer.rs"]
 mod computer;
 #[path = "remote_chats/disks.rs"]
@@ -71,6 +73,8 @@ mod rebuilt;
 mod recovery_support;
 #[path = "remote_chats/resumed.rs"]
 mod resumed;
+#[path = "remote_chats/rewound.rs"]
+mod rewound;
 #[path = "remote_chats/see.rs"]
 mod see;
 #[allow(dead_code)]

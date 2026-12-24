@@ -168,12 +168,16 @@ describe('continuing a session open somewhere else', () => {
     expect(continueSession).not.toHaveBeenCalled();
   });
 
-  it('continues as before when the check fails', async () => {
+  it('asks first when the check fails, and then does what the person says', async () => {
     const { connection } = openAt(new Error('the daemon is gone'));
     renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />, { connection });
     await userEvent.click(await screen.findByRole('button', { name: '繼續這段對話' }));
-    await waitFor(() => expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {}));
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('alertdialog', {
+      name: '還不能確定這段對話有沒有開在別處',
+    });
+    expect(continueSession).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: '在這裡也繼續' }));
+    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, { takesOver: true });
   });
 
   it('asks nothing for a session one of this app’s tabs holds', async () => {

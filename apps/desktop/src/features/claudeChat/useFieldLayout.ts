@@ -45,8 +45,12 @@ export function useFieldLayout(field: RefObject<HTMLTextAreaElement | null>, tex
   useLayoutEffect(() => {
     const element = field.current;
     if (!element) return;
+    const shared = rowOf(element);
+    // Never lower while the field is measured: with room for all of it, even for that instant, the
+    // conversation above would jump to its top.
+    if (shared) shared.style.minHeight = `${shared.offsetHeight}px`;
     element.style.height = 'auto';
-    const row = rowOf(element)?.clientWidth ?? 0;
+    const row = shared?.clientWidth ?? 0;
     const line = Number.parseFloat(getComputedStyle(element).minHeight);
     const isMeasurable = line > 0 && element.clientWidth > 0;
     if (!isTall && isMeasurable && text !== '' && element.scrollHeight > line + 1) {
@@ -59,6 +63,7 @@ export function useFieldLayout(field: RefObject<HTMLTextAreaElement | null>, tex
       setIsTall(false);
     }
     element.style.height = `${element.scrollHeight}px`;
+    if (shared) shared.style.minHeight = '';
   }, [field, text, isTall, rowWidth]);
 
   return isTall;

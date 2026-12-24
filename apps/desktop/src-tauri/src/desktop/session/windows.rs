@@ -13,7 +13,7 @@ impl Session {
         if self.windows.is_empty() {
             // Before Linux runs there is nothing to show yet. Google Chrome's display program
             // opens no window beside one that is there or on its way.
-            if self.is_ready {
+            if self.is_ready && !self.engine.bring_back(Instant::now()) {
                 self.engine.activate();
             }
             return;

@@ -1,4 +1,4 @@
-import { FilePenLine, ListTodo, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react';
+import { FilePenLine, ListTodo, ShieldAlert, ShieldCheck, ShieldX, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Button, Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
@@ -23,8 +23,12 @@ const ICONS: Record<ChatMode, ReactNode> = {
   plan: <ListTodo {...GLYPH} />,
   auto: <Sparkles {...GLYPH} />,
   bypass: <ShieldAlert {...GLYPH} />,
+  dontAsk: <ShieldX {...GLYPH} />,
 };
-/** Shift+Tab walks the modes the way it does in the terminal; bypass is never one key away. */
+/**
+ * Shift+Tab walks the modes the way it does in the terminal; bypass is never one key away, and
+ * from a mode that is not here the first step leads to `default`.
+ */
 const CYCLE: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 
 export function nextMode(mode: ChatMode): ChatMode {
@@ -167,7 +171,8 @@ export function ModePicker({
             selectedKeys={[mode]}
             onAction={(key) => pick(String(key) as ChatMode)}
           >
-            {ORDER.map((item) => (
+            {/* Nobody can switch to it, so it is listed only while Claude is in it. */}
+            {(mode === 'dontAsk' ? [mode, ...ORDER] : ORDER).map((item) => (
               <ChatMenuItem
                 key={item}
                 id={item}

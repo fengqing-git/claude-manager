@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError, DaemonError } from '@/ipc/errors';
 import type { MethodName } from '@/ipc/methods';
@@ -7,6 +7,7 @@ import type { InstalledPlugins, StoreCatalog, StoreCatalogQuery, StoreListing } 
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { useProgressStore } from '../data/installProgress';
+import { holdUpdates, PRESSES, pass, pressKey } from '../parts/updateTestKit';
 import { useStoreReach } from '../StoreGate';
 import { StorePage } from '../StorePage';
 import { StoreSidebarItem } from '../StoreSidebarItem';
@@ -620,6 +621,87 @@ describe('the 已安裝 tab', () => {
     expect(
       await within(card).findByRole('button', { name: '停止更新「對話匯出」' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('an update asked for on a card', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A card with the keyboard on its 「更新」, where time goes by only as the test says. */
+  async function showOnUpdate(name = '對話匯出', heading = '熱門插件') {
+    const connection = connectionAt();
+    const { finish } = holdUpdates(connection);
+    const { router, unmount } = renderStore(connection);
+    const card = cardIn(await findList(heading), name);
+    const update = await within(card).findByRole('button', { name: `更新「${name}」` });
+    act(() => update.focus());
+    vi.useFakeTimers();
+    return {
+      unmount,
+      update: () => within(card).getByRole('button', { name: `更新「${name}」` }),
+      ring: () => within(card).getByRole('button', { name: `停止更新「${name}」` }),
+      link: within(card).getByRole('link', { name }),
+      place: () => router.history.location.pathname,
+      finish: async () => {
+        finish();
+        await pass(150);
+        expect(within(card).getByText('已安裝')).toBeInTheDocument();
+      },
+    };
+  }
+
+  it.each([
+    { where: 'in the list', heading: '熱門插件', name: '對話匯出' },
+    { where: 'on the featured shelf', heading: '精選', name: '額度雷達' },
+  ])('leaves the keyboard on the card once it is in, $where', async ({ heading, name }) => {
+    const { update, ring, link, finish, unmount } = await showOnUpdate(name, heading);
+    await pressKey(update(), 'Enter');
+    expect(ring()).toHaveFocus();
+    await finish();
+    expect(link).toHaveFocus();
+    unmount();
+  });
+
+  it('leaves a keyboard alone that has gone elsewhere meanwhile', async () => {
+    const { update, finish, unmount } = await showOnUpdate();
+    await pressKey(update(), 'Enter');
+    const search = screen.getByRole('searchbox', { name: '搜尋插件' });
+    act(() => search.focus());
+    await finish();
+    expect(search).toHaveFocus();
+    unmount();
+  });
+
+  it('opens no page with a key that was meant for the ring', async () => {
+    const { update, link, place, finish, unmount } = await showOnUpdate();
+    await pressKey(update(), 'Enter');
+    await finish();
+    await pressKey(link, 'Enter');
+    expect(place()).toBe('/store');
+    await pass(600);
+    await pressKey(link, 'Enter');
+    expect(place()).toBe('/store/chat-export');
+    unmount();
+  });
+
+  it.each(PRESSES)('goes on when pressed twice in a row by $by', async ({ press }) => {
+    const { update, ring, unmount } = await showOnUpdate();
+    await press(update());
+    await press(ring());
+    expect(ring()).toBeInTheDocument();
+    unmount();
+  });
+
+  it.each(PRESSES)('stops once pressed a moment later by $by, and stays so', async ({ press }) => {
+    const { update, ring, unmount } = await showOnUpdate();
+    await press(update());
+    await pass(600);
+    await press(ring());
+    await press(update());
+    expect(update()).toBeInTheDocument();
+    unmount();
   });
 });
 

@@ -73,6 +73,7 @@ export async function tryCommand(
 /**
  * Sends one action whose answer is all that is left of what it asked for: when the connection
  * drops under it, it goes again under its key each time that is back, until the daemon answers.
+ * Refused then it stays unsure: a daemon that stopped in between knows no key it took before.
  */
 export async function commandUntilHeard(
   tabId: string,
@@ -86,7 +87,7 @@ export async function commandUntilHeard(
   while ('error' in outcome && isDisconnected(outcome.error) && (await whenBack(link))) {
     outcome = await tryCommand(tabId, kind, action, key);
   }
-  return outcome;
+  return 'error' in outcome ? { ...outcome, isUnsure: true } : outcome;
 }
 
 /** Says in the conversation why the daemon would not take a message. */

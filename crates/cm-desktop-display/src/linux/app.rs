@@ -24,6 +24,8 @@ const COLOR_SCHEME_KEY: &str = "color-scheme";
 
 pub(crate) struct App {
     pub kind: AppKind,
+    /// Who draws the buttons of its windows.
+    pub buttons: Buttons,
     env: Vec<(OsString, OsString)>,
     log: Option<PathBuf>,
     /// The app's executable, links resolved (`/usr/lib/claude-desktop/claude-desktop`,
@@ -36,10 +38,11 @@ pub(crate) struct App {
 }
 
 impl App {
-    pub fn new(kind: AppKind, env: Vec<(OsString, OsString)>) -> Self {
+    pub fn new(kind: AppKind, buttons: Buttons, env: Vec<(OsString, OsString)>) -> Self {
         let spec = kind.spec();
         Self {
             kind,
+            buttons,
             env,
             log: log_path(spec.log_name),
             program: match spec.program {

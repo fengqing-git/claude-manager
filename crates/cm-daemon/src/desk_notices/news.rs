@@ -10,7 +10,7 @@ use cm_proto::{
 };
 use jiff::Timestamp;
 
-use super::card::{Card, account};
+use super::card::{Card, Lasts, Matter, account};
 use super::chats::source_of;
 use super::sight::About;
 use super::text;
@@ -35,6 +35,18 @@ fn of_account(instance: InstanceId) -> DeskNoticeSource {
     }
 }
 
+/// A limit is over that `chat` kept messages for. Only the person can send them, so it stays
+/// until they saw that conversation, as the only such card that leads there.
+fn unsent(chat: &ChatRef, at: Timestamp, source: DeskNoticeSource, body: DeskNoticeBody) -> Card {
+    let opens = DeskNoticePlace::Chat { chat: chat.clone() };
+    let mut card = news("quota", at, source, body, opens);
+    card.about = About::chat(&chat.session);
+    card.lasts = Lasts::UntilSeen;
+    card.notice.stays_secs = None;
+    card.matters.push(Matter::Kept(chat.session.clone()));
+    card
+}
+
 /// An account's window was used up, or has room again: then it leads to the first of its
 /// conversations with messages `kept` for it, if any.
 pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) -> Card {
@@ -42,23 +54,26 @@ pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) 
     let account = DeskNoticePlace::Account {
         instance: alert.account,
     };
-    let (body, opens) = match alert.event {
-        AlertEvent::Reached { until } => (DeskNoticeBody::QuotaReached { window, until }, account),
+    let (body, first) = match alert.event {
+        AlertEvent::Reached { until } => (DeskNoticeBody::QuotaReached { window, until }, None),
         AlertEvent::Restored => {
             let waiting: u32 = kept.iter().map(|(_, count)| count).sum();
-            let first = kept
-                .first()
-                .map(|(chat, _)| DeskNoticePlace::Chat { chat: chat.clone() });
-            let waiting = (waiting > 0).then_some(waiting);
             let body = DeskNoticeBody::QuotaRestored {
                 window,
-                waiting,
+                waiting: (waiting > 0).then_some(waiting),
                 is_desktop: false,
             };
-            (body, first.unwrap_or(account))
+            (body, kept.iter().find(|(_, count)| *count > 0))
         }
     };
-    news("quota", at, of_account(alert.account), body, opens)
+    let source = of_account(alert.account);
+    let mut card = match first {
+        Some((chat, _)) => unsent(chat, at, source, body),
+        None => news("quota", at, source, body, account),
+    };
+    let limit = Matter::Limit(alert.account, alert.kind.clone());
+    card.matters.push(limit);
+    card
 }
 
 /// A limit of an account's second sign-in is over, for the conversation called `title`, which
@@ -70,8 +85,7 @@ pub(super) fn limit_over(over: &LimitOver, title: &str, at: Timestamp) -> Card {
         waiting: Some(over.waiting),
         is_desktop: true,
     };
-    let opens = DeskNoticePlace::Chat { chat: chat.clone() };
-    news("quota", at, source_of(chat, title), body, opens)
+    unsent(chat, at, source_of(chat, title), body)
 }
 
 /// The event `notice` as news, when it is any.

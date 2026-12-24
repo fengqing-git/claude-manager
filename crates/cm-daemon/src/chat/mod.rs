@@ -28,6 +28,7 @@ pub(crate) mod handlers;
 mod hidden;
 mod history;
 mod images;
+mod kept_messages;
 mod keys;
 pub(crate) mod known_controls;
 mod known_recall;

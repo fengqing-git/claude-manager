@@ -67,4 +67,60 @@ describe('a change of leads in the conversation', () => {
     expect(await screen.findByRole('note')).toHaveTextContent(said);
     view.unmount();
   });
+
+  it.each([
+    ['zh-TW', /^之前的對話不能用現在的 Claude 登入接著做，Work 從摘要開了新對話接手 · /],
+    ['zh-CN', /^之前的对话不能用现在的 Claude 登录接着做，Work 从摘要开了新对话接手 · /],
+    [
+      'en',
+      /^The current Claude sign-in can’t continue the earlier conversation; Work went on in a new one from a brief · /,
+    ],
+    [
+      'ja',
+      /^いまの Claude のサインインでは以前の会話を続けられないため、Work が要約をもとに新しい会話で引き継ぎました · /,
+    ],
+  ] as const)('says in %s that the sign-in had the lead go on anew', async (language, said) => {
+    const at = '2026-12-05T10:00:00Z';
+    const work = { worker: { account: 'a1' }, name: 'Work' };
+    const change: TeamLeadChange = { from: work, to: work, contextLost: true, at };
+    const view = renderWithProviders(
+      <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
+      { language },
+    );
+    const line = await screen.findByRole('note');
+    expect(line).toHaveTextContent(said);
+    expect(line.querySelector('svg')).toHaveClass('lucide-message-square-plus');
+    view.unmount();
+  });
+
+  it.each([
+    ['sign_in_ended', /^Work 登入失效，從摘要開了新對話接手 · /],
+    ['five_hour_limit', /^Work 5 小時額度用完，從摘要開了新對話接手 · /],
+  ] as const)('names no change of leads when one goes on anew after %s', async (cause, said) => {
+    const at = '2026-12-05T10:00:00Z';
+    const work = { worker: { account: 'a1' }, name: 'Work' };
+    const change: TeamLeadChange = { from: work, to: work, cause, contextLost: true, at };
+    const view = renderWithProviders(
+      <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
+    );
+    expect(await screen.findByRole('note')).toHaveTextContent(said);
+    view.unmount();
+  });
+
+  it('still names another lead that started afresh, no cause given', async () => {
+    const at = '2026-12-05T10:00:00Z';
+    const change: TeamLeadChange = {
+      from: { worker: { account: 'a1' }, name: 'Work' },
+      to: { worker: { account: 'a2' }, name: 'Personal' },
+      contextLost: true,
+      at,
+    };
+    const view = renderWithProviders(
+      <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
+    );
+    const line = await screen.findByRole('note');
+    expect(line).toHaveTextContent(/^Work 交給下一位，改由 Personal 擔任駕駛員，重新開始 · /);
+    expect(line.querySelector('svg')).toHaveClass('lucide-flag');
+    view.unmount();
+  });
 });

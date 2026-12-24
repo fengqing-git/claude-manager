@@ -76,6 +76,7 @@ function StoreContent() {
     <PageLayout
       header={
         <PageHeader
+          className={styles.storeHeader}
           title={t('store.title')}
           meta={meta}
           actions={
@@ -124,22 +125,23 @@ function StoreContent() {
 }
 
 /**
- * Closed to this member, or not known to be open yet, as right after signing in: the plugins
- * installed here, and why only those.
+ * Closed to this member, or not known to be open, as right after signing in or when asking is
+ * refused: the plugins installed here, and why only those.
  */
 function ClosedStore() {
   const { t } = useTranslation();
+  const { refusal } = useStoreStatus();
   const isClosed = useIsStoreClosed();
   const summary = useInstalledSummary();
   const openPlugin = useOpenPlugin();
-  const note = describeError(apiError('store_closed', 'the store is closed'), currentLanguage());
+  const problem = isClosed ? apiError('store_closed', 'the store is closed') : refusal;
   const meta = summary && t('store.list.installed', { count: summary.installed });
   return (
     <PageLayout header={<PageHeader title={t('store.title')} meta={meta} />}>
       <div className={styles.closed}>
         <p className={styles.closedNote}>
-          {isClosed ? <Info aria-hidden="true" /> : <Spinner size="small" />}
-          {isClosed ? note.title : t('common.loading')}
+          {problem ? <Info aria-hidden="true" /> : <Spinner size="small" />}
+          {problem ? describeError(problem, currentLanguage()).title : t('common.loading')}
         </p>
         <InstalledPlugins onOpenPlugin={openPlugin} />
       </div>

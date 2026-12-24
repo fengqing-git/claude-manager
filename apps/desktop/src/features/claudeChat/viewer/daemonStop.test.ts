@@ -6,12 +6,14 @@ import { stopTurn } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { MAX_IMAGES } from '../composerFiles';
+import { sendDraft } from '../composerSend';
 import { addDraftImages, readDraft, setDraftText } from '../draft/draftStore';
 import { startDaemonTab } from './daemonStart';
 import { FakeChatClient, freshHost, settle } from './daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE, iso, START_MS } from './fixtures/daemonLog';
 import { DESKTOP } from './fixtures/desktopFrame';
 import { userBody } from './fixtures/messages';
+import { MAX_QUEUE_PREVIEW_CHARS } from './limits';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
   terminalSizeOf: () => null,
@@ -120,6 +122,35 @@ describe('a stop before the turn began', () => {
       { kind: 'unqueue', entry: 'q2', isBackToBox: true },
     ]);
     expect(chat()?.waiting).toEqual([]);
+  });
+
+  it('puts back more than one message may hold, which goes once it is shortened', async () => {
+    const messages = ['a', 'b', 'c'].map((letter) => letter.repeat(90_000));
+    withdrawn = [...messages];
+    stopTurn(tabId);
+    log.setQueue(
+      messages.map((text, at) => entry(`q${at}`, text.slice(0, MAX_QUEUE_PREVIEW_CHARS), at === 0)),
+    );
+    log.setStatus({ state: 'idle' });
+    push();
+    const whole = messages.join('\n');
+    const isBox = (text: string) => box() === text;
+    await vi.waitFor(() => expect(isBox(whole)).toBe(true));
+    expect(chat()?.waiting).toEqual([]);
+
+    const sent = () => actions().filter(({ kind }) => kind === 'send');
+    expect(await sendDraft(tabId)).toBe('kept');
+    expect(sent()).toEqual([]);
+    expect(isBox(whole)).toBe(true);
+    expect(chat()?.items.at(-1)).toMatchObject({ kind: 'notice', code: 'message_too_long' });
+
+    setDraftText(tabId, whole.slice(0, -1));
+    expect(isBox(whole.slice(0, -1))).toBe(true);
+    const short = messages.slice(0, 2).join('\n');
+    setDraftText(tabId, short);
+    expect(await sendDraft(tabId)).toBe('sent');
+    expect(sent().map(({ text }) => text === short)).toEqual([true]);
+    expect(box()).toBe('');
   });
 
   it('leaves what is not the person’s in the list', async () => {

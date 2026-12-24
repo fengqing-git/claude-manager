@@ -134,6 +134,36 @@ describe('parseHistoryMessage', () => {
     ]);
   });
 
+  it('reads how large each image is drawn, and nothing it cannot trust', () => {
+    const sizesOf = (images: number, sizes: unknown) => {
+      const items = [{ k: 'user', text: 'look', images, sizes }];
+      const message = parseHistoryMessage({ type: 'history_chunk', requestId: 'h-1', items });
+      const [item] = message?.type === 'history_chunk' ? message.items : [];
+      return item?.k === 'user' ? item.sizes : null;
+    };
+    const wide = { width: 1600, height: 1000 };
+    expect(sizesOf(2, [[1600, 1000], null])).toEqual([wide, null]);
+    const unsound = [
+      [0, 10],
+      [10, -1],
+      [10.5, 10],
+      [65_536, 10],
+      ['1600', 1000],
+      [1600],
+      [1600, 1000, 1],
+      { width: 1600, height: 1000 },
+      'auto',
+    ];
+    for (const size of unsound) expect(sizesOf(2, [[1600, 1000], size])).toEqual([wide, null]);
+    // Which is whose goes by their order alone, so there is one for each or none.
+    for (const sizes of [[[1600, 1000]], [[1600, 1000], null, null], [null, null], {}, 'x', null]) {
+      expect(sizesOf(2, sizes)).toBeUndefined();
+    }
+    const many = Array.from({ length: 100 }, () => [1600, 1000]);
+    expect(sizesOf(105, many)).toHaveLength(100);
+    expect(sizesOf(0, [])).toBeUndefined();
+  });
+
   it('comes through the same door as every other line', () => {
     const line = JSON.stringify({ type: 'history_end', requestId: 'h-1', chunks: 2 });
     expect(parseBridgeLine(line)).toEqual({
@@ -201,6 +231,20 @@ describe('historyChatItems', () => {
     );
     expect(found).toMatchObject({ savedImages: { session: ID, ref: 'ref-1', count: 2 } });
     expect(lost).not.toHaveProperty('savedImages');
+  });
+
+  it('says how large a saved message’s images are when its session does', () => {
+    const sizes = [{ width: 1600, height: 1000 }, null];
+    const [told, untold] = historyChatItems(
+      [
+        { k: 'user', text: 'a', images: 2, ref: 'ref-1', sizes },
+        { k: 'user', text: 'b', images: 2, ref: 'ref-2' },
+      ],
+      ID,
+    );
+    expect(told).toMatchObject({ savedImages: { ref: 'ref-1', count: 2, sizes } });
+    expect(untold).toMatchObject({ savedImages: { ref: 'ref-2', count: 2 } });
+    expect(untold).not.toHaveProperty('savedImages.sizes');
   });
 
   it('shows Claude’s own moves into and out of a worktree as the rows a live session shows', () => {

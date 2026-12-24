@@ -11,6 +11,7 @@
 //! daemon with nobody watching; the runner follows them through the host's tap.
 
 pub(crate) mod attach;
+mod batches;
 mod engine;
 mod fit;
 pub(crate) mod handlers;

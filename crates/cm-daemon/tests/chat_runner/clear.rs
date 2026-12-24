@@ -2,7 +2,9 @@
 //! beside it does not, and an account that stops ends the conversation with it.
 
 use cm_daemon::testing::{ProbeEvent, ProbeLaunch};
-use cm_proto::chat::{ChatEndReason, ChatEventBody, ItemBody};
+use cm_proto::chat::{
+    ChatAction, ChatCommand, ChatEndReason, ChatEventBody, ItemBody, PermissionModeId,
+};
 use cm_proto::method;
 use cm_proto::{ChatHostEndedBy, ChatHostState, StopInstance};
 use serde_json::{Value, json};
@@ -79,6 +81,62 @@ async fn clear_goes_on_as_the_next_conversation_on_the_same_claude() {
     .await;
     let kept: Value = serde_json::from_slice(&kept).unwrap();
     assert_eq!(kept["chats"], json!([SESSION, NEXT]), "the whole chain");
+    run.stop().await;
+}
+
+/// Nothing was said since, so there is nothing to resume: what was cleared would be back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn full_access_right_after_clear_goes_on_in_a_session_of_its_own() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let mut probe = run
+        .chat(&host.id, ProbeLaunch::Resume(SESSION.into()))
+        .await;
+    let mut viewer = open(&mut probe).await;
+    file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
+    let said = json!({"kind": "user", "text": "before", "origin": "composer", "images": 0});
+    let clear = json!({"kind": "command_output", "name": "clear", "args": "", "text": ""});
+    run.say(&host.id, &[hello(SESSION), event(said), event(clear)]);
+    commands_until(&run.bridge(&host.id), |command| {
+        command["type"] == "read_modes"
+    })
+    .await;
+    let is_said = |body: &ChatEventBody| {
+        matches!(body, ChatEventBody::ItemAdded { item }
+            if matches!(item.body, ItemBody::User { .. }))
+    };
+    viewer.until(&mut probe, |viewer| viewer.has(is_said)).await;
+    // `/clear` itself shows nowhere yet.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    let full_access = ChatCommand {
+        chat: probe.status().chat,
+        key: "full".into(),
+        action: ChatAction::SetMode {
+            mode: PermissionModeId::Bypass,
+            confirm_dangerous: true,
+        },
+        viewer: None,
+    };
+    let switched = probe.command(full_access, Vec::new()).await;
+    assert!(switched.is_ok(), "{switched:?}");
+    let args = file_until(&run.ctl_file("claude-2.args"), |bytes| !bytes.is_empty()).await;
+    let args: Vec<String> = serde_json::from_slice(&args).unwrap();
+    assert!(!args.iter().any(|arg| arg == "--resume" || arg == SESSION));
+    let at = args.iter().position(|arg| arg == "--session-id").unwrap();
+    let next = args[at + 1].clone();
+    run.say(&host.id, &[hello(&next)]);
+    let goes_on = |body: &ChatEventBody| matches!(body, ChatEventBody::Cleared { next: named } if named.session == next);
+    viewer.until(&mut probe, |viewer| viewer.has(goes_on)).await;
+    let kept = file_until(&probe.folder().join("conversation.json"), |bytes| {
+        contains(bytes, next.as_bytes())
+    })
+    .await;
+    let kept: Value = serde_json::from_slice(&kept).unwrap();
+    assert_eq!(kept["chats"], json!([SESSION, next]));
+    assert_eq!(kept["start"], json!({"kind": "new", "session": next}));
+    let status = probe.status();
+    assert_eq!((status.chat.session, status.ended), (next, None));
     run.stop().await;
 }
 

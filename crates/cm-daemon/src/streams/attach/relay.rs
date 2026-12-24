@@ -71,6 +71,12 @@ pub(super) async fn relay(
                         Decision::Drop => Ok(()),
                     },
                     Some(SessionOutput::Exit(status)) => {
+                        // The account says why before it ends the program; with both there, the
+                        // end may have been taken first.
+                        if is_ending_open && let Ok(reason) = ending.try_recv() {
+                            let notice = Notice::new(reason, Some(info.instance));
+                            let _ = send(&mut sink, &StreamEvent::Notice(notice)).await;
+                        }
                         let _ = send(&mut sink, &StreamEvent::Exit(status)).await;
                         break;
                     }
@@ -141,7 +147,7 @@ async fn read_client(
         let message = match frame {
             Ok(Frame::Data(bytes)) => {
                 // Keys, pastes and mouse reports alike.
-                typed.touch();
+                typed.note(&bytes);
                 SessionInput::Data(bytes)
             }
             Ok(Frame::Control(json)) => match serde_json::from_slice::<StreamCommand>(&json) {
@@ -215,4 +221,44 @@ async fn replay(input: &mpsc::Sender<SessionInput>, early: EarlyInput) -> bool {
         }
     }
     true
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use cm_model::{InstanceId, Preferences};
+    use cm_platform::ipc::Stream as IpcStream;
+    use cm_proto::{ExitStatus, FrameCodec, NoticeCode};
+    use tokio::sync::watch;
+    use tokio_util::codec::Framed;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_client_hears_why_the_account_stopped_when_the_program_ended_with_it() {
+        let (_changes, preferences) = watch::channel(Preferences::default());
+        let instance = InstanceId::generate();
+        let why = NoticeCode::InstanceStopping;
+        // Which of the two is taken first is left to chance.
+        for _ in 0..32 {
+            let (here, there) = IpcStream::pair().unwrap();
+            let (sink, frames) = Framed::new(here, FrameCodec::new()).split();
+            relay(
+                sink,
+                frames,
+                OpenedSession::ended_with_its_account(instance, why),
+                EarlyInput::default(),
+                false,
+                false,
+                ClipboardGate::new(false, preferences.clone()),
+            )
+            .await;
+            let heard: Vec<StreamEvent> = Framed::new(there, FrameCodec::new())
+                .map(|frame| frame.unwrap().decode_control().unwrap().unwrap())
+                .collect()
+                .await;
+            let notice = Notice::new(why, Some(instance));
+            let exit = StreamEvent::Exit(ExitStatus::Code(0));
+            assert_eq!(heard, [StreamEvent::Notice(notice), exit]);
+        }
+    }
 }

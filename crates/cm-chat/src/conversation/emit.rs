@@ -191,8 +191,7 @@ impl Conversation {
             Some(Purpose::FirstMode) => self.first_mode_timed_out(),
             Some(Purpose::ModelAnswer) => self.model_switch_timed_out(),
             Some(Purpose::EffortAnswer) => self.effort_switch_timed_out(),
-            // The switch goes on after every input, this one too.
-            Some(Purpose::SwitchRest) => {}
+            Some(Purpose::SwitchRest) => self.switch_rested(),
             Some(Purpose::PlanDeadline) => self.plan_deadline_passed(),
             Some(Purpose::PlanFooter) => self.plan_footer_waited(),
             Some(Purpose::UltracodeAnswer) => self.ultracode_timed_out(),

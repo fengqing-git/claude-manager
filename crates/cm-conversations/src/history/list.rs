@@ -4,9 +4,9 @@
 //! list does) only when its page is asked for. The cursor is the last conversation a page
 //! looked at, so pages stay in step while new conversations come in at the top.
 //!
-//! As the daemon's own list, and unlike `history.py`'s, a conversation only given a name
-//! counts, and only session ids in Claude Code's lower case are listed. One whose folder names
-//! no working directory anywhere is listed under the folder itself.
+//! As in the daemon's own list and in `history.py`'s, a conversation only given a name counts.
+//! Unlike in the latter, only session ids in Claude Code's lower case are listed, and one whose
+//! folder names no working directory anywhere is listed under the folder itself.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;

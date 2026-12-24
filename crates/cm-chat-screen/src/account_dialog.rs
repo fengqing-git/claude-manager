@@ -8,10 +8,12 @@
 //!   continue`, unnumbered, the cursor on the first. Choosing the copy asks `Copy this session to
 //!   <account>?` with `Continue` and `Go Back`; no option has the cursor until it takes keys,
 //!   half a second after it opens, and then `Go Back` has it.
-//! - 2.1.353 may name the signed-in account on a `Using` row, may offer `Continue, and don't ask
-//!   again for <account>` (never the app's choice: Claude Code would remember it, and taking the
-//!   person's consent back could not undo that), and says on the second screen that the
-//!   organization's admins may be able to read the conversation.
+//! - 2.1.353 names the signed-in account on a `Using` row and writes its footers in lower case.
+//!   Where one of the two is an API key it says how to go back, between the accounts and the
+//!   options, and offers no `Change login`. It may offer `Continue, and don't ask again for
+//!   <account>` (never the app's choice: Claude Code would remember it, and taking the person's
+//!   consent back could not undo that), and may say on the second screen that the organization's
+//!   admins may be able to read the conversation.
 
 use crate::input::{ARROW_DOWN, ARROW_UP};
 use crate::js_text;
@@ -22,21 +24,36 @@ pub const TAIL_ROWS: usize = 40;
 const TITLE: &str = "This session belongs to another account";
 const STARTED_AS: &str = "Started as";
 const SIGNED_IN_AS: [&str; 2] = ["Logged in as", "Using"];
+/// What stands for an account the dialog cannot name.
+const UNNAMED: &str = "another account";
 const EXIT: &str = "Exit Claude Code";
 const CHANGE_LOGIN: &str = "Change login";
 const COPY: (&str, &str) = ("Copy to", "and continue");
 const DONT_ASK_AGAIN: &str = "Continue, and don't ask again for";
+/// How 2.1.353 says to go back to the API key, or the profile, the conversation began with: its
+/// first and last words.
+const WAY_BACK: (&str, &str) = ("To go back, exit,", "then resume.");
 const CONFIRM: (&str, &str) = ("Copy this session to", "?");
 const CONTINUE: &str = "Continue";
 const GO_BACK: &str = "Go Back";
+/// As 2.1.330 writes it.
 const FOOTER: &str = "Enter to confirm";
 /// What the second screen says, in the versions known.
 const SHARES: [&str; 2] = [
     "Continuing this conversation in a new account shares its history, including the files that Claude read, with that account.",
     "Continuing this conversation in a new account shares its history, including the files that Claude read, with that account. Its organization's admins may be able to read it.",
 ];
+/// How the paragraph on either screen starts.
+const SAID: [&str; 2] = [WAY_BACK.0, "Continuing this conversation"];
 /// Rows a wrapped label or option may take.
 const MAX_WRAPPED_ROWS: usize = 4;
+/// Rows a wrapped paragraph may take.
+const MAX_SAID_ROWS: usize = 2 * MAX_WRAPPED_ROWS;
+/// `Started as` is looked for in so many rows under the title: it is the first text there in the
+/// versions known, and one to come may say something before it.
+const STARTED_AS_WITHIN: usize = 8;
+/// How the lines start that Claude Code draws over its dialogs and around its prompt box.
+const LINES: [&str; 2] = ["▔▔▔▔▔▔▔▔", "────────"];
 
 /// An option of the first screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,14 +82,16 @@ pub enum AccountDialog {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChooseScreen {
-    /// The account the conversation belongs to, as the dialog names it.
+    /// The account the conversation belongs to, as the dialog names it; `None` where it only
+    /// says `another account`.
     pub started_as: Option<String>,
     /// The account Claude Code is signed in as.
     pub signed_in_as: Option<String>,
     pub options: Vec<AccountOption>,
     pub cursor: Option<usize>,
     /// It is exactly as 2.1.330 showed it on a real screen: `Logged in as`, then `Exit Claude
-    /// Code`, `Change login` and the copy. Other forms are read from 2.1.353's strings only.
+    /// Code`, `Change login` and the copy. 2.1.353's forms never are: the app has not been tried
+    /// on them.
     pub is_recorded: bool,
 }
 
@@ -83,7 +102,8 @@ pub struct ConfirmScreen {
     pub options: Vec<ConfirmOption>,
     /// `None` until the screen takes keys.
     pub cursor: Option<usize>,
-    /// It says what 2.1.330 said on a real screen, not 2.1.353's sentence about admins.
+    /// It is as 2.1.330 showed it on a real screen, with neither 2.1.353's footer nor its
+    /// sentence about admins.
     pub is_recorded: bool,
 }
 
@@ -187,6 +207,12 @@ fn is_confirm_title(row: &str) -> bool {
     leads_with(row, CONFIRM.0) && !row.starts_with("Copy this session to Claude")
 }
 
+/// 2.1.353 writes it in lower case.
+fn is_footer(row: &str) -> bool {
+    row.get(..FOOTER.len())
+        .is_some_and(|words| words.eq_ignore_ascii_case(FOOTER))
+}
+
 fn is_option_start(text: &str) -> bool {
     text == EXIT
         || text == CHANGE_LOGIN
@@ -201,15 +227,39 @@ pub fn account_dialog(screen: &str) -> Option<AccountDialog> {
         .iter()
         .rposition(|row| *row == TITLE || is_confirm_title(row))?;
     let body = &rows[start..];
-    let end = body.iter().rposition(|row| row.starts_with(FOOTER))?;
+    let end = body.iter().rposition(|row| is_footer(row))?;
     if body[end + 1..].iter().any(|row| !row.is_empty()) {
         return None;
     }
-    if body[0] == TITLE {
-        choose(&body[1..end]).map(AccountDialog::Choose)
+    // Only a screen with 2.1.330's footer may count as recorded, and it gets no leeway.
+    let is_330 = body[end].starts_with(FOOTER);
+    let body = if is_330 {
+        body[..end].to_vec()
     } else {
-        confirm(&body[..end]).map(AccountDialog::Confirm)
+        set_apart(&body[..end])
+    };
+    if body[0] == TITLE {
+        choose(&body[1..], is_330).map(AccountDialog::Choose)
+    } else {
+        confirm(&body, is_330).map(AccountDialog::Confirm)
     }
+}
+
+/// `rows` with a blank one before the paragraph and before the options: 2.1.353 was recorded
+/// without its blank rows, so whether it has them there is not known.
+fn set_apart<'a>(rows: &[&'a str]) -> Vec<&'a str> {
+    let mut apart = Vec::with_capacity(rows.len() + 2);
+    let mut has_options = false;
+    for row in rows {
+        let (text, _) = marked(row);
+        let is_first_option = !has_options && (is_option_start(text) || text == CONTINUE);
+        if is_first_option || SAID.iter().any(|start| row.starts_with(*start)) {
+            apart.push("");
+        }
+        has_options |= is_first_option;
+        apart.push(*row);
+    }
+    apart
 }
 
 /// The rows of a block, wrapped rows joined: each starts with one of `starts`.
@@ -231,36 +281,68 @@ fn blocks(rows: &[&str], starts: impl Fn(&str) -> bool) -> Option<Vec<String>> {
     Some(found.into_iter().map(|(text, _)| text).collect())
 }
 
-/// The first screen, between its title and its footer.
-fn choose(rows: &[&str]) -> Option<ChooseScreen> {
-    let groups: Vec<&[&str]> = rows
-        .split(|row| row.is_empty())
-        .filter(|group| !group.is_empty())
-        .collect();
-    let [who, options] = groups[..] else {
-        return None;
-    };
+/// The label an account's row starts with.
+fn label_of(row: &str) -> Option<&'static str> {
+    std::iter::once(STARTED_AS)
+        .chain(SIGNED_IN_AS)
+        .find(|label| leads_with(row, label))
+}
+
+/// Whom the first screen names.
+struct Accounts {
+    started_as: Option<String>,
+    signed_in_as: Option<String>,
+    signed_in_label: &'static str,
+}
+
+fn accounts(rows: &[&str], is_330: bool) -> Option<Accounts> {
     let mut started_as = None;
     let mut signed_in_as = None;
     let mut signed_in_label = None;
-    let label_of = |row: &str| {
-        std::iter::once(STARTED_AS)
-            .chain(SIGNED_IN_AS)
-            .find(|label| leads_with(row, label))
-    };
-    for line in blocks(who, |row| label_of(row).is_some())? {
+    for line in blocks(rows, |row| label_of(row).is_some())? {
         let label = label_of(&line)?;
         let value = after(&line, label)?.to_owned();
+        // With no blank row between, what is said under a name would be read as part of it.
+        let is_sentence = !is_330 && value.ends_with(['.', ':', '?', '!']);
         let slot = if label == STARTED_AS {
             &mut started_as
         } else {
             signed_in_label = Some(label);
             &mut signed_in_as
         };
-        if value.is_empty() || slot.replace(value).is_some() {
+        if value.is_empty() || is_sentence || slot.replace(value).is_some() {
             return None;
         }
     }
+    Some(Accounts {
+        started_as,
+        signed_in_as,
+        signed_in_label: signed_in_label?,
+    })
+}
+
+/// Whether `rows` are the one paragraph known between the accounts and the options.
+fn is_way_back(rows: &[&str]) -> bool {
+    let said = rows.join(" ");
+    rows.len() <= MAX_SAID_ROWS && said.starts_with(WAY_BACK.0) && said.ends_with(WAY_BACK.1)
+}
+
+/// The first screen, between its title and its footer; `is_330` where that is 2.1.330's.
+fn choose(rows: &[&str], is_330: bool) -> Option<ChooseScreen> {
+    let groups: Vec<&[&str]> = rows
+        .split(|row| row.is_empty())
+        .filter(|group| !group.is_empty())
+        .collect();
+    let (who, options, has_way_back) = match groups[..] {
+        [who, options] => (who, options, false),
+        [who, said, options] if is_way_back(said) => (who, options, true),
+        _ => return None,
+    };
+    let Accounts {
+        started_as,
+        signed_in_as,
+        signed_in_label,
+    } = accounts(who, is_330)?;
     let marks: Vec<(&str, bool)> = options.iter().map(|row| marked(row)).collect();
     let texts: Vec<&str> = marks.iter().map(|(text, _)| *text).collect();
     let mut cursor = None;
@@ -280,7 +362,9 @@ fn choose(rows: &[&str]) -> Option<ChooseScreen> {
         .iter()
         .map(|text| option(text, shown))
         .collect::<Option<Vec<_>>>()?;
-    let is_recorded = signed_in_label == Some(SIGNED_IN_AS[0])
+    let is_recorded = is_330
+        && !has_way_back
+        && signed_in_label == SIGNED_IN_AS[0]
         && matches!(
             options[..],
             [
@@ -290,7 +374,7 @@ fn choose(rows: &[&str]) -> Option<ChooseScreen> {
             ]
         );
     Some(ChooseScreen {
-        started_as,
+        started_as: started_as.filter(|account| account != UNNAMED),
         signed_in_as,
         options,
         cursor,
@@ -320,8 +404,8 @@ fn option(text: &str, shown: [Option<&str>; 2]) -> Option<AccountOption> {
         .then(|| AccountOption::Copy(account.to_owned()))
 }
 
-/// The second screen, from its title to its footer.
-fn confirm(rows: &[&str]) -> Option<ConfirmScreen> {
+/// The second screen, from its title to its footer; `is_330` where that is 2.1.330's.
+fn confirm(rows: &[&str], is_330: bool) -> Option<ConfirmScreen> {
     let groups: Vec<&[&str]> = rows
         .split(|row| row.is_empty())
         .filter(|group| !group.is_empty())
@@ -329,7 +413,7 @@ fn confirm(rows: &[&str]) -> Option<ConfirmScreen> {
     let [title, said, options] = groups[..] else {
         return None;
     };
-    if title.len() > MAX_WRAPPED_ROWS || said.len() > 2 * MAX_WRAPPED_ROWS {
+    if title.len() > MAX_WRAPPED_ROWS || said.len() > MAX_SAID_ROWS {
         return None;
     }
     let title = title.join(" ");
@@ -359,11 +443,12 @@ fn confirm(rows: &[&str]) -> Option<ConfirmScreen> {
         account: account.to_owned(),
         options: found,
         cursor,
-        is_recorded: shares == 0,
+        is_recorded: is_330 && shares == 0,
     })
 }
 
-/// Whether a `Screen::fresh_tail` holds a title of the dialog: then it holds everything under it.
+/// Whether a `Screen::fresh_tail` holds a title of the dialog: then it holds everything under it,
+/// which is all that tells the dialog, known or not, from a conversation about it.
 pub fn is_fresh_enough(fresh: &str) -> bool {
     fresh
         .split('\n')
@@ -373,7 +458,24 @@ pub fn is_fresh_enough(fresh: &str) -> bool {
 
 /// Whether `screen` shows the dialog at all, known or not: then the person may have to choose.
 pub fn is_shown(screen: &str) -> bool {
-    screen.split('\n').map(unboxed).any(|row| row == TITLE) || account_dialog(screen).is_some()
+    let rows: Vec<&str> = screen.split('\n').map(unboxed).collect();
+    let title = rows.iter().rposition(|row| *row == TITLE);
+    title.is_some_and(|title| is_of_dialog(&rows[title + 1..])) || account_dialog(screen).is_some()
+}
+
+/// Whether the rows under a title are the dialog's own. A conversation about it may hold the
+/// title without the accounts, or all of it, pasted: then the line over the prompt box, or over
+/// another dialog, comes further down.
+fn is_of_dialog(under: &[&str]) -> bool {
+    let names_accounts = under
+        .iter()
+        .take(STARTED_AS_WITHIN)
+        .any(|row| leads_with(row, STARTED_AS));
+    names_accounts && !under.iter().any(|row| is_line(row))
+}
+
+fn is_line(row: &str) -> bool {
+    LINES.iter().any(|start| row.starts_with(*start))
 }
 
 #[cfg(test)]

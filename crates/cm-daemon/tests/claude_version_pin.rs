@@ -5,7 +5,7 @@
 //! name in the account's setup.
 //!
 //! Accounts that start use the fixture machine profile: one made through `instance.create`
-//! first runs the disk initializer, which the fake guest has no answer for.
+//! first runs the disk initializer.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 

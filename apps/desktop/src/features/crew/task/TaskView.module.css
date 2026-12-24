@@ -24,9 +24,9 @@
   padding: 0 16px 10px;
 }
 
-/* The box keeps its size; only the cards give way. */
-.foot > :not(.cards) {
-  flex: none;
+/* The cards give way first, then the box (claudeChat/Composer.module.css): Send stays in sight. */
+.foot > :has([data-field-row]) {
+  min-height: 0;
 }
 
 .view[data-at="middle"] .foot {
@@ -45,7 +45,7 @@
   --cards-fade-start: 0px;
   --cards-fade-end: 0px;
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 1000000 auto;
   flex-direction: column;
   gap: 10px;
   min-height: 0;

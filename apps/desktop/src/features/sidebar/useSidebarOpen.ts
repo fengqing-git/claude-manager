@@ -3,6 +3,7 @@
 // Claude Code going back to a worktree by itself). The click, the menu's 「接續對話」 and its
 // 「複製成新對話」 all go the same way: an account that is stopped starts with it, as with 「＋」,
 // and, for taking it up, the person is asked when it is open somewhere else.
+import { useNavigate } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
@@ -19,6 +20,7 @@ import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminal
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView, OpenConversation } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
+import { useAwayFolder } from './awayFolder';
 import { revealTask, revealWhenHeld } from './pendingTaskReveal';
 import {
   type ChatTaskNode,
@@ -84,6 +86,8 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
   const client = useDaemon();
   const host = useHost();
   const sides = useBothSides(view);
+  const awayOf = useAwayFolder(view.instance.id);
+  const navigate = useNavigate();
   const { slot } = view.instance;
   const cantStart = useCantStart(view) !== undefined;
   const [isBlocked, setBlocked] = useState(false);
@@ -184,6 +188,18 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
   };
 
   const sayLinuxOnly = (node: ConversationNode) => {
+    const away = awayOf(node.projectPath);
+    if (away) {
+      showToast({
+        title: away.title,
+        description: away.hint,
+        action: {
+          label: t('errorAction.openFolders'),
+          onAction: () => void navigate({ to: '/folders' }),
+        },
+      });
+      return;
+    }
     const command = linuxResumeCommand(node);
     showToast({
       title: t('sidebar.linuxOnly.title'),

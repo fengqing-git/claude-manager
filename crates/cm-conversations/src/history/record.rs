@@ -1,13 +1,17 @@
 //! What one record shows and says, by the decisions of the guest's `history.py`: a person's
-//! message or a stopped turn from a `user` record, text, thinking and tool calls from an
-//! `assistant` one, the results and the background tasks' last words they bring, and the
-//! titles Claude Code writes. Everything borrows from the parsed record.
+//! message or a stopped turn from a `user` record, what they said while Claude was working from
+//! an `attachment` one, text, thinking and tool calls from an `assistant` one, the results and
+//! the background tasks' last words they bring, and the titles Claude Code writes. Everything
+//! borrows from the parsed record.
 
+use cm_chat::translate::{
+    HOST_JOB_START, HOST_RUN, ended_server_tool, how_it_left, left_with_one, moved_to_task,
+};
 use cm_chat_proto::TaskEnd;
 use serde_json::Value;
 
 use super::strings::{clean, first_chars, is_plain_name, py_str, py_trim};
-use crate::prompt::{is_truthy, person_message};
+use crate::prompt::{PersonMessage, is_truthy, person_message, put_in_message};
 
 /// Tools whose call starts a subagent.
 pub(crate) const AGENT_TOOLS: [&str; 2] = ["Agent", "Task"];
@@ -51,7 +55,13 @@ impl Draft<'_> {
 
     /// Whether it is an item of its own; else it only adds to its call.
     pub(crate) fn has_row(&self) -> bool {
-        !matches!(self, Draft::TaskEnded(word) if word.end.is_none())
+        !matches!(self, Draft::TaskEnded(word) if word.ending == Ending::Began)
+    }
+}
+
+impl<'a> From<PersonMessage<'a>> for Draft<'a> {
+    fn from(PersonMessage { text, images }: PersonMessage<'a>) -> Self {
+        Self::User { text, images }
     }
 }
 
@@ -63,10 +73,35 @@ pub(crate) struct Notification {
     pub(crate) call: Option<String>,
     /// The CLI's own name for the task.
     pub(crate) task: Option<String>,
-    /// How it ended; None for a command on the computer that only began with it.
-    pub(crate) end: Option<TaskEnd>,
+    pub(crate) ending: Ending,
     pub(crate) summary: String,
     pub(crate) result: Option<String>,
+}
+
+/// What a background task's last word says of its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// How it ended, in the CLI's word for it.
+    Said(TaskEnd),
+    /// A command on the computer, completed to the CLI however it left: its answer tells.
+    Answered,
+    /// A command on the computer that only began with it.
+    Began,
+}
+
+impl Notification {
+    /// How the task ended, the `command` it ran being known or not; None where it only began.
+    pub(crate) fn end(&self, command: Option<&str>) -> Option<TaskEnd> {
+        match self.ending {
+            Ending::Said(end) => Some(end),
+            Ending::Answered => {
+                let answer = self.result.as_deref().unwrap_or_default();
+                let with_one = command.map_or(TaskEnd::Failed, left_with_one);
+                Some(how_it_left(answer, with_one))
+            }
+            Ending::Began => None,
+        }
+    }
 }
 
 pub(crate) fn flag(record: &Value, name: &str) -> bool {
@@ -104,8 +139,9 @@ pub(crate) fn drafts(record: &Value) -> Vec<Draft<'_>> {
             drafts
         }
         Some("assistant") => assistant_drafts(record),
-        Some("attachment") => notification(record)
-            .map(Draft::TaskEnded)
+        Some("attachment") => message(record)
+            .map(Draft::from)
+            .or_else(|| notification(record).map(Draft::TaskEnded))
             .into_iter()
             .collect(),
         _ => Vec::new(),
@@ -133,13 +169,15 @@ fn user_drafts(record: &Value) -> Vec<Draft<'_>> {
             return vec![Draft::Stopped];
         }
     }
-    person_message(record)
-        .map(|message| Draft::User {
-            text: message.text,
-            images: message.images,
-        })
-        .into_iter()
-        .collect()
+    message(record).map(Draft::from).into_iter().collect()
+}
+
+/// The person's message this record holds: a turn's prompt, or one put in among Claude's work.
+pub(crate) fn message(record: &Value) -> Option<PersonMessage<'_>> {
+    match kind(record)? {
+        "attachment" => put_in_message(record),
+        _ => person_message(record),
+    }
 }
 
 /// Whether Claude Code wrote the reply itself rather than a model: an API error, or the
@@ -245,7 +283,7 @@ pub(crate) fn started_agent(record: &Value) -> Option<&str> {
 }
 
 /// What the CLI itself told Claude of a background task: in a message of its own when Claude had
-/// nothing to do, else put in among what Claude was working on, which `history.py` does not read.
+/// nothing to do, else put in among what Claude was working on.
 fn told_of_task(record: &Value) -> Option<&Value> {
     let (told, words) = match kind(record)? {
         "user" => (record, content(record)?),
@@ -276,46 +314,24 @@ pub(crate) fn notification(record: &Value) -> Option<Notification> {
     let call = name("tool-use-id");
     let summary = between(head, "<summary>", "</summary>", false);
     let result = between(&text, "<result>", "</result>", true);
-    let end = match tagged_word(head, "status")? {
-        "failed" => Some(TaskEnd::Failed),
-        "killed" | "stopped" => Some(TaskEnd::Stopped),
-        _ if call.is_some() => Some(TaskEnd::Done),
+    let ending = match tagged_word(head, "status")? {
+        "failed" => Ending::Said(TaskEnd::Failed),
+        "killed" | "stopped" => Ending::Said(TaskEnd::Stopped),
         // The CLI calls one to a server completed once that answered, whatever the answer is.
-        _ => match server_tool(summary?)? {
-            "host/run" => Some(how_it_left(result?)?),
-            "host/job_start" => None,
-            _ => Some(TaskEnd::Done),
+        _ => match summary.and_then(ended_server_tool) {
+            Some(HOST_RUN) => Ending::Answered,
+            Some(HOST_JOB_START) => Ending::Began,
+            None if call.is_none() => return None,
+            _ => Ending::Said(TaskEnd::Done),
         },
     };
     Some(Notification {
         call,
         task: name("task-id"),
-        end,
+        ending,
         summary: summary.map_or_else(String::new, |text| clean(text, MAX_SUMMARY_CHARS)),
         result: result.map(str::to_owned),
     })
-}
-
-/// The server and the tool of `MCP task k1 (host/run) completed.`
-fn server_tool(summary: &str) -> Option<&str> {
-    let (_, named) = summary.strip_prefix("MCP task ")?.split_once(" (")?;
-    Some(named.split_once(')')?.0)
-}
-
-/// How a command on the computer left, by the words its answer begins with (`cm-hostctl`).
-fn how_it_left(answer: &str) -> Option<TaskEnd> {
-    let answer = answer.trim_start();
-    if let Some(code) = answer.strip_prefix("exit code ") {
-        let is_fine = code.split_whitespace().next() == Some("0");
-        return Some(if is_fine {
-            TaskEnd::Done
-        } else {
-            TaskEnd::Failed
-        });
-    }
-    let is_cut_short =
-        answer.starts_with("killed by signal ") || answer.starts_with("timed out after ");
-    is_cut_short.then_some(TaskEnd::Failed)
 }
 
 /// The task a call to a server goes on as, when the result block at `at` is the CLI's word that
@@ -326,17 +342,7 @@ pub(crate) fn moved_to(record: &Value, at: usize) -> Option<&str> {
         Value::Array(parts) => parts.first()?.get("text")?.as_str()?,
         _ => return None,
     };
-    let (_, said) = said.strip_prefix("MCP tool \"")?.split_once('"')?;
-    let (waited, task) = said
-        .lines()
-        .next()?
-        .split_once(" was moved to the background as task ")?;
-    if !waited.is_empty() && !waited.starts_with(" is still running after ") {
-        return None;
-    }
-    let is_named = |letter: char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
-    let task = &task[..task.find(|letter| !is_named(letter)).unwrap_or(task.len())];
-    (!task.is_empty() && task.len() <= MAX_NAME_CHARS).then_some(task)
+    moved_to_task(said).filter(|task| task.len() <= MAX_NAME_CHARS)
 }
 
 /// `<tag>([^<]+)</tag>`, the first that matches.
@@ -395,7 +401,7 @@ mod tests {
             "message": {"content": [{"type": "text", "text": text}]}});
         let found = notification(&record).unwrap();
         assert_eq!(
-            (found.call.as_deref(), found.end),
+            (found.call.as_deref(), found.end(None)),
             (Some("t1"), Some(TaskEnd::Failed))
         );
         assert_eq!(found.summary, "it <b>failed");
@@ -414,8 +420,8 @@ mod tests {
             "commandMode": "task-notification", "prompt": text,
             "origin": {"kind": "task-notification"}}});
         let found = notification(&record).unwrap();
-        assert_eq!((found.call, found.task.as_deref()), (None, Some("k1")));
-        assert_eq!(found.end, Some(TaskEnd::Failed));
+        assert_eq!((&found.call, found.task.as_deref()), (&None, Some("k1")));
+        assert_eq!(found.end(None), Some(TaskEnd::Failed));
         assert_eq!(found.result.as_deref(), Some("\nexit code 3 · 1.00 s\n"));
         for (field, value) in [
             ("origin", json!(null)),

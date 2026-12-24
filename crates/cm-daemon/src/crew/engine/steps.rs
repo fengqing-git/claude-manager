@@ -1,7 +1,7 @@
 //! What a run does now, from the transcript items its program gives: the calls under way, and
 //! the activity to show. Calls are counted too, for a pause that waits until none runs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cm_proto::{CrewActivityKind, TeamJobItem};
 
@@ -16,15 +16,17 @@ pub(super) struct Steps {
     open: HashMap<String, Activity>,
     /// Open calls in the order they began.
     order: Vec<String>,
+    /// Open calls the model went on without.
+    left: HashSet<String>,
     said: Option<Activity>,
 }
 
 pub(super) type Activity = (CrewActivityKind, Option<String>);
 
 impl Steps {
-    /// Whether a call has begun and not ended.
+    /// Whether a call has begun and not ended, other than those the model went on without.
     pub(super) fn is_mid_step(&self) -> bool {
-        !self.open.is_empty()
+        self.open.len() > self.left.len()
     }
 
     /// Takes `item`; the activity, when it is another one now.
@@ -54,12 +56,27 @@ impl Steps {
     pub(super) fn ended(&mut self, id: &str) {
         self.open.remove(id);
         self.order.retain(|open| open != id);
+        self.left.remove(id);
+    }
+
+    /// The model went on without the call `id`, such as a development server: nothing waits for
+    /// its end.
+    pub(super) fn leave(&mut self, id: &str) {
+        if self.open.contains_key(id) {
+            self.left.insert(id.to_owned());
+        }
+    }
+
+    /// The model waits for the call `id` again.
+    pub(super) fn take_up(&mut self, id: &str) {
+        self.left.remove(id);
     }
 
     /// The turn is over: whatever was under way is not any more.
     pub(super) fn clear(&mut self) {
         self.open.clear();
         self.order.clear();
+        self.left.clear();
         self.said = None;
     }
 
@@ -67,7 +84,8 @@ impl Steps {
     pub(super) fn now(&mut self) -> Option<Activity> {
         let now = self
             .order
-            .last()
+            .iter()
+            .rfind(|id| !self.left.contains(*id))
             .and_then(|id| self.open.get(id))
             .cloned()
             .unwrap_or((CrewActivityKind::Thinking, None));
@@ -165,5 +183,34 @@ mod tests {
             call(ASK_CALL, &asked),
             (CrewActivityKind::Tool, Some("mcp__task__ask".into()))
         );
+    }
+
+    #[test]
+    fn a_call_the_model_went_on_without_is_no_step_until_it_waits_for_it_again() {
+        let command = |text: &str| (CrewActivityKind::Command, Some(text.to_owned()));
+        let mut steps = Steps::default();
+        steps.see(&tool("a", "Bash", json!({"command": "npm run dev"})));
+        steps.leave("a");
+        assert!(!steps.is_mid_step());
+        assert_eq!(steps.now(), Some((CrewActivityKind::Thinking, None)));
+        assert_eq!(
+            steps.see(&tool("b", "Bash", json!({"command": "ls"}))),
+            Some(command("ls"))
+        );
+        assert!(steps.is_mid_step());
+        steps.see(&result("b"));
+        assert!(!steps.is_mid_step());
+        steps.take_up("a");
+        assert!(steps.is_mid_step());
+        assert_eq!(steps.now(), Some(command("npm run dev")));
+        steps.leave("a");
+        steps.see(&result("a"));
+        steps.leave("a");
+        steps.see(&tool("c", "Bash", json!({"command": "ls"})));
+        assert!(steps.is_mid_step(), "only what runs can be left");
+        steps.leave("c");
+        steps.clear();
+        steps.see(&tool("d", "Bash", json!({"command": "ls"})));
+        assert!(steps.is_mid_step(), "nor is any left once the turn is over");
     }
 }

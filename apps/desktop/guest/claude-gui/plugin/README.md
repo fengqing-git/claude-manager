@@ -73,6 +73,14 @@ goes to the debug log, and the ones after it are still taken.
   what it had queued the next prompt by itself; a turn that begins with nothing but such messages is
   ended as it starts (`$.turn.abort` in `turn.start`), before it asks the model. The messages stay in
   the conversation and go with the next prompt. A normal end of the turn forgets them.
+- A turn that ends `aborted` was not always stopped: Claude Code (seen since 2.1.354) cuts one short
+  by itself when another prompt comes in before the first words of its answer, and answers both in
+  the next turn. A stop is known by the row Claude Code keeps of it before the turn's end
+  (`[Request interrupted by user]`, or `… for tool use]`, by the door `note`) or by an abort of this
+  plugin's own. With neither, `turn_end` carries `isCut`, and the next turn goes on whatever it
+  begins with. Up to 2.1.341 no turn is cut short so, and any abort counts as a stop. No event such
+  as `session.stop` is listened to for this: a module that names one its Claude Code does not know
+  is not loaded at all.
 - A prompt entered while a turn runs is queued by Claude Code and folded into the turn at its next
   step: the row that does so (an attachment named `queued_command`, by whichever door), and the
   row of a turn's own prompt, are told as `user_read` with their text, which is when the model
@@ -170,8 +178,9 @@ main turn ends. A server that drops while the session is idle raises none of the
 reading finds it. This plugin's own tools, which the engine joins as a server of its name, are not
 listed.
 
-A main turn's `turn_end` carries `durationMs`, `usage` (input, output, cache read and cache write
-tokens) and `costUsd`, each left out when Claude Code gave none. `costUsd` is how much the session's
+A main turn's `turn_end` carries `isCut` (true, or left out) when Claude Code cut it short by
+itself, and `durationMs`, `usage` (input, output, cache read and cache write tokens) and `costUsd`,
+each left out when Claude Code gave none. `costUsd` is how much the session's
 `$.session.usage().cost` grew over the turn: Claude Code reckons it from token counts at list
 price, which says nothing of what a subscription is billed. A subagent's turn carries none.
 
@@ -382,9 +391,13 @@ for the person: a card that goes back hands the call to Claude Code's own dialog
   own), so that Claude Code does not count the wait: each poll is a `$.tool.call` that carries a
   pass made for it alone (16 random bytes, never shown to the model, used up by the call), and the
   plugin's own `tool.call` hook answers it with that one poll, telling the view nothing. Any other
-  call, the model's included, is refused at once with nothing in it, and no poll is made. Should
-  the tool be missing (registration refused, the session's tools changed, a host refusing the
-  call), the wait goes on polling the bridge itself with the older limit, counted from then.
+  call, the model's included, is refused at once with nothing in it, and no poll is made. After a
+  call of the tool that failed, the hook polls the bridge itself once, for 1.5 s at most, and then
+  tries the tool again; a sleep in between would be the hook's own time, of which `next.budget`
+  allows it seconds for as long as the card is up. Only where the tool is missing (registration
+  refused), or once it failed three times in a row while the bridge itself answered (the session's
+  tools changed, a host refusing the call), does the wait go on polling the bridge itself with the
+  older limit, counted from then.
 - On an older Claude Code, and in a wait that fell back as above, each poll of the bridge asks to
   be held only as long as the hook may still wait (`GET /permission/<id>?wait=<ms>`, never past
   20 s). The card goes back with 60 s of the budget left (a quarter of a budget under 240 s), and
@@ -393,15 +406,28 @@ for the person: a card that goes back hands the call to Claude Code's own dialog
   low. Sixty seconds cover the last poll (20 s at the bridge, 30 s for any call), a take-back that
   waits on a busy Linux, and Claude Code getting the call back. On any Claude Code a poll keeps the
   same quarter of what `next.budget` has left.
+- A poll of the bridge itself that failed is made again: at once the first time, then after 250 ms,
+  and from the fifth failure in a row on slower, 2 s apart at most, which is also the longest a stop
+  waits for such a pause. A bridge that is gone (5 calls in a row that reach none, in about a
+  second), or fails 128 times in a row, leaves the card to the terminal. Where `next.budget` counts
+  the hook's own time alone, the pauses are that time, and a card goes back after a few seconds of
+  them in all.
+- An answer may be lost on its way: the connection fails, the tool's call is cut off, or a plugin
+  above withholds its result. So the bridge keeps an answer it handed over for 60 s more
+  (`GIVEN_S`), and gives it again to whoever polls for the same card or takes it back: only the hook
+  that opened it, as ids count up and none is used twice. The card is settled all the same: no other
+  answer is taken for it, it is told as `answered` once, and it is not among the 64 requests that
+  may wait. A stop forgets the answer, and so does the end of the bridge.
 - Taking a card back is `POST /permission/<id>/cancel` with `{ "reason": "expired" }`: the bridge
   tells the app `permission_cancel` with `reason: "expired"`, and the app says the question moved
-  to the computer's terminal. An answer the bridge took just before, which no poll read yet, comes
-  back in the call's answer instead, and the hook goes on with it.
+  to the computer's terminal. An answer the bridge has, read by a poll before or not, comes back in
+  the call's answer instead, and the hook goes on with it.
 - Each hook's registration gets a `.catch` where Claude Code offers one (an older one has none):
   for a hook skipped all the same (`next.error.kind` is `timeout`), it takes the card back within
   the second Claude Code allows it, stops the abandoned hook from doing anything more, and passes
   the event on. An answer that came as the hook ran out is told as overruled (`permission_settled`,
-  `ask`). A hook that fails hands its card to the terminal (`reason: "terminal"`).
+  `ask`). A hook that fails hands its card to the terminal (`reason: "terminal"`), unless the bridge
+  has an answer: it comes back the same way, and the hook goes on with it.
 - The bridge withdraws by itself, as `expired`, a request the plugin has not asked about for 60
   seconds while no poll of its holds (its hook was skipped, failed or hung, or its `claude`
   ended); a look that comes long after the one before means the whole Linux stood still, and
@@ -503,7 +529,9 @@ the tab, asks the person, hands the task in and passes reports back.
 - They go over the same `/permission` calls as a card, and the app answers with `answer` and its
   `answers` object. The bridge passes these four kinds to the app whichever pane is on screen,
   and does not hand them to the terminal when it is shown (the terminal has no dialog for them);
-  only its own end lets them go.
+  only its own end lets them go. A poll that failed is made again as for a card (above); once the
+  bridge counts as gone, an answer it has stands, and without one the request is withdrawn and
+  Claude hears that the view could not be reached.
 - `isAsked` is only Claude's word that the person asked for a separate session. The app starts one
   at once only in a conversation that is no sub-session, and only one for each message the person
   sent there (a `user` event whose `origin` is `composer` or `bridge`, and never one the app passed

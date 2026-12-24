@@ -6,6 +6,7 @@ import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
 import { useFoldedActivity } from '@/features/terminal/foldedActivity';
 import type { Color } from '@/ipc/types';
 import { tildePath } from '@/lib/paths';
+import type { AwayFolder } from './awayFolder';
 import { type FoldedRows, NOTHING_FOLDED } from './foldedRows';
 import own from './ProjectRow.module.css';
 import type { ProjectName } from './projectPaths';
@@ -16,6 +17,8 @@ import type { ProjectGroup } from './sidebarTree';
 export interface ProjectRowProps {
   id: string;
   project: ProjectGroup;
+  /** Why it cannot be reached now, though it is in a folder shared with the account. */
+  away: AwayFolder | null;
   name: ProjectName;
   isThisComputer: boolean;
   /** New conversations open here until another folder is chosen. */
@@ -46,6 +49,7 @@ export interface ProjectRowProps {
 export function ProjectRow({
   id,
   project,
+  away,
   name,
   isThisComputer,
   isCurrentFolder,
@@ -75,16 +79,18 @@ export function ProjectRow({
   ) : (
     <Folder className={own.folder} />
   );
-  const path = project.isLinuxOnly
-    ? t('sidebar.project.linuxOnly', { path: project.path })
-    : tildePath(project.path);
+  const path = away
+    ? `${tildePath(away.path)}\n${away.title}`
+    : project.isLinuxOnly
+      ? t('sidebar.project.linuxOnly', { path: project.path })
+      : tildePath(project.path);
   const where = isCurrentFolder ? `${path}\n${t('sidebar.project.currentHint')}` : path;
   const label = [
     title,
     name.hint && !isThisComputer ? name.hint : null,
     isCurrentFolder ? t('sidebar.project.current') : null,
     t('sidebar.project.count', { count }),
-    project.isLinuxOnly ? t('sidebar.project.linuxOnlyShort') : null,
+    away ? away.state : project.isLinuxOnly ? t('sidebar.project.linuxOnlyShort') : null,
     activity ? t(`tabs.others.${activity}`) : null,
   ]
     .filter(Boolean)

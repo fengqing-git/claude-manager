@@ -11,7 +11,7 @@ import { entries } from './terminalEntries';
 import type { SessionTarget } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
 
-/** The daemon starts `claude` once the bridge is ready, which may wait for the account to boot. */
+/** The daemon starts `claude` once the bridge is ready, which takes no longer than this. */
 const START_WAIT_MS = 180_000;
 const RESIZE_SETTLE_MS = 150;
 
@@ -66,16 +66,31 @@ export function attachWhenStarted(
     }
   }
   return new Promise((resolve) => {
+    let limit: ReturnType<typeof setTimeout> | undefined;
     const done = (then: () => Promise<void> | void) => {
       stopHost();
       stopEnd();
       stopTab();
-      clearTimeout(timer);
+      clearTimeout(limit);
       waits.delete(tabId);
       void Promise.resolve(then()).then(() => resolve());
     };
+    const giveUp = () => {
+      useTerminalStore.getState().updateTab(tabId, { phase: 'exited', held: undefined });
+      done(() => {});
+    };
+    /** Until its bridge runs, the account may boot or its conversations move: the daemon has its
+     *  own limits for those, and says so when one is up. */
+    const count = (bridge: ChatHost['bridge'] | undefined) => {
+      if (bridge?.state.kind === 'starting') {
+        clearTimeout(limit);
+        limit = undefined;
+      } else limit ??= setTimeout(giveUp, START_WAIT_MS);
+    };
     const stopHost = onHeldHostChange((id, changed) => {
-      if (id === tabId && changed.id === host && changed.terminal !== null) done(attach);
+      if (id !== tabId || changed.id !== host) return;
+      if (changed.terminal !== null) done(attach);
+      else count(changed.bridge);
     });
     const stopEnd = watchChatHost(host, (changed) => {
       if (changed !== null && changed.state.kind !== 'ended') return;
@@ -84,11 +99,8 @@ export function attachWhenStarted(
     const stopTab = useTerminalStore.subscribe((state) => {
       if (!state.tabs[tabId]) done(() => {});
     });
-    const timer = setTimeout(() => {
-      useTerminalStore.getState().updateTab(tabId, { phase: 'exited', held: undefined });
-      done(() => {});
-    }, START_WAIT_MS);
     waits.set(tabId, () => done(() => {}));
+    count(now?.id === host ? now.bridge : undefined);
   });
 }
 

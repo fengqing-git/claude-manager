@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::outside::{self, Route};
+use super::outside::{self, Route, Source};
 use super::{Env, Taken, bases, saved_name};
 use crate::baseline::Baseline;
 use crate::bytes::{Bytes, sha256};
@@ -41,11 +41,12 @@ pub(super) fn check_dotgit(env: &mut Env<'_>, path: &Path) -> Found {
     };
     match contents {
         Contents::Other(meta) if meta.kind == Kind::Directory => {
-            outside::forget(env, path);
+            outside::forget(env, Source::Pointer(path.to_owned()));
             env.set(path, Baseline::Absent);
             Found::GitDir(path.to_owned())
         }
         Contents::File { bytes, meta } => {
+            outside::forget(env, Source::GitDir(path.to_owned()));
             let named = repo::gitfile_named(path, &bytes);
             pointer(
                 env,
@@ -57,6 +58,7 @@ pub(super) fn check_dotgit(env: &mut Env<'_>, path: &Path) -> Found {
             )
         }
         Contents::Link { target, meta } => {
+            outside::forget(env, Source::GitDir(path.to_owned()));
             let named = repo::link_named(path, &target).unwrap_or_default();
             pointer(
                 env,
@@ -68,7 +70,8 @@ pub(super) fn check_dotgit(env: &mut Env<'_>, path: &Path) -> Found {
             )
         }
         Contents::Missing | Contents::TooLarge(_) | Contents::Other(_) => {
-            outside::forget(env, path);
+            outside::forget(env, Source::GitDir(path.to_owned()));
+            outside::forget(env, Source::Pointer(path.to_owned()));
             env.set(path, Baseline::Absent);
             Found::Nothing
         }
@@ -149,9 +152,14 @@ fn pointer(
         }
         // Inside, or not something git would follow at all.
         target => {
-            env.set(path, current);
+            if target.is_some() || is_own {
+                env.set(path, current);
+            } else {
+                // Maybe still being written: the user's own version stays known.
+                env.keep(path);
+            }
             if is_dotgit {
-                outside::forget(env, path);
+                outside::forget(env, Source::Pointer(path.to_owned()));
                 if let Some(gitdir) = &target {
                     bases::pointed_at(env, gitdir, path);
                 }
@@ -161,9 +169,9 @@ fn pointer(
     }
 }
 
-/// A link where a configuration file or hooks folder belongs. The user's own link stays,
-/// and is followed when it leads somewhere inside the shared folder; a new or changed one is
-/// moved away and the user's own file put back.
+/// A link where a configuration file or hooks folder belongs. The user's own link stays, and
+/// where it leads is returned; a new or changed one is moved away and the user's own file put
+/// back.
 pub(super) fn check_symlinked(
     env: &mut Env<'_>,
     path: &Path,
@@ -175,7 +183,7 @@ pub(super) fn check_symlinked(
     let current = pointer_baseline(true, target.to_vec(), meta);
     if env.baseline(path) == Some(&current) || !env.is_suspect(path) {
         env.set(path, current);
-        return paths::is_inside(&resolved, env.folder).then_some(resolved);
+        return Some(resolved);
     }
     move_away(env, path, repo, &resolved, true);
     None
@@ -185,7 +193,7 @@ pub(super) fn check_symlinked(
 pub(super) enum Above {
     /// Nothing the guard deals with: the path itself could not be looked at.
     Unknown,
-    /// The user's own link, leading inside the shared folder: where git finds the path.
+    /// The user's own link: where git finds the path.
     Through(PathBuf),
     /// A link, dealt with as one in the path's place would be.
     Handled,
@@ -193,8 +201,7 @@ pub(super) enum Above {
 
 /// Looks for a link in the shared folder where a folder above `path` belongs: git follows
 /// it. As with a link in the place of a configuration file or hooks folder, the user's own
-/// stays and is followed when it leads inside the shared folder; a new or changed one is
-/// moved away and the user's own put back.
+/// stays; a new or changed one is moved away and the user's own put back.
 pub(super) fn check_above(env: &mut Env<'_>, path: &Path, repo: &Path) -> Above {
     let Some(parts) = paths::below(path, env.folder) else {
         return Above::Unknown;

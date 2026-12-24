@@ -3,6 +3,7 @@
 import type { ChatSendState, ItemBody } from '@/gen/proto';
 import { useChatStore } from '../chatStore';
 import type { Went } from '../draft/draftStore';
+import type { ChatViewer } from './chatViewer';
 import { isDisconnected, linkOf, onCurrentChat } from './daemonLink';
 import { daemonChatOf } from './daemonStore';
 import { millis } from './decode';
@@ -21,6 +22,11 @@ export const isFound = (fate: Fate): fate is Found => fate === 'queued' || fate 
 
 /** How long a log knows the keys it took (`KEY_LIFETIME_SECONDS`). */
 const KEY_LIFETIME_MS = 60 * 60 * 1000;
+
+/** How far the sandbox's clock may be behind, which dates what is read from the record. */
+const CLOCK_SLACK_MS = 5_000;
+/** The record may date words anew: the same ones said this lately could pass for a later message. */
+const LATELY_MS = 60_000;
 
 /** Fewer characters than this are a message only as a whole, or as one of several sent as one. */
 const SHORT_CHARS = 24;
@@ -41,16 +47,30 @@ function isIn({ text, textTotal }: Extract<ItemBody, { kind: 'user' }>, sent: st
   return [text, ...text.split('\n\n')].some((part) => wordsOf(part) === words);
 }
 
+function isSaidSince({ entries }: ChatViewer, sent: string, since: number): boolean {
+  return entries.some(({ item }) => {
+    const { body } = item;
+    return body.kind === 'user' && (millis(item.at) ?? 0) >= since && isIn(body, sent);
+  });
+}
+
+/**
+ * From when on the conversation may show the message that goes now: some seconds before, for a
+ * slow clock, unless the same words show from about then already.
+ */
+export function sinceWhen(tabId: string, sent: string): number {
+  const now = Date.now();
+  const viewer = daemonChatOf(tabId)?.viewer;
+  const isRepeated = viewer !== undefined && isSaidSince(viewer, sent, now - LATELY_MS);
+  return isRepeated ? now : now - CLOCK_SLACK_MS;
+}
+
 /** Where this window shows the message: in the queue, or among what was said since it went. */
 export function foundIn(tabId: string, { key, sent, at }: Went): Found | null {
   const viewer = daemonChatOf(tabId)?.viewer;
   if (!viewer) return null;
   if (viewer.queue.some((entry) => entry.key === key)) return 'queued';
-  const isSaid = viewer.entries.some(({ item }) => {
-    const { body } = item;
-    return body.kind === 'user' && (millis(item.at) ?? 0) >= at && isIn(body, sent);
-  });
-  return isSaid ? 'sent' : null;
+  return isSaidSince(viewer, sent, at) ? 'sent' : null;
 }
 
 /** Only the log it went to can say that it never came, and only while it knows its keys. */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetDeletedSession } from '@/features/terminal/conversationActions';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { PendingFile, PendingImage } from '../composerFiles';
+import { MAX_PROMPT_CHARS, type PendingFile, type PendingImage } from '../composerFiles';
 import { walkUp } from '../promptHistory/promptWalk';
 import {
   addDraftFiles,
@@ -146,6 +146,15 @@ describe('what was left unsent as a conversation closed', () => {
     expect(Object.keys(texts)).toHaveLength(50);
     expect(texts[session(1)]).toBeUndefined();
     expect(readDraft(open({ resume: session(51) })).text).toBe('Draft 51');
+  });
+
+  it('outlives the app whole, though longer than a message may be', async () => {
+    const closed = open({ resume: SESSION });
+    const text = 'x'.repeat(MAX_PROMPT_CHARS + 10);
+    restoreDraft(closed, { text, images: [], files: [] });
+    closeTab(closed);
+    await useKeptDrafts.persist.rehydrate();
+    expect(readDraft(open({ resume: SESSION })).text).toHaveLength(text.length);
   });
 
   it('leaves out one too long for the room left, not the shorter ones before it', () => {

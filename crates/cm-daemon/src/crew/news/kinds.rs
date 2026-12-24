@@ -370,6 +370,9 @@ pub(in crate::crew) struct MergedTask {
     pub(in crate::crew) reason: Option<String>,
     #[serde(default)]
     pub(in crate::crew) commit: Option<String>,
+    /// Board warnings to it that it never read, one a line; their words are data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::crew) unread: Vec<String>,
 }
 
 impl MergedTask {

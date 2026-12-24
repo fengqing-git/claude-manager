@@ -86,7 +86,7 @@ export function isSameChat(a: ChatRef | null, b: ChatRef | null): boolean {
   );
 }
 
-const MODES = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'] as const;
+const MODES = ['default', 'acceptEdits', 'plan', 'auto', 'bypass', 'dontAsk'] as const;
 const STATES = [
   'needsApproval',
   'needsAnswer',

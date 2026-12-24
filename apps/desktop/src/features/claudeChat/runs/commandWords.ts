@@ -3,7 +3,7 @@
 import type { TFunction } from 'i18next';
 import { closeUp } from '@/lib/quotes';
 import type { ToolChild } from '../chatModel';
-import { isCommand } from '../tools/hostCommand';
+import { isCommand, isLeftRunning } from '../tools/hostCommand';
 import { type About, type ShellRead, shellRead } from './shellRead';
 
 export function field(input: unknown, key: string): string {
@@ -31,7 +31,26 @@ export function unsaidCommand(tool: ToolChild): string | null {
   return command === shellOf(tool).line ? null : command;
 }
 
+/** The daemon gives a command as its first line, up to so many characters (`one_line`). */
+const MAX_LINE_CHARS = 200;
+
+/**
+ * What a command is called of which nothing but that line is here. One that was cut is told as far
+ * as its words are whole, or as it stands: half a word is no name.
+ */
+export function commandName(line: string): string {
+  if ([...line].length < MAX_LINE_CHARS) return shellRead(line).name || line;
+  const { name, look, line: known } = shellRead(line.replace(/\s*\S*$/, ''));
+  return look === null && name !== known ? `${name}…` : `${line}…`;
+}
+
 export type Stage = 'running' | 'started' | 'ran';
+
+/** How far a command is by its own call, which for one in the background only says that it began. */
+export function stageOf(tool: ToolChild, isLive: boolean): Stage {
+  if (isLive) return 'running';
+  return tool.tool === 'mcp__host__job_start' || isLeftRunning(tool) ? 'started' : 'ran';
+}
 
 /** A sentence about a command, by where it runs and how far it is. */
 export function commandSentence(what: string, stage: Stage, onHost: boolean, t: TFunction): string {

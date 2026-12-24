@@ -58,6 +58,27 @@ describe('what a line of more of the same is called', () => {
     expect(title(...many)).toBe('讀取了 a.ts、搜尋了 1 次、看了 1 次 git 記錄，以及其他 2 個動作');
   });
 
+  it('counts no files where a command does not tell which it read', () => {
+    const loops = 'for f in a b; do cat $f; done; for f in c d; do cat $f; done; cat e';
+    expect(title(bash(loops), bash('ls'))).toBe('查看了 1 次、搜尋了 1 次');
+    expect(detail(bash(loops), bash('ls')).text).toBe('e');
+    expect(title(bash(loops), read('/w/a.ts'), bash('cat b.ts'))).toBe(
+      '查看了 1 次、讀取了 2 個檔案',
+    );
+    expect(title(bash('cat *.ts'), bash('cat *.ts'))).toBe('查看了 2 次');
+    expect(stretchCount(line(bash('cat *.ts'), bash('cat *.ts')), t)).toBeNull();
+    // Nothing of a shell's own names is told to who reads the line.
+    const each = 'while read -r f; do cat "$f"; done < list.txt';
+    expect(detail(bash(each), read('/w/a.ts')).text).toBe('');
+    expect(detail(bash(each), read('/w/a.ts'), read('/w/b.ts')).text).toBe('a.ts、b.ts');
+    // Told by the line itself, or by the tool that reads: these are counted as ever.
+    expect(title(bash('cat a.ts'), bash('F=b.ts; cat $F'))).toBe('讀取了 2 個檔案');
+    expect(title(bash('for f in a.ts b.ts; do cat $f; done'), bash('ls'))).toBe(
+      '讀取了 2 個檔案、搜尋了 1 次',
+    );
+    expect(title(read('/w/routes/$id.tsx'), read('/w/a.ts'))).toBe('讀取了 2 個檔案');
+  });
+
   it('does not say a file was read or changed when it was not', () => {
     const both = line(read('/w/a.ts'), read('/w/b.ts', FAILED));
     expect(stretchTitle(both, t)).toBe('讀取了 a.ts');
@@ -198,6 +219,9 @@ describe('beside the words', () => {
   it('stand the files looked at or changed that the words do not name', () => {
     expect(detail(read('/w/a.ts'), read('/w/b.ts')).text).toBe('a.ts、b.ts');
     expect(detail(read('/w/a.ts'), read('/w/a.ts')).text).toBe('');
+    // 「讀取了 a.ts、搜尋了 1 次」: what was searched for is news, the file is not.
+    expect(detail(read('/w/a.ts'), tool('Grep', { pattern: 'token' })).text).toBe('token');
+    expect(detail(read('/w/a.ts'), bash('git log')).text).toBe('');
     const [one, other] = ['/w/a.ts', '/w/new.ts'].map((path) => tool('Edit', { file_path: path }));
     if (!one || !other) throw new Error('two edits');
     expect(detail(one, other).text).toBe('a.ts、new.ts');
@@ -306,6 +330,40 @@ describe('what a line changed', () => {
       tool('Edit', { file_path: '/w/a.ts', old_string: 'a', new_string: 'b\nc' }, overrides);
     expect(stretchStats(line(edit(), edit(), edit(FAILED)))).toEqual({ added: 4, removed: 2 });
     expect(stretchStats(line(bash('pnpm lint')))).toBeNull();
+  });
+
+  const edit = tool('Edit', { file_path: '/w/a.ts', old_string: 'a', new_string: 'b\nc' });
+  const EDITED = { added: 2, removed: 1 };
+
+  it.each([
+    ['sed -i', bash("sed -i 's/a/b/' b.ts")],
+    ['cat >', bash("cat > b.ts <<'E'\na\nE")],
+    ['tee', bash('echo a | tee b.ts')],
+    ['a command that was stopped', bash("sed -i 's/a/b/' b.ts", { state: 'stopped' })],
+    ['a notebook', tool('NotebookEdit', { notebook_path: '/w/b.ipynb', new_source: 'a' })],
+    ['an edit too long to be kept', tool('Edit', { truncated: '{"file_path":"/w/b.ts"' })],
+    ['a long new file', tool('Write', { file_path: '/w/b.ts', content: 'a\n'.repeat(8192) })],
+  ])('gives no number where %s is among it, whose lines are not known', (_, call) => {
+    expect(stretchStats(line(edit, call))).toBeNull();
+  });
+
+  it('gives no number for a patch that was cut', () => {
+    const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 2, lines: ['-a', '+b', '+c'] };
+    const patch = { kind: 'patch', path: '/w/b.ts', hunks: [hunk], isNewFile: false } as const;
+    expect(stretchStats(line(edit, { ...edit, detail: { ...patch, cutLines: 0 } }))).toEqual({
+      added: 4,
+      removed: 2,
+    });
+    expect(stretchStats(line(edit, { ...edit, detail: { ...patch, cutLines: 9 } }))).toBeNull();
+  });
+
+  it('counts new files, and leaves out what did not come about', () => {
+    const made = tool('Write', { file_path: '/w/b.ts', content: 'a\nb\n' });
+    expect(stretchStats(line(edit, made))).toEqual({ added: 4, removed: 1 });
+    expect(stretchStats(line(edit, bash("sed -i 's/a/b/' b.ts", FAILED)))).toEqual(EDITED);
+    expect(stretchStats(line(edit, { ...edit, state: 'stopped' }))).toEqual(EDITED);
+    const run = (output: string) => host('run', { command: "sed -i '' 's/a/b/' b.ts" }, output);
+    expect(stretchStats(line(run('exit code 0 · 1 s'), run('exit code 1 · 1 s')))).toBeNull();
   });
 });
 

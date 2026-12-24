@@ -9,6 +9,7 @@ import { toastQueue } from '@/ui/Toast';
 import { CrewPage } from '../CrewPage';
 import { crewMock, findLead, findRail } from '../crewTestKit';
 import { resetReplies } from '../rail/inbox/useReplies';
+import { RuleCovers } from './RuleValue';
 
 let dispose: (() => void) | null = null;
 
@@ -42,6 +43,30 @@ const ruleCard = async () =>
 
 const ruleOf = (crew: ReturnType<typeof open>['crew'], id: string) =>
   crew.goal(goalIds.signIn).rules?.find((rule) => rule.id === id);
+
+describe('a rule for a program', () => {
+  it.each([
+    [
+      'zh-TW',
+      '涵蓋執行這個路徑的程式，後面帶什麼參數都算；接了別的指令，或用到引號、萬用字元的，仍然會問你。',
+    ],
+    [
+      'zh-CN',
+      '涵盖运行这个路径的程序，后面带什么参数都算；接了别的命令，或用到引号、通配符的，仍然会问你。',
+    ],
+    [
+      'en',
+      'Covers commands that run the program at this path, with any arguments. One joined to another command, or with quotes or wildcards in it, isn’t covered and is still asked.',
+    ],
+    [
+      'ja',
+      'このパスのプログラムの実行が対象で、どんな引数が付いていても含まれます。ほかのコマンドとつないだものや、引用符・ワイルドカードを含むものは対象外で、引き続き確認します。',
+    ],
+  ] as const)('says in %s that any arguments go, and what does not', async (language, said) => {
+    renderWithProviders(<RuleCovers rule={{ kind: 'tool' }} />, { language });
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+});
 
 describe('a rule 駕駛員 proposes', () => {
   it('says why, what it lets through, and is in force once the person confirms it', async () => {

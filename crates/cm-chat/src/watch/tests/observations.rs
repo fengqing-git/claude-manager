@@ -111,6 +111,16 @@ fn says_only_the_outcomes_drawn_after_the_watch_started() {
     assert_eq!(say(600, &["nothing new"]), []);
 }
 
+#[test]
+fn says_that_claude_does_not_ask_rather_than_that_it_does() {
+    let footer = "  ⏵⏵ don't ask on (shift+tab to cycle) · ← for agents";
+    let (mut watcher, _, start) = started(only(ScreenFact::Mode), footer);
+    assert_eq!(
+        watcher.poll(start + QUIET),
+        [Observation::Mode(Some(PermissionModeId::DontAsk))]
+    );
+}
+
 /// What an untrusted read would conclude: the screen as the watcher keeps it, read whole.
 fn raw_mode(bytes: &[u8], resize: (u16, u16)) -> Option<cm_chat_screen::mode_footer::ChatMode> {
     let mut screen = cm_chat_screen::Screen::new(80, 24).expect("a valid size");

@@ -155,6 +155,28 @@ fn registrations_that_cannot_be_read_are_an_error_not_none() {
 }
 
 #[test]
+fn only_the_person_hears_that_a_place_could_not_say() {
+    let unsure = || Some(delete::unsure("account", None));
+    let open = vec![OpenConversation {
+        instance: None,
+        busy: true,
+        desktop: false,
+    }];
+    let refused = told(Vec::new(), unsure(), true).unwrap_err();
+    assert_eq!(refused.param("place"), Some("account"));
+    assert_eq!(
+        told(open.clone(), unsure(), true).unwrap(),
+        open,
+        "one place that has it is enough to ask about"
+    );
+    assert!(told(Vec::new(), None, true).unwrap().is_empty());
+    assert!(
+        told(Vec::new(), unsure(), false).unwrap().is_empty(),
+        "a plugin gets what is known, as always"
+    );
+}
+
+#[test]
 fn a_new_install_is_not_told_about_a_change() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = Store::open(&directory.path().join("state.db")).unwrap();

@@ -13,7 +13,7 @@ use cm_remote::api::ApiError;
 use cm_remote::api::limits::TERMINAL_FIT_SETTLE;
 use serde_json::{Value, json};
 
-use crate::common::WAIT;
+use crate::common::patience;
 use crate::setup::{Computer, PhoneLink};
 use crate::support::{SESSION, contains, file_until};
 use crate::terminal::{DRAWN, Seen, host_view, keys, set, started, typed, typed_until};
@@ -79,7 +79,10 @@ async fn until_seen_size(computer: &Computer, run: u32, cols: u16, rows: u16) {
 async fn until_drawn(pane: &mut HeldSession) {
     let mut shown = Vec::new();
     while !contains(&shown, DRAWN.as_bytes()) {
-        match tokio::time::timeout(WAIT, pane.next_event()).await.unwrap() {
+        match tokio::time::timeout(patience(), pane.next_event())
+            .await
+            .unwrap()
+        {
             Some(HeldEvent::Stdout(bytes)) => shown.extend_from_slice(&bytes),
             Some(_) => {}
             None => panic!("the pane closed"),
@@ -199,7 +202,7 @@ async fn a_phone_has_the_terminal_at_its_width_until_the_pane_takes_it_back() {
     // The pane goes: nobody has the size, and the phone hears so.
     again.control().detach().await.unwrap();
     while !matches!(
-        tokio::time::timeout(WAIT, again.next_event())
+        tokio::time::timeout(patience(), again.next_event())
             .await
             .unwrap(),
         None | Some(HeldEvent::Detached(_))
@@ -258,7 +261,9 @@ async fn the_pane_takes_the_size_back_from_its_banner_and_a_new_claude_keeps_the
     // The pane, let go for the new `claude`, watches it as the app does: it takes nothing back.
     let mut pane = pane;
     while !matches!(
-        tokio::time::timeout(WAIT, pane.next_event()).await.unwrap(),
+        tokio::time::timeout(patience(), pane.next_event())
+            .await
+            .unwrap(),
         None | Some(HeldEvent::Detached(_))
     ) {}
     let back = run.terminal(&host).await;

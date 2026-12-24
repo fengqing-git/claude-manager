@@ -11,6 +11,7 @@ use cm_proto::{
 };
 use jiff::Timestamp;
 
+use super::batches::{self, Place};
 use super::host::Host;
 use super::images::{self, StoredImage};
 use super::limits::{self, MAX_CWD_LEN};
@@ -50,11 +51,13 @@ pub(crate) async fn list(
     daemon: &Daemon,
     params: ChatHostQuery,
 ) -> Result<Vec<ChatHost>, ApiError> {
+    let after = params.after.as_deref().map(Place::parse).transpose()?;
     let instance = match &params.instance {
         Some(reference) => Some(resolve::instance(daemon, reference).await?.id),
         None => None,
     };
-    let mut hosts = daemon.chat_hosts.list(instance, accounts(daemon)).await;
+    let kept = daemon.chat_hosts.listed(instance, accounts(daemon)).await;
+    let mut hosts = batches::answer(&kept, after.as_ref(), batches::MAX_ANSWER_BYTES);
     for host in hosts.iter_mut().filter(|host| host.is_blank) {
         host.is_blank = !is_labelled(daemon, host).await;
     }

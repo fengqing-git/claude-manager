@@ -1,6 +1,7 @@
 //! Codex over a fake `codex app-server` that speaks its protocol as 0.163.0 does, and the fall
 //! back to `codex exec`.
 
+mod commands;
 mod sandbox;
 mod tiers;
 
@@ -17,7 +18,7 @@ use super::{Fallbacks, run};
 
 /// What the fake does follows words of the turn's input. It records every request in `asked`.
 const SERVER: &str = r#"
-import queue, threading
+import queue, subprocess, threading
 if sys.argv[1:2] != ['app-server']:
     open(LAB + '/execs', 'a').write(json.dumps(sys.argv[1:]) + '\n')
     text = sys.stdin.read()
@@ -50,6 +51,23 @@ def user(params):
     item(value, False); item(value, True)
 def command(status, done):
     item({'type': 'commandExecution', 'id': 'c1', 'command': "/bin/zsh -lc 'cargo test'", 'status': status, 'aggregatedOutput': None, 'exitCode': None}, done)
+terminals, begun = {}, 0
+def says(id, done, status):
+    turn, value = terminals[id]
+    notice('item/completed' if done else 'item/started', turnId=turn, item={**value, 'status': status})
+def runs(words):
+    global begun
+    begun += 1
+    id = 'x%d' % begun
+    value = {'type': 'commandExecution', 'id': id, 'command': "/bin/zsh -lc '%s'" % words, 'processId': str(7100 + begun), 'aggregatedOutput': None, 'exitCode': None}
+    terminals[id] = ('t%d' % turns, value)
+    says(id, False, 'inProgress')
+def ends(id, status):
+    says(id, True, status)
+    del terminals[id]
+def speaks(text):
+    value = {'type': 'agentMessage', 'id': 'a', 'text': text, 'phase': None, 'questions': None}
+    item(value, False); item(value, True)
 def complete(status, error=None):
     notice('turn/completed', turn={'id': 't%d' % turns, 'items': [], 'status': status, 'error': error, 'durationMs': 5})
 def fail(message, info):
@@ -69,6 +87,7 @@ while True:
     if method == 'initialize':
         if os.path.exists(LAB + '/old'):
             sys.stderr.write("error: unrecognized subcommand 'app-server'\n"); sys.exit(2)
+        is_experimental = params['capabilities']['experimentalApi']
         out({'id': id, 'result': {'userAgent': 'fake'}})
     elif method in ('thread/start', 'thread/resume'):
         if os.path.exists(LAB + '/nothread'):
@@ -118,6 +137,22 @@ while True:
             sys.stderr.write('Segmentation fault\n'); sys.exit(139)
         elif 'WORK' in text:
             command('inProgress', False)
+        elif 'RUNS' in text:
+            runs('cargo test')
+        elif 'SERVES' in text:
+            runs('npm run dev'); speaks('It is up.'); runs('cargo test')
+        elif 'HOSTS' in text:
+            runs('npm run dev'); speaks('It is up.'); runs('git status'); ends('x2', 'completed')
+        elif 'POLLS' in text:
+            runs('cargo test'); speaks('It takes a while.'); runs('git status'); ends('x2', 'completed')
+            notice('item/commandExecution/terminalInteraction', turnId='t%d' % turns, itemId='x1', processId='7101', stdin='')
+        elif 'RAN' in text:
+            runs('cargo test'); ends('x1', 'completed')
+        elif 'SLEEPS' in text:
+            child = subprocess.Popen(['/bin/sleep', '300'], start_new_session=True)
+            open(LAB + '/pid.tmp', 'w').write(str(child.pid))
+            os.rename(LAB + '/pid.tmp', LAB + '/pid')
+            runs('sleep 300')
         elif 'ASK' in text:
             out({'id': 'r1', 'method': 'item/tool/requestUserInput', 'params': {'threadId': THREAD, 'turnId': 't', 'itemId': 'i', 'isBlocking': True, 'questions': [{'id': 'q1', 'header': 'H', 'question': 'Which one?', 'options': [{'label': 'A', 'description': ''}, {'label': 'B', 'description': ''}]}]}})
         elif 'APPROVE' in text:
@@ -126,6 +161,8 @@ while True:
             answer('answer to ' + text); sys.stdout.flush(); sys.exit(0)
         else:
             answer('answer to ' + text)
+            if 'LATER' in text:
+                ends('x1', 'completed')
     elif method == 'turn/steer':
         if not running or 'WORK' not in running:
             out({'id': id, 'error': {'code': -32600, 'message': 'no active turn to steer'}})
@@ -142,6 +179,19 @@ while True:
             continue
         out({'id': id, 'result': {}})
         complete('interrupted')
+    elif method in ('thread/backgroundTerminals/list', 'thread/backgroundTerminals/terminate'):
+        if os.path.exists(LAB + '/noterminals'):
+            out({'id': id, 'error': {'code': -32600, 'message': 'Invalid request: unknown variant `%s`' % method}})
+        elif not is_experimental:
+            out({'id': id, 'error': {'code': -32600, 'message': method + ' requires experimentalApi capability'}})
+        elif method.endswith('/list'):
+            data = [{'itemId': key, 'processId': value['processId'], 'command': value['command'], 'cwd': '/r'} for key, (_, value) in terminals.items()]
+            out({'id': id, 'result': {'data': data, 'nextCursor': None}})
+        else:
+            found = [key for key, (_, value) in terminals.items() if value['processId'] == params['processId']]
+            out({'id': id, 'result': {'terminated': bool(found)}})
+            for key in found:
+                ends(key, 'failed')
     elif id == 'r1':
         answer('you said ' + message['result']['answers']['q1']['answers'][0])
     elif id == 7:

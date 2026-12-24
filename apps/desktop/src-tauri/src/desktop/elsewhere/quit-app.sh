@@ -2,22 +2,32 @@
 # Claude Manager app that shows it, on another computer or in another window, lets it go: its
 # windows close and its session ends by itself. Google Chrome is asked as its Exit menu item
 # asks it (SIGINT to its main process); Claude Desktop is stopped as the end of its session
-# stops it (SIGTERM to everything it started). What does not stop is stopped harder, as the
-# display program would. Then it waits for the session's display program to end.
+# stops it (SIGTERM to its main process, which writes down its sign-in with the help of others,
+# then to everything else it started). What does not stop is stopped harder, as the display
+# program would. Then it waits for the session's display program to end.
 #
-# Usage: quit-app claude|chrome [proc] [dry]
-#   proc: where processes are read (/proc); dry: only print the first signals. Both for tests.
+# Usage: quit-app claude|chrome [proc] [dry|rehearse]
+#   proc: where processes are read (/proc); dry: only print the first signals; rehearse: print
+#   every signal in place of sending it, and go on. All for tests.
 # Exit: 0 the session ended, 3 none runs, 4 it still runs, 2 wrong usage.
 set -u
 app=${1:-}
 proc=${2:-/proc}
 dry=${3:-}
 case $app in
-chrome) folder=cm-chrome. ;;
-claude) folder=cm-desktop. ;;
+chrome)
+    folder=cm-chrome.
+    program=/opt/google/chrome/chrome
+    installed=
+    ;;
+claude)
+    folder=cm-desktop.
+    program=/usr/lib/claude-desktop/claude-desktop
+    # And where its command leads, which is how the display program knows it.
+    installed=$(command -v claude-desktop) && installed=$(readlink -f "$installed")
+    ;;
 *) exit 2 ;;
 esac
-chrome=/opt/google/chrome/chrome
 display=/usr/local/libexec/cm/cm-desktop-display
 
 # The display programs of the app's sessions: this user's, run as "$display session", with the
@@ -76,13 +86,14 @@ family() {
     set +f
 }
 
-# Google Chrome's main processes among $1: its program, without the --type= of its helpers. An
-# update replaces the file under a Chrome that is open, and Linux then says so after the name.
-chrome_mains() {
+# The app's main processes among $1: its program, without the --type= of its helpers. An
+# update replaces the file under an app that is open, and Linux then says so after the name.
+mains() {
     set -f
     for pid in $1; do
-        case $(readlink "$proc/$pid/exe" 2>/dev/null) in
-        "$chrome" | "$chrome (deleted)") ;;
+        exe=$(readlink "$proc/$pid/exe" 2>/dev/null) || continue
+        case ${exe%" (deleted)"} in
+        "$program" | "$installed") ;;
         *) continue ;;
         esac
         args=$(tr '\0' ' ' 2>/dev/null <"$proc/$pid/cmdline") || continue
@@ -124,24 +135,31 @@ ended_within() {
 sessions=$(displays)
 [ -n "$sessions" ] || exit 3
 started=$(family "$sessions")
+targets=$(mains "$started")
 if [ "$app" = chrome ]; then
-    targets=$(chrome_mains "$started")
-else
-    targets=$started
-fi
-# Still starting, or already gone and its session about to end: asked again later.
-[ -n "$targets" ] || exit 4
-if [ "$app" = chrome ]; then
+    # Still starting, or already gone and its session about to end: asked again later.
+    [ -n "$targets" ] || exit 4
     send INT $targets
-    [ -z "$dry" ] || exit 0
+    [ "$dry" != dry ] || exit 0
     if ! ended_within 8 $targets; then
         send TERM $targets
         ended_within 5 $targets || send KILL $(family "$sessions")
     fi
 else
-    send TERM $targets
-    [ -z "$dry" ] || exit 0
-    ended_within 5 $targets || send KILL $(family "$sessions")
+    [ -n "$started" ] || exit 4
+    grace=5
+    if [ -n "$targets" ]; then
+        send TERM $targets
+        [ "$dry" != dry ] || exit 0
+        ended_within 4 $targets
+        # The others get what is left of the five seconds, one at least.
+        grace=$((1 + ticks / 4))
+        started=$(family "$sessions")
+    fi
+    # All at once when the main process cannot be told from the others.
+    send TERM $started
+    [ "$dry" != dry ] || exit 0
+    ended_within "$grace" $started || send KILL $(family "$sessions")
 fi
 # The display program waits a while for an app that restarts itself before its session ends.
 ended_within 40 $sessions || exit 4

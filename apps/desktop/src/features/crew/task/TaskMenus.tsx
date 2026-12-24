@@ -1,6 +1,7 @@
 import { ChevronDown, Ellipsis } from 'lucide-react';
 import { Button as AriaButton, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useFileElsewhere } from '@/features/claudeChat/useFileElsewhere';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useCrewOpenTasks } from '@/ipc/crewQueries';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -67,6 +68,7 @@ export function MoreMenu({ task }: { task: CrewTask }) {
   const { t } = useTranslation();
   const host = useHost();
   const showError = useErrorToast();
+  const sayElsewhere = useFileElsewhere('folder');
   const { branch, worktree } = task;
   if (!branch && !worktree) return null;
   return (
@@ -80,7 +82,8 @@ export function MoreMenu({ task }: { task: CrewTask }) {
             void host.copyText(branch).then(() => announce(t('crew.task.branchCopied')));
           }
           if (action === 'folder' && worktree) {
-            void host.revealInFinder(worktree).catch((error: unknown) => showError(error));
+            if (sayElsewhere) sayElsewhere();
+            else void host.revealInFinder(worktree).catch((error: unknown) => showError(error));
           }
         }}
       >

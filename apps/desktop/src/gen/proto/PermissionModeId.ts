@@ -3,4 +3,4 @@
 /**
  * The CLI's permission modes, and full access (`bypass`). A viewer never sends `Unknown`.
  */
-export type PermissionModeId = "default" | "acceptEdits" | "plan" | "auto" | "bypass" | "unknown";
+export type PermissionModeId = "default" | "acceptEdits" | "plan" | "auto" | "bypass" | "dontAsk" | "unknown";

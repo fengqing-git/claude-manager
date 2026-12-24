@@ -123,6 +123,69 @@ fn a_message_with_images_says_where_to_find_them() {
 }
 
 #[test]
+fn what_a_person_said_while_claude_worked_is_shown_where_claude_read_it() {
+    let read = read(&fixture("said_while_working"));
+    assert_eq!(
+        kinds(&read.items),
+        ["user", "tool", "user", "text", "tool", "user"]
+    );
+    assert_eq!(
+        texts(&read.items),
+        ["fix the build", "and the docs", "Both, then.", "like this"]
+    );
+    // Only the prompt of a turn is a place to go back to.
+    let places: Vec<Option<&str>> = read
+        .items
+        .iter()
+        .filter_map(|item| match &item.body {
+            ItemBody::User { reference, .. } => Some(reference.as_deref()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(places, [Some("u1"), None, None]);
+}
+
+#[test]
+fn what_was_said_on_a_line_a_rewind_left_stays_out() {
+    let scratch = scratch();
+    write(
+        scratch.path(),
+        &[
+            user("a", None, json!("start")),
+            assistant("b", Some("a"), json!([text_block("first answer")])),
+            user("c", Some("b"), json!("abandoned")),
+            user("d", Some("b"), json!("taken")),
+            said_meanwhile("e", "c", "hurry"),
+        ],
+        b"",
+    );
+    assert_eq!(
+        texts(&read(scratch.path()).items),
+        ["start", "first answer", "taken"]
+    );
+}
+
+#[test]
+fn what_was_said_while_claude_worked_names_no_conversation() {
+    let scratch = scratch();
+    let command = "<command-name>/review</command-name>\n<command-args></command-args>";
+    let mut records = vec![
+        user("a", None, json!(command)),
+        assistant("b", Some("a"), json!([text_block("Reading the diff.")])),
+        said_meanwhile("c", "b", "and the docs"),
+    ];
+    write(scratch.path(), &records, b"");
+    assert_eq!(
+        texts(&read(scratch.path()).items).last().unwrap(),
+        "and the docs"
+    );
+    assert_eq!(open(scratch.path()).title(), None);
+    records.push(user("d", Some("c"), json!("now fix it")));
+    write(scratch.path(), &records, b"");
+    assert_eq!(open(scratch.path()).title().as_deref(), Some("now fix it"));
+}
+
+#[test]
 fn a_reply_claude_code_made_up_itself_is_not_claudes() {
     // The placeholder of a session taken up after the person's last word, and an API error:
     // both name the synthetic model, neither is an answer.

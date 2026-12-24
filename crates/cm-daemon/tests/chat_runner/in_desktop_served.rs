@@ -5,15 +5,17 @@
 use std::time::Duration;
 
 use cm_daemon::testing::{RebuildTiming, open_in_linux};
+use cm_proto::chat::ChatCommandResult;
 use cm_proto::{
-    ChatHostEndedBy, ChatHostState, ChatRecoveryCause, ChatRecoveryState, DesktopAnswer,
+    ChatHostEndedBy, ChatHostState, ChatRecoveryCause, ChatRecoveryState, DesktopAnswer, ErrorCode,
 };
+use serde_json::json;
 
 use crate::claude_desktop::{self, hand, next_link, registered};
-use crate::recovery_support::{QUICK, host_of, running, until_recovery};
+use crate::recovery_support::{QUICK, host_of, running, send, until_recovery};
 use crate::served::Served;
 use crate::stop_served::{is_left, pid_in};
-use crate::support::SESSION;
+use crate::support::{SESSION, file_until};
 
 /// Less than a conversation gets to end, and than a rebuild waits here.
 const AT_ONCE: Duration = Duration::from_secs(12);
@@ -88,5 +90,34 @@ async fn one_that_waits_to_be_rebuilt_is_not_waited_for() {
     );
     assert_eq!(host_of(&served, &running.host).await.recovery, None);
     assert!(!served.run.ctl_file("claude-2.args").exists());
+    served.stop().await;
+}
+
+/// What the person said as it started goes in once its `claude` got going: they are asked before
+/// it stays behind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_that_starts_with_a_message_waiting_is_asked_about_first() {
+    let served = Served::start().await;
+    let resume = json!({"resume": {"session": SESSION, "isFork": false}});
+    let (host, started) = served.start_chat(resume).await;
+    // Its `claude` is there and says no `hello`.
+    file_until(&served.run.ctl_file("claude-1.args"), |bytes| {
+        !bytes.is_empty()
+    })
+    .await;
+    let sent = send(&served, &started.chat, "k1", "fix the login", &[]).await;
+    assert!(matches!(sent, ChatCommandResult::Queued { .. }), "{sent:?}");
+
+    let instance = host_of(&served, &host).await.instance;
+    let desktop = claude_desktop::open(&served.run.daemon, "Work", instance).await;
+    let handing = hand(&served.app, "Work", SESSION, false);
+    let refused = tokio::time::timeout(AT_ONCE, handing)
+        .await
+        .expect("it is not handed over")
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::ConversationInUse);
+    assert_eq!(refused.param("place"), Some("linux"));
+    assert_eq!(host_of(&served, &host).await.state, ChatHostState::Live);
+    drop(desktop);
     served.stop().await;
 }

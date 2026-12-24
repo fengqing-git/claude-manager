@@ -5,7 +5,7 @@ import { DiffChip } from '../DiffView';
 import { formatElapsed } from '../format';
 import { ICON_XS } from '../kit/icons';
 import type { DiffStats } from '../lineDiff';
-import { isRefused } from '../toolActivity';
+import { isRefused, isStopped } from '../toolActivity';
 import { RefusedMark } from '../tools/Refusal';
 import type { CallEnd } from './callKinds';
 import styles from './StretchHead.module.css';
@@ -50,8 +50,8 @@ function timeOf(stretch: Stretch, now: number, isGoing: boolean): number | null 
 }
 
 /**
- * The right of a line of several calls: what they changed, how many failed, how often, how long,
- * and how it ended. Failures are never folded away: a press leads to the last of them.
+ * The right of a line of several calls: what they changed, how many failed or were stopped, how
+ * often, how long, and how it ended. Failures are never folded away: a press leads to the last.
  */
 export function StretchNumbers({
   stretch,
@@ -79,6 +79,8 @@ export function StretchNumbers({
   const { tools, family } = stretch;
   const failed = failuresOf(stretch);
   const last = failed.at(-1);
+  // The last call's own end is told by the mark, and so is a background command's.
+  const stopped = family === 'follow' ? 0 : tools.slice(0, -1).filter(isStopped).length;
   const time = timeOf(stretch, now, isGoing);
   const count = stretchCount(stretch, t);
   const end = isActive || isJobGoing(stretch) ? null : stretchEnd(stretch);
@@ -99,6 +101,9 @@ export function StretchNumbers({
         >
           {t(isAllFailed ? 'chat.runs.allFailed' : 'chat.runs.failed', { count: failed.length })}
         </button>
+      )}
+      {stopped > 0 && (
+        <span className={styles.stopped}>{t('chat.runs.stopped', { count: stopped })}</span>
       )}
       {tools.some(isRefused) && <RefusedMark />}
       {count && !isAllFailed && (

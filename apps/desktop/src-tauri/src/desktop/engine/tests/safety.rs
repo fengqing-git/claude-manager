@@ -5,7 +5,7 @@ use std::time::Duration;
 use cm_desktop_wire::{FrameRect, Role, WindowAction, encode, pack_rect};
 use serde_json::json;
 
-use super::{Linux, frame, state, window};
+use super::{Linux, frame, state, whole_frame, window};
 use crate::desktop::engine::*;
 use crate::desktop::surfaces::MAX_TOPLEVELS;
 
@@ -285,6 +285,92 @@ async fn closes_a_window_here_when_linux_ignores_a_second_request() {
     assert!(!linux.engine.attach(1, Instant::now()));
     linux.send(&ToHost::Closed { id: 1 }).unwrap();
     assert_eq!(linux.effects(), [Effect::Native(1, Native::Destroy)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_closed_here_alone_opens_again_when_the_person_asks() {
+    let mut linux = Linux::new();
+    linux.open(1);
+    linux.open(2);
+    let title = ToHost::Title {
+        id: 1,
+        title: "a chat".to_owned(),
+    };
+    linux.send(&title).unwrap();
+    linux.attach(1);
+    linux
+        .engine
+        .native_state(1, state(800, 600), Instant::now());
+    assert!(!linux.engine.bring_back(Instant::now()), "they are there");
+
+    // The person closed one twice; the other could not be shown and never had a page.
+    linux.engine.close_requested(1, Instant::now());
+    tokio::time::advance(Duration::from_secs(3)).await;
+    linux.engine.close_requested(1, Instant::now());
+    assert!(!linux.engine.bring_back(Instant::now()), "one is there");
+    linux.engine.abandon(2);
+    let (message, payload) = whole_frame(2, 1);
+    linux.send_with(&message, &payload).unwrap();
+    linux.effects();
+
+    linux.engine.opened(Instant::now());
+    assert!(linux.engine.bring_back(Instant::now()));
+    let create = Native::Create {
+        width: 800,
+        height: 600,
+        focus: true,
+        awaited: true,
+    };
+    let created = linux.effects();
+    let [Effect::Native(1, first), Effect::Native(2, second)] = &created[..] else {
+        panic!("two native windows: {created:?}");
+    };
+    assert_eq!((first, second), (&create, &create));
+    linux.engine.tick(Instant::now());
+    let title = Native::Title("a chat".to_owned());
+    assert_eq!(linux.effects(), [Effect::Native(1, title)]);
+
+    for id in [1, 2] {
+        linux
+            .engine
+            .native_state(id, state(800, 600), Instant::now());
+        linux.effects();
+        let effects = linux.attach(id);
+        assert!(
+            effects.iter().any(|effect| matches!(
+                effect,
+                Effect::Guest(ToGuest::Configure { id: drawn, .. }) if *drawn == id
+            )),
+            "Linux draws window {id} whole again"
+        );
+        let (message, payload) = frame(id, 7);
+        linux.send_with(&message, &payload).unwrap();
+        let answered = ToGuest::FrameDone { id, serial: 7 };
+        assert_eq!(linux.guest(), [answered], "a part of what is not there");
+        let (message, payload) = whole_frame(id, 8);
+        linux.send_with(&message, &payload).unwrap();
+        assert!(matches!(linux.effects()[..], [Effect::Frame(..)]));
+    }
+
+    // It closes as before: Linux is asked first.
+    linux.engine.close_requested(1, Instant::now());
+    assert_eq!(linux.guest(), [ToGuest::CloseRequest { id: 1 }]);
+    assert!(!linux.engine.is_given_up());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_brought_back_can_be_given_up_again() {
+    let mut linux = Linux::new();
+    linux.open(1);
+    linux.engine.focus(1, true);
+    for _ in 0..2 {
+        assert!(!linux.engine.is_given_up());
+        linux.engine.close_requested(1, Instant::now());
+        tokio::time::advance(Duration::from_secs(3)).await;
+        linux.engine.close_requested(1, Instant::now());
+        assert!(linux.engine.is_given_up());
+        assert!(linux.engine.bring_back(Instant::now()));
+    }
 }
 
 #[tokio::test(start_paused = true)]

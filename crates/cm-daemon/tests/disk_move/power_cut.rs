@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use cm_daemon::testing::{MovePoint, fail_flushes_of, stop_moves_at};
 use cm_proto::DiskMoveOutcome;
 
-use super::files::marked;
+use super::files::{marked, write_as_linux};
 use super::support::{DATA, FIRST, Place, World, assert_failed, reached, until};
 
 /// The original stays as long as a power cut could take the switch back.
@@ -115,6 +115,10 @@ async fn a_switch_that_a_power_cut_takes_back() {
         gate.go_on();
         reached(&next).await;
         assert_eq!(world.in_use(), to);
+        if matches!(point, MovePoint::Confirmed) {
+            // Linux started from the copy, which does not make it another computer's.
+            write_as_linux(&world.folder(to), 99);
+        }
 
         let world = world
             .restarted_after(|places| {

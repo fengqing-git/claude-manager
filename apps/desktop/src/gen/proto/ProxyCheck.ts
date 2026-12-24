@@ -17,4 +17,9 @@ latencyMs: number, location: ProxyLocation | null,
 /**
  * The proxy sends sites different ways: other sites see it in another country than Claude.
  */
-isSplit?: boolean, };
+isSplit?: boolean, 
+/**
+ * The address other sites see, when Claude sees another one of the same way out. A person's
+ * correction of either address counts for this exit.
+ */
+othersIp?: string, };

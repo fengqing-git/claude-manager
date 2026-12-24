@@ -13,9 +13,9 @@ pub fn raise_open_file_limit() -> nix::Result<u64> {
     })
 }
 
-/// Sets the soft limit to `wanted`, or else to the highest above `soft` that `set` takes: macOS
-/// refuses one above `kern.maxfilesperproc`, which a Mac can set lower than its hard limit.
-/// Returns the soft limit in effect.
+/// Sets the soft limit to `wanted`, or else to the highest above `soft` that `set` takes. macOS
+/// takes far more than we want, even above `kern.maxfilesperproc`. Returns the soft limit in
+/// effect.
 fn raise(soft: u64, wanted: u64, mut set: impl FnMut(u64) -> nix::Result<()>) -> nix::Result<u64> {
     if soft >= wanted {
         return Ok(soft);
@@ -75,7 +75,6 @@ mod tests {
         assert_eq!(asked, [WANTED_OPEN_FILES]);
     }
 
-    /// As macOS does above a lowered `kern.maxfilesperproc`.
     #[test]
     fn a_refused_limit_settles_on_the_highest_taken() {
         let mut current = 256;

@@ -73,6 +73,25 @@ pub fn record() -> impl Strategy<Value = Value> {
     })
 }
 
+/// What was put in while Claude was working: a person's words, somebody else's, and no words.
+fn put_in() -> impl Strategy<Value = Value> {
+    let prompt = prop_oneof![
+        3 => "[a-z ]{0,10}".prop_map(Value::String),
+        2 => prop::collection::vec(block(), 1..3).prop_map(Value::Array),
+        1 => Just(json!(7)),
+    ];
+    let mode = prop_oneof![4 => Just("prompt"), 1 => Just("task-notification")];
+    let origin = prop_oneof![
+        3 => Just(json!({"kind": "human"})),
+        1 => Just(json!({"kind": "peer"})),
+        1 => Just(Value::Null),
+    ];
+    (prompt, mode, origin).prop_map(|(prompt, mode, origin)| {
+        json!({"type": "attachment", "attachment": {"type": "queued_command",
+            "commandMode": mode, "prompt": prompt, "origin": origin}})
+    })
+}
+
 /// A call's result that says which task it goes on as, and the ends of tasks: in a message of
 /// their own or put in among others, naming the task, the call, both or neither.
 fn of_a_task() -> impl Strategy<Value = Value> {
@@ -106,7 +125,7 @@ fn of_a_task() -> impl Strategy<Value = Value> {
 /// A run of records that mostly chain one to the one before, as a conversation does, with
 /// rewinds to earlier ones, records without a parent, and uuids used twice.
 pub fn transcript() -> impl Strategy<Value = Vec<Value>> {
-    chained(record())
+    chained(prop_oneof![8 => record(), 1 => put_in()])
 }
 
 /// [`transcript`] with calls that go on in the background, which `history.py` knows less of.

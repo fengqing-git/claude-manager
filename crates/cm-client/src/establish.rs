@@ -3,14 +3,16 @@
 //! runs another copy of the app, or an idle one from an earlier login at the screen, as the
 //! options allow.
 
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use cm_model::Profile;
 use cm_platform::ipc::{self, Stream as IpcStream};
-use cm_platform::{reap_in_background, spawn_detached};
+use cm_platform::{ProcessIdentity, reap_in_background, spawn_detached};
 use cm_proto::method::{self, Method};
 use cm_proto::{
     ApiError, ClientHello, ClientKind, ErrorCode, Frame, FrameCodec, HANDSHAKE_TIMEOUT, Hello,
@@ -27,19 +29,41 @@ use crate::{linked, recovery};
 pub(crate) type Connection = Framed<IpcStream, FrameCodec>;
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(50);
-/// A daemon that was started but is not answering yet is started again after this long; the
-/// lock makes extra copies exit at once.
+/// A daemon that ended before it answered, as one does at once while another holds the lock, is
+/// started again after this long.
 const RELAUNCH_INTERVAL: Duration = Duration::from_secs(1);
 /// How long a replaced daemon may take to stop: its accounts are forced after 15 s (25 s
 /// while Claude Desktop is open) and the forced stop takes up to 5 s more.
 const REPLACE_TIMEOUT: Duration = Duration::from_secs(45);
 
+/// The daemon this program started last for each socket, until that socket answers. While it
+/// runs, another copy would only be held up where it is.
+static STARTING: Mutex<BTreeMap<PathBuf, ProcessIdentity>> = Mutex::new(BTreeMap::new());
+
 pub(crate) async fn open(options: &ConnectOptions) -> Result<(Connection, Welcome), ApiError> {
     let mut has_replaced = false;
+    let mut first_hang_up: Option<Instant> = None;
     loop {
         let stream = connect_or_launch(options).await?;
         let mut connection = Framed::new(stream, FrameCodec::new());
-        let Some(hello) = handshake(&mut connection, options.client).await? else {
+        let hello = match handshake(&mut connection, options.client).await {
+            // It hung up without a word, as one that is ending does: the socket of a killed
+            // process still takes connections for a moment after the process is gone. Once it
+            // takes no more, another daemon is started.
+            Err(error)
+                if error.code == ErrorCode::Disconnected
+                    && options.startable_program().is_some() =>
+            {
+                let since = *first_hang_up.get_or_insert_with(Instant::now);
+                if since.elapsed() >= options.start_timeout {
+                    return Err(error);
+                }
+                tokio::time::sleep(RETRY_INTERVAL).await;
+                continue;
+            }
+            outcome => outcome?,
+        };
+        let Some(hello) = hello else {
             // It can't say whether it is busy, and it is no use to anyone: `WhenIdle` replaces
             // it as well, but only when it runs another copy of the app (see `recovery`).
             if has_replaced || !may_replace(options, false) {
@@ -129,13 +153,18 @@ pub(crate) async fn connect_or_launch(options: &ConnectOptions) -> Result<IpcStr
     let mut last_launch: Option<Instant> = None;
     loop {
         match ipc::connect(&options.socket).await {
-            Ok(stream) => return Ok(stream),
+            Ok(stream) => {
+                starting().remove(&options.socket);
+                return Ok(stream);
+            }
             Err(error) if is_absent(&error) => {
                 let Some(program) = options.startable_program() else {
                     return Err(unreachable(&error));
                 };
-                if last_launch.is_none_or(|launched| launched.elapsed() >= RELAUNCH_INTERVAL) {
-                    launch(program)?;
+                if !is_starting(&options.socket)
+                    && last_launch.is_none_or(|launched| launched.elapsed() >= RELAUNCH_INTERVAL)
+                {
+                    launch(program, &options.socket)?;
                     last_launch = Some(Instant::now());
                 }
                 if Instant::now() >= deadline {
@@ -206,7 +235,18 @@ fn daemon_env_name(key: &str, windows: bool) -> bool {
             .any(|name| matches(name))
 }
 
-fn launch(program: &Path) -> Result<(), ApiError> {
+fn starting() -> MutexGuard<'static, BTreeMap<PathBuf, ProcessIdentity>> {
+    STARTING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the daemon started last for `socket` still runs without having answered.
+fn is_starting(socket: &Path) -> bool {
+    starting().get(socket).is_some_and(|started| {
+        matches!(ProcessIdentity::of(started.pid), Ok(Some(now)) if now.is_same_process(started))
+    })
+}
+
+fn launch(program: &Path, socket: &Path) -> Result<(), ApiError> {
     let pid = spawn_detached(program, &[OsStr::new("run")], is_daemon_env).map_err(|error| {
         ApiError::internal(format!(
             "could not start the background service {}: {error}",
@@ -214,6 +254,11 @@ fn launch(program: &Path) -> Result<(), ApiError> {
         ))
     })?;
     tracing::debug!(pid, "started the daemon");
+    // Before it is reaped, when its number could be another's.
+    match ProcessIdentity::of(pid) {
+        Ok(Some(daemon)) => starting().insert(socket.to_owned(), daemon),
+        _ => starting().remove(socket),
+    };
     reap_in_background(pid);
     Ok(())
 }

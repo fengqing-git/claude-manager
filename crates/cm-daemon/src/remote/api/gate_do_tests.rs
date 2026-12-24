@@ -73,7 +73,7 @@ fn every_screen_of_the_terminal_is_refused_and_every_other_command_goes() {
             assert_eq!(check_slash(&text), terminal_menu(), "{text}");
         }
     }
-    for text in ["/export", "/goal ", "/FAST"] {
+    for text in ["/export", "/goal ", "/FAST", "/usage week"] {
         assert_eq!(
             check(&full(), &state, send(text)),
             terminal_menu(),
@@ -89,6 +89,7 @@ fn every_screen_of_the_terminal_is_refused_and_every_other_command_goes() {
         "/review",
         "/clear",
         "/context",
+        "/usage",
         "/effort high",
         "/model opus",
         "/some-skill",

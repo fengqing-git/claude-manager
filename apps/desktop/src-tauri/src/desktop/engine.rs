@@ -73,6 +73,9 @@ struct Toplevel {
     /// The person's last press, key or typed text in its page.
     last_input: Option<Instant>,
     close_requested_at: Option<Instant>,
+    /// What Linux last said of them, for a native window made anew.
+    title: Option<String>,
+    limits: Option<(Option<Size>, Option<Size>)>,
     throttle: Throttle,
     /// The last `configure` sent.
     configured: Option<NativeState>,
@@ -83,6 +86,24 @@ struct Toplevel {
 }
 
 impl Toplevel {
+    /// The same toplevel for another native window, whose page Linux draws everything for.
+    fn anew(&self) -> Self {
+        let mut throttle = Throttle::default();
+        if let Some(title) = &self.title {
+            throttle.title(title.clone());
+        }
+        if let Some((min, max)) = self.limits {
+            throttle.limits(min, max);
+        }
+        Self {
+            was_attached: true,
+            title: self.title.clone(),
+            limits: self.limits,
+            throttle,
+            ..Self::default()
+        }
+    }
+
     fn record_configure(&mut self, state: NativeState, now: Instant) {
         self.configured = Some(state);
         self.forget_old_sizes(now);
@@ -403,6 +424,26 @@ impl Engine {
         if !is_abandoned || matches!(native, Native::Destroy) {
             self.effects.push(Effect::Native(toplevel, native));
         }
+    }
+
+    /// Opens a toplevel's native window at the size it has in Linux.
+    fn create(&mut self, toplevel: WindowId, awaited: bool, now: Instant) {
+        let (width, height) = self
+            .surfaces
+            .get(toplevel)
+            .map(|surface| (surface.geometry.width, surface.geometry.height))
+            .filter(|(width, height)| *width > 0 && *height > 0)
+            .unwrap_or(DEFAULT_SIZE);
+        let focus = self.intent.allows_focus(now, self.focused.is_some());
+        self.native(
+            toplevel,
+            Native::Create {
+                width,
+                height,
+                focus,
+                awaited,
+            },
+        );
     }
 
     /// Sends the page the surface moves that wait, before something that needs them.

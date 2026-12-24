@@ -117,7 +117,11 @@ pub struct CrewInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub worker: Option<TeamMemberName>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -133,7 +137,11 @@ pub struct CrewInboxItem {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub recommended: Option<String>,
     /// `ask`: how soon, and by when, the lead needs the answer.
-    #[serde(default, skip_serializing_if = "CrewUrgency::is_normal")]
+    #[serde(
+        default,
+        skip_serializing_if = "CrewUrgency::is_normal",
+        deserialize_with = "crate::lenient::or_default"
+    )]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<CrewUrgency>"))]
     pub urgency: CrewUrgency,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,7 +156,11 @@ pub struct CrewInboxItem {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub passed_on: Option<CrewPassedOn>,
     /// An approval's script, as it was read when asked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub script: Option<CrewScript>,
     /// The rule proposed.
@@ -172,6 +184,7 @@ pub struct CrewInboxItem {
 #[serde(rename_all = "camelCase")]
 pub struct CrewInbox {
     pub project: String,
+    #[serde(deserialize_with = "crate::lenient::known")]
     pub items: Vec<CrewInboxItem>,
 }
 
@@ -204,7 +217,11 @@ pub struct CrewDigestEntry {
     pub member_name: String,
     /// When it was merged or returned, or since when it works or waits.
     pub at: Timestamp,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub how: Option<CrewClosedHow>,
     /// Why it was returned.
@@ -244,6 +261,7 @@ pub struct CrewDigest {
     /// Waiting now (today only).
     pub waiting: Vec<CrewDigestEntry>,
     /// Waiting for the person now.
+    #[serde(deserialize_with = "crate::lenient::known")]
     pub boss: Vec<CrewInboxItem>,
     /// Every worker of the project.
     pub quota: Vec<CrewDigestQuota>,

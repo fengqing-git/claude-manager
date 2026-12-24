@@ -156,6 +156,40 @@ async fn full_access_starts_claude_again_and_the_conversation_goes_on() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_next_claude_starts_on_the_model_chosen_in_the_terminal() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    let start = ProbeLaunch::Resume(SESSION.into());
+    let mut probe = run
+        .chat_with(&host.id, start, |setup| setup.model = Some("sonnet".into()))
+        .await;
+    let mut viewer = open(&mut probe).await;
+    assert!(has_args(&args_of(&run, 1).await, &["--model", "sonnet"]));
+    let chosen = "claude-opus-5-6";
+    let typed = json!({"kind": "model", "requestId": null, "model": chosen, "text": ""});
+    run.say(&host.id, &[hello(SESSION), event(typed)]);
+    viewer
+        .until(&mut probe, |viewer| {
+            viewer.has(|body| {
+                matches!(body, ChatEventBody::ControlsChanged { controls }
+                    if controls.model.as_deref() == Some(chosen))
+            })
+        })
+        .await;
+    // What [繼續] and a restart of the daemon go by.
+    file_until(&probe.folder().join("conversation.json"), |bytes| {
+        let saved: serde_json::Value = serde_json::from_slice(bytes).unwrap_or_default();
+        saved["last"]["model"] == chosen
+    })
+    .await;
+    let chat = probe.status().chat;
+    let switched = probe.command(full_access(&chat), Vec::new()).await;
+    assert!(switched.is_ok(), "{switched:?}");
+    assert!(has_args(&args_of(&run, 2).await, &["--model", chosen]));
+    run.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_fork_starts_again_in_its_own_session_never_the_one_it_came_from() {
     let run = Run::start().await;
     let host = run.host().await;
@@ -389,5 +423,36 @@ async fn a_relaunch_that_fails_goes_back_to_the_mode_it_had() {
         !run.ctl_file("claude-4.args").exists(),
         "nothing more is started"
     );
+    run.stop().await;
+}
+
+/// Its folder went meanwhile, a disk unplugged say: neither `claude` can be opened, and there is
+/// nothing to wait for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_relaunch_with_no_folder_left_to_start_in_ends_at_once() {
+    let run = Run::start().await;
+    let host = run.host().await;
+    // In a mode that was named: nothing it waits for wakes it by chance.
+    let mut probe = run
+        .chat_with(&host.id, ProbeLaunch::Resume(SESSION.into()), |setup| {
+            setup.mode = Some(PermissionModeId::Default);
+        })
+        .await;
+    let mut viewer = open(&mut probe).await;
+    let bridge = run.bridge(&host.id);
+    args_of(&run, 1).await;
+    run.say(&host.id, &[hello(SESSION)]);
+    commands_until(&bridge, |command| command["type"] == "read_modes").await;
+    std::fs::remove_dir_all(run.project.path()).unwrap();
+
+    let chat = probe.status().chat;
+    let switched = probe.command(full_access(&chat), Vec::new()).await;
+    assert!(switched.is_ok(), "{switched:?}");
+    viewer
+        .until(&mut probe, |viewer| {
+            viewer.has(|body| matches!(body, ChatEventBody::Ended { .. }))
+        })
+        .await;
+    assert!(!run.ctl_file("claude-2.args").exists());
     run.stop().await;
 }

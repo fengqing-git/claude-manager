@@ -107,6 +107,7 @@ impl Guard {
         for (name, run) in [
             ("cm-gitguard-events", engine::run_events as fn(&Shared)),
             ("cm-gitguard-scans", engine::run_scans as fn(&Shared)),
+            ("cm-gitguard-outside", engine::poll::run as fn(&Shared)),
         ] {
             let worker = Arc::clone(&shared);
             let thread = std::thread::Builder::new()

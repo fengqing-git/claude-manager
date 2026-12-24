@@ -336,33 +336,36 @@ mod tests {
     async fn a_stop_during_the_grace_period_ends_what_was_started() {
         let dir = tempfile::tempdir().unwrap();
         let pid_file = dir.path().join("pid");
-        let command = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
-        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run","arguments":{"command": command, "timeout_ms": 60000}}});
+        let command = format!("echo $$ > '{}'; exec sleep 300", pid_file.display());
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run","arguments":{"command": command, "timeout_ms": 600_000}}});
         let input = format!("{request}\n");
         let (desktop, _run) = crate::platform::run_desktop();
         let context = Arc::new(Context::new(desktop, dir.path().to_owned(), None, None));
         let (_client, server) = tokio::io::duplex(1 << 20);
         let started = std::time::Instant::now();
+        // The input has ended long before the command runs.
+        let once_it_runs = async {
+            while !std::fs::read_to_string(&pid_file).is_ok_and(|text| text.ends_with('\n')) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
         serve(
             BufReader::new(input.as_bytes()),
             server,
             context,
             None,
-            tokio::time::sleep(Duration::from_secs(1)),
+            once_it_runs,
         )
         .await
         .unwrap();
-        assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "it waited out the grace"
-        );
+        assert!(started.elapsed() < FINISH_GRACE, "it waited out the grace");
         let pid: i32 = std::fs::read_to_string(&pid_file)
             .unwrap()
             .trim()
             .parse()
             .unwrap();
         let pid = nix::unistd::Pid::from_raw(pid);
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
         while nix::sys::signal::kill(pid, None).is_ok() && std::time::Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }

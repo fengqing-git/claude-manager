@@ -5649,9 +5649,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"bypass"`
    * 
+   * ## `"dont-ask"`
+   * 
+   * Whatever was not allowed beforehand is refused, never asked about. Only the CLI's settings
+   * or a launch start a session in it: no viewer switches to it.
    * ## `"unknown"`
    */
-  export type PermissionModeId = "default" | "accept-edits" | "plan" | "auto" | "bypass" | "unknown";
+  export type PermissionModeId = "default" | "accept-edits" | "plan" | "auto" | "bypass" | "dont-ask" | "unknown";
   export interface CardAskPlanReview {
     plan: string,
     planTotal?: number,
@@ -5907,6 +5911,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * The proxy sends sites different ways: other sites see it in another country than Claude.
      */
     isSplit?: boolean,
+    /**
+     * The address other sites see, when Claude sees another one of the same way out. A person's
+     * correction of either address counts for this exit.
+     */
+    othersIp?: string,
   }
   /**
    * A user correction applies only to the explicitly named public exit address.
@@ -8364,6 +8373,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * `kind` `command` that runs a script of the project: the script as it was read when asked.
      */
     script?: CrewScript,
+    /**
+     * `kind` `command` that runs a script Claude Manager did not read (one of several parts,
+     * say): an approval is for this once only, `always` or not.
+     */
+    isOnceOnly?: boolean,
   }
   /**
    * The latest structured report of a task (`crew.taskDetail`).
@@ -9542,6 +9556,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * What an answer of its lead waits for just now, while it starts or runs.
      */
     delay?: CrewGoalDelay,
+    /**
+     * When its lead goes on by itself with a turn that a passing failure cut short.
+     */
+    goesOnAt?: Timestamp,
     /**
      * What the person said to it that is in no conversation yet, oldest first.
      */

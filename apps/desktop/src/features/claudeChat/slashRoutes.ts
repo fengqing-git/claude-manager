@@ -40,6 +40,9 @@ const OTHER_NAMES: ReadonlyMap<string, string> = new Map([
   ['undo', 'rewind'],
 ]);
 
+/** The view answers this one typed alone; with words after it Claude Code opens its own screen. */
+const SCREEN_WITH_WORDS = 'usage';
+
 /** Claude Code reads a name in any case. `listed`: the commands it says the conversation has. */
 export function slashRoute(
   text: string,
@@ -50,10 +53,11 @@ export function slashRoute(
   const given = typed.toLowerCase();
   const isOwn = listed.some((item) => item.name.toLowerCase() === given);
   const name = (isOwn ? null : OTHER_NAMES.get(given)) ?? given;
+  const isAlone = words.trim() === '';
   const view = IN_VIEW.get(name);
-  if (view) return view;
-  const isAlone = words.trim() === '' && TERMINAL_SCREENS_ALONE.has(name);
-  return isAlone || TERMINAL_SCREENS.has(name) ? 'terminal' : 'pass';
+  if (view) return isAlone || name !== SCREEN_WITH_WORDS ? view : 'terminal';
+  const opensAlone = isAlone && TERMINAL_SCREENS_ALONE.has(name);
+  return opensAlone || TERMINAL_SCREENS.has(name) ? 'terminal' : 'pass';
 }
 
 /**

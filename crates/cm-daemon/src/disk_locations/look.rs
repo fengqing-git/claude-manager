@@ -13,12 +13,13 @@ use std::time::Duration;
 
 use cm_instance::{DiskLocation, InstanceDir, InstanceError};
 use cm_model::{DiskLocationId, Instance, InstanceId};
-use cm_platform::read_disk_location;
+use cm_platform::{mounted_disk, read_disk_location};
 use cm_proto::{ApiError, DiskMissing};
 use jiff::Timestamp;
 use tokio::sync::{oneshot, watch};
 
 use super::away::{Away, reason};
+use super::mounts::Mounts;
 use super::{DiskLocations, Known};
 
 /// How long a start waits: a hard disk that sleeps takes some seconds to spin up.
@@ -135,10 +136,20 @@ impl Gaps {
     }
 }
 
+/// Whether the only change since `before` is that locations went away, which says nothing new of
+/// those that are there.
+pub(super) fn are_only_gone(before: &Missing, now: &Missing) -> bool {
+    before != now
+        && before.keys().chain(now.keys()).all(|id| {
+            let gaps = now.get(id);
+            gaps == before.get(id) || gaps.is_some_and(|gaps| gaps.place.is_some())
+        })
+}
+
 type Read = dyn Fn(&DiskLocation, &[(InstanceId, InstanceDir)]) -> Sight + Send + Sync;
 
 /// What a look is at: a location that was pointed at another path is looked at anew.
-type Key = (DiskLocationId, PathBuf);
+pub(super) type Key = (DiskLocationId, PathBuf);
 
 /// Hears what a look finds.
 type Answer = watch::Receiver<Option<Sight>>;
@@ -149,6 +160,7 @@ pub(super) struct Looks {
     /// The looks that have not come back.
     pending: Mutex<HashMap<Key, Answer>>,
     read: Box<Read>,
+    mounts: Mounts,
 }
 
 impl fmt::Debug for Looks {
@@ -174,6 +186,7 @@ impl Looks {
             missing: watch::Sender::new(Missing::new()),
             pending: Mutex::default(),
             read: Box::new(read),
+            mounts: Mounts::new(mounted_disk),
         }
     }
 
@@ -224,6 +237,7 @@ impl Looks {
         let (tell, answer) = watch::channel(None);
         let (looks, looked_at) = (Arc::clone(self), key.clone());
         spawn(move || {
+            looks.mounts.note(&looked_at);
             let sight = (looks.read)(&location, &accounts);
             let mut pending = looks.pending();
             looks.note(looked_at.0, &looked_at.1, &sight);
@@ -270,8 +284,13 @@ impl Looks {
             .send_if_modified(|missing| missing.remove(&id).is_some());
     }
 
+    /// Hears of every change, and at once of what is away already.
     fn missing(&self) -> watch::Receiver<Missing> {
-        self.missing.subscribe()
+        let mut missing = self.missing.subscribe();
+        if !missing.borrow().is_empty() {
+            missing.mark_changed();
+        }
+        missing
     }
 }
 
@@ -343,6 +362,33 @@ impl DiskLocations {
                 tracing::warn!(code = %error.code, "could not read whose disks are elsewhere");
             }
         }
+    }
+
+    /// Looks for no longer than `limit` at what is away, and at what is on another disk than
+    /// when it was last looked at. Everything else is left alone, so that its disk can sleep.
+    pub(super) async fn look_again(&self, limit: Duration) {
+        let away = self.missing_ids();
+        let mut changed = self.changed().await;
+        changed.retain(|id| !away.contains(id));
+        // Its disk may be back already, and only slow to answer so soon.
+        tokio::join!(
+            self.look_at(away, limit),
+            self.look_at(changed, START_LIMIT),
+        );
+    }
+
+    /// The locations that are on another disk than when they were last looked at.
+    async fn changed(&self) -> Vec<DiskLocationId> {
+        let looks = Arc::clone(&self.looks);
+        let known: Vec<Key> = self.known.read(|known| {
+            known
+                .iter()
+                .map(|location| (location.id, PathBuf::from(&location.path)))
+                .collect()
+        });
+        tokio::task::spawn_blocking(move || looks.mounts.changed(&known))
+            .await
+            .unwrap_or_default()
     }
 
     async fn look_with(

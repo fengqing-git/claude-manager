@@ -28,6 +28,7 @@ use super::chats::{
     DesktopFeed, ModeFor, PhoneBranch, PhoneTakeUp, PhoneViewer, QueuedWhole, TakenUp, WaitingCard,
     WorktreeLaunch,
 };
+use super::machine::daemon::DaemonMachine;
 use super::not_running;
 use super::resumable::Standing;
 use super::shown::{Sight, tool_lines, without_tool_detail};
@@ -43,14 +44,21 @@ const STARTING_WAIT: Duration = Duration::from_secs(10);
 
 pub(crate) struct ServiceChats {
     service: Arc<ChatService>,
+    /// Finds the daemon, whose lists name the conversations.
+    machine: Arc<DaemonMachine>,
     /// Counts what may change whether a conversation nothing runs can go on.
     conditions: watch::Receiver<u64>,
 }
 
 impl ServiceChats {
-    pub(crate) fn new(service: Arc<ChatService>, conditions: watch::Receiver<u64>) -> Self {
+    pub(crate) fn new(
+        service: Arc<ChatService>,
+        machine: Arc<DaemonMachine>,
+        conditions: watch::Receiver<u64>,
+    ) -> Self {
         Self {
             service,
+            machine,
             conditions,
         }
     }
@@ -335,8 +343,16 @@ impl Chats for ServiceChats {
         self.service.end_for_phone(chat).await
     }
 
+    /// Going back leaves two of one name in the list: they are told apart before the phone
+    /// hears of the new one.
     async fn branch(&self, branch: PhoneBranch, mode_for: ModeFor) -> Result<Branched, ApiError> {
-        self.service.branch_for_phone(branch, mode_for).await
+        let branched = self.service.branch_for_phone(branch, mode_for).await?;
+        if let Some(left) = &branched.left
+            && let Ok(daemon) = self.machine.daemon()
+        {
+            crate::conversations::settle_rewind(&daemon, left, &branched.chat).await;
+        }
+        Ok(branched)
     }
 
     async fn start_in_worktree(

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TabActivity } from '@/features/claudeChat/tabActivity';
 import { runsConversation } from '@/features/claudeChat/viewer/daemonJoin';
+import { notePhone } from '@/features/continueInDesktop/phoneSince';
 import { readHostRecord } from '@/features/terminal/hostRecord';
 import { isMadeForPhone } from '@/features/terminal/phoneHandBack';
 import { pluginOfRecord } from '@/features/terminal/pluginHandBack';
@@ -123,7 +124,10 @@ export function useBackgroundRuns(instance: string): ReadonlyMap<string, Backgro
           client.call('chat.list', { instance, limit: 1 }).catch(() => ({ live: [] })),
         ])
           .then(([hosts, list]) => {
-            if (!isGone) setRuns(backgroundRuns(hosts, list.live));
+            if (isGone) return;
+            const found = backgroundRuns(hosts, list.live);
+            for (const [session, run] of found) if (run.isFromPhone) notePhone(session);
+            setRuns(found);
           })
           .catch(() => {});
       }, SETTLE_MS);

@@ -2,22 +2,24 @@
 // `unqueue`, back to the box or not. One taken back leaves the list at once, and comes back if the
 // daemon would not let it go.
 import { beginsAsPluginWords } from '@/features/plugins/pluginWords';
-import type { ChatImage } from '@/gen/proto';
-import { withoutAttachmentNote } from '../attachmentNote';
+import { i18n } from '@/i18n';
+import { showToast } from '@/ui/Toast';
 import type { QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
-import { MAX_IMAGES, type PendingImage } from '../composerFiles';
-import { addDraftImages, readDraft, setDraftText } from '../draft/draftStore';
+import { MAX_IMAGES } from '../composerFiles';
+import { readDraft } from '../draft/draftStore';
 import { hasUnsent } from '../queue/sendButton';
 import { REPORT_HEAD } from '../subSession/subSessionModel';
-import { sayImagesLost } from './backInBox';
-import { canRetry, commandUntilHeard, noteRefusal, stop, tryCommand } from './daemonCommands';
-import { pendingImageOf } from './daemonContent';
-import { unwithdraw, withdraw } from './daemonState';
-import { changeDaemonChat } from './daemonStore';
+import { canRetry, noteRefusal, stop, tryCommand } from './daemonCommands';
+import { putInBox, settleUnheard, unqueue } from './unqueue';
 import { whileUnderWay } from './wordsUnderWay';
 
 const store = () => useChatStore.getState();
+
+/** The list takes no more: the message stays with whoever sent it. */
+export function sayQueueFull(): void {
+  showToast({ title: i18n.t('chat.queue.full'), tone: 'warn' });
+}
 
 /**
  * What waits goes without waiting for the turn, or for a compaction: that stops, and its end sends
@@ -38,30 +40,6 @@ async function retry(tabId: string): Promise<void> {
   if ('error' in outcome) noteRefusal(tabId, outcome.error);
 }
 
-function joinAhead(first: string, second: string): string {
-  return [first, second].filter((part) => part !== '').join('\n');
-}
-
-export async function imagesOf(
-  tabId: string,
-  images: readonly ChatImage[],
-): Promise<PendingImage[]> {
-  const pending = await Promise.all(images.map((image) => pendingImageOf(tabId, image)));
-  return pending.filter((image): image is PendingImage => image !== null);
-}
-
-/** Asks for one entry back; resolves to its words and pictures, or null if it did not leave. */
-async function unqueue(tabId: string, entry: string, isBackToBox: boolean) {
-  changeDaemonChat(tabId, (state) => withdraw(state, entry));
-  // Once it left the queue, its words are only in the daemon's answer.
-  const action = { kind: 'unqueue', entry, isBackToBox } as const;
-  const outcome = await commandUntilHeard(tabId, 'unqueue', action);
-  if ('result' in outcome && outcome.result.outcome === 'withdrawn') return outcome.result;
-  if ('result' in outcome) return null;
-  changeDaemonChat(tabId, (state) => unwithdraw(state, entry));
-  return null;
-}
-
 /** Pictures on their way back to a tab's box, for as long as the daemon does not answer. */
 const comingBack = new Map<string, number>();
 
@@ -77,31 +55,12 @@ async function bringBack(tabId: string, entries: readonly QueuedPrompt[]): Promi
   comingBack.set(tabId, (comingBack.get(tabId) ?? 0) + count);
   try {
     await putInBox(tabId, await Promise.all(entries.map(({ id }) => unqueue(tabId, id, true))));
+    await settleUnheard(tabId);
   } finally {
     const others = (comingBack.get(tabId) ?? count) - count;
     if (others > 0) comingBack.set(tabId, others);
     else comingBack.delete(tabId);
   }
-}
-
-async function putInBox(
-  tabId: string,
-  back: readonly Awaited<ReturnType<typeof unqueue>>[],
-): Promise<void> {
-  const texts: string[] = [];
-  const images: PendingImage[] = [];
-  let held = 0;
-  for (const withdrawn of back) {
-    if (!withdrawn) continue;
-    const words = withoutAttachmentNote(withdrawn.text);
-    if (words !== '') texts.push(words);
-    held += withdrawn.images.length;
-    images.push(...(await imagesOf(tabId, withdrawn.images)));
-  }
-  setDraftText(tabId, joinAhead(texts.join('\n'), readDraft(tabId).text));
-  // The person may have added others to the box meanwhile.
-  const refused = addDraftImages(tabId, images);
-  sayImagesLost(held - images.length + refused);
 }
 
 /** An entry back in the box, its words ahead of what is typed; false when its pictures do not fit. */

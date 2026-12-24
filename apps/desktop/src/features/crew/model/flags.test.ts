@@ -43,6 +43,11 @@ describe('a row’s marks', () => {
   it('says it is quiet only after long silence, and not while all is paused', () => {
     const quiet = task({ lastOutputAt: ago(QUIET_AFTER_MS + 1000) });
     expect(texts(quiet)).toEqual(['12 分沒有動靜']);
+    const last = (text: string) => ({ ...quiet, lastTool: { text, at: ago(QUIET_AFTER_MS) } });
+    const details = (of: CrewTask) => flagsOf(of, context, t).map((flag) => flag.detail);
+    expect(details(last('Edit src/SignIn.tsx'))).toEqual(['最後一步：正在編輯 SignIn.tsx']);
+    expect(details(last('cargo test'))).toEqual(['最後一步：cargo test']);
+    expect(details(last('TodoWrite'))).toEqual([undefined]);
     expect(texts(task({ lastOutputAt: ago(QUIET_AFTER_MS - 1000) }))).toEqual([]);
     expect(flagsOf(quiet, { ...context, isPaused: true }, t)).toEqual([]);
   });

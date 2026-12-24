@@ -1,5 +1,6 @@
 import {
   CirclePause,
+  CircleStop,
   Clock,
   FolderX,
   KeyRound,
@@ -14,22 +15,28 @@ import { useTranslation } from 'react-i18next';
 import { useCrewProjects } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewGoalWaitReason } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
+import { classNames } from '@/ui/classNames';
 import { useGoalChange } from '../crewMutations';
 import { triedAgainAt } from '../model/goalWait';
 import { isAccount, workerKey } from '../model/workers';
 import { usePauseAll } from '../pause/usePauseAll';
 import { GiveFolder } from '../project/GiveFolder';
 import { EngineFixButton } from '../ui/EngineFixButton';
+import { useScrollEdges } from '../ui/scrollEdges';
 import { TalkButton } from '../ui/TalkButton';
 import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
 import { useEngineOf } from '../useWorkers';
+import conversation from './Conversation.module.css';
 import styles from './GoalWaitPanel.module.css';
 import { goalWaitDetail, goalWaitWords } from './goalWords';
 import { useTakeOver } from './takeOver/useTakeOver';
 
-const ICONS: Readonly<Record<CrewGoalWaitReason, ReactNode>> = {
+/** Why it waits. `stopped`, with no reason of its own: until the person lets it go on. */
+type Wait = CrewGoalWaitReason | 'stopped';
+
+const ICONS: Readonly<Record<Wait, ReactNode>> = {
   no_lead: <UsersRound />,
   seats_full: <Clock />,
   resting: <Clock />,
@@ -42,16 +49,18 @@ const ICONS: Readonly<Record<CrewGoalWaitReason, ReactNode>> = {
   paused: <CirclePause />,
   memory: <MemoryStick />,
   chats: <MessagesSquare />,
+  stopped: <CircleStop />,
 };
 
 /** Reasons that only pass once the person, or another try, does something. */
-const TRY_AGAIN: ReadonlySet<CrewGoalWaitReason> = new Set([
+const TRY_AGAIN: ReadonlySet<Wait> = new Set([
   'folder_not_shared',
   'claude_not_ready',
   'unavailable',
   'signed_out',
+  'stopped',
 ]);
-const LINEUP: ReadonlySet<CrewGoalWaitReason> = new Set([
+const LINEUP: ReadonlySet<Wait> = new Set([
   'no_lead',
   'seats_full',
   'resting',
@@ -91,10 +100,11 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
   const anew = useTakeOver(goal);
   const { bytes } = useFormat();
   const pause = usePauseAll();
-  const reason = goal.waiting?.reason ?? 'unavailable';
+  const edges = useScrollEdges('y');
+  const reason: Wait = goal.waiting?.reason ?? 'stopped';
   const wider = goal.waiting?.wider;
   const isFolder = reason === 'folder_not_shared' && wider !== undefined;
-  const detail = goalWaitDetail(goal.waiting, clock, t);
+  const detail = goal.waiting ? goalWaitDetail(goal.waiting, clock, t) : t('crew.goalWait.stopped');
   const goesOnItself = triedAgainAt(goal.waiting) !== undefined;
   const worker = goal.waiting?.worker?.worker;
   const engineOf = useEngineOf();
@@ -119,14 +129,16 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
         {goesOnItself ? <Clock /> : ICONS[reason]}
       </span>
       <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t, pause.state?.plugin)}</h3>
-      {detail && !isFolder && <p className={styles.body}>{detail}</p>}
-      {startsAnew && (
-        <p className={styles.body}>
-          {record
-            ? t('crew.goalWait.anewLarge', { size: bytes(record.bytes) })
-            : t('crew.goalWait.anew')}
-        </p>
-      )}
+      <div ref={edges} className={classNames(styles.words, conversation.givesWay)}>
+        {detail && !isFolder && <p className={styles.body}>{detail}</p>}
+        {startsAnew && (
+          <p className={styles.body}>
+            {record
+              ? t('crew.goalWait.anewLarge', { size: bytes(record.bytes) })
+              : t('crew.goalWait.anew')}
+          </p>
+        )}
+      </div>
       {wider && <GiveFolder project={goal.project} wider={wider} />}
       <div className={styles.actions}>
         {LINEUP.has(reason) && (
@@ -162,7 +174,9 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
             isDisabled={anew.isPending}
             onPress={again}
           >
-            {t(startsAnew ? 'crew.goalWait.again' : 'crew.retry')}
+            {reason === 'stopped'
+              ? t('crew.task.goOn')
+              : t(startsAnew ? 'crew.goalWait.again' : 'crew.retry')}
           </TalkButton>
         )}
         {signsIn && (

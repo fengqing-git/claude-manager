@@ -135,8 +135,9 @@ pub const DELIVERY_CHANGED: &str = "delivery.changed";
 /// Needs `sharePages`.
 pub const SHARE_PAGES_CHANGED: &str = "sharePages.changed";
 
-/// An open conversation's list entry, whole: at once when it comes to need the person,
-/// else at most once a second for each conversation (`docs/daemon-chat/stage2.md`).
+/// An open conversation's list entry, whole: at once when it comes to need the person or is
+/// unseen no more, else at most once a second for each conversation
+/// (`docs/daemon-chat/stage2.md`).
 ///
 /// Needs `chat.read`.
 pub const CHATS_LIST_CHANGED: &str = "chats.listChanged";

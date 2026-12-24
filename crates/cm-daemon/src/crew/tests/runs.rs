@@ -3,14 +3,15 @@
 use std::time::Duration;
 
 use cm_proto::{
-    CrewActivityKind, CrewInboxKind, CrewOutcome, CrewProblem, CrewStanding, CrewStopReason,
-    CrewTaskState, CrewWaitReason, CrewWorkerState, EndTeamRest, TeamMemberRef,
+    CrewActivityKind, CrewInboxKind, CrewOutcome, CrewProblem, CrewStanding, CrewStopCause,
+    CrewStopReason, CrewTaskState, CrewWaitReason, CrewWorkerState, EndTeamRest, TeamMemberRef,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
 use super::fixture;
+use super::holds::MovingLinux;
 use crate::crew::engine::{End, Input, NOT_READY_DETAIL, Output, Start};
 use crate::crew::lead_port::CrewForLead;
 use crate::team::integration::tests::local::IDLE;
@@ -690,7 +691,7 @@ async fn a_task_out_of_open_files_says_what_helps() {
     tokio::time::sleep(Duration::from_secs(71)).await;
     let view = fixture.until(&task, CrewTaskState::Stopped).await;
     let stop = view.stop.unwrap();
-    assert_eq!(stop.cause, Some(cm_proto::CrewStopCause::OpenFiles));
+    assert_eq!(stop.cause, Some(CrewStopCause::OpenFiles));
     assert_eq!(
         stop.detail,
         Some(format!(
@@ -706,14 +707,19 @@ async fn a_task_whose_linux_disk_moves_or_is_missing_says_which() {
     for (said, cause) in [
         (
             "the account's Linux disk is being moved",
-            cm_proto::CrewStopCause::DiskMoving,
+            CrewStopCause::DiskMoving,
         ),
         (
             "the folder with the account's Linux disk can't be reached: /Volumes/login backup/Claude Manager Linux",
-            cm_proto::CrewStopCause::DiskMissing,
+            CrewStopCause::DiskMissing,
         ),
     ] {
-        let fixture = fixture().await;
+        let mut fixture = fixture().await;
+        let linux = MovingLinux::of(&mut fixture).await;
+        if cause == CrewStopCause::DiskMoving {
+            // It goes on by itself once no disk it needs is on its way.
+            linux.begins(fixture.other);
+        }
         *fixture.places.fails.lock().unwrap() = Some(said.into());
         let task = fixture.start("Front").await;
         tokio::time::sleep(Duration::from_secs(71)).await;

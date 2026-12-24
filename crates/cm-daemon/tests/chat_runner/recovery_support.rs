@@ -12,7 +12,10 @@ use cm_proto::chat::{
     AddChatImage, ChatCommandResult, ChatListQuery, ChatOpened, ChatRef, ChatSnapshot, ChatStarted,
     ItemBody,
 };
-use cm_proto::{ChatHost, ChatRecoveryCause, ChatRecoveryState, ViewerPlace, method};
+use cm_proto::{
+    ChatHost, ChatRecoveryCause, ChatRecoveryState, ChatSendQuery, ChatSendState, ViewerPlace,
+    method,
+};
 use serde_json::{Value, json};
 
 use crate::served::{Served, eventually, has, next, until};
@@ -191,6 +194,19 @@ pub async fn send(
 ) -> ChatCommandResult {
     let action = json!({"kind": "send", "text": text, "images": images});
     served.command(chat, key, action, None).await.unwrap()
+}
+
+/// What the app is told became of the message sent under `key`.
+pub async fn send_state(served: &Served, chat: &ChatRef, key: &str) -> ChatSendState {
+    let query = ChatSendQuery {
+        chat: chat.clone(),
+        key: key.into(),
+    };
+    served
+        .app
+        .call::<method::ChatSendStateGet>(query)
+        .await
+        .unwrap()
 }
 
 pub async fn add_image(served: &Served, chat: &ChatRef) -> String {

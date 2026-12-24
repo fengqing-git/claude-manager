@@ -309,8 +309,8 @@ describe('Composer', () => {
     expect(readDraft(TAB).text).toBe('/comp');
   });
 
-  /** Words and a photo in the box, then the ＋ menu's slash commands. */
-  async function slashFromPlus() {
+  /** `attached` and `words` in the box, then the ＋ menu's slash commands. */
+  async function slashFromPlus({ attached = image(), words = 'look at this' } = {}) {
     act(() =>
       chat.desktop({
         commands: [
@@ -321,12 +321,15 @@ describe('Composer', () => {
     );
     const { user } = renderWithProviders(<Composer tabId={TAB} />);
     await screen.findByRole('textbox');
-    fireEvent.paste(field(), { clipboardData: { files: [image()] } });
-    await screen.findByRole('img', { name: PHOTO });
-    fireEvent.change(field(), { target: { value: 'look at this' } });
+    fireEvent.paste(field(), { clipboardData: { files: [attached] } });
+    await waitFor(() => {
+      const { images, files } = readDraft(TAB);
+      expect([...images, ...files]).toHaveLength(1);
+    });
+    fireEvent.change(field(), { target: { value: words } });
     await user.click(screen.getByRole('button', { name: '新增內容' }));
     await user.click(await screen.findByRole('menuitem', { name: '斜線指令' }));
-    await waitFor(() => expect(field()).toHaveValue('/ look at this'));
+    await waitFor(() => expect(field()).toHaveValue(words === '' ? '/' : `/ ${words}`));
     await waitFor(() => expect(field()).toHaveFocus());
     expect((field() as HTMLTextAreaElement).selectionStart).toBe(1);
     expect(screen.getByText('/compact')).toBeInTheDocument();
@@ -356,6 +359,27 @@ describe('Composer', () => {
     fireEvent.keyDown(field(), { key: 'Enter' });
     await waitFor(() =>
       expect(sends()).toMatchObject([{ text: '/compact look at this', images: ['img-1'] }]),
+    );
+    expect(field()).toHaveValue('');
+  });
+
+  it.each([
+    ['photo', image(), () => screen.getByRole('img', { name: PHOTO })],
+    [
+      'file',
+      new File(['pdf'], 'report.pdf', { type: 'application/pdf' }),
+      () => screen.getByText('report.pdf'),
+    ],
+  ])('gives a %s with no words to no command on Enter either', async (_kind, attached, shown) => {
+    await slashFromPlus({ attached, words: '' });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(field()).toHaveValue('/compact ');
+    expect(shown()).toBeInTheDocument();
+    expect(sends()).toEqual([]);
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await waitFor(() =>
+      expect(sends()).toMatchObject([{ text: expect.stringMatching(/^\/compact/) }]),
     );
     expect(field()).toHaveValue('');
   });

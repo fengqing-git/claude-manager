@@ -5,7 +5,8 @@
 // the model gave and puts it to the view, nothing more.
 import type { EngineInterface } from 'claude-code';
 import { whileInView } from './attention.ts';
-import { call, cutText } from './channel.ts';
+import { call, cutText, freshStreak } from './channel.ts';
+import { handOver, pollsAgainAfter } from './expiry.ts';
 
 const START_TOOL = 'mcp__cm__start_session';
 const SEND_TOOL = 'mcp__cm__send_to_session';
@@ -237,7 +238,32 @@ interface Answer {
   message?: string | null;
 }
 
-/** Puts a call to the view and waits for its answer: one HTTP call lasts 30 seconds at most. */
+/**
+ * The view's answer to a request it has: one HTTP call lasts 30 seconds at most. A poll that fails
+ * is made again, as the card is still up. Once the bridge counts as gone, an answer it has stands;
+ * without one the request is taken back, as nobody waits for it any more.
+ */
+async function answerOf($: EngineInterface, id: string, signal: AbortSignal): Promise<Answer> {
+  let streak = freshStreak();
+  while (true) {
+    if (signal.aborted) {
+      await call($, 'POST', `/permission/${id}/cancel`, {});
+      return { decision: 'cancelled' };
+    }
+    try {
+      const answer: Answer = await call($, 'GET', `/permission/${id}`);
+      if (answer.decision !== 'pending') return answer;
+      streak = freshStreak();
+    } catch (error) {
+      if (await pollsAgainAfter($, streak, error)) continue;
+      const left = await handOver($, id).catch(() => null);
+      if (left === null) throw error;
+      return left;
+    }
+  }
+}
+
+/** Puts a call to the view and waits for its answer. */
 async function askApp(
   $: EngineInterface,
   request: Record<string, unknown>,
@@ -245,18 +271,7 @@ async function askApp(
 ): Promise<Answer> {
   const opened: { id: string; decision?: string } = await call($, 'POST', '/permission', request);
   if (opened.decision && opened.decision !== 'pending') return { decision: opened.decision };
-  return whileInView(
-    (async () => {
-      while (true) {
-        if (signal.aborted) {
-          await call($, 'POST', `/permission/${opened.id}/cancel`, {});
-          return { decision: 'cancelled' };
-        }
-        const answer: Answer = await call($, 'GET', `/permission/${opened.id}`);
-        if (answer.decision !== 'pending') return answer;
-      }
-    })(),
-  );
+  return whileInView(answerOf($, opened.id, signal));
 }
 
 export type Reply = { result: string } | { deny: string };

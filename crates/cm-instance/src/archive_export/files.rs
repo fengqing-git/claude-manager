@@ -235,7 +235,7 @@ fn private_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn open(path: &Path) -> Result<File> {
+pub(super) fn open(path: &Path) -> Result<File> {
     when_released(|| open_inner(path)).map_err(InstanceError::io("opening the source disk safely"))
 }
 

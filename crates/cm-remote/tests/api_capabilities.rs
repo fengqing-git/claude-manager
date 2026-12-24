@@ -162,12 +162,13 @@ fn answer_name(answer: &CardAnswer) -> &'static str {
     }
 }
 
-const MODES: [PermissionModeId; 6] = [
+const MODES: [PermissionModeId; 7] = [
     PermissionModeId::Default,
     PermissionModeId::AcceptEdits,
     PermissionModeId::Plan,
     PermissionModeId::Auto,
     PermissionModeId::Bypass,
+    PermissionModeId::DontAsk,
     PermissionModeId::Unknown,
 ];
 
@@ -179,7 +180,8 @@ fn mode_json(mode: PermissionModeId) -> &'static str {
         PermissionModeId::Plan => "plan",
         PermissionModeId::Auto => "auto",
         PermissionModeId::Bypass => "bypass",
-        PermissionModeId::Unknown => "dontAsk",
+        PermissionModeId::DontAsk => "dontAsk",
+        PermissionModeId::Unknown => "somethingNewer",
     }
 }
 
@@ -190,7 +192,8 @@ fn mode_json(mode: PermissionModeId) -> &'static str {
 /// acceptEdits Claude asks before it runs a command other than a file change; acceptEdits
 /// changes files unasked, the project's settings and hooks among them, so it needs the switch to
 /// answer too; the others need full access and the switch to answer, since no permission request
-/// is left to answer there, and bypass a confirmation besides.
+/// is left to answer there, and bypass a confirmation besides. In dontAsk what default asks about
+/// is refused: a conversation may start in it, and nothing goes over to it.
 fn mode_row(mode: PermissionModeId) -> [Expect; 5] {
     let sends = Expect::Needs(VIEW_SEND, Some("command"));
     let answers = Expect::Needs(VIEW_ANSWER, Some("command"));
@@ -225,6 +228,13 @@ fn mode_row(mode: PermissionModeId) -> [Expect; 5] {
             unconfirmed.clone(),
             unconfirmed,
             starts_full,
+        ],
+        PermissionModeId::DontAsk => [
+            refused_because("mode"),
+            refused_because("mode"),
+            refused_because("answer.then"),
+            starts.clone(),
+            starts,
         ],
         PermissionModeId::Unknown => [
             refused_because("mode"),

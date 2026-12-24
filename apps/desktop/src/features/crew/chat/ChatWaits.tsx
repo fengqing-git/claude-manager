@@ -15,6 +15,17 @@ import { showPane } from './chatPane';
 
 const NO_ITEMS: readonly ChatItem[] = [];
 
+const isPending = (item: ChatItem): item is RequestItem =>
+  item.kind === 'request' && item.state === 'pending';
+
+/** Whether the conversation asks the person something: `ChatWaits` shows what. */
+export function useIsAsking(chatKey: string): boolean {
+  return useChatStore((state) => {
+    const chat = state.chats[chatKey];
+    return chat !== undefined && (chat.attention !== null || chat.items.some(isPending));
+  });
+}
+
 /**
  * What a conversation waits on the person for, over its box, as a chat tab shows it: each card
  * Claude Code asks (a question, a permission, a plan to approve) to answer right here, and a
@@ -24,11 +35,7 @@ export function ChatWaits({ chatKey, notice }: { chatKey: string; notice?: React
   const openWebLink = useOpenWebLink();
   const { t } = useTranslation();
   const pending = useChatStore(
-    useShallow((state) =>
-      (state.chats[chatKey]?.items ?? NO_ITEMS).filter(
-        (item): item is RequestItem => item.kind === 'request' && item.state === 'pending',
-      ),
-    ),
+    useShallow((state) => (state.chats[chatKey]?.items ?? NO_ITEMS).filter(isPending)),
   );
   const attention = useChatStore((state) => state.chats[chatKey]?.attention ?? null);
   if (pending.length === 0 && attention === null && !notice) return null;

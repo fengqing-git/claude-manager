@@ -86,7 +86,8 @@
       "tryAgain": "Try again",
       "endsSession": {
         "title": "Update {name} now?",
-        "message": "Updating will end the remote support in progress."
+        "message": "Updating will end the remote support in progress.",
+        "unsure": "Remote support may be in progress. If it is, updating will end it."
       }
     },
     "maintenance": {

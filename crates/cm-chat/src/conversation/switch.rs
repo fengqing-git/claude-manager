@@ -16,7 +16,8 @@ use crate::wire::BridgeCommand;
 
 const SHIFT_TAB: &str = "\u{1b}[Z";
 /// The order the CLI's Shift+Tab goes through (2.1.337); it passes over what it does not offer,
-/// as auto mode under `disableAutoMode`.
+/// as auto mode under `disableAutoMode`. From `dontAsk`, which is not on it, the first key goes
+/// to `default` (2.1.357).
 const CYCLE: [PermissionModeId; 5] = [
     PermissionModeId::Default,
     PermissionModeId::AcceptEdits,
@@ -44,6 +45,7 @@ pub(super) fn mode_word(mode: PermissionModeId) -> &'static str {
         PermissionModeId::Plan => "plan",
         PermissionModeId::Auto => "auto",
         PermissionModeId::Bypass => "bypass",
+        PermissionModeId::DontAsk => "dontAsk",
         PermissionModeId::Unknown => "unknown",
     }
 }
@@ -313,9 +315,13 @@ impl Conversation {
     ) {
         if let Some(model) = model {
             self.controls.model = Some(model.to_owned());
-            // A switch this conversation did not ask for leaves the CLI's choice.
+            // A switch this conversation did not ask for leaves the CLI's choice; the person's own
+            // is what the conversation goes on with.
             if request_id.is_none() {
                 self.controls.picked_model = None;
+                if !is_auto {
+                    self.controls.terminal_model = Some(model.to_owned());
+                }
             }
         }
         match request_id {
@@ -338,6 +344,7 @@ impl Conversation {
         let is_named = model.is_some_and(|model| self.controls.is_model_of(model, &switch.value));
         if is_named || text.contains(MODEL_TAKEN) {
             self.controls.picked_model = Some(switch.value.clone());
+            self.controls.terminal_model = None;
         }
         if is_named && is_cache_warm {
             self.add_notice(notice::MODEL_REREAD, &switch.value);

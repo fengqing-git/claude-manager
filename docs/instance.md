@@ -708,8 +708,8 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 帳號的 Linux 磁碟在別的位置時（`docs/data-model.md`〈帳號磁碟的位置〉），那個磁碟可能沒接上、換了路徑、被系統拒絕，或睡著、壞掉而沒有回應。daemon 這邊在 `crates/cm-daemon/src/disk_locations/`。
 
-- **什麼時候看**：daemon 啟動後每個位置看一次；帳號啟動前（`RealAccount::find_disk`）、`diskLocation.list` 與 `diskLocation.recheck` 各看一次；不在的位置每 5 秒再看一次，直到回來。在的位置不會定時去看，磁碟可以休眠。
-- **怎麼看**：讀 `location.json` 核對 `id` 與 `profile`，再核對這個位置上每個已建立帳號的檔案都在。每次都在自己的執行緒上（不用 tokio 的 blocking 執行緒，daemon 結束時會一直等它們），同一個位置同時只有一次，問的人一起等；各自最多等一段時間（啟動帳號 30 秒，列表 10 秒，定時 5 秒），也可以提早放棄。等不到算 `unreadable`，之後才來的答案一樣算數。一個位置沒有回應時，別的位置與別的帳號照常。
+- **什麼時候看**：daemon 啟動後每個位置看一次；帳號啟動前（`RealAccount::find_disk`）、`diskLocation.list` 與 `diskLocation.recheck` 各看一次；不在的位置每 5 秒再看一次，直到回來。在的位置不會定時去看，磁碟可以休眠：每 5 秒只問系統記著的掛載表（Windows 是磁碟機代號對應的裝置），不碰任何磁碟；某個位置所在的磁碟連著兩次都和上次看的時候不同，才看那一個位置（`disk_locations/mounts.rs`）。電腦睡醒時磁碟會短暫消失，第二次已經回來就什麼都不說。
+- **怎麼看**：讀 `location.json` 核對 `id` 與 `profile`，再核對這個位置上每個已建立帳號的檔案都在。每次都在自己的執行緒上（不用 tokio 的 blocking 執行緒，daemon 結束時會一直等它們），同一個位置同時只有一次，問的人一起等；各自最多等一段時間（啟動帳號 30 秒，列表 10 秒，定時 5 秒，磁碟換了而看的 30 秒），也可以提早放棄。等不到算 `unreadable`，之後才來的答案一樣算數。一個位置沒有回應時，別的位置與別的帳號照常。
 - **原因**：`not_connected`（磁碟沒接上，或那個路徑上是別的磁碟）、`folder_missing`（磁碟在，資料夾不在或不再是這個位置）、`refused`（macOS 拒絕背景服務，`EPERM`）、`no_permission`（資料夾本身的權限）、`unreadable`（其他錯誤或沒有回應）。後三種附上系統的錯誤，不會說成「不在」。
 - **帳號**：啟動失敗回 `disk_missing`，不下載、不建立任何東西，也不改用資料資料夾。`InstanceStatus.diskMissing` 說明原因與從什麼時候開始；磁碟回來後自己消失，因為它而啟動失敗的帳號回到「已停止」。搬移中的帳號由搬移負責。
 - **重新指定**（`diskLocation.relocate`）：選的資料夾裡要有同一個 `id` 的位置，而且那個位置上每個帳號的檔案都在，否則回 `disk_location_unusable`（`not_here`）。只改路徑，不搬、不建立、不刪除檔案，同一個位置上的帳號一起恢復。那裡有帳號在執行、或正在匯出、還原時回 `busy`，有搬移用到它時回 `disk_move_in_progress`。兩個磁碟互換了代號時，兩個位置的路徑一起互換。

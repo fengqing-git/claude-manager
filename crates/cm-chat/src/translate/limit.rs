@@ -22,7 +22,9 @@ pub fn used_up_limit(
         .strip_prefix("you've hit your ")
         .and_then(|rest| rest.split_once("limit"))
         .map(|(name, _)| name)
-        .filter(|name| !name.contains(['\n', '.', '\u{b7}']));
+        .filter(|name| !name.contains(['\n', '\u{b7}']))
+        // The point within "Opus 5.6" ends no sentence.
+        .filter(|name| !name.split_whitespace().any(|word| word.ends_with('.')));
     if limit.is_none() && !is_out {
         return None;
     }
@@ -45,11 +47,13 @@ pub fn used_up_limit(
 
 /// Claude Code's own name for the window its words name.
 fn window_of(name: &str) -> Option<&'static str> {
-    match name.trim() {
-        "5-hour" | "session" => Some("five_hour"),
-        "weekly" => Some("seven_day"),
-        "opus" => Some("seven_day_opus"),
-        "sonnet" => Some("seven_day_sonnet"),
+    let mut words = name.split_whitespace();
+    match (words.next()?, words.next()) {
+        ("5-hour" | "session", None) => Some("five_hour"),
+        ("weekly", None) => Some("seven_day"),
+        // A model may be named with its version.
+        ("opus", _) => Some("seven_day_opus"),
+        ("sonnet", _) => Some("seven_day_sonnet"),
         _ => None,
     }
 }
@@ -105,9 +109,30 @@ mod tests {
             "You've hit your limit",
             "You've hit your usage limit",
             "You've hit your monthly spend limit \u{b7} /usage-credits to raise it",
+            "You've hit your session spend limit",
+            "You've hit your Fable 5.2 limit \u{b7} resets 11am",
             "You're out of extra usage \u{b7} resets 11am",
         ] {
             assert_eq!(read(words, &both), last, "{words}");
+        }
+    }
+
+    #[test]
+    fn knows_a_models_limit_with_or_without_its_version() {
+        let all = [
+            window("seven_day", 100.0, LATER),
+            window("seven_day_opus", 100.0, SOON),
+            window("seven_day_sonnet", 100.0, SOON),
+        ];
+        for (name, kind) in [
+            ("Opus 5.6", "seven_day_opus"),
+            ("Opus", "seven_day_opus"),
+            ("Sonnet 5.6", "seven_day_sonnet"),
+            ("Sonnet", "seven_day_sonnet"),
+        ] {
+            let words = format!("You've hit your {name} limit \u{b7} resets 3pm");
+            let told = (Some(kind.into()), Some("2026-12-23T03:00:00Z".into()));
+            assert_eq!(read(&words, &all), Some(told), "{words}");
         }
     }
 
@@ -140,6 +165,10 @@ mod tests {
             "Credit balance is too low",
             "The tool said: You've hit your 5-hour limit",
             "You've hit your head. There is no limit",
+            "You've hit your stride. The limit is yours to set",
+            "You've hit your goal for Opus 5.6. The limit stays as it was",
+            "You've hit your stride with Opus 5.6 \u{b7} no limit in sight",
+            "You've hit your gateway's requests.limit_per_minute",
             "",
         ] {
             assert_eq!(read(words, &full), None, "{words}");

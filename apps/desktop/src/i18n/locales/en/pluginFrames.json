@@ -44,7 +44,7 @@
       "body": "Plugins that have settings show them here."
     },
     "panelTabs": "Side panel",
-    "crewTab": "Tasks",
+    "crewTab": "Collaboration",
     "toolbarButton": "{page} ({plugin})",
     "disconnected": {
       "title": "Lost the connection to the background service",

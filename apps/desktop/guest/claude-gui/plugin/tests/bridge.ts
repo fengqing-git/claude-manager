@@ -62,6 +62,7 @@ export function bridge(on: On, view: View = {}) {
   let isHeld = false;
   let cwd = view.cwd ?? '/';
   let polls = 0;
+  let refusedPolls = 0;
   const registered: string[] = [];
   on('fs.read', (_, e) => ({
     value:
@@ -111,12 +112,20 @@ export function bridge(on: On, view: View = {}) {
     }
     if (/^\/permission\/p\d+$/.test(path)) {
       polls += 1;
+      if (refusedPolls > 0) {
+        refusedPolls -= 1;
+        return { value: reply(500, { error: 'busy' }) };
+      }
       const wait = /(?:^|&)wait=(\d+)/.exec(query);
       if (answer === undefined) await clock.sleep(Math.min(POLL_MS, Number(wait?.[1] ?? POLL_MS)));
       return { value: reply(200, answer ?? { decision: 'pending' }) };
     }
     const cancelled = /^\/permission\/(p\d+)\/cancel$/.exec(path);
-    if (cancelled) cancels.push({ id: cancelled[1], ...(body ?? {}) });
+    if (cancelled) {
+      cancels.push({ id: cancelled[1], ...(body ?? {}) });
+      // An answer goes back with the prompt, but to a stop, which gives no reason.
+      if (answer !== undefined && body?.reason) return { value: reply(200, answer) };
+    }
     return { value: reply(200, { ok: true }) };
   });
   on('session.start', (_, e) => ({ cwd: e.cwd }));
@@ -191,6 +200,10 @@ export function bridge(on: On, view: View = {}) {
     /** The bridge answers the next `count` calls with events with an error, keeping none. */
     refuseEvents: (count: number) => {
       refusedEvents = count;
+    },
+    /** The bridge answers the next `count` polls for an answer with an error. */
+    refusePolls: (count: number) => {
+      refusedPolls = count;
     },
     /** The bridge goes away: the link is given up after about ten minutes, so nothing waits. */
     close: async () => {

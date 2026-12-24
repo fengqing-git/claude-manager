@@ -73,6 +73,16 @@ fn restored(window: &str, waiting: Option<u32>, is_desktop: bool) -> DeskNoticeB
     }
 }
 
+fn nearly_full(sign_in: &str) -> DeskNoticeBody {
+    DeskNoticeBody::QuotaNearlyFull {
+        name: sign_in.to_owned(),
+        window: "seven_day".to_owned(),
+        percent: 95,
+        resets_at: None,
+        holds: true,
+    }
+}
+
 fn every_body() -> Vec<DeskNoticeBody> {
     let mut all = vec![
         question("Which one?"),
@@ -118,13 +128,7 @@ fn every_body() -> Vec<DeskNoticeBody> {
         restored("five_hour", Some(2), false),
         restored("five_hour", Some(20), true),
         restored("seven_day_sonnet", Some(20), true),
-        DeskNoticeBody::QuotaNearlyFull {
-            name: "Work".to_owned(),
-            window: "seven_day".to_owned(),
-            percent: 95,
-            resets_at: None,
-            holds: true,
-        },
+        nearly_full("Work"),
         DeskNoticeBody::FilesLow {
             percent: 86,
             open: 860,
@@ -312,6 +316,33 @@ fn who_is_the_nearest_name() {
         programs: Vec::new(),
     };
     assert_eq!(who(&notice), "This computer");
+}
+
+/// An account can have two: only the name this kind of card brings says which.
+#[test]
+fn a_limit_nearly_used_up_is_named_by_its_sign_in() {
+    let computers = |body| notice(DeskNoticeGroup::Computer, body);
+    let who = |notice: &DeskNotice| brief(notice, Language::En, true).who;
+    let mut notice = computers(nearly_full("Work (Claude Desktop)"));
+    assert_eq!(who(&notice), "Work (Claude Desktop)");
+    let hidden = brief(&notice, Language::En, false);
+    assert_eq!(hidden.who, "Work (Claude Desktop)");
+    let long = computers(nearly_full(
+        "Re\u{202e}search\nand everything else (Claude Desktop)",
+    ));
+    assert_eq!(who(&long), "Research and everything… (Claude Desktop)");
+    assert_eq!(who(&computers(nearly_full(""))), "Work");
+    assert_eq!(who(&computers(restored("seven_day", None, false))), "Work");
+
+    let pilot = |name: &str| DeskNoticeMember {
+        name: name.to_owned(),
+        is_lead: true,
+        card: None,
+    };
+    notice.source.member = Some(pilot("Pilot"));
+    assert_eq!(who(&notice), "Pilot");
+    notice.source.member = Some(pilot(""));
+    assert_eq!(who(&notice), "Work (Claude Desktop)");
 }
 
 #[test]

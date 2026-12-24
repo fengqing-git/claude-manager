@@ -49,6 +49,18 @@ describe('what is said once a folder’s conversations opened', () => {
     );
   });
 
+  it('tells the ones that took too long from those that could not open', () => {
+    const failed = [
+      { session: 's1', title: 'One', tabId: 'tab-1' },
+      { session: 's2', title: 'Two', tabId: 'tab-2', isSlow: true as const },
+    ];
+    sayOpened({ ...NOTHING, opened: 3, failed }, subject);
+    expect(said()).toMatchObject({
+      title: '2 段對話沒能開啟',
+      description: '沒能開啟的：「One」。等了兩分鐘還沒啟動好的：「Two」。其餘 3 段已經開啟。',
+    });
+  });
+
   it('leads to one that did not open, on its account’s page', () => {
     const tabId = taking('s1');
     const other = taking('s2');

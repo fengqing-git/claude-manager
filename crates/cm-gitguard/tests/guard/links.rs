@@ -39,6 +39,33 @@ fn a_git_file_leading_out_of_the_folder_is_moved_away() {
 }
 
 #[test]
+fn a_git_file_empty_while_it_is_written_again_is_not_the_users_version() {
+    let harness = Harness::new();
+    let ours = harness.home.join("ours");
+    let elsewhere = harness.home.join("elsewhere");
+    for repo in [&ours, &elsewhere] {
+        std::fs::create_dir_all(repo).unwrap();
+        assert!(harness.git(repo, &["init", "-q"]).status.success());
+    }
+    let own = format!("gitdir: {}/.git\n", ours.display());
+    let planted = format!("gitdir: {}/.git\n", elsewhere.display());
+    harness.write("sub/.git", &own);
+    harness.writers(&["claude1"]);
+
+    // As a program that writes a file in place leaves it for a moment.
+    for path in ["sub/.git", "new/.git"] {
+        harness.write(path, "");
+        harness.settle();
+        harness.write(path, &planted);
+        harness.settle();
+    }
+
+    assert_eq!(harness.read("sub/.git"), own);
+    assert!(!harness.path("new/.git").exists());
+    assert_eq!(harness.taken().len(), 2, "{:?}", harness.taken());
+}
+
+#[test]
 fn a_git_file_leading_inside_stays_and_its_target_is_checked() {
     let harness = Harness::new();
     harness.writers(&["claude1"]);

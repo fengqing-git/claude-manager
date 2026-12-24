@@ -400,7 +400,7 @@ impl Leads {
             short: None,
             wider: None,
         };
-        self.wait_for_lead(slot, handover, waiting).await
+        self.wait_for_lead(slot, handover, Some(waiting)).await
     }
 }
 

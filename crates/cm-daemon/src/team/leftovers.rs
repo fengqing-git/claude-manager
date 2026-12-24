@@ -6,6 +6,7 @@
 //! repository); once git no longer lists it, the folder is deleted. Claude Desktop's own
 //! folders (`.cm-removing-*`) are never touched here, and its sweep does not know these.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::Team;
@@ -146,24 +147,36 @@ fn holds(aside: &Aside) -> Holds {
     {
         return Holds::Deleting;
     }
-    // What cannot be read may hold anything.
-    let is_empty = std::fs::read_dir(&aside.path).is_ok_and(|mut entries| entries.next().is_none());
-    if is_empty {
+    if holds_nothing(&aside.path) {
         Holds::Nothing
     } else {
         Holds::Files
     }
 }
 
-/// Removes the folder at `path` (on this computer) if it is empty; whether it was. One that
-/// cannot be removed yet (a program on Windows has it open) holds nothing all the same.
+/// Whether the folder at `path` is empty, as one deleted since it was listed is. One that cannot
+/// be read otherwise may hold anything. Blocking.
+fn holds_nothing(path: &Path) -> bool {
+    match std::fs::read_dir(path) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
+}
+
+/// Removes the folder at `path` (on this computer) if it is empty; whether it was, or is gone
+/// already. One that cannot be removed yet (a program on Windows has it open) holds nothing all
+/// the same.
 async fn remove_if_empty(path: &Path) -> bool {
     let path = path.to_owned();
     tokio::task::spawn_blocking(move || {
-        let is_folder = std::fs::symlink_metadata(&path).is_ok_and(|about| about.is_dir());
-        let is_empty =
-            is_folder && std::fs::read_dir(&path).is_ok_and(|mut entries| entries.next().is_none());
-        if is_empty && let Err(error) = std::fs::remove_dir(&path) {
+        let is_empty = match std::fs::symlink_metadata(&path) {
+            Ok(about) => about.is_dir() && holds_nothing(&path),
+            Err(error) => error.kind() == ErrorKind::NotFound,
+        };
+        if is_empty
+            && let Err(error) = std::fs::remove_dir(&path)
+            && error.kind() != ErrorKind::NotFound
+        {
             tracing::info!(%error, "an emptied folder of a clean-up stays for now");
         }
         is_empty
@@ -187,7 +200,7 @@ async fn named(
     let read = tokio::task::spawn_blocking(move || {
         let entries = match std::fs::read_dir(&folder) {
             Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error),
         };
         let mut found = Vec::new();

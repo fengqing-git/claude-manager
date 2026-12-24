@@ -315,4 +315,15 @@ describe('how long a line took', () => {
     });
     expect(timeFollowed(firstLine([back('a', 0, 900), back('b', 5, 300)]), 5000, false)).toBe(900);
   });
+
+  it('gives no time for one moved there that nobody has heard of since', () => {
+    const output = 'MCP tool "host/run" was moved to the background as task k1.';
+    const moved = { ...host('a', 'run', { command: 'a' }, output), startedAt: 0, endedAt: 120 };
+    expect(timeFollowed(firstLine([moved]), 5000, false)).toBeNull();
+    expect(timeFollowed(firstLine([moved]), 5000, true)).toBe(5000);
+    // So long it waited for its turn to start.
+    const begun = { ...host('b', 'job_start', { command: 'b' }, 'started job j1'), isBack: true };
+    const line = firstLine([{ ...begun, startedAt: 0, endedAt: 120 } as ToolItem]);
+    expect(timeFollowed(line, 5000, false)).toBeNull();
+  });
 });

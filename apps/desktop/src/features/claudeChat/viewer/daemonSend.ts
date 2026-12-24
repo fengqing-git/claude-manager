@@ -14,9 +14,9 @@ import { putBack } from './backInBox';
 import { noteRefusal, tryCommand } from './daemonCommands';
 import { addFile, addImage } from './daemonContent';
 import { actionKey } from './daemonLink';
-import { sendNow } from './daemonQueue';
+import { sayQueueFull, sendNow } from './daemonQueue';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
-import { foundIn } from './sendState';
+import { foundIn, sinceWhen } from './sendState';
 import { notePress } from './unsureNotices';
 import { askBeforePress, askBeforeSending, eitherOf, keepUnsure } from './unsureSend';
 import { whileUnderWay } from './wordsUnderWay';
@@ -64,12 +64,12 @@ export async function handMessage(
   }
   const message = withAttachments(text, paths);
   // Cut, it could end in half a path or note: it stays whole, for the person to shorten.
-  if (message !== text && message.length > MAX_PROMPT_CHARS) {
+  if (message.length > MAX_PROMPT_CHARS) {
     store().notify(tabId, 'message_too_long', '');
     return 'kept';
   }
   const when = isNow ? 'now' : 'queue';
-  const at = Date.now();
+  const at = sinceWhen(tabId, message);
   const epoch = daemonChatOf(tabId)?.viewer.epoch ?? null;
   const action = { kind: 'send', text: message, images: ids, when } as const;
   const outcome = await tryCommand(tabId, 'send', action, key);
@@ -96,6 +96,7 @@ async function handPress(
   if (typeof again === 'boolean') return again;
   const { key, before } = again;
   const handed = await handMessage(tabId, text, images, key ? { key } : {});
+  if (handed === 'full' && !isRelayed) sayQueueFull();
   if (typeof handed === 'string') return handed === 'sent' || handed === 'queued';
   if (isRelayed) return false;
   const went = unsureOf(handed, before);

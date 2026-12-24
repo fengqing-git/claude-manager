@@ -79,10 +79,25 @@ const LOGIN_FIX = () => [
   { k: 'text', text: '改好了，42 個測試全部通過。到期前 60 秒就會先更新，不會再被登出。' },
 ];
 
+/** Of every picture `readMockImage` answers with. */
+const SIZE = [1600, 1000];
+
 const SCREENSHOT = () => [
-  { k: 'user', text: '這個按鈕在深色模式看不清楚', images: 2, ref: IMAGE_MESSAGE },
+  {
+    k: 'user',
+    text: '這個按鈕在深色模式看不清楚',
+    images: 2,
+    ref: IMAGE_MESSAGE,
+    sizes: [SIZE, SIZE],
+  },
   { k: 'text', text: '對比確實不夠。我把按鈕文字改用 `--color-text`，兩種模式都看得清楚。' },
-  { k: 'user', text: '改好之後是這樣，可以嗎？', images: 1, ref: IMAGE_FOLLOW_UP },
+  {
+    k: 'user',
+    text: '改好之後是這樣，可以嗎？',
+    images: 1,
+    ref: IMAGE_FOLLOW_UP,
+    sizes: [SIZE],
+  },
   {
     k: 'text',
     text: [

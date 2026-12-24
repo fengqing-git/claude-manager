@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+use std::mem;
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -10,6 +11,7 @@ use cm_proto::{DiskMissingCause, ErrorCode};
 use cm_store::DiskLocationRecord;
 use tempfile::TempDir;
 
+use super::super::missing::keep_looking;
 use super::super::tests::{account, empty};
 use super::*;
 
@@ -254,4 +256,252 @@ fn a_folder_gone_another_one_there_and_an_accounts_files_gone_are_told_apart() {
         .unwrap()
         .missing(&location.root, Timestamp::UNIX_EPOCH);
     assert_eq!(gap.cause, DiskMissingCause::FolderMissing);
+}
+
+/// What the system calls the disk of everything that is on no other.
+const STARTUP: &str = "startup";
+
+/// A computer whose disks come and go, and what was looked at on them.
+#[derive(Default)]
+struct Computer {
+    /// What each disk is called, by where it is mounted.
+    disks: Mutex<BTreeMap<PathBuf, &'static str>>,
+    looked_at: Mutex<Vec<DiskLocationId>>,
+    /// How long a disk takes to answer.
+    delay: Mutex<Duration>,
+}
+
+impl Computer {
+    fn with(disks: &[(&str, &'static str)]) -> Arc<Self> {
+        let computer = Self::default();
+        for &(at, name) in disks {
+            computer.connect(at, name);
+        }
+        Arc::new(computer)
+    }
+
+    fn connect(&self, at: &str, name: &'static str) {
+        self.disks.lock().unwrap().insert(at.into(), name);
+    }
+
+    fn disconnect(&self, at: &str) {
+        self.disks.lock().unwrap().remove(Path::new(at)).unwrap();
+    }
+
+    fn disk_of(&self, path: &Path) -> &'static str {
+        let disks = self.disks.lock().unwrap();
+        let disk = disks.iter().find(|(at, _)| path.starts_with(at));
+        disk.map_or(STARTUP, |(_, name)| *name)
+    }
+
+    fn look(&self, location: &DiskLocation) -> Sight {
+        self.looked_at.lock().unwrap().push(location.id.into());
+        let delay = *self.delay.lock().unwrap();
+        thread::sleep(delay);
+        if self.disk_of(&location.root) == STARTUP {
+            return Sight::away(Away::replaced());
+        }
+        Sight::default()
+    }
+
+    /// The locations looked at since this was last asked.
+    fn looks(&self) -> Vec<DiskLocationId> {
+        mem::take(&mut *self.looked_at.lock().unwrap())
+    }
+
+    /// `records` as the daemon of this computer knows them.
+    async fn locations(self: &Arc<Self>, records: &[&DiskLocationRecord]) -> DiskLocations {
+        let mut locations = empty();
+        for record in records {
+            locations.add((*record).clone()).await.unwrap();
+        }
+        let (system, disks) = (Arc::clone(self), Arc::clone(self));
+        let looks = Looks::with_read(Arc::clone(&locations.known), move |location, _| {
+            disks.look(location)
+        });
+        locations.looks = Arc::new(Looks {
+            mounts: Mounts::new(move |path| Some(system.disk_of(path).to_owned())),
+            ..looks
+        });
+        locations
+    }
+}
+
+/// The daemon's rounds, `times` of them.
+async fn rounds(locations: &DiskLocations, times: usize) {
+    for _ in 0..times {
+        locations.look_again(SOON).await;
+    }
+}
+
+#[tokio::test]
+async fn disks_that_stay_are_never_looked_at() {
+    let (disk, other) = (
+        record("/Volumes/Disk/Linux"),
+        record("/Volumes/Other/Linux"),
+    );
+    let computer = Computer::with(&[("/Volumes/Disk", "disk4"), ("/Volumes/Other", "disk5")]);
+    let locations = computer.locations(&[&disk, &other]).await;
+    rounds(&locations, 5).await;
+    assert!(computer.looks().is_empty());
+}
+
+#[tokio::test]
+async fn a_disk_that_went_is_noticed_without_anyone_asking() {
+    let disk = record("/Volumes/Disk/Linux");
+    let computer = Computer::with(&[("/Volumes/Disk", "disk4")]);
+    let locations = computer.locations(&[&disk]).await;
+    locations.look(disk.id, SOON).await.unwrap();
+    let mut missing = locations.missing();
+    let noticed = async {
+        computer.disconnect("/Volumes/Disk");
+        let is_away = |missing: &Missing| missing.contains_key(&disk.id);
+        missing.wait_for(is_away).await.unwrap();
+        computer.connect("/Volumes/Disk", "disk6");
+        missing.wait_for(Missing::is_empty).await.unwrap();
+    };
+    tokio::select! {
+        () = keep_looking(&locations, Duration::from_millis(5)) => {}
+        noticed = tokio::time::timeout(SOON, noticed) => noticed.unwrap(),
+    }
+}
+
+#[tokio::test]
+async fn only_what_was_on_the_disk_that_went_is_looked_at() {
+    let (disk, other) = (
+        record("/Volumes/Disk/Linux"),
+        record("/Volumes/Other/Linux"),
+    );
+    let computer = Computer::with(&[("/Volumes/Disk", "disk4"), ("/Volumes/Other", "disk5")]);
+    let locations = computer.locations(&[&disk, &other]).await;
+    rounds(&locations, 1).await;
+
+    computer.disconnect("/Volumes/Disk");
+    rounds(&locations, 2).await;
+    assert_eq!(computer.looks(), [disk.id]);
+    let gap = locations.missing_place(disk.id).unwrap();
+    assert_eq!(gap.cause, DiskMissingCause::NotConnected);
+    assert_eq!(locations.missing_place(other.id), None);
+
+    // Once it is back, it is left alone like the other.
+    computer.connect("/Volumes/Disk", "disk6");
+    rounds(&locations, 4).await;
+    assert_eq!(computer.looks(), [disk.id]);
+    assert_eq!(locations.missing_place(disk.id), None);
+}
+
+#[tokio::test]
+async fn a_disk_that_is_gone_for_a_moment_is_no_news() {
+    let disk = record("/Volumes/Disk/Linux");
+    let computer = Computer::with(&[("/Volumes/Disk", "disk4")]);
+    let locations = computer.locations(&[&disk]).await;
+    let missing = locations.missing();
+    rounds(&locations, 1).await;
+
+    computer.disconnect("/Volumes/Disk");
+    rounds(&locations, 1).await;
+    computer.connect("/Volumes/Disk", "disk4");
+    rounds(&locations, 3).await;
+    assert!(computer.looks().is_empty());
+    assert!(!missing.has_changed().unwrap());
+}
+
+#[tokio::test]
+async fn a_disk_that_was_connected_anew_may_take_its_time() {
+    let disk = record("/Volumes/Disk/Linux");
+    let computer = Computer::with(&[("/Volumes/Disk", "disk4")]);
+    let locations = computer.locations(&[&disk]).await;
+    let missing = locations.missing();
+    rounds(&locations, 1).await;
+
+    // As after a sleep: under another name, and not awake yet.
+    computer.connect("/Volumes/Disk", "disk6");
+    *computer.delay.lock().unwrap() = SHORT * 4;
+    for _ in 0..3 {
+        locations.look_again(SHORT).await;
+    }
+    assert_eq!(computer.looks(), [disk.id]);
+    assert!(!missing.has_changed().unwrap());
+}
+
+#[tokio::test]
+async fn a_disk_that_goes_right_after_someone_found_it_is_noticed_too() {
+    let disk = record("/Volumes/Disk/Linux");
+    let computer = Computer::with(&[("/Volumes/Disk", "disk4")]);
+    let locations = computer.locations(&[&disk]).await;
+    locations.look(disk.id, SOON).await.unwrap();
+    for _ in 0..2 {
+        computer.disconnect("/Volumes/Disk");
+        rounds(&locations, 2).await;
+        assert!(locations.missing_place(disk.id).is_some());
+        computer.connect("/Volumes/Disk", "disk4");
+        locations.look(disk.id, SOON).await.unwrap();
+        assert_eq!(locations.missing_place(disk.id), None);
+    }
+}
+
+#[tokio::test]
+async fn a_location_that_is_new_elsewhere_or_forgotten_is_no_disk_that_went() {
+    let (disk, other, new) = (
+        record("/Volumes/Disk/Linux"),
+        record("/Volumes/Other/Linux"),
+        record("/Volumes/New/Linux"),
+    );
+    let computer = Computer::with(&[
+        ("/Volumes/Disk", "disk4"),
+        ("/Volumes/Other", "disk5"),
+        ("/Volumes/New", "disk6"),
+        ("/Volumes/Elsewhere", "disk7"),
+    ]);
+    let locations = computer.locations(&[&disk, &other]).await;
+    rounds(&locations, 1).await;
+
+    let elsewhere = "/Volumes/Elsewhere/Linux".to_owned();
+    locations.relocate(disk.id, elsewhere).await.unwrap();
+    locations.remove(other.id).await.unwrap();
+    locations.add(new).await.unwrap();
+    computer.disconnect("/Volumes/Disk");
+    computer.disconnect("/Volumes/Other");
+    rounds(&locations, 3).await;
+    assert!(computer.looks().is_empty());
+
+    computer.disconnect("/Volumes/Elsewhere");
+    rounds(&locations, 2).await;
+    assert_eq!(computer.looks(), [disk.id], "where it is by now");
+}
+
+#[tokio::test]
+async fn who_listens_later_hears_at_once_of_what_is_away() {
+    let disk = record("/Volumes/Disk/Linux");
+    let locations = Computer::with(&[]).locations(&[&disk]).await;
+    assert!(!locations.missing().has_changed().unwrap());
+    locations.look(disk.id, SOON).await.unwrap();
+    assert!(locations.missing().has_changed().unwrap());
+}
+
+#[test]
+fn going_away_is_told_from_every_other_change() {
+    let (first, second) = (DiskLocationId::generate(), DiskLocationId::generate());
+    let gaps = |sight: Sight| Gaps::new(&sight, Path::new("/Volumes/Disk/Linux"), None);
+    let away = gaps(Sight::away(Away::replaced()));
+    let silent = gaps(Sight::away(Away::unanswered()));
+    let without_files = gaps(Sight {
+        place: None,
+        accounts: BTreeMap::from([(InstanceId::generate(), Away::replaced())]),
+    });
+    let one = |gaps: &Gaps| Missing::from([(first, gaps.clone())]);
+    let both = Missing::from([(first, away.clone()), (second, away.clone())]);
+
+    assert!(are_only_gone(&Missing::new(), &one(&away)));
+    assert!(are_only_gone(&one(&away), &both));
+    assert!(are_only_gone(&one(&away), &one(&silent)));
+    assert!(are_only_gone(&one(&without_files), &one(&away)));
+
+    let other = Missing::from([(second, away.clone())]);
+    assert!(!are_only_gone(&one(&away), &other), "one is back");
+    assert!(!are_only_gone(&both, &one(&away)));
+    assert!(!are_only_gone(&one(&away), &Missing::new()));
+    assert!(!are_only_gone(&one(&away), &one(&without_files)));
+    assert!(!are_only_gone(&Missing::new(), &one(&without_files)));
+    assert!(!are_only_gone(&both, &both), "nothing went");
 }

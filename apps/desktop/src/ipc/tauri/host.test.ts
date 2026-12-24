@@ -264,6 +264,44 @@ describe('the Tauri host bridge', () => {
   });
 });
 
+describe('asked to quit', () => {
+  it('says which request it heard first, and only then lets the app decide', async () => {
+    const happened: unknown[] = [];
+    mockIPC((command, payload) => happened.push([command, payload]), { shouldMockEvents: true });
+    const stop = createTauriHost().onQuitRequested((request) => happened.push(request));
+    await emit('cm://quit', { number: 3, stopAll: true });
+    expect(happened).toEqual([['app_quit_heard', { number: 3 }], { stopAll: true }]);
+    stop();
+    await emit('cm://quit', { number: 4, stopAll: false });
+    expect(happened).toHaveLength(2);
+  });
+
+  it('says so ahead of each of several listeners, one that fails too', async () => {
+    const happened: unknown[] = [];
+    mockIPC((_, payload) => happened.push(payload), { shouldMockEvents: true });
+    const host = createTauriHost();
+    host.onQuitRequested(() => happened.push('asks'));
+    host.onQuitRequested(() => {
+      throw new Error('broken');
+    });
+    await expect(emit('cm://quit', { number: 5, stopAll: false })).rejects.toThrow('broken');
+    expect(happened).toEqual([{ number: 5 }, 'asks', { number: 5 }]);
+  });
+
+  it('lets the app decide all the same when the shell will not hear it', async () => {
+    mockIPC(
+      (command) => {
+        if (command === 'app_quit_heard') throw new Error('app_quit_heard not allowed');
+      },
+      { shouldMockEvents: true },
+    );
+    const asked = vi.fn();
+    createTauriHost().onQuitRequested(asked);
+    await emit('cm://quit', { number: 6, stopAll: false });
+    expect(asked).toHaveBeenCalledExactlyOnceWith({ stopAll: false });
+  });
+});
+
 describe('files dragged onto the window', () => {
   const position = { x: 1, y: 2 };
 

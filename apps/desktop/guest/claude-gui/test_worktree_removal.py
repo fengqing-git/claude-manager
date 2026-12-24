@@ -1,6 +1,6 @@
 """Checks what worktrees.py changes, on scratch repositories made with real git: removing a
-worktree with its branch, taking off the lock the tab's own `claude` left on it, and adding the
-CLI's folder to the exclude file.
+worktree with its branch, taking off the lock the tab's own `claude` left on it, or one that went
+with an earlier start of Linux, and adding the CLI's folder to the exclude file.
 Run: python3 -I test_worktree_removal.py
 
 A process standing in a worktree, or the start of one, is a made-up /proc; the tab's own `claude`
@@ -25,18 +25,7 @@ LINE = "/.claude/worktrees/\n"
 CLEAR_AWAY = PROGRAM["clear_away"]
 # No waiting in earnest: a tab's `claude` here goes, or stays, at once.
 QUICK = {"SETTLE_S": 0, "RECHECK_S": 0.01, "GONE_TIMEOUT_S": 5}
-PID, START = 4242, 54063
 PLUGIN = (PID, START)
-
-
-def lock_reason(pid=PID, start=START, name="fix-login"):
-    """The reason `claude --worktree <name>` gives the lock it puts on its worktree."""
-    return f"claude session {name} (pid {pid} start {start})"
-
-
-def stat_line(pid, start, name="claude"):
-    """/proc/<pid>/stat as Linux writes it: the start is field 22."""
-    return f"{pid} ({name}) S " + " ".join(["1"] * 18) + f" {start} 0 0\n"
 
 
 class WorktreeCase(ScratchCase):
@@ -437,12 +426,6 @@ class LeftLockTest(WorktreeCase):
     def lock(self, path, reason=lock_reason()):
         self.git(self.root, "worktree", "lock", "--reason", reason, path)
 
-    def lock_of(self, path):
-        for entry in PROGRAM["listed_worktrees"](self.root):
-            if entry["worktree"] == path:
-                return entry.get("locked")
-        raise AssertionError(f"git lists no {path}")
-
     def runs(self, pid=PID, start=START, name="claude"):
         """A process in the made-up /proc, as the tab's `claude` or one that took its pid."""
         self.write(os.path.join(self.proc, str(pid)), "stat", stat_line(pid, start, name))
@@ -573,6 +556,48 @@ class LeftLockTest(WorktreeCase):
         with mock.patch.object(os, "getcwd", lambda: folder or self.root):
             PROGRAM["release_left_worktrees"](is_plugin_alive, lambda: PLUGIN, self.proc)
 
+    def meanwhile(self, happens):
+        """`happens` once the lock was read, as the program looks whether its `claude` is gone."""
+        real = PROGRAM["is_gone"]
+
+        def is_gone(*arguments):
+            happens()
+            return real(*arguments)
+
+        return mock.patch.dict(PROGRAM, {"is_gone": is_gone})
+
+    def test_a_lock_that_changed_hands_as_it_was_looked_at_stays(self):
+        theirs = lock_reason(pid=1274)
+
+        def taken_over():
+            self.git(self.root, "worktree", "unlock", self.tree)
+            self.lock(self.tree, theirs)
+
+        ways = {
+            "a release": (lambda: self.release(self.tree), True),
+            "a removal": (lambda: self.remove(self.tree, True, has_wait=True), ("locked", False)),
+            "a closing channel": (self.close, None),
+        }
+        for name, (way, answer) in ways.items():
+            self.lock(self.tree)
+            with self.meanwhile(taken_over):
+                self.assertEqual(way(), answer, name)
+            self.assertEqual(self.lock_of(self.tree), theirs, name)
+            self.git(self.root, "worktree", "unlock", self.tree)
+
+    def test_a_worktree_that_went_as_its_lock_was_looked_at_is_done_with(self):
+        second = self.worktree(self.root, "second")
+        for path, way, answer in ((self.tree, self.release, True), (second, self.remove, ("gone", False))):
+
+            def goes(path=path):
+                self.git(self.root, "worktree", "unlock", path)
+                self.git(self.root, "worktree", "remove", path)
+
+            self.lock(path)
+            with self.meanwhile(goes):
+                self.assertEqual(way(path, has_wait=True), answer)
+        self.assertEqual(self.listed(), [self.root])
+
     def test_a_closing_channel_takes_off_every_lock_the_claude_left_once_it_is_gone(self):
         second, theirs, free = (self.worktree(self.root, name) for name in ("second", "theirs", "free"))
         outside = os.path.join(self.scratch, "outside")
@@ -661,6 +686,63 @@ class LeftLockTest(WorktreeCase):
         os.symlink(os.path.join(self.scratch, "elsewhere"), os.path.join(self.proc, str(PID), "stat"))
         self.write(self.scratch, "elsewhere", stat_line(PID, START))
         self.assertIsNone(process_start(PID, self.proc))
+
+
+class StoppedLinuxRemovalTest(RestartedCase, WorktreeCase):
+    """A worktree whose lock a `claude` left when its Linux was stopped under it. How the list takes
+    such a lock off is in test_worktrees.py."""
+
+    def setUp(self):
+        super().setUp()
+        self.note(self.root)
+
+    def test_a_worktree_held_when_linux_was_stopped_is_removed_after_the_next_start(self):
+        second = self.worktree(self.root, "second")
+        for path, has_wait in ((self.tree, False), (second, True)):
+            self.hold(path)
+            with mock.patch.dict(PROGRAM, QUICK):
+                self.assertEqual(self.remove(path, has_wait=has_wait, plugin=(PID + 1, START)), ("", True))
+        self.assertEqual((self.listed(), self.branches()), ([self.root], ["main"]))
+
+    def test_any_other_lock_keeps_its_worktree(self):
+        others = (
+            # Another account's `claude`, which came to the same pid and start since.
+            (lock_reason(), BOOTED + 5),
+            (lock_reason(pid=PID + 1), BOOTED - 100),
+            ("mine", BOOTED - 100),
+        )
+        for reason, written in others:
+            self.hold(self.tree, reason, written)
+            self.assertEqual(self.remove(self.tree, True), ("locked", False), reason)
+            self.assertEqual(self.lock_of(self.tree), reason)
+            self.git(self.root, "worktree", "unlock", self.tree)
+
+    def test_a_worktree_something_stands_in_keeps_the_lock_it_has(self):
+        self.hold(self.tree)
+        os.makedirs(os.path.join(self.proc, "77"))
+        os.symlink(self.tree, os.path.join(self.proc, "77", "cwd"))
+        self.assertEqual(self.remove(self.tree, True), ("locked", False))
+        self.assertEqual(self.lock_of(self.tree), lock_reason())
+
+    def test_a_lock_that_changed_hands_as_it_was_looked_at_stays(self):
+        self.hold(self.tree)
+        theirs, real = lock_reason(pid=1274), PROGRAM["booted_at"]
+
+        def booted_at(proc):
+            self.git(self.root, "worktree", "unlock", self.tree)
+            self.git(self.root, "worktree", "lock", "--reason", theirs, self.tree)
+            return real(proc)
+
+        with mock.patch.dict(PROGRAM, {"booted_at": booted_at}):
+            self.assertEqual(self.remove(self.tree, True), ("locked", False))
+        self.assertEqual(self.lock_of(self.tree), theirs)
+
+    def test_on_a_windows_shared_folder_the_keeping_lock_takes_its_place(self):
+        self.hold(self.tree)
+        os.utime(os.path.join(self.root, ".git", "worktrees", "fix-login", "HEAD"), (0, 0))
+        with mock.patch.dict(PROGRAM, {"WINDOWS_SHARES": self.scratch + "/"}):
+            [row] = PROGRAM["list_worktrees"](self.root, False, self.proc)["worktrees"]
+        self.assertEqual((row["isLocked"], self.lock_of(self.tree)), (False, PROGRAM["KEEP_REASON"]))
 
 
 class KeepLockTest(WorktreeCase):

@@ -19,6 +19,11 @@ export const MAX_PAGE_ITEMS = 200;
 /** A command's output as an item holds it: four tool outputs (`events.rs`). */
 export const MAX_COMMAND_BYTES = MAX_TOOL_OUTPUT_BYTES * 4;
 
+/** Whether a queued message's text may be only its start: the queue shows no more of a long one. */
+export function isQueuePreview(text: string): boolean {
+  return [...text].length >= MAX_QUEUE_PREVIEW_CHARS;
+}
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 

@@ -29,6 +29,10 @@ waiting?: CrewGoalWaiting, session?: string, lead?: TeamMemberName,
  */
 delay?: CrewGoalDelay, 
 /**
+ * When its lead goes on by itself with a turn that a passing failure cut short.
+ */
+goesOnAt?: string, 
+/**
  * What the person said to it that is in no conversation yet, oldest first.
  */
 waitingMessages?: Array<CrewWaitingMessage>, 

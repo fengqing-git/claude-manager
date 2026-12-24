@@ -129,6 +129,10 @@ fn a_session_of_commands_claude_answered_goes_by_the_command() {
     let answered = assistant("b", Some("a"), json!([text_block("Two things.")]));
     session(folder, KEY, &[asked.clone(), answered.clone()], None);
     assert_eq!(titles(&page(folder).recent), ["/code-review the login"]);
+    let meanwhile = said_meanwhile("c", "b", "and the docs");
+    let records = [asked.clone(), answered.clone(), meanwhile];
+    session(folder, KEY, &records, None);
+    assert_eq!(titles(&page(folder).recent), ["/code-review the login"]);
     let ai = json!({"type": "ai-title", "aiTitle": "Login review"});
     session(folder, KEY, &[asked, answered, ai], None);
     assert_eq!(titles(&page(folder).recent), ["Login review"]);

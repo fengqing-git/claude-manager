@@ -117,8 +117,9 @@ export function workHandlers(crew: CrewState) {
         crew.delays.takeOver(goal);
         return crew.changedGoal(goal);
       }
-      if (goal.state !== 'idle') return copy(goal);
-      crew.delays.takeUp(goal);
+      if (crew.delays.isStopped(goal)) crew.delays.resume(goal);
+      else if (goal.state === 'idle') crew.delays.takeUp(goal);
+      else return copy(goal);
       return crew.changedGoal(goal);
     },
     'crew.sendGoal': ({ goal: id, key, text, images }) => {
@@ -132,6 +133,7 @@ export function workHandlers(crew: CrewState) {
         if (goal.state === 'idle') crew.delays.takeUp(goal);
         if (goal.chat) leadChatsOf(crew.runtime).hear(goal.chat.session, text, images, key);
         else crew.delays.keep(goal, key, text, images);
+        if (crew.delays.isStopped(goal)) crew.delays.resume(goal);
       }
       seenNewGoal(goal);
       return crew.changedGoal(goal);

@@ -1,7 +1,8 @@
 import { Gem, type LucideIcon, ShieldCheck, TrendingUp } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { Link } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useNoteFocus } from '@/features/plugins/installed';
 import { DeveloperBadge } from '../badges';
 import { GetButton } from '../parts/GetButton';
 import { PluginIcon } from '../parts/PluginIcon';
@@ -38,6 +39,8 @@ function FeaturedCard({
 }) {
   const { t } = useTranslation();
   const Eyebrow = EYEBROW_ICONS[item.publisher.tier];
+  const link = useRef<HTMLAnchorElement>(null);
+  const focus = useNoteFocus(link);
   return (
     <article className={styles.hero} data-hue={hue}>
       <div className={styles.text}>
@@ -46,7 +49,7 @@ function FeaturedCard({
           {t(`store.featured.eyebrow.${item.publisher.tier}`)}
         </p>
         <h3 className={styles.title}>
-          <Link href={`/store/${encodeURIComponent(item.slug)}`} className={styles.link}>
+          <Link ref={link} href={`/store/${encodeURIComponent(item.slug)}`} className={styles.link}>
             {item.name}
           </Link>
         </h3>
@@ -58,7 +61,7 @@ function FeaturedCard({
         <span className={styles.ring} data-ring="outer" />
         <PluginIcon path={item.icon} name={item.name} slug={item.slug} size={48} />
       </div>
-      <div className={styles.foot}>
+      <div className={styles.foot} {...focus}>
         <DeveloperBadge tier={item.publisher.tier} className={styles.lifted} />
         <span className={styles.developer}>{item.publisher.name}</span>
         <GetButton

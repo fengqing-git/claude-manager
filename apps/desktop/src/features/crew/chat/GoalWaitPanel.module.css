@@ -44,7 +44,8 @@
 }
 
 .wait[data-wait="no_lead"] .icon,
-.wait[data-wait="paused"] .icon {
+.wait[data-wait="paused"] .icon,
+.wait[data-wait="stopped"] .icon {
   background: var(--crew-well);
   color: var(--crew-text-3);
 }
@@ -62,6 +63,20 @@
   color: var(--crew-text);
   font: 650 15px / 1.4 var(--font-ui);
   text-wrap: balance;
+}
+
+/* They give way before what the person can do about it would leave the window. */
+.wait > .words {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-height: 21px;
+}
+
+.wait > .words:empty {
+  display: none;
 }
 
 .body {
@@ -90,6 +105,14 @@
 
   .wait[data-wait] .icon {
     display: none;
+  }
+
+  .title {
+    margin-top: auto;
+  }
+
+  .wait > .words {
+    gap: 6px;
   }
 
   .actions {

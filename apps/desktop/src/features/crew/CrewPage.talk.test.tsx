@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { crewIds } from '@/ipc/mock/crew';
+import { crewIds, goalIds } from '@/ipc/mock/crew';
+import { leadChatsOf } from '@/ipc/mock/crew/leadChats';
 import type { CrewTask } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -217,12 +218,15 @@ describe('the box under 駕駛員’s conversation', () => {
   });
 
   it('stops 駕駛員 with the goal’s tasks, and its toast lets them go on', async () => {
-    const { user, client } = open();
+    const { user, client, crew } = open();
     const lead = await findLead();
     const box = await boxOf(lead, /^跟駕駛員說話/);
     await waitFor(() => expect(box).toBeEnabled());
     expect(within(lead).queryByRole('button', { name: /一起停/ })).toBeNull();
     await user.type(box, '再補一個測試{Enter}');
+    // The turn goes on until it is stopped: by itself it may be over before the click comes.
+    const { session = '' } = crew.goal(goalIds.signIn);
+    act(() => leadChatsOf(crew.runtime).keepBusy(session, 'held'));
     const stop = await within(lead).findByRole('button', { name: '連同 9 個任務一起停' });
     await user.click(stop);
     expect(await screen.findByText('已停下駕駛員和 9 個任務')).toBeInTheDocument();

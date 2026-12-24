@@ -11,6 +11,7 @@ use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::{Display, DisplayHandle};
 
+use crate::close_button::CloseButton;
 use crate::closing::Closing;
 use crate::input_queue::InputQueue;
 use crate::linux::activation::Activation;
@@ -53,6 +54,7 @@ pub(crate) struct State {
     pub ending: Option<Ending>,
     pub presence: Presence<ClientId>,
     pub closing: Closing,
+    pub close_button: CloseButton,
     pub lingering: Lingering,
     pub drag: Drag,
     pub transfers: Transfers,
@@ -108,6 +110,7 @@ impl State {
             clipboard: Clipboard::default(),
             text_inputs: TextInputs::default(),
             activation: Activation::default(),
+            close_button: CloseButton::new(app.buttons),
             app,
             ending: None,
             presence: Presence::new(spec.restart_grace),

@@ -138,8 +138,9 @@ fn add(
         watcher,
         extras: BTreeMap::new(),
         hook_bases: BTreeMap::new(),
-        routes: BTreeMap::new(),
+        is_walked: false,
         closing_at: None,
+        is_closed: false,
         is_leaving: false,
         is_dirty: false,
         save_failure: None,
@@ -183,6 +184,7 @@ fn set_writers(
     let is_writing = !writers.is_empty();
     if is_writing {
         folder.closing_at = None;
+        folder.is_closed = false;
         folder.was_writable = true;
         match &mut folder.record.epoch {
             Some(epoch) => {
@@ -324,6 +326,7 @@ pub(crate) fn finish_closing(core: &mut Core, path: &Path) {
     let Some(folder) = core.folders.get_mut(path) else {
         return;
     };
+    folder.is_closed = false;
     if !folder.writers.is_empty() || folder.closing_at.is_some() {
         return;
     }
@@ -365,8 +368,9 @@ mod tests {
             watcher: None,
             extras: BTreeMap::new(),
             hook_bases: BTreeMap::new(),
-            routes: BTreeMap::new(),
+            is_walked: false,
             closing_at: None,
+            is_closed: false,
             is_leaving: false,
             is_dirty: true,
             save_failure: None,

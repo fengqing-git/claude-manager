@@ -152,7 +152,7 @@ impl RealDaemon {
     ///
     /// Their machine profile is of the kind accounts had before each got a disk identity of
     /// its own. An account made through `instance.create` gets the newer kind, whose first
-    /// start runs the disk initializer, and the fake guest has no answer for that program.
+    /// start launches one more VM, the disk initializer's, before the account's.
     pub async fn start_with_accounts(names: &[&str]) -> (Self, Vec<Instance>) {
         let endpoints = Endpoints {
             exit_ip: exit_ip_service(),

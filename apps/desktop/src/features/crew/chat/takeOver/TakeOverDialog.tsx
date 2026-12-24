@@ -19,8 +19,9 @@ export function TakeOverDialog({
   const { t } = useTranslation();
   const { bytes } = useFormat();
   const { takeOver, isPending } = useTakeOver(goal);
-  // Waiting for a lead, rather than on one that could not get ready.
-  const isAway = goal.state === 'waiting' && goal.waiting?.reason !== 'claude_not_ready';
+  // Waiting for a lead, rather than on one that could not get ready, or for the person.
+  const away = goal.state === 'waiting' ? goal.waiting?.reason : undefined;
+  const isAway = away !== undefined && away !== 'claude_not_ready';
   return (
     <AlertDialog
       isOpen={isOpen}
