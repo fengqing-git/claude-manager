@@ -53,6 +53,8 @@ pub struct Setup {
     pub is_personal_shared: bool,
     pub has_personal: bool,
     pub seats: u32,
+    /// How often the goals are looked at.
+    pub tick: Duration,
 }
 
 impl Default for Setup {
@@ -63,6 +65,7 @@ impl Default for Setup {
             is_personal_shared: true,
             has_personal: true,
             seats: 2,
+            tick: TICK,
         }
     }
 }
@@ -186,7 +189,7 @@ impl Crew {
         let folder = canonical(project.path()).to_str().unwrap().to_owned();
         core.set_project(cards, vec![folder]);
         core.set_words("- 前端: Codex, 2 seats free", "Build with just build.");
-        let leads = start_crew_leads(daemon.paths.data_dir(), &core, IDLE, TICK)
+        let leads = start_crew_leads(daemon.paths.data_dir(), &core, IDLE, setup.tick)
             .await
             .unwrap();
         Self {

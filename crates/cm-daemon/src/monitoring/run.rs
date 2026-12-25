@@ -358,9 +358,13 @@ impl Monitor {
         self.reconcile();
     }
 
-    /// Looks at every account again, as after missed events or a new list.
+    /// Looks at every account again, as after missed events or a new list. The daemon empties
+    /// the registry on its way out: an account missing from it then is not gone.
     fn reconcile(&mut self) {
         let known = self.look_again();
+        if self.daemon.shutdown.is_cancelled() {
+            return;
+        }
         let gone: Vec<InstanceId> = self
             .saved
             .accounts

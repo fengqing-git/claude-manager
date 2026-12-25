@@ -3,8 +3,8 @@
 //! conversation's own folder. An app from before Codex reads what it always would.
 
 use cm_chat_proto::{CardAsk, CardWords};
+use cm_remote::PushText;
 use cm_remote::push_limits::MAX_EXPLANATION_LEN;
-use cm_remote::{PushMessageDetail, PushText};
 use pretty_assertions::assert_eq;
 
 use super::*;
@@ -12,10 +12,10 @@ use crate::remote::api::WaitingCard;
 use crate::remote::testing::chats::FOLDER;
 
 /// What a card says line by line: the code, empty for words of Codex's own, and the text.
-type Lines<'a> = &'a [(&'a str, &'a str)];
+pub(super) type Lines<'a> = &'a [(&'a str, &'a str)];
 
 /// A request as Codex's card has it; `detail` is all it was given.
-fn asks(detail: &str, lines: Lines<'_>) -> WaitingCard {
+pub(super) fn asks(detail: &str, lines: Lines<'_>) -> WaitingCard {
     let mut asked = permission("request-1", detail);
     if let CardAsk::Permission { description, .. } = &mut asked.card.ask {
         let said: Vec<&str> = lines.iter().map(|(_, text)| *text).collect();
@@ -30,7 +30,7 @@ fn asks(detail: &str, lines: Lines<'_>) -> WaitingCard {
     asked
 }
 
-fn in_its_folder(command: &str) -> String {
+pub(super) fn in_its_folder(command: &str) -> String {
     format!("{command}\n\ncwd: {FOLDER}")
 }
 
@@ -55,6 +55,20 @@ impl Told {
     }
 }
 
+impl Api {
+    /// Codex comes to wait on `card`.
+    pub(super) fn codex_waits_on(&self, card: &WaitingCard) {
+        let mut state = live(PermissionModeId::Default);
+        state.provider = cm_model::Provider::Codex;
+        state.status.state = ConversationState::NeedsApproval;
+        state.cards = vec![card.clone()];
+        self.chats.set(chat(), state);
+        let mut listed = entry(ConversationState::NeedsApproval, false);
+        listed.provider = Provider::Codex;
+        self.chats.tell(ChatChange::Listed(Box::new(listed)));
+    }
+}
+
 /// What a phone whose app does `feature` is told once Codex waits on `card`.
 async fn phone_told(feature: &str, card: &WaitingCard) -> Told {
     let mut api = detailed().await;
@@ -64,14 +78,7 @@ async fn phone_told(feature: &str, card: &WaitingCard) -> Told {
     )
     .await
     .unwrap();
-    let mut state = live(PermissionModeId::Default);
-    state.provider = cm_model::Provider::Codex;
-    state.status.state = ConversationState::NeedsApproval;
-    state.cards = vec![card.clone()];
-    api.chats.set(chat(), state);
-    let mut listed = entry(ConversationState::NeedsApproval, false);
-    listed.provider = Provider::Codex;
-    api.chats.tell(ChatChange::Listed(Box::new(listed)));
+    api.codex_waits_on(card);
     api.idle(Duration::from_secs(8)).await;
 
     let notified = api.approval();
@@ -109,6 +116,15 @@ async fn a_plain_command_in_the_conversations_folder_may_be_allowed_from_both() 
         assert_eq!(older.may_allow(), (false, false), "{lines:?}");
         assert_eq!(older.command(), ("pnpm test", true));
         assert_eq!(older.notified.words, []);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_command_that_does_not_read_as_written_is_allowed_in_the_app() {
+    for command in ["cp \u{5d0} \u{5d1}", "rm -rf ./build\u{3000}./src"] {
+        let told = phone_told("codex", &asks(&in_its_folder(command), &[])).await;
+        assert_eq!(told.may_allow(), (false, false));
+        assert_eq!(told.command(), (command, false));
     }
 }
 
@@ -199,7 +215,7 @@ async fn what_was_cut_is_allowed_in_the_app() {
 
     // The sentence fits, its code does not: quotes take twice the room there.
     let quotes = "\"".repeat(480);
-    let command = "x".repeat(480);
+    let command = "я".repeat(244);
     let mut card = asks(&in_its_folder(&command), &[("codex_card_reason", &quotes)]);
     let params = json!({ "reason": quotes });
     card.card.words[0].params = serde_json::from_value(params).unwrap();

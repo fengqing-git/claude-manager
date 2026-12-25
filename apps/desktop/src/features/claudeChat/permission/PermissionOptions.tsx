@@ -12,6 +12,7 @@ import { ICON_XS } from '../kit/icons';
 import { useTabProvider } from '../tabProvider';
 import { toolLabel } from '../toolSummary';
 import { ruleWords } from './cardLines';
+import { GivenText } from './GivenText';
 import styles from './PermissionOptions.module.css';
 import { offeredOptions, type PermissionOption } from './suggestions';
 
@@ -74,7 +75,13 @@ export function RuleNote({ tabId, item }: { tabId: string; item: RequestItem }) 
   );
   const always = t('chat.permission.remember');
   const note = words ?? (isOfTool ? t('codex.chat.card.ruleTool', { always }) : null);
-  return note && <p className={styles.note}>{note}</p>;
+  return (
+    note && (
+      <p className={styles.note}>
+        <GivenText text={note} />
+      </p>
+    )
+  );
 }
 
 /**
@@ -97,9 +104,11 @@ export function PermissionOptions({ tabId, item }: { tabId: string; item: Reques
     const label = optionLabel(only, t);
     return (
       <span className={styles.single}>
-        <ChatTooltip content={label} description={optionDetail(only, t)}>
+        <ChatTooltip content={<GivenText text={label} />} description={optionDetail(only, t)}>
           <ChatButton onPress={() => choose(only)}>
-            <span className={styles.label}>{label}</span>
+            <span className={styles.label}>
+              <GivenText text={label} />
+            </span>
           </ChatButton>
         </ChatTooltip>
       </span>
@@ -120,14 +129,18 @@ export function PermissionOptions({ tabId, item }: { tabId: string; item: Reques
             if (option) choose(option);
           }}
         >
-          {options.map((option) => (
-            <ChatMenuItem
-              key={option.index}
-              id={String(option.index)}
-              label={optionLabel(option, t)}
-              description={optionDetail(option, t)}
-            />
-          ))}
+          {options.map((option) => {
+            const label = optionLabel(option, t);
+            return (
+              <ChatMenuItem
+                key={option.index}
+                id={String(option.index)}
+                label={label}
+                shown={<GivenText text={label} />}
+                description={optionDetail(option, t)}
+              />
+            );
+          })}
         </Menu>
       </ChatPopover>
     </MenuTrigger>

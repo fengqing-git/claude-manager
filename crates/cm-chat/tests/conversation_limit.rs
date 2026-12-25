@@ -438,10 +438,12 @@ fn a_stop_leaves_them_kept() {
     let waits = [held("/compact"), held("one"), queued("two")];
     assert_eq!(queue_texts(&harness), waits);
     retry(&mut harness, "r1");
+    // Whether the first one went in was never heard: the box is emptied before.
+    filled(&mut harness, Some("absent"));
     filled(&mut harness, None);
     harness.line(command_output("compact"));
     filled(&mut harness, None);
-    let all = ["/compact", "/compact", "one\n\ntwo"];
+    let all = ["/compact", "", "/compact", "one\n\ntwo"];
     assert_eq!(entered(&harness), all);
 }
 

@@ -1,7 +1,13 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiError } from '@/ipc/errors';
+import {
+  EDIT_PROXY,
+  NOT_READ,
+  notStored,
+  toWhatIsMissing,
+} from '@/features/errors/proxyFixTestKit';
+import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import type { MockEngineCase } from '@/ipc/mock/engines';
 import { ids } from '@/ipc/mock/fixtures';
@@ -239,6 +245,33 @@ describe('a conversation that waits for an authorization', () => {
     );
     await user.click(await screen.findByRole('button', { name: DESKTOPS }));
     expect(await screen.findByText('授權逾時了')).toBeVisible();
+  });
+
+  it.each([
+    ['could not be read', NOT_READ, ['再授權一次 primary']],
+    [
+      'has nothing stored for it',
+      notStored('Taipei'),
+      ['再授權一次 secondary', `${EDIT_PROXY} primary`],
+    ],
+  ])('puts first what helps where the account’s proxy %s', async (_, error, offered) => {
+    const { user } = open('desktopOnly', NOT_AUTHORIZED, undefined, ({ client }) => {
+      const answer = client.call.bind(client);
+      client.call = ((method, params) =>
+        method === 'engine.authorize'
+          ? Promise.reject(new DaemonError(error))
+          : answer(method, params)) as typeof client.call;
+    });
+    await user.click(await screen.findByRole('button', { name: DESKTOPS }));
+    const again = await screen.findByRole('button', { name: '再授權一次' });
+    const beside = within(again.parentElement as HTMLElement).getAllByRole('button');
+    expect(beside.map(({ textContent, dataset }) => `${textContent} ${dataset.variant}`)).toEqual([
+      '取消 plain',
+      ...offered,
+    ]);
+    for (const edit of screen.queryAllByRole('button', { name: EDIT_PROXY })) {
+      await toWhatIsMissing(user, edit);
+    }
   });
 });
 

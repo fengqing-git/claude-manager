@@ -80,6 +80,20 @@
       "approvedAlwaysScript": "已核准，{name}會執行；這個目標裡腳本內容不變就不再問",
       "onceOnly": "只核准這一次：這條指令會執行腳本，下次再跑還會問你。"
     },
+    "decided": {
+      "youApproved": "你核准了這條指令",
+      "youDeclined": "你沒有核准這條指令",
+      "pilotApproved": "駕駛員核准了這條指令",
+      "pilotDeclined": "駕駛員沒有核准這條指令",
+      "ruleApproved": "依你訂的規則核准了這條指令",
+      "holds": {
+        "task": "這個任務裡再跑同一條指令，也直接核准。",
+        "script": "這個目標裡，只要腳本內容不變，再跑也直接核准。",
+        "onceOnly": "只核准這一次：下次再跑同一條指令，還會再問。"
+      },
+      "note": "附註"
+    },
+    "answered": "回答：{question}",
     "handIn": {
       "action": "交件",
       "again": "再交一次",

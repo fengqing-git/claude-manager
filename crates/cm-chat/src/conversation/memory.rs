@@ -48,6 +48,7 @@ pub(crate) fn entry_bytes(entry: &Entry) -> usize {
         + request
         + entry.full.as_ref().map_or(0, String::len)
         + entry.reference.as_ref().map_or(0, String::len)
+        + entry.prompt.as_ref().map_or(0, String::len)
 }
 
 /// What a JSON value takes, about: its texts and a little for every value.

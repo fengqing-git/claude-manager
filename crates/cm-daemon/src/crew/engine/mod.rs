@@ -23,7 +23,7 @@ pub(in crate::crew) use self::ends::{
     LINUX_BUSY_DETAIL, NOT_READY_DETAIL, OPEN_FILES_DETAIL, ORG_SETTINGS_DETAIL, cause_of,
     is_limit, is_org_settings, is_slow_start, passes,
 };
-pub(in crate::crew) use self::frame::without_pictures;
+pub(in crate::crew) use self::frame::{inert, without_pictures};
 pub(crate) use self::select::{Engines, Unfit};
 
 use std::path::PathBuf;

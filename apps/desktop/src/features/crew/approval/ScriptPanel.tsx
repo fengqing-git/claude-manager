@@ -6,7 +6,10 @@ import { useCrewCommandScript } from '@/ipc/crewOpsQueries';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { CrewApprovedScript, CrewScript } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { CommandPieces } from '@/ui/CommandPieces';
 import { CopyButton } from '@/ui/CopyButton';
+import { classNames } from '@/ui/classNames';
 import { Spinner } from '@/ui/Spinner';
 import { LoadProblem } from '../ui/LoadProblem';
 import { useWhen } from '../useWhen';
@@ -81,7 +84,7 @@ export function ScriptPanel({
           {t('crew.script.label')}
         </span>
         <code className={styles.path} title={script.path}>
-          <bdi>{script.path}</bdi>
+          <bdi className={AS_WRITTEN}>{script.path}</bdi>
         </code>
         <ScriptBadge script={script} />
         <span className={styles.size}>{format.bytes(script.bytes)}</span>
@@ -106,14 +109,16 @@ function Changes({ path, approved }: { path: string; approved: CrewApprovedScrip
     <div className={styles.changes}>
       <p id={labelId} className={styles.changesHead}>
         <span>{t('crew.script.changes', { when: when.clock(approved.at) })}</span>
-        <span className={styles.stats} aria-hidden="true">
-          <span className={styles.plus}>{`+${diff.stats.added}`}</span>
-          <span className={styles.minus}>{`−${diff.stats.removed}`}</span>
-        </span>
+        {diff.stats && (
+          <span className={styles.stats} aria-hidden="true">
+            <span className={styles.plus}>{`+${diff.stats.added}`}</span>
+            <span className={styles.minus}>{`−${diff.stats.removed}`}</span>
+          </span>
+        )}
       </p>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it. */}
       <section className={styles.scroll} aria-labelledby={labelId} tabIndex={0}>
-        <DiffView diff={diff} isBare />
+        <DiffView diff={diff} isBare isGiven />
       </section>
     </div>
   );
@@ -147,17 +152,8 @@ function WholeText({ text, isOpenAtFirst }: { text: string; isOpenAtFirst: boole
                   <span className={styles.number} aria-hidden="true">
                     {at + 1}
                   </span>
-                  <span className={styles.lineText}>
-                    {parts.map((part, index) =>
-                      part.isHidden ? (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed line.
-                        <mark key={index} className={styles.hidden}>
-                          {part.text}
-                        </mark>
-                      ) : (
-                        part.text
-                      ),
-                    )}
+                  <span className={classNames(styles.lineText, AS_WRITTEN)}>
+                    <CommandPieces parts={parts} hidden={styles.hidden} />
                   </span>
                 </span>
               ))}

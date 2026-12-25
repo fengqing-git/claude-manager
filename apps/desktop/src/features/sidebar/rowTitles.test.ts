@@ -60,7 +60,7 @@ function titlesOf(
     isHere: () => false,
     words: {
       pasted: '貼上的內容',
-      thisComputer: '這臺電腦',
+      thisComputer: '這台電腦',
       newConversation: '新對話',
       shell: 'Shell',
       terminal: '終端機',

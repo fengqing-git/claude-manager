@@ -290,7 +290,13 @@ pub(crate) fn decode<T: DeserializeOwned>(answer: &Answer) -> Result<T, ServerEr
 }
 
 fn network(error: reqwest::Error) -> ServerError {
-    ServerError::Unreachable(crate::errors::Chain(&error.without_url()).to_string())
+    let is_connecting = error.is_connect();
+    let why = crate::errors::Chain(&error.without_url()).to_string();
+    if is_connecting {
+        ServerError::Unconnected(why)
+    } else {
+        ServerError::Unreachable(why)
+    }
 }
 
 pub(super) fn failure(status: StatusCode, bytes: &[u8]) -> ServerError {
@@ -314,7 +320,29 @@ pub(super) fn failure(status: StatusCode, bytes: &[u8]) -> ServerError {
 
 #[cfg(test)]
 mod tests {
+    use super::super::config::ServerConfig;
+    use super::super::{Intervals, SigningKeys};
     use super::*;
+
+    /// Only of what never went out is it sure that the server did nothing.
+    #[tokio::test]
+    async fn a_request_that_never_went_out_is_told_from_one_not_answered() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let config = ServerConfig::new(&url, SigningKeys::default()).unwrap();
+        let config = config.with_intervals(Intervals {
+            request_limit: Duration::from_millis(500),
+            ..Intervals::default()
+        });
+        let http = Http::new(config, "device".to_owned(), Arc::new(|| "en")).unwrap();
+        let ask = Call::get("/healthz");
+        let silent = http.send(&ask, None).await.err().unwrap();
+        assert!(matches!(silent, ServerError::Unreachable(_)), "{silent}");
+        drop(listener);
+        let away = http.send(&ask, None).await.err().unwrap();
+        assert!(matches!(away, ServerError::Unconnected(_)), "{away}");
+        assert!(silent.is_unreachable() && away.is_unreachable());
+    }
 
     #[test]
     fn gateway_failures_count_as_unreachable() {

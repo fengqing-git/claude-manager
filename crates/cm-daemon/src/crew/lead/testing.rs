@@ -17,7 +17,7 @@ use futures::FutureExt;
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
-use super::{BACKOFF, Leads, MENU, MOUNT, NOTE, RECORDS, Timing, goal_not_found, lock};
+use super::{AWAY, BACKOFF, Leads, MENU, MOUNT, NOTE, RECORDS, Timing, goal_not_found, lock};
 use crate::crew::engine::{READY, ready_wait};
 use crate::crew::lead_port::{
     CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate, LeadUsage,
@@ -648,6 +648,7 @@ pub async fn start_crew_leads(
         between_boots: Duration::ZERO,
         note: NOTE,
         again: BACKOFF,
+        away: AWAY,
     });
     Some(leads)
 }
@@ -698,6 +699,14 @@ impl CrewLeads {
     pub fn time_again(&self, again: [Duration; 3]) {
         self.set_timing(Timing {
             again,
+            ..self.0.timing()
+        });
+    }
+
+    /// A lead's program is away this long before the goal says so.
+    pub fn time_away(&self, away: Duration) {
+        self.set_timing(Timing {
+            away,
             ..self.0.timing()
         });
     }

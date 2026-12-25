@@ -48,6 +48,9 @@ pub(crate) const FEATURES: &[PhoneFeature] = &[
     PhoneFeature::ChatTerminalFit,
     // An account's Codex: `Codex`.
     PhoneFeature::Codex,
+    // A member's command decided from its notification, which the Live Activity rings for:
+    // `QuickApprove`.
+    PhoneFeature::QuickApprove,
 ];
 
 pub(crate) fn serves(method: Method) -> bool {

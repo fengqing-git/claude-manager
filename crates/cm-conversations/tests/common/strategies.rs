@@ -16,6 +16,29 @@ pub fn id() -> impl Strategy<Value = Value> {
     ]
 }
 
+/// A message's text among the marks Claude Code writes around a paste, whole or not.
+fn pasted() -> impl Strategy<Value = String> {
+    let piece = prop::sample::select(vec![
+        "a",
+        "a",
+        "a b",
+        " ",
+        "\n",
+        "\n\n",
+        "[Image #1] ",
+        "<pasted_content id=\"d590\">\n",
+        "<pasted_content id=\"d590\">\n",
+        "\n</pasted_content id=\"d590\">",
+        "\n</pasted_content id=\"d590\">",
+        "\n\n<pasted_content id=\"d590\">\na\n</pasted_content id=\"d590\">\n",
+        "<pasted_content id=\"0a1b\">\n",
+        "\n</pasted_content id=\"0a1b\">\n",
+        "</pasted_content>",
+        "<\\pasted_content id=\"d590\">\n",
+    ]);
+    prop::collection::vec(piece, 0..8).prop_map(|pieces| pieces.concat())
+}
+
 pub fn block() -> impl Strategy<Value = Value> {
     let call = prop_oneof![
         Just(json!("t1")),
@@ -49,6 +72,7 @@ pub fn record() -> impl Strategy<Value = Value> {
     let content = prop_oneof![
         5 => prop::collection::vec(block(), 1..5).prop_map(Value::Array),
         2 => "[a-z ]{0,10}".prop_map(Value::String),
+        2 => pasted().prop_map(Value::String),
         1 => Just(json!("<task-notification><tool-use-id>t1</tool-use-id><status>failed</status><result>r</result>")),
         1 => Just(json!("<command-name>/review</command-name>\n<command-args>all</command-args>")),
         1 => Just(json!(7)),
@@ -77,6 +101,7 @@ pub fn record() -> impl Strategy<Value = Value> {
 fn put_in() -> impl Strategy<Value = Value> {
     let prompt = prop_oneof![
         3 => "[a-z ]{0,10}".prop_map(Value::String),
+        1 => pasted().prop_map(Value::String),
         2 => prop::collection::vec(block(), 1..3).prop_map(Value::Array),
         1 => Just(json!(7)),
     ];

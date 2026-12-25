@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use cm_chat_proto::desktop::DesktopAction;
 use cm_chat_proto::{
-    Capability, Card, CardAsk, CardState, CardWords, ChatListEntry, ConversationState, InstanceId,
-    ModelTier, PermissionModeId, Provider as Named, Question, QuestionOption,
+    Capability, Card, CardAsk, CardState, CardWords, ChatListEntry, ChatNeed, ChatRef,
+    ConversationState, InstanceId, ModelTier, PermissionModeId, Provider as Named, Question,
+    QuestionOption,
 };
 use cm_model::Provider;
 use cm_remote::api::{Account, ApiError, BusyReason, CodexStanding, Missing};
@@ -105,6 +106,54 @@ async fn an_older_phone_goes_on_as_before_there_was_codex() {
         .await
         .unwrap();
     assert_eq!(api.chats.starts()[0].provider, None, "with Claude");
+}
+
+/// As the rows of an account's list do. A card of the daemon's own is a question like any agent's:
+/// whose it is stands beside the entry alone.
+#[tokio::test(start_paused = true)]
+async fn an_open_conversation_that_waits_says_who_asks() {
+    let waits = |number: u32, provider: Named, count: u8| {
+        let mut listed = entry(ConversationState::NeedsAnswer, false);
+        listed.chat.session = format!("00000000-0000-4000-8000-{number:012x}");
+        listed.provider = provider;
+        listed.need = (count > 0).then_some(ChatNeed::Questions { count });
+        listed
+    };
+    let listed = [
+        waits(1, Named::Claude, 1),
+        waits(2, Named::Codex, 1),
+        waits(3, Named::Claude, 1),
+        waits(4, Named::Codex, 1),
+        waits(5, Named::Claude, 0),
+    ];
+    let ours: Vec<ChatRef> = listed[2..].iter().map(|entry| entry.chat.clone()).collect();
+    let us = "claudeManager";
+    for features in [&["crew2"][..], &["codex"]] {
+        let (mut api, _) = phone(features).await;
+        api.chats.list_these(listed.to_vec());
+        api.chats.asks_itself_in(&ours);
+        let page = api.call("chat.list", json!({})).await.unwrap();
+        let live = page["live"].as_array().unwrap();
+        let asked: Vec<Option<&str>> = live.iter().map(|one| one["askedBy"].as_str()).collect();
+        let expected = [Some("claude"), Some("codex"), Some(us), Some(us), None];
+        assert_eq!(asked, expected, "{features:?}");
+        assert!(live[4].get("askedBy").is_none(), "nothing is asked there");
+
+        let watching = api.call("computer.watch", json!({})).await.unwrap();
+        let stream = watching["subscription"].as_u64().unwrap();
+        let (claudes, codexs) = (&listed[2], &listed[3]);
+        for (one, by) in [(codexs, us), (codexs, "codex"), (claudes, "claude")] {
+            let told = ChatChange::Listed(Box::new(one.clone()));
+            api.chats.tell(told);
+            let (to, body) = api.next_event().await;
+            assert_eq!((to, &body["kind"]), (stream, &json!("chatListChanged")));
+            let said = &body["entry"];
+            assert_eq!(said["chat"], json!(one.chat));
+            assert_eq!(said["askedBy"], by, "{features:?}");
+            // The cards are answered as the agents ask as much.
+            api.chats.asks_itself_in(&[]);
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

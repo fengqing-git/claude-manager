@@ -85,6 +85,10 @@ fn title_leaves_out_what_the_person_did_not_type() {
     let text = "<pasted_content id=\"b191\">\nTraceback\n</pasted_content>\n幫我看";
     session(scratch.path(), KEY, &[user("a", None, json!(text))], None);
     assert_eq!(titles(&page(scratch.path()).recent), ["幫我看"]);
+    // Nothing else tells what it is about.
+    let text = "\n\n<pasted_content id=\"b191\">\n---\n</pasted_content id=\"b191\">\n";
+    session(scratch.path(), KEY, &[user("a", None, json!(text))], None);
+    assert_eq!(titles(&page(scratch.path()).recent), ["---"]);
 }
 
 #[test]

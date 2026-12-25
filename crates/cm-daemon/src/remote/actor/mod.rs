@@ -3,6 +3,7 @@
 //! nothing is locked; slow work (connecting, the server's HTTP calls) runs in tasks of its own
 //! and reports back.
 
+mod alerts;
 mod answer;
 mod commands;
 mod confirm;
@@ -46,10 +47,12 @@ use super::api::{ChatChange, Shared};
 use super::awake::{AwakeRule, Turns};
 use super::limits::SessionLimits;
 use super::link::LinkView;
+use super::live::Audience;
+use super::live::send::{LiveAnswer, LiveRefusal};
 use super::pace::Budget;
 use super::pairing::{Late, Pairing};
 use super::peer::Peer;
-use super::power::{Power, SleepHold};
+use super::power::Power;
 use super::presence::Binding;
 use super::push::{Desk, Pushes};
 use super::relay::{Backoff, SocketEvent, SocketHandle, Transport};
@@ -111,9 +114,15 @@ pub(super) enum Internal {
     Devices(Result<Vec<MemberDevice>, cm_proto::ApiError>),
     Pushed {
         phone: PhoneId,
-        /// The collapse tag of a notification that was not a withdrawal.
-        alert: Option<String>,
+        /// The collapse tag of a notification that was not a withdrawal, and its number.
+        alert: Option<(String, u64)>,
         result: Result<(), super::push::send::PushRefusal>,
+    },
+    /// The card a conversation waits with, of which `phones` are to be told in their turn.
+    Asked {
+        chat: cm_chat_proto::ChatRef,
+        card: String,
+        phones: Vec<PhoneId>,
     },
     /// Where a conversation stands, read for a notification to `phone`.
     Stood {
@@ -134,11 +143,16 @@ pub(super) enum Internal {
     },
     /// What the Live Activity summaries say, with where the listed conversations stand.
     LiveRead {
-        inputs: Box<crate::remote::live::inputs::LiveInputs>,
-        said: crate::remote::live::pace::Said,
-        always: bool,
+        audience: Audience,
+        looked: Box<live::Looked>,
     },
-    LiveSent(Result<crate::remote::live::send::LiveAnswer, crate::remote::live::send::LiveRefusal>),
+    /// The server answered a submission of summaries.
+    LiveSent {
+        /// Whose they were, where a phone was to be hurried along.
+        hurried: Option<Audience>,
+        seq: u64,
+        result: Result<LiveAnswer, LiveRefusal>,
+    },
 }
 
 pub(super) struct Actor {
@@ -156,8 +170,8 @@ pub(super) struct Actor {
     /// The crew's news, and its conversations the person saw.
     pub(super) crew_news: Option<mpsc::UnboundedReceiver<super::push::crew::News>>,
     pub(super) crew_seen: Option<tokio::sync::broadcast::Receiver<cm_chat_proto::ChatRef>>,
-    /// Keeps what was told of goals.
-    pub(super) crew_told: mpsc::UnboundedSender<super::push::crew::Told>,
+    /// Keeps what was told of the crew.
+    pub(super) crew_told: super::push::crew_follow::Keeper,
     pub(super) pushes: Pushes,
     pub(super) live: crate::remote::live::Live,
     pub(super) power: Box<dyn Power>,
@@ -215,7 +229,7 @@ pub(super) struct Actor {
     pub(super) awake_at: Option<Instant>,
     pub(super) is_keeping_awake: bool,
     pub(super) power_events: Option<mpsc::Receiver<super::power::PowerSignal>>,
-    pub(super) sleeping: Option<(u64, Instant, SleepHold)>,
+    pub(super) sleeping: Option<sleep::Sleeping>,
 
     pub(super) seen_flush_at: Instant,
     pub(super) reconcile_at: Option<Instant>,
@@ -254,7 +268,7 @@ pub(crate) fn spawn(parts: Parts, commands: mpsc::Receiver<Command>) {
         shutdown.child_token(),
     ));
     let crew_seen = shared.chats.subscribe_crews_seen();
-    let crew_told = super::push::crew_follow::keeper(&shared.crews, shutdown.child_token());
+    let crew_told = super::push::crew_follow::Keeper::new(&shared.crews);
     let actor = Actor {
         server,
         transport,
@@ -370,10 +384,11 @@ impl Actor {
             self.decide_awake();
             self.save_prefs().await;
             self.settle_notices();
+            self.keep_crew_told();
             self.write_audits().await;
             self.publish();
         }
-        self.stop().await;
+        self.stop(&mut internal).await;
     }
 
     async fn start(&mut self) {
@@ -400,7 +415,8 @@ impl Actor {
         self.publish();
     }
 
-    async fn stop(&mut self) {
+    async fn stop(&mut self, internal: &mut mpsc::UnboundedReceiver<Internal>) {
+        self.ring_all();
         self.flush_seen().await;
         if let Some(socket) = self.socket.take() {
             let _ = socket
@@ -412,6 +428,7 @@ impl Actor {
         }
         self.power.keep_awake(false);
         self.power.watch(false);
+        self.finish_alerts(internal).await;
     }
 
     async fn on_internal(&mut self, event: Internal) {
@@ -423,6 +440,7 @@ impl Actor {
                 alert,
                 result,
             } => self.on_pushed(phone, alert, result).await,
+            Internal::Asked { chat, card, phones } => self.on_asked(&chat, &card, phones),
             Internal::Stood {
                 phone,
                 pending,
@@ -434,12 +452,12 @@ impl Actor {
                 line,
             } => self.push_crew(phone, &pending, line.as_deref()),
             Internal::Removed { device, outcome } => self.on_removed(device, outcome).await,
-            Internal::LiveRead {
-                inputs,
-                said,
-                always,
-            } => self.on_live_read(*inputs, said, always),
-            Internal::LiveSent(result) => self.on_live_sent(result),
+            Internal::LiveRead { audience, looked } => self.on_live_read(audience, *looked),
+            Internal::LiveSent {
+                hurried,
+                seq,
+                result,
+            } => self.on_live_sent(hurried, seq, result),
         }
     }
 
@@ -471,9 +489,10 @@ impl Actor {
             self.pairing.as_ref().and_then(Pairing::next_deadline),
             self.transmit_at,
             self.awake_at,
-            self.sleeping.as_ref().map(|(_, at, _)| *at),
+            self.sleeping.as_ref().map(|sleeping| sleeping.until),
             self.unconfirmed_deadline(),
             self.pushes.next_deadline(),
+            self.live.alerts.next_deadline(),
             self.live_deadline(),
             self.removals_deadline(),
             socket,
@@ -497,6 +516,7 @@ impl Actor {
         self.tick_flushes(now);
         self.tick_phones(now).await;
         self.tick_pushes(now);
+        self.tick_alerts(now);
         self.tick_live(now);
         self.tick_removals(now).await;
     }

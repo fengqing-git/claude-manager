@@ -136,6 +136,7 @@
         "changesUnknown": "変更しようとしている内容が届いていません。",
         "deletes": "{files} を削除します。",
         "moves": "移動または名前の変更：{files}",
+        "overwrites": "すでにある場合は内容がすべて置き換わります：{files}",
         "opensFolder": "許可すると、この会話の間は「{folder}」内のどのファイルも確認なしで変更できるようになります。",
         "usesTool": "{who}がこのツールを使おうとしています。",
         "asks": "{who}からの質問：{question}",

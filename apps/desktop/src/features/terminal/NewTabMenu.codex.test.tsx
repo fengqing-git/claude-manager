@@ -95,7 +95,7 @@ describe('a new conversation with Codex', () => {
     expect(keys(menu, CLAUDE)).toBeUndefined();
     // Another folder goes on as before.
     expect(
-      within(menu).getByRole('menuitem', { name: '在這臺電腦上新增 Claude 對話' }),
+      within(menu).getByRole('menuitem', { name: '在這台電腦上新增 Claude 對話' }),
     ).toBeVisible();
     unmount();
   });

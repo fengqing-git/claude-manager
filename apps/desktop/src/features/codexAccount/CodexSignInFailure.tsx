@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { InlineError } from '@/ui/InlineError';
@@ -16,8 +17,10 @@ export function CodexSignInFailure({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const fixOf = useProxyFix();
   const { way, error } = signIn;
   if (!error) return null;
+  const fix = fixOf(error, view.instance.id);
   const isCode = way === 'deviceCode';
   // The catalog's words for this one send the person to the code they just used.
   const reason =
@@ -47,9 +50,18 @@ export function CodexSignInFailure({
             <Button size="small" onPress={() => signIn.start(isCode ? 'browser' : 'deviceCode')}>
               {t(isCode ? 'codex.account.signIn.useChrome' : 'codex.account.signIn.useCode')}
             </Button>
-            <Button size="small" variant="primary" onPress={() => signIn.start(way)}>
+            <Button
+              size="small"
+              variant={fix ? 'secondary' : 'primary'}
+              onPress={() => signIn.start(way)}
+            >
               {t('common.retry')}
             </Button>
+            {fix && (
+              <Button size="small" variant="primary" onPress={fix.onAction}>
+                {fix.label}
+              </Button>
+            )}
           </>
         }
       />

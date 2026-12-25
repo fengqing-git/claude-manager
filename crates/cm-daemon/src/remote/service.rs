@@ -14,15 +14,15 @@ use std::sync::Arc;
 use cm_chat_proto::{CHAT_PROTOCOL, ChatHelloReply, MIN_CHAT_PROTOCOL};
 use cm_chat_proto::{
     ChatCommandResult, ChatHello, ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage,
-    ChatItemsQuery, ChatListPage, ChatListQuery, ChatOpened, ChatRef, ChatStarted, CloseChat,
-    ItemTextPage, ItemTextQuery, MarkChatSeen, OpenChat,
+    ChatItemsQuery, ChatListQuery, ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage,
+    ItemTextQuery, MarkChatSeen, OpenChat,
 };
 #[cfg(test)]
 use cm_remote::api::ComputerPlatform;
 use cm_remote::api::{
     Account, AccountOptions, AccountOptionsQuery, ApiError, ApiResponse, BeginImage, Computer,
     ComputerInfo, FolderList, ListFolders, NotificationPrefs, PhoneCapabilities, PhoneCommand,
-    StartAccount, StartConversation, Streams, UploadedImage, Visible,
+    PhoneListPage, StartAccount, StartConversation, Streams, UploadedImage, Visible,
 };
 use cm_remote::{DeviceId, Message, Request, RequestId};
 use tokio::sync::Notify;
@@ -206,7 +206,7 @@ impl Computer for Unsupported {
         unsupported("folder.list")
     }
 
-    fn list_chats(&mut self, _query: ChatListQuery) -> Result<ChatListPage, ApiError> {
+    fn list_chats(&mut self, _query: ChatListQuery) -> Result<PhoneListPage, ApiError> {
         unsupported("chat.list")
     }
 
@@ -283,7 +283,7 @@ impl Computer for Served<'_> {
         self.0.list_folders(request)
     }
 
-    fn list_chats(&mut self, query: ChatListQuery) -> Result<ChatListPage, ApiError> {
+    fn list_chats(&mut self, query: ChatListQuery) -> Result<PhoneListPage, ApiError> {
         self.0.list_chats(query)
     }
 

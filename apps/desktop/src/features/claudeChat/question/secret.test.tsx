@@ -18,7 +18,7 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
 
 const ASKED = 'asked';
 const SECRET = 'open sesame';
-const NOTE = '你輸入的內容不會顯示在對話裡，但 Codex 會收到，並留在它自己的記錄裡。';
+const NOTE = '你輸入的內容不會顯示在對話裡，但 Codex 會收到，並留在它自己的紀錄裡。';
 
 const TOKEN: Question = { text: 'Which token?', options: [], isMulti: false, isSecret: true };
 const COLOUR: Question = {

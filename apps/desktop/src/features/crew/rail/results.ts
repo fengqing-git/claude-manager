@@ -1,4 +1,4 @@
-// What finished tasks came to (docs/crew.md〈結果〉): in the work branch, done and not accepted
+// What closed tasks came to (docs/crew.md〈結果〉): in the work branch, done and not accepted
 // there yet, or closed without being merged.
 import type { TFunction } from 'i18next';
 import type { CrewCounts, CrewGoal, CrewTask, CrewTaskResult } from '@/ipc/types';
@@ -13,9 +13,10 @@ export const RESULTS = [
 
 export type ResultCounts = Readonly<Record<CrewTaskResult, number>>;
 
-const of = ({ landed, unlanded, unmerged }: CrewCounts): ResultCounts => ({
+/** Of the closed ones alone: the goal's own `unlanded` counts open tasks that are done too. */
+const of = ({ closed, landed, unmerged }: CrewCounts): ResultCounts => ({
   landed,
-  unlanded,
+  unlanded: Math.max(0, closed - landed - unmerged),
   unmerged,
 });
 
@@ -24,7 +25,8 @@ export function resultCounts(goals: readonly CrewGoal[], goal: CrewGoal | null):
   if (goal) return of(goal.counts);
   const sum = { landed: 0, unlanded: 0, unmerged: 0 };
   for (const each of goals) {
-    for (const result of RESULTS) sum[result] += each.counts[result];
+    const counts = of(each.counts);
+    for (const result of RESULTS) sum[result] += counts[result];
   }
   return sum;
 }

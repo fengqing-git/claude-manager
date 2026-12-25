@@ -119,9 +119,10 @@ fn said(key: &str, words: &str, images: Vec<ChatImage>, is_queued: bool) -> Item
 }
 
 /// What goes with nothing else in its message: an answer is one only as long as it is alone, and
-/// what the app says for another conversation is nobody's words.
+/// what the app says for another conversation is nobody's words. The history knows a message by
+/// one key: the daemon, which asks by theirs what became of its own, has each go by itself.
 fn goes_apart(entry: &Entry) -> bool {
-    in_passing::is_reply(&entry.text) || entry.key.starts_with(RELAYED_KEY)
+    !entry.is_person || in_passing::is_reply(&entry.text) || entry.key.starts_with(RELAYED_KEY)
 }
 
 /// What the relay says of an image it did not store, as the person is told it ([`notice::REASON`]).

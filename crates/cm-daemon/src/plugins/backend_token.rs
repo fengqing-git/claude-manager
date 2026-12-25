@@ -82,9 +82,9 @@ fn refused(failed: Failed) -> ApiError {
             code,
             params,
         }) => (status, code, params),
-        Failed::Server(ServerError::Unreachable(_) | ServerError::Malformed(_)) => {
-            return unreachable();
-        }
+        Failed::Server(
+            ServerError::Unconnected(_) | ServerError::Unreachable(_) | ServerError::Malformed(_),
+        ) => return unreachable(),
     };
     let message = format!("the account server answered {code}");
     let unavailable = || ApiError::unavailable(&message);

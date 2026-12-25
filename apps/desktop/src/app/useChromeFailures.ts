@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { toLanguage } from '@/i18n';
 import { useHost } from '@/ipc/DaemonProvider';
 import { desktopAppFor, isOpenElsewhere } from '@/ipc/desktopApp';
@@ -21,8 +22,9 @@ export function useChromeFailures(): void {
   const { t, i18n } = useTranslation();
   const host = useHost();
   const cache = useQueryClient();
-  const words = useRef({ t, language: i18n.language });
-  words.current = { t, language: i18n.language };
+  const fixOf = useProxyFix();
+  const latest = useRef({ t, language: i18n.language, fixOf });
+  latest.current = { t, language: i18n.language, fixOf };
   const installing = useRef(new Map<InstanceId, string>());
 
   useEffect(
@@ -41,7 +43,7 @@ export function useChromeFailures(): void {
           .getQueryData<InstanceView[]>(queryKeys.instances)
           ?.find((each) => each.instance.id === status.instance);
         if (!view) return;
-        const { t: say, language } = words.current;
+        const { t: say, language, fixOf } = latest.current;
         if (isNewInstall) {
           const key = showToast(
             {
@@ -58,6 +60,7 @@ export function useChromeFailures(): void {
           title: say('browser.guest.failed', { name: view.instance.name }),
           description: describeAccountError(status.error, view, toLanguage(language)).title,
           tone: 'error',
+          action: fixOf(status.error, status.instance),
         });
       }),
     [host, cache],

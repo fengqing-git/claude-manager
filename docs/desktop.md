@@ -429,7 +429,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 同一個狀態只有一種說法：成員、帳號與 agent 的用語都在 `model/words.ts`，任務的那一行在 `model/taskWords.ts`，目標的在 `chat/goalWords.ts`；顏色與外框在 `crewTheme.css`、`people/`。
   - 任務列的時間是它處在這個狀態多久（滑過說明量的是什麼），目標的時間是上次有變化。
   - 本機 agent 的任務：`task/useTaskTranscript` 先以 `crew.transcript` 讀最新一頁，之後接 `crew.taskEvents`，落後就補齊；`live/` 把事件轉成對話的列，畫法與自己的對話相同。帳號的任務就是一段對話（`chat.watch`）。
-  - 對駕駛員說的話以 `crew.sendGoal` 立刻送（跑著、閒著、等人接都能送；圖片與斜線指令走對話本身，要對話開著）。還沒讀的訊息在對話最後，一行說明到哪了（`QueuedMessage.stage`，滿 5 秒加秒數），交給 Claude 前可撤回，讀之前可「立刻打斷」；讀了就成為一列，短暫顯示「已讀」。對話還看不到的來自目標的 `waitingMessages` 與這個視窗剛送的，以 key 併成一則（`crew/chat/outbox.ts`），直到佇列或對話裡有它。目標的 `delay` 在輸入框下方與目標清單各一行。預覽：`?leadBusy`、`?leadWaits`、`?leadDelay=linux|claude|handover|compacting`。
+  - 對駕駛員說的話以 `crew.sendGoal` 立刻送（跑著、閒著、等人接都能送；圖片與斜線指令走對話本身，要對話開著）。還沒讀的訊息在對話最後，一行說明到哪了（`QueuedMessage.stage`，滿 5 秒加秒數），交給 Claude 前可撤回，讀之前可「立刻打斷」；讀了就成為一列，短暫顯示「已讀」。對話還看不到的來自目標的 `waitingMessages` 與這個視窗剛送的，以 key 併成一則（`crew/chat/outbox.ts`），直到佇列或對話裡有它。目標的 `delay` 在輸入框下方與目標清單各一行；`running` 的目標帶著 `claude` 是程式斷了、正在接回來，對話裡改用和一般對話同一句（`RecoveryNote` 的 `RebuildingNote`），在輸入框上方，下方那一行不出現。預覽：`?leadBusy`、`?leadWaits`、`?leadDelay=linux|claude|handover|compacting`、`?leadAway`。
   - 駕駛員的 `crew` 工具只在協作頁的對話裡畫成小卡（`features/claudeChat/crew`）；別處是一般的工具列。背景服務送進對話的 `[Crew update]` 只顯示「任務有新消息」，按了才展開。
   - 改版前的對話：`mcp__team__*` 的呼叫是一般的工具列，以白話命名（`claudeChat/crew/pastTeam.ts`）；`[Collaboration update]` 同樣收成「任務有新消息」，去掉給 Claude 的欄位與任務編號。
   - 帳號自己的頁面只顯示它在哪些專案擔任什麼（`accounts/crewSeats`），按下去到那個專案的陣容。帳號「同時進行的任務」把在它裡面跑的協作任務（`crew.workers` 的 `running`）算進去。

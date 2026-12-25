@@ -5,19 +5,14 @@ use cm_chat_proto::Timestamp;
 
 use super::super::menu::Holder;
 use super::super::timers::Purpose;
-use super::super::turn::millis_between;
+use super::super::turn::{later, millis_between};
 use super::super::{Conversation, PersonMessages, Request};
 use super::{
     ABORT_WAIT_MS, BACKGROUND_AFTER_MS, BACKGROUND_KEY, BACKGROUND_RAN_MS, INTERRUPT_AFTER_MS,
     INTERRUPT_BY_MS, INTERRUPT_WORDS_AFTER_MS, Interrupt, KEPT_WHOLE, KEPT_WHOLE_MS, MAX_ABORTS,
-    NOTE,
+    NOTE, Proof,
 };
 use crate::wire::BridgeCommand;
-
-fn later(at: Timestamp, millis: u64) -> Timestamp {
-    let millis = i64::try_from(millis).unwrap_or(i64::MAX);
-    Timestamp::from_millisecond(at.as_millisecond().saturating_add(millis)).unwrap_or(at)
-}
 
 /// The CLI's key moves these to the background while they run in the foreground.
 fn is_backgroundable(tool: &str, input: Option<&serde_json::Value>) -> bool {
@@ -59,7 +54,7 @@ impl Conversation {
         let is_idle = !self.reach.has_person()
             || self.reach.held_since.is_some()
             || self.reach.interrupt.is_some()
-            || self.reach.settling.is_some();
+            || self.reach.is_settling();
         if is_idle {
             self.wait_for_rung(None);
             return;
@@ -67,7 +62,7 @@ impl Conversation {
         let background = self.background_due();
         let interrupt = self.interrupt_due();
         if interrupt.is_some_and(|due| due <= self.now) {
-            self.interrupt();
+            self.interrupt(false);
             self.wait_for_rung(None);
             return;
         }
@@ -94,13 +89,14 @@ impl Conversation {
 
     pub(in crate::conversation) fn rung_due(&mut self) {
         self.reach.due = None;
+        let is_unread = self.has_unread();
         match &mut self.reach.interrupt {
-            Some(interrupt) if interrupt.tries < MAX_ABORTS => {
+            Some(interrupt) if interrupt.tries < MAX_ABORTS && is_unread => {
                 interrupt.tries += 1;
-                self.abort_for_person();
+                self.abort_for_person(false);
                 self.start_timer(Purpose::Reach, ABORT_WAIT_MS);
             }
-            // It would not stop: the message is read at its next step, as any.
+            // It would not stop: the message is read at its next step, as any, or was by now.
             Some(_) => self.reach.interrupt = None,
             None => {}
         }
@@ -112,7 +108,8 @@ impl Conversation {
             .reach
             .handed
             .iter()
-            .filter(|handed| handed.is_person && !handed.is_pressed && !handed.needs_proof)
+            .filter(|handed| handed.is_person && !handed.is_pressed)
+            .filter(|handed| handed.proof == Proof::Step)
             .map(|handed| handed.at)
             .min()?;
         // Every one that runs moves at once: the one that started last must have run long enough.
@@ -165,32 +162,41 @@ impl Conversation {
         Some(due)
     }
 
-    /// Stops the turn for what was handed.
-    pub(in crate::conversation) fn interrupt(&mut self) {
+    /// Stops the turn for what was handed, or because the person said so as well (`is_stop`).
+    fn interrupt(&mut self, is_stop: bool) {
         self.reach.interrupt = Some(Interrupt { tries: 1 });
+        self.reach.is_cut_for_message = true;
         for handed in &mut self.reach.handed {
             handed.is_interrupted = true;
         }
-        self.abort_for_person();
+        self.abort_for_person(is_stop);
         self.reach.due = None;
         self.start_timer(Purpose::Reach, ABORT_WAIT_MS);
     }
 
-    fn abort_for_person(&mut self) {
+    /// By the time the plugin hears of it the turn may be over, and the next one the message's own:
+    /// only a stop is for whatever runs then.
+    fn abort_for_person(&mut self, is_stop: bool) {
+        let turn = (!is_stop).then(|| self.turn.id.clone());
         self.request(Request::Bridge(BridgeCommand::Abort {
+            turn,
             note: Some(NOTE.to_owned()),
         }));
     }
 
+    /// Something of the person's waits, handed or not.
+    fn has_unread(&self) -> bool {
+        self.reach.has_person() || self.queue.has_person()
+    }
+
     /// "Send now" and a stop, with a message handed and unread: the ladder's last rung at once.
-    pub(in crate::conversation) fn interrupts_now(&mut self) -> bool {
-        let has_message = self.reach.has_person() || self.queue.has_person();
-        if self.person != PersonMessages::AtOnce || !self.turn.is_running || !has_message {
-            return false;
+    pub(in crate::conversation) fn interrupts_now(&mut self, is_stop: bool) -> bool {
+        let is_for_message =
+            self.person == PersonMessages::AtOnce && self.turn.is_running && self.has_unread();
+        if is_for_message && self.reach.interrupt.is_none() {
+            self.interrupt(is_stop);
         }
-        if self.reach.interrupt.is_none() {
-            self.interrupt();
-        }
-        true
+        self.reach.is_cut_for_message &= !is_stop;
+        is_for_message
     }
 }

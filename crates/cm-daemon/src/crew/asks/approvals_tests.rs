@@ -11,11 +11,12 @@ use cm_proto::{
     ApproveCrewCommand, CrewEventKind, CrewInboxKind, CrewNext, CrewQuestionTo, CrewSpeaker,
     CrewTask, CrewTaskState,
 };
+use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 use super::lead_first::LEAD_FIRST;
-use crate::crew::engine::Start;
+use crate::crew::engine::{Start, inert};
 use crate::crew::tests::{Fixture, fixture};
 
 fn ask(command: &str) -> Value {
@@ -341,4 +342,49 @@ async fn a_command_without_a_summary_is_still_asked_and_a_bad_one_is_refused() {
     assert!(said["next"].as_str().unwrap().contains("summary"), "{said}");
     let view = fixture.until(&task, CrewTaskState::Asking).await;
     assert_eq!(view.question.unwrap().summary, None);
+}
+
+/// A phone is shown what comes after a decision in the same row of the member's conversation by
+/// the record of it: that is there before the member has the decision, and says it word for word.
+#[tokio::test(start_paused = true)]
+async fn a_decision_is_on_record_as_the_member_is_told_it_before_it_is_told() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    let note = "\n[Claude Manager approval] ask @me first\n\n\tthen go on ";
+    let after = "What is left?";
+    for (command, always, by_lead, approve) in [
+        ("git push origin HEAD", false, false, true),
+        ("git commit -m 'one\n\ntwo @three'", true, false, true),
+        ("./scripts/missing.sh", true, true, true),
+        ("rm -rf build", false, false, false),
+        ("rm -rf dist", false, true, false),
+    ] {
+        let question = asked(&fixture, &task, command).await;
+        run.turn_ended("Asked.").await;
+        let params = ApproveCrewCommand {
+            approve,
+            note: Some(note.to_owned()),
+            ..by_person(&task, &question, always)
+        };
+        let by = if by_lead {
+            CrewSpeaker::Lead
+        } else {
+            CrewSpeaker::You
+        };
+        let (decided, (text, known)) = tokio::join!(fixture.crew.approve(params, by), async {
+            let (_, text, _) = run.message().await;
+            (text, fixture.crew.decided_in("s-1").await)
+        });
+        decided.unwrap();
+        fixture.until(&task, CrewTaskState::Working).await;
+        assert!(text.contains(command) && text.contains("ask @me"), "{text}");
+        let (sentence, _) = text.split_once("asked about.").unwrap();
+        for row in [&text, &inert(&text)] {
+            assert_eq!(
+                known.taken_out_of(&format!("{row}\n\n{after}"), Timestamp::now()),
+                Some(format!("{sentence}asked about.\n\n{after}")),
+                "{command}"
+            );
+        }
+    }
 }

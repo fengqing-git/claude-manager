@@ -1,6 +1,6 @@
 //! A command that runs on the computer, as a phone shows it: whatever a reader would not see is
 //! named where it stands, so that nothing is approved, or taken for what it is not, unread. The
-//! same marks as the computer's own approval card (`task/commandText.ts`).
+//! same marks as the computer's own approval card (`ui/commandText.ts`).
 
 use std::fmt;
 
@@ -73,6 +73,52 @@ pub fn mark_hidden(command: &str) -> String {
         previous = Some(character);
     }
     marked
+}
+
+/// Whether a screen draws `command` just as it is written, each character seen, by itself and
+/// after the one before it: only beside such a one may 允許 stand where the app does not show it,
+/// on a notification or the lock screen. A letter written from right to left turns what is around
+/// it, so that `a > b` may be drawn as `b < a`; a mark joins the character before it; some have
+/// nothing to show. So it is what the phone app draws there that counts: ASCII, the letters and
+/// symbols of Latin, Greek, Cyrillic, Chinese, Japanese and Korean, and an emoji that is one
+/// character. Whatever [`mark_hidden`] names is none of them.
+pub fn reads_as_written(command: &str) -> bool {
+    command.chars().all(is_drawn_as_written)
+}
+
+fn is_drawn_as_written(character: char) -> bool {
+    let is_drawn = matches!(
+        character,
+        ' '..='~'
+            | '\u{00A1}'..='\u{052F}'
+            | '\u{1E00}'..='\u{1FFF}'
+            | '\u{2010}'..='\u{205E}'
+            | '\u{2070}'..='\u{23FF}'
+            | '\u{2460}'..='\u{27BF}'
+            | '\u{2E80}'..='\u{2FDF}'
+            | '\u{3001}'..='\u{9FFF}'
+            | '\u{AC00}'..='\u{D7A3}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FF01}'..='\u{FFE6}'
+            | '\u{1F000}'..='\u{1FAFF}'
+            | '\u{20000}'..='\u{323AF}'
+    );
+    let joins_or_hides = matches!(
+        character,
+        '\u{00AD}'
+            | '\u{0300}'..='\u{036F}'
+            | '\u{0483}'..='\u{0489}'
+            | '\u{2028}'..='\u{202F}'
+            | '\u{20D0}'..='\u{20FF}'
+            | '\u{302A}'..='\u{302F}'
+            | '\u{3099}'..='\u{309A}'
+            | '\u{3164}'
+            | '\u{FFA0}'
+            // Flags are pairs of these, and a skin tone colours the emoji before it.
+            | '\u{1F1E6}'..='\u{1F1FF}'
+            | '\u{1F3FB}'..='\u{1F3FF}'
+    );
+    is_drawn && !joins_or_hides
 }
 
 fn is_hidden(character: char, previous: Option<char>) -> bool {
@@ -198,6 +244,53 @@ mod tests {
         );
         assert_eq!(mark_hidden("x\u{e0041}\u{e000}"), "x⟨U+E0041⟩⟨U+E000⟩");
         assert!(CrewCommandText::of("a\u{200d}b").has_hidden);
+    }
+
+    #[test]
+    fn what_a_screen_turns_joins_or_cannot_draw_does_not_read_as_written() {
+        for command in [
+            "git push origin main",
+            "echo 'Größe' > Übersicht.txt",
+            "mv 登入頁 修正 && echo ログイン 로그인 ☕",
+            "grep -n \"привет\" ελ.md → 😀",
+        ] {
+            assert!(reads_as_written(command), "{command:?}");
+        }
+        for (why, command) in [
+            ("Hebrew", "cp \u{5d0}\u{5d1} > \u{5d2}\u{5d3}"),
+            ("Arabic", "cat \u{627}\u{628} < \u{62a}\u{62b}"),
+            ("Syriac", "cp \u{710}\u{712} \u{713}\u{715}"),
+            ("Thaana", "cp \u{780}\u{781} \u{782}"),
+            ("N'Ko", "cp \u{7ca}\u{7cb} \u{7cc}"),
+            ("Hebrew forms", "cp \u{fb2a} \u{fb2b}"),
+            ("Arabic forms", "cp \u{fe8d} \u{fe8f}"),
+            ("Adlam", "cp \u{1e900} \u{1e901}"),
+            ("a mark on a letter", "cat re\u{301}sume\u{301}.txt"),
+            ("a mark on a symbol", "echo a\u{20d2}b"),
+            ("a flag", "echo \u{1f1ef}\u{1f1f5}"),
+            ("a skin tone", "echo \u{1f44d}\u{1f3fd}"),
+            ("a family", "echo \u{1f468}\u{200d}\u{1f467}"),
+            ("an emoji's selector", "echo ☕\u{fe0f}"),
+            ("an empty note head", "echo \u{1d159}"),
+            ("a placeholder", "echo \u{fffc}"),
+            ("a joiner of Tifinagh", "echo \u{2d7f}"),
+            ("a blank letter", "echo \u{3164}"),
+            ("a wide space", "echo\u{3000}a"),
+            ("a line break", "a\nb"),
+            ("a tab", "a\tb"),
+        ] {
+            assert!(!reads_as_written(command), "{why}");
+        }
+    }
+
+    #[test]
+    fn whatever_is_named_as_hidden_does_not_read_as_written() {
+        for character in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+            let alone = character.to_string();
+            if mark_hidden(&alone) != alone {
+                assert!(!reads_as_written(&alone), "U+{:04X}", u32::from(character));
+            }
+        }
     }
 
     #[test]

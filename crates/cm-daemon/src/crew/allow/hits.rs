@@ -77,9 +77,9 @@ impl Crew {
             asked_at: now,
             by: "user",
             is_approved: true,
+            body: json!({"command": command, "rule": rule.id}),
         };
-        self.keep_decision(kept, json!({"command": command, "rule": rule.id}))
-            .await;
+        self.keep_decision(&kept).await;
         let rule_id = rule.id.clone();
         let counted = self
             .store

@@ -1,5 +1,5 @@
 //! What a phone is shown of words that hold a command a member asked to run: the computer alone
-//! shows commands, and the scripts they run.
+//! shows commands, the scripts they run and the notes that come with a decision on one.
 
 use cm_proto::CrewSpeaker;
 
@@ -7,10 +7,25 @@ use super::notice::{BY_RULE, deciders, heading_of};
 use crate::crew::news::text::{SCRIPT_LABELS, SCRIPT_MORE};
 
 /// What a phone is shown of `text` that holds a command a member asked to run, when it holds
-/// one: the computer alone shows commands.
+/// one: the computer alone shows commands. Nothing after a decision on one is shown either, for
+/// the words do not say where it ends; [`DecidedCommands`](super::told::DecidedCommands) may.
 pub(crate) fn without_command(text: &str) -> Option<String> {
+    without_commands(text, |_| None)
+}
+
+/// [`without_command`], but with what comes after each decision whose end `end_in` finds in the
+/// words that begin with it.
+pub(super) fn without_commands(
+    text: &str,
+    end_in: impl Fn(&str) -> Option<usize>,
+) -> Option<String> {
     let asked = without_asked(text);
-    without_decided(asked.as_deref().unwrap_or(text)).or(asked)
+    without_decided(asked.as_deref().unwrap_or(text), end_in).or(asked)
+}
+
+/// Whether `text` tells how a command was decided.
+pub(crate) fn tells_decision(text: &str) -> bool {
+    next_decision(text).is_some()
 }
 
 /// The news 駕駛員 has of a command asked for, without the block that holds it.
@@ -67,16 +82,29 @@ fn block_end(text: &str, at: usize) -> Option<usize> {
     Some(text.len() - inner.len() + found + close.len())
 }
 
-/// A decision on one: who decided what, without the command or anything after it.
-fn without_decided(text: &str) -> Option<String> {
-    let (at, found) = [CrewSpeaker::Lead, CrewSpeaker::You]
+/// The decisions on one: who decided what, without the rest of the decision, and without
+/// anything after it when `end_in` does not find where it ends.
+fn without_decided(text: &str, end_in: impl Fn(&str) -> Option<usize>) -> Option<String> {
+    let mut shown = String::new();
+    let mut rest = text;
+    while let Some((at, heading)) = next_decision(rest) {
+        let told = &rest[at..];
+        shown.push_str(&rest[..at]);
+        shown.push_str(&heading);
+        rest = end_in(told).map_or("", |end| &told[end..]);
+    }
+    (!shown.is_empty()).then(|| shown + rest)
+}
+
+/// Where the first decision in `text` begins, and its first sentence.
+fn next_decision(text: &str) -> Option<(usize, String)> {
+    [CrewSpeaker::Lead, CrewSpeaker::You]
         .into_iter()
         .flat_map(deciders)
         .chain([&BY_RULE])
         .flat_map(|who| [true, false].map(|is_approved| heading_of(who, is_approved)))
         .filter_map(|heading| Some((text.find(&heading)?, heading)))
-        .min_by_key(|(at, _)| *at)?;
-    Some(format!("{}{found}", &text[..at]))
+        .min_by_key(|(at, _)| *at)
 }
 
 #[cfg(test)]

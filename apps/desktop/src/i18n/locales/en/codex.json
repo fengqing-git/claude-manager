@@ -136,6 +136,7 @@
         "changesUnknown": "What it wants to change didn’t come through.",
         "deletes": "This deletes {files}.",
         "moves": "This moves or renames {files}.",
+        "overwrites": "This replaces anything already in {files}.",
         "opensFolder": "If you allow this, it can also change any file in “{folder}” for the rest of this conversation, without asking.",
         "usesTool": "{who} wants to use this tool.",
         "asks": "{who} asks: {question}",

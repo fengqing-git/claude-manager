@@ -29,7 +29,7 @@
       },
       "inVm": "提供元アカウントのサンドボックスで実行",
       "claudeManager": "Claude Manager チームに直接送信",
-      "claudeManagerPages": "Claude Manager のサーバーに公開"
+      "claudeManagerPages": "Claude Manager のサーバに公開"
     },
     "details": {
       "source": "提供元",
@@ -50,7 +50,7 @@
         "forwarded": "オンにしたアカウントは、これを使ってこの PC 上のソフトウェアを操作できます"
       },
       "claudeFeedback": "既定でオン。Claude Manager 自体の問題に気づいたコーディングアシスタントは、確認なしで問題や提案を、個人情報を取り除いたログとともに開発チームへ送信できます。送信のたびに通知され、「情報と診断」で送信内容をすべて確認できます。",
-      "claudePages": "初期設定でオン。コーディングアシスタントは Web ページを Claude Manager のサーバーに公開して共有リンクを作れます。リンクを知っている人なら誰でも開けます。公開したページは「設定 › 共有リンク」で停止、期限の設定、削除ができます。"
+      "claudePages": "初期設定でオン。コーディングアシスタントは Web ページを Claude Manager のサーバに公開して共有リンクを作れます。リンクを知っている人なら誰でも開けます。公開したページは「設定 › 共有リンク」で停止、期限の設定、削除ができます。"
     },
     "unavailable": "使用できません",
     "problem": {

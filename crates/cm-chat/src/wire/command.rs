@@ -48,9 +48,11 @@ pub enum BridgeCommand {
     View {
         view: View,
     },
-    /// Ends the running turn. `note`: what the model reads beside the next turn's prompt, and
-    /// the person does not see.
+    /// Ends the running turn: only `turn`, when one is named. `note`: what the model reads beside
+    /// the next turn's prompt, and the person does not see.
     Abort {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        turn: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         note: Option<String>,
     },
@@ -171,13 +173,16 @@ pub enum BridgeCommand {
         session: String,
     },
     /// Writes the terminal's box, as the person would type it. `over`: only when the box holds
-    /// these words, which stay as they are there.
+    /// these words, which stay as they are there. `is_pasted`: they were pasted too, so they may
+    /// stand there a second time or as the box shows a paste.
     FillPrompt {
         request_id: String,
         text: String,
         mode: FillMode,
         #[serde(skip_serializing_if = "Option::is_none")]
         over: Option<String>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        is_pasted: bool,
     },
     StopTask {
         request_id: String,
@@ -232,6 +237,12 @@ pub enum FillMode {
 }
 
 impl BridgeCommand {
+    /// Whichever turn runs ends.
+    pub const STOP: Self = Self::Abort {
+        turn: None,
+        note: None,
+    };
+
     /// The command as one line, newline included.
     pub fn encode(&self) -> Result<String, EncodeError> {
         let mut line = serde_json::to_string(self)?;

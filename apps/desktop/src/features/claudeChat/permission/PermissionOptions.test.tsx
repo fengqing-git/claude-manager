@@ -2,9 +2,10 @@ import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/i18n';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { AS_WRITTEN } from '@/ui/asWritten';
 import { answerWithOption } from '../chatActions';
 import type { ChatItem } from '../chatModel';
-import { optionDetail, optionLabel, PermissionOptions } from './PermissionOptions';
+import { optionDetail, optionLabel, PermissionOptions, RuleNote } from './PermissionOptions';
 import type { PermissionOption, PermissionSuggestion } from './suggestions';
 
 vi.mock('../chatActions', () => ({ answerWithOption: vi.fn() }));
@@ -176,5 +177,61 @@ describe('the options on a card', () => {
     );
     // Rendered inside the providers' frame: nothing of its own is drawn.
     expect(container.querySelector('button')).toBeNull();
+  });
+});
+
+describe('a rule on a card', () => {
+  /** Drawn the way its letters are read it would look like `echo ב < א`. */
+  const TURNED = 'echo א > ב';
+  const turned = rule('session', { toolName: 'Bash', ruleContent: TURNED });
+
+  /** Everything that says `words`, each drawn as it is written. */
+  async function written(words: string, count: number) {
+    const drawn = await screen.findAllByText((text) => text.includes(words));
+    expect(drawn).toHaveLength(count);
+    for (const element of drawn) expect(element.closest(`.${AS_WRITTEN}`)).not.toBeNull();
+  }
+
+  it('is drawn character by character: on its button, in the tip over it and in the menu', async () => {
+    const { user, unmount } = renderWithProviders(
+      <PermissionOptions tabId="tab" item={request([turned])} />,
+    );
+    await user.pointer({ target: document.body });
+    await user.hover(await screen.findByRole('button', { name: `這段對話都允許 Bash(${TURNED})` }));
+    await screen.findByRole('tooltip');
+    await written(TURNED, 2);
+    unmount();
+
+    const everywhere = rule('userSettings', { toolName: 'Bash', ruleContent: TURNED });
+    const several = renderWithProviders(
+      <PermissionOptions tabId="tab" item={request([turned, everywhere])} />,
+    );
+    await several.user.click(await screen.findByRole('button', { name: '之後都允許' }));
+    await screen.findByRole('menu');
+    await written(TURNED, 2);
+  });
+
+  it('is so in the sentence over the button too', async () => {
+    const words = [
+      { code: 'codex_card_rule_prefix', params: { command: TURNED }, text: '…', place: 'said' },
+    ] as const;
+    renderWithProviders(<RuleNote tabId="tab" item={{ ...request([]), words }} />);
+    await written(TURNED, 1);
+  });
+
+  it('names what a reader would not see in it, and is answered as it is', async () => {
+    const hidden = rule('session', { toolName: 'Bash', ruleContent: 'npm\u3164test' });
+    const { user } = renderWithProviders(
+      <PermissionOptions tabId="tab" item={request([hidden])} />,
+    );
+    await user.click(
+      await screen.findByRole('button', { name: '這段對話都允許 Bash(npm⟨U+3164⟩test)' }),
+    );
+    expect(answerWithOption).toHaveBeenCalledExactlyOnceWith(
+      'tab',
+      'request-7',
+      expect.objectContaining({ subjects: ['Bash(npm\u3164test)'] }),
+      '這段對話都允許 Bash(npm\u3164test)',
+    );
   });
 });

@@ -1,9 +1,11 @@
 //! The iPhones' Live Activity from this computer's side (`docs/daemon-chat/remote.md`,
 //! 鎖定畫面的即時動態): what works here ([`inputs`], over one stretch of work in [`stretch`]),
 //! one summary per phone ([`build`]) that says of a need only what that phone's notification
-//! did ([`cards`]), when to send ([`pace`]) and the server's call ([`send`]). The subsystem's
-//! task drives it (`actor/live.rs`); everything here is plain state.
+//! did ([`cards`]), when to send ([`pace`], for each [`Audience`] in its own [`track`]) and the
+//! server's call ([`send`]); and what rings on it before its notification goes ([`alert`]). The
+//! subsystem's task drives it (`actor/live.rs`); everything here is plain state.
 
+pub(crate) mod alert;
 pub(crate) mod build;
 pub(crate) mod cards;
 pub(crate) mod inputs;
@@ -12,49 +14,53 @@ pub(crate) mod send;
 pub(crate) mod stretch;
 #[cfg(test)]
 mod tests;
+pub(crate) mod track;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
 use cm_remote::DeviceId;
-use cm_remote::live::LiveSummary;
 use tokio::time::Instant;
 
+use self::alert::Alerts;
 use self::cards::LiveCards;
-use self::inputs::LiveInputs;
-use self::pace::Pace;
-use self::stretch::Stretch;
+use self::track::Track;
 use crate::remote::secrets::PhoneId;
 
-/// What works is looked at no more often than this, however often things change.
-const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// Nothing goes for this long once the server says it has no such path: it is older.
 pub(crate) const UNSUPPORTED_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 /// Nor once it says another computer sent with this computer's id.
 pub(crate) const TAKEN_FOR: Duration = Duration::from_secs(10 * 60);
-/// A conversation's new line changes nothing in the conversation list, so while one is in a
-/// summary its line is read again this often.
-const REREAD_EVERY: Duration = pace::COALESCE;
+/// What goes at once in a minute; what is over goes in its turn.
+const HURRIED_A_MINUTE: usize = 16;
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// Whom a summary is for: the two are told of what needs the person at their own pace and in
+/// their own order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Audience {
+    /// A phone without `quickApprove`: a goal's need before a conversation's, and in a goal what
+    /// waited the longest.
+    Usual,
+    /// One given it: what came to need the person last comes first, as its notification goes, so
+    /// that the Live Activity may ring for just that.
+    Quick,
+}
+
+impl Audience {
+    pub(crate) const ALL: [Self; 2] = [Self::Usual, Self::Quick];
+}
 
 #[derive(Default)]
 pub(crate) struct Live {
     pub(crate) cards: LiveCards,
-    pub(crate) pace: Pace,
-    pub(crate) stretch: Stretch,
-    /// The same without the accounts only some phones hear of, while there are any.
-    pub(crate) stretch_told_to_all: Option<Stretch>,
-    look_at: Option<Instant>,
-    looked_at: Option<Instant>,
-    /// When the conversations in the last summary are read again.
-    reread_at: Option<Instant>,
-    /// The listed conversations are being read; nothing else is looked at meanwhile.
-    is_reading: bool,
-    /// What changed while they were read, which that reading may have missed.
-    missed: Option<Missed>,
-    /// What was built last while something worked: what the grace says again.
-    pub(crate) last: Option<LiveInputs>,
-    /// What each phone was sent last, without its time.
-    pub(crate) sent: HashMap<PhoneId, LiveSummary>,
+    pub(crate) alerts: Alerts,
+    pub(crate) usual: Track,
+    pub(crate) quick: Track,
+    /// The server said that it hurries a phone's activity along when asked to.
+    pub(crate) knows_hurry: bool,
+    /// When submissions went in the last minute.
+    submitted: VecDeque<Instant>,
     seq: u64,
     /// Phones removed since: the server is to drop this computer's summary for each.
     pub(crate) removed: Vec<DeviceId>,
@@ -62,105 +68,111 @@ pub(crate) struct Live {
     pub(crate) refused: HashMap<&'static str, u32>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Missed {
-    Change,
-    Force,
-}
-
 impl Live {
+    pub(crate) fn track(&self, audience: Audience) -> &Track {
+        match audience {
+            Audience::Usual => &self.usual,
+            Audience::Quick => &self.quick,
+        }
+    }
+
+    pub(crate) fn track_mut(&mut self, audience: Audience) -> &mut Track {
+        match audience {
+            Audience::Usual => &mut self.usual,
+            Audience::Quick => &mut self.quick,
+        }
+    }
+
     /// Something changed: look again soon.
     pub(crate) fn poke(&mut self, now: Instant) {
-        if self.is_reading {
-            self.missed.get_or_insert(Missed::Change);
-        }
-        self.pace.changed();
-        let soonest = self.looked_at.map_or(now, |at| at + LOOK_EVERY).max(now);
-        self.look_at = Some(self.look_at.map_or(soonest, |at| at.min(soonest)));
+        self.usual.poke(now);
+        self.quick.poke(now);
     }
 
     /// Something changed that goes at once.
     pub(crate) fn force(&mut self, now: Instant) {
-        if self.is_reading {
-            self.missed = Some(Missed::Force);
-        }
-        self.pace.force();
-        self.poke(now);
-    }
-
-    pub(crate) fn reading(&mut self) {
-        self.is_reading = true;
-    }
-
-    /// The reading came back and what it read was dealt with: what changed meanwhile is still
-    /// to be said.
-    pub(crate) fn read(&mut self) {
-        self.is_reading = false;
-        match self.missed.take() {
-            Some(Missed::Change) => self.pace.changed(),
-            Some(Missed::Force) => self.pace.force(),
-            None => {}
-        }
+        self.usual.force(now);
+        self.quick.force(now);
     }
 
     pub(crate) fn removed(&mut self, device: DeviceId, now: Instant) {
         self.removed.push(device);
-        self.look_at = Some(now);
+        self.usual.look_at(now);
+    }
+
+    /// The first phone given `quickApprove` hears of the same stretch of work the others do; once
+    /// there is none, nothing of theirs is kept.
+    pub(crate) fn has_quick(&mut self, is_there: bool) {
+        if !is_there {
+            self.quick.end();
+        } else if !self.quick.is_on {
+            self.quick.begin_as(&self.usual);
+        }
     }
 
     /// Every pairing ended: the server clears the phones itself. Only the count goes on.
     pub(crate) fn reset(&mut self) {
-        let seq = self.seq;
-        *self = Self::default();
-        self.seq = seq;
+        *self = Self {
+            seq: self.seq,
+            ..Self::default()
+        };
     }
 
     pub(crate) fn forget(&mut self, phone: PhoneId) {
         self.cards.forget(phone);
-        self.sent.remove(&phone);
+        self.alerts.forget(phone);
+        self.moved(phone);
+    }
+
+    /// The phone hears of another audience's summaries from now on, or of none.
+    pub(crate) fn moved(&mut self, phone: PhoneId) {
+        self.usual.forget(phone);
+        self.quick.forget(phone);
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
-        if self.is_reading {
-            return None;
-        }
-        [
-            self.look_at,
-            self.reread_at,
-            self.pace.next_deadline(),
-            self.stretch.next_deadline(),
-        ]
-        .into_iter()
-        .flatten()
-        .min()
+        let looks = [self.usual.next_deadline(), self.quick_deadline()];
+        looks.into_iter().flatten().min()
     }
 
-    pub(crate) fn is_due(&self, now: Instant) -> bool {
-        self.next_deadline().is_some_and(|at| at <= now)
+    /// While the server is yet to say whether it alerted a phone nothing else goes to it: what
+    /// came after would overtake that.
+    fn quick_deadline(&self) -> Option<Instant> {
+        (!self.alerts.is_asking())
+            .then(|| self.quick.next_deadline())
+            .flatten()
     }
 
-    pub(crate) fn looked(&mut self, now: Instant) {
-        self.look_at = None;
-        self.looked_at = Some(now);
-        if self.reread_at.is_some_and(|at| at <= now) {
-            self.reread_at = None;
-            self.pace.changed();
-        }
+    pub(crate) fn is_due(&self, audience: Audience, now: Instant) -> bool {
+        let at = match audience {
+            Audience::Usual => self.usual.next_deadline(),
+            Audience::Quick => self.quick_deadline(),
+        };
+        at.is_some_and(|at| at <= now)
     }
 
-    /// What was read went into a summary: while it holds a conversation, read it again later.
-    pub(crate) fn read_again(&mut self, inputs: &LiveInputs, now: Instant) {
-        let has_chat = inputs
-            .items
+    /// Nothing more goes until `until`.
+    pub(crate) fn block(&mut self, until: Instant) {
+        self.usual.pace.block(until);
+        self.quick.pace.block(until);
+    }
+
+    /// Whether something may go at once: the server takes only so many in a minute.
+    pub(crate) fn may_hurry(&self, now: Instant) -> bool {
+        let lately = self
+            .submitted
             .iter()
-            .any(|item| item.kind == cm_remote::live::LiveItemKind::Chat);
-        self.reread_at = has_chat.then(|| now + REREAD_EVERY);
+            .filter(|at| now.saturating_duration_since(**at) < MINUTE);
+        lately.count() < HURRIED_A_MINUTE
     }
 
     /// The next submission's number: always above the last, and the time in milliseconds when
     /// that is higher, so that a restarted daemon still counts up.
-    pub(crate) fn next_seq(&mut self, now_millis: u64) -> u64 {
-        self.seq = self.seq.saturating_add(1).max(now_millis);
+    pub(crate) fn next_seq(&mut self, now: Instant, wall_millis: u64) -> u64 {
+        self.submitted
+            .retain(|at| now.saturating_duration_since(*at) < MINUTE);
+        self.submitted.push_back(now);
+        self.seq = self.seq.saturating_add(1).max(wall_millis);
         self.seq
     }
 }

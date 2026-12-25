@@ -40,6 +40,16 @@ describe('the line under the pilot’s box', () => {
     expect(await line({ newsWaits: true })).toHaveTextContent('有新消息，等你說一聲');
   });
 
+  it('leaves it to the line over the box that the pilot’s program comes back', async () => {
+    const delay = { reason: 'claude' as const, since: NOW.toISOString() };
+    expect(await line({ state: 'running', goesOnAt, newsWaits: true, delay })).toBeNull();
+  });
+
+  it('says that the pilot starts', async () => {
+    const delay = { reason: 'claude' as const, since: NOW.toISOString() };
+    expect(await line({ state: 'starting', delay })).toHaveTextContent('Claude Code 正在啟動…');
+  });
+
   it('is not there when nothing is to come by itself', async () => {
     expect(await line({})).toBeNull();
   });

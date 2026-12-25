@@ -6,6 +6,7 @@
 
 mod accounts;
 mod acts;
+mod asking;
 mod avatar;
 mod branch;
 mod chat_service;

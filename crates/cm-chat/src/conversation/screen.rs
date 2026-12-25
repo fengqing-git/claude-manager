@@ -14,7 +14,8 @@ impl Conversation {
     /// - `Fast` while fast mode is switched.
     /// - `Ultracode` while the session is active: a reply that names no outcome is taken up from
     ///   words drawn just before it, as when the person typed `/effort ultracode` in the terminal.
-    /// - `Menu` while a menu of the CLI's own holds the keys: what it shows goes with the need.
+    /// - `Menu` while a menu of the CLI's own holds the keys: what it shows goes with the need. Also
+    ///   while pasted words nobody saw wait for their Enter, which would answer such a question.
     pub fn screen_interest(&self) -> Interest {
         if let Some(successor) = &self.successor {
             return successor.screen_interest();
@@ -36,7 +37,10 @@ impl Conversation {
             (ScreenFact::ImageMarkers, self.delivery.is_attaching()),
             (ScreenFact::Fast, self.switches.fast.is_some()),
             (ScreenFact::Ultracode, self.is_active()),
-            (ScreenFact::Menu, self.menu.is_some()),
+            (
+                ScreenFact::Menu,
+                self.menu.is_some() || self.delivery.is_unseen(),
+            ),
         ];
         wants
             .into_iter()

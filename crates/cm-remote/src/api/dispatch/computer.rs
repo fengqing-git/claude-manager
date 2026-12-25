@@ -3,8 +3,8 @@
 
 use cm_chat_proto::{
     ChatCommandResult, ChatHello, ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage,
-    ChatItemsQuery, ChatListPage, ChatListQuery, ChatOpened, ChatStarted, CloseChat, ItemTextPage,
-    ItemTextQuery, MarkChatSeen, OpenChat,
+    ChatItemsQuery, ChatListQuery, ChatOpened, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery,
+    MarkChatSeen, OpenChat,
 };
 
 use crate::api::accounts::{
@@ -23,6 +23,7 @@ use crate::api::crew::{
 use crate::api::error::ApiError;
 use crate::api::granted::Granted;
 use crate::api::list::WatchList;
+use crate::api::listed::PhoneListPage;
 use crate::api::method::{ApiRequest, ApiResponse, Method};
 use crate::api::notification::NotificationPrefs;
 use crate::api::options::{AccountOptions, AccountOptionsQuery};
@@ -57,7 +58,7 @@ pub trait Computer {
     fn watch_computer(&mut self) -> Result<(), ApiError>;
     fn start_account(&mut self, request: StartAccount) -> Result<Account, ApiError>;
     fn list_folders(&mut self, request: ListFolders) -> Result<FolderList, ApiError>;
-    fn list_chats(&mut self, query: ChatListQuery) -> Result<ChatListPage, ApiError>;
+    fn list_chats(&mut self, query: ChatListQuery) -> Result<PhoneListPage, ApiError>;
     /// Registers this phone as one of the conversation's viewers. It comes again for an open
     /// conversation after a gap, with `after`: answer as for any other.
     fn open_chat(&mut self, request: OpenChat) -> Result<ChatOpened, ApiError>;

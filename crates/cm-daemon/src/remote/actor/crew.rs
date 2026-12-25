@@ -2,37 +2,39 @@
 //! news goes through its policy, and each phone that may hear of one gets it at the pace's rate,
 //! as things stand when it goes. A phone that shows the task or the goal is not told of it, and
 //! 駕駛員's answer waits for the person to look away from the computer, as any finished turn does.
+//! What needs the person may wait for the phone's Live Activity to ring first
+//! (`actor/alerts.rs`).
 
 use std::sync::Arc;
 
 use cm_chat_proto::ChatRef;
 use cm_remote::api::{NotificationKind, PhoneCapability};
-use cm_remote::{PushMessage, PushMessageKind, PushTarget, PushTrigger};
+use cm_remote::{PushMessage, PushTarget, PushTrigger};
 use jiff::Timestamp;
 use tokio::time::Instant;
 
+use super::alerts::Outcome;
 use super::push_prefs::prefs_of;
-use super::{Actor, Internal};
+use super::{Actor, Internal, Secrets};
 use crate::remote::push::crew::{News, Subject};
-use crate::remote::push::crew_said::{chat_of, is_member, said_of, standing, trigger_of};
-use crate::remote::push::send::{
-    FINISHED_TTL, NEEDS_YOU_TTL, OutgoingPush, PushKind, WITHDRAW_TTL,
+use crate::remote::push::crew_said::{
+    about_task, chat_of, is_member, is_there, said_of, standing, trigger_of,
 };
-use crate::remote::push::{CrewPending, Held, collapse, crew_words};
+use crate::remote::push::{CrewPending, Held, Ringing, allow, collapse, crew_words};
 use crate::remote::secrets::PhoneId;
 
 impl Actor {
-    pub(super) fn on_crew_news(&mut self, news: News) {
+    pub(super) fn on_crew_news(&mut self, mut news: News) {
         let now = Instant::now();
-        if let News::Told(told) = news {
-            self.pushes.crew.restore(told);
-            self.seed_crew();
-            self.keep_crew_told();
-            return;
+        if let News::Told(told) = &mut news {
+            self.live.alerts.restore(told);
+            self.pushes.crew.restore(std::mem::take(told));
+            self.take_up_owed();
         }
-        self.seed_crew();
+        self.pushes.crew.go_by(Timestamp::now());
+        self.seed_crew(now);
         match news {
-            News::Told(_) => {}
+            News::Told(_) => return,
             News::Task(task) => {
                 let settled = self.pushes.crew.task(&task, now);
                 settled
@@ -53,6 +55,7 @@ impl Actor {
                 for subject in self.pushes.crew.project_removed(&project) {
                     self.withdraw_crew(subject, now);
                 }
+                self.keep_told_of_what_is_there();
             }
             News::Lineup(lineup) => {
                 if let Some(subject) = self.pushes.crew.lineup(&lineup, now) {
@@ -77,24 +80,59 @@ impl Actor {
             }
             News::Lagged => self.look_at_crew(now),
         }
-        self.keep_crew_told();
         self.poke_live();
     }
 
-    fn keep_crew_told(&mut self) {
-        if let Some(told) = self.pushes.crew.take_told() {
-            let _ = self.crew_told.send(told);
+    /// What an earlier daemon left to ring for does so soon, once the pairings can be read.
+    pub(super) fn take_up_owed(&mut self) {
+        if matches!(self.secrets, Secrets::Failed) {
+            return;
+        }
+        let mut alerts = std::mem::take(&mut self.live.alerts);
+        let tag_of = |phone: PhoneId, subject: &Subject| {
+            let is_paired = self.rows.contains_key(&phone);
+            self.crew_tag(subject).filter(|_| is_paired)
+        };
+        alerts.take_up(tag_of, Instant::now());
+        self.live.alerts = alerts;
+    }
+
+    /// Keeps what of 協作 phones were told, and are yet to be rung for, where that changed.
+    pub(super) fn keep_crew_told(&mut self) {
+        let owed = self.pushes.owed();
+        let mut is_changed = owed != self.pushes.owed;
+        is_changed |= self.pushes.crew.take_changed();
+        is_changed |= self.live.alerts.take_changed();
+        self.pushes.owed = owed;
+        if is_changed {
+            let mut told = self.pushes.crew.told();
+            self.live.alerts.keep(&mut told);
+            self.pushes
+                .owed
+                .iter()
+                .for_each(|owed| owed.keep(&mut told));
+            self.crew_told.keep(told);
         }
     }
 
     /// How the crew stood as the daemon started, once it was read.
-    fn seed_crew(&mut self) {
+    fn seed_crew(&mut self, now: Instant) {
         if self.pushes.crew.is_seeded() {
             return;
         }
         if let Ok(view) = self.shared.crews.view() {
             let (tasks, goals) = standing(&view);
-            self.pushes.crew.seed(&tasks, &goals);
+            self.pushes.crew.seed(&tasks, &goals, now);
+            self.keep_told_of_what_is_there();
+        }
+    }
+
+    /// Of what was told, what is of tasks or goals that are over goes.
+    fn keep_told_of_what_is_there(&mut self) {
+        if let Ok(view) = self.shared.crews.view() {
+            self.pushes
+                .crew
+                .keep_only(|subject| is_there(&view, subject));
         }
     }
 
@@ -107,6 +145,7 @@ impl Actor {
         for subject in self.pushes.crew.missed(&tasks, &goals, now) {
             self.withdraw_crew(subject, now);
         }
+        self.keep_told_of_what_is_there();
     }
 
     /// The person saw a conversation of 協作's: 駕駛員's answer, when it is a goal's.
@@ -120,10 +159,11 @@ impl Actor {
     }
 
     pub(super) fn tick_crew(&mut self, now: Instant) {
-        for subject in self.pushes.crew.due(now) {
+        let due = self.pushes.crew.due(now);
+        self.has_come_due(due.len(), now);
+        for subject in due {
             self.notify_crew(&subject, now);
         }
-        self.keep_crew_told();
     }
 
     fn crew_tag(&self, subject: &Subject) -> Option<String> {
@@ -136,7 +176,7 @@ impl Actor {
     }
 
     /// Whether a phone shows what `subject` is about in the foreground.
-    fn is_crew_shown(&self, subject: &Subject, chat: Option<&ChatRef>) -> bool {
+    pub(super) fn is_crew_shown(&self, subject: &Subject, chat: Option<&ChatRef>) -> bool {
         self.peers.iter().any(|(phone, peer)| {
             if !peer.is_connected() {
                 return false;
@@ -184,6 +224,12 @@ impl Actor {
         let Some(tag) = self.crew_tag(subject) else {
             return;
         };
+        // A member asks its next question once the last was answered, so that one does not wait
+        // for its turn.
+        let asked = match subject {
+            Subject::Task(id) => view.crew.open_view(id).map(|task| about_task(&task)),
+            _ => None,
+        };
         for phone in self.push_phones() {
             if !self.wants_crew(phone, subject) {
                 continue;
@@ -191,11 +237,18 @@ impl Actor {
             let held = Held::Crew(CrewPending {
                 subject: subject.clone(),
                 is_withdrawal: false,
+                ringing: Ringing::default(),
             });
-            if let Some(Held::Crew(pending)) =
-                self.pushes.throttle.offer(phone, tag.clone(), held, now)
-            {
-                self.push_crew_soon(phone, pending);
+            let goes = self.pushes.throttle.offer(phone, tag.clone(), held, now);
+            let next = asked
+                .as_ref()
+                .filter(|_| goes.is_none() && self.is_quick(phone));
+            let goes = match next {
+                Some(about) => self.pushes.next_question(phone, &tag, about, now),
+                None => goes,
+            };
+            if let Some(held) = goes {
+                self.push_held(phone, held);
             }
         }
     }
@@ -223,23 +276,26 @@ impl Actor {
         };
         let delivered = self.pushes.delivered.get(&tag).cloned().unwrap_or_default();
         let phones: Vec<PhoneId> = self.rows.keys().copied().collect();
+        self.live.alerts.settled(&tag, now);
         for phone in phones {
+            if self.is_quick(phone) {
+                self.live.cards.clear(phone, &tag);
+            }
             let has_push = self
                 .rows
                 .get(&phone)
                 .is_some_and(|row| row.push_state != super::push::UNREGISTERED);
-            if !delivered.contains(&phone) || !has_push {
+            if !delivered.contains_key(&phone) || !has_push {
                 self.pushes.throttle.drop_held(phone, &tag);
                 continue;
             }
             let held = Held::Crew(CrewPending {
                 subject: subject.clone(),
                 is_withdrawal: true,
+                ringing: Ringing::default(),
             });
-            if let Some(Held::Crew(pending)) =
-                self.pushes.throttle.offer(phone, tag.clone(), held, now)
-            {
-                self.push_crew_soon(phone, pending);
+            if let Some(held) = self.pushes.throttle.offer(phone, tag.clone(), held, now) {
+                self.push_held(phone, held);
             }
         }
     }
@@ -285,23 +341,37 @@ impl Actor {
         let Some(tag) = self.crew_tag(&pending.subject) else {
             return;
         };
+        let outcome = self.tell_crew(phone, &tag, pending, line);
+        self.settle_outcome(phone, &tag, &pending.ringing, outcome);
+    }
+
+    fn tell_crew(
+        &mut self,
+        phone: PhoneId,
+        tag: &str,
+        pending: &CrewPending,
+        line: Option<&str>,
+    ) -> Outcome {
         let was_delivered = self
             .pushes
             .delivered
-            .get(&tag)
-            .is_some_and(|phones| phones.contains(&phone));
+            .get(tag)
+            .is_some_and(|phones| phones.contains_key(&phone));
+        // One the Live Activity was to ring for first: it was withdrawn as it was settled.
+        let is_settled_apart = pending.ringing != Ringing::Unsettled;
         let said = match (pending.is_withdrawal, self.shared.crews.view()) {
             (false, Ok(view)) => said_of(&view, &pending.subject, line),
+            (false, Err(_)) if is_settled_apart => return Outcome::Failed,
             _ => None,
         };
-        if said.is_none() && !was_delivered {
-            return;
+        if said.is_none() && (!was_delivered || is_settled_apart) {
+            return Outcome::Nothing;
         }
-        let (Some(row), Some(pairings)) = (self.rows.get(&phone), self.pairings()) else {
-            return;
+        let Some(row) = self.rows.get(&phone) else {
+            return Outcome::Nothing;
         };
-        let Some(keys) = pairings.phones.get(&phone) else {
-            return;
+        let Some(computer_id) = self.pairings().map(|pairings| pairings.computer_id) else {
+            return Outcome::Failed;
         };
         let prefs = self
             .shared
@@ -309,8 +379,9 @@ impl Actor {
             .prefs(phone)
             .unwrap_or_else(|| prefs_of(row));
         let capabilities = self.capabilities(phone);
+        let is_quick = self.is_quick(phone);
         let trigger = said.as_ref().map_or(PushTrigger::Withdraw, |said| {
-            trigger_of(&pending.subject, said, &prefs.language)
+            trigger_of(&pending.subject, said, &prefs.language, is_quick)
         });
         let alert_title = said.as_ref().and_then(|said| {
             said.alert
@@ -319,12 +390,12 @@ impl Actor {
         let title = said.as_ref().map_or("", |said| said.title.as_str());
         let whose = said.as_ref().map(|said| said.whose).unwrap_or_default();
         let target = PushTarget {
-            computer: pairings.computer_id,
+            computer: computer_id,
             account: whose.account,
             conversation: None,
             provider: self.provider_for(phone, whose.provider),
             title: alert_title.as_deref().unwrap_or(title),
-            collapse_tag: &tag,
+            collapse_tag: tag,
             created_at_millis: u64::try_from(Timestamp::now().as_millisecond()).unwrap_or_default(),
             capabilities: &capabilities,
         };
@@ -334,30 +405,21 @@ impl Actor {
         let built = PushMessage::build(trigger, &target, &prefs, |message, language| {
             crew_words::fallback(message, language, &computer, own, agent)
         });
-        let message = match built {
+        let mut message = match built {
             Ok(Some(message)) => message,
-            Ok(None) => return,
+            Ok(None) => return Outcome::Nothing,
             Err(error) => {
                 tracing::warn!(%error, "a notification of the crew could not be built");
-                return;
+                return Outcome::Failed;
             }
         };
-        let sealed = match message.seal(keys.push.current()) {
-            Ok(sealed) => sealed,
-            Err(error) => {
-                tracing::warn!(%error, "a notification of the crew could not be sealed");
-                return;
-            }
-        };
-        let (kind, ttl) = match message.kind {
-            PushMessageKind::Withdraw => (PushKind::Dismiss, WITHDRAW_TTL),
-            PushMessageKind::CrewReply => (PushKind::Alert, FINISHED_TTL),
-            _ => (PushKind::Alert, NEEDS_YOU_TTL),
-        };
-        let outgoing =
-            OutgoingPush::new(keys.device, kind, message.collapse_id.clone(), sealed, ttl);
-        self.live.cards.record(phone, tag.clone(), message.clone());
-        self.poke_live();
-        self.post_push(phone, tag, outgoing, message.kind);
+        let asked = said.as_ref().and_then(|said| said.command.as_ref());
+        if let Some(asked) = asked.filter(|_| is_quick) {
+            allow::settle_command(&mut message, &asked.command);
+        }
+        let about = said.map(|said| said.about).unwrap_or_default();
+        let will_tell = self.pushes.crew.will_tell(&pending.subject);
+        let held = Held::Crew(pending.clone());
+        self.deliver(phone, tag, held, message, about, will_tell)
     }
 }

@@ -123,6 +123,59 @@ fn a_message_with_images_says_where_to_find_them() {
 }
 
 #[test]
+fn what_was_pasted_is_shown_without_claude_codes_marks() {
+    let mut history = open(&fixture("pasted"));
+    let items = history.page(None, None).unwrap().items;
+    let log =
+        "Traceback (most recent call last):\n  File \"a.py\", line 3\n    boom()\n\nKeyError: 'x'";
+    assert_eq!(
+        texts(&items),
+        [
+            &format!("why does this fail?\n\n{log}"),
+            "A key is missing.",
+            &format!("{log}\n\n and this one?"),
+            // The very same words pasted right behind are told once.
+            "Fix the parser\n\nand its tests",
+            "Fix the parser\n\nFix the parser.",
+            "Both.",
+            // The person's own.
+            "what is <\\pasted_content id=\"d590\"> for?",
+            "look here",
+        ]
+    );
+    let named = [
+        "u-u1",
+        "a-a1-0",
+        "u-u2",
+        "u-n1",
+        "u-n2",
+        "a-a2-0",
+        "u-u3",
+        "u-b0000000-0000-4000-8000-000000000004",
+    ];
+    assert_eq!(ids(&items), named, "named by their records as ever");
+    for item in &items {
+        assert_eq!(&history.item(&item.id).unwrap(), item, "{}", item.id);
+        let ItemBody::User {
+            reference, images, ..
+        } = &item.body
+        else {
+            continue;
+        };
+        let is_prompt = !item.id.starts_with("u-n");
+        assert_eq!(
+            reference.as_deref(),
+            is_prompt.then(|| &item.id[2..]),
+            "{}",
+            item.id
+        );
+        for image in images {
+            assert_eq!(history.image(&image.id, 0).unwrap().next, None);
+        }
+    }
+}
+
+#[test]
 fn what_a_person_said_while_claude_worked_is_shown_where_claude_read_it() {
     let read = read(&fixture("said_while_working"));
     assert_eq!(

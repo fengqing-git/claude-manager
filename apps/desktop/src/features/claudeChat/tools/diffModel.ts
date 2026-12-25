@@ -19,10 +19,13 @@ export type DiffEntry = DiffRow | { kind: 'break' };
 export interface FileDiff {
   path: string | null;
   entries: readonly DiffEntry[];
-  stats: DiffStats;
+  /** Null where nobody knows how many lines it changes. */
+  stats: DiffStats | null;
   /** The file's own line numbers are known: false for a change read from the call's input. */
   hasNumbers: boolean;
   isNewFile: boolean;
+  /** The lines stand for each place in the file that reads as the old ones, not for one. */
+  isEverywhere: boolean;
   /** Lines the plugin left out at the end. */
   cutLines: number;
 }
@@ -78,13 +81,20 @@ export function inputFileDiff(diff: InputDiff): FileDiff {
     stats: diff.stats,
     hasNumbers: false,
     isNewFile: false,
+    isEverywhere: diff.isEverywhere,
     cutLines: 0,
   };
 }
 
 /** The change as the CLI made it: its own patch, numbered on both sides, hunks apart. */
 export function patchFileDiff(detail: PatchDetail, input?: unknown): FileDiff | null {
-  const base = { path: detail.path, isNewFile: detail.isNewFile, cutLines: detail.cutLines };
+  const base = {
+    path: detail.path,
+    isNewFile: detail.isNewFile,
+    // It has each place on lines of its own.
+    isEverywhere: false,
+    cutLines: detail.cutLines,
+  };
   if (detail.hunks.length === 0) {
     // A new file may come without a patch: its content is the change, numbered from line one.
     const content = (input as { content?: unknown } | null)?.content;

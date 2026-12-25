@@ -3,16 +3,20 @@
 //! is shown thinking.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use cm_chat_proto::{
-    ChatEvent, ChatEventBatch, ChatEventBody, ChatItem, ChatOpened, ChatSnapshot, ItemBody,
+    ChatEvent, ChatEventBatch, ChatEventBody, ChatItem, ChatOpened, ChatRef, ChatSnapshot, ItemBody,
 };
 use cm_remote::api::limits::MAX_STREAMED_THINKING_BYTES;
 
-use super::super::chats::{ChatFeed, ChatPush};
+use super::super::chats::{ChatFeed, ChatPush, Chats};
 use super::super::machine::folder_name;
-use super::{Sight, controls, item, not_crews, queue};
+use super::decided::{decided_in, in_events, in_opened};
+use super::items::item_with;
+use super::{Sight, controls, not_crews, queue};
+use crate::crew::DecidedCommands;
 
 /// Streaming items a feed remembers at most, as the service's own redaction does.
 const MAX_STREAMING: usize = 64;
@@ -28,6 +32,9 @@ pub(crate) struct Streaming {
     /// Of 協作's: where it works is not a phone's to know.
     is_crews: bool,
     sight: Sight,
+    /// What was decided in it, as far as what is shown now tells of a decision; none in between:
+    /// a phone may have it open for hours, and the notes may be long.
+    decided: DecidedCommands,
 }
 
 /// An item this phone was shown streaming.
@@ -93,7 +100,7 @@ impl Streaming {
     }
 
     fn shown(&mut self, given: ChatItem) -> ChatItem {
-        let mut shown = item(given, self.sight);
+        let mut shown = item_with(given, self.sight, &self.decided);
         if !self.is_crews {
             shown = not_crews(shown);
         }
@@ -141,6 +148,34 @@ impl Streaming {
             events: events.into_iter().map(|event| self.event(event)).collect(),
             next,
         }
+    }
+
+    /// [`Self::batch`] of `chat`, by what was decided in it.
+    pub(crate) async fn batch_of(
+        &mut self,
+        chats: &dyn Chats,
+        chat: &ChatRef,
+        batch: ChatEventBatch,
+    ) -> ChatEventBatch {
+        let is_told = self.is_crews && in_events(&batch.events);
+        self.decided = decided_in(chats, chat, is_told).await;
+        let shown = self.batch(batch);
+        self.decided = DecidedCommands::default();
+        shown
+    }
+
+    /// [`Self::opened`] of `chat`, by what was decided in it.
+    pub(crate) async fn opened_of(
+        &mut self,
+        chats: &dyn Chats,
+        chat: &ChatRef,
+        opened: ChatOpened,
+    ) -> ChatOpened {
+        let is_told = self.is_crews && in_opened(&opened);
+        self.decided = decided_in(chats, chat, is_told).await;
+        let shown = self.opened(opened);
+        self.decided = DecidedCommands::default();
+        shown
     }
 
     /// What a phone opens with, or is given again.
@@ -210,21 +245,39 @@ fn repository(cwd: &str) -> String {
 pub(crate) struct ShownFeed {
     feed: Box<dyn ChatFeed>,
     streaming: Streaming,
+    /// Says what was decided in `chat`.
+    chats: Arc<dyn Chats>,
+    chat: ChatRef,
 }
 
 impl ShownFeed {
-    /// `streaming` is the view the phone opened with.
-    pub(crate) fn new(feed: Box<dyn ChatFeed>, streaming: Streaming) -> Self {
-        Self { feed, streaming }
+    /// `streaming` is the view the phone opened `chat` with.
+    pub(crate) fn new(
+        feed: Box<dyn ChatFeed>,
+        streaming: Streaming,
+        chats: Arc<dyn Chats>,
+        chat: ChatRef,
+    ) -> Self {
+        Self {
+            feed,
+            streaming,
+            chats,
+            chat,
+        }
     }
 }
 
 #[async_trait]
 impl ChatFeed for ShownFeed {
     async fn next(&mut self) -> Option<ChatPush> {
+        let (chats, chat) = (&*self.chats, &self.chat);
         Some(match self.feed.next().await? {
-            ChatPush::Opened(opened) => ChatPush::Opened(self.streaming.opened(opened)),
-            ChatPush::Events(batch) => ChatPush::Events(self.streaming.batch(batch)),
+            ChatPush::Opened(opened) => {
+                ChatPush::Opened(self.streaming.opened_of(chats, chat, opened).await)
+            }
+            ChatPush::Events(batch) => {
+                ChatPush::Events(self.streaming.batch_of(chats, chat, batch).await)
+            }
             ChatPush::Followed { chat } => ChatPush::Followed { chat },
             ChatPush::Lagged { next } => ChatPush::Lagged { next },
         })

@@ -73,6 +73,11 @@ pub(crate) trait Runner: Send + Sync {
     }
     /// What became of the `send` under `key`, and the epoch of the log that says so.
     async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone>;
+    /// Whether the conversation as it runs now knows the `send` under `key`. Of one from before
+    /// its program broke off it knows what waits again, and what its server has on record.
+    async fn knows_send(&self, _key: String) -> Result<bool, RunnerGone> {
+        Err(RunnerGone)
+    }
     /// The messages that have not gone in yet, whole: the one going in until its Enter, then
     /// the queue. Viewers see only their first characters.
     async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone>;
@@ -238,6 +243,10 @@ impl Runner for RunnerHandle {
 
     async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone> {
         RunnerHandle::send_state(self, key).await
+    }
+
+    async fn knows_send(&self, key: String) -> Result<bool, RunnerGone> {
+        RunnerHandle::knows_send(self, key).await
     }
 
     async fn waiting(&self) -> Result<Vec<WaitingMessage>, RunnerGone> {

@@ -1,6 +1,6 @@
 //! What the phones' side keeps across starts of the daemon: what keyed requests came to, an hour
-//! (`remote::api::crew::again`), and what goals wait for that phones were told of
-//! (`remote::push::crew`).
+//! (`remote::api::crew::again`), and what phones were told and are yet to be rung for
+//! (`remote::push::crew_told`).
 
 use cm_proto::ApiError;
 use jiff::{SignedDuration, Timestamp};

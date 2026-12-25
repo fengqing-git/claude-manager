@@ -47,6 +47,7 @@ export function ChatMenuSeparator() {
 
 export function ChatMenuItem({
   label,
+  shown = label,
   description,
   current,
   shortcut,
@@ -57,6 +58,8 @@ export function ChatMenuItem({
 }: Omit<MenuItemProps, 'className' | 'children'> & {
   id: string;
   label: string;
+  /** How the label is drawn, where not as plain words. */
+  shown?: ReactNode;
   description?: string;
   /** Right-aligned value, before a submenu's chevron. */
   current?: string;
@@ -77,7 +80,7 @@ export function ChatMenuItem({
       {({ isSelected, hasSubmenu }) => (
         <>
           <span className={styles.text} title={hint}>
-            <span className={styles.label}>{label}</span>
+            <span className={styles.label}>{shown}</span>
             {description && <span className={styles.description}>{description}</span>}
           </span>
           {current && <span className={styles.value}>{current}</span>}

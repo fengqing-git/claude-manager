@@ -1,16 +1,14 @@
 //! What a notification of 協作 is about, and the crew's news it goes by ([`super::crew`]).
 
-use std::collections::BTreeMap;
-
 use cm_proto::{
     CrewGoal, CrewGoalState, CrewGoalWaitWhy, CrewInbox, CrewLineup, CrewTask, CrewWorker,
     TeamMemberRef,
 };
-use cm_remote::api::CrewGoalNeed;
 use jiff::Timestamp;
 use sha2::{Digest, Sha256};
 
 use super::crew_alerts::Alert;
+use super::crew_told::Told;
 
 /// What a notification of 協作 is about.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -50,15 +48,35 @@ impl Subject {
         subject.copy_from_slice(&digest[..16]);
         subject
     }
-}
 
-/// What each goal was told to wait for.
-pub(crate) type Told = BTreeMap<String, CrewGoalNeed>;
+    /// Its kind and id where a daemon that starts goes by what was told of it.
+    pub(crate) fn kept_as(&self) -> Option<(&'static str, &str)> {
+        match self {
+            Self::Task(id) => Some(("task", id)),
+            Self::Goal(id) => Some(("goal", id)),
+            Self::Decision(id) => Some(("decision", id)),
+            Self::Thread(id) => Some(("thread", id)),
+            Self::Reply(_) | Self::Worker(_) | Self::Alert(_) => None,
+        }
+    }
+
+    /// The one kept so.
+    pub(crate) fn kept(kind: &str, id: &str) -> Option<Self> {
+        let of = match kind {
+            "task" => Self::Task,
+            "goal" => Self::Goal,
+            "decision" => Self::Decision,
+            "thread" => Self::Thread,
+            _ => return None,
+        };
+        Some(of(id.to_owned()))
+    }
+}
 
 /// What of the crew's events the notifications go by.
 #[derive(Debug)]
 pub(crate) enum News {
-    /// What goals waited for that an earlier daemon told, before any other.
+    /// What earlier daemons told, before any other.
     Told(Told),
     Task(Box<CrewTask>),
     Goal(Box<CrewGoal>),
@@ -99,13 +117,17 @@ pub(super) fn need_since(task: &CrewTask) -> Timestamp {
 }
 
 /// One need of the person's: another question of the same task is another need, and so is each
-/// reminder of one.
+/// reminder of one. The same in every daemon.
 pub(crate) fn need_key(task: &CrewTask) -> String {
     match &task.question {
         Some(question) => match question.reminded {
             Some(reminded) => format!("{}:{}:{}", task.id, question.id, reminded.minutes),
             None => format!("{}:{}", task.id, question.id),
         },
-        None => format!("{}:{:?}:{}", task.id, task.state, task.since),
+        // The store keeps no more of a time than its milliseconds.
+        None => {
+            let since = task.since.as_millisecond();
+            format!("{}:{:?}:{since}", task.id, task.state)
+        }
     }
 }

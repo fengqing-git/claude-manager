@@ -154,8 +154,9 @@ async fn an_image_goes_to_linux_then_its_words_then_enter() {
         contains(bytes, b"\x1b[200~/fake/images/img-1.png\x1b[201~")
     })
     .await;
-    let commands = commands_until(&bridge, |command| command["type"] == "fill_prompt").await;
-    let fill = commands.last().unwrap();
+    let is_fill = |command: &Value| command["type"] == "fill_prompt" && command["over"].is_null();
+    let commands = commands_until(&bridge, is_fill).await;
+    let fill = commands.iter().find(|command| is_fill(command)).unwrap();
     assert_eq!(
         (fill["text"].as_str(), fill["mode"].as_str()),
         (Some(" what is this "), Some("append"))

@@ -179,7 +179,13 @@ impl ScriptedConversation {
     /// Its `claude`, or what its account's Codex runs in, broke off and is begun again at once: it
     /// is reached once it says `hello` again, and tells no end of the turn it was in.
     pub fn broke_off(&self) {
-        self.0.begin_again();
+        self.0.begin_again(false);
+    }
+
+    /// The same with one whose server went on and has what went in until then on record, as
+    /// Codex's.
+    pub fn broke_off_on_record(&self) {
+        self.0.begin_again(true);
     }
 
     /// The bridge commands of `kind` the engine sent.

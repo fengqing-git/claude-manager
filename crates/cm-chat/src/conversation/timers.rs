@@ -14,6 +14,10 @@ pub(crate) enum Purpose {
     Ready,
     /// A prompt handed over has this long to start a turn.
     Handover,
+    /// The CLI has this long to tell of an Enter; then the box is looked at, or Enter comes again.
+    Untold,
+    /// The same of a message whose words are gone from the box, before it goes in anew.
+    Missing,
     /// A step of the message being typed in.
     Delivery,
     /// A press of Shift+Tab has this long to change the footer.

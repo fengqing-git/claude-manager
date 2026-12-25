@@ -266,7 +266,7 @@ Linux／SSH 路線／檢查 ─ 帳號閘道（cm-netstack）─ SOCKS5 ─ 127.
 
 - 資料表 `proxies` 多了 `protocol`（預設 `socks5`）與 `detail`（migration 0031）。單獨的 SOCKS5 沒有 `detail`，經前置節點的一定有。`front_id`（migration 0078）是先經過的代理的 id。隱藏代理維持 `protocol='socks5'`、`detail` 與 `front_id` 為空：協定本身也是資訊，有沒有前置節點由密封資料的版本決定。
 - `CoreSpec` 存在系統鑰匙圈／認證管理員的 `proxy-core:<uuid>`，經前置節點的 SOCKS5 也是（兩段的帳密都在裡面）；單獨一台的 SOCKS5 帳密照舊在 `proxy:<uuid>`，先經過別的代理也一樣。接好的路線含每一段的機密，只在記憶體裡，經 stdin 交給 Xray-core。隱藏代理的密封資料多一種帶版本的格式，舊格式照樣讀得到，總長不超過 2048 bytes。
-- **這台電腦上沒有存著**（設定從另一台電腦搬來，或鑰匙圈那一項被刪掉）和讀不出來是兩回事：都是 `keychain_failed`，前者帶 `reason: not_stored`，App 請使用者重新填一次，而不是解鎖鑰匙圈再試。SOCKS5 記著有帳密卻沒有存著時也一樣，不會不帶帳密去試；記錄本來就說不用帳密的照常直連。經前置節點的 SOCKS5 沒有節點時，照〈絕不繞過前置節點〉回 `front_unclear`。
+- **這台電腦上沒有存著**（設定從另一台電腦搬來，或鑰匙圈那一項被刪掉）和讀不出來是兩回事：都是 `keychain_failed`，前者帶 `reason: not_stored`，App 請使用者重新填一次，而不是解鎖鑰匙圈再試；帳號因此沒有啟動時，說這句話的地方都有［編輯代理伺服器］，直接到要填的那一格（公司管理的、或後來刪掉的代理除外）；因為帳密被拒（`proxy_auth_failed`）或連結無法使用（`proxy_link_invalid`）而沒有啟動時也有，連不上的沒有，那可能只是一時斷線。SOCKS5 記著有帳密卻沒有存著時也一樣，不會不帶帳密去試；記錄本來就說不用帳密的照常直連。經前置節點的 SOCKS5 沒有節點時，照〈絕不繞過前置節點〉回 `front_unclear`。
 
 ## 相容性
 

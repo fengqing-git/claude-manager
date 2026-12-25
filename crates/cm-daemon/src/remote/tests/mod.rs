@@ -7,6 +7,7 @@ mod codex;
 mod crew;
 mod crew2;
 mod crew_codex;
+mod decided;
 mod doing;
 mod doing_more;
 mod link;

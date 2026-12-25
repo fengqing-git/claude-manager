@@ -58,13 +58,21 @@ goes to the debug log, and the ones after it are still taken.
 
 - `fill_prompt` (`text`, `mode` `replace` or `append`) writes the terminal's prompt box with
   `$.prompt.fill`, for the app to send with Enter: Claude Code expands `@` mentions in what is typed
-  there, never in a plugin's prompt. A `replace` never goes over a draft the person typed there.
+  there, never in a plugin's prompt. It never goes over a draft the person typed there, nor beside
+  one: an `append` goes behind images alone.
   The answer is `prompt_filled` with `isFilled` and `refusal`: `dialog` or `no_composer` when the
   engine refused, `draft`, `unknown` for a refusal with no reason (a hook's) or a call that failed,
-  null when filled. With `over` the box is only looked at: holding those words (the spacing and
-  images' places aside) it stays as it is, ready for Enter, or is emptied when `text` is blank;
-  empty, the refusal is `absent`; anything else is a `draft`.
-- `abort` ends the running turn with `$.turn.abort`. Its `note` (at most 1000 characters), if any,
+  null when filled. With `over` the box is only looked at: holding those words (the spacing, images'
+  places and what nobody sees aside, or cut to their beginning and end, as Claude Code shows more
+  than 10,000 characters) it stays as it is, ready for Enter, or is emptied when `text` is blank;
+  empty, or with an `append` but for images, the refusal is `absent`; anything else is a `draft`.
+  The words are never written anew: that could come after the Enter they were looked at for.
+  `isPasted` says that the app pasted them into the terminal since: the box may then show them as
+  `[Pasted text #1 +7 lines]`, or twice, and is left with them once. These requests are done one
+  after another, so a look finds what the fill before it left; one that hangs holds the next up for
+  15 seconds at most.
+- `abort` ends the running turn with `$.turn.abort`, or, when it names a `turn`, that one alone: the
+  next may run by then, which it was to make way for. Its `note` (at most 1000 characters), if any,
   is told to the model once, with the next request of the main loop, as a row of the plugin's own
   (`$.session.append`, added once the abort is done) that the person never sees; a turn that had
   ended by itself gets none.

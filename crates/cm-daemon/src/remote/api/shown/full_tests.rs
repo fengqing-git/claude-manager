@@ -6,6 +6,7 @@ use cm_chat_proto::{ChatCommandResult, ChatEvent, ChatEventBody, ChatItemsPage};
 use cm_remote::api::limits::MAX_STREAMED_THINKING_BYTES;
 
 use super::*;
+use crate::crew::DecidedCommands;
 use crate::remote::testing::leaky::{self, has_what_a_phone_sees, leaks};
 
 fn json(value: &impl serde::Serialize) -> String {
@@ -45,6 +46,7 @@ fn a_phone_shown_items_whole_reads_thinking_commands_summaries_and_prompts_and_a
         },
         true,
         Sight::Full,
+        &DecidedCommands::default(),
     );
     assert_eq!(sorted(leaks(&json(&page))), SEEN_WHOLE);
     let thought = shown.iter().find(|item| item.id == "t1").unwrap();

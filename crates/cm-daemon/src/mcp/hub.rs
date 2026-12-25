@@ -40,6 +40,8 @@ pub(crate) struct AccountBridge {
     /// Forwarded servers' ports inside Linux, by server id.
     ports: Mutex<BTreeMap<String, u16>>,
     ready: watch::Sender<bool>,
+    /// How many conversations wait for a hub before they open.
+    waiting: watch::Sender<usize>,
     requests: mpsc::Sender<ListenRequest>,
     queue: tokio::sync::Mutex<mpsc::Receiver<ListenRequest>>,
     /// Serializes writing the registration into Linux; holds the number of the settings read
@@ -96,6 +98,7 @@ impl AccountBridge {
             limits: Limits::new(),
             ports: Mutex::default(),
             ready: watch::Sender::new(false),
+            waiting: watch::Sender::new(0),
             requests,
             queue: tokio::sync::Mutex::new(queue),
             registration: tokio::sync::Mutex::new(0),
@@ -141,6 +144,24 @@ impl AccountBridge {
     /// Whether a hub runs in the account's Linux.
     pub(super) fn hub_runs(&self) -> watch::Receiver<bool> {
         self.ready.subscribe()
+    }
+
+    /// Waits until a hub runs, for a conversation that is to open: one that ended is started
+    /// again soon meanwhile, however often it did (`keep_hub`).
+    pub(super) async fn until_hub_runs(&self) {
+        let _waiting = Waiting::with(&self.waiting);
+        let _ = self.hub_runs().wait_for(|runs| *runs).await;
+    }
+
+    /// Whether a conversation waits for a hub.
+    pub(super) fn is_waited_for(&self) -> bool {
+        *self.waiting.borrow() > 0
+    }
+
+    /// Returns once a conversation waits for a hub.
+    pub(super) async fn until_waited_for(&self) {
+        let mut waiting = self.waiting.subscribe();
+        let _ = waiting.wait_for(|waiting| *waiting > 0).await;
     }
 
     pub(super) fn applied(&self) -> Option<Applied> {
@@ -240,6 +261,22 @@ impl AccountBridge {
 
     fn set_ports(&self, ports: BTreeMap<String, u16>) {
         *self.ports.lock().unwrap_or_else(PoisonError::into_inner) = ports;
+    }
+}
+
+/// One that waits for a hub, counted until it no longer does.
+struct Waiting<'a>(&'a watch::Sender<usize>);
+
+impl<'a> Waiting<'a> {
+    fn with(others: &'a watch::Sender<usize>) -> Self {
+        others.send_modify(|waiting| *waiting += 1);
+        Self(others)
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|waiting| *waiting -= 1);
     }
 }
 

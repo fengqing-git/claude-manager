@@ -12,6 +12,20 @@ import { changeAgents } from './sessions.ts';
 import { sendTaskOutput, stopTask } from './tasks.ts';
 
 const MAX_NOTICE_CHARS = 300;
+/** What hangs at the terminal's box keeps what is asked about it next waiting this long. */
+const BOX_WAIT_MS = 15_000;
+/** Words pasted into the terminal take a moment to show in the box. */
+const PASTE_SHOWN_MS = 500;
+/** An image's place in the box. */
+const IMAGE = /\[Image #\d+\]/;
+/** A word in the box, or an image's place. */
+const PIECES = /\[Image #\d+\]|(?:(?!\[Image #\d+\])\S)+/g;
+/** How the box shows a paste too long to write out. */
+const PASTE = /^\[Pasted text #\d+(?: \+\d+ lines)?\]$/;
+/** What stands between the beginning and the end of a fill too long to write out. */
+const CUT = /\[\.\.\.Truncated text #\d+ \+\d+ lines\.\.\.\]/;
+/** Nobody sees these, and the box drops some of them. */
+const UNSEEN = /\p{Default_Ignorable_Code_Point}/gu;
 
 interface BridgeCommand {
   type?: string;
@@ -19,6 +33,9 @@ interface BridgeCommand {
   text?: string;
   mode?: string;
   over?: string;
+  isPasted?: boolean;
+  /** Which turn an `abort` is for. */
+  turn?: string;
   note?: string;
   level?: string;
   model?: string;
@@ -192,48 +209,82 @@ export function filledAnswer(filled: { isFilled: boolean; refusal?: string }) {
 
 /** Its words alone: an image's place in the box, and how the words are spaced, left out. */
 function wordsOf(text: string): string {
-  return text
-    .replace(/\[Image #\d+\]/g, ' ')
-    .split(/\s+/)
-    .filter((word) => word !== '')
-    .join(' ');
+  const pieces = text.replace(UNSEEN, '').match(PIECES) ?? [];
+  return pieces.filter((piece) => !IMAGE.test(piece)).join(' ');
+}
+
+/** Whether `draft` is `words` and nothing else, written out or cut. */
+function isJust(draft: string, words: string): boolean {
+  if (wordsOf(draft) === words) return true;
+  const [start, end, more] = draft.split(CUT).map(wordsOf);
+  if (!start || !end || more !== undefined) return false;
+  const isLonger = words.length > start.length + end.length;
+  return isLonger && words.startsWith(start) && words.endsWith(end);
+}
+
+/** What `draft` begins with, when that is `words` and nothing follows but the same, or a paste. */
+function firstOfTwo(draft: string, words: string): string | null {
+  let left = words.split(' ').length;
+  for (const piece of draft.matchAll(PIECES)) {
+    if (!IMAGE.test(piece[0])) left -= 1;
+    if (left > 0) continue;
+    const first = draft.slice(0, piece.index + piece[0].length);
+    const rest = wordsOf(draft.slice(first.length));
+    return wordsOf(first) === words && (rest === words || PASTE.test(rest)) ? first : null;
+  }
+  return null;
+}
+
+interface Fill {
+  requestId: string;
+  text: string;
+  mode: 'replace' | 'append';
+  /** The box is to hold these words already. */
+  over?: string;
+  /** They were pasted into the terminal since. */
+  isPasted: boolean;
 }
 
 /**
- * The box holds `over`, which the CLI gave back: it stays as it is, ready for Enter, or goes when
- * `next` is blank.
+ * The box holds `over`, which was put there before or the CLI gave back: it stays as it is, ready
+ * for Enter, or goes when `text` is blank. Never written anew: what comes after the Enter that it
+ * was looked at for would stay in the box.
  */
-async function keepPrompt($: EngineInterface, over: string, next: string) {
+async function keepPrompt($: EngineInterface, over: string, { text, mode, isPasted }: Fill) {
+  if (isPasted) await $.clock.sleep(PASTE_SHOWN_MS);
   const draft = (await $.prompt.read()).text;
-  if (draft.trim() === '') return { isFilled: false, refusal: 'absent' };
-  if (wordsOf(draft) !== wordsOf(over)) return { isFilled: false, refusal: 'draft' };
-  const kept = draft.endsWith(' ') ? draft : `${draft} `;
-  const text = next.trim() === '' ? '' : kept;
-  return filledAnswer(await $.prompt.fill({ text, mode: 'replace' }));
+  const [words, wanted] = [wordsOf(draft), wordsOf(over)];
+  if (draft.trim() === '' || (mode === 'append' && words === '')) {
+    return { isFilled: false, refusal: 'absent' };
+  }
+  const isOnce = isJust(draft, wanted) || (isPasted && PASTE.test(words));
+  const first = isPasted && !isOnce ? firstOfTwo(draft, wanted) : null;
+  if (!isOnce && first === null) return { isFilled: false, refusal: 'draft' };
+  if (text.trim() === '') return filledAnswer(await $.prompt.fill({ text: '', mode: 'replace' }));
+  if (first !== null) {
+    return filledAnswer(await $.prompt.fill({ text: `${first} `, mode: 'replace' }));
+  }
+  const tail = draft.endsWith(' ') ? '' : ' ';
+  return filledAnswer(await $.prompt.fill({ text: tail, mode: 'append' }));
 }
 
 /**
  * Writes a prompt into the terminal's box, for the app to send with Enter: the CLI expands `@`
- * mentions in what is typed there, never in a plugin's own prompt. A replace never goes over
- * what the person has typed there.
+ * mentions in what is typed there, never in a plugin's own prompt. It never goes over what the
+ * person has typed there, nor, behind the app's images, beside it.
  */
-async function fillPrompt(
-  $: EngineInterface,
-  requestId: string,
-  text: string,
-  mode: 'replace' | 'append',
-  over: string | undefined,
-) {
+async function fillPrompt($: EngineInterface, fill: Fill) {
+  const { requestId, text, mode, over } = fill;
   let answer: { isFilled: boolean; refusal: string | null };
   try {
     if (over !== undefined) {
-      answer = await keepPrompt($, over, text);
+      answer = await keepPrompt($, over, fill);
     } else {
-      const draft = mode === 'replace' ? (await $.prompt.read()).text : '';
-      answer =
-        draft.trim() === ''
-          ? filledAnswer(await $.prompt.fill({ text, mode }))
-          : { isFilled: false, refusal: 'draft' };
+      const draft = (await $.prompt.read()).text;
+      const isFree = (mode === 'append' ? wordsOf(draft) : draft.trim()) === '';
+      answer = isFree
+        ? filledAnswer(await $.prompt.fill({ text, mode }))
+        : { isFilled: false, refusal: 'draft' };
     }
   } catch {
     answer = { isFilled: false, refusal: 'unknown' };
@@ -241,13 +292,26 @@ async function fillPrompt(
   push({ kind: 'prompt_filled', requestId, ...answer });
 }
 
+let boxWork: Promise<unknown> | null = null;
+
+/** What is asked about the box is done in its order: a look finds what the fill before it left. */
+async function fillInOrder($: EngineInterface, fill: Fill) {
+  const before = boxWork;
+  const waited = before && Promise.race([before, $.clock.sleep(BOX_WAIT_MS)]).catch(() => null);
+  const mine = Promise.resolve(waited).then(() => fillPrompt($, fill));
+  boxWork = mine;
+  await mine;
+  if (boxWork === mine) boxWork = null;
+}
+
 async function handle($: EngineInterface, command: BridgeCommand) {
   const { requestId } = command;
   const hasRequest = typeof requestId === 'string';
   // The five below wait on the terminal or on an idle session, so none may hold up a later abort.
   if (command.type === 'fill_prompt' && hasRequest && typeof command.text === 'string') {
-    if (command.mode === 'replace' || command.mode === 'append') {
-      void fillPrompt($, requestId, command.text, command.mode, command.over);
+    const { text, mode, over } = command;
+    if (mode === 'replace' || mode === 'append') {
+      void fillInOrder($, { requestId, text, mode, over, isPasted: command.isPasted === true });
     }
   } else if (command.type === 'stop_task' && hasRequest && typeof command.task === 'string') {
     void stopTask($, requestId, command.task);
@@ -279,6 +343,8 @@ async function handle($: EngineInterface, command: BridgeCommand) {
   } else if (command.type === 'own_words' && typeof command.text === 'string') {
     noteOwnWords(command.text);
   } else if (command.type === 'abort' && runningTurn) {
+    // The one that was to end is over: what runs now may be what it was to make way for.
+    if (command.turn !== undefined && command.turn !== runningTurn) return;
     void abortTurn($, runningTurn, command.note);
   } else if (command.type === 'switch_effort' && hasRequest && isChoice(command.level)) {
     // Waits until the session is idle, so it must not hold up a later abort.

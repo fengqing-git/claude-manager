@@ -512,12 +512,7 @@ impl RunnerHandle {
     /// What became of the `send` under `key`, and the epoch of the log that says so. One an
     /// earlier runner answered, and the one now knows nothing of, went in there.
     pub(crate) async fn send_state(&self, key: String) -> Result<(SendState, String), RunnerGone> {
-        let (state, epoch) = self
-            .read(|reply| Message::SendState {
-                key: key.clone(),
-                reply,
-            })
-            .await?;
+        let (state, epoch) = self.state_now(&key).await?;
         let went_before = state == SendState::Unknown
             && matches!(
                 self.shared.answered(false, &key, u32::MAX),
@@ -525,6 +520,21 @@ impl RunnerHandle {
             );
         let state = if went_before { SendState::Taken } else { state };
         Ok((state, epoch))
+    }
+
+    /// Whether the runner now knows the `send` under `key`, whatever an earlier one answered: that
+    /// one may have lost it as it ended.
+    pub(crate) async fn knows_send(&self, key: String) -> Result<bool, RunnerGone> {
+        let (state, _) = self.state_now(&key).await?;
+        Ok(state != SendState::Unknown)
+    }
+
+    async fn state_now(&self, key: &str) -> Result<(SendState, String), RunnerGone> {
+        self.read(|reply| Message::SendState {
+            key: key.to_owned(),
+            reply,
+        })
+        .await
     }
 
     /// The messages that have not gone in yet, whole, oldest first: the one going in until its

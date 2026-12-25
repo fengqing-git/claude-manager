@@ -6,7 +6,8 @@
 use std::sync::Arc;
 
 use cm_chat_proto::{
-    ChatImageQuery, ChatItemsQuery, ChatOpened, ItemTextPage, ItemTextQuery, MarkChatSeen, OpenChat,
+    ChatImageQuery, ChatItemsQuery, ChatOpened, ItemTextPage, ItemTextQuery, MarkChatSeen,
+    OpenChat, Timestamp,
 };
 use cm_remote::api::{ApiError, ApiResponse, Done, Missing, limits};
 
@@ -14,9 +15,10 @@ use super::chats::{Chats, PhoneViewer};
 use super::deferred::{smaller_chunk, smaller_text};
 use super::errors::{to_phone, to_phone_of_a_read};
 use super::shown::attachment_note::without_attachment_note;
+use super::shown::decided::{decided_in, in_items};
 use super::shown::{self, ShownFeed, Sight, Streaming};
 use super::work::Job;
-use crate::crew::without_command;
+use crate::crew::tells_decision;
 use crate::remote::service::Answer;
 
 /// `chat.open`. What its notifications showed stays recorded: a phone looks at the card before
@@ -30,29 +32,31 @@ pub(super) fn open(chats: Arc<dyn Chats>, viewer: PhoneViewer, request: OpenChat
             .await
             .map_err(|error| to_phone_of_a_read(&error, chat.instance))?;
         let mut streaming = Streaming::of(chats.is_crews(&chat), Sight::of(&viewer));
-        let opened = streaming.opened(opened);
+        let opened = streaming.opened_of(&*chats, &chat, opened).await;
         let epoch = match &opened {
             ChatOpened::Snapshot(snapshot) => snapshot.epoch.clone(),
             ChatOpened::Events { .. } | ChatOpened::Unknown => asked_epoch,
         };
+        let feed = ShownFeed::new(feed, streaming, chats, chat.clone());
         Ok(Answer::Opened {
             chat,
             epoch,
             opened,
-            feed: Box::new(ShownFeed::new(feed, streaming)),
+            feed: Box::new(feed),
         })
     }))
 }
 
 pub(super) fn items(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ChatItemsQuery) -> Job {
     Job::Free(Box::pin(async move {
-        let is_crews = chats.is_crews(&query.chat);
-        let account = query.chat.instance;
+        let chat = query.chat.clone();
+        let is_crews = chats.is_crews(&chat);
         let page = chats
             .items(&viewer, query)
             .await
-            .map_err(|error| to_phone_of_a_read(&error, account))?;
-        let page = shown::page(page, is_crews, Sight::of(&viewer));
+            .map_err(|error| to_phone_of_a_read(&error, chat.instance))?;
+        let decided = decided_in(&*chats, &chat, is_crews && in_items(&page.items)).await;
+        let page = shown::page(page, is_crews, Sight::of(&viewer), &decided);
         Ok(Answer::ready(ApiResponse::ChatItems(page)))
     }))
 }
@@ -67,7 +71,7 @@ pub(super) fn item_text(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ItemT
             });
         }
         let page = if shown::is_persons(held.as_ref(), &query.item) {
-            persons_text(&chats, &viewer, query).await?
+            persons_text(&*chats, &viewer, query, held.map(|item| item.at)).await?
         } else {
             let (offset, account) = (query.offset, query.chat.instance);
             let page = chats
@@ -81,11 +85,13 @@ pub(super) fn item_text(chats: Arc<dyn Chats>, viewer: PhoneViewer, query: ItemT
 }
 
 /// A page of a person's message as a phone is shown it. The attachment note may lie across the
-/// service's pages: the whole is read, and offsets are into what the phone is shown of it.
+/// service's pages: the whole is read, and offsets are into what the phone is shown of it. What
+/// comes after a decision on a command stays only where it is known when the message came (`at`).
 async fn persons_text(
-    chats: &Arc<dyn Chats>,
+    chats: &dyn Chats,
     viewer: &PhoneViewer,
     query: ItemTextQuery,
+    at: Option<Timestamp>,
 ) -> Result<ItemTextPage, ApiError> {
     let mut whole = String::new();
     let mut offset = 0;
@@ -105,7 +111,9 @@ async fn persons_text(
         }
     }
     let shown = without_attachment_note(&whole, false);
-    let cut = without_command(&shown);
+    let is_told = at.is_some() && chats.is_crews(&query.chat) && tells_decision(&shown);
+    let decided = decided_in(chats, &query.chat, is_told).await;
+    let cut = decided.taken_out_of(&shown, at.unwrap_or_default());
     limits::item_text_page(cut.as_deref().unwrap_or(&shown), query.offset)
 }
 
@@ -151,7 +159,7 @@ pub(super) fn seen(chats: Arc<dyn Chats>, request: MarkChatSeen) -> Job {
 
 #[cfg(test)]
 mod tests {
-    use cm_chat_proto::{ChatItem, ItemBody, Timestamp};
+    use cm_chat_proto::{ChatItem, ItemBody};
     use pretty_assertions::assert_eq;
 
     use super::*;

@@ -99,6 +99,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* No higher than the sentence it follows, so that nothing moves for it. */
+.status .fix {
+  align-self: center;
+  margin-block: -3px;
+}
+
+/* Cut off here would be the button's edges and its focus ring: room for them, taken back outside. */
+.titles:has(.fix) {
+  margin: -8px -5px;
+  padding: 8px 5px;
+}
+
+/* The sentence comes first: with no room for both, the button keeps its icon and tooltip. */
+.titles[data-short] .fix {
+  width: var(--control-small);
+  padding: 0;
+}
+
+.titles[data-short] .fix > span {
+  display: none;
+}
+
+.titles[data-short] .fix svg:global(.lucide) {
+  margin: 0;
+}
+
 /* Where it serves in the teams. */
 .seats {
   flex: 0 1000000 auto;
@@ -107,14 +133,19 @@
   max-width: 220px;
 }
 
-/* What happens to its disk needs the room: the badge keeps its icon and tooltip. */
-.state ~ .brief {
+/*
+ * What happens to its disk, or why it did not start and the way on, needs the room: the badge
+ * keeps its icon and tooltip.
+ */
+.state ~ .brief,
+.fix ~ .seats {
   flex: none;
   min-width: 0;
   padding-inline: 5px;
 }
 
-.state ~ .brief > span {
+.state ~ .brief > span,
+.fix ~ .seats > span {
   display: none;
 }
 
@@ -232,7 +263,8 @@
     display: none;
   }
 
-  .state ~ .brief {
+  .state ~ .brief,
+  .fix ~ .seats {
     display: none;
   }
 }

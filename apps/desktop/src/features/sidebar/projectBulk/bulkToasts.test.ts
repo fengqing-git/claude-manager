@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { i18n } from '@/i18n';
+import { isProxyNotStored } from '@/i18n/errorText';
 import { apiError } from '@/ipc/errors';
 import { toastQueue } from '@/ui/Toast';
-import { sayOpened } from './bulkToasts';
+import { type EndSubject, sayOpened } from './bulkToasts';
 import type { OpenEnd } from './openRun';
 
 const NOTHING: OpenEnd = { opened: 0, failed: [], left: 0, stop: null };
 const goToAccount = vi.fn();
-const subject = { slot: 1, account: 'Work', proxyHidden: false, goToAccount };
+const enterAgain = { label: '編輯代理伺服器', onAction: vi.fn() };
+const subject: EndSubject = {
+  ...{ slot: 1, account: 'Work', proxyHidden: false, goToAccount },
+  fixOf: (error) => (isProxyNotStored(error) ? enterAgain : undefined),
+};
 const terminal = () => useTerminalStore.getState();
 const said = () => toastQueue.visibleToasts[0]?.content;
 const taking = (session: string) =>
@@ -47,6 +52,18 @@ describe('what is said once a folder’s conversations opened', () => {
     expect(said()?.description).toBe(
       '一段都沒有開啟，還有 3 段。這個代理由公司管理，請聯絡管理員。',
     );
+  });
+
+  it('leads to the account’s proxy where nothing is stored for it, before any tab', () => {
+    const error = apiError('keychain_failed', 'gone', { reason: 'not_stored', proxy: 'Home' });
+    const tabId = taking('s1');
+    const failed = [{ session: 's1', title: 'One', tabId }];
+    sayOpened({ ...NOTHING, failed, left: 3, stop: { kind: 'refused', error } }, subject);
+    expect(said()).toMatchObject({ title: '「Home」這個代理要重新填一次', action: enterAgain });
+    toastQueue.clear();
+    const timeout = apiError('proxy_timeout', 'no answer', { proxy: 'Home' });
+    sayOpened({ ...NOTHING, left: 3, stop: { kind: 'refused', error: timeout } }, subject);
+    expect(said()?.action).toBeUndefined();
   });
 
   it('says whose sign-in is missing where those with another agent went on', () => {

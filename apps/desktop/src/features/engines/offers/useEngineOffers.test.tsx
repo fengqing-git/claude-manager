@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EDIT_PROXY, notStored, toWhatIsMissing } from '@/features/errors/proxyFixTestKit';
 import { LinkedWindowProvider } from '@/features/linkedWindow/linkedWindow';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { applyEvent } from '@/ipc/events';
@@ -468,6 +469,21 @@ describe('an authorization whose sheet was closed', PATIENT, () => {
     const toast = within(await findToast('沒能授權 Personal 的對話'));
     expect(toast.getByText(/^代理伺服器「Osaka Home」沒有及時回應。/)).toBeVisible();
     expect(toast.getByRole('button', { name: '再授權一次' })).toBeVisible();
+  });
+
+  it('leads to the account’s proxy instead where nothing is stored for it', async () => {
+    inFront(true);
+    const { queryClient, user } = await open([2, 'offerDesktopOnly']);
+    await close(user, await authorize(user));
+    act(() => {
+      queryClient.setQueryData<EngineAuthorization[]>(queryKeys.authorizations, (all) =>
+        all?.map((one) => ({ ...one, state: { kind: 'failed', error: notStored('Taipei') } })),
+      );
+    });
+    const toast = within(await findToast('沒能授權 Personal 的對話'));
+    expect(toast.getByText(/^「Taipei」這個代理要重新填一次。/)).toBeVisible();
+    expect(toast.queryByRole('button', { name: '再授權一次' })).toBeNull();
+    await toWhatIsMissing(user, toast.getByRole('button', { name: EDIT_PROXY }));
   });
 
   it('says nothing of what the sheet said before it was closed', async () => {

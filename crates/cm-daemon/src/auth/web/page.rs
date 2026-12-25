@@ -269,7 +269,7 @@ static JA: Texts = Texts {
             "Claude Manager に戻ってもう一度お試しください。",
         ),
         WebSignInProblem::ServerUnreachable => (
-            "サーバーに接続できません",
+            "サーバに接続できません",
             "ネットワーク接続を確認してから、Claude Manager に戻ってもう一度お試しください。",
         ),
         WebSignInProblem::NotSaved => (
@@ -277,7 +277,7 @@ static JA: Texts = Texts {
             "詳しくは Claude Manager をご確認ください。",
         ),
         WebSignInProblem::ServerError => (
-            "サーバーでログインを完了できませんでした",
+            "サーバでログインを完了できませんでした",
             "しばらくしてから Claude Manager に戻ってもう一度お試しください。",
         ),
     },

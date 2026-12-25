@@ -59,6 +59,31 @@ describe('a plugin’s words in a conversation', () => {
     expect(within(chat).queryByText(/<<<plugin/)).toBeNull();
   });
 
+  it('leave what went in as one with them to whoever wrote it', async () => {
+    const { chat } = await view();
+    const tidy = markedAsPlugins({ ...SNIPPETS, name: 'Tidy' }, '先跑測試');
+    const notes = markedAsPlugins({ ...SNIPPETS, name: 'Notes' }, '記下來了');
+    const text = `${tidy}\n\n${notes}\n\n跑完就停。\n\n不要合併。`;
+    act(() => addItems(TAB, { kind: 'user', id: 'both', text, images: [] }));
+    const own = within(chat).getByText(/跑完就停。\s+不要合併。/);
+    expect(own.className).toContain('bubble');
+    expect(own.closest('[data-from]')).toBeNull();
+    for (const [words, name] of [
+      ['先跑測試', '插件「Tidy」說'],
+      ['記下來了', '插件「Notes」說'],
+    ] as const) {
+      const said = within(chat).getByText(words).closest('[data-from]') as HTMLElement;
+      expect(said).toHaveAttribute('data-from', 'plugin');
+      expect(within(said).getByText(name)).toBeInTheDocument();
+      expect(said).not.toContainElement(own);
+    }
+    // One item, for find and for whatever else goes to a row.
+    const rows = chat.querySelectorAll('[data-item-id="both"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContainElement(own);
+    expect(rows[0]).toContainElement(within(chat).getByText('先跑測試'));
+  });
+
   it('name the plugin as the app does, in a conversation it opened', async () => {
     holdChatHost(
       TAB,

@@ -249,7 +249,7 @@
         "detail": "The store answered {time}",
         "note": "Note from the review",
         "noNote": "The review didn’t leave a note.",
-        "again": "You can apply again any time, up to {count, plural, one {# time} other {# times}} a day.",
+        "again": "You can apply again any time, up to {count, plural, one {once} other {# times}} a day.",
         "applyAgain": "Apply again"
       },
       "approved": {

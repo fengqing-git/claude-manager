@@ -28,7 +28,10 @@ const MAX_PARAM_LEN: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum ServerError {
-    /// No answer: no connection, a timeout, or a gateway in front of the server failing.
+    /// No connection: nothing of the request went out.
+    #[error("the account server could not be reached: {0}")]
+    Unconnected(String),
+    /// No answer: a timeout, a connection that broke, or a gateway in front of the server failing.
     #[error("the account server could not be reached: {0}")]
     Unreachable(String),
     #[error("the account server answered {status} {code}")]
@@ -78,7 +81,7 @@ impl ServerError {
     }
 
     pub(crate) fn is_unreachable(&self) -> bool {
-        matches!(self, Self::Unreachable(_))
+        matches!(self, Self::Unconnected(_) | Self::Unreachable(_))
     }
 
     /// The session is over: the person has to sign in again.
@@ -98,7 +101,7 @@ pub(crate) enum Failed {
 /// What a client sees for a failed server request.
 pub(crate) fn api(error: &ServerError) -> ApiError {
     match error {
-        ServerError::Unreachable(_) => unreachable(),
+        ServerError::Unconnected(_) | ServerError::Unreachable(_) => unreachable(),
         ServerError::Malformed(detail) => {
             tracing::warn!(%detail, "the account server's answer was not understood");
             ApiError::internal("the account server's answer was not understood")

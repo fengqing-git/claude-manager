@@ -28,6 +28,8 @@ pub(super) struct Engine {
     pub(super) conversation: Conversation,
     /// How often it was begun anew: a timer of an earlier one is nothing to it.
     begun_again: usize,
+    /// The one before it, where its server has what went in there on record, as a test says.
+    pub(super) on_record: Option<Conversation>,
     line: u64,
     /// What the engine asked of the world, as JSON: bridge commands as their lines.
     pub(super) asked: Vec<Value>,
@@ -186,6 +188,7 @@ impl Scripted {
             engine: Mutex::new(Engine {
                 conversation,
                 begun_again: 0,
+                on_record: None,
                 line: 0,
                 asked: Vec::new(),
                 chain: Vec::new(),
@@ -264,8 +267,9 @@ impl Scripted {
 
     /// Its program broke off and is begun again on the same host, as D's supervisor has it
     /// (`chat/supervisor.rs`): nothing says what came of a turn under way, what waited goes in
-    /// once it said `hello` again, and whoever follows its events has to do so anew.
-    pub(super) fn begin_again(&self) {
+    /// once it said `hello` again, and whoever follows its events has to do so anew. What went in
+    /// is lost, or on record with its server.
+    pub(super) fn begin_again(&self, is_on_record: bool) {
         self.give_held();
         let mut engine = lock(&self.engine);
         *lock(&self.events) = broadcast::channel(SUBSCRIBERS_BEHIND).0;
@@ -277,7 +281,8 @@ impl Scripted {
         engine.begun_again += 1;
         let prefix = format!("s{}", engine.begun_again);
         let (begun, effects) = conversation(&self.host, &self.config, chat, &start, prefix);
-        engine.conversation = begun;
+        let before = std::mem::replace(&mut engine.conversation, begun);
+        engine.on_record = is_on_record.then_some(before);
         engine.line = 0;
         engine.stand_in = None;
         engine.ended = None;

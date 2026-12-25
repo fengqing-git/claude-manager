@@ -208,7 +208,7 @@ fn what_no_turn_began_with_goes_in_again_once() {
         if is_in_box {
             harness.advance(100);
         } else {
-            harness.advance(2_500);
+            harness.advance(20_000);
             filled(&mut harness, None);
         }
         assert_eq!(enters(&harness), 3);

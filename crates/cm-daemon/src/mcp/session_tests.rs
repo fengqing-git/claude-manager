@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::pipe::testing;
 use super::session::{NoTools, no_tools};
-use super::tests::{Fixture, fixture, say};
+use super::tests::{Fixture, fixture, listening};
 use super::*;
 use crate::runtime::SessionOutput;
 
@@ -24,12 +24,12 @@ use crate::runtime::SessionOutput;
 const NEVER: Duration = Duration::from_secs(1_000_000);
 const TASK: &str = "builtin:task/t7k2a/k0123456789ab";
 
-fn seconds(seconds: u64) -> Duration {
+pub(super) fn seconds(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
 }
 
 /// An account's Linux whose programs each take their time, as many at once as it can.
-struct Linux {
+pub(super) struct Linux {
     takes: Mutex<BTreeMap<&'static str, Duration>>,
     /// What it says it has of its own.
     own: Mutex<Vec<Value>>,
@@ -42,7 +42,7 @@ struct Linux {
 }
 
 impl Linux {
-    fn new(at_once: usize, takes: &[(&'static str, Duration)]) -> Arc<Self> {
+    pub(super) fn new(at_once: usize, takes: &[(&'static str, Duration)]) -> Arc<Self> {
         Arc::new(Self {
             takes: Mutex::new(takes.iter().copied().collect()),
             own: Mutex::default(),
@@ -121,14 +121,14 @@ impl Launcher for Linux {
 }
 
 /// An account on such a Linux.
-struct Account {
-    fixture: Fixture,
-    bridge: Arc<AccountBridge>,
-    linux: Arc<Linux>,
+pub(super) struct Account {
+    pub(super) fixture: Fixture,
+    pub(super) bridge: Arc<AccountBridge>,
+    pub(super) linux: Arc<Linux>,
 }
 
 impl Account {
-    async fn on(linux: Arc<Linux>) -> Self {
+    pub(super) async fn on(linux: Arc<Linux>) -> Self {
         let fixture = fixture().await;
         let bridge = AccountBridge::new(fixture.sharing);
         Self {
@@ -141,7 +141,7 @@ impl Account {
     /// Its hub runs, which keeps the persistent registration too, and listens for all it is
     /// asked to.
     async fn start_hub(&self) {
-        let (pipe, mut hub) = testing::pipe();
+        let (pipe, hub) = testing::pipe();
         tokio::spawn(serve(
             pipe,
             Arc::clone(&self.bridge),
@@ -149,19 +149,7 @@ impl Account {
             Arc::clone(&self.linux) as Arc<dyn Launcher>,
             CancellationToken::new(),
         ));
-        say(&hub, json!({"ready": 1})).await;
-        tokio::spawn(async move {
-            while let Some(ToGuest::Data(bytes)) = hub.reads.recv().await {
-                let message: Value = serde_json::from_slice(&bytes).unwrap();
-                if let Some(listen) = message["listen"].as_array() {
-                    let ports = listen
-                        .iter()
-                        .map(|item| (item["server"].as_str().unwrap().to_owned(), json!(41000)))
-                        .collect::<serde_json::Map<_, _>>();
-                    say(&hub, json!({"listening": ports})).await;
-                }
-            }
-        });
+        tokio::spawn(listening(hub));
         let _ = self.bridge.hub_runs().wait_for(|runs| *runs).await;
     }
 
@@ -172,7 +160,7 @@ impl Account {
 
     /// Opens a session, a task's where `is_crews`, and says which servers it has and how long
     /// that took.
-    async fn open(&self, is_crews: bool) -> (Result<Vec<String>, NoTools>, u64) {
+    pub(super) async fn open(&self, is_crews: bool) -> (Result<Vec<String>, NoTools>, u64) {
         let (servers, took) = self.prepare(is_crews).await;
         (servers.map(|servers| names(&servers)), took)
     }
@@ -231,7 +219,7 @@ fn own(name: &str, scope: McpVmScope, path: Option<&str>) -> Value {
     })
 }
 
-fn all(is_crews: bool) -> Vec<String> {
+pub(super) fn all(is_crews: bool) -> Vec<String> {
     let own = is_crews.then_some("task");
     ["echo", "local-only", "remote"]
         .into_iter()

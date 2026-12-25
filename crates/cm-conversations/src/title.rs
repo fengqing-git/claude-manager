@@ -32,6 +32,8 @@ const WRAPPERS: [&str; 14] = [
     "cm-attachment-note",
 ];
 const PASTE: &str = "pasted_content";
+/// Its end, which holds the id of its beginning too.
+const PASTE_END: &str = "/pasted_content";
 /// Where a chat message's attached files are written, below the home folder.
 const ATTACHMENTS: &str = "/.cache/cm/attachments";
 const MAX_MARKER_REST: usize = 200;
@@ -99,8 +101,9 @@ fn split_pastes(text: &[char]) -> (Vec<char>, Vec<Vec<char>>) {
             at += 1;
             continue;
         };
-        let (content_end, end) =
-            closing_tag(text, inside, PASTE, true).unwrap_or((text.len(), text.len()));
+        let (content_end, end) = (inside..text.len())
+            .find_map(|start| Some((start, open_tag(text, start, PASTE_END)?)))
+            .unwrap_or((text.len(), text.len()));
         typed.extend_from_slice(&text[copied..at]);
         typed.push('\n');
         pasted.push(text[inside..content_end].to_vec());

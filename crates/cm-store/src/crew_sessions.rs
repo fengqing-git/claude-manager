@@ -12,7 +12,7 @@ use crate::error::StoreError;
 
 /// Before a session in `crew_meta`; the value is the task it was opened for, or its goal, as
 /// earlier versions kept it.
-const SESSION: &str = "session:";
+pub(crate) const SESSION: &str = "session:";
 /// Since when each is kept as it opens.
 const SINCE: &str = "sessions_since";
 

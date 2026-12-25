@@ -11,7 +11,7 @@ use super::words::Language;
 /// What the computer words itself, as the message's need does not say it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Own {
-    /// A member waits for a command to be approved, which only the computer shows whole.
+    /// A member waits for a command to be approved.
     Command,
     /// A card waits in the lead's chat.
     Card,
@@ -52,6 +52,8 @@ pub(crate) fn fallback(
         _ => "",
     };
     let head = match (own, message.kind) {
+        // One the phone may decide itself.
+        (Some(Own::Command), _) if message.actions.deny => language.command_waits_of(member),
         (Some(own), _) => language.own(own, member),
         (_, PushMessageKind::CrewTask) => language.task(need, member, detail),
         (_, PushMessageKind::CrewGoal) => language.goal(need).to_owned(),
@@ -70,8 +72,8 @@ pub(crate) fn fallback(
         .join(" · ")
 }
 
-/// What a notification says of a command a member asks to run: these words alone, as nothing of
-/// the command goes out.
+/// What a notification says of a command a member asks to run to a phone that does not take the
+/// command itself: these words alone.
 pub(crate) fn command_waits(language: &str) -> &'static str {
     Language::of(language).pick([
         "要執行一條指令，等你核准",
@@ -117,6 +119,16 @@ pub(crate) fn alert_title(alert: Alert, language: &str, account: &str) -> String
 }
 
 impl Language {
+    fn command_waits_of(self, member: &str) -> String {
+        let space = space_after(member);
+        match self {
+            Self::TraditionalChinese => format!("{member}{space}要執行一條指令，等你核准"),
+            Self::SimplifiedChinese => format!("{member}{space}要运行一条命令，等你批准"),
+            Self::Japanese => format!("{member}がコマンドの実行許可を待っています"),
+            Self::English => format!("{member} waits for you to approve a command"),
+        }
+    }
+
     fn own(self, own: Own, member: &str) -> String {
         let words = match own {
             Own::Command => {
@@ -496,6 +508,29 @@ mod tests {
                 worded(trigger, language, true, Some(Own::Command)),
                 older,
                 "an older phone cannot approve it"
+            );
+        }
+    }
+
+    #[test]
+    fn a_phone_that_may_decide_a_command_is_not_sent_to_the_computer() {
+        for (language, said) in [
+            ("zh-Hant-TW", "Codex 要執行一條指令，等你核准"),
+            ("zh-Hans", "Codex 要运行一条命令，等你批准"),
+            ("ja", "Codexがコマンドの実行許可を待っています"),
+            ("en", "Codex waits for you to approve a command"),
+        ] {
+            let trigger = PushTrigger::CrewCommand {
+                project: "g1a2b3",
+                goal: "o1a2b3",
+                task: "t4k2az",
+                member: "Codex",
+                question: "q0123456789ab",
+                command: "git push origin main",
+            };
+            assert_eq!(
+                worded(trigger, language, true, Some(Own::Command)),
+                format!("{said} · 登入表單 · MacBook Pro")
             );
         }
     }

@@ -1,4 +1,6 @@
 import {
+  Activity,
+  AtSign,
   Building2,
   CreditCard,
   EyeOff,
@@ -33,23 +35,41 @@ export function monitoredScope(
   return status.desktopMonitored ? 'desktop' : null;
 }
 
-const REPORTED = [
-  { key: 'power', Icon: Power },
-  { key: 'work', Icon: Sparkle },
-  { key: 'refusals', Icon: ShieldAlert },
-  { key: 'folders', Icon: Folder },
-  { key: 'usage', Icon: Gauge },
-  { key: 'plan', Icon: CreditCard },
-  { key: 'versions', Icon: Tag },
-] as const;
-/** Of one conversation there is no more than this to report. */
-const REPORTED_OF_DESKTOP: ReadonlySet<string> = new Set(['work', 'refusals', 'folders', 'usage']);
+const ICONS = {
+  seat: AtSign,
+  power: Power,
+  presence: Activity,
+  'desktopOnly.presence': Activity,
+  work: Sparkle,
+  refusals: ShieldAlert,
+  folders: Folder,
+  usage: Gauge,
+  plan: CreditCard,
+  versions: Tag,
+  'desktopOnly.versions': Tag,
+} as const;
+type Reported = keyof typeof ICONS;
+
+/** What the server passes on to the provider, as docs/monitoring.md and the privacy policy say. */
+const PASSED_ON: Record<MonitoredScope, readonly Reported[]> = {
+  account: ['seat', 'power', 'presence', 'work', 'refusals', 'folders'],
+  desktop: ['seat', 'desktopOnly.presence', 'work', 'refusals', 'folders'],
+};
+/**
+ * What only the server keeps. Where only Claude Desktop is reported, Claude Code is signed in to
+ * another account, so its plan and version are not among it.
+ */
+const KEPT: Record<MonitoredScope, readonly Reported[]> = {
+  account: ['usage', 'plan', 'versions'],
+  desktop: ['usage', 'desktopOnly.versions'],
+};
 
 /**
  * 「團隊納管」 beside the name of an account whose Claude seat reports its use to the account
- * provider; pressing it says exactly what goes to the provider and what does not, and which
- * plugins the provider has installed. A failed plugin turns the badge a quiet amber. Where only
- * Claude Desktop's conversations are reported it says that instead. Nothing of Codex is.
+ * provider; pressing it says exactly what goes to the provider, what stays on our server and what
+ * is not reported, and which plugins the provider has installed. A failed plugin turns the badge a
+ * quiet amber. Where only Claude Desktop's conversations are reported it says that instead. Nothing
+ * of Codex is.
  */
 export function MonitoredBadge({
   status,
@@ -107,9 +127,8 @@ function MonitoringDetails({
   plugins: readonly ReceiverPluginStatus[];
 }) {
   const { t } = useTranslation();
-  const reportedId = useId();
   const Icon = isDesktop ? DesktopAppIcon : Building2;
-  const reported = REPORTED.filter(({ key }) => !isDesktop || REPORTED_OF_DESKTOP.has(key));
+  const scope = isDesktop ? 'desktop' : 'account';
   return (
     <div className={styles.details}>
       <header className={styles.heading}>
@@ -123,19 +142,11 @@ function MonitoringDetails({
           </p>
         </div>
       </header>
-      <section className={styles.reported} aria-labelledby={reportedId}>
-        <h3 id={reportedId} className={styles.listLabel}>
-          {isDesktop ? t('monitoring.desktopOnly.reported') : t('monitoring.reported')}
-        </h3>
-        <ul className={styles.list}>
-          {reported.map(({ key, Icon }) => (
-            <li key={key} className={styles.item}>
-              <Icon aria-hidden="true" className={styles.itemIcon} />
-              <span>{t(`monitoring.${key}`)}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ReportedList
+        label={isDesktop ? t('monitoring.desktopOnly.reported') : t('monitoring.reported')}
+        items={PASSED_ON[scope]}
+      />
+      <ReportedList label={t('monitoring.kept')} items={KEPT[scope]} />
       <p className={styles.private}>
         <EyeOff aria-hidden="true" className={styles.privateIcon} />
         <span>
@@ -156,6 +167,29 @@ function MonitoringDetails({
       )}
       <ReceiverPlugins plugins={plugins} />
     </div>
+  );
+}
+
+function ReportedList({ label, items }: { label: string; items: readonly Reported[] }) {
+  const { t } = useTranslation();
+  const labelId = useId();
+  return (
+    <section className={styles.reported} aria-labelledby={labelId}>
+      <h3 id={labelId} className={styles.listLabel}>
+        {label}
+      </h3>
+      <ul className={styles.list}>
+        {items.map((key) => {
+          const Icon = ICONS[key];
+          return (
+            <li key={key} className={styles.item}>
+              <Icon aria-hidden="true" className={styles.itemIcon} />
+              <span>{t(`monitoring.${key}`)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

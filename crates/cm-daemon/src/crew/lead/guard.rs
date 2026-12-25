@@ -90,6 +90,19 @@ impl Guard {
         }
     }
 
+    /// News `ids` came back out before anything read it: that time does not count.
+    pub(super) fn came_back(&self, goal: &str, ids: &[u64]) {
+        let mut sent = lock(&self.sent);
+        let Some(sent) = sent.get_mut(goal) else {
+            return;
+        };
+        for id in ids {
+            if let Some(sends) = sent.get_mut(id) {
+                sends.count = sends.count.saturating_sub(1);
+            }
+        }
+    }
+
     /// The person said something, or opened the goal.
     pub(super) fn reset(&self, goal: &str) {
         self.unpark(goal);
@@ -121,6 +134,24 @@ mod tests {
             guard.allows("oabc12", &[1, 2], start),
             "the person is there"
         );
+    }
+
+    #[test]
+    fn news_that_came_back_out_did_not_go_in() {
+        let guard = Guard::default();
+        let now = Instant::now();
+        for _ in 0..=MAX_SENDS {
+            assert!(guard.allows("oabc12", &[1, 2], now));
+            guard.sent("oabc12", &[1, 2], now);
+            guard.came_back("oabc12", &[1, 2]);
+        }
+        for _ in 0..MAX_SENDS {
+            guard.sent("oabc12", &[1, 2], now);
+        }
+        guard.came_back("oabc12", &[2]);
+        assert!(!guard.allows("oabc12", &[1], now), "that one was told");
+        assert!(guard.allows("oabc12", &[1, 2], now));
+        guard.came_back("oxyz99", &[1]);
     }
 
     #[test]

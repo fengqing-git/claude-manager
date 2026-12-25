@@ -161,7 +161,7 @@ async fn where_it_works_names_it_in_the_phones_language_while_nothing_else_does(
         .iter()
         .map(|entry| entry.title.as_str())
         .collect();
-    assert_eq!(named, ["這臺電腦", "fix-login", "app"]);
+    assert_eq!(named, ["這台電腦", "fix-login", "app"]);
     assert_eq!(
         titles.title(&running(&session(1)), Language::English),
         "This computer"

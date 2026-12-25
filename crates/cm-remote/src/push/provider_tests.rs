@@ -28,6 +28,7 @@ fn finished(provider: Provider) -> PushMessage {
         fallback: "Codex 做完了".to_owned(),
         collapse_id: push_collapse_id(&COMPUTER_ID, "Qm9vazEyMzQ1Njc4OTAx").unwrap(),
         created_at_millis: 1,
+        is_quiet: false,
     }
 }
 

@@ -1,6 +1,7 @@
 import { CircleCheck, Clock, UserRoundX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeEngine, InstanceId } from '@/ipc/types';
 import { Button } from '@/ui/Button';
@@ -35,10 +36,12 @@ export function EngineOutcome({
   const isSignIn = engine === 'cli' && !isUnnamed;
   const state = signIn.authorization?.state;
   const error = signIn.error ?? (state?.kind === 'failed' ? state.error : null);
+  const fixOf = useProxyFix();
+  const fix = error ? fixOf(error, instance) : undefined;
   const again = (
     <Button
       size="small"
-      variant="primary"
+      variant={fix ? 'secondary' : 'primary'}
       isPending={signIn.isStarting}
       onPress={() => signIn.start({ isUnnamed })}
     >
@@ -61,6 +64,11 @@ export function EngineOutcome({
           <>
             {cancel}
             {again}
+            {fix && (
+              <Button size="small" variant="primary" onPress={fix.onAction}>
+                {fix.label}
+              </Button>
+            )}
           </>
         }
       />

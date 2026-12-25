@@ -56,39 +56,47 @@ impl WaitingMessage {
 
 impl Conversation {
     /// What to keep for a restart, oldest first, whole: what was entered and is on no record yet,
-    /// for the person to send again, their messages that were handed over during a turn and not
-    /// read, the one going in now and the queue. The daemon follows by itself what it handed over.
+    /// for the person to send again, their messages that the CLI did not tell of, or that were
+    /// handed over during a turn and not read, the one going in now and the queue. The daemon
+    /// follows by itself what it handed over.
     pub fn waiting(&self) -> Vec<WaitingMessage> {
         if let Some(successor) = &self.successor {
             return successor.waiting();
         }
-        let entered = self.delivery.unrecorded.entries().enumerate();
-        entered
-            .map(|(index, entry)| WaitingMessage {
-                is_held: index == 0,
-                ..WaitingMessage::from(entry)
-            })
-            .chain(
-                self.reach
-                    .entries()
-                    .chain(self.delivery.going())
-                    .filter(|entry| entry.is_person)
-                    .chain(self.queue.entries())
-                    .map(WaitingMessage::from),
-            )
-            .collect()
+        let entered: Vec<&Entry> = self.delivery.unrecorded.entries().collect();
+        let is_counted = |entry: &&Entry| {
+            let is_it = |other: &&Entry| other.id == entry.id;
+            entered.iter().any(is_it) || self.reach.has(&entry.id)
+        };
+        let unheard = self.delivery.unheard().filter(|entry| !is_counted(entry));
+        let kept = entered.iter().enumerate();
+        kept.map(|(index, entry)| WaitingMessage {
+            is_held: index == 0,
+            ..WaitingMessage::from(*entry)
+        })
+        .chain(
+            unheard
+                .chain(self.reach.entries())
+                .chain(self.delivery.going())
+                .filter(|entry| entry.is_person)
+                .chain(self.queue.entries())
+                .map(WaitingMessage::from),
+        )
+        .collect()
     }
 
     /// What Claude has not taken yet, oldest first: what was handed to it during a turn and is
-    /// followed until it is read, the message going in now, until its Enter, and the queue. What
-    /// a conversation's daemon-side callers read as waiting: a message the box was filling has
-    /// not reached Claude Code.
+    /// followed until it is read, what was entered to no effect, the message going in now, until
+    /// its Enter, and the queue. What a conversation's daemon-side callers read as waiting: a
+    /// message the box was filling has not reached Claude Code.
     pub fn untaken(&self) -> Vec<WaitingMessage> {
         if let Some(successor) = &self.successor {
             return successor.untaken();
         }
+        let is_handed = |entry: &&Entry| self.reach.has(&entry.id);
         self.reach
             .entries()
+            .chain(self.delivery.left_over().filter(|entry| !is_handed(entry)))
             .chain(self.delivery.going())
             .chain(self.queue.entries())
             .map(WaitingMessage::from)

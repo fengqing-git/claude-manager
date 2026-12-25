@@ -12,6 +12,7 @@
 
 mod again;
 mod anew;
+mod broke_off;
 mod codex;
 mod deliver;
 mod entered;
@@ -89,8 +90,12 @@ struct Follow<'a> {
     is_cut_off: bool,
     /// A turn began, as its conversation said, and it told no end of one since.
     has_open_turn: bool,
-    /// Its program broke off, and what became of a turn under way was not looked at since.
-    was_out_of_reach: bool,
+    /// A row of the conversation came with something on its way in while no turn ran, and none
+    /// began since.
+    awaits_turn: bool,
+    /// Its program broke off then, and what became of a turn under way, and of what went in, was
+    /// not looked at since.
+    away_since: Option<Instant>,
     /// The next try after a turn that failed on something that passes.
     again: again::Again,
     last_activity: Instant,
@@ -114,6 +119,8 @@ struct Follow<'a> {
     is_person_heard: bool,
     /// What an answer waits for, as last told.
     delay: Option<CrewGoalDelayReason>,
+    /// Its program compacts the conversation, as last seen.
+    is_compacting: bool,
     /// When its lead goes on by itself, as last told.
     goes_on_at: Option<Timestamp>,
     /// When its start is looked at next.
@@ -193,7 +200,8 @@ pub(super) async fn follow(
         failure: None,
         is_cut_off: false,
         has_open_turn: false,
-        was_out_of_reach: false,
+        awaits_turn: false,
+        away_since: None,
         again,
         last_activity: Instant::now(),
         close_after_turn: false,
@@ -204,6 +212,7 @@ pub(super) async fn follow(
         unanswered,
         is_person_heard: false,
         delay: None,
+        is_compacting: false,
         goes_on_at: None,
         look_at: began + SLOW_START,
         awaits_records: None,
@@ -229,6 +238,7 @@ pub(super) async fn follow(
         return next;
     }
     loop {
+        let away_at = follow.away_due();
         let next = tokio::select! {
             command = commands.recv() => match command {
                 Some(Command::Interrupt(reply)) if follow.is_starting() => {
@@ -254,11 +264,13 @@ pub(super) async fn follow(
                 follow.go_on().await;
                 None
             }
+            () = due(away_at) => None,
         };
         if let Some(next) = next {
             return next;
         }
         follow.tell_goes_on().await;
+        follow.tell_away().await;
     }
 }
 
@@ -398,13 +410,15 @@ impl Follow<'_> {
             .await;
         if self.is_out_of_reach(now) {
             // Begun again, it can be kept from getting going as at a first start.
-            let stuck = now.stuck?;
+            let Some(stuck) = now.stuck else {
+                self.take_news_back(false).await;
+                return None;
+            };
             if let Some(next) = self.catch_up().await {
                 return Some(next);
             }
             return Some(self.not_ready(stuck).await);
         }
-        let was_out_of_reach = std::mem::take(&mut self.was_out_of_reach);
         // What holds it in its terminal before it got going is no turn of it.
         let is_held =
             !self.went_live && !now.is_linked && matches!(need, Some(ChatNeed::Terminal { .. }));
@@ -419,7 +433,7 @@ impl Follow<'_> {
         if self.is_turn_on {
             self.last_activity = Instant::now();
             if !was_on {
-                self.again.at = None;
+                self.again.told();
                 self.settle_sent().await;
             }
         }
@@ -440,6 +454,7 @@ impl Follow<'_> {
         // server opened the conversation.
         if !self.went_live && now.is_linked {
             self.went_live = true;
+            self.last_activity = Instant::now();
             self.delay = None;
             *super::lock(&self.slot.second) = None;
             self.slot.forget_record();
@@ -456,7 +471,7 @@ impl Follow<'_> {
         }
         if self.went_live {
             let compacting = now.is_compacting.then_some(CrewGoalDelayReason::Compacting);
-            let was_compacting = self.delay == Some(CrewGoalDelayReason::Compacting);
+            let was_compacting = std::mem::replace(&mut self.is_compacting, now.is_compacting);
             self.tell_delay(compacting).await;
             if was_compacting && !now.is_compacting {
                 self.turns.owes_open_items = true;
@@ -466,13 +481,22 @@ impl Follow<'_> {
                 self.deliver().await;
             }
         }
-        if was_on && !self.is_turn_on {
-            if let Some(next) = self.catch_up().await {
-                return Some(next);
-            }
-            if was_out_of_reach && self.has_open_turn {
+        let is_over = was_on && !self.is_turn_on;
+        let was_away = self.away_since.is_some();
+        if (is_over || was_away)
+            && let Some(next) = self.catch_up().await
+        {
+            return Some(next);
+        }
+        if was_away {
+            if is_over && self.has_open_turn {
                 self.turn_was_lost();
             }
+            self.tell_lost_again().await;
+        } else if is_over && self.awaits_turn {
+            self.settle_begun().await;
+        }
+        if is_over {
             return self.turn_over().await;
         }
         None
@@ -553,7 +577,11 @@ impl Follow<'_> {
                 None
             }
             Ok(_) => None,
-            Err(RecvError::Lagged(_) | RecvError::Closed) => {
+            Err(error) => {
+                // Each program's events are given out apart.
+                if error == RecvError::Closed {
+                    self.doubt_sent();
+                }
                 self.events = subscribe(&self.started).await;
                 None
             }
@@ -569,10 +597,11 @@ impl Follow<'_> {
         self.take_in_given().await
     }
 
-    /// Takes in the events already given out, waiting for none.
+    /// Takes in the events already given out, waiting for none; behind the last of a program that
+    /// broke off, that it did.
     async fn take_in_given(&mut self) -> Option<Next> {
         let given = self.events.as_ref().map_or(0, broadcast::Receiver::len);
-        for _ in 0..given {
+        for _ in 0..=given {
             let received = match self.events.as_mut()?.try_recv() {
                 Ok(event) => Ok(event),
                 Err(TryRecvError::Empty) => return None,
@@ -597,7 +626,12 @@ impl Follow<'_> {
                 return None;
             }
             ChatEventBody::StatusChanged { status } => {
-                self.has_open_turn |= status.turn_started_at.is_some();
+                // One that Claude Code cut short by itself, for another right behind, told no end.
+                let is_new = !self.has_open_turn || self.awaits_turn;
+                if status.turn_started_at.is_some() && is_new {
+                    self.has_open_turn = true;
+                    self.settle_begun().await;
+                }
                 return None;
             }
             _ => return None,

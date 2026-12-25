@@ -20,13 +20,14 @@ use super::super::sending::{LEAD_KEY, NEWS_KEY, Sending, Sent, key};
 use super::entered::Row;
 use super::{Follow, Next, is_turn};
 use crate::crew::engine::without_pictures;
+use crate::crew::lead_port::LeadNews;
 use crate::daemon::Daemon;
 
 impl Follow<'_> {
     /// A message came into the conversation: what is neither the daemon's own nor raised by
     /// itself is the person speaking. It is read at `at`, however late it is handled.
     pub(super) async fn saw(&mut self, row: &Row<'_>, at: Timestamp) {
-        self.settle_begun().await;
+        self.settle_shown().await;
         let Some(said) = self.entered.persons_in(row, at) else {
             return;
         };
@@ -60,20 +61,26 @@ impl Follow<'_> {
         }
     }
 
-    /// The daemon's news the conversation still holds comes back out: it is told anew.
-    async fn take_news_back(&mut self) {
+    /// The daemon's news the conversation still holds comes back out: it is told anew. With
+    /// `is_all`, so does what else the daemon had to say.
+    pub(super) async fn take_news_back(&mut self, is_all: bool) {
         let Some(daemon) = self.daemon() else {
             return;
         };
         let mut left = Vec::new();
         for sent in std::mem::take(&mut self.sent) {
-            let is_out = matches!(sent.what, Sending::News(_))
-                && daemon
-                    .chat
-                    .unqueue_as_daemon(&self.started.live, key(LEAD_KEY), sent.key.clone())
-                    .await
-                    .is_ok();
-            if !is_out {
+            let ids = match &sent.what {
+                Sending::News(ids) if is_all || !ids.is_empty() => ids,
+                _ => {
+                    left.push(sent);
+                    continue;
+                }
+            };
+            let (live, held) = (&self.started.live, sent.key.clone());
+            let taken_out = daemon.chat.unqueue_as_daemon(live, key(LEAD_KEY), held);
+            if taken_out.await.is_ok() {
+                self.leads.guard.came_back(&self.slot.goal, ids);
+            } else {
                 left.push(sent);
             }
         }
@@ -81,34 +88,53 @@ impl Follow<'_> {
     }
 
     /// What the daemon put in that Claude Code took: the files let go of it, and news counts as
-    /// told. What the conversation no longer holds is taken only while a turn runs, or once a
-    /// row or a turn's end came (`settle_begun`): an Enter while no turn ran lets go of it before
-    /// Claude Code began on it, and a program that ends in between leaves it for the next take-up.
-    pub(super) async fn settle_sent(&mut self) {
-        let status = self.started.live.runner.status();
-        let is_turn_on = status.borrow().status.turn_started_at.is_some();
-        self.settle(is_turn_on).await;
+    /// told. What the conversation no longer holds is taken only while a turn runs, or once one
+    /// began or ended (`settle_begun`): an Enter while no turn ran lets go of it before Claude Code
+    /// began on it, and a program that ends in between leaves it for the next take-up, one that
+    /// breaks off for when it is back (`broke_off`). Whether any was found lost.
+    pub(super) async fn settle_sent(&mut self) -> bool {
+        self.settle(false).await
     }
 
-    /// The same once a row of the conversation, or a turn's end, says Claude Code began on what
-    /// went in.
+    /// The same once a turn began or ended, or none comes any more.
     pub(super) async fn settle_begun(&mut self) {
+        self.awaits_turn = false;
         self.settle(true).await;
     }
 
-    async fn settle(&mut self, has_begun: bool) {
+    /// The same at a row of the conversation, which may come seconds before its turn.
+    async fn settle_shown(&mut self) {
+        self.awaits_turn = !self.sent.is_empty();
+        self.settle(false).await;
+    }
+
+    /// Whether a turn runs, not only a message on its way to begin one.
+    pub(super) fn has_turn(&self) -> bool {
+        let status = self.started.live.runner.status();
+        status.borrow().status.turn_started_at.is_some()
+    }
+
+    async fn settle(&mut self, has_begun: bool) -> bool {
         if self.sent.is_empty() {
-            return;
+            return false;
         }
         let Ok(waiting) = self.started.live.runner.waiting().await else {
-            return;
+            return false;
         };
+        let (read, is_lost) = self.settle_doubts(&waiting).await;
+        // Read after that: where its program just broke off, the next one answered, and the turn
+        // is gone.
+        let counts = has_begun || self.has_turn();
+        self.awaits_turn &= !counts;
         let (taken, left): (Vec<Sent>, Vec<Sent>) = std::mem::take(&mut self.sent)
             .into_iter()
-            .partition(|sent| has_begun && !waiting.iter().any(|message| message.key == sent.key));
+            .partition(|sent| {
+                let is_waiting = waiting.iter().any(|message| message.key == sent.key);
+                counts && !sent.is_in_doubt && !is_waiting
+            });
         self.sent = left;
         let mut kept = Vec::new();
-        for sent in taken {
+        for sent in read.into_iter().chain(taken) {
             match sent.what {
                 Sending::Kept(what) => kept.push(what),
                 Sending::News(ids) => self.leads.core.told(&self.slot.goal, ids).await,
@@ -131,8 +157,9 @@ impl Follow<'_> {
                 .await;
         }
         if self.leads.guard.is_held(&self.slot.goal) {
-            self.take_news_back().await;
+            self.take_news_back(true).await;
         }
+        is_lost
     }
 
     /// The person's messages still waiting in the conversation go along with the goal: they
@@ -232,13 +259,17 @@ impl Follow<'_> {
         };
         let goes_along = self.is_person_heard || self.has_news();
         self.deliver_kept(&daemon, goes_along).await;
-        // News and open items wait for the lead that takes over.
-        if self.is_handing_over() {
+        // News and open items wait for the lead that takes over, or for its program to be back.
+        if self.is_handing_over() || self.is_away() {
             return;
         }
         self.give_open_items(&daemon, is_turn_on).await;
         if self.leads.core.is_paused() {
             return;
+        }
+        let may_go_on = self.again.goes_first && !is_turn_on && !self.is_turn_on;
+        if may_go_on && self.news_to_tell(is_turn_on).is_some() {
+            self.go_on().await;
         }
         // What a take-up began with goes in first.
         let is_opening = self.turns_ended == 0 && !is_turn_on && !self.sent.is_empty();
@@ -289,21 +320,20 @@ impl Follow<'_> {
         self.tell_waiting().await;
     }
 
+    /// The news that goes in now, if any.
+    fn news_to_tell(&self, is_turn_on: bool) -> Option<LeadNews> {
+        let (goal, guard) = (&self.slot.goal, &self.leads.guard);
+        let news = self.leads.core.news_now(goal, is_turn_on)?;
+        let is_wanted = !news.ids.is_empty() && (news.wakes || self.is_person_heard);
+        let is_held = guard.is_held(goal) || !guard.allows(goal, &news.ids, Instant::now());
+        (is_wanted && !is_held).then_some(news)
+    }
+
     async fn deliver_news(&mut self, daemon: &Daemon, is_turn_on: bool) {
         let goal = &self.slot.goal;
-        let Some(news) = self.leads.core.news_now(goal, is_turn_on) else {
+        let Some(news) = self.news_to_tell(is_turn_on) else {
             return;
         };
-        if self.leads.guard.is_held(goal) {
-            return;
-        }
-        if !news.wakes && !self.is_person_heard {
-            return;
-        }
-        let now = Instant::now();
-        if news.ids.is_empty() || !self.leads.guard.allows(goal, &news.ids, now) {
-            return;
-        }
         let key = key(NEWS_KEY);
         let text = prompt::inert(&news.text);
         let taken = daemon
@@ -314,7 +344,7 @@ impl Follow<'_> {
             tracing::warn!(goal, code = %error.code, "a goal's conversation did not take its tasks' news; it waits");
             return;
         }
-        self.leads.guard.sent(goal, &news.ids, now);
+        self.leads.guard.sent(goal, &news.ids, Instant::now());
         tracing::info!(
             goal,
             news = news.ids.len(),

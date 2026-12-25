@@ -64,6 +64,6 @@ describe('what a decision is about', () => {
     expect(text?.textContent).toContain('\n\ttrue');
     expect(text?.textContent).not.toContain('\u200b');
     expect(text?.querySelector('b')).toBeNull();
-    expect(text?.querySelectorAll('span')).toHaveLength(1);
+    expect(text?.querySelectorAll('mark')).toHaveLength(1);
   });
 });

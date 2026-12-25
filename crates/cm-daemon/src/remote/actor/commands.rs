@@ -104,6 +104,7 @@ impl Actor {
         }
         tracing::info!(enabled, "phone remote control switched");
         if !enabled {
+            self.ring_all();
             self.say_live(cm_remote::live::LivePhase::Off);
             self.part_all(PartingReason::RemoteOff, true);
             if self

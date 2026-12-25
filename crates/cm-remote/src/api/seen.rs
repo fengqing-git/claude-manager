@@ -186,6 +186,7 @@ mod tests {
             fallback: "等你核准".to_owned(),
             collapse_id: "c.t".to_owned(),
             created_at_millis: 1,
+            is_quiet: false,
         }
     }
 
@@ -196,6 +197,7 @@ mod tests {
         let mut later = shown.clone();
         later.created_at_millis = 99;
         later.collapse_id = "c.other".to_owned();
+        later.is_quiet = true;
         assert_eq!(
             SeenDigest::of(&later),
             SeenDigest::of(&shown),

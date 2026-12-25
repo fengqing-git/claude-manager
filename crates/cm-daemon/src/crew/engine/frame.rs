@@ -76,7 +76,7 @@ pub(super) fn clean(text: &str) -> String {
 /// Text as it may go into Claude Code's box, by the rule of the 駕駛員's (`crew::lead`): an `@`
 /// there mentions a file or an agent, unless it follows a letter or digit (an address, a
 /// version), and a `/`, `!` or `#` at the start is a command.
-pub(super) fn inert(text: &str) -> String {
+pub(in crate::crew) fn inert(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     let mut before = ' ';
     for character in clean(text).chars() {

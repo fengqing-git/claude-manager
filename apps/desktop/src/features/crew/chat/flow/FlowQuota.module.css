@@ -59,7 +59,7 @@
 }
 
 .reset {
-  max-width: 10em;
+  max-width: 12em;
   overflow: hidden;
   color: var(--crew-text-4);
   font-size: 11.5px;

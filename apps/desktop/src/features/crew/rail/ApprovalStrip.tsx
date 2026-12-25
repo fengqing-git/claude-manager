@@ -3,9 +3,12 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CrewTask } from '@/ipc/types';
 import { AlertDialog } from '@/ui/AlertDialog';
+import { AS_WRITTEN } from '@/ui/asWritten';
 import { Button } from '@/ui/Button';
+import { CommandPieces } from '@/ui/CommandPieces';
+import { classNames } from '@/ui/classNames';
+import { commandParts } from '@/ui/commandText';
 import { waitsForApproval } from '../model/approval';
-import { commandParts } from '../task/commandText';
 import { TalkButton } from '../ui/TalkButton';
 import styles from './ApprovalStrip.module.css';
 import { useApproveMany } from './useApproveMany';
@@ -27,18 +30,9 @@ function ApprovalLine({ task }: { task: CrewTask }) {
           </span>
         )}
       </span>
-      <pre className={styles.command}>
+      <pre className={classNames(styles.command, AS_WRITTEN)}>
         <code>
-          {parts.map((part, index) =>
-            part.isHidden ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
-              <mark key={index} className={styles.hidden}>
-                {part.text}
-              </mark>
-            ) : (
-              part.text
-            ),
-          )}
+          <CommandPieces parts={parts} hidden={styles.hidden} />
         </code>
       </pre>
     </li>

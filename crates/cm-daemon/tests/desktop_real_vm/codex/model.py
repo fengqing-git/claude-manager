@@ -16,8 +16,10 @@ tag that no other sentence has:
   plan FILE #tag          comes to a plan to write FILE, and does so once it is told to go ahead
   heed #tag               says the word of the day, which the account's own instructions tell it
 
-usage: model.py FOLDER    each request is noted in FOLDER/asked.jsonl, the first of a sentence with
-                          the tools that came with it; GET /asked gives them all
+usage: model.py FOLDER    each request is noted in FOLDER/asked.jsonl: the first of a sentence with
+                          the tools that came with it, a later one with the tools that a look-up
+                          found and, where lines answer, what its last tool gave back; GET /asked
+                          gives them all
 """
 import base64
 import hashlib
@@ -39,7 +41,7 @@ import lines
 PORT = 8123
 FOLDER = Path(sys.argv[1])
 ORDERS = ("count", "write", "edit", "nap", "look", "choose", "confide", "passing", "plan", "heed")
-OUTPUTS = ("function_call_output", "custom_tool_call_output")
+OUTPUTS = ("function_call_output", "custom_tool_call_output", "tool_search_output")
 # How the official app says yes to a plan, and answers what was asked in passing.
 YES = "Implement the plan."
 REPLY = re.compile(r"<send_user_message_question_reply>(.*)</send_user_message_question_reply>", re.S)
@@ -119,6 +121,13 @@ def patch(call, text):
     return [done(item)]
 
 
+def look_up(call, words):
+    """Codex tells of a server's tools only whoever looks for them."""
+    asked = {"query": words, "limit": 60}
+    item = {"type": "tool_search_call", "call_id": call, "execution": "client", "status": "completed"}
+    return [done({**item, "arguments": asked})]
+
+
 def named(tools):
     """The tools of a request; one of a server's by its server's namespace too, as Claude Code names it."""
     for each in tools or []:
@@ -131,6 +140,10 @@ def by_lines(does):
     tag = time.time_ns()
     if "say" in does:
         return spoken(tag, list(does["say"]))
+    if "patch" in does:
+        return patch(f"call-{tag}", does["patch"])
+    if "find" in does:
+        return look_up(f"call-{tag}", does["find"])
     server, _, name = does["call"].rpartition("__")
     return tool(f"call-{tag}", name, does["with"], **({"namespace": server} if server else {}))
 
@@ -216,8 +229,11 @@ class Handler(BaseHTTPRequestHandler):
         if not path.endswith("/responses"):
             return self.whole(b'{"output": []}')
         said, pictures, given = last_order(body)
-        self.note(said, len(given), body.get("input"), body.get("tools"))
+        found = named(given[-1].get("tools")) if given else ()
         entry = lines_for(said)
+        # Not for an order: what is confided would be in a file of Linux by this alone.
+        came = json.dumps(given[-1].get("output"), ensure_ascii=False) if entry and given else ""
+        self.note(said, len(given), body.get("input"), body.get("tools"), found, came)
         if entry:
             return self.stream(by_lines(lines.step(entry, len(given), body["input"])))
         self.stream(answer(said, pictures, given, TOLD.findall(json.dumps(body))))
@@ -225,15 +241,16 @@ class Handler(BaseHTTPRequestHandler):
     def claude(self, body):
         """Lines are for a conversation, which has tools; what Claude Code asks beside it gets a word."""
         said, entry, given = claude_wire.last_said(body, lines_for) if body.get("tools") else ("", None, 0)
-        self.note(said, given, body.get("messages"), body.get("tools"))
+        self.note(said, given, body.get("messages"), body.get("tools"), claude_wire.found(body))
         does = lines.step(entry, given, body["messages"]) if entry else {"say": claude_wire.OTHERWISE}
         if not body.get("stream"):
             return self.whole(json.dumps(claude_wire.whole(body, does)).encode())
         self.begin()
         self.send_all(claude_wire.events(body, does))
 
-    def note(self, said, step, rows, tools):
+    def note(self, said, step, rows, tools, found, came=""):
         note = {"at": round(time.time(), 2), "said": said, "step": step, "rows": len(rows or [])}
+        note.update(found=list(found), came=came[:600])
         if step == 0:
             note["tools"] = list(named(tools))
         with noting, self.noted.open("a", encoding="utf-8") as file:

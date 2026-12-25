@@ -34,6 +34,8 @@ pub(crate) struct Entry {
     pub(crate) is_own: bool,
     /// A person's message's id in the session file.
     pub(crate) reference: Option<String>,
+    /// What the message is known by there, where it shows less than the CLI sent.
+    pub(crate) prompt: Option<String>,
     /// Its whole text was let go to save memory: Claude Code's record still has it.
     pub(crate) is_full_dropped: bool,
     /// For a reply or thinking whose whole text was let go, what knows it again in the record.
@@ -50,6 +52,7 @@ impl Entry {
             request: None,
             is_own: false,
             reference: None,
+            prompt: None,
             is_full_dropped: false,
             print: None,
             bytes: 0,

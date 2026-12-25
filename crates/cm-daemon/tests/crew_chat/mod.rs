@@ -85,11 +85,12 @@ pub fn filling(conversation: &ScriptedConversation) -> tokio_util::task::AbortOn
     }))
 }
 
-/// The messages that went into the box so far.
+/// The messages that went into the box so far, without the looks at what it holds.
 pub fn filled(conversation: &ScriptedConversation) -> Vec<String> {
     conversation
         .sent("fill_prompt")
         .iter()
+        .filter(|fill| fill["over"].is_null())
         .filter_map(|fill| fill["text"].as_str().map(str::to_owned))
         .collect()
 }
@@ -171,6 +172,17 @@ pub async fn pressed(conversation: &ScriptedConversation, count: usize) {
     .expect("Enter follows");
 }
 
+/// Has the plugin say that the box is empty, if that was asked last: so it is ahead of a picture.
+pub fn free_for_picture(conversation: &ScriptedConversation) {
+    let asked = conversation.sent("fill_prompt").pop();
+    if let Some(look) = asked.filter(|asked| asked["over"].is_string()) {
+        conversation.line(event(json!({
+            "kind": "prompt_filled", "requestId": look["requestId"], "isFilled": false,
+            "refusal": "absent",
+        })));
+    }
+}
+
 /// Waits until the engine had `count` images saved in Linux so far; their ids.
 pub async fn images(conversation: &ScriptedConversation, count: usize) -> Vec<String> {
     tokio::time::timeout(WAIT, async {
@@ -179,6 +191,7 @@ pub async fn images(conversation: &ScriptedConversation, count: usize) -> Vec<St
             if saved.len() >= count {
                 return saved;
             }
+            free_for_picture(conversation);
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })

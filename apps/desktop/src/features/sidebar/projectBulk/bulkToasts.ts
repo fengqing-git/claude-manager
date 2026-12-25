@@ -3,10 +3,11 @@
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { accountTabHolding, endedTabHolding } from '@/features/claudeChat/history/historyActions';
 import { providerName } from '@/features/claudeChat/provider';
+import type { ProxyFix } from '@/features/errors/useProxyFix';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { currentLanguage, i18n, languageTag } from '@/i18n';
 import type { ErrorText } from '@/i18n/errorText';
-import type { ErrorCode, Provider } from '@/ipc/types';
+import type { ApiError, ErrorCode, Provider } from '@/ipc/types';
 import { formatList } from '@/lib/format';
 import { showToast } from '@/ui/Toast';
 import type { NotOpened, OpenEnd } from './openRun';
@@ -44,6 +45,8 @@ export interface EndSubject {
   proxyHidden: boolean;
   /** Goes to the account's page, wherever the person is by then. */
   goToAccount(): void;
+  /** What mends its proxy, where that kept it from coming up. */
+  fixOf(error: ApiError): ProxyFix | undefined;
 }
 
 /** The tab one that did not open has by now: another once it was tried again there. */
@@ -101,6 +104,7 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
     words.push(title + (currentLanguage() === 'en' ? '. ' : '。') + hint);
   }
   const first = failed.find((one) => tabOf(subject.slot, one));
+  const fix = stop?.kind === 'refused' ? subject.fixOf(stop.error) : undefined;
   const isWell =
     failed.length === 0 && also.length === 0 && (stop === null || stop.kind === 'person');
   showToast(
@@ -121,6 +125,8 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
             },
           }
         : {}),
+      // Nothing opens before that is done, whatever else went wrong.
+      ...(fix ? { action: fix } : {}),
     },
     // It may take minutes, with the person elsewhere: what went wrong waits to be read.
     isWell ? {} : { timeout: 0 },

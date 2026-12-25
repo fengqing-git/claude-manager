@@ -7,7 +7,11 @@ import { useHost } from '@/ipc/DaemonProvider';
 import type { CrewQuestion, CrewTask } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { useFormat, useNow } from '@/lib/useFormat';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { CommandPieces } from '@/ui/CommandPieces';
 import { CopyButton } from '@/ui/CopyButton';
+import { classNames } from '@/ui/classNames';
+import { commandParts } from '@/ui/commandText';
 import { showToast } from '@/ui/Toast';
 import { AlwaysAllow } from '../approval/AlwaysAllow';
 import { CommandSummary, LeadAdvice } from '../approval/ApprovalWords';
@@ -18,7 +22,6 @@ import { isAccount } from '../model/workers';
 import { TalkButton } from '../ui/TalkButton';
 import { useRefusal } from '../useRefusal';
 import styles from './ApprovalCard.module.css';
-import { commandParts } from './commandText';
 import { FootCard } from './FootCard';
 
 const TOASTS = {
@@ -92,17 +95,8 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
       {/* biome-ignore lint/a11y/useSemanticElements: a long command is a scrolled region. */}
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the keyboard scrolls it. */}
       <div className={styles.scroll} role="region" aria-labelledby={labelId} tabIndex={0}>
-        <pre className={styles.code}>
-          {parts.map((part, index) =>
-            part.isHidden ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
-              <mark key={index} className={styles.hidden}>
-                {part.text}
-              </mark>
-            ) : (
-              part.text
-            ),
-          )}
+        <pre className={classNames(styles.code, AS_WRITTEN)}>
+          <CommandPieces parts={parts} hidden={styles.hidden} />
         </pre>
       </div>
       <CopyButton

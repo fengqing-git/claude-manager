@@ -7,6 +7,7 @@ use cm_chat::conversation::{Fact, Interest, Observation, ScreenFact, TerminalDia
 use cm_chat_proto::ViewerKind;
 use pretty_assertions::assert_eq;
 use serde_json::json;
+use support::typing::{fills, free_for_picture};
 use support::{Harness, event, image};
 
 fn wants(harness: &Harness) -> Vec<ScreenFact> {
@@ -90,6 +91,7 @@ fn reads_the_image_markers_once_a_path_is_pasted_and_counts_them_anew_for_each_m
         "the box may still show the message before"
     );
     harness.screen(Observation::ImageMarkers(1));
+    free_for_picture(&mut harness);
     harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
     assert!(
         harness
@@ -98,11 +100,11 @@ fn reads_the_image_markers_once_a_path_is_pasted_and_counts_them_anew_for_each_m
             .contains(ScreenFact::ImageMarkers)
     );
     assert!(
-        harness.sent("fill_prompt").is_empty(),
+        fills(&harness).is_empty(),
         "markers seen before belong to another message"
     );
     harness.screen(Observation::ImageMarkers(1));
-    assert_eq!(harness.sent("fill_prompt").len(), 1);
+    assert_eq!(fills(&harness), ["see"]);
     assert!(
         !harness
             .conversation

@@ -186,6 +186,8 @@ impl Conversation {
             Some(Purpose::Flush) => self.flush_text(),
             Some(Purpose::Ready) => self.ready_timed_out(),
             Some(Purpose::Handover) => self.handover_timed_out(),
+            Some(Purpose::Untold) => self.enter_untold(),
+            Some(Purpose::Missing) => self.missing_due(),
             Some(Purpose::Delivery) => self.delivery_timed_out(),
             Some(Purpose::ModePress) => self.mode_press_timed_out(),
             Some(Purpose::FirstMode) => self.first_mode_timed_out(),

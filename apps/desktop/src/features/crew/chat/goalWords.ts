@@ -98,6 +98,11 @@ export function isAnewCause(
   return cause === 'record_too_large' || cause === 'started_anew' || cause === 'record_missing';
 }
 
+/** The program of its lead broke off, and is begun again under the conversation that goes on. */
+export function isReconnecting({ state, delay }: Pick<CrewGoal, 'state' | 'delay'>): boolean {
+  return state === 'running' && delay?.reason === 'claude';
+}
+
 /** What an answer of the goal's lead waits for just now, while it starts or runs. */
 export function delayWords(
   { delay, lead }: Pick<CrewGoal, 'delay' | 'lead'>,

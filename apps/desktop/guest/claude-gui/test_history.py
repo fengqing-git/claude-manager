@@ -164,6 +164,8 @@ class HistoryTest(unittest.TestCase):
         cases = [
             ('<pasted_content id="b191">\nerror: no module\n</pasted_content>\nwhy?', "why?"),
             ('<pasted_content id="b191">\nerror: no module\n</pasted_content>', "error: no module"),
+            ('\n\n<pasted_content id="b191">\nerror: no module\n</pasted_content id="b191">\nwhy?', "why?"),
+            ('\n\n<pasted_content id="b191">\nerror: no module\n</pasted_content id="b191">\n', "error: no module"),
             ("<system-reminder>x</system-reminder>\nFix the build", "Fix the build"),
             ("[Image #1] what is this?", "what is this?"),
             ("[Pasted text #1 +42 lines] explain", "explain"),
@@ -614,6 +616,62 @@ class HistoryTest(unittest.TestCase):
         self.write(KEY, [*records[:4], user("u4", "a1", "leave it"), put_in("n2", "n1", "hurry", **human)])
         items, _ = read_session(self.folder, KEY)
         self.assertEqual([item["text"] for item in items if item["k"] == "user"], ["fix the build", "leave it"])
+
+    def test_what_was_pasted_is_shown_without_claude_codes_marks(self):
+        def pasted(words):
+            return f'\n\n<pasted_content id="d590">\n{words}\n</pasted_content id="d590">\n'
+
+        log = 'Traceback\n\n  File "a.py"\n    x'
+        marks = pasted("mine").strip()
+        cases = [
+            (pasted(log), log),
+            (f"why? {pasted(log)}", f"why?\n\n{log}"),
+            (f"why?\n\n\n{pasted(log)}", f"why?\n\n{log}"),
+            (f"{pasted(log)}\n why?", f"{log}\n\n why?"),
+            (pasted("\n    indented\n"), "\n    indented\n"),
+            (f"a{pasted('b')}{pasted('c')}", "a\n\nb\n\nc"),
+            (f"{pasted('a ')}{pasted('b')}", "a \n\nb"),
+            # The same words pasted right behind: told once. For any difference both are.
+            (f"Fix it {pasted('Fix it')}", "Fix it"),
+            (f"{pasted('Fix it')}{pasted('Fix it')}", "Fix it"),
+            (f"Fix it {pasted('Fix it.')}", "Fix it\n\nFix it."),
+            (f"Now Fix it {pasted('Fix it')}", "Now Fix it\n\nFix it"),
+            (f"Fix it{pasted('Fix it')}\nand more", "Fix it\n\nFix it\n\nand more"),
+            # Not Claude Code's own.
+            (f"why do I see {marks}", f"why do I see {marks}"),
+            (marks.replace('"d590">', '"mine">'), marks.replace('"d590">', '"mine">')),
+            (marks[:-3], marks[:-3]),
+            (f"{marks} here", f"{marks} here"),
+            (marks.replace("<", "<\\"), marks.replace("<", "<\\")),
+            (marks.replace("</pasted_content id=\"d590\">", "</pasted_content>"),) * 2,
+            (marks.replace("</pasted_content id=\"d590\">", "</pasted_content id=\"d591\">"),) * 2,
+            (pasted("\n \n").strip(),) * 2,
+        ]
+        human = {"origin": {"kind": "human"}}
+        for text, words in cases:
+            with self.subTest(text=text):
+                said = {"type": "queued_command", "commandMode": "prompt", "prompt": text, **human}
+                put_in = {"type": "attachment", "uuid": "n1", "parentUuid": "u1", "attachment": said}
+                self.write(KEY, [user("u1", None, text), put_in])
+                items, _ = read_session(self.folder, KEY)
+                self.assertEqual([item["text"] for item in items], [words, words])
+        picture = [text_block(f"[Image #1] look {pasted(' look')}"), {"type": "image", "source": {"data": "QUJD"}}]
+        self.write(KEY, [user("u1", None, picture)])
+        items, _ = read_session(self.folder, KEY)
+        self.assertEqual([(item["text"], item["images"]) for item in items], [("look", 1)])
+        # A title still tells the person's words from what they pasted.
+        self.write(KEY, [user("u1", None, pasted("<root>\n<name>Widget</name>\n</root>"))])
+        self.assertEqual(summarize(self.folder, KEY)["title"], "Widget")
+        self.write(KEY, [user("u1", None, pasted("---"))])
+        self.assertEqual(summarize(self.folder, KEY)["title"], "---")
+
+    def test_marks_that_nothing_ends_hold_nothing_up(self):
+        unended = "".join(f'<pasted_content id="{at % 0x10000:04x}">\n' for at in range(200_000))
+        ended = '<pasted_content id="d590">\n</pasted_content id="d590">\n' * 100_000
+        for text in (unended, ended):
+            started = time.monotonic()
+            without_paste_marks(text)
+            self.assertLess(time.monotonic() - started, 5)
 
     def test_counts_images_and_drops_their_markers_and_bytes(self):
         content = [text_block("look [Image #1]"), {"type": "image", "source": {"data": "QUJD"}}]

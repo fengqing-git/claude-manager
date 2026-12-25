@@ -8,7 +8,7 @@ use std::time::Duration;
 use cm_chat_proto::ChatRef;
 use tokio::time::Instant;
 
-use super::inputs::Found;
+use super::inputs::{Found, Top};
 use crate::remote::list::words::Language;
 use crate::remote::push::policy::NEEDS_YOU_AFTER;
 
@@ -48,6 +48,8 @@ pub(crate) struct Ranked {
     pub(crate) is_you: bool,
     /// When it began working in this stretch, in Unix seconds.
     pub(crate) since: u64,
+    /// With `is_you`, what of it needs them first.
+    pub(crate) top: Option<Top>,
 }
 
 #[derive(Clone, Default)]
@@ -98,7 +100,7 @@ impl Stretch {
         }
         let needing: HashSet<&ItemKey> = found
             .iter()
-            .filter(|item| item.needs)
+            .filter(|item| item.needs && item.is_told.is_none())
             .map(|item| &item.key)
             .collect();
         self.need_since.retain(|key, _| needing.contains(key));
@@ -106,21 +108,28 @@ impl Stretch {
         let mut ranked = Vec::with_capacity(found.len());
         for item in found {
             let since = *self.first_seen.entry(item.key.clone()).or_insert(wall);
-            let is_you = item.needs && {
-                let at = *self.need_since.entry(item.key.clone()).or_insert(now) + NEEDS_YOU_AFTER;
-                if at > now {
-                    self.next_you = Some(self.next_you.map_or(at, |next| next.min(at)));
-                }
-                at <= now
+            let is_you = match item.is_told {
+                Some(is_told) => is_told,
+                None => item.needs && self.has_needed(&item.key, now),
             };
             self.shown.insert(item.key.clone(), item.title.clone());
             ranked.push(Ranked {
                 found: item,
                 is_you,
                 since,
+                top: None,
             });
         }
         ranked
+    }
+
+    /// Whether `key` has needed the person for five seconds.
+    fn has_needed(&mut self, key: &ItemKey, now: Instant) -> bool {
+        let at = *self.need_since.entry(key.clone()).or_insert(now) + NEEDS_YOU_AFTER;
+        if at > now {
+            self.next_you = Some(self.next_you.map_or(at, |next| next.min(at)));
+        }
+        at <= now
     }
 
     pub(crate) fn done(&self) -> u16 {

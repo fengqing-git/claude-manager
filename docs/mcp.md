@@ -94,6 +94,7 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 | `manual.rs` | 手動加入的伺服器：檢查、資料庫與鑰匙圈 |
 | `vm.rs`、`vm_protocol.rs` | VM 原生清單快取、來源帳號管理、有限大小的 metadata 與設定變更協定 |
 | `hub.rs`、`protocol.rs`、`limits.rs` | 每個帳號的 hub 對話、訊息檢查、連線上限 |
+| `hub_restarts.rs` | hub 結束後多久再啟動：沒有對話在等就越隔越久，有對話在等就馬上再試 |
 | `session.rs` | `claude` 工作階段開始前準備它的設定（給哪些由 `offer.rs` 算）：每一步、等多久、重試 |
 | `connection.rs`、`pipe.rs` | 一條連線兩個方向的搬運 |
 | `host_process.rs`、`command.rs`、`login_env.rs` | 在主機上啟動伺服器程式 |
@@ -104,6 +105,7 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 
 - Linux 進入 `Ready` 就以 `InstanceRuntime::open_service` 啟動 hub。這種工作階段不經過 daemon 的工作階段清單、不算活動（不會讓閒置的帳號一直開著）、不會開機、不等佈建。
 - hub 在 Linux 執行中結束時，2 秒後重啟，連續失敗時間隔加倍到最多 5 分鐘；跑超過 2 分鐘就算正常，間隔回到 2 秒。
+- 有對話停在「等 hub 起來」那一步時（Claude Code 與 Codex 都算）不等到那時候：馬上再試，一直不行就每 2 秒試一次，不會更密。沒有對話在等了，間隔再從 2 秒加倍。
 - Linux 離開 `Ready`（停止、當機）或帳號被丟掉時，這段期間所有連線一起結束，主機上的程式一併停止。
 
 ### 檢查每一個請求
@@ -249,6 +251,7 @@ project 的私有停用方式依據 [Claude Code 官方文件](https://code.clau
 | 單元測試 | `crates/cm-daemon/src/mcp/*` | 解析每種寫法與錯誤、`${…}` 展開、route 判斷、Windows 與 Unix 的指令搜尋、hub 訊息與行長上限、連線上限、每個工作階段的伺服器（優先順序、關閉後讓給下一個、和共用資料夾的關係）、產生的設定、手動加入的檢查、程式的環境與整個 group 的結束、連線兩個方向的搬運與逾時 |
 | 整合（daemon 內） | `crates/cm-daemon/src/mcp/tests.rs`、`crates/cm-daemon/src/mcp/hub_limits_tests.rs` | 暫存家目錄＋記憶體資料庫＋假的 Linux：每種不合格的請求都被拒絕（id、帳號、cwd、route、關閉的）；hub 的 port、stdio（主機上的 `cat`）與 forwarded（主機上的 TCP echo）連線真的通；工作階段的設定內容；手動加入的值留在鑰匙圈；經 hub 連開連關超過 128 條，兩層的名額每次都歸還，對話與帳號到頂時給 Claude Code 的原因與 log 的 `limit` 分得出來；三個帳號共用整台電腦 256 個程式的名額，forwarded 與 daemon 自己回答的不算，程式在 Claude Code 關閉、斷線、Linux 停止與帳號被刪除時都歸還 |
 | 開對話時 Linux 很慢 | `crates/cm-daemon/src/mcp/session_tests.rs`、`crates/cm-daemon/src/mcp/vm_tests.rs`、`crates/cm-guest/tests/python/mcp_account.py` | 登記或掃描慢 20 秒，開對話最多多等 5 秒；剛關掉的伺服器，對話開好時 Linux 的登記裡已經沒有它，登記寫不進去時由同名的一條擋住；寫設定慢 20 秒，等到為止；一直不行，協作的不開、使用者的照開並說一句；一次開十段都有；帳號剛啟動、還沒登記過就開的也齊；開對話時的詢問不影響設定頁的完整清單 |
+| hub 一直起不來 | `crates/cm-daemon/src/mcp/hub_restarts_tests.rs`、`crates/cm-daemon/src/mcp/codex/tests.rs` | 暫停的時鐘：沒有對話在等時，間隔照樣加倍到 5 分鐘；連續失敗五分鐘以後才好，Claude Code 與 Codex 的對話都在兩三秒內拿到工具；一直不行時每次至少隔 2 秒；對話不等了，間隔再加倍；Linux 停掉時馬上結束，不留下在等的 |
 | 內建回報（`cm-feedback`） | `crates/cm-daemon/src/mcp/feedback_tests.rs`、`crates/cm-daemon/src/feedback/claude/*`、`crates/cm-daemon/tests/feedback_claude.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，截圖由真的讀檔程式讀取（連結、資料夾、管線、太大、不是圖片都被拒絕）、文字遮蔽、重複與次數、關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/feedback.md` |
 | 內建分享頁（`cm-pages`） | `crates/cm-daemon/src/mcp/pages_tests.rs`、`crates/cm-daemon/src/share_pages/*`、`crates/cm-daemon/tests/share_pages.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，頁面由真的讀檔程式讀取（連結、不允許的類型、不存在都在上傳前被拒絕）、發布、更新、停用、列出、刪除，登出與關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/share-pages.md` |
 | 協作（`crew`、`task`） | `crates/cm-daemon/src/mcp/crew_tests.rs`、`crates/cm-daemon/src/crew/`、`crates/cm-daemon/tests/crew*.rs` | 每個 token 與帳號的檢查、結束後關閉、只有駕駛員與成員自己的工作階段拿到、名稱保留；其餘見 `docs/crew.md` |

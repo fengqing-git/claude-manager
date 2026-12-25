@@ -20,7 +20,7 @@
 
 ## 回報什麼
 
-除了下面的事件（Claude 的安全防護拒絕請求時也有，見〈安全防護的拒絕〉），被監控的席位也回報 Claude 的 5 小時與 7 天額度（用了多少、何時重置）、請求數與估算金額，由聊天外掛 `cm` 記錄、只送到 Claude Manager 伺服器（不推送給接收端），見 `docs/monitoring-usage.md`。另外回報席位的訂閱方案（下面的〈席位方案〉），以及 Linux 裡 Claude Code 的版本與 Claude Manager 的版本（〈版本〉）。
+除了下面的事件（Claude 的安全防護拒絕請求時也有，見〈安全防護的拒絕〉），被監控的席位也回報 Claude 的 5 小時與 7 天額度（用了多少、何時重置）、請求數與估算金額，由聊天外掛 `cm` 記錄、只送到 Claude Manager 伺服器（不推送給接收端），見 `docs/monitoring-usage.md`。另外回報席位的訂閱方案（下面的〈席位方案〉），以及 Linux 裡 Claude Code 的版本、Claude Manager 的版本與電腦是 macOS 還是 Windows（〈版本〉）。
 
 每個事件是 `{id, type, occurredAt, email, account, device, session, project, activity, reason}`，`session.refused` 另外有 `category`（其他類型沒有這個欄位）：`id` 是這裡產生的 UUID（伺服器與接收端以它去重），`occurredAt` 是毫秒精度的 UTC，`email` 是正規化後的席位，`account` 是帳號 id，`device` 是 `<資料>/auth/device-id`。
 
@@ -155,7 +155,7 @@
 - **兩邊登入不同的帳號**：帳號的席位仍由上面的規則決定（Claude Code 的登入優先），每個工作階段則各算各的：事件行的 `desktop` 是帳號自己的席位，或不是桌面版的工作階段，就算帳號的；是清單上的另一個席位，`session.*` 與用量就以那個 email 回報，並在它有工作階段開著時列進 `present`；不在清單上的就完全不回報，那個 email 也不離開這台電腦。工作階段中途換了人（桌面版換帳號、在終端機接續），對原本的席位送 `session.ended`，再以新的身分開始。`v: 1` 的行沒說是誰，照同一個工作階段之前的行。`vm.*`、代理、外掛、到期提醒、方案與版本只跟帳號的席位：伺服器的事件、用量與心跳以 email 為準，一個帳號可以同時有兩個席位的事件，但一個 Linux 只有一個代理，裝不下兩個席位的。
 - **只回報桌面版的對話**（擁有者 2026-12-02 決定；實作 `monitoring/run/desktops.rs`）：Claude Code 自己登入的 email 不在清單上、桌面版最後記錄的 email 在清單上時，`InstanceStatus.desktopMonitored` 為 `true`、`monitored` 不出現。
   - 回報：登入那個席位的桌面版對話的 `session.*`（含安全防護的拒絕）與用量（`cm` 在那些對話裡量到的），以席位的 email；開著至少一段這樣的對話時，席位列在 `present`（伺服器因此有 `client.online`／`client.offline`）。伺服器的合約以 email 為準，`present` 不要求有 `vm.*`，所以後端不用改。
-  - 不回報：Claude Code 自己的工作階段（終端機、App 的對話、協作）與它的 email、`vm.*`、`reporting.*`、`claude.signed_out`、方案與版本（`~/.claude.json` 的方案與 `claude --version` 是另一個帳號的）。
+  - 不回報：Claude Code 自己的工作階段（終端機、App 的對話、協作）與它的 email、`vm.*`、`reporting.*`、`claude.signed_out`、方案與 Claude Code 的版本（`~/.claude.json` 的方案與 `claude --version` 是另一個帳號的；Claude Manager 的版本與電腦是 macOS 還是 Windows 照樣記在席位上，見〈版本〉）。
   - 不算公司的帳號：不鎖代理、不裝接收端外掛、沒有到期提醒、複製限制照 `signedInAs`。`present` 帶出的公司代理與續期，因為沒有帳號登入那個席位而略過（後台會看到代理一直等待套用）。
   - 監控 hook 與 drop-in 照樣裝在 Linux 裡：Claude Code 的 hook 設定分不出桌面版與終端機，所以事件檔裡也有 Claude Code 自己工作階段的行，daemon 讀到就丟（`owners.rs`：沒有自己的席位時，行說是「自己的登入」就算不是任何人的）。被改動時照樣放回，只是不回報。
   - 桌面版換到另一個清單上的席位：hook 不動，每段對話照自己的 email。換到不在清單上的、席位移出清單、登出 Claude Manager、帳號刪除：結束回報中的工作階段（還在清單上才送），移除 hook（Linux 關著就記在 `cleanup.json`）。
@@ -250,9 +250,9 @@
 
 ## App 的提示
 
-`InstanceStatus.desktopMonitored` 為 `true` 的帳號（只回報桌面版的對話）：同樣的位置是「桌面版納管」標籤，圖示是桌面版的；說明寫明桌面版登入了團隊席位、Claude Code 登入的是別的帳號、不歸提供方管理，只列工作與工作類型、安全防護的拒絕、資料夾名稱、用量，並寫明不回報 Claude Code 自己的會話、Chat 分頁與沙箱開關機。側邊欄的小標記相同，列的無障礙名稱帶上「只回報桌面版的對話」。
+`InstanceStatus.desktopMonitored` 為 `true` 的帳號（只回報桌面版的對話）：同樣的位置是「桌面版納管」標籤，圖示是桌面版的；說明寫明桌面版登入了團隊席位、Claude Code 登入的是別的帳號、不歸提供方管理，傳給提供方的只列席位的 email 與代碼、工作階段的開始與結束、工作階段開著時 App 是否在線、工作與工作類型、是否在等你允許或回答、安全防護的拒絕、資料夾名稱，只存在 Claude Manager 伺服器上的只列用量（含額度何時恢復）、Claude Manager 的版本與電腦是 macOS 還是 Windows，並寫明不回報 Claude Code 自己的會話、Chat 分頁與沙箱開關機。側邊欄的小標記相同，列的無障礙名稱帶上「只回報桌面版的對話」。
 
-`InstanceStatus.monitored` 為 `true` 的帳號：帳號頁的標題列與帳號列表的那一列有「團隊納管」標籤（窄的時候只剩圖示），側邊欄的帳號列有一個小標記（列的無障礙名稱也帶上「團隊納管帳號」）。按標籤（滑鼠或鍵盤）打開說明：帳號的 Claude 由提供方管理；會回報 Linux 開機與關機、Claude 工作階段是否在工作與工作類型、Claude 安全防護拒絕請求的時間與類別，以及 Claude 自動換用其他模型的時間（不含請求的內容）、專案資料夾名稱、Claude 用量（5 小時與 7 天額度、請求數、估算金額）、Claude 訂閱方案（方案名稱、席位類型、計費方式）、Claude Code 與 Claude Manager 的版本；不回報對話、提示詞、程式碼、檔案名稱與內容；最後一行說桌面版要用這個帳號登入、只回報 Code 分頁，不含 Chat 分頁。帳號也有 Codex 時，兩種說明都多一行：Claude Manager 不會回報 Codex 的會話與用量。帳號選單的「開啟桌面版」在這種帳號下多一行「請用這個帳號登入」；公司管理過、但 Linux 現在不在席位上的帳號開桌面版時，帳號列提醒終端機要登入同一個公司帳號（上面的〈桌面版〉）。四種介面語言都有。
+`InstanceStatus.monitored` 為 `true` 的帳號：帳號頁的標題列與帳號列表的那一列有「團隊納管」標籤（窄的時候只剩圖示），側邊欄的帳號列有一個小標記（列的無障礙名稱也帶上「團隊納管帳號」）。按標籤（滑鼠或鍵盤）打開說明：帳號的 Claude 由提供方管理。回報的內容分兩段列（2026-12-25；以前寫成全部都傳給提供方），和隱私權政策說的同一件事：回報給 Claude Manager 與提供方的是席位的 email、裝置與帳號的代碼、Linux 開機、關機與意外停止、Claude 工作階段的開始與結束（只有編號）、席位登出、App 是否在線、回報中斷與恢復、工作階段是否在工作與工作類型、是否在等你允許或回答、Claude 安全防護拒絕請求的時間與類別，以及 Claude 自動換用其他模型的時間（不含請求的內容）、專案資料夾名稱；只存在 Claude Manager 伺服器上、不傳給提供方的是 Claude 用量（5 小時與 7 天額度用了多少、何時恢復、請求數、估算金額）、Claude 訂閱方案（方案名稱、席位類型、計費方式、用量等級）、Claude Code 與 Claude Manager 的版本、電腦是 macOS 還是 Windows。再下面寫明不回報對話、提示詞、程式碼、檔案名稱與內容，會員的 email、名稱與 IP 位址不傳給提供方；最後一行說桌面版要用這個帳號登入、只回報 Code 分頁，不含 Chat 分頁。帳號也有 Codex 時，兩種說明都多一行：Claude Manager 不會回報 Codex 的會話與用量。帳號選單的「開啟桌面版」在這種帳號下多一行「請用這個帳號登入」；公司管理過、但 Linux 現在不在席位上的帳號開桌面版時，帳號列提醒終端機要登入同一個公司帳號（上面的〈桌面版〉）。四種介面語言都有。
 
 有接收端外掛時，說明的最後列出每個外掛的名稱與狀態（安裝中、移除中有小的轉圈），並說明它們由提供方安排安裝、在 Linux 裡有完整權限；沒有外掛就不顯示這一段。有外掛失敗時，標籤變成琥珀色（不是紅色），標籤的名稱與提示帶上「N 個外掛出了問題」；失敗的外掛下面顯示 `detail`（可捲動、可選取、可複製）。
 

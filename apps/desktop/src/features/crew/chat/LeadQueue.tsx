@@ -16,6 +16,7 @@ import type { QueuedMessage } from '@/gen/proto';
 import { useListMotion } from '@/lib/motion/useListMotion';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
+import { ownWords, verdictIn } from '../task/frames';
 import { TalkButton } from '../ui/TalkButton';
 import styles from './LeadQueue.module.css';
 import { FIRST_KEY, forgetSaid, type Placed } from './outbox';
@@ -85,10 +86,14 @@ export function LeadQueue({
     if (!isShownEntry(entry?.key)) continue;
     const said = goal?.said.queued.get(prompt.id);
     const notes = leadNotesOf(prompt.text);
+    // To a member: what came of a command it asked to run, said as it will be once it is read, and
+    // the person's words without the board's part, which goes in with them.
+    const decided = goal ? null : verdictIn(prompt.text);
+    const words = goal ? notes.said : ownWords(notes.said);
     shown.push({
       id: said?.key ?? prompt.id,
       entry: prompt.id,
-      text: notes.said,
+      text: decided ? t(`crewTask.decided.${decided}`) : words,
       ...noteOf(notes),
       photos: prompt.images.length,
       isFailed: prompt.state === 'failed',

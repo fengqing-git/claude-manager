@@ -402,7 +402,7 @@ impl cm_remote::api::Computer for Describing {
     fn list_chats(
         &mut self,
         _: cm_chat_proto::ChatListQuery,
-    ) -> Result<cm_chat_proto::ChatListPage, NewError> {
+    ) -> Result<cm_remote::api::PhoneListPage, NewError> {
         unreachable!()
     }
     fn open_chat(
@@ -671,7 +671,7 @@ fn every_method_the_released_phone_calls_is_there_as_it_was() {
 #[test]
 fn notifications_of_the_crew_show_their_title_and_line() {
     let key = PushKey::generate().unwrap();
-    let capabilities = PhoneCapabilities::default();
+    let capabilities = PhoneCapabilities::all();
     let triggers = [
         PushTrigger::CrewTask {
             project: "g1a2b3",
@@ -680,6 +680,14 @@ fn notifications_of_the_crew_show_their_title_and_line() {
             member: "前端",
             need: PushCrewNeed::Question,
             question: Some("A 還是 B？"),
+        },
+        PushTrigger::CrewCommand {
+            project: "g1a2b3",
+            goal: "o1a2b3",
+            task: "t4k2az",
+            member: "前端",
+            question: "q0123456789ab",
+            command: "git push origin main",
         },
         PushTrigger::CrewGoal {
             project: "g1a2b3",
@@ -695,7 +703,7 @@ fn notifications_of_the_crew_show_their_title_and_line() {
             summary: Some("做完了"),
         },
     ];
-    for (trigger, code) in triggers.into_iter().zip(7..) {
+    for (trigger, code) in triggers.into_iter().zip([7, 7, 8, 9, 10]) {
         let target = PushTarget {
             computer: ComputerId::from_bytes([1; 16]),
             account: [0; 16],
@@ -707,9 +715,10 @@ fn notifications_of_the_crew_show_their_title_and_line() {
             capabilities: &capabilities,
         };
         let prefs = NotificationPrefs::new("zh-Hant-TW");
-        let message = PushMessage::build(trigger, &target, &prefs, |_, _| "一行".to_owned())
+        let mut message = PushMessage::build(trigger, &target, &prefs, |_, _| "一行".to_owned())
             .unwrap()
             .unwrap();
+        message.is_quiet = message.kind.needs_person();
         let mut ring = cm_remote::PushKeyRing::new(PushKey::from_bytes(key.as_bytes()).unwrap());
         let read = ring.open(&message.seal(&key).unwrap()).unwrap();
         assert_eq!(read.kind, PushKind::Other(code));

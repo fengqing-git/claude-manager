@@ -831,6 +831,13 @@ mod service {
         // A real runner's programs end with it, and its host with them; a scripted one has none.
         let account = InstanceId::from(chat.instance.as_uuid());
         lab.runners.account_stopped(account);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while lab.chat.runs(&chat) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
 
         let host = lab
             .chat

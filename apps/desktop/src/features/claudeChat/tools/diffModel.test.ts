@@ -97,6 +97,27 @@ describe('the change of a call', () => {
     expect(made && rows(made.entries)).toEqual(['7/- del b', '-/7 add c']);
     expect(toolFileDiff(edit({ tool: 'Bash', input: { command: 'ls' } }))).toBeNull();
   });
+
+  it('is of each place in the file until the patch has them all', () => {
+    const input = { file_path: '/w/src/a.rs', old_string: 'b', new_string: 'c', replace_all: true };
+    expect(toolFileDiff(edit({ input }))).toMatchObject({ isEverywhere: true, stats: null });
+    const places = [7, 90].map((at) => ({
+      oldStart: at,
+      oldLines: 1,
+      newStart: at,
+      newLines: 1,
+      lines: ['-b', '+c'],
+    }));
+    const made = toolFileDiff(edit({ input, detail: patch(places) }));
+    expect(made).toMatchObject({ isEverywhere: false, stats: { added: 2, removed: 2 } });
+    expect(made && rows(made.entries)).toEqual([
+      '7/- del b',
+      '-/7 add c',
+      '~',
+      '90/- del b',
+      '-/90 add c',
+    ]);
+  });
 });
 
 describe('folding a long change', () => {

@@ -6,6 +6,8 @@ tools gave something back since, and stays at the last:
 
   {"say": "some words"}
   {"call": "mcp__cm__start_session", "with": {"title": "some words"}}
+  {"patch": "*** Begin Patch…"}    changes files, as Codex does; Claude Code has no such tool
+  {"find": "some words"}           looks up tools it was not told of whole; what came is noted
 
 In it `{id}` is the last id the conversation was told that a sub-session goes by, and `{task}` the
 last of a task of the crew.

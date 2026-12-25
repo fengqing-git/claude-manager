@@ -336,7 +336,10 @@
       "position": "{current}/{total}",
       "positionLabel": "第 {current} 个，共 {total} 个",
       "details": "完整内容",
+      "everywhere": "文件里每一处都会换。",
+      "overwrites": "文件已经有的话，会整个换掉。",
       "truncated": "内容过长，这里只显示开头；完整内容请在终端中查看。",
+      "hidden": "里面有看不见的字符，已经标出来，请看清楚。",
       "remember": "始终允许",
       "wholeTool": "{tool} 的所有操作",
       "remembered": "已允许：{option}",
@@ -1012,6 +1015,7 @@
       "imageTooLarge": "图片太大，未显示缩略图",
       "diffExpand": "展开中间的 {count} 行",
       "newFile": "新文件",
+      "everywhere": "全部替换",
       "lineOld": "原行号",
       "lineNew": "新行号"
     },

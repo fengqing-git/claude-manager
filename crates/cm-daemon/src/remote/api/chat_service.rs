@@ -37,6 +37,7 @@ use super::watch_feed::WatchFeed;
 use crate::chat::current::ChatNow;
 use crate::chat::phone_fit::fit_snapshot;
 use crate::chat::{ChatService, DesktopChanges, Viewer};
+use crate::crew::DecidedCommands;
 
 /// Room in one answer for what goes around a page or a snapshot.
 const AROUND: usize = 1024;
@@ -265,6 +266,13 @@ impl Chats for ServiceChats {
         self.service.hidden.is_told()
     }
 
+    async fn decided_in(&self, chat: &ChatRef) -> DecidedCommands {
+        match self.machine.daemon() {
+            Ok(daemon) => daemon.crew.decided_in(&chat.session).await,
+            Err(_) => DecidedCommands::default(),
+        }
+    }
+
     async fn current(&self, chat: &ChatRef) -> Option<ChatState> {
         self.service.current(chat).await.ok().map(state_of)
     }
@@ -296,6 +304,10 @@ impl Chats for ServiceChats {
 
     fn live(&self, account: InstanceId) -> Vec<ChatListEntry> {
         self.service.live_list(account)
+    }
+
+    fn asks_itself(&self, entry: &ChatListEntry) -> bool {
+        self.service.asks_itself(entry)
     }
 
     fn subscribe(&self) -> broadcast::Receiver<ChatChange> {

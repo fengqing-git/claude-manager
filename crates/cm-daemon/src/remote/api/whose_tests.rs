@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
-use cm_chat_proto::{ChatListChanged, ChatListEntry, ConversationState, Provider as Named};
-use cm_remote::api::{AccountCodex, ComputerPlatform, ComputerSummary};
+use cm_chat_proto::{ChatListEntry, ConversationState, Provider as Named};
+use cm_remote::api::{AccountCodex, ComputerPlatform, ComputerSummary, PhoneListEntry};
 
 use super::*;
 use crate::remote::testing::accounts::summary;
@@ -173,9 +173,11 @@ fn an_account_goes_and_comes_with_its_claude_for_an_older_phone() {
 fn a_phone_that_knows_codex_hears_everything_as_it_happens() {
     let [_, _, codex] = accounts();
     let mut hearing = Hearing::new(ears(&[PhoneFeature::Codex]));
-    let said = ComputerEvent::ChatListChanged(ChatListChanged {
-        entry: listed(&codex),
-    });
+    let entry = PhoneListEntry {
+        listed: listed(&codex),
+        asked_by: None,
+    };
+    let said = ComputerEvent::ChatListChanged { entry };
     for event in [changed(&codex), said.clone(), removed(&codex)] {
         assert_eq!(hearing.hears(event.clone()), Some(event));
     }

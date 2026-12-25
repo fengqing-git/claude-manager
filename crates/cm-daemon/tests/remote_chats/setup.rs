@@ -221,18 +221,27 @@ impl Computer {
         crate::link::pushes(&self.front, key)
     }
 
-    /// The notification of a card that `is_it` takes, waited for.
+    /// The notification of an approval that `is_it` takes, waited for.
     pub async fn approval(
+        &self,
+        phone: &mut PhoneLink,
+        is_it: impl Fn(&PushMessage) -> bool,
+    ) -> PushMessage {
+        let is_one = |message: &PushMessage| message.kind == PushMessageKind::Approval;
+        self.notified(phone, |message| is_one(message) && is_it(message))
+            .await
+    }
+
+    /// The notification of a card that `is_it` takes, waited for.
+    pub async fn notified(
         &self,
         phone: &mut PhoneLink,
         is_it: impl Fn(&PushMessage) -> bool,
     ) -> PushMessage {
         let deadline = tokio::time::Instant::now() + NOTIFIED_WITHIN;
         loop {
-            let mut pushed = self.pushes(&phone.push_key).into_iter();
-            if let Some(message) =
-                pushed.find(|message| message.kind == PushMessageKind::Approval && is_it(message))
-            {
+            let pushed = self.pushes(&phone.push_key).into_iter();
+            if let Some(message) = pushed.into_iter().find(&is_it) {
                 return message;
             }
             assert!(

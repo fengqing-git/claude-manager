@@ -3,11 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use cm_chat_proto::limits::{MAX_TOOL_OUTPUT_BYTES, cut_bytes};
+use cm_chat_proto::limits::{MAX_TOOL_OUTPUT_BYTES, cut_bytes, cut_chars};
 use cm_chat_proto::{ItemBody, notice};
 
 use super::items::Entry;
 use super::text::BlockKind;
+use super::typing::is_unseen;
 use super::{Attention, Conversation, new_item};
 use crate::translate::{block_item_id, notice_of};
 use crate::wire::BridgeEvent;
@@ -20,8 +21,9 @@ const ENDS_HANDOVER: [&str; 3] = [
 ];
 const MAX_REF_KEY_CHARS: usize = 120;
 
-/// A message's words to match it by: no image markers, white space as single spaces.
-pub(super) fn prompt_key(text: &str) -> String {
+/// `text` as it is told from others: without image markers and what nobody sees, which the CLI adds
+/// and takes out, white space as single spaces.
+pub(super) fn plain_words(text: &str) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("[Image #") {
@@ -36,8 +38,13 @@ pub(super) fn prompt_key(text: &str) -> String {
         }
     }
     kept.push_str(rest);
-    let joined = kept.split_whitespace().collect::<Vec<_>>().join(" ");
-    cm_chat_proto::limits::cut_chars(&joined, MAX_REF_KEY_CHARS).to_owned()
+    kept.retain(|c| !is_unseen(c));
+    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A message's words to match it by.
+pub(super) fn prompt_key(text: &str) -> String {
+    cut_chars(&plain_words(text), MAX_REF_KEY_CHARS).to_owned()
 }
 
 /// Where a prompt of the person's comes from, typed here or in the terminal, as the plugin names
@@ -61,6 +68,7 @@ impl Conversation {
         }
         if code == notice::SUBMIT_FAILED {
             self.delivery.unrecorded.all_lost();
+            self.forget_entered();
         }
         let params = if detail.is_empty() {
             BTreeMap::new()
@@ -77,9 +85,12 @@ impl Conversation {
 
     fn on_user(&mut self, text: &str, origin: &str, images: u32) {
         if is_persons(origin) {
-            for key in self.delivery.unrecorded.told(text) {
+            self.entered_by_person(text);
+            for key in self.prompt_was_told(text) {
                 self.keys.unstarted(&key, false);
             }
+        } else {
+            self.enter_was_told(text, false);
         }
         let count = (images as usize).min(self.delivery.sent_images.len());
         let images: Vec<_> = self.delivery.sent_images.drain(..count).collect();
@@ -94,31 +105,38 @@ impl Conversation {
 
     /// Gives the oldest message still waiting for its id in the session file the one it now
     /// has, and tells the viewers. Messages reach the file in the order they were sent; the
-    /// words must agree too.
-    fn attach_reference(&mut self, reference: &str, text: &str) {
+    /// words must agree too. Whether one has it.
+    fn attach_reference(&mut self, reference: &str, text: &str) -> bool {
         if self
             .items
             .iter()
             .any(|entry| entry.reference.as_deref() == Some(reference))
         {
-            return;
+            return true;
         }
         let key = prompt_key(text);
         let found = self.items.iter().find(|entry| {
-            matches!(&entry.item.body, ItemBody::User { text, .. }
-                if entry.reference.is_none() && prompt_key(text).starts_with(&key))
-        });
-        if let Some(id) = found.map(|entry| entry.item.id.clone()) {
-            self.change_item(&id, |entry| {
-                entry.reference = Some(reference.to_owned());
-                if let ItemBody::User {
-                    reference: shown, ..
-                } = &mut entry.item.body
-                {
-                    *shown = Some(reference.to_owned());
+            entry.reference.is_none()
+                && match (&entry.prompt, &entry.item.body) {
+                    (Some(prompt), _) => prompt.starts_with(&key),
+                    (None, ItemBody::User { text, .. }) => prompt_key(text).starts_with(&key),
+                    _ => false,
                 }
-            });
-        }
+        });
+        let Some(id) = found.map(|entry| entry.item.id.clone()) else {
+            return false;
+        };
+        self.change_item(&id, |entry| {
+            entry.reference = Some(reference.to_owned());
+            entry.prompt = None;
+            if let ItemBody::User {
+                reference: shown, ..
+            } = &mut entry.item.body
+            {
+                *shown = Some(reference.to_owned());
+            }
+        });
+        true
     }
 
     fn on_command_output(&mut self, name: &str, args: &str, text: &str) {
@@ -164,6 +182,7 @@ impl Conversation {
     }
 
     fn add_command(&mut self, name: &str, text: &str) {
+        self.delivery.command_ran(name);
         let id = self.next_item_id("command");
         let body = ItemBody::Command {
             name: name.to_owned(),
@@ -179,7 +198,9 @@ impl Conversation {
                 origin,
                 images,
             } => self.on_user(text, origin, *images),
-            BridgeEvent::TurnStart { session, .. } => self.on_turn_start(session.as_deref()),
+            BridgeEvent::TurnStart { turn, session } => {
+                self.on_turn_start(turn, session.as_deref());
+            }
             BridgeEvent::Text { text, .. } | BridgeEvent::Thinking { text, .. } => {
                 let kind = if matches!(event, BridgeEvent::Text { .. }) {
                     BlockKind::Text
@@ -228,11 +249,20 @@ impl Conversation {
             }
             BridgeEvent::ToolEnd { .. } => self.on_tool_end(event),
             BridgeEvent::UserRef { reference, text } => {
-                self.reach_referred(text);
-                self.attach_reference(reference, text);
+                let is_shown = self.attach_reference(reference, text);
+                self.reach.reference = (!is_shown).then(|| (reference.clone(), text.clone()));
             }
             BridgeEvent::UserRead { text } => {
+                if self.reach.reference.is_some() {
+                    // Of a prompt nothing was told of before.
+                    self.entered_by_person(text);
+                }
+                self.enter_was_told(text, false);
+                self.delivery.was_read(text);
                 self.reach_read(text);
+                if let Some((reference, beginning)) = self.reach.reference.take() {
+                    self.attach_reference(&reference, &beginning);
+                }
                 self.delivery.unrecorded.recorded(text);
             }
             BridgeEvent::Compact { is_on } => self.on_compact(*is_on),
@@ -287,6 +317,7 @@ impl Conversation {
                 self.turn.is_awaiting = false;
                 self.turn.is_queued_handover = false;
                 self.delivery.unrecorded.all_lost();
+                self.doubt_entered();
                 self.add_notice(notice::EVENTS_LOST, &lost.to_string());
                 self.compaction_told_over();
             }
@@ -421,6 +452,10 @@ mod tests {
     fn matches_messages_by_their_words_alone() {
         assert_eq!(prompt_key("second [Image #1] look"), "second look");
         assert_eq!(prompt_key("second   look"), "second look");
+        assert_eq!(
+            prompt_key("\u{feff}se\u{200b}cond \u{200e}look"),
+            "second look"
+        );
         assert_eq!(prompt_key(&"x".repeat(300)).len(), MAX_REF_KEY_CHARS);
     }
 }

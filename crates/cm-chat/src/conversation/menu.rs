@@ -11,9 +11,9 @@ use super::Conversation;
 use super::effects::{CommandOutcome, CommandRefused, Request};
 use super::timers::Purpose;
 
-const ESCAPE: &str = "\u{1b}";
+pub(super) const ESCAPE: &str = "\u{1b}";
 /// How long after Esc the message the menu turned away goes again: the CLI redraws its box.
-const CLOSE_WAIT_MS: u64 = 600;
+pub(super) const CLOSE_WAIT_MS: u64 = 600;
 
 /// What holds the terminal's keys when the plugin turns a fill away for a dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +42,15 @@ impl Menu {
     pub(super) fn prompt(&self) -> Option<&TerminalPrompt> {
         self.prompt.as_ref()
     }
+
+    /// Enter would pick one of its options.
+    pub(super) fn takes_enter(&self) -> bool {
+        self.prompt().is_some_and(takes_enter)
+    }
+}
+
+fn takes_enter(prompt: &TerminalPrompt) -> bool {
+    prompt.options.iter().any(|option| option.is_selected)
 }
 
 impl Conversation {
@@ -86,6 +95,8 @@ impl Conversation {
 
     /// The screen shows what the menu that holds the keys is, or no longer shows one.
     pub(super) fn on_menu_drawn(&mut self, prompt: Option<TerminalPrompt>) {
+        let is_covered = prompt.as_ref().is_some_and(takes_enter);
+        self.delivery.covers_box(is_covered);
         if let Some(menu) = &mut self.menu {
             menu.prompt = prompt;
         }

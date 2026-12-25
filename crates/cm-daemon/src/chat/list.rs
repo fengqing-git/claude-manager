@@ -19,7 +19,7 @@ use tokio::time::Instant;
 
 use super::handlers::check;
 use super::runners::RunnerStatus;
-use super::service::{ChatService, Live};
+use super::service::{ChatService, Found, Live};
 
 /// A conversation's entry is told at most this often, unless it comes to need the person or is
 /// unseen no more.
@@ -110,6 +110,17 @@ impl ChatService {
         let mut live = self.live_entries(None);
         live.retain(|entry| !hidden.contains(&entry.chat.session));
         live
+    }
+
+    /// Whether what `entry` needs the person for is asked by a card of the daemon's own, and by no
+    /// agent.
+    pub(crate) fn asks_itself(&self, entry: &ChatListEntry) -> bool {
+        let Found::Live(live) = self.find(&entry.chat) else {
+            return false;
+        };
+        let status = live.runner.status();
+        let status = status.borrow();
+        status.but_for_own_card.is_some() && status.status.need == entry.need
     }
 
     /// The live conversations, one entry each.

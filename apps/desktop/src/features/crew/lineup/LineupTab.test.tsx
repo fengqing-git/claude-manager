@@ -4,6 +4,7 @@ import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
+import { REST_MS } from './edits/projectEdits';
 import { LineupTab } from './LineupTab';
 import {
   cardLabel,
@@ -162,6 +163,8 @@ describe('a card’s editor', () => {
   });
 
   it('says kindly that a name is taken, keeps none of it, and puts the old one back', async () => {
+    // A busy machine may take longer than the rest between two keys, which would keep 「測」.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     const view = open();
     await view.user.click(await findCard('後端'));
     const box = await editor('後端');
@@ -171,6 +174,7 @@ describe('a card’s editor', () => {
     expect(await within(box).findByText('「測試」已經有了，換個名字吧')).toBeVisible();
     await view.user.tab();
     expect(name).toHaveValue('後端');
+    await act(() => vi.advanceTimersByTimeAsync(REST_MS));
     expect(view.call.mock.calls.some(([method]) => method === 'crew.updateMember')).toBe(false);
     view.unmount();
   });

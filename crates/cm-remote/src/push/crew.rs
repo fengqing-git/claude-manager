@@ -1,8 +1,8 @@
 //! What a notification of 協作 is about: which task or goal, whose, and what it waits for.
 
 use super::fields::{
-    CREW_GOAL, CREW_MEMBER, CREW_NEED, CREW_PROJECT, CREW_TASK, CUT_MEMBER, KIND_CREW_GOAL,
-    KIND_CREW_REPLY, KIND_CREW_TASK, KIND_CREW_WORKER,
+    CREW_GOAL, CREW_MEMBER, CREW_NEED, CREW_PROJECT, CREW_QUESTION, CREW_TASK, CUT_MEMBER,
+    KIND_CREW_GOAL, KIND_CREW_REPLY, KIND_CREW_TASK, KIND_CREW_WORKER,
 };
 use super::limits::{MAX_CREW_ID_LEN, MAX_MEMBER_LEN};
 use super::message::{PushMessageKind, PushText};
@@ -22,6 +22,9 @@ pub struct PushCrew {
     /// The member card that does the task.
     pub member: Option<PushText>,
     pub need: Option<PushCrewNeed>,
+    /// With [`PushCrewNeed::Command`], and only then: the question's id, which an answer names.
+    /// Another question of the same task has another.
+    pub question: Option<String>,
 }
 
 impl PushCrew {
@@ -39,7 +42,13 @@ impl PushCrew {
             task: task.map(str::to_owned),
             member,
             need,
+            question: None,
         }
+    }
+
+    /// Whether it asks to approve a command, and says all an answer has to name.
+    pub(super) fn asks_command(&self) -> bool {
+        self.need == Some(PushCrewNeed::Command) && self.task.is_some() && self.question.is_some()
     }
 
     /// Whether it names what `kind` is about.
@@ -53,7 +62,7 @@ impl PushCrew {
     }
 
     pub(super) fn check(&self) -> Result<(), FormatError> {
-        for id in [&self.project, &self.goal, &self.task]
+        for id in [&self.project, &self.goal, &self.task, &self.question]
             .into_iter()
             .flatten()
         {
@@ -61,6 +70,10 @@ impl PushCrew {
         }
         if let Some(member) = &self.member {
             check_text(&member.text, Text::Shown, MAX_MEMBER_LEN, "the member")?;
+        }
+        let names_question = self.question.is_some() || self.need == Some(PushCrewNeed::Command);
+        if names_question && !self.asks_command() {
+            return Err(FormatError::Value("the crew question"));
         }
         match self.need {
             Some(PushCrewNeed::Other(code)) if PushCrewNeed::of_code(code).is_known() => {
@@ -94,8 +107,11 @@ impl PushCrew {
         {
             fields.field(CREW_MEMBER, member.text.as_bytes())?;
         }
-        match self.need {
-            Some(need) => fields.field_u8(CREW_NEED, need.code()),
+        if let Some(need) = self.need {
+            fields.field_u8(CREW_NEED, need.code())?;
+        }
+        match &self.question {
+            Some(question) => fields.field(CREW_QUESTION, question.as_bytes()),
             None => Ok(()),
         }
     }
@@ -108,6 +124,11 @@ impl PushCrew {
                 .map(|field| field.text(Text::Identifier, MAX_CREW_ID_LEN))
                 .transpose()
         };
+        let need = fields
+            .optional(CREW_NEED, "the crew need")
+            .map(Field::u8)
+            .transpose()?
+            .map(PushCrewNeed::of_code);
         Ok(Self {
             project: id(CREW_PROJECT)?,
             goal: id(CREW_GOAL)?,
@@ -121,11 +142,8 @@ impl PushCrew {
                     text,
                     is_cut: cut & CUT_MEMBER != 0,
                 }),
-            need: fields
-                .optional(CREW_NEED, "the crew need")
-                .map(Field::u8)
-                .transpose()?
-                .map(PushCrewNeed::of_code),
+            need,
+            question: id(CREW_QUESTION)?.filter(|_| need == Some(PushCrewNeed::Command)),
         })
     }
 }
@@ -173,11 +191,16 @@ pub enum PushCrewNeed {
     Lineup,
     /// `crew4`: a thread of the goal's board is handed to the person to decide.
     Thread,
+    /// `quickApprove`: a member asks the person to approve a command. The notification says it
+    /// ([`PushMessageDetail::Command`](super::PushMessageDetail::Command)) where all of it can be
+    /// read there; else what it offers says where to decide: in the app with 拒絕, only at the
+    /// computer with nothing.
+    Command,
     /// One a newer computer added, by its code.
     Other(u8),
 }
 
-const NEEDS: [PushCrewNeed; 21] = [
+const NEEDS: [PushCrewNeed; 22] = [
     PushCrewNeed::Question,
     PushCrewNeed::Worker,
     PushCrewNeed::TaskFolder,
@@ -199,6 +222,7 @@ const NEEDS: [PushCrewNeed; 21] = [
     PushCrewNeed::Report,
     PushCrewNeed::Lineup,
     PushCrewNeed::Thread,
+    PushCrewNeed::Command,
 ];
 
 impl PushCrewNeed {

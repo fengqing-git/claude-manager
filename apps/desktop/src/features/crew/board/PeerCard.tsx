@@ -77,8 +77,8 @@ export function PeerCard({
   project,
   digest: { posts, isAnswerCame, more },
 }: {
-  /** The row's id in the transcript. */
-  id: string;
+  /** The row's id in the transcript; left out inside a row that holds several messages. */
+  id?: string | undefined;
   project: string;
   digest: Digest;
 }) {

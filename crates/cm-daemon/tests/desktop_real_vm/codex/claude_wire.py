@@ -1,8 +1,10 @@
 """The offline model as the official Claude Code hears it: Anthropic's Messages API on loopback."""
 import json
+import re
 import time
 
 OTHERWISE = "That is all."
+SERVERS_TOOL = re.compile(r"mcp__[\w-]+?__\w+")
 
 
 def texts(message):
@@ -28,8 +30,17 @@ def last_said(body, find):
     return "", None, given
 
 
+def found(body):
+    """The servers' tools that its last look-up brought."""
+    last = (body.get("messages") or [{}])[-1].get("content") or []
+    results = [block for block in last if isinstance(block, dict) and block.get("type") == "tool_result"]
+    return sorted(set(SERVERS_TOOL.findall(json.dumps(results))))
+
+
 def block_of(does):
     """One step as a block of an answer: how it begins, its pieces, and why the answer ends."""
+    if "find" in does:
+        does = {"call": "ToolSearch", "with": {"query": does["find"], "max_results": 60}}
     if "call" in does:
         block = {"type": "tool_use", "id": f"toolu_{time.time_ns()}", "name": does["call"], "input": {}}
         return block, [{"type": "input_json_delta", "partial_json": json.dumps(does["with"])}], "tool_use"
@@ -49,8 +60,8 @@ def message(body, content, reason):
 def whole(body, does):
     """An answer in one piece, for who did not ask for a stream."""
     block, pieces, reason = block_of(does)
-    if "call" in does:
-        block["input"] = does["with"]
+    if block["type"] == "tool_use":
+        block["input"] = json.loads(pieces[0]["partial_json"])
     else:
         block["text"] = "".join(piece["text"] for piece in pieces)
     return message(body, [block], reason)

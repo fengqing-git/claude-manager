@@ -29,8 +29,12 @@ export interface Digest {
   more: number;
 }
 
-/** The digest's first line (`[Crew board] Claude Manager brings you posts…`). */
-export const DIGEST_HEAD = '[Crew board]';
+/**
+ * The digest's first line, whole: its middle differs between versions, and one that goes on after
+ * its last sentence is someone's who quotes it.
+ */
+const DIGEST_LINE =
+  /^\[Crew board\] Claude Manager brings you posts from the goal's board\. [^\n]*Do not post thanks or acknowledgements\.(?=\n|$)/;
 
 /** Claude Manager's line, outside any post, before the answer a waiting member is woken with. */
 const ANSWER_CAME =
@@ -114,38 +118,60 @@ function scan(text: string): { posts: PeerPost[]; outside: string[] } {
 }
 
 /**
- * Every post block in `text`, in order. A block ends only at the closing line with its own
- * boundary: a closing line with any other, or an opening line, inside its words is words. One
- * whose closing line never comes takes the rest of the text.
+ * The post blocks `text` is made of, in order; none where anything else stands in it. A block ends
+ * only at the closing line with its own boundary: a closing line with any other, or an opening
+ * line, inside its words is words. One whose closing line never comes takes the rest of the text.
  */
 export function postBlocks(text: string): PeerPost[] {
-  return scan(text).posts;
+  const { posts, outside } = scan(text);
+  return outside.every((line) => line.trim() === '') ? posts : [];
 }
 
 /**
- * A board digest; null for any other text. Only a message that begins with the digest's own first
- * line is one: the same words further down are someone's words about it. Outside its posts only
- * Claude Manager writes, so only there its lines on a woken wait and on posts left over count.
- * A digest whose posts cannot be told apart is one post.
+ * A board digest; null for any other text. Only one that is a digest from its first word to its
+ * last is one: words that merely begin the same, or stand beside its posts, are someone's. Outside
+ * its posts only Claude Manager writes, so only there its lines on a woken wait and on posts left
+ * over count.
  */
 export function readDigest(text: string): Digest | null {
-  const normal = text.replace(/^\s+/, '');
-  if (!normal.startsWith(DIGEST_HEAD)) return null;
-  const firstBreak = normal.indexOf('\n');
-  const { posts, outside } = scan(firstBreak < 0 ? '' : normal.slice(firstBreak + 1));
-  let isAnswerCame = false;
-  let more = 0;
-  const words: string[] = [];
-  for (const line of outside) {
-    const said = line.trim();
-    const left = MORE.exec(said);
-    if (ANSWER_CAME.test(said)) isAnswerCame = true;
-    else if (left) more = Number(left[1]);
-    else words.push(line);
+  const words = text.trim();
+  const end = digestEnd(words);
+  if (end === 0 || end < words.length) return null;
+  const { posts, outside } = scan(words);
+  const left = outside.map((line) => MORE.exec(line)?.[1]).find((count) => count !== undefined);
+  return {
+    posts,
+    isAnswerCame: outside.some((line) => ANSWER_CAME.test(line)),
+    more: Number(left ?? 0),
+  };
+}
+
+/** Where the post block opened by the line at `from` ends, cut off or not; 0 for any other line. */
+export function blockEnd(text: string, from: number): number {
+  const [line = ''] = text.slice(from).split('\n', 1);
+  const opening = OPENING.exec(line);
+  if (!opening) return 0;
+  const closing = `\n<<<end ${opening[1]}>>>`;
+  const closed = text.indexOf(closing, from + line.length);
+  return closed < 0 ? text.length : closed + closing.length;
+}
+
+/**
+ * Where the digest that begins `text` ends, whatever comes after it: its posts and Claude
+ * Manager's lines on them each stand a blank line after what is before them. 0 where none of
+ * those is under its first line. One whose posts the member read on the board before it came may
+ * hold the line on how many more wait and no post.
+ */
+export function digestEnd(text: string): number {
+  const first = DIGEST_LINE.exec(text)?.[0].length ?? 0;
+  let end = first;
+  while (end > 0 && text.startsWith('\n\n', end)) {
+    const from = end + 2;
+    const [line = ''] = text.slice(from).split('\n', 1);
+    const isSaid = ANSWER_CAME.test(line) || MORE.test(line);
+    const next = isSaid ? from + line.length : blockEnd(text, from);
+    if (next === 0) break;
+    end = next;
   }
-  if (posts.length === 0) {
-    const plain = words.join('\n').trim();
-    if (plain) posts.push(plainPost(unescaped(plain)));
-  }
-  return { posts, isAnswerCame, more };
+  return end > first ? end : 0;
 }

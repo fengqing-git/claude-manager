@@ -215,7 +215,7 @@
       "goal": "{count, plural, one {Its task is closed} other {All # tasks are closed}}"
     },
     "exchanges": {
-      "asked": "{from} and {to} have gone back and forth {count, plural, one {# time} other {# times}} in “{title}” without anyone else saying a word, so they’ve paused. Let them go on?",
+      "asked": "{from} and {to} have gone back and forth {count, plural, one {once} other {# times}} in “{title}” without anyone else saying a word, so they’ve paused. Let them go on?",
       "goOn": "Go on",
       "goOnAbout": "Let them go back and forth {count, plural, one {# more time} other {# more times}}",
       "stopHere": "Stop here",

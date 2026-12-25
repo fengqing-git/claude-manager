@@ -8,6 +8,8 @@
 //! the associated data, the plaintext padded to [`LIVE_PAD`]-byte blocks. The bytes, every field
 //! and a test vector are in `docs/daemon-chat/push-format.md` (即時動態).
 
+#[cfg(test)]
+mod command_tests;
 mod fit;
 mod kdf;
 mod seal;

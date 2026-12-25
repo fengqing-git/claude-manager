@@ -217,6 +217,50 @@ fn refuses_cursors_and_limits_it_did_not_give() {
     assert_eq!(history.page(None, None).unwrap().items.len(), 8);
 }
 
+/// An item's whole text, piece by piece.
+fn whole(history: &mut History, id: &str) -> String {
+    let mut text = String::new();
+    let mut offset = 0;
+    loop {
+        let piece = history.item_text(id, offset).unwrap();
+        text.push_str(&piece.text);
+        match piece.next {
+            Some(next) => offset = next,
+            None => return text,
+        }
+    }
+}
+
+#[test]
+fn a_long_paste_counts_and_comes_whole_as_it_is_shown() {
+    let scratch = scratch();
+    let long = "長的紀錄\n".repeat(12_000);
+    let long = long.trim();
+    let pasted =
+        format!("\n\n<pasted_content id=\"d590\">\n{long}\n</pasted_content id=\"d590\">\n");
+    let records = [
+        user("a", None, json!(format!("why? {pasted}"))),
+        user("b", Some("a"), json!(format!("{long} {pasted}"))),
+    ];
+    write(scratch.path(), &records, b"");
+    let mut history = open(scratch.path());
+    let items = history.page(None, None).unwrap().items;
+    for (item, shown) in items
+        .iter()
+        .zip([format!("why?\n\n{long}"), long.to_owned()])
+    {
+        let ItemBody::User {
+            text, text_total, ..
+        } = &item.body
+        else {
+            panic!("a message");
+        };
+        assert!(text.len() <= 64 * 1024 && shown.starts_with(text.as_str()));
+        assert_eq!(*text_total, Some(u32::try_from(shown.len()).unwrap()));
+        assert!(whole(&mut history, &item.id) == shown, "{}", item.id);
+    }
+}
+
 #[test]
 fn long_texts_come_whole_by_item_text() {
     let scratch = scratch();
@@ -247,18 +291,6 @@ fn long_texts_come_whole_by_item_text() {
     };
     assert!(text.len() <= 64 * 1024 && long.starts_with(text.as_str()));
     assert_eq!(*text_total, Some(u32::try_from(long.len()).unwrap()));
-    let whole = |history: &mut History, id: &str| {
-        let mut text = String::new();
-        let mut offset = 0;
-        loop {
-            let piece = history.item_text(id, offset).unwrap();
-            text.push_str(&piece.text);
-            match piece.next {
-                Some(next) => offset = next,
-                None => return text,
-            }
-        }
-    };
     assert_eq!(whole(&mut history, &page.items[0].id), long);
     let call = calls(&page.items)[0];
     assert_eq!(call.output_total, Some(60_000));

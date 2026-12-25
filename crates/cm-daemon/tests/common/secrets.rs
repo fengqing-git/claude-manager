@@ -1,12 +1,16 @@
 //! A secret store that a test can make fail, as a keychain does.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use cm_model::{ProxyCredentials, ProxyId};
 use cm_platform::{SecretError, SecretStore};
+use tokio::sync::oneshot;
+use tokio::time::timeout;
 use zeroize::Zeroizing;
+
+use super::patience;
 
 /// What fails while it is set.
 #[derive(Clone, Default)]
@@ -17,7 +21,18 @@ pub struct Faults {
     pub nodes_stuck: Arc<AtomicBool>,
     /// Storing one waits instead, as for an answer to a prompt.
     pub nodes_held: Arc<AtomicBool>,
+    /// The next read of one waits as this says.
+    next_read: Arc<Mutex<Option<Hold>>>,
 }
+
+/// What a read tells once it is there, and what it waits for then.
+struct Hold {
+    came: oneshot::Sender<()>,
+    released: mpsc::Receiver<()>,
+}
+
+/// A read that waits until this is dropped.
+pub struct HeldRead(mpsc::Sender<()>);
 
 impl Faults {
     pub fn wrap(self, inner: Arc<dyn SecretStore>) -> Arc<dyn SecretStore> {
@@ -25,6 +40,19 @@ impl Faults {
             inner,
             faults: self,
         })
+    }
+
+    /// From this call on, the next read of a proxy's Xray node waits. The future ends once that
+    /// read is there.
+    pub fn hold_node_read(&self) -> impl Future<Output = HeldRead> {
+        let (came, comes) = oneshot::channel();
+        let (release, released) = mpsc::channel();
+        *self.next_read.lock().unwrap() = Some(Hold { came, released });
+        async move {
+            let read = timeout(patience(), comes).await;
+            read.expect("a node is read in time").unwrap();
+            HeldRead(release)
+        }
     }
 }
 
@@ -60,6 +88,12 @@ impl SecretStore for FlakySecrets {
     }
 
     fn proxy_core(&self, proxy: ProxyId) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        let hold = self.faults.next_read.lock().unwrap().take();
+        if let Some(hold) = hold {
+            let _ = hold.came.send(());
+            // Nothing is ever sent: it ends when the other side is dropped.
+            let _ = hold.released.recv();
+        }
         self.inner.proxy_core(proxy)
     }
 

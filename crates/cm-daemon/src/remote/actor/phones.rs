@@ -64,6 +64,7 @@ impl Actor {
                 }
                 self.secrets = Secrets::Read(pairings);
                 self.reconcile_switches().await;
+                self.take_up_owed();
             }
             Err(error) => {
                 let _ = error.to_api();

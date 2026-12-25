@@ -13,6 +13,7 @@ pub(crate) const NAME: &str = "Zoe 的 iPhone";
 
 pub(crate) struct FakePhone {
     pub(crate) device: DeviceId,
+    pub(crate) platform: Platform,
     pub(crate) keys: StaticKeypair,
     pub(crate) versions: ProtocolVersions,
     computer: Option<PublicKey>,
@@ -37,6 +38,7 @@ impl FakePhone {
     pub(crate) fn new(device: u8) -> Self {
         Self {
             device: DeviceId::from_bytes([device; 16]),
+            platform: Platform::Ios,
             keys: StaticKeypair::generate().expect("a key"),
             versions: protocol_versions(),
             computer: None,
@@ -54,7 +56,7 @@ impl FakePhone {
         let invite = PairingInvite::decode(qr, &[server]).expect("a valid invite");
         let hello = PhoneHello {
             device_name: NAME.to_owned(),
-            platform: Platform::Ios,
+            platform: self.platform,
             app_version: "1.0.3".to_owned(),
             protocol_versions: self.versions.clone(),
         };

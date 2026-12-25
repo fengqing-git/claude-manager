@@ -3,21 +3,20 @@ import { useTranslation } from 'react-i18next';
 import { TranscriptFrame } from '@/features/claudeChat/ChatTranscript';
 import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { askedBefore } from '@/features/claudeChat/crew/memberCalls';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
 import { TasksWait } from '@/features/claudeChat/tasks/TasksWait';
 import { openTasksPanel } from '@/features/claudeChat/tasks/tasksActions';
 import { useKeptRows } from '@/features/claudeChat/transcript/keptRows';
 import type { Row } from '@/features/claudeChat/transcript/rows';
 import { showEarlier } from '@/features/claudeChat/viewer/daemonWatch';
-import { pluginWords } from '@/features/plugins/pluginWords';
 import type { CrewTask } from '@/ipc/types';
-import { PeerCard } from '../board/PeerCard';
 import { TranscriptSkeleton } from '../chat/ConversationSkeleton';
 import { LeadQueue } from '../chat/LeadQueue';
 import { useChatRun, WithTasksPanel } from '../chat/LeadTranscript';
-import { MessageRow } from '../live/MessageRow';
 import { framedWords } from './frames';
 import styles from './TaskBody.module.css';
+import { TaskMessage } from './TaskMessage';
 
 const NO_ITEMS: readonly ChatItem[] = [];
 
@@ -48,35 +47,27 @@ export function TaskChat({
   // What 駕駛員 asked for opens it, and what it says later is framed: its words, not the person's;
   // a teammate's from the board are framed too, and show as whose they are. A plugin's words are
   // marked as that plugin's, and go under its name.
-  const first = hasEarlier ? undefined : rows[0]?.id;
+  const top = rows[0]?.id;
+  const first = hasEarlier ? undefined : top;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: with `top`, for what a row answers may be among the rows that came in above.
   const renderRow = useCallback(
     (row: Row) => {
       if (row.kind !== 'user') return undefined;
-      const said = pluginWords(row.text);
-      const framed = said ? null : framedWords(row.text, row.id === first);
-      if (framed?.kind === 'peer') {
-        return <PeerCard id={row.id} project={task.project} digest={framed.digest} />;
-      }
-      const text = said?.text ?? framed?.text;
-      if (text === undefined) return undefined;
-      const from = said ? 'plugin' : 'leader';
+      const said = framedWords(row.text, row.id === first, () =>
+        askedBefore(useChatStore.getState().chats[chatKey]?.items ?? NO_ITEMS, row.id),
+      );
+      if (!said) return undefined;
       return (
-        <MessageRow
-          id={row.id}
+        <TaskMessage
+          row={row}
+          said={said}
+          chatKey={chatKey}
           name={task.workerName}
           project={task.project}
-          message={{
-            kind: 'message',
-            from,
-            ...(said ? { plugin: said.plugin } : {}),
-            text,
-            images: [],
-            delivery: null,
-          }}
         />
       );
     },
-    [first, task.workerName, task.project],
+    [top, first, chatKey, task.workerName, task.project],
   );
   if (!isRead) return <TranscriptSkeleton />;
   if (items.length === 0 && !isLive) {

@@ -4,8 +4,11 @@ import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useCrewClosedTitles, useCrewOpenTasks } from '@/ipc/crewQueries';
 import type { CrewRule, CrewRuleHit } from '@/ipc/types';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { CommandPieces } from '@/ui/CommandPieces';
+import { classNames } from '@/ui/classNames';
+import { commandParts } from '@/ui/commandText';
 import { Spinner } from '@/ui/Spinner';
-import { commandParts } from '../task/commandText';
 import { LoadProblem } from '../ui/LoadProblem';
 import { useCrewNav } from '../useCrewNav';
 import { useWhen } from '../useWhen';
@@ -15,17 +18,8 @@ import styles from './RulesSheet.module.css';
 function HitCommand({ command }: { command: string }) {
   const parts = useMemo(() => commandParts(command), [command]);
   return (
-    <code className={styles.hitCommand}>
-      {parts.map((part, index) =>
-        part.isHidden ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
-          <mark key={index} className={styles.hidden}>
-            {part.text}
-          </mark>
-        ) : (
-          part.text
-        ),
-      )}
+    <code className={classNames(styles.hitCommand, AS_WRITTEN)}>
+      <CommandPieces parts={parts} hidden={styles.hidden} />
     </code>
   );
 }

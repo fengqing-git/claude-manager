@@ -1,8 +1,8 @@
 //! When this computer sends its summaries: a change goes 15 seconds
-//! after the last send at the soonest, the changes meanwhile folded into one; work starting, a
-//! need becoming urgent, a phone's preferences or key changing go at once; a heartbeat every 10
-//! minutes while anything works; and once the last item went, 20 seconds of grace before `done`
-//! is said once.
+//! after the last send at the soonest, the changes meanwhile folded into one; work starting, the
+//! top need becoming another or going away, a phone's preferences or key changing go at once; a
+//! heartbeat every 10 minutes while anything works; and once the last item went, 20 seconds of
+//! grace before `done` is said once.
 
 use std::time::Duration;
 
@@ -14,9 +14,18 @@ pub(crate) const HEARTBEAT: Duration = Duration::from_secs(10 * 60);
 /// How long nothing works before `done`: a queue's next message or 駕駛員's next turn often
 /// starts within it.
 pub(crate) const GRACE: Duration = Duration::from_secs(20);
-/// An urgent need waits this long, so that the card's notification that goes at the same moment
+/// A need that came waits this long, so that the card's notification that goes at the same moment
 /// is recorded and its answer offered.
 pub(crate) const SETTLE: Duration = Duration::from_secs(1);
+
+/// What is new of the top need since the phones were told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum News {
+    /// Another one is on top, or its notification went out or was taken back.
+    Came,
+    /// The one they were told of needs nobody any more.
+    Went,
+}
 
 /// What to do now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,8 +54,8 @@ pub(crate) struct Pace {
     said: Said,
     /// When the last item went.
     empty_since: Option<Instant>,
-    /// When a need first counted as urgent, while one does.
-    urgent_since: Option<Instant>,
+    /// When a need came that the phones are yet to be told of.
+    came_at: Option<Instant>,
     /// Something changed since the last send.
     is_dirty: bool,
     /// A phone's preferences or key changed, or a phone was added.
@@ -82,29 +91,30 @@ impl Pace {
             return soonest(&[heartbeat, Some(since + GRACE)]);
         }
         let coalesced = self.is_dirty.then_some(sent_at + COALESCE);
-        let settled = self
-            .urgent_since
-            .filter(|_| !self.said.urgent)
-            .map(|since| since + SETTLE);
+        let settled = self.came_at.map(|at| at + SETTLE);
         soonest(&[heartbeat, coalesced, settled])
     }
 
-    /// What to do at `now`, with something at work or not, and urgent or not.
-    pub(crate) fn decide(&mut self, now: Instant, active: bool, urgent: bool) -> Step {
+    /// Whether nothing goes at `now`, as the server said.
+    pub(crate) fn is_blocked(&self, now: Instant) -> bool {
+        self.blocked_until.is_some_and(|until| now < until)
+    }
+
+    /// What to do at `now`, with something at work or not, and `news` of what needs the person.
+    pub(crate) fn decide(&mut self, now: Instant, active: bool, news: Option<News>) -> Step {
         if let Some(until) = self.blocked_until {
             if now < until {
                 return Step::Wait;
             }
             self.blocked_until = None;
         }
-        if !urgent || !active {
-            self.urgent_since = None;
+        if news != Some(News::Came) || !active {
+            self.came_at = None;
         }
         if !active {
-            return self.decide_idle(now);
+            return self.decide_idle(now, news);
         }
         self.empty_since = None;
-        let urgent_since = urgent.then(|| *self.urgent_since.get_or_insert(now));
         let build = |always| Step::Build {
             always,
             is_grace: false,
@@ -112,11 +122,12 @@ impl Pace {
         if !self.said.active || self.is_forced {
             return build(true);
         }
-        let settled = urgent_since
-            .filter(|_| !self.said.urgent)
-            .map(|since| since + SETTLE);
-        if settled.is_some_and(|at| at <= now) {
-            return build(true);
+        match news {
+            Some(News::Went) => return build(false),
+            Some(News::Came) if *self.came_at.get_or_insert(now) + SETTLE <= now => {
+                return build(true);
+            }
+            _ => {}
         }
         let sent_at = self.sent_at.unwrap_or(now);
         if sent_at + HEARTBEAT <= now {
@@ -128,7 +139,7 @@ impl Pace {
         Step::Wait
     }
 
-    fn decide_idle(&mut self, now: Instant) -> Step {
+    fn decide_idle(&mut self, now: Instant, news: Option<News>) -> Step {
         if !self.said.active {
             return Step::Wait;
         }
@@ -137,9 +148,10 @@ impl Pace {
             return Step::Done;
         }
         let heartbeat = self.sent_at.unwrap_or(now) + HEARTBEAT;
-        if self.is_forced || heartbeat <= now {
+        let always = self.is_forced || heartbeat <= now;
+        if always || news.is_some() {
             return Step::Build {
-                always: true,
+                always,
                 is_grace: true,
             };
         }
@@ -150,6 +162,7 @@ impl Pace {
     pub(crate) fn sent(&mut self, now: Instant, said: Said) {
         self.sent_at = Some(now);
         self.said = said;
+        self.came_at = None;
         self.is_dirty = false;
         self.is_forced = false;
         if !said.active {
@@ -159,6 +172,7 @@ impl Pace {
 
     /// The summaries were built again and said nothing new.
     pub(crate) fn unchanged(&mut self) {
+        self.came_at = None;
         self.is_dirty = false;
     }
 
@@ -166,6 +180,11 @@ impl Pace {
     pub(crate) fn block(&mut self, until: Instant) {
         self.blocked_until = Some(until);
         self.said = Said::default();
+    }
+
+    /// Nothing goes for as long as nothing of `other` does.
+    pub(crate) fn block_as(&mut self, other: &Self) {
+        self.blocked_until = other.blocked_until;
     }
 }
 
@@ -181,8 +200,10 @@ mod tests {
         start + Duration::from_secs(seconds)
     }
 
+    /// With a need that is told of once and stays.
     fn decide(pace: &mut Pace, now: Instant, (active, urgent): (bool, bool)) -> Step {
-        pace.decide(now, active, urgent)
+        let news = (urgent && !pace.said().urgent).then_some(News::Came);
+        pace.decide(now, active, news)
     }
 
     fn send(pace: &mut Pace, now: Instant, (active, urgent): (bool, bool)) {
@@ -230,6 +251,45 @@ mod tests {
         pace.changed();
         assert_eq!(decide(&mut pace, at(start, 5), URGENT), Step::Wait);
         assert_eq!(pace.next_deadline(), Some(at(start, 19)));
+    }
+
+    #[test]
+    fn another_need_on_top_settles_as_the_first_one_did_and_one_that_went_does_not_wait() {
+        let start = Instant::now();
+        let mut pace = Pace::default();
+        decide(&mut pace, start, URGENT);
+        send(&mut pace, start, URGENT);
+        let came = Some(News::Came);
+        assert_eq!(pace.decide(at(start, 3), true, came), Step::Wait);
+        assert_eq!(pace.next_deadline(), Some(at(start, 3) + SETTLE));
+        assert_eq!(pace.decide(at(start, 4), true, came), ALWAYS);
+        send(&mut pace, at(start, 4), URGENT);
+        assert_eq!(pace.next_deadline(), Some(at(start, 4) + HEARTBEAT));
+        assert_eq!(
+            pace.decide(at(start, 5), true, Some(News::Went)),
+            IF_CHANGED
+        );
+        pace.unchanged();
+        assert_eq!(pace.decide(at(start, 6), true, None), Step::Wait);
+    }
+
+    #[test]
+    fn a_need_that_goes_as_everything_stops_is_taken_back_before_the_grace_is_over() {
+        let start = Instant::now();
+        let mut pace = Pace::default();
+        decide(&mut pace, start, URGENT);
+        send(&mut pace, start, URGENT);
+        assert_eq!(
+            pace.decide(at(start, 5), false, Some(News::Went)),
+            Step::Build {
+                always: false,
+                is_grace: true
+            }
+        );
+        send(&mut pace, at(start, 5), WORKING);
+        assert_eq!(pace.decide(at(start, 6), false, None), Step::Wait);
+        assert_eq!(pace.next_deadline(), Some(at(start, 25)));
+        assert_eq!(pace.decide(at(start, 25), false, None), Step::Done);
     }
 
     #[test]
@@ -287,6 +347,7 @@ mod tests {
         decide(&mut pace, start, WORKING);
         send(&mut pace, start, WORKING);
         pace.block(at(start, 6 * 3600));
+        assert!(pace.is_blocked(at(start, 3600)) && !pace.is_blocked(at(start, 6 * 3600)));
         assert_eq!(decide(&mut pace, at(start, 3600), URGENT), Step::Wait);
         assert_eq!(pace.next_deadline(), Some(at(start, 6 * 3600)));
         assert_eq!(decide(&mut pace, at(start, 6 * 3600), WORKING), ALWAYS);

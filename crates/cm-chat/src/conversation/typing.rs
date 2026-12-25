@@ -11,8 +11,23 @@ pub(super) fn sanitize(text: &str) -> String {
         .collect()
 }
 
+/// Characters nobody sees. The CLI takes some out of what goes in, and which depends on what stands
+/// around them.
+pub(super) fn is_unseen(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{61c}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
+        | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}'
+        | '\u{feff}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+fn is_direction_mark(c: char) -> bool {
+    matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Without marks of direction: the CLI takes them out of a paste at its Enter, and waits for
+/// another.
 pub(super) fn pasted(text: &str) -> String {
-    format!("{PASTE_START}{}{PASTE_END}", sanitize(text))
+    let typed = sanitize(text).replace(is_direction_mark, "");
+    format!("{PASTE_START}{typed}{PASTE_END}")
 }
 
 /// `/` and a name, as the CLI tells its slash commands. A first word with another `/` in it is a
@@ -115,6 +130,14 @@ mod tests {
         assert_eq!(
             pasted("a\u{1b}[201~b\tc\n"),
             "\u{1b}[200~a[201~b\tc\n\u{1b}[201~"
+        );
+    }
+
+    #[test]
+    fn pastes_no_mark_of_direction() {
+        assert_eq!(
+            pasted("\u{200f}a\u{202a}b\u{202c} \u{2067}c\u{2069} \u{1f469}\u{200d}\u{1f4bb}"),
+            "\u{1b}[200~ab c \u{1f469}\u{200d}\u{1f4bb}\u{1b}[201~"
         );
     }
 }

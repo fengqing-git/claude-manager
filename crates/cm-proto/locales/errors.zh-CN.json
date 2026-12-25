@@ -341,7 +341,7 @@
   },
   "account_archive_source_changed": {
     "title": "账号的文件在复制期间发生了变化",
-    "hint": "请确认账号已停止、浏览器已关闭，然后重新导出。"
+    "hint": "请确认账号已停止，然后重新导出。导出完成前，请不要更改它的设置和代理服务器。"
   },
   "account_copy_restricted": {
     "title": "这个账号登录的是公司管理的 Claude 账号",
@@ -368,7 +368,7 @@
     "hint": "这个磁盘的格式（例如 FAT32）单个文件最大 4 GB。请存到其他磁盘，或将磁盘格式化为 exFAT。"
   },
   "browser_core_damaged": {
-    "title": "此安装的浏览器文件不完整",
+    "title": "Claude Manager 的程序文件不完整",
     "hint": "请重新安装 Claude Manager，然后重试。"
   },
   "auth_required": {

@@ -223,7 +223,7 @@ describe('the current folder in the conversation list', () => {
       }),
     );
     await waitFor(() => expect(marked(tree)).toEqual([]));
-    await newConversation(user, '這臺電腦');
+    await newConversation(user, '這台電腦');
     await waitFor(() =>
       expect(openTabs()).toMatchObject([{ cwd: expect.stringMatching(/\/Claude Manager\/Work$/) }]),
     );
@@ -238,7 +238,7 @@ describe('the current folder in the conversation list', () => {
     const scratch = await rowOf(tree, /^scratch，/);
     await user.click(within(scratch).getByText('scratch'));
     expect(marked(tree)).toEqual([]);
-    await newConversation(user, '這臺電腦');
+    await newConversation(user, '這台電腦');
     unmount();
   });
 
@@ -253,7 +253,7 @@ describe('the current folder in the conversation list', () => {
     const tree = await list();
     const inside = await rowOf(tree, /^my-app，目前的資料夾，1 段對話$/);
     expect(inside.querySelector('svg.lucide-monitor')).toBeNull();
-    const outside = await rowOf(tree, /^這臺電腦，\d+ 段對話$/);
+    const outside = await rowOf(tree, /^這台電腦，\d+ 段對話$/);
     expect(outside.querySelector('svg.lucide-monitor')).not.toBeNull();
     unmount();
   });

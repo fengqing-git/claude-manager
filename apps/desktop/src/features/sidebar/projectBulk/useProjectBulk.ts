@@ -11,6 +11,7 @@ import { hasChosenBoth, rememberBothChosen } from '@/features/accounts/startChoi
 import { desktopInUse, hasLiveTabs } from '@/features/accounts/startChoice/startSides';
 import { hasDesktopApp, namedInList, saidProvider } from '@/features/claudeChat/provider';
 import { requestCloseTabs } from '@/features/claudeChat/worktree/worktreeClose';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { agentTrouble, isAgentComing } from '@/features/terminal/agentInstall';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { isThisComputer } from '@/features/workspace/thisComputer';
@@ -18,7 +19,7 @@ import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { desktopAppFor } from '@/ipc/desktopApp';
 import { useFolders } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { InstanceView, Provider } from '@/ipc/types';
+import type { ApiError, InstanceView, Provider } from '@/ipc/types';
 import { projectNames, wholeName } from '../projectPaths';
 import { rowProvider, rowSaid } from '../rowProvider';
 import type { RowTitle } from '../rowTitles';
@@ -127,8 +128,9 @@ export function useProjectBulk(
   const [opening, setOpening] = useState<OpenAsk | null>(null);
   const [closing, setClosing] = useState<CloseAsk | null>(null);
   // Looking where they are open takes a moment: what is decided then goes by how things are then.
-  const latest = useRef({ view, tree, titles });
-  latest.current = { view, tree, titles };
+  const fixOf = useProxyFix();
+  const latest = useRef({ view, tree, titles, fixOf });
+  latest.current = { view, tree, titles, fixOf };
 
   const bridge = desktopAppFor(host);
   const statuses = desktopStatusesOf(bridge);
@@ -202,8 +204,12 @@ export function useProjectBulk(
     }));
     if (isFirstBesideDesktop(chosenOnes)) rememberBothChosen(statuses, instance);
     const goToAccount = () => void navigate({ to: '/accounts/$slot', params: { slot } });
+    const subject = {
+      ...{ slot, account, proxyHidden: isProxyHidden(view), goToAccount },
+      fixOf: (error: ApiError) => latest.current.fixOf(error, instance),
+    };
     void openMany({ instance, slot, project, name, agent }, items, tools).then((end) =>
-      sayOpened(end, { slot, account, proxyHidden: isProxyHidden(view), goToAccount }),
+      sayOpened(end, subject),
     );
   };
 

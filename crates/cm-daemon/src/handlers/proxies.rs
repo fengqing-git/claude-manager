@@ -395,9 +395,15 @@ pub(crate) async fn check(
     asked_by: AskedBy,
     is_for_claude: bool,
 ) -> Result<Checked, ApiError> {
-    let version = daemon.regions.version(id);
-    let (proxy, upstream) = crate::proxy_upstream::load(&daemon.store, &daemon.secrets, id).await?;
-    let exits = daemon.regions.exits(id, version);
+    let (exits, proxy, upstream) = loop {
+        let version = daemon.regions.version(id);
+        let (proxy, upstream) =
+            crate::proxy_upstream::load(&daemon.store, &daemon.secrets, id).await?;
+        // Changed while they were read, these are the settings of a later version.
+        if daemon.regions.version(id) == version {
+            break (daemon.regions.exits(id, version), proxy, upstream);
+        }
+    };
     let (exit_ip, geolocation) = (&daemon.endpoints.exit_ip, &daemon.endpoints.geolocation);
     let is_hidden = crate::hidden_proxy::is_row(&proxy);
     let question = Question {

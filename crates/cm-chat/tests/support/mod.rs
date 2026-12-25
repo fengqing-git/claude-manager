@@ -395,6 +395,11 @@ impl Harness {
         self.now = until;
     }
 
+    /// When the next timer goes off.
+    pub fn next_timer(&self) -> Option<i64> {
+        self.timers.iter().map(|(due, _)| *due).min()
+    }
+
     /// Lets streamed text be numbered.
     pub fn flush(&mut self) {
         self.advance(100);

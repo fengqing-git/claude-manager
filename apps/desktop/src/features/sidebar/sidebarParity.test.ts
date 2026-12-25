@@ -50,7 +50,7 @@ interface SidebarCase {
   projects: IndexedProject[];
   conversations: IndexedConversation[];
   labels: ConversationLabel[];
-  /** The accounts' own folders (「這臺電腦」). */
+  /** The accounts' own folders (「這台電腦」). */
   workspaces: string[];
   tasks: Record<string, DesktopRunningTask[]>;
   expected?: Expected;

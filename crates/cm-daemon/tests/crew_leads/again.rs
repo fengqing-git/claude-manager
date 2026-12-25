@@ -9,7 +9,7 @@ use cm_daemon::testing::ScriptedConversation;
 use cm_model::InstanceId;
 use cm_proto::TeamHandoverCause;
 use jiff::Timestamp;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::common::eventually;
 use crate::support::{
@@ -317,15 +317,23 @@ async fn a_turn_that_fails_after_its_lead_was_paused_is_the_next_ones_to_go_on_w
     crew.stop().await;
 }
 
+/// The plugin says so to what it was `asked`.
+fn has_a_draft(work: &ScriptedConversation, asked: &Value) {
+    work.line(event(json!({
+        "kind": "prompt_filled", "requestId": asked["requestId"],
+        "isFilled": false, "refusal": "draft",
+    })));
+}
+
 /// The person's draft stands in the box, which takes no words then.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_told_so_that_never_began_leaves_it_to_the_next() {
     let (crew, work) = cut_short(SOON).await;
     let fill = filled_with(&work, GOES_ON).await;
-    work.line(event(json!({
-        "kind": "prompt_filled", "requestId": fill["requestId"],
-        "isFilled": false, "refusal": "draft",
-    })));
+    has_a_draft(&work, &fill);
+    // Nor is it the last message that stands there.
+    eventually(|| async { work.sent("fill_prompt").last() != Some(&fill) }).await;
+    has_a_draft(&work, work.sent("fill_prompt").last().unwrap());
     pause_its_card(&crew);
     let personal = next_lead(&crew, crew.personal).await;
     let line = entered(&personal, CONTINUE).await;

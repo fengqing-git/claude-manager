@@ -54,7 +54,7 @@
       "linkReading": "リンクを読み取っています…",
       "linkRead": "リンクを読み取りました",
       "linkReadAnnouncement": "{protocol} のリンクを読み取りました：{address}",
-      "server": "サーバー",
+      "server": "サーバ",
       "withCredentials": "ユーザ名とパスワードあり",
       "removeLink": "リンクを削除",
       "keepSavedLink": "保存済みのリンクに戻す",

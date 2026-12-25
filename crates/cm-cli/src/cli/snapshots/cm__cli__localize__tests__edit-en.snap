@@ -58,7 +58,7 @@ Options:
           The Claude Code version to hold the account to, such as 2.1.325 (2.1.325 or newer): it is installed exactly and does not update itself. latest follows the newest release and lets Claude Code update itself (the default). A change applies the next time the account starts
 
       --lan-access <LAN_ACCESS>
-          Let the sandbox and the account browser reach private (LAN) addresses directly from this computer
+          Let the sandbox, Google Chrome inside it included, reach private (LAN) addresses directly from this computer
           
           [possible values: on, off]
 

@@ -2,6 +2,7 @@ import { type CSSProperties, Fragment, type ReactNode, useMemo, useRef, useState
 import { useTranslation } from 'react-i18next';
 import styles from './DiffView.module.css';
 import { useOpenOnFind } from './find/findReveal';
+import { GivenText } from './permission/GivenText';
 import type { InputDiff } from './toolActivity';
 import {
   type DiffEntry,
@@ -34,11 +35,11 @@ function digitsOf(entries: readonly DiffEntry[]): number {
 }
 
 /** The mark, then the text; a wrapped line goes on under the text, not under the mark. */
-function Code({ row }: { row: DiffRow }) {
+function Code({ row, isGiven }: { row: DiffRow; isGiven: boolean }) {
   return (
     <span className={styles.codeLine}>
       <span className={styles.mark}>{MARKS[row.kind]}</span>
-      <span className={styles.text}>{row.text}</span>
+      <span className={styles.text}>{isGiven ? <GivenText text={row.text} /> : row.text}</span>
     </span>
   );
 }
@@ -58,11 +59,13 @@ function NumberedRows({
   fold,
   digits,
   notes,
+  isGiven,
 }: {
   entries: readonly DiffEntry[];
   fold: { at: number; node: ReactNode } | null;
   digits: number;
   notes: DiffNotes | undefined;
+  isGiven: boolean;
 }) {
   const { t } = useTranslation();
   const columns = notes ? 4 : 3;
@@ -110,7 +113,7 @@ function NumberedRows({
                   <td className={styles.number}>{entry.oldNumber ?? ''}</td>
                   <td className={styles.number}>{entry.newNumber ?? ''}</td>
                   <td className={styles.code}>
-                    <Code row={entry} />
+                    <Code row={entry} isGiven={isGiven} />
                   </td>
                 </tr>
                 {under && (
@@ -135,9 +138,11 @@ function NumberedRows({
 function PlainRows({
   entries,
   fold,
+  isGiven,
 }: {
   entries: readonly DiffEntry[];
   fold: { at: number; node: ReactNode } | null;
+  isGiven: boolean;
 }) {
   return (
     <div className={styles.plain}>
@@ -151,7 +156,7 @@ function PlainRows({
           ) : (
             // biome-ignore lint/suspicious/noArrayIndexKey: rows of one fixed change.
             <div key={index} className={styles.line} data-kind={entry.kind}>
-              <Code row={entry} />
+              <Code row={entry} isGiven={isGiven} />
             </div>
           );
         return fold && index === fold.at ? [fold.node, row] : row;
@@ -165,6 +170,9 @@ function PlainRows({
  * A change to one file. `whole` (cards) draws every line and leaves scrolling to its frame; `row`
  * (a tool row) folds the middle of a long change and scrolls past 320px. `isBare` leaves the
  * frame and its head to the caller; `notes` go with a change whose line numbers are known.
+ * `isGiven` is for one the person is asked to let through: it is drawn as what a call was given,
+ * and whoever asks says above it that it is for each place in the file. `isOverwriting` is for one
+ * that gives all the file will hold: nobody knows how many lines that takes out of it.
  */
 export function DiffView({
   diff,
@@ -172,12 +180,16 @@ export function DiffView({
   labelledBy,
   isBare = false,
   notes,
+  isGiven = false,
+  isOverwriting = false,
 }: {
   diff: InputDiff | FileDiff;
   layout?: 'whole' | 'row';
   labelledBy?: string;
   isBare?: boolean;
   notes?: DiffNotes;
+  isGiven?: boolean;
+  isOverwriting?: boolean;
 }) {
   const { t } = useTranslation();
   const [isUnfolded, setIsUnfolded] = useState(false);
@@ -206,10 +218,11 @@ export function DiffView({
       />
     ),
   };
+  const drawn = { entries, fold, isGiven };
   const rows = file.hasNumbers ? (
-    <NumberedRows entries={entries} fold={fold} digits={digitsOf(file.entries)} notes={notes} />
+    <NumberedRows {...drawn} digits={digitsOf(file.entries)} notes={notes} />
   ) : (
-    <PlainRows entries={entries} fold={fold} />
+    <PlainRows {...drawn} />
   );
   return (
     <figure className={styles.diff} data-layout={layout} data-bare={isBare || undefined}>
@@ -217,14 +230,17 @@ export function DiffView({
         <figcaption className={styles.head}>
           {file.path && (
             <span className={styles.path} title={file.path}>
-              <bdi>{file.path}</bdi>
+              {isGiven ? <GivenText text={file.path} /> : <bdi>{file.path}</bdi>}
             </span>
           )}
           {file.isNewFile && <span className={styles.badge}>{t('chat.toolView.newFile')}</span>}
-          {layout === 'whole' && (
+          {file.isEverywhere && !isGiven && (
+            <span className={styles.badge}>{t('chat.toolView.everywhere')}</span>
+          )}
+          {layout === 'whole' && file.stats && (
             <span className={styles.stats}>
-              <span className={styles.plus}>{`+${file.stats.added}`}</span>{' '}
-              <span className={styles.minus}>{`−${file.stats.removed}`}</span>
+              <span className={styles.plus}>{`+${file.stats.added}`}</span>
+              {!isOverwriting && <span className={styles.minus}>{` −${file.stats.removed}`}</span>}
             </span>
           )}
         </figcaption>

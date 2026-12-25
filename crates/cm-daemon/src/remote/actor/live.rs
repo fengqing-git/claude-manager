@@ -1,14 +1,17 @@
 //! The Live Activity as the subsystem's task drives it: any change of
 //! the conversations, 協作, the notifications or the phones makes it look at what works, at
 //! most once a second; the pace decides whether anything goes; each iPhone's summary is built in
-//! its language, sealed with its key and posted for all of them in one submission.
+//! its language, sealed with its key and posted for all of one audience in one submission. What
+//! came to need the person last, or that nothing does any more, is asked to be shown at once; a
+//! notification that waits for it is asked to ring there (`actor/alerts.rs`).
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat_proto::ChatRef;
 use cm_remote::DeviceId;
-use cm_remote::api::PhoneCapability;
+use cm_remote::api::{PhoneCapability, SeenDigest};
 use cm_remote::live::{LiveKey, LivePhase, LiveSummary};
 use tokio::time::Instant;
 
@@ -18,17 +21,20 @@ use super::{Actor, Internal};
 use crate::remote::api::Chats;
 use crate::remote::list::words::Language;
 use crate::remote::live::build::{PhoneView, summarize};
-use crate::remote::live::inputs::{LiveInputs, Sources, complete, gather, prepare};
-use crate::remote::live::pace::{Said, Step};
-use crate::remote::live::send::{LiveAnswer, LiveRefusal, LiveSubmission, MAX_LIVE_PHONES};
+use crate::remote::live::inputs::{LiveInputs, Sources, Top, complete, gather, prepare};
+use crate::remote::live::pace::{News, Said, Step};
+use crate::remote::live::send::{
+    Hurry, LiveAnswer, LivePhone, LiveRefusal, LiveSubmission, MAX_LIVE_PHONES,
+};
 use crate::remote::live::stretch::Stretch;
-use crate::remote::live::{TAKEN_FOR, UNSUPPORTED_FOR};
+use crate::remote::live::track::ToldTop;
+use crate::remote::live::{Audience, TAKEN_FOR, UNSUPPORTED_FOR};
 use crate::remote::push::collapse;
 use crate::remote::push::crew::Subject;
 use crate::remote::secrets::PhoneId;
 
 /// The platform of the phones that have a Live Activity.
-const IOS: &str = "ios";
+pub(super) const IOS: &str = "ios";
 
 /// What summaries say, and the conversations among it that are read first.
 type Prepared = (LiveInputs, Vec<Option<ChatRef>>);
@@ -39,6 +45,32 @@ struct Target {
     device: DeviceId,
     key: LiveKey,
     view: PhoneView,
+}
+
+impl Target {
+    /// What the phone is told needs the person first, by the notification under its `tag`.
+    fn told(&self, top: &Top, tag: Option<&String>) -> ToldTop {
+        let notified = tag.and_then(|tag| self.view.cards.get(tag));
+        ToldTop {
+            top: top.clone(),
+            notified: notified.map(SeenDigest::of),
+        }
+    }
+}
+
+/// What summaries to send say, and when that was looked at.
+pub(crate) struct Looked {
+    inputs: LiveInputs,
+    said: Said,
+    /// Whether they go though they say nothing new.
+    always: bool,
+    at: Instant,
+}
+
+/// One phone's part of a submission; `alert` is the tag of what its Live Activity is to ring for.
+struct Part {
+    phone: LivePhone,
+    alert: Option<(PhoneId, String)>,
 }
 
 impl Actor {
@@ -64,8 +96,13 @@ impl Actor {
     }
 
     pub(super) fn tick_live(&mut self, now: Instant) {
-        if self.may_send_live() && self.live.is_due(now) {
-            self.look_live(now);
+        if !self.may_send_live() {
+            return;
+        }
+        for audience in Audience::ALL {
+            if self.live.is_due(audience, now) {
+                self.look_live(audience, now, false);
+            }
         }
     }
 
@@ -77,15 +114,26 @@ impl Actor {
         }
     }
 
-    fn look_live(&mut self, now: Instant) {
-        self.live.looked(now);
-        self.send_live_removals();
-        let targets = self.live_targets();
+    /// Looks at what works and sends what is due of it; whatever is due where a notification
+    /// `waits` for the phones to be alerted.
+    pub(super) fn look_live(&mut self, audience: Audience, now: Instant, waits: bool) {
+        self.live.track_mut(audience).looked(now);
+        let targets = self.live_targets(audience);
+        match audience {
+            Audience::Usual => self.send_live_removals(now),
+            Audience::Quick => {
+                self.live.has_quick(!targets.is_empty());
+                if targets.is_empty() {
+                    return;
+                }
+            }
+        }
+        let track = self.live.track_mut(audience);
         if targets
             .iter()
-            .any(|target| !self.live.sent.contains_key(&target.phone))
+            .any(|target| !track.sent.contains_key(&target.phone))
         {
-            self.live.pace.force();
+            track.pace.force();
         }
         let Some(pairings) = self.pairings() else {
             return;
@@ -115,14 +163,22 @@ impl Actor {
             chat_tag: &chat_tag,
             crew_tag: &crew_tag,
             is_told_to_all: false,
+            policy: &self.pushes.policy,
+            crew_policy: &self.pushes.crew,
+            audience,
         };
         let told_to_all = Sources {
             is_told_to_all: true,
             ..sources
         };
-        let mut stretch = std::mem::take(&mut self.live.stretch);
+        let may_hurry = self.live.may_hurry(now);
+        let track = match audience {
+            Audience::Usual => &mut self.live.usual,
+            Audience::Quick => &mut self.live.quick,
+        };
+        let mut stretch = std::mem::take(&mut track.stretch);
         // Until there was such an account, one phone was told what any other was.
-        let before = self.live.stretch_told_to_all.take();
+        let before = track.stretch_told_to_all.take();
         let mut stretch_told_to_all = is_split.then(|| before.unwrap_or_else(|| stretch.clone()));
         let wall = wall_seconds();
         let ranked = gather(&sources, &mut stretch, now, wall);
@@ -133,7 +189,37 @@ impl Actor {
             active: !ranked.is_empty(),
             urgent: ranked.iter().any(|item| item.is_you),
         };
-        let step = self.live.pace.decide(now, said.active, said.urgent);
+        let mut news = None;
+        for target in &targets {
+            let ranked = match &ranked_told_to_all {
+                Some(told_to_all) if !target.view.knows_codex => told_to_all,
+                _ => &ranked,
+            };
+            let top = ranked.first().and_then(|item| item.top.as_ref());
+            let top = top.map(|top| target.told(top, sources.tag(&top.asker).as_ref()));
+            match track.news(target.phone, top.as_ref(), |told| {
+                sources.still_stands(told)
+            }) {
+                Some(News::Went) => news = Some(News::Went),
+                came => news = news.or(came),
+            }
+        }
+        if news.is_some() && !may_hurry {
+            track.pace.changed();
+            news = None;
+        }
+        // An older phone is told that nothing needs the person along with that all is done.
+        let has_ended = !said.active && audience == Audience::Usual;
+        let step = track
+            .pace
+            .decide(now, said.active, news.filter(|_| !has_ended));
+        let step = match step {
+            Step::Wait if waits && said.active => Step::Build {
+                always: false,
+                is_grace: false,
+            },
+            step => step,
+        };
         let prepared = match step {
             Step::Build {
                 always,
@@ -149,10 +235,10 @@ impl Actor {
             }
             _ => None,
         };
-        self.live.stretch = stretch;
-        self.live.stretch_told_to_all = stretch_told_to_all;
+        track.stretch = stretch;
+        track.stretch_told_to_all = stretch_told_to_all;
         match (step, prepared) {
-            (Step::Done, _) => self.say_live(LivePhase::Done),
+            (Step::Done, _) => self.say_live_to(audience, LivePhase::Done, now),
             (
                 Step::Build {
                     always,
@@ -160,25 +246,47 @@ impl Actor {
                 },
                 _,
             ) => {
-                let said = Said {
+                let mut said = Said {
                     active: true,
-                    urgent: self.live.pace.said().urgent,
+                    urgent: track.pace.said().urgent,
                 };
-                match self.live.last.clone() {
-                    Some(last) => self.send_live(&last, said, always, now),
+                let mut last = track.last.take();
+                if audience == Audience::Quick && news == Some(News::Went) {
+                    said.urgent = false;
+                    last = last.map(LiveInputs::without_needs);
+                }
+                match last {
+                    Some(inputs) => {
+                        let looked = Looked {
+                            inputs,
+                            said,
+                            always,
+                            at: now,
+                        };
+                        self.send_live(audience, &looked, now);
+                        self.live.track_mut(audience).last = Some(looked.inputs);
+                    }
                     // Nothing built to say again: as if it went, so that the grace runs out.
-                    None => self.live.pace.sent(now, said),
+                    None => track.pace.sent(now, said),
                 }
             }
-            (_, Some((all, less, always))) => self.read_live(all, less, said, always),
+            (_, Some((all, less, always))) => self.read_live(audience, all, less, said, always),
             _ => {}
         }
     }
 
     /// Reads where the listed conversations stand, then sends; `less` is what phones are told
     /// that do not hear of every account, where that is less.
-    fn read_live(&mut self, all: Prepared, less: Option<Prepared>, said: Said, always: bool) {
-        self.live.reading();
+    fn read_live(
+        &mut self,
+        audience: Audience,
+        all: Prepared,
+        less: Option<Prepared>,
+        said: Said,
+        always: bool,
+    ) {
+        self.live.track_mut(audience).reading();
+        let at = Instant::now();
         let chats = Arc::clone(&self.shared.chats);
         let internal = self.internal.clone();
         tokio::spawn(async move {
@@ -186,52 +294,92 @@ impl Actor {
             if let Some(less) = less {
                 inputs.told_to_all = Some(Box::new(read(chats.as_ref(), less).await));
             }
-            let _ = internal.send(Internal::LiveRead {
-                inputs: Box::new(inputs),
+            let looked = Box::new(Looked {
+                inputs,
                 said,
                 always,
+                at,
             });
+            let _ = internal.send(Internal::LiveRead { audience, looked });
         });
     }
 
-    pub(super) fn on_live_read(&mut self, inputs: LiveInputs, said: Said, always: bool) {
+    pub(super) fn on_live_read(&mut self, audience: Audience, looked: Looked) {
         if self.may_send_live() {
             let now = Instant::now();
-            self.send_live(&inputs, said, always, now);
-            self.live.read_again(&inputs, now);
-            self.live.last = Some(inputs);
+            self.send_live(audience, &looked, now);
+            let track = self.live.track_mut(audience);
+            track.read_again(&looked.inputs, now);
+            track.last = Some(looked.inputs);
         }
-        self.live.read();
+        self.live.track_mut(audience).read();
+        self.ask_alerts();
     }
 
     /// Says `phase`, with nothing at work, if anything was said to be: the computer is done,
     /// going to sleep, or phone remote control is being turned off.
     pub(super) fn say_live(&mut self, phase: LivePhase) {
-        if !self.may_send_live() || !self.live.pace.said().active {
+        for audience in Audience::ALL {
+            self.say_live_to(audience, phase, Instant::now());
+        }
+    }
+
+    fn say_live_to(&mut self, audience: Audience, phase: LivePhase, now: Instant) {
+        let track = self.live.track(audience);
+        if !self.may_send_live() || !track.pace.said().active {
             return;
         }
         let name = crate::remote::computer_name(&self.shared.machine.name());
         let quiet = |stretch: &Stretch| LiveInputs::quiet(phase, &name, stretch);
-        let mut inputs = quiet(&self.live.stretch);
-        let less = self.live.stretch_told_to_all.as_ref();
+        let mut inputs = quiet(&track.stretch);
+        let less = track.stretch_told_to_all.as_ref();
         inputs.told_to_all = less.map(|stretch| Box::new(quiet(stretch)));
-        self.send_live(&inputs, Said::default(), true, Instant::now());
-        self.live.last = None;
+        let looked = Looked {
+            inputs,
+            said: Said::default(),
+            always: true,
+            at: now,
+        };
+        self.send_live(audience, &looked, now);
+        self.live.track_mut(audience).last = None;
     }
 
-    fn send_live(&mut self, inputs: &LiveInputs, said: Said, always: bool, now: Instant) {
+    fn send_live(&mut self, audience: Audience, looked: &Looked, now: Instant) {
         let Some(computer) = self.pairings().map(|pairings| pairings.computer_id) else {
             return;
         };
-        let targets = self.live_targets();
-        let summaries: std::collections::HashMap<PhoneId, LiveSummary> = targets
+        let Looked { inputs, said, .. } = looked;
+        let targets = self.live_targets(audience);
+        let summaries: HashMap<PhoneId, LiveSummary> = targets
             .iter()
             .map(|target| (target.phone, summarize(inputs, &target.view)))
             .collect();
-        if !always && summaries == self.live.sent {
-            self.live.pace.unchanged();
+        // What waits for its phone to be alerted, where it is what the phone is told of first.
+        let mut alerts: HashMap<PhoneId, String> = HashMap::new();
+        let mut news: Vec<PhoneId> = Vec::new();
+        for target in &targets {
+            let need = inputs.told_to(target.view.knows_codex).top();
+            if let Some(need) = need
+                && let Some(tag) = &need.tag
+                && self
+                    .live
+                    .alerts
+                    .is_unasked(target.phone, tag, need.about.as_str())
+            {
+                alerts.insert(target.phone, tag.clone());
+            }
+            let top = need.map(|need| target.told(&need.top, need.tag.as_ref()));
+            if self.live.track_mut(audience).tell(target.phone, top) {
+                news.push(target.phone);
+            }
+        }
+        let track = self.live.track_mut(audience);
+        if !looked.always && alerts.is_empty() && summaries == track.sent {
+            track.pace.unchanged();
+            self.pass_over(audience, looked.at);
             return;
         }
+        let knows_hurry = self.live.knows_hurry;
         let wall = wall_seconds();
         // Phones that do not hear of every account go on their own: the server ends an activity
         // once nothing works that its phone is told of.
@@ -244,7 +392,7 @@ impl Actor {
             };
             // What works is of an account this phone does not hear of: that nothing does it is
             // told once, and no activity is begun to say so.
-            let was_quiet = match self.live.sent.get(&target.phone) {
+            let was_quiet = match self.live.track(audience).sent.get(&target.phone) {
                 Some(sent) => sent.p != LivePhase::Run,
                 None => said.active,
             };
@@ -258,55 +406,107 @@ impl Actor {
             } else {
                 &mut phones
             };
+            let alert = alerts.remove(&target.phone);
+            let hurry = match &alert {
+                Some(_) => Some(Hurry::Alert),
+                None => news.contains(&target.phone).then_some(Hurry::Now),
+            };
             match target.key.seal(computer, &sealed) {
-                Ok(state) => told.push((target.device, Some(state))),
+                Ok(state) => told.push(Part {
+                    phone: LivePhone::new(
+                        target.device,
+                        Some(state),
+                        hurry.filter(|_| knows_hurry),
+                    ),
+                    alert: alert.map(|tag| (target.phone, tag)),
+                }),
                 Err(error) => tracing::warn!(%error, "a live activity summary could not be sealed"),
             }
         }
-        self.live.sent = summaries;
-        self.live.pace.sent(now, said);
-        self.submit_live(said, phones);
+        let track = self.live.track_mut(audience);
+        track.sent = summaries;
+        track.pace.sent(now, *said);
+        self.submit_live(Some(audience), *said, phones, now);
         if let Some(less) = less {
-            self.submit_live(less, told_less);
+            self.submit_live(Some(audience), less, told_less, now);
         }
+        self.pass_over(audience, looked.at);
     }
 
-    fn send_live_removals(&mut self) {
+    fn send_live_removals(&mut self, now: Instant) {
         let removed = std::mem::take(&mut self.live.removed);
         if removed.is_empty() {
             return;
         }
-        let phones = removed.into_iter().map(|device| (device, None)).collect();
-        self.submit_live(self.live.pace.said(), phones);
+        let parts = removed
+            .into_iter()
+            .map(|device| Part {
+                phone: LivePhone::new(device, None, None),
+                alert: None,
+            })
+            .collect();
+        let said = self.live.track(Audience::Usual).pace.said();
+        self.submit_live(None, said, parts, now);
     }
 
-    fn submit_live(&mut self, said: Said, phones: Vec<(DeviceId, Option<String>)>) {
+    /// Hands the server `parts`, of summaries for `audience` or of phones removed.
+    fn submit_live(
+        &mut self,
+        audience: Option<Audience>,
+        said: Said,
+        parts: Vec<Part>,
+        now: Instant,
+    ) {
         let Some(computer) = self.pairings().map(|pairings| pairings.computer_id) else {
             return;
         };
-        for chunk in phones.chunks(MAX_LIVE_PHONES) {
-            let seq = self.live.next_seq(wall_millis());
-            let submission =
-                LiveSubmission::new(computer, seq, said.active, said.urgent, chunk.to_vec());
+        let mut parts = parts.into_iter().peekable();
+        while parts.peek().is_some() {
+            let seq = self.live.next_seq(now, wall_millis());
+            let mut phones = Vec::new();
+            for part in parts.by_ref().take(MAX_LIVE_PHONES) {
+                if let Some((phone, tag)) = &part.alert {
+                    self.live.alerts.asked(*phone, tag, seq, now);
+                }
+                phones.push(part.phone);
+            }
+            let submission = LiveSubmission::new(computer, seq, said, phones);
+            let is_hurried = submission.is_hurried();
             tracing::debug!(
                 phones = submission.phones.len(),
                 bytes = submission.state_bytes(),
                 active = said.active,
                 urgent = said.urgent,
+                is_hurried,
                 "live activity summaries go out"
             );
             let server = Arc::clone(&self.server);
             let internal = self.internal.clone();
             tokio::spawn(async move {
                 let result = server.live(submission).await;
-                let _ = internal.send(Internal::LiveSent(result));
+                let _ = internal.send(Internal::LiveSent {
+                    hurried: audience.filter(|_| is_hurried),
+                    seq,
+                    result,
+                });
             });
         }
     }
 
-    pub(super) fn on_live_sent(&mut self, result: Result<LiveAnswer, LiveRefusal>) {
-        let refusal = match result {
+    /// The server answered the submission `seq`; `hurried` is the audience of one that asked for
+    /// a phone to be hurried.
+    pub(super) fn on_live_sent(
+        &mut self,
+        hurried: Option<Audience>,
+        seq: u64,
+        result: Result<LiveAnswer, LiveRefusal>,
+    ) {
+        let now = Instant::now();
+        let mut alerted = HashSet::new();
+        match result {
             Ok(answer) => {
+                self.live.knows_hurry = answer.hurry;
+                alerted = self.alerted_by(&answer);
                 let not_found = answer
                     .phones
                     .iter()
@@ -318,34 +518,43 @@ impl Actor {
                         "the server does not know phones a live activity summary was for"
                     );
                 }
-                return;
             }
-            Err(refusal) => refusal,
-        };
+            Err(refusal) => self.on_live_refused(hurried, refusal, now),
+        }
+        self.on_alerts_answered(seq, &alerted, now);
+    }
+
+    fn on_live_refused(&mut self, hurried: Option<Audience>, refusal: LiveRefusal, now: Instant) {
         tracing::info!(
             code = refusal.code(),
             "the server did not take the live activity summaries"
         );
         *self.live.refused.entry(refusal.code()).or_default() += 1;
-        let wait = match refusal {
-            LiveRefusal::Unsupported => UNSUPPORTED_FOR,
-            LiveRefusal::Off(wait) | LiveRefusal::RateLimited(wait) => wait,
-            LiveRefusal::ComputerIdTaken => TAKEN_FOR,
-            LiveRefusal::Other => return,
+        let wait = match (refusal, hurried) {
+            (LiveRefusal::Invalid, Some(audience)) => {
+                // It went back to a version that takes no such field: the same without it.
+                self.live.knows_hurry = false;
+                self.live.track_mut(audience).force(now);
+                return;
+            }
+            (LiveRefusal::Unsupported, _) => UNSUPPORTED_FOR,
+            (LiveRefusal::Off(wait) | LiveRefusal::RateLimited(wait), _) => wait,
+            (LiveRefusal::ComputerIdTaken, _) => TAKEN_FOR,
+            (LiveRefusal::Invalid | LiveRefusal::Other, _) => return,
         };
-        self.live
-            .pace
-            .block(Instant::now() + wait.max(Duration::from_secs(1)));
+        self.live.block(now + wait.max(Duration::from_secs(1)));
     }
 
-    /// The paired iPhones that may view, each as it is told.
-    fn live_targets(&self) -> Vec<Target> {
+    /// The paired iPhones of `audience` that may view, each as it is told.
+    fn live_targets(&self, audience: Audience) -> Vec<Target> {
         let Some(pairings) = self.pairings() else {
             return Vec::new();
         };
         self.rows
             .iter()
-            .filter(|(_, row)| row.platform == IOS)
+            .filter(|(phone, row)| {
+                row.platform == IOS && self.is_quick(**phone) == (audience == Audience::Quick)
+            })
             .filter_map(|(phone, row)| {
                 let keys = pairings.phones.get(phone)?;
                 let capabilities = self.capabilities(*phone);

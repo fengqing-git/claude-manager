@@ -5,6 +5,8 @@ import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { providerName } from '@/features/claudeChat/provider';
 import { isComingUp } from '@/features/codexAccount/codexModel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { needsProxyEdit } from '@/features/errors/errorActions';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { currentLanguage } from '@/i18n';
 import { toApiError } from '@/ipc/errors';
 import { useInstanceMutation } from '@/ipc/mutations';
@@ -44,6 +46,7 @@ export function RemoveProviderDialog({
   const provider = providerName(of);
   const [deletesRecords, setDeletesRecords] = useState(false);
   const isShown = useRef(false);
+  const fixOf = useProxyFix();
   const remove = useInstanceMutation('instance.removeProvider', {
     onSuccess: () => {
       if (isShown.current) props.onOpenChange(false);
@@ -61,6 +64,7 @@ export function RemoveProviderDialog({
           title: t('providers.remove.failed', { name, provider }),
           description: removalErrorText(t, error, view, of),
           tone: refusalText(t, error, of) ? 'warn' : 'error',
+          action: fixOf(error, id),
         },
         LASTING,
       );
@@ -143,7 +147,7 @@ function Refused({ error, view, of }: { error: ApiError; view: InstanceView; of:
   }
   return (
     <div role="alert">
-      {isComingUp(view) ? (
+      {isComingUp(view) || needsProxyEdit(error) ? (
         <ErrorNotice error={error} instanceId={view.instance.id} />
       ) : (
         // The account did not start: the dialog's own button tries that again, and goes on.

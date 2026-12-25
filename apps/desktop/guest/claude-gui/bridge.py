@@ -696,6 +696,8 @@ def checked_forward(command):
         fields = {"text": text, "mode": mode} if is_text(text, MAX_FILL_TEXT, 1) and mode in FILL_MODES else None
         if fields is not None and "over" in command:
             fields = {**fields, "over": command["over"]} if is_text(command["over"], MAX_FILL_TEXT, 1) else None
+        if fields is not None and command.get("isPasted") is True:
+            fields = {**fields, "isPasted": True}
     elif kind == "stop_task":
         task = command.get("task")
         fields = {"task": task} if is_plain_text(task, MAX_TASK_ID) else None
@@ -1084,9 +1086,14 @@ def save_image(bridge, session, command):
         folder = os.path.join(BASE, f"s-{session}-images")
         os.makedirs(folder, mode=0o700, exist_ok=True)
         path = os.path.join(folder, f"{key}.{kind}")
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        # Its message goes in again: the CLI may be reading what is there.
+        part = f"{path}.part"
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(part)
+        descriptor = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(descriptor, "wb") as file:
             file.write(data)
+        os.replace(part, path)
         bridge.emit({"type": "image_saved", "id": key, "path": path})
     except (OSError, ValueError, TypeError) as error:
         bridge.emit({"type": "image_failed", "id": key, "reason": str(error)[:200]})

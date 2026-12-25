@@ -7,7 +7,9 @@ use cm_chat::conversation::{Config, Observation, PersonMessages};
 use cm_chat_proto::{ChatCommandResult, ConversationState, ViewerKind};
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use support::typing::{entered, enters, filled, last_fill, queue_texts, queued, state};
+use support::typing::{
+    entered, enters, filled, free_for_picture, last_fill, queue_texts, queued, state,
+};
 use support::{
     Harness, NEXT_SESSION, assert_matches, at, config, event, hello, image, ready, turn_end,
     turn_start, user,
@@ -118,11 +120,12 @@ fn a_stop_brings_a_message_back_with_its_picture() {
             vec![image("p")],
         )
         .ok();
+    free_for_picture(&mut harness);
     harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
     harness.screen(Observation::ImageMarkers(1));
     taken(&mut harness);
     stop(&mut harness, "s1");
-    assert_eq!(cleared(&harness), ["see this", " "]);
+    assert_eq!(cleared(&harness), ["see this", "see this", " "]);
     assert_eq!(harness.viewer().queue[0].images, [image("p")]);
     // Another picture's row is not given this one.
     harness.line(event(
@@ -150,7 +153,9 @@ fn what_a_stop_brought_back_goes_only_when_the_person_sends_it_again() {
         harness.command("r1", json!({ "kind": "retry" })).ok(),
         Some(ChatCommandResult::Done)
     );
-    assert_eq!(entered(&harness), ["report", "/compact", "/compact"]);
+    // Whether the first one went in was never heard: the box is emptied before.
+    filled(&mut harness, Some("absent"));
+    assert_eq!(entered(&harness), ["report", "/compact", "", "/compact"]);
 }
 
 /// Sent while the first was still going in, then stopped.

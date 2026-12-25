@@ -176,7 +176,6 @@ impl McpHost {
         let instance = bridge.instance;
         let is_crews = tools.is_crews();
         let name = format!("session-{session}");
-        let mut hub = bridge.hub_runs();
         let mut tries = Tries::new(is_crews);
         loop {
             let limit = tries.begin();
@@ -184,7 +183,7 @@ impl McpHost {
             let preparing = async {
                 steps.next("hub");
                 // Nothing reaches a server without it.
-                let _ = hub.wait_for(|runs| *runs).await;
+                bridge.until_hub_runs().await;
                 self.write_session(bridge, launcher, cwd, &name, tools, &mut steps)
                     .await
             };

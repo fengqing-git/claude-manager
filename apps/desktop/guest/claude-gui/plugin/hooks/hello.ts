@@ -7,7 +7,7 @@ import { noteAgents } from './sessions.ts';
 
 const PROTOCOL = 2;
 /** The version in plugin.json: tests/hello.test.ts fails when the two differ. */
-const PLUGIN_VERSION = '0.1.31';
+const PLUGIN_VERSION = '0.1.32';
 
 /** The tier the host seats this plugin in, once the host has named it. */
 let seat: Exclude<Tier, 'core'> | null = null;

@@ -1,0 +1,87 @@
+/* As wide as the bubble may get, and in line with the name above it. */
+.room {
+  display: flex;
+  justify-content: flex-end;
+  width: calc(80% - 6px);
+  min-width: 0;
+  margin-right: 6px;
+}
+
+.line {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: 12px / 17px var(--font-ui);
+  text-align: start;
+}
+
+.clip {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clip[data-open] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+button.line {
+  cursor: default;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+/* A line this small is easier to hit with a little room around it. */
+button.line::after {
+  position: absolute;
+  inset: -3px -6px;
+  content: "";
+}
+
+button.line:hover {
+  color: var(--cc-text);
+}
+
+button.line:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chevron {
+  flex: none;
+  margin-top: 2px;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* The person's own message has no name above it: the line stands over its bubble. */
+.message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+}
+
+.message > .room {
+  justify-self: end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.line,
+  .chevron {
+    transition: none;
+  }
+}

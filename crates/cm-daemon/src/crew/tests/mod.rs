@@ -251,11 +251,16 @@ impl Fixture {
     }
 
     /// A new daemon's crew on the same store, with the same engines, places and leads.
-    pub(super) async fn restart(&mut self) {
+    pub(crate) async fn restart(&mut self) {
+        let crew = self.unread();
+        self.go_on(crew).await;
+    }
+
+    /// The same, before it reads the store and has any of those.
+    pub(crate) fn unread(&mut self) -> Arc<Crew> {
         let setup = setup(&self.root, &self.store, &self.events, &self.linux);
         self.team = Arc::clone(&setup.team);
-        let repos = Arc::clone(&self.places) as Arc<dyn super::Repos>;
-        self.go_on(Crew::with_repos(setup, repos)).await;
+        Crew::with_repos(setup, Arc::clone(&self.places) as Arc<dyn super::Repos>)
     }
 
     /// The same with git itself instead of places the test says; the test makes the repository.

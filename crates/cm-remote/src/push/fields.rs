@@ -37,7 +37,9 @@ pub(super) const CREW_GOAL: u8 = IGNORABLE | 0x21;
 pub(super) const CREW_TASK: u8 = IGNORABLE | 0x22;
 pub(super) const CREW_MEMBER: u8 = IGNORABLE | 0x23;
 pub(super) const CREW_NEED: u8 = IGNORABLE | 0x24;
+pub(super) const CREW_QUESTION: u8 = IGNORABLE | 0x25;
 pub(super) const PROVIDER: u8 = IGNORABLE | 0x30;
+pub(super) const QUIET: u8 = IGNORABLE | 0x31;
 
 /// What a reader of only [`PushNotification`](super::PushNotification) knows.
 pub(super) const NOTIFICATION_FIELDS: [u8; 8] = [
@@ -50,7 +52,7 @@ pub(super) const NOTIFICATION_FIELDS: [u8; 8] = [
     COLLAPSE_ID,
     CREATED_AT,
 ];
-pub(super) const MESSAGE_FIELDS: [u8; 28] = [
+pub(super) const MESSAGE_FIELDS: [u8; 30] = [
     KIND,
     COMPUTER,
     ACCOUNT,
@@ -78,7 +80,9 @@ pub(super) const MESSAGE_FIELDS: [u8; 28] = [
     CREW_TASK,
     CREW_MEMBER,
     CREW_NEED,
+    CREW_QUESTION,
     PROVIDER,
+    QUIET,
 ];
 
 pub(super) const KIND_NEEDS_YOU: u8 = 1;
@@ -98,6 +102,8 @@ pub(super) const NEED_PLAN_REVIEW: u8 = 3;
 
 /// Whose agent it is about; left out for Claude.
 pub(super) const PROVIDER_CODEX: u8 = 1;
+/// The Live Activity rang for it already; left out where the notification is to ring.
+pub(super) const IS_QUIET: u8 = 1;
 
 pub(super) const ACTION_ALLOW: u8 = 1;
 pub(super) const ACTION_DENY: u8 = 1 << 1;

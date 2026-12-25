@@ -8,6 +8,7 @@ import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { useCantStart } from '@/features/accounts/useAccountStatus';
 import { endedTabHolding } from '@/features/claudeChat/history/historyActions';
 import { offersDesktopApp } from '@/features/claudeChat/provider';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { currentLanguage, i18n } from '@/i18n';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
@@ -19,7 +20,7 @@ import { noteTabWent, saysItWent } from './goneToDesktop';
 import { startMove } from './moveFlow';
 import { isStripShown, type MoveSubject } from './moves';
 import { forgetPhone } from './phoneSince';
-import { problemText } from './problems';
+import { problemText, readProblem } from './problems';
 
 export interface ContinueInDesktop {
   /** Whether this computer can show Claude Desktop, and the account has one, at all. */
@@ -47,6 +48,7 @@ export function useContinueInDesktop(view: InstanceView): ContinueInDesktop {
   const host = useHost();
   const dialogs = useDialogs();
   const cantStart = useCantStart(view);
+  const fixOf = useProxyFix();
   const bridge = desktopAppFor(host);
   const statuses = desktopStatusesOf(bridge);
   // Heard from before the first press on.
@@ -69,13 +71,15 @@ export function useContinueInDesktop(view: InstanceView): ContinueInDesktop {
             const { title, hint } = problemText(problem, i18n.t, (error) =>
               describeAccountError(error, view, currentLanguage()),
             );
-            showToast({ title, description: hint, tone: 'error' });
+            const read = readProblem(problem);
+            const action = read.name === null ? fixOf(read.error, instance) : undefined;
+            showToast({ title, description: hint, tone: 'error', action });
           },
         },
         { instance, slot, session, title },
       );
     },
-    [client, bridge, statuses, dialogs, view],
+    [client, bridge, statuses, dialogs, view, fixOf],
   );
   return {
     isSupported: bridge.isSupported && offersDesktopApp(view.instance),

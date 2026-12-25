@@ -91,7 +91,15 @@ WRAPPER_OPEN = re.compile(rf"<({WRAPPERS})\b[^>]{{0,500}}>", re.IGNORECASE)
 WRAPPER_CLOSE = {
     name: re.compile(rf"</{name}\s*>", re.IGNORECASE) for name in WRAPPERS.split("|")
 }
-PASTE_BLOCK = re.compile(r"<pasted_content\b[^>]{0,500}>([\s\S]*?)(?:</pasted_content\s*>|\Z)", re.IGNORECASE)
+# The marks Claude Code writes around what was pasted into its box, each on a line of its own; the
+# same words typed or pasted by a person it escapes. The daemon has the same rule (cm-chat,
+# translate/paste.rs).
+PASTE_OPENING = re.compile(r'<pasted_content id="([0-9a-f]{4})">\n')
+# Opening marks without an end, looked at in one text: each is a search to the text's end.
+MAX_UNENDED_PASTES = 16
+PASTE_BLOCK = re.compile(
+    r"<pasted_content\b[^>]{0,500}>([\s\S]*?)(?:</pasted_content\b[^>]{0,500}>|\Z)", re.IGNORECASE
+)
 MARKERS = re.compile(r"\[(?:Image|Pasted text) #\d+[^\]\n]{0,200}\]", re.IGNORECASE)
 LEADING_BLOCK = re.compile(r"\s*<([A-Za-z][\w:.-]{0,100})\b[^<>]{0,500}>[\s\S]*?</\1\s*>")
 LEADING_TAG = re.compile(r"\s*(?:</?[A-Za-z][\w:.-]{0,100}(?:\s[^<>]{0,500})?/?>|<\?[^>]{0,500}\?>|<!--[\s\S]*?-->)")
@@ -224,6 +232,48 @@ def persons_words(said):
         return None
     text = IMAGE_MARK.sub("", text).strip()
     return (text, images) if text or images else None
+
+
+def pastes(text):
+    """(start, end, words) of each paste in `text`, its marks included."""
+    found, at, unended = [], 0, 0
+    while unended < MAX_UNENDED_PASTES:
+        opening = PASTE_OPENING.search(text, at)
+        if not opening:
+            break
+        at = opening.end()
+        if opening.start() and text[opening.start() - 1] != "\n":
+            continue
+        closing = f'\n</pasted_content id="{opening.group(1)}">'
+        ended = text.find(closing, at)
+        end = ended + len(closing)
+        if ended >= 0 and text[end : end + 1] in ("", "\n"):
+            found.append((opening.start(), end, text[at:ended]))
+            at = end
+        else:
+            unended += 1
+    return found
+
+
+def without_paste_marks(text):
+    """A person's message without those marks, and every character they hold. What was typed before a
+    paste ends where its words do, with one blank line behind it: by that the page and the phone
+    tell where the next of several messages in a row begins. A paste that only says again, word for
+    word, all that stands before it is told once: a message that Claude Code's box was slow to take
+    was pasted beside it."""
+    message, text = text, text.strip()
+    kept, at = [], 0
+    for start, end, words in pastes(text):
+        typed = text[at:start].rstrip()
+        kept += typed, "\n\n" if at or typed else "", words
+        at = end
+    if not kept:
+        return message
+    before = "".join(kept[:-1]).strip()
+    if at == len(text) and before and before == kept[-1].strip():
+        return before
+    whole = "".join([*kept, text[at:]])
+    return whole if whole.strip() else message
 
 
 def put_in_content(record):
@@ -424,7 +474,7 @@ def summarize(folder, key):
         return None
     # A session taken up at a terminal later says so near its end.
     entrypoints.update(found.decode("ascii", "replace") for found in ENTRYPOINT.findall(tail))
-    shown = (command or "") if prompt is None else one_line(prompt, MAX_TITLE)
+    shown = (command or "") if prompt is None else one_line(without_paste_marks(prompt), MAX_TITLE)
     row = {
         "id": key,
         "title": given or last_title(tail, TITLE_KINDS[1:]) or prompt_title(prompt or "") or shown,
@@ -710,7 +760,7 @@ def put_in_items(record):
 
 
 def message_item(record, found, content):
-    item = {"k": "user", "text": clean(found[0], MAX_TEXT), "images": found[1]}
+    item = {"k": "user", "text": clean(without_paste_marks(found[0]), MAX_TEXT), "images": found[1]}
     if isinstance(record.get("uuid"), str):
         item["ref"] = record["uuid"]
     sizes = image_sizes(content)

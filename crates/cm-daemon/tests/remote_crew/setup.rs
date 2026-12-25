@@ -159,6 +159,12 @@ impl Crewed {
         self.front.recorded().lives.clone()
     }
 
+    /// From now on the server alerts the phone's Live Activity when asked to, and says whether
+    /// Apple took it.
+    pub fn server_alerts(&self, is_taken: bool) {
+        self.front.recorded().alerts = Some(is_taken);
+    }
+
     /// Waits until a notification `wanted` takes went out.
     pub async fn pushed(&mut self, wanted: impl Fn(&PushMessage) -> bool) -> PushMessage {
         let deadline = tokio::time::Instant::now() + PATIENCE;
@@ -234,7 +240,7 @@ pub fn words_of(push: &PushMessage) -> Vec<&str> {
         words.extend(line.params.values().filter_map(Value::as_str));
     }
     if let Some(crew) = &push.crew {
-        let ids = [&crew.project, &crew.goal, &crew.task];
+        let ids = [&crew.project, &crew.goal, &crew.task, &crew.question];
         words.extend(ids.into_iter().flatten().map(String::as_str));
         words.extend(crew.member.as_ref().map(|member| member.text.as_str()));
     }

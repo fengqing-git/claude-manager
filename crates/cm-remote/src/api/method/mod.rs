@@ -12,8 +12,8 @@ use std::fmt;
 
 use cm_chat_proto::{
     ChatCommandResult, ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage,
-    ChatItemsQuery, ChatListPage, ChatListQuery, ChatStarted, CloseChat, ItemTextPage,
-    ItemTextQuery, MarkChatSeen, OpenChat,
+    ChatItemsQuery, ChatListQuery, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery,
+    MarkChatSeen, OpenChat,
 };
 
 use super::accounts::{
@@ -75,6 +75,7 @@ use super::list::{
     ListRowsQuery, MoveProject, PinChat, RenameChat, ResetProjectOrder, StartInProject,
     UnwatchList, WatchList,
 };
+use super::listed::PhoneListPage;
 use super::notification::NotificationPrefs;
 use super::options::{AccountOptions, AccountOptionsQuery};
 use super::rate::RateClass;
@@ -125,7 +126,7 @@ methods! {
     /// The folders a new conversation of an account may start in.
     ListFolders = "folder.list": ListFolders => FolderList, needs SEND, counts REQUEST;
     /// Every open conversation, and a page of the recent ones.
-    ListChats = "chat.list": ChatListQuery => ChatListPage, needs VIEW, counts REQUEST;
+    ListChats = "chat.list": ChatListQuery => PhoneListPage, needs VIEW, counts REQUEST;
     /// A conversation's events after `after`, or a snapshot, and the stream of what follows.
     OpenChat = "chat.open": OpenChat => ChatWatch, needs VIEW, counts REQUEST;
     CloseChat = "chat.close": CloseChat => Done, needs ANYONE, counts REQUEST;

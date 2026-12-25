@@ -214,7 +214,9 @@ async fn exchange(remote: &Remote, code: &str, secrets: &Secrets) -> Result<(), 
 
 fn problem_of(error: &ServerError) -> WebSignInProblem {
     match error {
-        ServerError::Unreachable(_) => WebSignInProblem::ServerUnreachable,
+        ServerError::Unconnected(_) | ServerError::Unreachable(_) => {
+            WebSignInProblem::ServerUnreachable
+        }
         ServerError::Answer { status: 403, .. } => WebSignInProblem::AccountBanned,
         ServerError::Answer { code, .. } => match code.as_str() {
             "invalid_code" => WebSignInProblem::InvalidCode,

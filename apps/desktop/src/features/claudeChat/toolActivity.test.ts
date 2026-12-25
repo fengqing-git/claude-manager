@@ -218,6 +218,28 @@ describe('edits', () => {
     });
     expect(inputDiff('Bash', { command: 'x' })).toBeNull();
   });
+
+  it('knows an edit of one place from one of each, whose lines nobody can count', () => {
+    const edit = { old_string: 'x\n', new_string: 'y\n' };
+    const change = (given: object) => inputDiff('Edit', { file_path: '/a', ...edit, ...given });
+    const once = change({});
+    expect(once?.isEverywhere).toBe(false);
+    expect(change({ replace_all: false })).toEqual(once);
+    expect(change({ replace_all: true })).toEqual({ ...once, isEverywhere: true, stats: null });
+  });
+
+  it('reads a list of edits only where its lines can say which of them are of each place', () => {
+    const one = { old_string: 'x', new_string: 'y' };
+    const each = { ...one, replace_all: true };
+    const change = (...edits: object[]) => inputDiff('MultiEdit', { file_path: '/a', edits });
+    expect(change(one, one)).toMatchObject({
+      isEverywhere: false,
+      stats: { added: 2, removed: 2 },
+    });
+    expect(change(each, each)).toMatchObject({ isEverywhere: true, stats: null });
+    expect(change(one, each)).toBeNull();
+    expect(change()).toMatchObject({ isEverywhere: false, lines: [] });
+  });
 });
 
 describe('parameters', () => {

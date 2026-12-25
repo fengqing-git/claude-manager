@@ -12,9 +12,9 @@ use std::fmt::Debug;
 
 use cm_chat_proto::{
     Capability, ChatCommand, ChatCommandResult, ChatHello, ChatHelloReply, ChatImageAdded,
-    ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListPage, ChatListQuery,
-    ChatOpened, ChatRef, ChatStarted, CloseChat, ImageType, InstanceId, ItemTextPage,
-    ItemTextQuery, MarkChatSeen, OpenChat,
+    ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListQuery, ChatOpened,
+    ChatRef, ChatStarted, CloseChat, ImageType, InstanceId, ItemTextPage, ItemTextQuery,
+    MarkChatSeen, OpenChat,
 };
 use cm_remote::api::{
     Account, AccountAvatar, AccountAvatarQuery, AccountDetail, AccountOptions, AccountOptionsQuery,
@@ -23,9 +23,10 @@ use cm_remote::api::{
     ChatResumed, Computer, ComputerInfo, ComputerPlatform, ComputerSummary, CrewImageAdded,
     CrewProject, FinishImage, Folder, FolderList, FollowCrewTask, Forget, GetAccountDetail,
     GetComputer, GetOverview, ImagePart, ListFolders, Missing, ModeChoice, NotificationPrefs,
-    PhoneCommand, PhoneFeature, ResumeConversation, SeenDigest, SetCrewMemberImage, StartAccount,
-    StartConversation, StopAccount, StopSeen, UnwatchAccounts, UploadedCrewImage, UploadedImage,
-    Visible, WatchAccounts, WatchChatPanel, WatchComputer, WatchList, limits, running_hash,
+    PhoneCommand, PhoneFeature, PhoneListPage, ResumeConversation, SeenDigest, SetCrewMemberImage,
+    StartAccount, StartConversation, StopAccount, StopSeen, UnwatchAccounts, UploadedCrewImage,
+    UploadedImage, Visible, WatchAccounts, WatchChatPanel, WatchComputer, WatchList, limits,
+    running_hash,
 };
 use pretty_assertions::assert_eq;
 use serde::Serialize;
@@ -410,9 +411,9 @@ impl Computer for FakeComputer {
         })
     }
 
-    fn list_chats(&mut self, _: ChatListQuery) -> Result<ChatListPage, ApiError> {
+    fn list_chats(&mut self, _: ChatListQuery) -> Result<PhoneListPage, ApiError> {
         self.calls.push("list");
-        Ok(ChatListPage {
+        Ok(PhoneListPage {
             live: Vec::new(),
             recent: Vec::new(),
             cursor: None,

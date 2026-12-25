@@ -73,10 +73,12 @@ pub(crate) enum PushRefusal {
     Gone,
     /// The server has no push service for it.
     Unavailable,
-    /// The service failed or timed out; not tried again.
+    /// The service failed or timed out: the phone may have it all the same.
     Failed,
     RateLimited,
-    /// Anything else, such as no connection.
+    /// It never went out: there was no connection to the server.
+    Unreachable,
+    /// Anything else, such as no answer: the phone may have it all the same.
     Other,
 }
 
@@ -100,8 +102,19 @@ impl PushRefusal {
             Self::Unavailable => "push_unavailable",
             Self::Failed => "push_failed",
             Self::RateLimited => "rate_limited",
+            Self::Unreachable => "unreachable",
             Self::Other => "other",
         }
+    }
+
+    /// Whether the phone takes none, whatever is sent.
+    pub(crate) fn takes_none(self) -> bool {
+        matches!(self, Self::NotRegistered | Self::Gone | Self::Unavailable)
+    }
+
+    /// Whether the phone may have it although the server did not say so.
+    pub(crate) fn may_have_come(self) -> bool {
+        matches!(self, Self::Failed | Self::Other)
     }
 }
 

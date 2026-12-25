@@ -114,7 +114,7 @@ impl Servers {
         if !is_kept {
             steps.next("hub");
             // Nothing reaches a server without it.
-            let _ = bridge.hub_runs().wait_for(|runs| *runs).await;
+            bridge.until_hub_runs().await;
         }
         steps.next("theirs");
         let theirs = self.theirs(opening).await;

@@ -7,7 +7,13 @@ import {
 } from '@/i18n/errorText';
 import { resources } from '@/i18n/resources';
 import { ERROR_CODES } from '@/ipc/types';
-import { actionsFor, actionsForError, ERROR_ACTION_IDS, ERROR_ACTIONS } from './errorActions';
+import {
+  actionsFor,
+  actionsForError,
+  ERROR_ACTION_IDS,
+  ERROR_ACTIONS,
+  needsProxyEdit,
+} from './errorActions';
 
 describe('error actions', () => {
   it('cover exactly the protocol error codes', () => {
@@ -52,6 +58,15 @@ describe('error actions', () => {
     expect(failed({ reason: 'not_stored', proxy: 'Tokyo' })).toEqual(['editProxy', 'retry']);
     expect(failed()).toEqual(['retry', 'editProxy']);
     expect(failed({ reason: 'phone_pairings' })).toEqual(['retry', 'editProxy']);
+  });
+
+  it('know what only a change of the proxy mends, unlike one that can’t be reached', () => {
+    const mended = ERROR_CODES.filter((code) => needsProxyEdit({ code, message: 'private' }));
+    expect(mended.sort()).toEqual(['proxy_auth_failed', 'proxy_link_invalid']);
+    const keychain = (reason: string) =>
+      needsProxyEdit({ code: 'keychain_failed', message: 'private', params: { reason } });
+    expect(keychain('not_stored')).toBe(true);
+    expect(keychain('phone_pairings')).toBe(false);
   });
 
   it('move an app that can’t update where it runs, or show it in Finder', () => {

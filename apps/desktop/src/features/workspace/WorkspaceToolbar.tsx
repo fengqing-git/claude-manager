@@ -1,6 +1,7 @@
 import {
   Ellipsis,
   FolderPlus,
+  Pencil,
   Play,
   RotateCw,
   Settings2,
@@ -8,7 +9,7 @@ import {
   SquareTerminal,
   Trash,
 } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useId, useRef } from 'react';
 import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
@@ -35,8 +36,10 @@ import type { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useAccountStatus } from '@/features/accounts/useAccountStatus';
 import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
 import { providerName } from '@/features/claudeChat/provider';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { PluginToolbarButtons } from '@/features/plugins/frame/PluginToolbarButtons';
-import type { InstanceView } from '@/ipc/types';
+import type { ApiError, InstanceId, InstanceView } from '@/ipc/types';
+import { Button } from '@/ui/Button';
 import { classNames } from '@/ui/classNames';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/Menu';
 import { Spinner } from '@/ui/Spinner';
@@ -79,6 +82,34 @@ function ActionButton({ label, shortcut, icon, ...props }: ActionButtonProps) {
   );
 }
 
+/** Mends what kept the account from starting, right beside the sentence that says so. */
+function FixButton({
+  instance,
+  error,
+  reasonId,
+}: {
+  instance: InstanceId;
+  error: ApiError;
+  reasonId: string;
+}) {
+  const fix = useProxyFix()(error, instance);
+  if (!fix) return null;
+  return (
+    <Tooltip content={fix.label}>
+      <Button
+        size="small"
+        icon={<Pencil />}
+        aria-label={fix.label}
+        aria-describedby={reasonId}
+        className={styles.fix}
+        onPress={fix.onAction}
+      >
+        {fix.label}
+      </Button>
+    </Tooltip>
+  );
+}
+
 /**
  * The page header of an account, on the window buttons' line: who it is and what it is
  * doing, then its proxy and its actions as two glass capsules.
@@ -103,6 +134,8 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
   const isUsual =
     state.kind === 'running' && !accountSetup(instance, view.status) && !networkCutBy(view.status);
   const detail = status.detail;
+  const reasonId = useId();
+  const saysWhyItFailed = state.kind === 'failed' && !status.diskMissing && !status.isCopyBlocked;
   const isDiskOutOfUse = status.diskMissing !== undefined || state.kind === 'moving';
 
   return (
@@ -123,9 +156,12 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
                   {status.label}
                 </span>
                 {detail.length > 0 && (
-                  <span className={styles.detail} title={detail.join(' · ')}>
+                  <span id={reasonId} className={styles.detail} title={detail.join(' · ')}>
                     {detail.join(' · ')}
                   </span>
+                )}
+                {saysWhyItFailed && (
+                  <FixButton instance={instance.id} error={state.error} reasonId={reasonId} />
                 )}
               </>
             )}

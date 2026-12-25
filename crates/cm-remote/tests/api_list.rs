@@ -11,7 +11,7 @@ use api_support::list::{self, CHILD, PROJECT, answer_json, child_json, row_json}
 use api_support::{FakeComputer, INSTANCE, SESSION, chat, chat_json, from_json};
 use cm_chat_proto::Provider;
 use cm_remote::api::{
-    AccountList, ApiError, ApiEvent, ApiRequest, ApiResponse, Call, CallError, Delivery,
+    AccountList, ApiError, ApiEvent, ApiRequest, ApiResponse, AskedBy, Call, CallError, Delivery,
     Dispatcher, GetComputer, ListChange, ListChanges, ListChat, ListOrigin, ListSource,
     ListTaskKind, ListTitleFrom, Method, OpenPlace, PhoneCapabilities, PhoneClient, RateLimits,
     Reply, UnwatchList, WatchList, limits,
@@ -134,6 +134,41 @@ fn a_row_names_whom_it_is_with_unless_that_is_claude() {
     };
     let sent = serde_json::to_value(&codexs).unwrap();
     assert_eq!(sent["provider"], "codex");
+}
+
+/// Beside what a conversation needs the person for: whom to name as asking it.
+#[test]
+fn a_row_says_who_asks() {
+    for (said, read) in [
+        ("claude", AskedBy::Claude),
+        ("codex", AskedBy::Codex),
+        ("claudeManager", AskedBy::ClaudeManager),
+    ] {
+        let mut row = row_json();
+        row["need"] = json!({ "kind": "questions", "count": 1 });
+        row["askedBy"] = json!(said);
+        let one: ListChat = from_json(row.clone());
+        assert_eq!(one.asked_by, Some(read));
+        assert_eq!(serde_json::to_value(&one).unwrap(), row, "{said}");
+    }
+
+    // A computer that does not say, or says it in a way this version cannot read: the agent the
+    // conversation is with is named, as before.
+    let quiet: ListChat = from_json(child_json());
+    assert_eq!(quiet.asked_by, None);
+    assert_eq!(serde_json::to_value(&quiet).unwrap().get("askedBy"), None);
+    for (said, read) in [(json!("another"), Some(AskedBy::Unknown)), (json!(7), None)] {
+        let mut row = row_json();
+        row["askedBy"] = said;
+        assert_eq!(from_json::<ListChat>(row).asked_by, read);
+    }
+    for (agent, asks) in [
+        (Provider::Claude, AskedBy::Claude),
+        (Provider::Codex, AskedBy::Codex),
+        (Provider::Unknown, AskedBy::Unknown),
+    ] {
+        assert_eq!(AskedBy::from(agent), asks);
+    }
 }
 
 fn refused(method: Method, body: Value) -> ApiError {

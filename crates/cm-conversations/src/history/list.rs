@@ -14,6 +14,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime};
 
+use cm_chat::translate::without_paste_marks;
 use cm_chat_proto::limits::{LIST_PAGE, MAX_LIST_PAGE};
 use cm_chat_proto::{ChatListEntry, ChatRef, ConversationState, InstanceId, is_session_id};
 use jiff::Timestamp;
@@ -265,7 +266,9 @@ fn title_of(transcript: &Transcript, storage: &Storage) -> String {
     {
         return title;
     }
-    first_prompt(storage).map_or_else(String::new, |prompt| one_line(&prompt, MAX_TITLE))
+    first_prompt(storage).map_or_else(String::new, |prompt| {
+        one_line(&without_paste_marks(&prompt), MAX_TITLE)
+    })
 }
 
 /// The first message a person wrote, within the head.

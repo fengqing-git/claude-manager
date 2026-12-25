@@ -20,9 +20,10 @@ use super::*;
 use crate::codex::CodexAccounts;
 #[cfg(feature = "fake")]
 use crate::mcp::Target;
+use crate::mcp::hub_restarts_tests::Hubs;
 use crate::mcp::pipe::testing;
-use crate::mcp::tests::{FakeLinux, Fixture, fixture, say};
-use crate::mcp::{AccountBridge, Launcher, McpHost, ToGuest, serve};
+use crate::mcp::tests::{FakeLinux, Fixture, fixture, listening};
+use crate::mcp::{AccountBridge, Launcher, McpHost, serve};
 
 const SESSION: &str = "0f4e2c1a-7b3d-7e5f-8a9b-1c2d3e4f5a6b";
 const OTHER: &str = "1f4e2c1a-7b3d-7e5f-8a9b-1c2d3e4f5a6b";
@@ -138,30 +139,20 @@ impl Bed {
         }
     }
 
+    fn linux() -> Arc<dyn Launcher> {
+        Arc::new(FakeLinux(mpsc::unbounded_channel().0))
+    }
+
     async fn start_hub(&self) {
-        let (pipe, mut hub) = testing::pipe();
-        let launcher: Arc<dyn Launcher> = Arc::new(FakeLinux(mpsc::unbounded_channel().0));
+        let (pipe, hub) = testing::pipe();
         tokio::spawn(serve(
             pipe,
             Arc::clone(&self.bridge),
             Arc::clone(&self.fixture.host),
-            launcher,
+            Self::linux(),
             CancellationToken::new(),
         ));
-        say(&hub, json!({ "ready": 1 })).await;
-        tokio::spawn(async move {
-            while let Some(ToGuest::Data(bytes)) = hub.reads.recv().await {
-                let asked: Value = serde_json::from_slice(&bytes).unwrap();
-                let Some(listen) = asked["listen"].as_array() else {
-                    continue;
-                };
-                let ports: Map<String, Value> = listen
-                    .iter()
-                    .map(|one| (one["server"].as_str().unwrap().to_owned(), json!(41000)))
-                    .collect();
-                say(&hub, json!({ "listening": ports })).await;
-            }
-        });
+        tokio::spawn(listening(hub));
         let _ = self.bridge.hub_runs().wait_for(|runs| *runs).await;
     }
 
@@ -626,6 +617,25 @@ async fn a_conversation_waits_for_a_linux_that_gets_to_it_late() {
         assert_eq!(servers.contains_key("task"), is_crews);
         assert!(servers.contains_key("echo"));
         assert!((late..=late + 1).contains(&took), "after {took} s");
+    }
+}
+
+/// Its hub ended so often that the next start is minutes away.
+#[tokio::test(start_paused = true)]
+async fn a_conversation_that_waits_has_its_hub_started_again_at_once() {
+    for is_crews in [false, true] {
+        let bed = Bed::without_hub(Codex::new([])).await;
+        let hubs = Hubs::keep(&bed.bridge, &bed.fixture.host, Bed::linux());
+        tokio::time::sleep(Duration::from_secs(300)).await;
+        hubs.stay_up();
+        let (given, took) = bed.open(is_crews).await;
+        let given = given.unwrap();
+        assert!(!given.lacks_tools);
+        let servers = given.settings["mcp_servers"].as_object().unwrap();
+        assert_eq!(servers.contains_key("task"), is_crews);
+        assert!(servers.contains_key("echo"));
+        assert!(took <= 2, "after {took} s");
+        assert_eq!(hubs.starts().last(), Some(&300));
     }
 }
 

@@ -10,8 +10,12 @@ use cm_chat_proto::{CardWords, Provider};
 use super::crew::PushCrew;
 use super::envelope::computer_of_collapse_id;
 use super::fields::{ACTION_ALLOW, ACTION_DENY};
-use crate::api::NotificationKind;
+use crate::api::{NotificationKind, reads_as_written};
 use crate::pairing::ComputerId;
+
+/// How long after it was made a quiet notification may still come quietly, in milliseconds. One
+/// that comes later was held up on its way, and what rang instead of it may have been too.
+const QUIET_FOR_MILLIS: u64 = 60_000;
 
 /// What a notification is about. A reader of only [`PushNotification`](super::PushNotification)
 /// sees an approval, a question and a plan review as [`PushKind::NeedsYou`](super::PushKind).
@@ -79,6 +83,12 @@ impl PushMessageKind {
         }
     }
 
+    /// Whether a notification of this kind waits for the person to do something: only such a one
+    /// may be [quiet](PushMessage::is_quiet).
+    pub fn needs_person(self) -> bool {
+        self.preference() == Some(NotificationKind::NeedsYou)
+    }
+
     /// Whether a notification of this kind is about an account's usage, and names its window.
     pub fn is_quota(self) -> bool {
         matches!(self, Self::QuotaReached | Self::QuotaRestored)
@@ -120,7 +130,9 @@ pub struct PushText {
 #[non_exhaustive]
 pub enum PushMessageDetail {
     /// An approval's: what would run or be acted on, the tool, and Claude's reason. `tool` and
-    /// `explanation` may be empty; `command` never is.
+    /// `explanation` may be empty; `command` never is. With a member's command
+    /// ([`PushCrewNeed::Command`](super::PushCrewNeed::Command)) it is the command alone, and all
+    /// of it: nothing the member said of it comes along.
     Command {
         tool: PushText,
         command: PushText,
@@ -140,10 +152,33 @@ pub enum PushMessageDetail {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct PushActions {
-    /// 允許. Only for an approval that names its card and says its whole command.
+    /// 允許. Only for an approval that names its card, or a member's command that names its
+    /// question, and says the whole command.
     pub allow: bool,
-    /// 拒絕. Only for an approval that names its card.
+    /// 拒絕. Only for an approval that names its card, or a member's command that names its
+    /// question.
     pub deny: bool,
+}
+
+impl PushMessageDetail {
+    /// Whether it is a member's command as a notification says one: the whole of it, which a
+    /// screen draws [as it is written](reads_as_written), and nothing beside it.
+    pub(super) fn is_members_command(&self) -> bool {
+        let Self::Command {
+            tool,
+            command,
+            explanation,
+        } = self
+        else {
+            return false;
+        };
+        !command.text.is_empty()
+            && !command.is_cut
+            && reads_as_written(&command.text)
+            && [tool, explanation]
+                .iter()
+                .all(|said| **said == PushText::default())
+    }
 }
 
 impl PushActions {
@@ -225,9 +260,27 @@ pub struct PushMessage {
     /// When the computer sealed it. With the collapse id it lets the phone drop a replayed or a
     /// stale notification; both are inside the seal.
     pub created_at_millis: u64,
+    /// The phone's Live Activity was to ring for it already, so it is to join the others without
+    /// a sound or a banner: read it through [`stays_quiet`](Self::stays_quiet). Only for a kind
+    /// that [needs the person](PushMessageKind::needs_person), and only to a phone given
+    /// [`QuickApprove`](crate::api::PhoneFeature::QuickApprove).
+    pub is_quiet: bool,
 }
 
 impl PushMessage {
+    /// Whether the phone is to show it without a sound or a banner, as it comes at `now_millis`:
+    /// it says so, and it was not held up on its way. Where the two clocks are further apart than
+    /// that, it rings: once too often rather than never.
+    pub fn stays_quiet(&self, now_millis: u64) -> bool {
+        self.is_quiet && now_millis.abs_diff(self.created_at_millis) <= QUIET_FOR_MILLIS
+    }
+
+    /// Whether it asks to approve a member's command, and names its question.
+    pub(super) fn asks_command(&self) -> bool {
+        self.kind == PushMessageKind::CrewTask
+            && self.crew.as_ref().is_some_and(PushCrew::asks_command)
+    }
+
     /// Whether `collapse_id`, which the push carried in the clear, is this message's own and
     /// names its computer. The phone drops a push for which it is not: the relay server or the
     /// push service may have swapped it.
@@ -249,8 +302,16 @@ impl PushMessage {
 
     /// The most a notification like this may offer: 拒絕 for an approval that names its card in
     /// its conversation, and 允許 too when it says the whole command, the whole tool name and the
-    /// whole explanation: nothing of the call is left unread.
+    /// whole explanation: nothing of the call is left unread. The same for a member's command that
+    /// names its question, which has neither of the other two.
     pub(super) fn ceiling(&self) -> PushActions {
+        if self.asks_command() {
+            let detail = self.detail.as_ref();
+            return PushActions {
+                allow: detail.is_some_and(PushMessageDetail::is_members_command),
+                deny: true,
+            };
+        }
         let answers = self.kind == PushMessageKind::Approval
             && self.card.is_some()
             && self.conversation.is_some();
@@ -276,6 +337,7 @@ impl fmt::Debug for PushMessage {
             .field("kind", &self.kind)
             .field("detail", &self.detail)
             .field("actions", &self.actions)
+            .field("is_quiet", &self.is_quiet)
             .field("created_at_millis", &self.created_at_millis)
             .finish_non_exhaustive()
     }

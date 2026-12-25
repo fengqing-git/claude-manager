@@ -32,7 +32,7 @@ describe('a new Claude tab', () => {
     const { user, unmount } = renderWithProviders(<NewTabMenu view={sampleInstance('work')} />);
     const menu = await openNewTabMenu(user);
     const item = within(menu).getByRole('menuitem', { name: /^新增 Claude 對話(?!（)/ });
-    expect(item).toHaveTextContent('這臺電腦');
+    expect(item).toHaveTextContent('這台電腦');
     await user.click(item);
     await waitFor(() =>
       expect(openTabs()).toMatchObject([

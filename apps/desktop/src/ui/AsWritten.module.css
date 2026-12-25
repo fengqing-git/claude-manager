@@ -1,0 +1,5 @@
+/* A letter read from right to left would turn round what is beside it: `a > b` looks like `b < a`. */
+.asWritten {
+  direction: ltr;
+  unicode-bidi: isolate-override;
+}

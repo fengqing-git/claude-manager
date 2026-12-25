@@ -257,7 +257,7 @@ async fn a_permission_card_reaches_a_phone_whole() {
 /// A message with files as the app sends it, without the note it ends with.
 const WITH_A_FILE: &str = "read it\n- /home/u/.cache/cm/attachments/1/a.pdf";
 
-fn said(id: &str, text: &str, text_total: Option<u32>) -> ChatItem {
+pub(super) fn said(id: &str, text: &str, text_total: Option<u32>) -> ChatItem {
     ChatItem {
         id: id.to_owned(),
         order: 1,

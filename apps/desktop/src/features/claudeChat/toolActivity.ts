@@ -106,17 +106,33 @@ export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): strin
 export interface InputDiff {
   path: string | null;
   lines: readonly DiffLine[];
-  stats: DiffStats;
+  /** Null where nobody knows how many lines it changes. */
+  stats: DiffStats | null;
+  /** The lines stand for each place in the file that reads as the old ones, not for one. */
+  isEverywhere: boolean;
 }
 
-/** The change an edit or a new file makes, read from what the tool was asked to do. */
+/** Whether an edit replaces each place in the file that reads as its old words. */
+function isForEach(edit: unknown): boolean {
+  return record(edit).replace_all === true;
+}
+
+/**
+ * The change an edit or a new file makes, read from what the tool was asked to do; null where
+ * lines alone would not tell it.
+ */
 export function inputDiff(tool: string, input: unknown): InputDiff | null {
   const { file_path: file, old_string: before, new_string: after, content, edits } = record(input);
   const path = typeof file === 'string' ? file : null;
   let lines: DiffLine[] | null = null;
+  let isEverywhere = false;
   if (tool === 'Edit' && typeof before === 'string' && typeof after === 'string') {
     lines = lineDiff(before, after);
+    isEverywhere = isForEach(input);
   } else if (tool === 'MultiEdit' && Array.isArray(edits)) {
+    isEverywhere = edits.some(isForEach);
+    // Which of them are for each place, and which for one, only the whole input tells.
+    if (isEverywhere && !edits.every(isForEach)) return null;
     lines = edits.flatMap((edit) => {
       const { old_string: from, new_string: to } = record(edit);
       return typeof from === 'string' && typeof to === 'string' ? lineDiff(from, to) : [];
@@ -124,7 +140,7 @@ export function inputDiff(tool: string, input: unknown): InputDiff | null {
   } else if (tool === 'Write' && typeof content === 'string') {
     lines = lineDiff('', content);
   }
-  return lines && { path, lines, stats: diffStats(lines) };
+  return lines && { path, lines, stats: isEverywhere ? null : diffStats(lines), isEverywhere };
 }
 
 export interface ParamRow {

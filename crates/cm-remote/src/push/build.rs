@@ -10,7 +10,7 @@ use cm_chat_proto::{Card, CardAsk, CardState, CardWords, Provider};
 use super::crew::{PushCrew, PushCrewNeed};
 use super::envelope::push_collapse_id;
 use super::limits::{
-    MAX_CARD_ID_LEN, MAX_COMMAND_LEN, MAX_CONVERSATION_TITLE_LEN, MAX_ERROR_LEN,
+    MAX_CARD_ID_LEN, MAX_COMMAND_LEN, MAX_CONVERSATION_TITLE_LEN, MAX_CREW_ID_LEN, MAX_ERROR_LEN,
     MAX_EXPLANATION_LEN, MAX_FALLBACK_LEN, MAX_LINE_LEN, MAX_MEMBER_LEN, MAX_QUESTION_LEN,
     MAX_TOOL_LEN,
 };
@@ -18,7 +18,9 @@ use super::message::{
     PushActions, PushMessage, PushMessageDetail, PushMessageKind, PushQuota, PushText,
 };
 use super::words;
-use crate::api::{NotificationPrefs, PhoneCapabilities, PhoneCapability, is_quota_kind};
+use crate::api::{
+    CrewCommandText, Method, NotificationPrefs, PhoneCapabilities, PhoneCapability, is_quota_kind,
+};
 use crate::error::FormatError;
 use crate::pairing::ComputerId;
 use crate::text::{Text, check_text, cut_text, fit_text};
@@ -63,6 +65,18 @@ pub enum PushTrigger<'a> {
         member: &'a str,
         need: PushCrewNeed,
         question: Option<&'a str>,
+    },
+    /// A task's member asks the person to approve `command`, in the question with the id
+    /// `question`; the target is as with [`CrewTask`](Self::CrewTask). Only for a phone given
+    /// `quickApprove`. The command goes along whole or not at all, and what the member said of
+    /// it never does. An id the format cannot carry makes it a plain question.
+    CrewCommand {
+        project: &'a str,
+        goal: &'a str,
+        task: &'a str,
+        member: &'a str,
+        question: &'a str,
+        command: &'a str,
     },
     /// A goal of 協作 itself waits for the person. The target's title is the goal's.
     CrewGoal {
@@ -109,9 +123,11 @@ impl PushMessage {
     ///
     /// With `prefs.is_detailed` off the message carries no [`detail`](Self::detail) and so never
     /// offers 允許; 拒絕 stays. 允許 also needs the whole command uncut and a card the chat
-    /// contract lets a phone answer. `fallback` words the line for a phone that cannot word the
-    /// kind itself, in `prefs.language`, from the message as built (detail only if allowed); its
-    /// line is cleaned and cut here. It is not called for a withdrawal.
+    /// contract lets a phone answer. To a phone that may not decide a member's command
+    /// (`crew.approve`) its notification offers nothing and says none of it. `fallback` words the
+    /// line for a phone that cannot word the kind itself, in `prefs.language`, from the message as
+    /// built (detail only if allowed); its line is cleaned and cut here. It is not called for a
+    /// withdrawal.
     ///
     /// What the card says of its detail by codes comes along where there is room for it
     /// ([`words`](Self::words)), and 允許 with it: nobody is to allow what their phone could not
@@ -140,6 +156,7 @@ impl PushMessage {
             fallback: String::new(),
             collapse_id: push_collapse_id(&target.computer, target.collapse_tag)?,
             created_at_millis: target.created_at_millis,
+            is_quiet: false,
         };
         if matches!(trigger, PushTrigger::Withdraw) {
             return Ok(Some(message));
@@ -162,13 +179,16 @@ impl PushMessage {
         message.quota = about.quota;
         message.crew = about.crew;
         message.title = cut(target.title, MAX_CONVERSATION_TITLE_LEN);
-        if prefs.is_detailed {
+        let is_answerable = about
+            .answering
+            .is_some_and(|needed| target.capabilities.missing(needed).is_none());
+        if prefs.is_detailed && (is_answerable || !message.asks_command()) {
             message.detail = about.detail;
         }
         let words = words::of_card(about.words, message.detail.as_ref());
         let is_said_by_codes = words.is_some();
         message.words = words.unwrap_or_default();
-        if about.is_answerable && target.capabilities.contains(PhoneCapability::Answer) {
+        if is_answerable {
             message.actions = message.ceiling();
             message.actions.allow &= is_said_by_codes;
         }
@@ -189,7 +209,8 @@ struct About<'a> {
     words: &'a [CardWords],
     quota: Option<PushQuota>,
     crew: Option<PushCrew>,
-    is_answerable: bool,
+    /// What a phone needs to answer it from the notification; `None` where none can.
+    answering: Option<&'static [PhoneCapability]>,
 }
 
 impl<'a> About<'a> {
@@ -231,6 +252,41 @@ impl<'a> About<'a> {
                 let detail = said(question, MAX_QUESTION_LEN)
                     .map(|first| PushMessageDetail::Question { count: 1, first });
                 Some(Self::crew(PushMessageKind::CrewTask, crew, detail))
+            }
+            PushTrigger::CrewCommand {
+                project,
+                goal,
+                task,
+                member,
+                question,
+                command,
+            } => {
+                if check_text(question, Text::Identifier, MAX_CREW_ID_LEN, "a crew id").is_err() {
+                    let unnamed = PushTrigger::CrewTask {
+                        project,
+                        goal,
+                        task,
+                        member,
+                        need: PushCrewNeed::Question,
+                        question: None,
+                    };
+                    return Self::of(unnamed, has_conversation);
+                }
+                let crew = PushCrew {
+                    question: Some(question.to_owned()),
+                    ..PushCrew::of(
+                        Some(project),
+                        Some(goal),
+                        Some(task),
+                        Some(cut(member, MAX_MEMBER_LEN)),
+                        Some(PushCrewNeed::Command),
+                    )
+                };
+                let is_decided_away = CrewCommandText::of(command).is_whole();
+                Some(Self {
+                    answering: is_decided_away.then(|| Method::ApproveCrewCommand.capabilities()),
+                    ..Self::crew(PushMessageKind::CrewTask, crew, members_command(command))
+                })
             }
             PushTrigger::CrewGoal {
                 project,
@@ -278,14 +334,14 @@ impl<'a> About<'a> {
         }
         let names_card = has_conversation
             && check_text(id, Text::Identifier, MAX_CARD_ID_LEN, "the card").is_ok();
-        let with_card = |kind, detail, is_answerable| Self {
+        let with_card = |kind, detail, is_answerable: bool| Self {
             kind,
             card: Some(id.to_owned()),
             detail,
             words: &card.words,
             quota: None,
             crew: None,
-            is_answerable,
+            answering: is_answerable.then_some(&[PhoneCapability::Answer]),
         };
         Some(match &card.ask {
             _ if !names_card => Self::plain(PushMessageKind::NeedsYou, None),
@@ -338,7 +394,7 @@ impl<'a> About<'a> {
             words: &[],
             quota: None,
             crew: None,
-            is_answerable: false,
+            answering: None,
         }
     }
 }
@@ -372,6 +428,16 @@ fn approved(subject: &str, detail: Option<&str>, is_detail_cut: bool) -> Option<
     })
 }
 
+/// A member's command as its notification says it: all of it as one line, or nothing.
+fn members_command(command: &str) -> Option<PushMessageDetail> {
+    let detail = PushMessageDetail::Command {
+        tool: PushText::default(),
+        command: exact(command, MAX_COMMAND_LEN),
+        explanation: PushText::default(),
+    };
+    detail.is_members_command().then_some(detail)
+}
+
 /// `text` as [`cut`] fits it, marked cut whenever what is shown differs from it at all: cleaning
 /// or trimming changed it, or it was longer.
 fn exact(text: &str, limit: usize) -> PushText {
@@ -399,6 +465,7 @@ impl fmt::Debug for PushTrigger<'_> {
             Self::QuotaReached { .. } => "QuotaReached(..)",
             Self::QuotaRestored { .. } => "QuotaRestored(..)",
             Self::CrewTask { .. } => "CrewTask(..)",
+            Self::CrewCommand { .. } => "CrewCommand(..)",
             Self::CrewGoal { .. } => "CrewGoal(..)",
             Self::CrewWorker { .. } => "CrewWorker(..)",
             Self::CrewReply { .. } => "CrewReply(..)",

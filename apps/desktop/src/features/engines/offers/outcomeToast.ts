@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import type { FixProxy } from '@/features/errors/useProxyFix';
 import type { ClaudeEngine, EngineAuthorizationState, InstanceView } from '@/ipc/types';
 import type { ToastMessage } from '@/ui/Toast';
 import { enginesOf, resolveEngine } from '../engineModel';
@@ -22,6 +23,7 @@ export function outcomeToast(
   engine: ClaudeEngine,
   state: EngineAuthorizationState,
   onAgain: () => void,
+  fixOf: FixProxy,
 ): ToastMessage | null {
   const action = { label: t('engine.auth.again'), onAction: onAgain };
   switch (state.kind) {
@@ -47,7 +49,7 @@ export function outcomeToast(
         title: t('engine.offer.failed', { name: view.instance.name }),
         description: failureText(t, engine, state.error, view),
         tone: 'error',
-        action,
+        action: fixOf(state.error, view.instance.id) ?? action,
       };
     default:
       return null;

@@ -32,6 +32,9 @@ mod host_process;
 mod hub;
 #[cfg(test)]
 mod hub_limits_tests;
+mod hub_restarts;
+#[cfg(test)]
+mod hub_restarts_tests;
 pub(crate) mod limits;
 mod login_env;
 mod manual;
@@ -81,6 +84,7 @@ pub(crate) use self::host_jobs::{
 };
 pub(crate) use self::host_process::Launch;
 pub(crate) use self::hub::{AccountBridge, Ended, serve};
+pub(crate) use self::hub_restarts::keep_hub;
 pub(crate) use self::login_env::{Environment, LoginEnvironment};
 use self::manual::StoredSecrets;
 pub(crate) use self::pipe::{

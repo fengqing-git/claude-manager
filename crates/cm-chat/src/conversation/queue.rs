@@ -24,6 +24,8 @@ pub(crate) struct Entry {
     pub(crate) is_held: bool,
     /// How often the box would not take it.
     pub(crate) refusals: u8,
+    /// How often it was entered and nothing came of it.
+    pub(crate) in_vain: u8,
 }
 
 /// What images take: their ids and previews.
@@ -225,16 +227,18 @@ impl Queue {
             .map(|entry| entry.id.as_str())
     }
 
-    pub(crate) fn head_has_images(&self) -> bool {
-        self.entries
-            .first()
-            .is_some_and(|entry| !entry.images.is_empty())
-    }
-
     /// A failed head goes again.
     pub(crate) fn retry_head(&mut self) {
         if let Some(head) = self.entries.first_mut() {
             head.is_failed = false;
+        }
+    }
+
+    /// The box took a message: what it would not take for the next step, and stands behind that
+    /// one now, goes too.
+    pub(crate) fn retry_refused(&mut self) {
+        for entry in &mut self.entries {
+            entry.is_failed &= !entry.is_next_step;
         }
     }
 
@@ -289,6 +293,25 @@ impl Queue {
         }
     }
 
+    /// Of what was entered in vain, what the CLI had after all goes in no more.
+    pub(crate) fn drop_told(&mut self, is_told: impl Fn(&Entry) -> bool) {
+        self.entries
+            .retain(|entry| entry.in_vain == 0 || !is_told(entry));
+    }
+
+    /// The messages of a batch, which are of one kind, go again ahead of the others of that kind,
+    /// but behind what was entered in vain before them.
+    pub(crate) fn put_first(&mut self, entries: Vec<Entry>) {
+        let Some(rank) = entries.first().map(Entry::rank) else {
+            return;
+        };
+        let is_ahead = |waiting: &&Entry| {
+            waiting.rank() < rank || (waiting.rank() == rank && waiting.in_vain > 0)
+        };
+        let at = self.entries.iter().take_while(is_ahead).count();
+        self.entries.splice(at..at, entries);
+    }
+
     /// A batch that did not go in comes back first, its head failed.
     pub(crate) fn put_back(&mut self, mut entries: Vec<Entry>, is_failed: bool) {
         if let Some(head) = entries.first_mut() {
@@ -323,6 +346,7 @@ mod tests {
             is_held: false,
             is_person: true,
             refusals: 0,
+            in_vain: 0,
         }
     }
 

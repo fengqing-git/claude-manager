@@ -233,7 +233,7 @@
   },
   "workspace_overlaps_shared": {
     "title": "「{path}」無法作為這個帳號自己的資料夾",
-    "hint": "它和共用資料夾「{folder}」重疊。「這臺電腦」的資料夾只屬於一個帳號，不能位於共用資料夾裡，也不能包含共用資料夾。請停止共用「{folder}」或把它移到別處，再試一次。"
+    "hint": "它和共用資料夾「{folder}」重疊。「這台電腦」的資料夾只屬於一個帳號，不能位於共用資料夾裡，也不能包含共用資料夾。請停止共用「{folder}」或把它移到別處，再試一次。"
   },
   "shortcut_conflict": {
     "title": "指令 {command} 已經存在：{path}",
@@ -341,7 +341,7 @@
   },
   "account_archive_source_changed": {
     "title": "帳號的檔案在複製期間有變動",
-    "hint": "請確認帳號已停止、瀏覽器已關閉，再匯出一次。"
+    "hint": "請確認帳號已停止，再匯出一次。匯出完成前，請不要更改它的設定和代理伺服器。"
   },
   "account_copy_restricted": {
     "title": "這個帳號登入的是公司管理的 Claude 帳號",
@@ -368,7 +368,7 @@
     "hint": "這個磁碟的格式（例如 FAT32）單一檔案最大 4 GB。請存到其他磁碟，或把磁碟格式化成 exFAT。"
   },
   "browser_core_damaged": {
-    "title": "這個安裝的瀏覽器檔案不完整",
+    "title": "Claude Manager 的程式檔案不完整",
     "hint": "請重新安裝 Claude Manager，再試一次。"
   },
   "auth_required": {

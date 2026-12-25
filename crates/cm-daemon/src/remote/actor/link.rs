@@ -52,6 +52,12 @@ impl Actor {
         Want::Up
     }
 
+    /// Whether the computer is connected to the server, as far as is known by now.
+    pub(super) fn is_linked(&self) -> bool {
+        let hello = self.socket.as_ref().and_then(|socket| socket.hello);
+        hello.is_some()
+    }
+
     /// Opens or closes the socket as [`Actor::want`] says, after anything that may change it.
     pub(in crate::remote) fn reconcile_link(&mut self) {
         match self.want() {
@@ -214,6 +220,8 @@ impl Actor {
         socket.hello = Some(RelayHello { device, limit });
         self.link.set(RemoteLinkState::Connected, None, None);
         self.reconcile_at = Some(Instant::now());
+        // What kept the socket away may have kept notifications that are to ring back as well.
+        self.live.alerts.try_now(Instant::now());
     }
 
     fn on_presence(&mut self, entries: &[frame::PresenceEntry]) {
@@ -296,7 +304,10 @@ impl Actor {
         for (_, _, waiter) in self.flush_waiters.drain(..) {
             let _ = waiter.send(());
         }
-        self.sleeping = None;
+        if let Some(sleeping) = &mut self.sleeping {
+            sleeping.flush = None;
+            self.settle_sleep();
+        }
     }
 
     /// Schedules the next attempt as `next` says, or pauses.

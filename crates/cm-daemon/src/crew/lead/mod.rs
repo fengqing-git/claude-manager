@@ -79,6 +79,9 @@ pub(crate) const MENU: Duration = Duration::from_secs(90);
 const STOP_WAIT: Duration = Duration::from_secs(20);
 /// How long a switch planned ahead waits for the lead's handover note (`live::planned`).
 const NOTE: Duration = Duration::from_secs(10 * 60);
+/// How long a lead's program that broke off may be away before the goal says so: with one that is
+/// back sooner that would only flash by.
+const AWAY: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Timing {
@@ -96,6 +99,8 @@ pub(crate) struct Timing {
     pub(crate) note: Duration,
     /// Waits before a lead goes on after turns that failed on something that passes.
     pub(crate) again: [Duration; 3],
+    /// How long a lead's program may be away before the goal says so.
+    pub(crate) away: Duration,
 }
 
 impl Default for Timing {
@@ -109,6 +114,7 @@ impl Default for Timing {
             between_boots: BETWEEN_BOOTS,
             note: NOTE,
             again: BACKOFF,
+            away: AWAY,
         }
     }
 }

@@ -85,15 +85,13 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
             },
             json!({ "type": "view", "view": "terminal" }),
         ),
-        (
-            BridgeCommand::Abort { note: None },
-            json!({ "type": "abort" }),
-        ),
+        (BridgeCommand::STOP, json!({ "type": "abort" })),
         (
             BridgeCommand::Abort {
+                turn: Some("t1".to_owned()),
                 note: Some("Answer first.".to_owned()),
             },
-            json!({ "type": "abort", "note": "Answer first." }),
+            json!({ "type": "abort", "turn": "t1", "note": "Answer first." }),
         ),
         (
             BridgeCommand::Answer {
@@ -261,8 +259,20 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
                 text: "line 1\nline 2".to_owned(),
                 mode: FillMode::Replace,
                 over: None,
+                is_pasted: false,
             },
             json!({ "type": "fill_prompt", "requestId": "m-1", "text": "line 1\nline 2", "mode": "replace" }),
+        ),
+        (
+            BridgeCommand::FillPrompt {
+                request_id: id(),
+                text: "look ".to_owned(),
+                mode: FillMode::Replace,
+                over: Some("look".to_owned()),
+                is_pasted: true,
+            },
+            json!({ "type": "fill_prompt", "requestId": "m-1", "text": "look ", "mode": "replace",
+                "over": "look", "isPasted": true }),
         ),
         (
             BridgeCommand::StopTask {
@@ -317,6 +327,7 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
         text: "x".to_owned(),
         mode: FillMode::Append,
         over: None,
+        is_pasted: false,
     };
     assert_eq!(line(&append)["mode"], "append");
     for (decision, word) in [

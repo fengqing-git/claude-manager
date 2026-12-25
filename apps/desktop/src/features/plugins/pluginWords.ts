@@ -3,9 +3,9 @@
 // person's.
 import type { PluginActor } from '@/ipc/types';
 
-/** Which plugin's words they are, then the words between their boundaries. */
+/** Which plugin's words they are, in a whole line, then the words between their boundaries. */
 const FROM_PLUGIN =
-  /^\[Message from plugin “([^”]*)”, not from the person[^\n]*\n<<<plugin ([\da-f]+)>>>\n([\s\S]*?)\n<<<end \2>>>/;
+  /^\[Message from plugin “([^”\n]*)”, not from the person[^\n]*\]\n<<<plugin ([\da-f]+)>>>\n([\s\S]*?)\n<<<end \2>>>/;
 
 const BEGINS = '[Message from plugin “';
 
@@ -17,6 +17,11 @@ export function pluginWords(text: string): { plugin: PluginActor; text: string }
   const found = FROM_PLUGIN.exec(text);
   if (!found) return null;
   return { plugin: { id: '', slug: '', name: found[1] ?? '' }, text: (found[3] ?? '').trim() };
+}
+
+/** Where a plugin's marked words that begin `text` end; 0 for words of anyone else's. */
+export function pluginWordsEnd(text: string): number {
+  return FROM_PLUGIN.exec(text)?.[0].length ?? 0;
 }
 
 /** Whether `text` begins as a plugin's marked words do, even cut short (a title, a first line). */

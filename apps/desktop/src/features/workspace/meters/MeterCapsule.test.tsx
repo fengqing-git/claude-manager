@@ -53,7 +53,7 @@ describe('the meter capsule', () => {
       within(meters).getByRole('button', { name: /^記憶體 1\.2 GB，共 4 GB/ }),
     ).toHaveTextContent('1.2GB');
     const disk = within(meters).getByRole('button', {
-      name: /^硬碟讀取 2\.8 MB\/s，寫入 300 KB\/s；佔用這臺電腦 12 GB，虛擬硬碟共 32 GB/,
+      name: /^硬碟讀取 2\.8 MB\/s，寫入 300 KB\/s；佔用這台電腦 12 GB，虛擬硬碟共 32 GB/,
     });
     expect(disk).toHaveTextContent('3.1MB/s');
     expect(within(meters).getByRole('button', { name: /^網路上傳/ })).toBeVisible();
@@ -86,7 +86,7 @@ describe('the meter capsule', () => {
     expect(within(details).getByText('程式 614 MB · 快取 410 MB')).toBeVisible();
     expect(within(details).getByText('約 0.48 個核心 · 共 4 核心')).toBeVisible();
     expect(within(details).getByText('讀取 2.8 MB/s · 寫入 300 KB/s')).toBeVisible();
-    expect(within(details).getByText('佔用這臺電腦 12 GB／虛擬硬碟共 32 GB')).toBeVisible();
+    expect(within(details).getByText('佔用這台電腦 12 GB／虛擬硬碟共 32 GB')).toBeVisible();
   });
 
   it('asks for nothing while the account is not running', async () => {

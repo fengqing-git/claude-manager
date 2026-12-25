@@ -96,8 +96,8 @@ describe('the conversation’s heading', () => {
     });
     const { unmount } = show({ cwd: folder.path, connection });
     await screen.findByRole('heading', { level: 2, name: '修正登入錯誤' });
-    expect((await screen.findByText('這臺電腦')).closest('.place')).not.toBeNull();
-    expect(place('這臺電腦').querySelector('svg.lucide-laptop')).not.toBeNull();
+    expect((await screen.findByText('這台電腦')).closest('.place')).not.toBeNull();
+    expect(place('這台電腦').querySelector('svg.lucide-laptop')).not.toBeNull();
     unmount();
   });
 

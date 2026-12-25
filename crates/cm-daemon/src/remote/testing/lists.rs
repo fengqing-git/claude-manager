@@ -68,6 +68,7 @@ pub(crate) fn parts(account: InstanceId) -> ListParts {
         },
         labels: Vec::new(),
         live: Vec::new(),
+        asked_by_us: HashSet::new(),
         from_phone: HashSet::new(),
         tasks: HashMap::new(),
         workspaces: Vec::new(),

@@ -432,7 +432,7 @@ export function stretchStats({ family, tools }: Stretch): DiffStats | null {
     if (isFailed(tool)) continue;
     const diff = toolFileDiff(tool);
     // `sed -i`, a notebook: what the others changed would pass for all of it.
-    if (!diff || !isWhole(tool, diff)) return null;
+    if (!diff?.stats || !isWhole(tool, diff)) return null;
     if (tool.state === 'stopped') continue;
     added += diff.stats.added;
     removed += diff.stats.removed;

@@ -94,6 +94,9 @@ pub struct Asked {
     /// What the conversation has to work with; told with the first request of a sentence.
     #[serde(default)]
     pub tools: Vec<String>,
+    /// What came of its last step, where it looked for tools.
+    #[serde(default)]
+    pub found: Vec<String>,
 }
 
 /// Until it answers.

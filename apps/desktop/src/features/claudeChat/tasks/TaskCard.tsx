@@ -12,6 +12,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useHost } from '@/ipc/DaemonProvider';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { classNames } from '@/ui/classNames';
 import { send } from '../chatRoute';
 import { formatElapsed } from '../format';
 import { ChatIconButton } from '../kit/ChatButton';
@@ -187,7 +189,7 @@ export function TaskDetails({
         </div>
       )}
       {prompt && !isInPlace && <AgentPrompt text={prompt} />}
-      {task.command && <pre className={styles.code}>{task.command}</pre>}
+      {task.command && <pre className={classNames(styles.code, AS_WRITTEN)}>{task.command}</pre>}
       {steps.length > 0 && (
         <Section label={t('chat.tasks.steps')}>
           <div className={styles.steps}>

@@ -11,7 +11,7 @@ use cm_chat_proto::{
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use support::typing::{entered, enters, filled, last_fill, queue_texts, queued, state};
+use support::typing::{entered, enters, filled, fills, last_fill, queue_texts, queued, state};
 use support::{Harness, assert_matches, config, event, hello, ready, turn_end, turn_start, user};
 
 #[test]
@@ -213,9 +213,9 @@ fn counts_a_hand_over_that_starts_no_turn_in_20_s_as_ended_and_sends_what_waits(
     harness.send("k2", "two").ok();
     assert_eq!(state(&harness), ConversationState::Replying);
     harness.advance(19_000);
-    assert_eq!(entered(&harness), ["one"]);
+    assert_eq!(fills(&harness), ["one"]);
     harness.advance(1500);
-    assert_eq!(entered(&harness), ["one", "two"]);
+    assert_eq!(fills(&harness), ["one", "two"]);
     filled(&mut harness, None);
     assert_eq!(enters(&harness), 2);
     harness.line(user("two"));
@@ -333,13 +333,13 @@ fn says_nothing_of_a_message_the_cli_told_of() {
         harness.advance(60_000);
         assert!(not_started(&harness).is_empty(), "{lines:?}");
     }
-    // A crew's goes again by itself.
+    // What the daemon sent into a crew's conversation it follows by itself.
     let mut crew = Harness::with(Config {
         person: PersonMessages::NextStep,
         ..config()
     });
     crew.lines(vec![ready(), hello()]);
-    crew.send("k1", "one").ok();
+    crew.next_step("d1", "one").ok();
     filled(&mut crew, None);
     crew.advance(60_000);
     assert!(not_started(&crew).is_empty());

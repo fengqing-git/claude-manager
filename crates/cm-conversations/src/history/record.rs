@@ -6,6 +6,7 @@
 
 use cm_chat::translate::{
     HOST_JOB_START, HOST_RUN, ended_server_tool, how_it_left, left_with_one, moved_to_task,
+    without_paste_marks,
 };
 use cm_chat_proto::TaskEnd;
 use serde_json::Value;
@@ -61,6 +62,7 @@ impl Draft<'_> {
 
 impl<'a> From<PersonMessage<'a>> for Draft<'a> {
     fn from(PersonMessage { text, images }: PersonMessage<'a>) -> Self {
+        let text = without_paste_marks(&text).into_owned();
         Self::User { text, images }
     }
 }

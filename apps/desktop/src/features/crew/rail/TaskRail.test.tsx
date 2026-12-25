@@ -253,15 +253,17 @@ describe('what the closed ones came to', () => {
       within(results)
         .getAllByRole('radio')
         .map((chip) => chip.textContent),
-    ).toEqual(['已合入工作分支11', '做完未驗收10', '關閉未合入3']);
+    ).toEqual(['已合入工作分支11', '做完未驗收9', '關閉未合入3']);
     const closed = within(rail).getByRole('region', { name: '已關閉' });
     expect(head(rail, '已關閉')).toHaveAttribute('aria-expanded', 'false');
 
-    // Pressed while folded, the group opens on what is done and not accepted, open or closed.
+    // Pressed while folded, the group opens on what is done and not accepted, of the closed ones:
+    // a task that is done and still open stands in its own group alone.
     await user.click(within(results).getByRole('radio', { name: /^做完未驗收/ }));
     expect(head(rail, '已關閉')).toHaveAttribute('aria-expanded', 'true');
-    await waitFor(() => expect(rowsIn(rail, 'done')).toHaveLength(10));
-    expect(closed.querySelector('[data-task-open="t00006"]')).not.toBeNull();
+    await waitFor(() => expect(rowsIn(rail, 'done')).toHaveLength(9));
+    expect(closed.querySelector('[data-task-open="t00006"]')).toBeNull();
+    expect(rail.querySelector('[data-task-open="t00006"]')).not.toBeNull();
     expect(rowOf(closed, 't00013')).toHaveTextContent('做完未驗收');
 
     await user.click(within(results).getByRole('radio', { name: /^已合入工作分支/ }));

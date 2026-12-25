@@ -13,6 +13,9 @@ pub(super) mod lead_first;
 pub(super) mod notice;
 #[cfg(test)]
 mod tests;
+pub(super) mod told;
+#[cfg(test)]
+mod told_tests;
 mod turn;
 
 pub(in crate::crew) use approve::{Kept, held_always};
