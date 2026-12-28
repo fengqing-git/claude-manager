@@ -15,8 +15,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::live::send::{LiveAnswer, LiveRefusal, LiveSubmission};
 use super::push::send::{OutgoingPush, PushRefusal};
-use crate::auth::Auth;
 use crate::auth::client::Call;
+use crate::auth::{Auth, Failed, ServerError};
 
 /// The server lists at most this many devices; a list this long may be cut short.
 pub(crate) const MAX_LISTED_DEVICES: usize = 200;
@@ -162,11 +162,8 @@ impl MemberServer for AuthServer {
     }
 
     async fn push(&self, push: &OutgoingPush) -> Result<(), PushRefusal> {
-        self.0
-            .authed_detailed(Call::post("/v1/push", push))
-            .await
-            .map(drop)
-            .map_err(|refusal| PushRefusal::of(refusal.code.as_deref()))
+        let sent = self.0.authed_whole(Call::post("/v1/push", push)).await;
+        sent.map(drop).map_err(|failed| refusal_of(&failed))
     }
 
     async fn live(&self, submission: LiveSubmission) -> Result<LiveAnswer, LiveRefusal> {
@@ -179,5 +176,48 @@ impl MemberServer for AuthServer {
             })?;
         // What it did with each phone is only counted: an answer not understood is no refusal.
         Ok(serde_json::from_slice(&bytes).unwrap_or_default())
+    }
+}
+
+fn refusal_of(failed: &Failed) -> PushRefusal {
+    match failed {
+        Failed::Unsent(_) | Failed::Server(ServerError::Unconnected(_)) => PushRefusal::Unreachable,
+        Failed::Server(error) => PushRefusal::of(error.code()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_push_that_never_went_out_is_told_from_one_that_may_have_come() {
+        let of = |error| refusal_of(&Failed::Server(error));
+        let refused = |code: &str| ServerError::Answer {
+            status: 502,
+            code: code.to_owned(),
+            params: std::collections::BTreeMap::new(),
+        };
+        let asleep = ApiError::new(cm_proto::ErrorCode::ServerUnreachable, "asleep");
+        for away in [
+            refusal_of(&Failed::Unsent(asleep)),
+            of(ServerError::Unconnected("refused".to_owned())),
+        ] {
+            assert_eq!(away, PushRefusal::Unreachable);
+            assert!(!away.may_have_come());
+        }
+        let silent = ServerError::Unreachable("timed out".to_owned());
+        let unread = ServerError::Malformed("HTTP 500".to_owned());
+        for (error, refusal) in [
+            (refused("push_failed"), PushRefusal::Failed),
+            (silent, PushRefusal::Other),
+            (unread, PushRefusal::Other),
+        ] {
+            assert_eq!(of(error), refusal);
+            assert!(refusal.may_have_come());
+        }
+        for code in ["rate_limited", "push_not_registered"] {
+            assert!(!of(refused(code)).may_have_come(), "{code}");
+        }
     }
 }

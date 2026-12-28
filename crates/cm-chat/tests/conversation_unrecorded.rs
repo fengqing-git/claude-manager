@@ -3,12 +3,15 @@
 
 mod support;
 
-use cm_chat::conversation::{Fact, Observation, SendState};
+use cm_chat::conversation::{Config, Fact, Observation, PersonMessages, SendState};
 use cm_chat_proto::{ChatItem, ItemBody, ViewerKind, notice};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
-use support::typing::{entered, enters, filled, queue_texts, queued};
-use support::{Harness, at, event, hello, image, ready, turn_end, turn_start, user};
+use support::typing::{
+    ELSE, GONE, THERE, entered, enters, filled, fills, free_for_picture, looked, queue_texts,
+    queued, sent_with_picture,
+};
+use support::{Harness, at, config, event, hello, image, ready, text, turn_end, turn_start, user};
 
 /// Claude Code's record takes a prompt.
 fn recorded(text: &str) -> Value {
@@ -113,6 +116,7 @@ fn a_picture_is_held_until_the_record_holds_its_message() {
         harness
             .command_from(ViewerKind::Desktop, "k1", send, vec![image("p")])
             .ok();
+        free_for_picture(&mut harness);
         harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
         harness.screen(Observation::ImageMarkers(1));
         harness.advance(100);
@@ -255,7 +259,7 @@ fn a_late_one_the_cli_takes_after_all_does_not_go_twice() {
     harness.line(user("one"));
     assert_eq!(state_of(&mut harness, "k1"), SendState::Taken);
     assert!(harness.send("k1", "one").is_ok());
-    assert_eq!(entered(&harness), ["one"]);
+    assert_eq!(fills(&harness), ["one"]);
 }
 
 /// Its whole turn may be among the events that were lost.
@@ -314,4 +318,224 @@ fn what_the_daemon_sent_is_the_daemons_to_follow() {
     filled(&mut harness, None);
     harness.fact(Fact::BridgeExited);
     assert!(queue_texts(&harness).is_empty());
+}
+
+/// A task's or a goal's conversation, which goes on by itself.
+fn crews(person: PersonMessages) -> Harness {
+    Harness::with(Config { person, ..config() })
+}
+
+/// `harness`'s conversation once its `claude` runs again.
+fn resumed(harness: &Harness, person: PersonMessages) -> Harness {
+    let waiting = harness.conversation.waiting();
+    let mut resumed = crews(person);
+    let now = at(resumed.now);
+    let effects = resumed.conversation.restore(now, waiting, None, false);
+    resumed.events.extend(effects.events);
+    resumed.lines(vec![ready(), hello()]);
+    resumed
+}
+
+const CREWS: [PersonMessages; 2] = [PersonMessages::NextStep, PersonMessages::AtOnce];
+
+/// Nobody may be there to send them again.
+#[test]
+fn in_a_crews_conversation_the_persons_words_go_in_again_by_themselves() {
+    for (person, is_told) in CREWS.into_iter().flat_map(|it| [(it, false), (it, true)]) {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello()]);
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        if is_told {
+            harness.line(user("one"));
+        }
+        let mut again = resumed(&harness, person);
+        assert_eq!(entered(&again), ["one"], "{person:?}, told: {is_told}");
+        filled(&mut again, None);
+        again.lines(vec![
+            user("one"),
+            turn_start("t1"),
+            turn_end("t1", "answer"),
+        ]);
+        again.advance(90_000);
+        assert_eq!(enters(&again), 1, "once more is enough");
+        // As its own `claude` ended, so its queue says.
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert_eq!(queue_texts(&harness), [queued("one")]);
+    }
+}
+
+#[test]
+fn in_a_crews_conversation_what_began_its_turn_does_not_go_in_again() {
+    for person in CREWS {
+        for held in [recorded("one"), turn_start("t1")] {
+            let mut harness = crews(person);
+            harness.lines(vec![ready(), hello()]);
+            harness.send("k1", "one").ok();
+            filled(&mut harness, None);
+            harness.lines(vec![user("one"), held.clone()]);
+            assert!(harness.conversation.waiting().is_empty(), "{held}");
+            assert!(entered(&resumed(&harness, person)).is_empty(), "{held}");
+        }
+    }
+}
+
+/// The terminal showed a view of the CLI's own: the Enter did nothing, and the turn goes on without
+/// them, as if it had read them.
+#[test]
+fn in_a_crews_conversation_what_the_cli_never_had_goes_in_again() {
+    let looks = [None, Some(THERE), Some(GONE), Some(ELSE)];
+    for (person, found) in CREWS
+        .into_iter()
+        .flat_map(|it| looks.map(|found| (it, found)))
+    {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello(), turn_start("t1")]);
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        let step = json!({ "kind": "step", "model": "claude-opus-5-6", "effort": null });
+        harness.lines(vec![event(step), text("t1", "b1", "On it.")]);
+        if let Some(refusal) = found {
+            looked(&mut harness, 5_000, refusal);
+        }
+        assert_eq!(
+            entered(&resumed(&harness, person)),
+            ["one"],
+            "{person:?}, found: {found:?}"
+        );
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert_eq!(queue_texts(&harness), [queued("one")]);
+    }
+}
+
+/// Nor does a step that would have read it, had the CLI had it.
+#[test]
+fn in_a_crews_conversation_what_was_entered_again_is_held_until_it_is_read() {
+    let step = event(json!({ "kind": "step", "model": "claude-opus-5-6", "effort": null }));
+    for person in CREWS {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello(), turn_start("t1"), step.clone()]);
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.lines(vec![text("t1", "b1", "On it."), step.clone()]);
+        harness.line(text("t1", "b2", "And on."));
+        looked(&mut harness, 5_000, THERE);
+        harness.advance(100);
+        assert_eq!(enters(&harness), 2);
+        harness.line(user("one"));
+        assert_eq!(entered(&resumed(&harness, person)), ["one"], "{person:?}");
+        harness.lines(vec![recorded("one"), step.clone()]);
+        assert!(harness.conversation.waiting().is_empty(), "{person:?}");
+    }
+}
+
+/// Its Enter did nothing in all its time, and then a turn of the CLI's own begins ahead of it:
+/// what looks after that Enter alone holds it by now.
+#[test]
+fn in_a_crews_conversation_what_nothing_came_of_is_held_past_the_next_turn() {
+    for person in CREWS {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello()]);
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.advance(20_000);
+        assert!(says_it_started_no_turn(&harness), "{person:?}");
+        harness.line(turn_start("task"));
+        assert_eq!(entered(&resumed(&harness, person)), ["one"], "{person:?}");
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        assert_eq!(queue_texts(&harness), [queued("one")], "{person:?}");
+    }
+    let mut harness = sent_with_picture(PersonMessages::NextStep);
+    harness.advance(20_000);
+    harness.line(turn_start("task"));
+    assert!(harness.conversation.images_held().contains("p"));
+}
+
+/// Another `claude` starts in the same conversation, with an empty box.
+#[test]
+fn in_a_crews_conversation_what_the_claude_before_never_told_of_goes_into_the_next() {
+    for person in CREWS {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello()]);
+        harness.next_step("d1", "report").ok();
+        filled(&mut harness, None);
+        harness.advance(20_000);
+        let mode = json!({ "kind": "setMode", "mode": "bypass", "confirmDangerous": true });
+        harness.command("m1", mode).ok();
+        assert_eq!(queue_texts(&harness), [queued("report")], "{person:?}");
+        harness.fact(Fact::ProgramExited { is_failure: false });
+        harness.line(hello());
+        filled(&mut harness, None);
+        assert_eq!(enters(&harness), 2, "{person:?}");
+    }
+}
+
+/// The first one's turn is slow to begin, and the second is entered meanwhile: the CLI reads it in
+/// that turn, or begins the next with it.
+#[test]
+fn what_went_in_behind_another_prompt_is_held_for_one_turn_more() {
+    let reads = [
+        vec![recorded("two")],
+        vec![turn_end("t1", "answer"), recorded("two"), turn_start("t2")],
+        vec![turn_end("t1", "answer"), turn_start("t2")],
+    ];
+    for lines in reads {
+        let mut harness = crews(PersonMessages::NextStep);
+        harness.lines(vec![ready(), hello()]);
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        harness.line(user("one"));
+        harness.advance(20_500);
+        harness.send("k2", "two").ok();
+        filled(&mut harness, None);
+        harness.lines(vec![user("two"), recorded("one"), turn_start("t1")]);
+        let waiting = harness.conversation.waiting();
+        let keys: Vec<&str> = waiting.iter().map(|message| message.key.as_str()).collect();
+        assert_eq!(keys, ["k2"], "{lines:?}");
+        harness.lines(lines.clone());
+        assert!(harness.conversation.waiting().is_empty(), "{lines:?}");
+    }
+}
+
+/// What the daemon sent it follows by itself, and would send it a second time.
+#[test]
+fn in_a_crews_conversation_the_daemons_words_are_the_daemons_to_follow() {
+    for person in CREWS {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello()]);
+        harness.next_step("d1", "report").ok();
+        filled(&mut harness, None);
+        assert!(harness.conversation.waiting().is_empty(), "{person:?}");
+        harness.fact(Fact::BridgeExited);
+        assert!(queue_texts(&harness).is_empty(), "{person:?}");
+    }
+}
+
+#[test]
+fn in_a_crews_conversation_what_is_on_its_way_comes_back_in_its_order() {
+    for person in CREWS {
+        let mut harness = crews(person);
+        harness.lines(vec![ready(), hello()]);
+        harness.send("k1", "one").ok();
+        filled(&mut harness, None);
+        // A background task's end begins a turn ahead of it, and `two` goes into that.
+        harness.lines(vec![turn_start("task"), user("one")]);
+        harness.send("k2", "two").ok();
+        filled(&mut harness, None);
+        harness.send("k3", "three").ok();
+        harness.send("k4", "four").ok();
+        let kept: Vec<String> = harness
+            .conversation
+            .waiting()
+            .into_iter()
+            .map(|message| message.text)
+            .collect();
+        harness.fact(Fact::ProgramExited { is_failure: true });
+        let left: Vec<String> = queue_texts(&harness)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        assert_eq!(kept, ["one", "two", "three", "four"], "{person:?}");
+        assert_eq!(left, kept, "{person:?}");
+    }
 }

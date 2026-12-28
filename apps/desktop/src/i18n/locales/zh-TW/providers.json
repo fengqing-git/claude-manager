@@ -14,14 +14,14 @@
       "title": "從 {name} 移除 {provider}？",
       "endsOpen": "開著的 {provider} 對話會先結束。",
       "stays": {
-        "claude": "Claude Code 和桌面版會一起移除。對話記錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。",
-        "codex": "對話記錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。"
+        "claude": "Claude Code 和桌面版會一起移除。對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。",
+        "codex": "對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。"
       },
       "gone": {
-        "claude": "<code>~/.claude</code> 和桌面版裡的對話記錄、登入資料、你寫的設定、CLAUDE.md、技能和外掛都會刪掉，沒辦法復原。共用資料夾裡的對話別的帳號也在用，會留下來。",
-        "codex": "<code>~/.codex</code> 裡的對話記錄、登入資料、你寫的設定、AGENTS.md 和技能都會刪掉，沒辦法復原。用 <code>codex --worktree</code> 開的工作樹，裡面還有檔案的會留下來。"
+        "claude": "<code>~/.claude</code> 和桌面版裡的對話紀錄、登入資料、你寫的設定、CLAUDE.md、技能和外掛都會刪掉，沒辦法復原。共用資料夾裡的對話別的帳號也在用，會留下來。",
+        "codex": "<code>~/.codex</code> 裡的對話紀錄、登入資料、你寫的設定、AGENTS.md 和技能都會刪掉，沒辦法復原。用 <code>codex --worktree</code> 開的工作樹，裡面還有檔案的會留下來。"
       },
-      "alsoDelete": "把 {provider} 的對話記錄、登入資料、設定和技能一起刪掉",
+      "alsoDelete": "把 {provider} 的對話紀錄、登入資料、設定和技能一起刪掉",
       "reported": "公司以後看不到這個帳號的使用情況。",
       "startsFirst": "會先啟動帳號，再移除。",
       "mayClose": "可以先關掉這個視窗，做完會告訴你。",

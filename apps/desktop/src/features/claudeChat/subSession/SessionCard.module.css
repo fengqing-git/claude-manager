@@ -245,6 +245,12 @@ div.record {
   white-space: nowrap;
 }
 
+/* A line as high as its letters would cut the tails of g and y: room for them, taken back outside. */
+.linkName {
+  margin-block: -3px;
+  padding-block: 3px;
+}
+
 /* Where the way there stood while its tab was open, and as high. */
 .closedName {
   padding: 3px 6px;

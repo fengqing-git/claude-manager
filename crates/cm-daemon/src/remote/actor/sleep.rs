@@ -8,11 +8,19 @@ use tokio::time::Instant;
 use super::transmit::Pace;
 use super::{Actor, Queued};
 use crate::remote::awake::Inputs;
-use crate::remote::power::PowerSignal;
+use crate::remote::power::{PowerSignal, SleepHold};
 use crate::remote::relay::frame::{self, ComputerStatus};
 
 /// Within the platform's grace before sleep (one second).
 const SLEEP_FLUSH: Duration = Duration::from_millis(900);
+
+/// The computer is about to sleep: it is held awake for its last words, no longer than `until`.
+pub(crate) struct Sleeping {
+    /// The socket is yet to write what was queued up to this.
+    pub(super) flush: Option<u64>,
+    pub(super) until: Instant,
+    _hold: SleepHold,
+}
 
 impl Actor {
     /// Every established session says `reason` and ends once it is out; with `status`, the
@@ -40,14 +48,15 @@ impl Actor {
         match signal {
             Some(PowerSignal::WillSleep(hold)) => {
                 tracing::info!("the computer is going to sleep");
+                self.ring_all();
                 self.say_live(cm_remote::live::LivePhase::Asleep);
                 self.part_all(PartingReason::Asleep, true);
-                match self.request_flush() {
-                    Some(token) => {
-                        self.sleeping = Some((token, Instant::now() + SLEEP_FLUSH, hold))
-                    }
-                    None => drop(hold),
-                }
+                self.sleeping = Some(Sleeping {
+                    flush: self.request_flush(),
+                    until: Instant::now() + SLEEP_FLUSH,
+                    _hold: hold,
+                });
+                self.settle_sleep();
             }
             Some(PowerSignal::Woke) => {
                 tracing::info!("the computer woke");
@@ -61,8 +70,20 @@ impl Actor {
         if self
             .sleeping
             .as_ref()
-            .is_some_and(|(_, deadline, _)| *deadline <= now)
+            .is_some_and(|sleeping| sleeping.until <= now)
         {
+            self.sleeping = None;
+        }
+    }
+
+    /// Lets the computer sleep once its last words are out and the server took what was yet to
+    /// ring.
+    pub(super) fn settle_sleep(&mut self) {
+        let is_flushed = self
+            .sleeping
+            .as_ref()
+            .is_some_and(|sleeping| sleeping.flush.is_none());
+        if is_flushed && !self.live.alerts.has_out() {
             self.sleeping = None;
         }
     }

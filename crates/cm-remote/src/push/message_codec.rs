@@ -17,11 +17,11 @@ use super::envelope::computer_of_collapse_id;
 use super::fields::{
     ACCOUNT, ACTIONS, BODY, CARD, COLLAPSE_ID, COMMAND, COMPUTER, CONVERSATION, CREATED_AT, CUT,
     CUT_COMMAND, CUT_ERROR, CUT_EXPLANATION, CUT_LINE, CUT_QUESTION, CUT_TITLE, CUT_TOOL, ERROR,
-    EXPLANATION, ID_LEN, KIND, KIND_CREW_GOAL, KIND_CREW_REPLY, KIND_CREW_TASK, KIND_CREW_WORKER,
-    KIND_FAILED, KIND_FINISHED, KIND_NEEDS_YOU, KIND_QUOTA_REACHED, KIND_QUOTA_RESTORED,
-    KIND_WITHDRAW, LINE, MESSAGE_FIELDS, NEED, NEED_APPROVAL, NEED_PLAN_REVIEW, NEED_QUESTION,
-    PROVIDER, PROVIDER_CODEX, QUESTION, QUESTION_COUNT, QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL,
-    WORDS,
+    EXPLANATION, ID_LEN, IS_QUIET, KIND, KIND_CREW_GOAL, KIND_CREW_REPLY, KIND_CREW_TASK,
+    KIND_CREW_WORKER, KIND_FAILED, KIND_FINISHED, KIND_NEEDS_YOU, KIND_QUOTA_REACHED,
+    KIND_QUOTA_RESTORED, KIND_WITHDRAW, LINE, MESSAGE_FIELDS, NEED, NEED_APPROVAL,
+    NEED_PLAN_REVIEW, NEED_QUESTION, PROVIDER, PROVIDER_CODEX, QUESTION, QUESTION_COUNT, QUIET,
+    QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL, WORDS,
 };
 use super::frame::{self, MAX_PADDED_LEN, PREFIX_LEN};
 use super::limits::{
@@ -71,6 +71,8 @@ pub(super) const MAX_FIELDS_LEN: usize = field_len(1)
     + field_len(8)
     + 3 * field_len(MAX_CREW_ID_LEN)
     + field_len(MAX_MEMBER_LEN)
+    + field_len(1)
+    + field_len(MAX_CREW_ID_LEN)
     + field_len(1)
     + field_len(1);
 // What is left is for the card's words by their codes, and for fields a newer computer adds.
@@ -193,6 +195,9 @@ impl PushMessage {
             Provider::Codex => fields.field_u8(PROVIDER, PROVIDER_CODEX)?,
             Provider::Unknown => return Err(FormatError::Value("the provider")),
         }
+        if self.is_quiet {
+            fields.field_u8(QUIET, IS_QUIET)?;
+        }
         Ok(fields)
     }
 
@@ -261,6 +266,9 @@ impl PushMessage {
         if self.actions.within(self.ceiling()) != self.actions {
             return Err(FormatError::Value("the actions"));
         }
+        if self.is_quiet && !self.kind.needs_person() {
+            return Err(FormatError::Value("the quiet mark"));
+        }
         Ok(())
     }
 
@@ -288,6 +296,14 @@ impl PushMessage {
                 shown(tool, MAX_TOOL_LEN, "the tool")?;
                 said(command, MAX_COMMAND_LEN, "the command")?;
                 shown(explanation, MAX_EXPLANATION_LEN, "the explanation")
+            }
+            (PushMessageKind::CrewTask, PushMessageDetail::Command { command, .. })
+                if self.asks_command() && detail.is_members_command() =>
+            {
+                said(command, MAX_COMMAND_LEN, "the command")
+            }
+            (PushMessageKind::CrewTask, _) if self.asks_command() => {
+                Err(FormatError::Value("the detail"))
             }
             (
                 PushMessageKind::Question | PushMessageKind::CrewTask,
@@ -344,6 +360,10 @@ impl PushMessage {
         let crew = PushCrew::read(&fields, cut)?;
         let kind =
             PushMessageKind::read(code, need, card.is_some() && conversation.is_some(), &crew);
+        let quiet = fields
+            .optional(QUIET, "the quiet mark")
+            .map(Field::u8)
+            .transpose()?;
         let mut message = Self {
             kind,
             computer: ComputerId::from_bytes(fields.required(COMPUTER, "the computer")?.array()?),
@@ -357,7 +377,7 @@ impl PushMessage {
                     .text(Text::Shown, MAX_TITLE_LEN)?,
                 is_cut: cut & CUT_TITLE != 0,
             },
-            detail: read_detail(&fields, kind, cut)?,
+            detail: read_detail(&fields, kind, &crew, cut)?,
             words: Vec::new(),
             quota: read_quota(&fields, kind)?,
             crew: kind.is_crew().then_some(crew),
@@ -369,6 +389,7 @@ impl PushMessage {
                 .required(COLLAPSE_ID, "the collapse id")?
                 .text(Text::Identifier, MAX_COLLAPSE_ID_LEN)?,
             created_at_millis: fields.required(CREATED_AT, "the creation time")?.u64()?,
+            is_quiet: quiet == Some(IS_QUIET) && kind.needs_person(),
         };
         let carried = fields
             .optional(ACTIONS, "the actions")
@@ -416,10 +437,12 @@ fn write_text(fields: &mut Writer, number: u8, text: &PushText) -> Result<(), Fo
     fields.field(number, text.text.as_bytes())
 }
 
-/// Checks every detail field there is, then keeps the ones of `kind`.
+/// Checks every detail field there is, then keeps the ones of `kind`. A member's command that is
+/// not all there is to know of it is left out, as one the computer sent none of.
 fn read_detail(
     fields: &Fields<'_>,
     kind: PushMessageKind,
+    crew: &PushCrew,
     cut: u16,
 ) -> Result<Option<PushMessageDetail>, FormatError> {
     let text = |number, what, limit, mark: u16| -> Result<Option<PushText>, FormatError> {
@@ -453,12 +476,16 @@ fn read_detail(
     let question = text(QUESTION, "the question", MAX_QUESTION_LEN, CUT_QUESTION)?;
     let error = text(ERROR, "the error", MAX_ERROR_LEN, CUT_ERROR)?;
     let line = text(LINE, "the line", MAX_LINE_LEN, CUT_LINE)?;
+    let command = command.map(|command| PushMessageDetail::Command {
+        tool: tool.unwrap_or_default(),
+        command,
+        explanation: explanation.unwrap_or_default(),
+    });
     Ok(match kind {
-        PushMessageKind::Approval => command.map(|command| PushMessageDetail::Command {
-            tool: tool.unwrap_or_default(),
-            command,
-            explanation: explanation.unwrap_or_default(),
-        }),
+        PushMessageKind::Approval => command,
+        PushMessageKind::CrewTask if crew.asks_command() => {
+            command.filter(PushMessageDetail::is_members_command)
+        }
         PushMessageKind::Question | PushMessageKind::CrewTask => count
             .zip(question)
             .map(|(count, first)| PushMessageDetail::Question { count, first }),
@@ -485,3 +512,7 @@ mod crew_tests;
 #[cfg(test)]
 #[path = "provider_tests.rs"]
 mod provider_tests;
+
+#[cfg(test)]
+#[path = "command_tests.rs"]
+mod command_tests;

@@ -4,13 +4,13 @@ import { Collapse } from '@/lib/motion/Collapse';
 import { Spinner } from '@/ui/Spinner';
 import { useWhen } from '../useWhen';
 import { Elapsed } from './Elapsed';
-import { delayWords, goesOnWords } from './goalWords';
+import { delayWords, goesOnWords, isReconnecting } from './goalWords';
 import styles from './LeadDelay.module.css';
 
 /**
  * Under 駕駛員's box, in one quiet line: what its answer waits for just now and for how long by
  * now, else when it goes on by itself after a turn that failed, else that news waits for the
- * person's word.
+ * person's word. Nothing while `Reconnecting` says over the box that its program comes back.
  */
 export function LeadDelay({ goal }: { goal: CrewGoal }) {
   const { t } = useTranslation();
@@ -20,7 +20,7 @@ export function LeadDelay({ goal }: { goal: CrewGoal }) {
   const newsWaits = goesOn === null && goal.newsWaits === true;
   const words = newsWaits ? t('crew.goals.newsWaits') : goesOn;
   return (
-    <Collapse isOpen={words !== null}>
+    <Collapse isOpen={words !== null && !isReconnecting(goal)}>
       <p
         className={styles.delay}
         data-delay={goal.delay?.reason}

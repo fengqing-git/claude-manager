@@ -14,6 +14,16 @@ const cases: readonly [string, string, string | null, boolean?][] = [
     "error: cannot find module 'x'",
   ],
   [
+    'typed words after a paste whose end holds its id',
+    '\n\n<pasted_content id="b191">\nerror: cannot find module\n</pasted_content id="b191">\n幫我看這個錯誤',
+    '幫我看這個錯誤',
+  ],
+  [
+    'such a paste alone: its first line',
+    '\n\n<pasted_content id="b191">\nerror: cannot find module\n</pasted_content id="b191">\n',
+    'error: cannot find module',
+  ],
+  [
     'typed words before a paste',
     'Before this <pasted_content id="3">x</pasted_content>',
     'Before this',

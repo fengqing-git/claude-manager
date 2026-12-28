@@ -341,7 +341,7 @@
   },
   "account_archive_source_changed": {
     "title": "The account changed while it was being copied",
-    "hint": "Make sure the account is stopped and its browser is closed, then export again."
+    "hint": "Make sure the account is stopped, then export again. Leave its settings and proxy alone until the export is done."
   },
   "account_copy_restricted": {
     "title": "This account is signed in to a company-managed Claude account",
@@ -368,7 +368,7 @@
     "hint": "Its format, such as FAT32, limits a file to 4 GB. Save to another disk, or format the drive as exFAT."
   },
   "browser_core_damaged": {
-    "title": "The browser files of this installation are incomplete",
+    "title": "Some of Claude Manager's own files are missing or damaged",
     "hint": "Reinstall Claude Manager, then try again."
   },
   "auth_required": {

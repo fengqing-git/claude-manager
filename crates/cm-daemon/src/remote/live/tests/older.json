@@ -1,0 +1,396 @@
+{
+  "00 the goal works": {
+    "first": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "01 a conversation replies": {
+    "first": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Reading the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Reading the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "02 it asks for a command": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["pnpm test", false], ["", false]], "fallback": "承認待ち：pnpm test · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["pnpm test", false], ["", false]], "fallback": "Approve: pnpm test · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "d826df5f531cfcd31e82b73034629809"}, "i": 0, "k": "approval", "q": "pnpm test", "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["pnpm test", false], ["", false]], "fallback": "等你批准：pnpm test · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "c4370ba7f03f578929ed25189f387d93"}, "i": 0, "k": "approval", "q": "pnpm test", "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "03 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "04 for a script": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["./check.sh", false], ["", false]], "fallback": "承認待ち：./check.sh · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["./check.sh", false], ["", false]], "fallback": "Approve: ./check.sh · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "8d1cd1b4c020814715b89fbd66271419"}, "i": 0, "k": "approval", "q": "./check.sh", "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["./check.sh", false], ["", false]], "fallback": "等你批准：./check.sh · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "e220077166ba6d734c7c5957dcca2dd4"}, "i": 0, "k": "approval", "q": "./check.sh", "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "05 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "06 for two lines": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["git status", true], ["", false]], "fallback": "承認待ち：git status · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["git status", true], ["", false]], "fallback": "Approve: git status · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval", "q": "git status", "qc": true, "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["git status", true], ["", false]], "fallback": "等你批准：git status · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval", "q": "git status", "qc": true, "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "07 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "08 for the longest there is room for": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_see", false], ["", false]], "fallback": "承認待ち：cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_nev…", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_see", false], ["", false]], "fallback": "Approve: cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_see…", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval", "q": "cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_say", "qc": true, "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_see", false], ["", false]], "fallback": "等你批准：cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_nev…", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval", "q": "cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_say", "qc": true, "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "09 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "10 for one a letter longer": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_seen", false], ["", false]], "fallback": "承認待ち：cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_nev…", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_seen", false], ["", false]], "fallback": "Approve: cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_see…", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval", "q": "cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_say", "qc": true, "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_never_seen", false], ["", false]], "fallback": "等你批准：cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_says_what_to_do_first and_the_last_is_nev…", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval", "q": "cargo test -p app --lib -- a_first_visit_shows_the_list a_second_visit_keeps_its_place the_menu_opens_where_it_was_left the_menu_closes_on_escape a_name_too_long_is_cut_in_the_middle an_empty_list_say", "qc": true, "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "11 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "12 for one a screen turns around": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cat ا > ب", false], ["", false]], "fallback": "承認待ち：cat ا > ب · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cat ا > ب", false], ["", false]], "fallback": "Approve: cat ا > ب · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "76a61293cf2785be9db0ac778d9efcf8"}, "i": 0, "k": "approval", "q": "cat ا > ب", "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["cat ا > ب", false], ["", false]], "fallback": "等你批准：cat ا > ب · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "3d64ce26870570e4aeaf73b63a43009f"}, "i": 0, "k": "approval", "q": "cat ا > ب", "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "13 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "14 for one with a blank letter": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["rm -rf ./buildㅤ./src", false], ["", false]], "fallback": "承認待ち：rm -rf ./buildㅤ./src · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["rm -rf ./buildㅤ./src", false], ["", false]], "fallback": "Approve: rm -rf ./buildㅤ./src · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "eafccfdccc91c430f21fdf142c925768"}, "i": 0, "k": "approval", "q": "rm -rf ./buildㅤ./src", "tl": "Bash"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["rm -rf ./buildㅤ./src", false], ["", false]], "fallback": "等你批准：rm -rf ./buildㅤ./src · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "c8bdd5af7e7e7f679586902552f8dd66"}, "i": 0, "k": "approval", "q": "rm -rf ./buildㅤ./src", "tl": "Bash"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "lead"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "15 it goes on": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "16 a task begins": {
+    "first": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 1, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "starting", "m": "Front"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "last": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 1, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "starting", "m": "Front"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ],
+    "silent": [
+      [true, false, {"d": 0, "i": [{"a": null, "g": [0, 1, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "work", "x": {"k": "starting"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1}]
+    ]
+  },
+  "17 it asks the person": {
+    "android": [
+      [5, "Alert", 21600, "tag 1", {"account": "account of Front", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Front", false], "need": 1, "project": "PROJECT", "task": "FRONT"}, "detail": [1, ["SQLite or Postgres?", false]], "fallback": "Frontが回答を待っています：SQLite or Postgres? · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 1", {"account": "account of Front", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Front", false], "need": 1, "project": "PROJECT", "task": "FRONT"}, "detail": [1, ["SQLite or Postgres?", false]], "fallback": "Front has a question: SQLite or Postgres? · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "SQLite or Postgres?", "qn": 1, "w": "Front"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 1", {"account": "account of Front", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Front", false], "need": 1, "project": "PROJECT", "task": "FRONT"}, "detail": [1, ["SQLite or Postgres?", false]], "fallback": "Front 等你回答：SQLite or Postgres? · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "SQLite or Postgres?", "qn": 1, "w": "Front"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 1", {"account": "account of Front", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Front", false], "need": 1, "project": "PROJECT", "task": "FRONT"}, "detail": null, "fallback": "Front has a question · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew"}}]
+    ]
+  },
+  "18 another one asks for a command": {
+    "android": [
+      [5, "Alert", 21600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Codex", false], "need": 1, "project": "PROJECT", "task": "CODEX"}, "detail": [1, ["コマンドの実行許可を待っています", false]], "fallback": "Codexのコマンドはコンピュータで実行を許可してください · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Codex", false], "need": 1, "project": "PROJECT", "task": "CODEX"}, "detail": [1, ["Waiting for you to approve a command", false]], "fallback": "Codex: approve its command on the computer · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [2, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "SQLite or Postgres?", "qn": 1, "w": "Front"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Codex", false], "need": 1, "project": "PROJECT", "task": "CODEX"}, "detail": [1, ["要运行一条命令，等你批准", false]], "fallback": "Codex 要运行命令，请到电脑上核准 · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [2, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": 1765399000, "h": "Fix login", "k": "chat", "s": "work", "w": "Work", "x": {"k": "reply", "t": "Running the tests"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "SQLite or Postgres?", "qn": 1, "w": "Front"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": ["Codex", false], "need": 1, "project": "PROJECT", "task": "CODEX"}, "detail": null, "fallback": "Codex: approve its command on the computer · Do it · Studio", "kind": "CrewTask", "provider": "claude", "title": ["Do it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [2, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": 1765399000, "k": "chat", "s": "work", "x": {"k": "reply"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew"}}]
+    ]
+  },
+  "19 and so does the conversation": {
+    "android": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["pnpm lint", false], ["", false]], "fallback": "承認待ち：pnpm lint · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["pnpm lint", false], ["", false]], "fallback": "Approve: pnpm lint · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [2, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "SQLite or Postgres?", "qn": 1, "w": "Front"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [true, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": [["Bash", false], ["pnpm lint", false], ["", false]], "fallback": "等你批准：pnpm lint · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [2, 0, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "SQLite or Postgres?", "qn": 1, "w": "Front"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, true], "card": "request-1", "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Approve · Fix login · Work · Studio", "kind": "Approval", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [2, 0, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "lead"}}, {"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew"}}]
+    ]
+  },
+  "20 the question is answered": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 1", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 1", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 1, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking", "m": "Front"}}, {"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "Waiting for you to approve a command", "qn": 1, "w": "Codex"}}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 1", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 1, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking", "m": "Front"}}, {"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew", "q": "要运行一条命令，等你批准", "qn": 1, "w": "Codex"}}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 1", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 1, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking"}}, {"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"c": 1, "i": 0, "k": "crew"}}]
+    ]
+  },
+  "21 the command is approved": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 2, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "thinking", "m": "Codex"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "c500a642e743c10837305ac6365b6a8d"}, "i": 0, "k": "approval", "q": "pnpm lint", "tl": "Bash"}}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}, {"a": null, "g": [0, 2, 0, 0, 0], "h": "Ship it", "k": "goal", "s": "work", "x": {"k": "thinking", "m": "Codex"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 3, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1", "s": "a67a8ab7413c5c8efdd307c521bd8e67"}, "i": 0, "k": "approval", "q": "pnpm lint", "tl": "Bash"}}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 2", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}, {"a": null, "g": [0, 2, 0, 0, 0], "k": "goal", "s": "work", "x": {"k": "thinking"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"act": 2, "ans": {"a": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "c": "33333333-2222-4333-8444-555555555555", "ct": "tag 0", "k": "request-1"}, "i": 0, "k": "approval"}}]
+    ]
+  },
+  "22 the goal asks": {
+    "android": [
+      [5, "Alert", 21600, "tag 3", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": null, "need": 1, "project": "PROJECT", "task": null}, "detail": null, "fallback": "パイロットから質問があります · Ship it · Studio", "kind": "CrewGoal", "provider": "claude", "title": ["Ship it", false], "words": []}]
+    ],
+    "first": [
+      [5, "Alert", 21600, "tag 3", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": null, "need": 1, "project": "PROJECT", "task": null}, "detail": null, "fallback": "The pilot has a question for you · Ship it · Studio", "kind": "CrewGoal", "provider": "claude", "title": ["Ship it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 2, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking", "m": "Codex"}}, {"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"i": 0, "k": "crew"}}]
+    ],
+    "last": [
+      [5, "Alert", 21600, "tag 3", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": null, "need": 1, "project": "PROJECT", "task": null}, "detail": null, "fallback": "驾驶员有问题问你 · Ship it · Studio", "kind": "CrewGoal", "provider": "claude", "title": ["Ship it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 2, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking", "m": "Codex"}}, {"a": null, "h": "Fix login", "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you", "w": "Work"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"i": 0, "k": "crew"}}]
+    ],
+    "silent": [
+      [5, "Alert", 21600, "tag 3", {"account": "00000000-0000-0000-0000-000000000000", "actions": [false, false], "card": null, "conversation": null, "crew": {"goal": "GOAL", "member": null, "need": 1, "project": "PROJECT", "task": null}, "detail": null, "fallback": "The pilot has a question for you · Ship it · Studio", "kind": "CrewGoal", "provider": "claude", "title": ["Ship it", false], "words": []}],
+      [true, true, {"d": 0, "i": [{"a": null, "g": [1, 2, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking"}}, {"a": null, "k": "chat", "r": "c/a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1/33333333-2222-4333-8444-555555555555", "s": "you"}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"i": 0, "k": "crew"}}]
+    ]
+  },
+  "23 the conversation ends": {
+    "android": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [30, "Alert", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "完了しました · Fix login · Work · Studio", "kind": "Finished", "provider": "claude", "title": ["Fix login", false], "words": []}]
+    ],
+    "first": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [30, "Alert", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Done · Fix login · Work · Studio", "kind": "Finished", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 1, "f": "Fix login", "i": [{"a": null, "g": [1, 2, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking", "m": "Codex"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"i": 0, "k": "crew"}}]
+    ],
+    "last": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [30, "Alert", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "完成了 · Fix login · Work · Studio", "kind": "Finished", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 1, "f": "Fix login", "i": [{"a": null, "g": [1, 2, 0, 0, 0], "h": "Ship it", "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking", "m": "Codex"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"i": 0, "k": "crew"}}]
+    ],
+    "silent": [
+      [0, "Dismiss", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "", "kind": "Withdraw", "provider": "claude", "title": ["", false], "words": []}],
+      [30, "Alert", 3600, "tag 0", {"account": "a1a1a1a1-a1a1-a1a1-a1a1-a1a1a1a1a1a1", "actions": [false, false], "card": null, "conversation": "33333333-2222-4333-8444-555555555555", "crew": null, "detail": null, "fallback": "Done · Fix login · Work · Studio", "kind": "Finished", "provider": "claude", "title": ["Fix login", false], "words": []}],
+      [true, true, {"d": 1, "i": [{"a": null, "g": [1, 2, 0, 0, 0], "k": "goal", "r": "g/PROJECT/GOAL", "s": "you", "x": {"k": "thinking"}}], "n": "Studio", "o": 0, "p": "run", "t": null, "v": 1, "y": {"i": 0, "k": "crew"}}]
+    ]
+  }
+}

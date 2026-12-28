@@ -1,9 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  BAD_LINK,
+  EDIT_PROXY,
+  NOT_READ,
+  notStored,
+  REFUSED,
+  toWhatIsMissing,
+  UNREACHABLE,
+} from '@/features/errors/proxyFixTestKit';
+import { DaemonError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { useInstanceById } from '@/ipc/queries';
-import type { InstanceId, Provider } from '@/ipc/types';
+import type { ApiError, InstanceId, Provider } from '@/ipc/types';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { Button } from '@/ui/Button';
@@ -68,7 +78,7 @@ describe('taking Claude out', () => {
     const { user, dialog, call, read, id } = await ask();
     expect(screen.getByRole('alertdialog', { name: '從 Personal 移除 Claude？' })).toBeVisible();
     expect(dialog.getByText(/Claude Code 和桌面版會一起移除/)).toHaveTextContent(
-      '對話記錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。',
+      '對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。',
     );
     expect(dialog.getByText('開著的 Claude 對話會先結束。')).toBeVisible();
     expect(dialog.queryByText(/啟動帳號/)).toBeNull();
@@ -85,10 +95,10 @@ describe('taking Claude out', () => {
   it('deletes that as well when asked to, and says what stays all the same', async () => {
     const { user, dialog, call, id } = await ask();
     await user.click(
-      dialog.getByRole('checkbox', { name: '把 Claude 的對話記錄、登入資料、設定和技能一起刪掉' }),
+      dialog.getByRole('checkbox', { name: '把 Claude 的對話紀錄、登入資料、設定和技能一起刪掉' }),
     );
     expect(dialog.getByText(/沒辦法復原/)).toHaveTextContent(
-      '~/.claude 和桌面版裡的對話記錄、登入資料、你寫的設定、CLAUDE.md、技能和外掛都會刪掉，沒辦法復原。共用資料夾裡的對話別的帳號也在用，會留下來。',
+      '~/.claude 和桌面版裡的對話紀錄、登入資料、你寫的設定、CLAUDE.md、技能和外掛都會刪掉，沒辦法復原。共用資料夾裡的對話別的帳號也在用，會留下來。',
     );
     expect(dialog.getByText('~/.claude').tagName).toBe('CODE');
     await user.click(dialog.getByRole('button', { name: '移除並刪除' }));
@@ -172,4 +182,66 @@ it.each([
   await user.click(dialog.getByRole('button', { name: '移除' }));
   const alert = within(await dialog.findByRole('alert'));
   expect(alert.getByText(title)).toBeVisible();
+});
+
+describe('an account that does not come up for it', () => {
+  /** Research is stopped, and `error` keeps it from starting; `answer` lets it say so. */
+  async function askStopped(error: ApiError) {
+    let answer = () => {};
+    const told = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const asked = await ask({
+      account: 'research',
+      prepare: ({ client }) => {
+        const real = client.call.bind(client);
+        client.call = (async (method: string, params: never) => {
+          if (method !== 'instance.removeProvider') return real(method as 'chat.hello', params);
+          await told;
+          throw new DaemonError(error);
+        }) as typeof client.call;
+      },
+    });
+    await asked.user.click(asked.dialog.getByRole('button', { name: '移除' }));
+    return { ...asked, answer };
+  }
+
+  it('leads to its proxy where nothing is stored for that', async () => {
+    const { user, dialog, answer } = await askStopped(notStored('Taipei'));
+    answer();
+    const alert = within(await dialog.findByRole('alert'));
+    expect(alert.getByText('「Taipei」這個代理要重新填一次')).toBeVisible();
+    await toWhatIsMissing(user, alert.getByRole('button', { name: EDIT_PROXY }));
+  });
+
+  it.each([
+    ['refuses the password', REFUSED],
+    ['has a link that no longer works', BAD_LINK],
+  ])('leads to a proxy that %s, too', async (_, error) => {
+    const { user, dialog, answer } = await askStopped(error);
+    answer();
+    const alert = within(await dialog.findByRole('alert'));
+    await user.click(alert.getByRole('button', { name: EDIT_PROXY }));
+    expect(await screen.findByRole('dialog', { name: '編輯「Taipei」' })).toBeVisible();
+  });
+
+  it.each([
+    ['only could not be read', NOT_READ],
+    ['can’t be reached', UNREACHABLE],
+  ])('has its own button try again where that %s', async (_, error) => {
+    const { dialog, answer } = await askStopped(error);
+    answer();
+    const alert = within(await dialog.findByRole('alert'));
+    expect(alert.queryByRole('button', { name: EDIT_PROXY })).toBeNull();
+    expect(dialog.getByRole('button', { name: '移除' })).toBeEnabled();
+  });
+
+  it('leads there from the toast too, once the window is closed', async () => {
+    const { user, dialog, answer } = await askStopped(notStored('Taipei'));
+    await user.click(await dialog.findByRole('button', { name: '關閉' }));
+    await isGone();
+    answer();
+    expect(await screen.findByText('沒能從 Research 移除 Claude')).toBeVisible();
+    await toWhatIsMissing(user, screen.getByRole('button', { name: EDIT_PROXY }));
+  });
 });

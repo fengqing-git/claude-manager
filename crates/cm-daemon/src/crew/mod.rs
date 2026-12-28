@@ -86,8 +86,9 @@ use crate::store_handle::StoreHandle;
 use crate::team::{Linux, Team};
 
 pub(crate) use self::asks::cursor_after as decision_cursor;
-pub(crate) use self::asks::kept_back::without_command;
+pub(crate) use self::asks::kept_back::{tells_decision, without_command};
 pub(crate) use self::asks::notice::ASK_CALL;
+pub(crate) use self::asks::told::DecidedCommands;
 pub(crate) use self::grants::LeadAdmission;
 pub(crate) use self::tools::member::for_person as report_for_person;
 pub(crate) use self::tools::{
@@ -269,6 +270,8 @@ pub(crate) struct Crew {
     memory: schedule::Memory,
     /// The state holds all the store keeps.
     is_loaded: std::sync::atomic::AtomicBool,
+    /// So does what its goals ask, their boards among it, and what a stopped daemon left goes on.
+    is_taken_up: std::sync::atomic::AtomicBool,
     wake: tokio::sync::Notify,
     workers_wake: tokio::sync::Notify,
     told: persist::Told,
@@ -341,6 +344,7 @@ impl Crew {
             passing: tokio::sync::Mutex::new(()),
             memory: schedule::Memory::default(),
             is_loaded: std::sync::atomic::AtomicBool::new(false),
+            is_taken_up: std::sync::atomic::AtomicBool::new(false),
             wake: tokio::sync::Notify::new(),
             workers_wake: tokio::sync::Notify::new(),
             told: persist::Told::default(),
@@ -415,6 +419,11 @@ impl Crew {
     /// The state holds all the store keeps.
     pub(crate) fn was_loaded(&self) -> bool {
         self.is_loaded.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// [`Self::load`] is over: what waits for the person now is all there.
+    pub(crate) fn was_taken_up(&self) -> bool {
+        self.is_taken_up.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Where goals whose 駕駛員 answered the person are told.
@@ -527,6 +536,8 @@ impl Crew {
         self.start_verifying();
         // Their leads were told when it happened.
         self.knows_stuck(None);
+        self.is_taken_up
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 

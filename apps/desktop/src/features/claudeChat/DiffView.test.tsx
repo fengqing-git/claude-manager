@@ -88,6 +88,16 @@ describe('DiffView', () => {
     expect(screen.getByText('+')).toBeInTheDocument();
   });
 
+  it('names what a reader would not see where they are asked to let it through', async () => {
+    const diff = fileDiff([{ ...longHunk(1), lines: ['+rm\u3164a'] }]);
+    const { container, rerender } = renderWithProviders(<DiffView diff={diff} />);
+    expect(await screen.findByText('rm\u3164a')).toBeInTheDocument();
+    expect(container.querySelector('mark')).toBeNull();
+    rerender(<DiffView diff={diff} isGiven />);
+    expect(screen.getByText('⟨U+3164⟩').tagName).toBe('MARK');
+    expect(cells()).toEqual(['|1|+rm⟨U+3164⟩a']);
+  });
+
   it('says when the file is new and when the plugin left lines out', async () => {
     renderWithProviders(
       <DiffView layout="row" diff={fileDiff([longHunk(3)], { isNewFile: true, cutLines: 5 })} />,

@@ -229,7 +229,7 @@ fn the_needs_of_the_third_version_keep_their_numbers() {
         assert!(older.encode().is_err(), "{code} is {need:?}'s");
     }
     let mut next = sound;
-    next.crew.as_mut().unwrap().need = Some(PushCrewNeed::Other(22));
+    next.crew.as_mut().unwrap().need = Some(PushCrewNeed::Other(23));
     let read = PushMessage::decode(&next.encode().unwrap()).unwrap();
-    assert_eq!(read.crew.unwrap().need, Some(PushCrewNeed::Other(22)));
+    assert_eq!(read.crew.unwrap().need, Some(PushCrewNeed::Other(23)));
 }

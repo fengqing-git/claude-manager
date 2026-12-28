@@ -1,9 +1,22 @@
-import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setUiPreferences } from '@/app/uiPreferences';
 import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
+import { resetStartChoice } from '@/features/accounts/startChoice/startChoiceTestKit';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
-import type { InstanceView } from '@/ipc/types';
-import { codexAlone, codexBeside, sampleInstance } from '@/test/fixtures';
+import {
+  BAD_LINK,
+  EDIT_PROXY,
+  NOT_READ,
+  notStored,
+  REFUSED,
+  toWhatIsMissing,
+  UNREACHABLE,
+} from '@/features/errors/proxyFixTestKit';
+import { useInstanceById } from '@/ipc/queries';
+import { queryKeys } from '@/ipc/queryKeys';
+import type { ApiError, InstanceView } from '@/ipc/types';
+import { codexAlone, codexBeside, ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useOpenTab } from './useOpenTab';
 import { WorkspaceToolbar } from './WorkspaceToolbar';
@@ -91,6 +104,102 @@ describe('the workspace header', () => {
     const items = await screen.findAllByRole('menuitem');
     const copies = items.map((item) => item.textContent).filter((name) => name?.startsWith('複製'));
     expect(copies).toEqual(offered);
+    unmount();
+  });
+});
+
+/** Research as the background service has it. */
+function Research() {
+  const view = useInstanceById(ids.research);
+  return view ? <Toolbar view={view} /> : null;
+}
+
+const failed = (view: InstanceView, error: ApiError): InstanceView => ({
+  ...view,
+  status: { ...view.status, state: { kind: 'failed', error }, lastError: error },
+});
+
+const research = sampleInstance('research');
+const lacking = failed(research, notStored('Taipei'));
+
+/** A copy of a company seat, which may not start here whatever its proxy has. */
+function keptStopped(): InstanceView {
+  return { ...lacking, status: { ...lacking.status, copyBlocked: true } };
+}
+
+describe('an account that did not start because of its proxy', () => {
+  const REASON = '「Taipei」這個代理要重新填一次';
+
+  afterEach(resetStartChoice);
+
+  it('leads from the sentence to what is missing, and starts once that is there', async () => {
+    setUiPreferences({ startWith: { [ids.research]: 'terminal' } });
+    const { connection, queryClient, user, unmount } = renderWithProviders(<Research />);
+    const call = vi.spyOn(connection.client, 'call');
+    await screen.findByText('已停止');
+    expect(screen.queryByRole('button', { name: EDIT_PROXY })).toBeNull();
+    act(() => {
+      queryClient.setQueryData<InstanceView[]>(queryKeys.instances, (views) =>
+        views?.map((view) =>
+          view.instance.id === ids.research ? failed(view, notStored('Taipei')) : view,
+        ),
+      );
+    });
+    expect(await screen.findByText(REASON)).toBeVisible();
+    const editor = await toWhatIsMissing(user, screen.getByRole('button', { name: EDIT_PROXY }));
+    await user.type(editor.getByLabelText('使用者名稱'), 'me');
+    await user.type(editor.getByLabelText('密碼'), 'secret');
+    await user.click(editor.getByRole('button', { name: '儲存' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: '啟動' }));
+    expect(call).toHaveBeenCalledWith('instance.start', { instance: ids.research, wait: false });
+    expect(await screen.findByText('正在啟動')).toBeVisible();
+    expect(screen.queryByRole('button', { name: EDIT_PROXY })).toBeNull();
+    unmount();
+  });
+
+  it('is the first the keyboard comes to, and says what it is for', async () => {
+    const { user, unmount } = renderWithProviders(<Toolbar view={lacking} />);
+    const edit = await screen.findByRole('button', { name: EDIT_PROXY });
+    await user.tab();
+    expect(edit).toHaveFocus();
+    expect(edit).toHaveAccessibleDescription(REASON);
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('dialog', { name: '編輯「Taipei」' })).toBeVisible();
+    unmount();
+  });
+
+  it.each([
+    ['refuses the password', REFUSED, '代理伺服器「Taipei」拒絕了使用者名稱或密碼'],
+    ['has a link that no longer works', BAD_LINK, '代理伺服器「Taipei」無法使用'],
+  ])('leads to a proxy that %s, too', async (_, error, said) => {
+    const { user, unmount } = renderWithProviders(<Toolbar view={failed(research, error)} />);
+    const edit = await screen.findByRole('button', { name: EDIT_PROXY });
+    expect(edit).toHaveAccessibleDescription(said);
+    await user.click(edit);
+    expect(await screen.findByRole('dialog', { name: '編輯「Taipei」' })).toBeVisible();
+    unmount();
+  });
+
+  it.each([
+    ['one the company manages', failed(sampleInstance('work'), notStored()), '無法啟動'],
+    ['one that only could not be read', failed(research, NOT_READ), '無法啟動'],
+    ['one that can’t be reached', failed(research, UNREACHABLE), '無法啟動'],
+    ['one that was deleted since', failed(research, notStored('Old Taipei')), '無法啟動'],
+    ['a missing disk', failed(unplugged(), notStored('Taipei')), '磁碟未連接'],
+    ['a copy the company keeps stopped', keptStopped(), '無法啟動'],
+  ])('offers nothing of the kind for %s', async (_, view, said) => {
+    const { unmount } = renderWithProviders(
+      <>
+        <Toolbar view={lacking} />
+        <Toolbar view={view} />
+      </>,
+    );
+    // Once the one beside it has its button, this one would too.
+    expect(await screen.findAllByRole('button', { name: EDIT_PROXY })).toHaveLength(1);
+    const header = within(screen.getAllByRole('banner')[1] as HTMLElement);
+    expect(header.getByText(said)).toBeVisible();
+    expect(header.queryByRole('button', { name: EDIT_PROXY })).toBeNull();
     unmount();
   });
 });

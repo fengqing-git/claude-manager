@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, Row, params, params_from_iter};
 
 use crate::Store;
 use crate::convert::{millis, optional_timestamp, timestamp};
+use crate::crew_sessions::SESSION;
 use crate::crew_tasks::escaped;
 use crate::error::StoreError;
 
@@ -112,6 +113,26 @@ impl Store {
         ))?;
         let asks = statement
             .query_map(params![goal, limit], ask_from_row)?
+            .collect::<Result<_, _>>()?;
+        Ok(asks)
+    }
+
+    /// The commands decided for the task that conversation `session` was opened for, those asked
+    /// first first, whichever of the project's goals it was in; none where it was opened for none.
+    pub fn crew_commands_decided_in(
+        &self,
+        session: &str,
+    ) -> Result<Vec<CrewAskRecord>, StoreError> {
+        let mut statement = self.conn.prepare(&format!(
+            "WITH worked_on AS (SELECT id, project_id FROM crew_tasks \
+             WHERE lower(session) = lower(?1) \
+             OR id = (SELECT value FROM crew_meta WHERE key = ?2 || lower(?1))) \
+             SELECT {COLUMNS} FROM crew_asks WHERE task_id IN (SELECT id FROM worked_on) \
+             AND kind = 'command' AND goal_id IN (SELECT id FROM crew_goals \
+             WHERE project_id IN (SELECT project_id FROM worked_on)) ORDER BY created_at, id"
+        ))?;
+        let asks = statement
+            .query_map([session, SESSION], ask_from_row)?
             .collect::<Result<_, _>>()?;
         Ok(asks)
     }

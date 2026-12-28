@@ -1,6 +1,6 @@
 {
   "crew": {
-    "title": "コラボ",
+    "title": "コラボレーション",
     "loading": "プロジェクトを読み込んでいます",
     "loadFailed": "プロジェクトを読み込めません",
     "retry": "再試行",
@@ -53,16 +53,16 @@
       "paused": "コラボレーション、一時停止中",
       "needsYou": "{count, plural, other {コラボレーション、あなた待ち # 件}}",
       "pausedNeedsYou": "{count, plural, other {コラボレーション、一時停止中、あなた待ち # 件}}",
-      "pausedSince": "{time} からコラボを一時停止中",
-      "pausedSinceByPlugin": "{time} からプラグイン「{name}」によりコラボを一時停止中"
+      "pausedSince": "{time} からコラボレーションを一時停止中",
+      "pausedSinceByPlugin": "{time} からプラグイン「{name}」によりコラボレーションを一時停止中"
     },
     "pause": {
       "pill": {
         "action": "すべて一時停止",
         "actionLabel": "{count, plural, =0 {すべて一時停止} other {すべて一時停止、進行中のタスク # 件}}",
         "actionTip": "すべてのプロジェクトを一時停止",
-        "paused": "コラボを一時停止中",
-        "pausedCount": "{count, plural, other {コラボを一時停止中 · # 件}}",
+        "paused": "すべて一時停止中",
+        "pausedCount": "{count, plural, other {すべて一時停止中 · # 件}}",
         "resume": "すべて再開",
         "running": "{count, plural, other {進行中 # 件}}",
         "idle": "進行中のタスクなし"
@@ -73,11 +73,11 @@
         "note": "進捗はそのままで、再開すると止まったところから続きます"
       },
       "toast": {
-        "paused": "すべてのコラボを一時停止しました",
+        "paused": "すべて一時停止しました",
         "undo": "元に戻す"
       },
       "announce": {
-        "resumed": "すべてのコラボを再開しました"
+        "resumed": "すべて再開しました"
       }
     },
     "goals": {
@@ -884,7 +884,7 @@
       "resumed": "すべての作業を再開しました",
       "pausedByPlugin": "プラグイン「{plugin}」がすべての作業を一時停止しました",
       "resumedByPlugin": "プラグイン「{plugin}」がすべての作業を再開しました",
-      "movedIn": "目標「{title}」のパイロットがタスク {count} 件をこの目標に移しました。いまはこの目標のタスクです",
+      "movedIn": "ゴール「{title}」のパイロットがタスク {count} 件をこのゴールに移しました。いまはこのゴールのタスクです",
       "jobExited": "バックグラウンド作業が終了コード {code} で終わりました",
       "jobStopped": "バックグラウンド作業が止められました",
       "jobUnknown": "バックグラウンド作業が終わりました。結果は不明です",
@@ -957,14 +957,14 @@
         "line": "掲示板からのお知らせ",
         "moreFiles": "{files} ほか {count} 件",
         "noVerdict": "結論なし",
-        "merged": "「{title}」のマージで、進行中の {count} 件のタスクも変更しているファイルが変わりました。それぞれに目標ブランチを取り込むよう伝えました",
-        "landed": "目標「{goal}」が {into} に取り込まれ、この目標の {count} 件のタスクも変更しているファイルが変わりました。それぞれに {into} を取り込むよう伝えました",
+        "merged": "「{title}」のマージで、進行中の {count} 件のタスクも変更しているファイルが変わりました。それぞれにゴールのブランチを取り込むよう伝えました",
+        "landed": "ゴール「{goal}」が {into} に取り込まれ、このゴールの {count} 件のタスクも変更しているファイルが変わりました。それぞれに {into} を取り込むよう伝えました",
         "overlap": "「{one}」と「{other}」がどちらも {files} を変更しています。分担はパイロットが決めます",
         "postOverlap": "「{one}」と「{other}」がどちらも {files} を変更しています。分担はパイロットが決めます",
-        "postMerged": "「{title}」が目標ブランチ {branch} にマージされ、このタスクも変更している {files} が変わりました。報告の前に {branch} を取り込んでください",
-        "postGoalMerged": "目標の worktree が変わりました：「{title}」がマージされました",
+        "postMerged": "「{title}」がゴールのブランチ {branch} にマージされ、このタスクも変更している {files} が変わりました。報告の前に {branch} を取り込んでください",
+        "postGoalMerged": "ゴールの worktree が変わりました：「{title}」がマージされました",
         "postHandoff": "このタスクが待っていた「{title}」が完了しました。結論・変更したファイル・警告はこのタスクの最初のメッセージにあります",
-        "postLanded": "目標「{goal}」が {into} に取り込まれ、このタスクも変更している {files} が変わりました。報告の前に {into} を取り込んでください",
+        "postLanded": "ゴール「{goal}」が {into} に取り込まれ、このタスクも変更している {files} が変わりました。報告の前に {into} を取り込んでください",
         "reviewVerdict": "「{title}」のレビュー結論（{who}）：{verdict}（{round} 回目／最大 3 回）",
         "reviewSentBack": "「{title}」はレビュー（{who}）の指摘 {count} 件とともに作成者に戻りました（{round} 回目／最大 3 回）",
         "reviewNote": "レビュー（{who}）のあと、「{title}」はメモとともに作成者に戻りました（{round} 回目／最大 3 回）",

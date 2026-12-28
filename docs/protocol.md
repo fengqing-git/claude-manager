@@ -1257,7 +1257,7 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 - 由誰做（`TeamMemberRef`：成員卡、任務、目標的駕駛員、換人的紀錄、`crew.workers`）：`{"account":"<uuid>"}` 是帳號的 Claude，`{"codex":"<uuid>"}` 是帳號的 Codex，`{"agent":"a7k2"}` 是這台電腦上的 agent。讀到不認得的種類時整份照讀：任務、成員卡與 `crew.workers` 裡的那一個當成不認得，駕駛員、換人的紀錄與收件匣則少寫那一項。
 - 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`notice`（`new_goal` 只能略過）、`too_many_goals`、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
-- 指令核准在手機上只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，任務歷史的這兩種事件記成「已回答」、不帶文字；指令只在電腦上看得到（`docs/daemon-chat/remote.md`〈協作〉）。
+- 指令核准過了以後，手機的紀錄裡只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，指令與附註只在電腦上看，同一則後面接著的別的話照給（2026-12-25 起，`docs/daemon-chat/remote.md`〈協作〉），任務歷史的這兩種事件記成「已回答」、不帶文字。還在等的那一條照原文另外給：第二期起在 App 的卡上，2026-12-25 起也在通知、靈動島與鎖定畫面（`docs/daemon-chat/remote.md`〈有事要你時先由靈動島響〉）。
 - 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
 - 討論板的型別（`crew_board.rs`，2026-12-11）：
   - `CrewThread{id, project, goal, kind, state, passedUp?, isForYou?, canWake?, posts, at, updatedAt}`：`kind` 是開串那則的種類；`passedUp` 只在 `with_lead`；`isForYou` 是在等使用者（駕駛員問使用者，或串交給了駕駛員而駕駛員現在不能跑）；`canWake` 是可以叫醒來回答的任務。

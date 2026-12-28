@@ -11,7 +11,7 @@ use cm_remote::api::list_rules::{
     row_title,
 };
 use cm_remote::api::{
-    ListChat, ListOrigin, ListProject, ListSource, ListSummary, ListTitleFrom, limits,
+    AskedBy, ListChat, ListOrigin, ListProject, ListSource, ListSummary, ListTitleFrom, limits,
 };
 use cm_remote::fit_text;
 use sha2::{Digest, Sha256};
@@ -169,6 +169,17 @@ fn state_of(live: Option<&ChatListEntry>, indexed: &IndexedConversation) -> Conv
     }
 }
 
+/// Who asks what `entry` needs the person for, if anything: its agent, or, `by_us`, the daemon.
+pub(crate) fn asked_by(entry: &ChatListEntry, by_us: bool) -> Option<AskedBy> {
+    entry.need.as_ref().map(|_| {
+        if by_us {
+            AskedBy::ClaudeManager
+        } else {
+            entry.provider.into()
+        }
+    })
+}
+
 fn origin_of(indexed: &IndexedConversation, from_phone: &HashSet<String>) -> Option<ListOrigin> {
     if from_phone.contains(&indexed.session) {
         return Some(ListOrigin::Phone);
@@ -302,6 +313,8 @@ fn assemble(
             updated_at: indexed.updated_at,
             state: state_of(entry, indexed),
             need: entry.and_then(|entry| entry.need.clone()),
+            asked_by: entry
+                .and_then(|entry| asked_by(entry, parts.asked_by_us.contains(&indexed.session))),
             is_unseen: entry.is_some_and(|entry| entry.is_unseen),
             is_background: indexed.is_headless,
             is_linux_only: linux_only.contains(&key),

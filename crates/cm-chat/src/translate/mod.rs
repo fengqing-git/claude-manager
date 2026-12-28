@@ -7,6 +7,7 @@ mod cut;
 mod host_command;
 mod label;
 mod limit;
+mod paste;
 mod sub_session;
 mod tool;
 mod turn;
@@ -21,6 +22,7 @@ pub use host_command::{
 };
 pub use label::{answer_from_label, answer_label, label_words};
 pub use limit::used_up_limit;
+pub use paste::without_paste_marks;
 pub use sub_session::{
     MAX_SUB_SESSION_TASK_CHARS, MAX_SUB_SESSION_TITLE_CHARS, SubSessionOutcome, is_starting,
     named_agent, starting, sub_session_ask, sub_session_ask_of, title_line,
@@ -30,6 +32,6 @@ pub use tool::{
     tool_target,
 };
 pub use turn::{
-    TurnEnding, attention_need, block_item_id, command_item, ending_of, notice_of, turn_end_reason,
-    turn_ended, user_body,
+    TurnEnding, attention_need, block_item_id, command_item, ending_of, notice_of, shown_words,
+    turn_end_reason, turn_ended, user_body,
 };

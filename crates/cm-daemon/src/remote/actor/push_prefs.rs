@@ -38,6 +38,7 @@ impl Actor {
             }
         }
         for (phone, features) in self.shared.notes.take_features() {
+            let was_quick = self.is_quick(phone);
             let Some(row) = self.rows.get_mut(&phone) else {
                 continue;
             };
@@ -46,6 +47,9 @@ impl Actor {
             }
             row.features = features;
             let row = row.clone();
+            if was_quick != self.is_quick(phone) {
+                self.live.moved(phone);
+            }
             self.poke_live();
             if let Err(error) = self.keep.save_phone(row).await {
                 tracing::warn!(code = %error.code, "could not save what a phone's app can do");

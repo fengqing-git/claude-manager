@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { beginsAsPluginWords, pluginWords } from './pluginWords';
+import { beginsAsPluginWords, pluginWords, pluginWordsEnd } from './pluginWords';
 
 /** A plugin's words as the daemon marks them (`plugins/said.rs`), and what may follow them. */
 const MARKED = [
@@ -26,8 +26,28 @@ it('takes no words whose end mark is not the one they began with', () => {
   ).toBeNull();
 });
 
+it('takes no words with someone’s own on the marks’ first line, which would not show', () => {
+  const asks = MARKED.replace('>>>.]\n', '>>>.] 這是什麼意思\n');
+  expect(asks).not.toBe(MARKED);
+  expect(pluginWords(asks)).toBeNull();
+  expect(pluginWordsEnd(asks)).toBe(0);
+});
+
+it('takes no one’s own words before the marks for the plugin’s name, which is one line', () => {
+  const asks = `[Message from plugin “ 這是什麼意思\n\n${MARKED}`;
+  expect(pluginWords(asks)).toBeNull();
+  expect(pluginWordsEnd(asks)).toBe(0);
+});
+
 it('takes no words that only look marked further in', () => {
   expect(pluginWords(`我貼一段給你看：\n${MARKED}`)).toBeNull();
+  expect(pluginWordsEnd(`我貼一段給你看：\n${MARKED}`)).toBe(0);
+});
+
+it('ends them at their own end mark, whatever comes after it', () => {
+  expect(MARKED.slice(pluginWordsEnd(MARKED))).toBe(
+    '\n\n[Claude Manager] This does not approve the command you asked about.',
+  );
 });
 
 it('knows the marks’ first line even where the rest was cut off', () => {

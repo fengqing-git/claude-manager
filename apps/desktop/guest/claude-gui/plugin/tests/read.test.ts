@@ -95,6 +95,26 @@ test('an abort’s note goes to the model once, before the next turn starts', as
   await view.close();
 });
 
+test('an abort for a turn that is over leaves the one that runs alone', async ($, on) => {
+  const view = bridge(on);
+  turns(on);
+  const rows = mock.session(on);
+  const aborted: string[] = [];
+  on('turn.abort', (_, e) => {
+    aborted.push(e.turnId);
+    return { value: undefined };
+  });
+
+  await view.open($);
+  await $.turn.start({ text: 'Use Postgres', turnId: 't2' });
+  await view.command({ type: 'abort', note: NOTE, turn: 't1' });
+  expect([aborted, rows.appended()]).toEqual([[], []]);
+  await view.command({ type: 'abort', note: NOTE, turn: 't2' });
+  expect(aborted).toEqual(['t2']);
+  expect(rows.appended()).toHaveLength(1);
+  await view.close();
+});
+
 test('a turn that had ended by itself gets no note', async ($, on) => {
   const view = bridge(on);
   turns(on);

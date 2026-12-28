@@ -93,7 +93,7 @@ pub(crate) fn this_computer(language: Option<&str>) -> &'static str {
         Some("zh") => {
             let is_traditional = parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo"));
             if is_traditional {
-                "這臺電腦"
+                "這台電腦"
             } else {
                 "这台电脑"
             }
@@ -129,8 +129,8 @@ mod tests {
 
     #[test]
     fn names_the_accounts_own_folder_in_the_phones_language() {
-        assert_eq!(this_computer(Some("zh-Hant-TW")), "這臺電腦");
-        assert_eq!(this_computer(Some("zh-TW")), "這臺電腦");
+        assert_eq!(this_computer(Some("zh-Hant-TW")), "這台電腦");
+        assert_eq!(this_computer(Some("zh-TW")), "這台電腦");
         assert_eq!(this_computer(Some("zh-Hans")), "这台电脑");
         assert_eq!(this_computer(Some("ja-JP")), "このコンピュータ");
         assert_eq!(this_computer(Some("fr")), "This computer");

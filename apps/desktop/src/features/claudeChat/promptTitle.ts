@@ -28,7 +28,8 @@ const WRAPPERS = [
   'cm-attachment-note',
 ];
 const WRAPPER_BLOCK = new RegExp(`<(${WRAPPERS.join('|')})\\b[^>]*>[\\s\\S]*?</\\1\\s*>`, 'gi');
-const PASTE_BLOCK = /<pasted_content\b[^>]*>([\s\S]*?)(?:<\/pasted_content\s*>|$)/gi;
+/** Its end holds the id of its beginning too. */
+const PASTE_BLOCK = /<pasted_content\b[^>]*>([\s\S]*?)(?:<\/pasted_content\b[^>]*>|$)/gi;
 const MARKERS = /\[(?:Image|Pasted text) #\d+[^\]\n]*\]/gi;
 /** A tag-shaped block that opens the text, such as `<context>…</context>`. */
 const LEADING_BLOCK = /^\s*<([A-Za-z][\w:.-]*)\b[^<>]*>[\s\S]*?<\/\1\s*>/;

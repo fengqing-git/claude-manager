@@ -23,6 +23,7 @@ use cm_proto::ApiError;
 pub(crate) use cm_proto::chat_desktop::ChatQuestion;
 use tokio::sync::broadcast;
 
+use crate::crew::DecidedCommands;
 use crate::remote::secrets::PhoneId;
 
 /// A phone as one of a conversation's viewers (`Viewer::Phone{phone}`): its answers to cards
@@ -218,6 +219,12 @@ pub(crate) trait Chats: Send + Sync {
     fn are_crews_known(&self) -> bool {
         true
     }
+    /// The commands decided in `chat`, a member's: by them it is known where in one of its
+    /// messages a decision ends.
+    async fn decided_in(&self, chat: &ChatRef) -> DecidedCommands {
+        let _ = chat;
+        DecidedCommands::default()
+    }
     /// The live conversation as it stands; `None` when it is not live.
     async fn current(&self, chat: &ChatRef) -> Option<ChatState>;
     /// Whom `chat` is with, live or not.
@@ -248,6 +255,12 @@ pub(crate) trait Chats: Send + Sync {
     /// The account's live conversations, as `chat.list` gives them.
     fn live(&self, _account: InstanceId) -> Vec<ChatListEntry> {
         Vec::new()
+    }
+    /// Whether what `entry` needs the person for is asked by a card of the computer's own, and by
+    /// no agent.
+    fn asks_itself(&self, entry: &ChatListEntry) -> bool {
+        let _ = entry;
+        false
     }
     /// Every conversation of 協作's the person sees from now on, which no list shows.
     fn subscribe_crews_seen(&self) -> Option<broadcast::Receiver<ChatRef>> {

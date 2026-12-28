@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { i18n, LANGUAGES } from '@/i18n';
-import type { ToolItem } from '../chatModel';
+import type { ChatItem, ToolItem } from '../chatModel';
 import { splitStretches } from '../runs/stretches';
 import { innerTitle, stretchCount, stretchDetail, stretchTitle } from '../runs/stretchWords';
 import { toolTitle } from '../toolActivity';
+import { askedBefore } from './memberCalls';
 
 const t = i18n.t.bind(i18n);
 let calls = 0;
@@ -183,4 +184,20 @@ describe('a member with its other tools', () => {
       }
     }
   });
+});
+
+it('gives the commands a member asked to run, up to where it is asked', () => {
+  const command = 'cd web\n\npnpm publish';
+  const said: ChatItem = { kind: 'user', id: 'yes', text: '好', images: [] };
+  const items: ChatItem[] = [
+    call('ask', { question: 'Which one first?' }),
+    call('ask', { question: 'May I?', command }),
+    call('job', { op: 'start', command: 'pnpm test' }),
+    call('ask', { question: 'And this?', command: 'git push' }, refused),
+    { ...call('ask', { command: 'rm -rf build' }), tool: 'mcp__other__ask' },
+    said,
+    call('ask', { question: 'Later', command: 'git fetch' }),
+  ];
+  expect(askedBefore(items, 'yes')).toEqual([command, 'git push']);
+  expect(askedBefore(items, items[0]?.id ?? '')).toEqual([]);
 });

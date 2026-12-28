@@ -101,10 +101,8 @@ impl Wakefulness {
                 Phase::Waking => {}
             }
             let probe = Call::get(PROBE_PATH).timeout(PROBE_LIMIT);
-            if !matches!(
-                http.send(&probe, None).await,
-                Err(ServerError::Unreachable(_))
-            ) {
+            let answer = http.send(&probe, None).await;
+            if !answer.is_err_and(|error| error.is_unreachable()) {
                 self.answered();
                 continue;
             }

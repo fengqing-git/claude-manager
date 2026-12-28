@@ -118,6 +118,9 @@ const MAC_ONLY: Readonly<Record<string, string>> = {
   ),
 };
 
+/** Texts about which of the two systems a computer runs: they name both, so they suit both. */
+const NAMES_BOTH = ['monitoring.versions', 'monitoring.desktopOnly.versions'];
+
 const languages = Object.fromEntries(
   Object.entries(resources).map(([language, { translation }]) => [
     language,
@@ -144,10 +147,19 @@ describe('Windows texts', () => {
       (key) =>
         !isWindowsKey(key) &&
         !(key in MAC_ONLY) &&
+        !NAMES_BOTH.includes(key) &&
         isMacSpecific(key) &&
         !zhTW.has(windowsVariant(key)),
     );
     expect(missing).toEqual([]);
+  });
+
+  it('are not needed by a text that names both systems in every language', () => {
+    for (const [language, texts] of Object.entries(languages)) {
+      for (const key of NAMES_BOTH) {
+        expect(texts.get(key), `${language} ${key}`).toMatch(/macOS.*Windows/);
+      }
+    }
   });
 
   it('never mention Mac things', () => {

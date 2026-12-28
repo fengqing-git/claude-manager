@@ -1,5 +1,5 @@
-import { commandParts } from '@/features/crew/task/commandText';
 import type { DeskNotice } from '@/ipc/types';
+import { commandParts } from '@/ui/commandText';
 
 // Which buttons stand under a notice. A yes is the one that can do harm, so it is offered only
 // when everything speaks for it: the daemon allows it here, all of what is asked shows, and

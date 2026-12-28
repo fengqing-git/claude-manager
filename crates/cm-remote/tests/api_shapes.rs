@@ -5,14 +5,16 @@
 mod api_support;
 
 use api_support::{AT, INSTANCE, account, chat, chat_json, from_json, pins, snapshot};
-use cm_chat_proto::{ChatCommandResult, ChatEventBatch, ChatOpened, ChatStarted, ImageType};
+use cm_chat_proto::{
+    ChatCommandResult, ChatEventBatch, ChatListEntry, ChatOpened, ChatStarted, ImageType,
+};
 use cm_remote::api::{
     Account, AccountAvatar, AccountAvatarQuery, AccountOptions, AccountOptionsQuery, AccountState,
-    ApiEvent, ApiRequest, ApiResponse, BeginImage, CancelImage, ChatStartBlock, ChatWatch,
+    ApiEvent, ApiRequest, ApiResponse, AskedBy, BeginImage, CancelImage, ChatStartBlock, ChatWatch,
     ComputerEvent, ComputerInfo, ComputerPlatform, Done, FinishImage, Folder, FolderList, Forget,
     GetComputer, ImagePart, ImageUpload, ListFolders, Method, ModeChoice, NotificationPrefs,
-    PartReceived, PartingReason, PhoneCapabilities, PhoneCapability, SessionEvent, StartAccount,
-    Visible, WatchComputer, limits, running_hash,
+    PartReceived, PartingReason, PhoneCapabilities, PhoneCapability, PhoneListEntry, PhoneListPage,
+    SessionEvent, StartAccount, Visible, WatchComputer, limits, running_hash,
 };
 use serde_json::json;
 
@@ -381,16 +383,72 @@ fn pins_every_event_of_the_session_and_the_computer() {
     let entry = json!({
         "chat": chat_json(), "title": "修正登入頁的錯誤處理", "project": "app", "updatedAt": AT,
         "state": "needsApproval", "need": { "kind": "approval", "tool": "Bash", "subject": "pnpm test" },
-        "isUnseen": false, "isLinuxOnly": false, "isHeadless": false,
+        "isUnseen": false, "isLinuxOnly": false, "isHeadless": false, "askedBy": "claude",
     });
     pins(
-        &ComputerEvent::ChatListChanged(from_json(json!({ "entry": entry.clone() }))),
+        &ComputerEvent::ChatListChanged {
+            entry: from_json(entry.clone()),
+        },
         json!({ "kind": "chatListChanged", "entry": entry }),
     );
     pins(
         &ComputerEvent::RecentChanged,
         json!({ "kind": "recentChanged" }),
     );
+}
+
+/// An entry is the chat contract's, byte for byte, with who asks after all of it where it needs
+/// the person.
+#[test]
+fn pins_the_page_of_conversations() {
+    let quiet = json!({
+        "chat": chat_json(), "provider": "codex", "title": "Fix the login page", "project": "app",
+        "worktree": "fix-login", "updatedAt": AT, "state": "idle", "isUnseen": true,
+        "isLinuxOnly": false, "parent": api_support::list::CHILD, "isHeadless": false,
+        "previous": ["55555555-2222-4333-8444-555555555555"],
+    });
+    let mut asking = quiet.clone();
+    asking["state"] = json!("needsAnswer");
+    asking["need"] = json!({ "kind": "questions", "count": 1 });
+    let written = |entry: &serde_json::Value, asked_by: Option<AskedBy>| {
+        let listed: ChatListEntry = from_json(entry.clone());
+        let its_own = serde_json::to_string(&listed).unwrap();
+        let entry = PhoneListEntry { listed, asked_by };
+        (serde_json::to_string(&entry).unwrap(), its_own)
+    };
+    let (said, its_own) = written(&quiet, None);
+    assert_eq!(said, its_own);
+    for (asker, word) in [
+        (AskedBy::Claude, "claude"),
+        (AskedBy::Codex, "codex"),
+        (AskedBy::ClaudeManager, "claudeManager"),
+    ] {
+        let (said, its_own) = written(&asking, Some(asker));
+        let all_of_it = its_own.strip_suffix('}').unwrap();
+        assert_eq!(said, format!(r#"{all_of_it},"askedBy":"{word}"}}"#));
+        let mut entry = asking.clone();
+        entry["askedBy"] = json!(word);
+        pins(
+            &PhoneListPage {
+                live: vec![from_json(entry.clone())],
+                recent: vec![from_json(quiet.clone())],
+                cursor: Some("c2".to_owned()),
+            },
+            json!({ "live": [entry], "recent": [quiet], "cursor": "c2" }),
+        );
+    }
+
+    // From a computer that does not say, or in a way this version cannot read.
+    for (said, read) in [
+        (json!(null), None),
+        (json!(7), None),
+        (json!("another"), Some(AskedBy::Unknown)),
+    ] {
+        let mut entry = asking.clone();
+        entry["askedBy"] = said;
+        assert_eq!(from_json::<PhoneListEntry>(entry).asked_by, read);
+    }
+    assert_eq!(from_json::<PhoneListEntry>(asking).asked_by, None);
 }
 
 #[test]

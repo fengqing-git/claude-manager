@@ -1,0 +1,13 @@
+.hidden {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-badge-fg);
+  font-weight: 600;
+}
+
+/* What is pressed changes its colours, and the name with it. */
+:is(button, [role="menuitem"]) .hidden {
+  background: none;
+  color: inherit;
+}

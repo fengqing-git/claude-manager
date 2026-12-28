@@ -420,6 +420,48 @@ describe('what an answer waits for', () => {
   });
 });
 
+describe('while 駕駛員’s program broke off and is begun again', () => {
+  const LINE = '和 Claude Code 的連線中斷了，正在重新接上…';
+  const breakOff = (crew: MockCrew) =>
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.breakOff(goal);
+      crew.changedGoal(goal);
+    });
+
+  it('says so over the box as a chat tab does, until it is back', async () => {
+    const { lead, box, crew } = await open((each) =>
+      // Nothing of the goal needs the person, which its line would say first.
+      each.changeTask('t00001', { state: 'working', next: 'member' }),
+    );
+    expect(lead).not.toHaveTextContent(LINE);
+    breakOff(crew);
+    const what = await within(lead).findByText(LINE);
+    const note = what.closest<HTMLElement>('[role="status"]');
+    expect(note).toHaveTextContent('可以照常輸入，接上後就會送出。');
+    expect(what.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // Once is enough, and the list has it in its own words.
+    expect(lead).not.toHaveTextContent('正在啟動');
+    const goals = screen.getByRole('navigation', { name: '目標' });
+    expect(goals).toHaveTextContent('Claude Code 正在啟動…');
+    act(() => {
+      const goal = crew.goal(goalIds.signIn);
+      crew.delays.end(goal);
+      crew.changedGoal(goal);
+    });
+    await waitFor(() => expect(lead).not.toHaveTextContent(LINE));
+  });
+
+  it('takes what is said meanwhile', async () => {
+    const { lead, box, crew, say } = await open();
+    breakOff(crew);
+    await within(lead).findByText(LINE);
+    await say('先回我');
+    expect(box).toHaveValue('');
+    expect(within(await unread(lead)).getByText('先回我')).toBeInTheDocument();
+  });
+});
+
 describe('a message to a member whose turn runs', () => {
   it('says the same words, and its turn is left alone', async () => {
     const { crew, user } = await open();

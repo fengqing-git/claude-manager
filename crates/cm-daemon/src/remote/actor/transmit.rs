@@ -212,12 +212,11 @@ impl Actor {
         for (_, _, waiter) in done {
             let _ = waiter.send(());
         }
-        if self
-            .sleeping
-            .as_ref()
-            .is_some_and(|(waiting, _, _)| *waiting <= token)
+        if let Some(sleeping) = &mut self.sleeping
+            && sleeping.flush.is_some_and(|waiting| waiting <= token)
         {
-            self.sleeping = None;
+            sleeping.flush = None;
+            self.settle_sleep();
         }
     }
 

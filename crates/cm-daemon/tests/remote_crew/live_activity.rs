@@ -2,17 +2,21 @@
 //! the goal is told with its tasks' counts and 駕駛員's turn; a member's command is the step,
 //! with the member; the member's question is urgent, saying what its notification said; and once
 //! everything stopped, 駕駛員's turn on the news of it too, `done` follows the grace. Of a command
-//! 駕駛員 left to the person, both say only that one waits.
+//! 駕駛員 left to the person, both say only that one waits, except on a phone given
+//! `quickApprove`: there both say all of it, and the phone decides it.
 
 use std::time::Duration;
 
-use cm_remote::live::{LiveItemKind, LiveKey, LiveNeedKind, LivePhase, LiveStepKind, LiveSummary};
-use cm_remote::{ComputerId, PushCrewNeed, PushMessageDetail, PushMessageKind};
+use cm_remote::live::{
+    LIVE_ACT_ALLOW, LIVE_ACT_DENY, LiveItemKind, LiveKey, LiveNeedKind, LivePhase, LiveStepKind,
+    LiveSummary,
+};
+use cm_remote::{ComputerId, PushCrewNeed, PushMessage, PushMessageDetail, PushMessageKind};
 use serde_json::{Value, json};
 
 use cm_proto::{CrewTaskState, method};
 
-use crate::crew_chat::{event, filled, took, turn_end};
+use crate::crew_chat::{entered, event, filled, said, took, turn_end};
 use crate::setup::{Crewed, words_of};
 use crate::support::{PATIENCE, answer};
 
@@ -181,6 +185,32 @@ async fn a_goal_works_asks_and_finishes_on_the_live_activity() {
     crewed.whole.stop().await;
 }
 
+/// Nothing the phone was sent holds any of `marks`.
+fn assert_unsaid(crewed: &Crewed, marks: &[&str]) {
+    let pushes = crewed.pushes();
+    let notified = pushes.iter().map(|push| words_of(push).join("\n"));
+    let shown = opened(crewed)
+        .into_iter()
+        .map(|(submission, summary)| format!("{submission}\n{}", json!(summary)));
+    for said in notified.chain(shown) {
+        for mark in marks {
+            assert!(!said.contains(mark), "{mark} went out in {said}");
+        }
+    }
+}
+
+/// How each submission asked the server to hurry the phone's activity along.
+fn hurried(crewed: &Crewed) -> Vec<Option<String>> {
+    let phones = crewed.lives().into_iter().filter_map(|submission| {
+        let phones = submission["phones"].as_array()?.clone();
+        phones.into_iter().next()
+    });
+    phones
+        .map(|phone| phone["hurry"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// As it is on a phone whose app was not given `quickApprove`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_left_to_the_person_is_told_without_a_word_of_it() {
     let mut crewed = Crewed::with_full_access().await;
@@ -245,16 +275,113 @@ async fn a_command_left_to_the_person_is_told_without_a_word_of_it() {
     assert_eq!(need.c, Some(PushCrewNeed::Question.code()));
     assert_eq!((need.q.as_deref(), need.qc), (Some(waits), false));
     assert_eq!((need.act, need.ans), (0, None), "approved in the app only");
+    assert_unsaid(&crewed, &["COMMAND", "SUMMARY", "REASON", "ADVICE"]);
+    assert!(!told.is_quiet);
+    assert!(hurried(&crewed).iter().all(Option::is_none));
+    crewed.whole.stop().await;
+}
 
-    let pushes = crewed.pushes();
-    let notified = pushes.iter().map(|push| words_of(push).join("\n"));
-    let shown = opened(&crewed)
-        .into_iter()
-        .map(|(submission, summary)| format!("{submission}\n{}", json!(summary)));
-    for said in notified.chain(shown) {
-        for mark in ["COMMAND", "SUMMARY", "REASON", "ADVICE"] {
-            assert!(!said.contains(mark), "{mark} went out in {said}");
+/// Codex's member and Claude's ask the same way, on a phone given `quickApprove`: the Live
+/// Activity rings for the command, all of which is on it and in the notification that comes
+/// without a sound; still nothing that was said of it. The member goes on with the phone's word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_left_to_the_person_is_approved_from_its_notification() {
+    let mut crewed = Crewed::with_full_access().await;
+    crewed.server_alerts(true);
+    let prefs = json!({"language": "zh-Hans", "isDetailed": true, "kinds": ["needsYou"]});
+    crewed.call("push.setPrefs", prefs).await;
+    let given = json!({"chat": {"protocol": 1}, "features": ["quickApprove"]});
+    let described = crewed.call("computer.get", given).await;
+    let features = &described["features"];
+    assert_eq!(*features, json!(["quickApprove"]), "{described}");
+    let project = crewed.whole.project().await;
+    crewed.whole.add_members(&project.id).await;
+    let mut lead = crewed.whole.goal(&project.id, "Fix the login page").await;
+    let tasks = lead
+        .start(json!([
+            {"title": "The page", "spec": "Write the page.", "member": "前端"},
+            {"title": "The server", "spec": "Write it.", "member": "後端"},
+        ]))
+        .await;
+    let codex = crewed.whole.codex.run(&tasks[0], 1).await;
+    codex.given("Write the page.").await;
+    let lucky = crewed.whole.member(&tasks[1], "Write it.").await;
+    lucky.lines(took("m1", &filled(&lucky).remove(0)));
+    let codexs = crewed.whole.agent_tools(&codex.server()).await;
+    let luckys = crewed.whole.member_tools(crewed.whole.lucky, &lucky).await;
+
+    let members = [
+        (&tasks[0], "前端", "The page", codexs),
+        (&tasks[1], "後端", "The server", luckys),
+    ];
+    for (task, member, title, mut tools) in members {
+        let command = format!("echo {task}");
+        let ask = json!({
+            "question": "May I? REASON", "command": command, "summary": "Prints it. SUMMARY",
+        });
+        answer(tools.call("ask", ask).await.unwrap()).unwrap();
+        // Its turn ends: what is decided is its next message.
+        if member == "前端" {
+            codex.tell("say", "Asked.");
+        } else {
+            lucky.lines([said("m1", "Asked."), turn_end("m1")]);
         }
+        let asking = crewed
+            .whole
+            .until(task, "asking", |task| task.question.is_some())
+            .await;
+        let question = asking.question.unwrap().id;
+        let advice = json!({
+            "task": task, "question": question, "to_person": true, "approve": true,
+            "answer": "Fine. ADVICE",
+        });
+        lead.call("answer", advice).await;
+
+        let is_of_it = |push: &PushMessage| {
+            let crew = push.crew.as_ref();
+            crew.is_some_and(|crew| crew.task.as_deref() == Some(task.as_str()))
+        };
+        let told = crewed.pushed(is_of_it).await;
+        assert!(told.is_quiet, "the activity rang: {told:?}");
+        assert!(told.actions.allow && told.actions.deny);
+        let of = told.crew.as_ref().unwrap();
+        assert_eq!(of.need, Some(PushCrewNeed::Command));
+        assert_eq!(of.question.as_deref(), Some(question.as_str()));
+        let Some(PushMessageDetail::Command { command: said, .. }) = &told.detail else {
+            panic!("{told:?} says no command");
+        };
+        assert_eq!((said.text.as_str(), said.is_cut), (command.as_str(), false));
+
+        let (submission, summary) = until(&mut crewed, "the command", |_, summary| {
+            let need = summary.y.as_ref();
+            need.is_some_and(|need| need.q.as_deref() == Some(command.as_str()))
+        })
+        .await;
+        assert_eq!(submission["phones"][0]["hurry"], "alert", "{submission}");
+        let need = summary.y.unwrap();
+        assert_eq!((need.k, need.c), (LiveNeedKind::Crew, Some(22)));
+        assert_eq!(need.act, LIVE_ACT_ALLOW | LIVE_ACT_DENY);
+        assert_eq!(need.t.as_ref(), Some(task));
+        assert_eq!(need.w.as_deref(), Some(member));
+        assert_eq!(need.h.as_deref(), Some(title));
+        let answer = need.ans.unwrap();
+        assert_eq!(answer.q.as_deref(), Some(question.as_str()));
+        assert!(told.collapse_id.ends_with(&format!(".{}", answer.ct)));
+
+        let approve = json!({"task": task, "question": answer.q, "approve": true});
+        crewed.call("crew.approve", approve).await;
+        let approved = "[Claude Manager approval] The person";
+        if member == "前端" {
+            codex.given(approved).await;
+        } else {
+            entered(&lucky, approved).await;
+        }
+        crewed
+            .pushed(|push| {
+                push.kind == PushMessageKind::Withdraw && push.collapse_id == told.collapse_id
+            })
+            .await;
     }
+    assert_unsaid(&crewed, &["SUMMARY", "REASON", "ADVICE"]);
     crewed.whole.stop().await;
 }

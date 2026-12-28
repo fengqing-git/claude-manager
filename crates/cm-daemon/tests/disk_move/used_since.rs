@@ -25,6 +25,9 @@ const REFUSE: &str = "CREATE TRIGGER refuse BEFORE UPDATE OF disk_location_id ON
 /// The other computer's Linux writes to the folder in `place`.
 fn used_elsewhere(world: &World, place: Place) -> Contents {
     let folder = world.folder(place);
+    // Where the clock for files moves only every few milliseconds, what is written right after
+    // the marker would be as old as that.
+    std::thread::sleep(Duration::from_millis(20));
     write_as_linux(&folder, 99);
     contents(&folder)
 }

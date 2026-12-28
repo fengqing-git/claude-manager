@@ -17,7 +17,8 @@ export function PluginSaid({
   said,
 }: {
   tabId: string;
-  id: string;
+  /** Left out inside a row that holds several messages. */
+  id?: string | undefined;
   said: { plugin: PluginActor; text: string };
 }) {
   const { t } = useTranslation();

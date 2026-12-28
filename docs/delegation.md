@@ -116,7 +116,7 @@
 ## 帳號暫不接單
 
 - **登入失效**：Claude Code 2.1.332 在 Anthropic 以 `invalid_grant` 拒絕續期時清空憑證（或標上 `loginEnded`），`~/.claude.json` 的 `oauthAccount` 仍在。讀登入帳號的腳本（`cm-instance/src/account.rs`）同時讀 `.credentials.json`：`claudeAiOauth` 有 `loginEnded`，或 `refreshToken` 是空字串而 `accessToken` 也沒有值，就多印 `"loginEnded": true`；任何權杖與它的長度都不離開 Linux。`CLAUDE_CONFIG_DIR` 是絕對路徑時兩個檔案都從那裡讀。只有 access token、沒有 refresh token 的不算失效（到期前仍可用）；讀不到憑證檔也不算。
-  - `InstanceStatus.signInEnded`（只在 true 時出現）：`signedInAs` 仍是原本的 email。帳號頁那一列的 email 旁換成警告圖示，下方一行說明與［打開終端機］（開一個 Claude 分頁，在裡面 `/login`）。
+  - `InstanceStatus.signInEnded`（只在 true 時出現）：`signedInAs` 仍是原本的 email。帳號頁那一列的 email 旁換成警告圖示，下方一行說明與［登入 CLI］（打開這個帳號的登入面板）。
   - 什麼時候重讀：開機完成、`claude` 工作階段結束、被監控的帳號 Linux 回報登出、聊天分頁的一輪以「未登入」這類錯誤結束。登入連結送出後每 2 秒讀一次、最多 10 分鐘，讀到失效也繼續讀，直到重新登入。
   - 成員的任務怎麼等見 `docs/crew.md`〈失敗〉。
 - **記憶體不夠**：開始任務前讀帳號 Linux 的 `MemAvailable`（含 Linux 隨時能放掉的檔案快取）：不到 600 MiB ×（1 ＋ 還沒開出程式的 ＋ 30 秒內開始的）就等（`scheduler/health.rs` 的 `SESSION_MEMORY`；600 MiB 是估計，沒有實測）。和用量表共用同一次讀取（`meters/capacity.rs`，每個帳號最多每 15 秒問一次 Linux），不另外輪詢、不開機、不算活動；Linux 60 秒沒回答就不算數，不擋。每次最多等 1 秒。

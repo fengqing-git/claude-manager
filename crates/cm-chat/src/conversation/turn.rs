@@ -23,6 +23,8 @@ const NOT_GONE_ON: &str = "Claude Code cut the turn short by itself and did not 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Turn {
     pub(super) is_running: bool,
+    /// What the plugin calls the one that runs, or ran last.
+    pub(super) id: String,
     /// A prompt was handed to the CLI and its turn has not started yet.
     pub(super) is_awaiting: bool,
     /// That prompt came from the queue: the row the CLI reports for it says so.
@@ -63,6 +65,11 @@ pub(crate) fn millis_between(from: Timestamp, to: Timestamp) -> u64 {
     u64::try_from(to.as_millisecond() - from.as_millisecond()).unwrap_or(0)
 }
 
+pub(crate) fn later(at: Timestamp, millis: u64) -> Timestamp {
+    let millis = i64::try_from(millis).unwrap_or(i64::MAX);
+    Timestamp::from_millisecond(at.as_millisecond().saturating_add(millis)).unwrap_or(at)
+}
+
 fn input_path(input: Option<&Value>) -> Option<String> {
     ["file_path", "notebook_path"].into_iter().find_map(|key| {
         input?
@@ -86,7 +93,7 @@ pub(crate) fn note_change(files: &mut Vec<FileChange>, change: FileChange) {
 }
 
 impl Conversation {
-    pub(super) fn on_turn_start(&mut self, session: Option<&str>) {
+    pub(super) fn on_turn_start(&mut self, turn: &str, session: Option<&str>) {
         if let Some(session) = session
             && !self.is_named
         {
@@ -95,10 +102,12 @@ impl Conversation {
             self.alias = None;
         }
         self.turn.is_running = true;
+        turn.clone_into(&mut self.turn.id);
         self.menu_gone();
         self.turn.is_awaiting = false;
         self.turn.is_queued_handover = false;
-        self.delivery.unrecorded.turn_started();
+        self.delivery.turn_started();
+        self.delivery.commands_ran();
         self.turn.started_at = Some(self.now);
         self.turn.tokens = 0;
         self.turn.has_unseen_end = false;
@@ -304,7 +313,6 @@ impl Conversation {
         self.trust = None;
         self.forget_menu();
         self.abandon_delivery();
-        self.abandon_reach();
         self.controls.end_switches();
         self.wanted.ask_again();
         self.plan_follow = None;

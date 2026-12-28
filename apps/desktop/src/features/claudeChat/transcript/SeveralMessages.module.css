@@ -1,0 +1,7 @@
+/* Messages that went in as one, as far apart as rows of their own are. */
+.several {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { classNames } from '@/ui/classNames';
 import type { ToolChild } from '../chatModel';
 import { DiffView } from '../DiffView';
 import { shellOf } from '../runs/commandWords';
@@ -49,7 +51,7 @@ function CommandLine({ input, isPartAbove }: { input: unknown; isPartAbove: bool
   return (
     <>
       {about && <p className={styles.about}>{about}</p>}
-      <pre className={styles.command}>
+      <pre className={classNames(styles.command, AS_WRITTEN)}>
         <span className={styles.prompt} aria-hidden="true">
           {'$ '}
         </span>

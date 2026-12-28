@@ -342,6 +342,10 @@ describe('what a line changed', () => {
     ['a command that was stopped', bash("sed -i 's/a/b/' b.ts", { state: 'stopped' })],
     ['a notebook', tool('NotebookEdit', { notebook_path: '/w/b.ipynb', new_source: 'a' })],
     ['an edit too long to be kept', tool('Edit', { truncated: '{"file_path":"/w/b.ts"' })],
+    [
+      'an edit of each place in a file',
+      tool('Edit', { file_path: '/w/b.ts', old_string: 'a', new_string: 'b', replace_all: true }),
+    ],
     ['a long new file', tool('Write', { file_path: '/w/b.ts', content: 'a\n'.repeat(8192) })],
   ])('gives no number where %s is among it, whose lines are not known', (_, call) => {
     expect(stretchStats(line(edit, call))).toBeNull();
@@ -373,8 +377,8 @@ describe('in English', () => {
 
   it('starts the line with a capital, but leaves the letters of a file name alone', () => {
     expect(title(read('/w/a.ts'), read('/w/b.ts'), bash('git log'))).toBe(
-      'Read 2 files, looked through git 1 time',
+      'Read 2 files, looked through git once',
     );
-    expect(title(bash('git log'), read('/w/a.ts'))).toBe('Looked through git 1 time, read a.ts');
+    expect(title(bash('git log'), read('/w/a.ts'))).toBe('Looked through git once, read a.ts');
   });
 });

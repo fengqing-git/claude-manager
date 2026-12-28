@@ -324,6 +324,36 @@ async fn what_the_server_was_given_as_the_relay_broke_is_not_given_again() {
     assert_eq!(after.times_given(INTO_THE_TURN), 0);
 }
 
+/// Unlike the person's words, the daemon's do not come back by themselves: whether they are lost
+/// is asked of the runner now, as `send_state` goes by what the one before answered.
+#[tokio::test(start_paused = true)]
+async fn the_daemons_words_are_known_once_the_server_says_they_were_read() {
+    let mut rig = Rig::new();
+    let talk = rig.start(new());
+    let recording = Recording::of(STEERED).breaking();
+    let playing = tokio::spawn(play(rig.relay().await, recording));
+    talk.tell("k1", "take your time").await;
+    talk.has("Bash: Running").await;
+    talk.tell("k2", INTO_THE_TURN).await;
+    playing.await.unwrap().checked();
+
+    let back = Recording::of(STEERED_BACK).with_pauses(LONG);
+    let playing = tokio::spawn(play(rig.relay().await, back));
+    let status = talk.is_open().await;
+    let is_on = status.status.turn_started_at.is_some();
+    assert!(is_on, "it may read them yet");
+    assert!(talk.runner.waiting().await.unwrap().is_empty());
+    let known = async |key: &str| talk.runner.knows_send(key.to_owned()).await.unwrap();
+    assert_eq!((known("k1").await, known("k2").await), (true, false));
+    let (state, _) = talk.runner.send_state("k2".to_owned()).await.unwrap();
+    assert_eq!(state, SendState::Taken);
+    talk.after(1).await;
+    assert!(known("k2").await);
+    talk.runner.close().await;
+    let after = playing.await.unwrap().checked();
+    assert_eq!(after.times_given(INTO_THE_TURN), 0);
+}
+
 #[tokio::test(start_paused = true)]
 async fn what_the_server_lost_with_the_account_is_given_again_and_the_cut_off_turn_is_no_news() {
     let mut rig = Rig::new();

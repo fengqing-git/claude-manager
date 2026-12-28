@@ -472,6 +472,7 @@ async fn stop(
         leads.stop_all().await;
     }
     daemon.crew.shutdown().await;
+    daemon.remote.stopped().await;
     daemon.ports.shutdown().await;
     daemon.team.shutdown();
     daemon.ssh_servers.shutdown();

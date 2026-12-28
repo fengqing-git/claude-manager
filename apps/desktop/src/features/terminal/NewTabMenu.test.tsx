@@ -62,7 +62,7 @@ describe('the ＋ menu', () => {
     const { user, unmount } = renderWithProviders(<NewTabMenu view={sampleInstance('work')} />);
     // Nothing chosen or opened yet: Claude on this computer, the rest in a project.
     expect(words(await openMenu(user))).toEqual([
-      '新增 Claude 對話 → 這臺電腦',
+      '新增 Claude 對話 → 這台電腦',
       '新增 Claude 對話（Worktree） → app',
       '新增 Shell → app',
       '重新開啟上次關閉的對話',
@@ -113,7 +113,7 @@ describe('the ＋ menu in a folder', () => {
       '新增 Claude 對話（Worktree）',
       '新增 Shell',
       '重新開啟上次關閉的對話',
-      '在這臺電腦上',
+      '在這台電腦上',
       '選擇資料夾…',
       'Worktree…',
     ]);
@@ -145,7 +145,7 @@ describe('the ＋ menu in a folder', () => {
     noteFolder(1, WEBSITE);
     const { user, unmount } = renderWithProviders(<NewTabMenu view={sampleInstance('work')} />);
     const menu = await openMenu(user, 'website');
-    await user.click(within(menu).getByRole('menuitem', { name: '在這臺電腦上新增 Claude 對話' }));
+    await user.click(within(menu).getByRole('menuitem', { name: '在這台電腦上新增 Claude 對話' }));
     await waitFor(() =>
       expect(openTabs()).toMatchObject([
         { kind: 'claude', cwd: expect.stringMatching(THIS_COMPUTER) },
@@ -182,7 +182,7 @@ describe('the ＋ menu in a folder', () => {
     const { user, unmount } = renderWithProviders(<NewTabMenu view={sampleInstance('work')} />);
     const menu = await openMenu(user);
     expect(words(menu).slice(0, 5)).toEqual([
-      '新增 Claude 對話 → 這臺電腦',
+      '新增 Claude 對話 → 這台電腦',
       '新增 Claude 對話（Worktree） → app',
       '新增 Shell',
       '重新開啟上次關閉的對話',
@@ -200,7 +200,7 @@ describe('the ＋ menu in a folder', () => {
     });
     const menu = await openMenu(user);
     expect(words(menu).slice(0, 5)).toEqual([
-      '新增 Claude 對話 → 這臺電腦',
+      '新增 Claude 對話 → 這台電腦',
       '新增 Claude 對話（Worktree） → app',
       '新增 Shell',
       '重新開啟上次關閉的對話',

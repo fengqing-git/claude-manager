@@ -77,10 +77,13 @@ export function useErrorActionResolver() {
       const instanceId = instance?.instance.id;
       // The company manages the account's proxy: nothing here can check, edit, set or replace it.
       const isHidden = isProxyHidden(instance);
-      const proxy = isHidden
-        ? undefined
-        : (proxyToFix(error, proxies) ??
-          proxies?.find((candidate) => candidate.id === instance?.instance.proxyId));
+      // The proxy the error names may be gone since: nothing is wrong with the one the account has
+      // now. Without a name it is the account's own, or the company's where nothing is stored.
+      const isOwn = !params.proxy && !isProxyNotStored(error);
+      const found = isOwn
+        ? proxies?.find((candidate) => candidate.id === instance?.instance.proxyId)
+        : proxyToFix(error, proxies);
+      const proxy = isHidden ? undefined : found;
       const folder = folders?.find((candidate) => candidate.path === params.path);
       // Whose settings file is mended in a terminal. No file is wrong where a server is named.
       const settingsOf =

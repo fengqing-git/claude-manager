@@ -1,30 +1,45 @@
 //! Typing a message into the terminal's box, as a person enters it (`composerSend.ts`): images
 //! saved in Linux and their paths pasted until the CLI shows them attached, words filled in by
-//! the plugin or else pasted, then Enter. From the Enter the CLI has 20 s to start a turn.
+//! the plugin or else pasted ([`fill`]), then Enter. From the Enter the CLI has 20 s to start a
+//! turn, and an Enter that did nothing is pressed again ([`handover`]).
 //!
 //! Until Claude Code's record holds it, it comes back should `claude` end ([`super::unrecorded`]).
+//! In a crew's conversation it goes in anew should its words get lost on the way ([`missing`]).
 //!
 //! Pictures of a message that does not go in are cleared from the box, and once more before the
-//! next one, so that none goes along with it.
+//! next one, so that none goes along with it, as are words that may stand there yet. Pictures are
+//! pasted, whatever the box holds: the plugin looks at it before the first.
+
+mod fill;
+mod handover;
+mod late;
+mod missing;
 
 use std::collections::{HashSet, VecDeque};
 
 use cm_chat_proto::limits::queue_preview;
 use cm_chat_proto::{ChatImage, ItemBody, Timestamp, notice};
 
+pub(super) use self::fill::{FILL_WAIT_MS, MAX_ASKED};
+pub(super) use self::missing::Gone;
+
+use self::fill::Tried;
+use self::handover::Untold;
+use self::late::{Late, Own, Refused};
+use self::missing::Missing;
 use super::menu::Holder;
 use super::queue::{self, Batch};
+use super::reach::{ahead_of, holds};
 use super::timers::Purpose;
 use super::turn::millis_between;
-use super::typing::{as_prompt, has_mention, is_command, is_exit, pasted, sanitize};
+use super::typing::{is_command, is_exit, pasted, sanitize};
 use super::unrecorded::Unrecorded;
 use super::{Conversation, PersonMessages, Request};
-use crate::wire::{BridgeCommand, FillMode, FillRefusal};
+use crate::wire::{BridgeCommand, FillRefusal};
 
-const ATTACH_WAIT_MS: u64 = 4000;
-const FILL_WAIT_MS: u64 = 5000;
+/// The CLI has as long to take up a picture as the plugin has to answer.
+const ATTACH_WAIT_MS: u64 = 25_000;
 const ENTER_WAIT_MS: u64 = 100;
-const HANDOVER_WAIT_MS: u64 = 20_000;
 /// The CLI may not have seen the last Enter yet: the box then holds what went in before.
 const ENTER_SEEN_MS: u64 = 2_000;
 /// Such a message goes again after this.
@@ -55,6 +70,18 @@ impl Outgoing {
     fn is_exit(&self) -> bool {
         self.images.is_empty() && is_exit(&self.text)
     }
+
+    /// The person's words that no notice shows whole, or their pictures, are nowhere but in the
+    /// box when nothing came of them.
+    fn is_only_in_box(&self) -> bool {
+        let is_whole = self.images.is_empty() && queue_preview(&self.text) == self.text;
+        !is_whole && self.entries.iter().any(|entry| entry.is_person)
+    }
+
+    fn bytes(&self) -> usize {
+        let entries: usize = self.entries.iter().map(queue::Entry::bytes).sum();
+        self.text.len() + queue::images_bytes(&self.images) + entries
+    }
 }
 
 impl From<queue::Entry> for Outgoing {
@@ -83,17 +110,37 @@ enum Stage {
     Starting,
     /// The box is emptied of what an earlier message left there.
     Clearing {
-        request_id: String,
-        /// Tried next when the box holds more than pictures.
-        path: Option<String>,
+        asked: Vec<String>,
+        over: Left,
+        /// Tried next, the last first, when the box holds more than that.
+        others: Vec<Left>,
     },
     Saving(usize),
     Attaching {
         index: usize,
         path: String,
     },
-    Filling(String),
-    Entering,
+    /// The plugin is to say that the words are in the box.
+    Filling(Tried),
+    Entering(Tried),
+}
+
+/// Words that may stand in the box and are to go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Left {
+    words: String,
+    /// They were pasted: the box may show them as a paste, or twice.
+    is_pasted: bool,
+}
+
+impl Left {
+    /// A picture's path, or a command: neither ever shows as a paste.
+    fn typed(words: &str) -> Self {
+        Self {
+            words: words.to_owned(),
+            is_pasted: false,
+        }
+    }
 }
 
 /// What the box may still hold: pictures of a message that did not go in, or a stopped command.
@@ -118,16 +165,31 @@ pub(super) struct Delivery {
     /// The queue's entry that goes again by itself, once the CLI has seen the Enter before it.
     going_again: Option<String>,
     entered_at: Option<Timestamp>,
+    untold: Option<Untold>,
+    missing: Missing,
+    /// The CLI told of a prompt since it started.
+    has_told: bool,
     pub(super) unrecorded: Unrecorded,
     /// Stopped between its Enter and its turn, which the CLI cannot stop before it starts.
     is_stop_wanted: bool,
-    /// The fill of a message stopped before the plugin's answer, and its words.
-    stopped_fill: Option<(String, String)>,
+    /// Since when the CLI has a prompt whose turn did not begin yet.
+    turn_due: Option<Timestamp>,
+    late: Late,
+    own: Own,
+    refused: Refused,
+    /// The plugin let its time go by without a word of the box, and said none since.
+    is_silent: bool,
+    /// How often it said anything at all.
+    heard: u64,
 }
 
 impl Delivery {
     pub(super) fn is_going(&self) -> bool {
         self.current.is_some()
+    }
+
+    fn stage(&self) -> Option<&Stage> {
+        self.current.as_ref().map(|(_, stage)| stage)
     }
 
     /// The queue's entry that goes again by itself in a moment.
@@ -142,20 +204,69 @@ impl Delivery {
             .map_or(&[], |(outgoing, _)| outgoing.entries.as_slice())
     }
 
+    /// The queue's entries of what was entered to no effect as far as is known: those whose words
+    /// the box holds still, and those the CLI did not tell of though it holds them no more.
+    pub(super) fn left_over(&self) -> impl Iterator<Item = &queue::Entry> {
+        let untold = self.untold.as_ref();
+        let standing = untold.filter(|untold| untold.stands_in_box());
+        let standing = standing.map_or(&[][..], Untold::entries);
+        self.missing.entries().chain(standing)
+    }
+
+    /// The queue's entries of what was entered and the CLI did not tell of, oldest first.
+    pub(super) fn unheard(&self) -> impl Iterator<Item = &queue::Entry> {
+        let untold = self.untold.as_ref();
+        let unheard = untold.filter(|untold| untold.is_unheard());
+        let unheard = unheard.map_or(&[][..], Untold::entries);
+        self.missing.entries().chain(unheard)
+    }
+
     /// A picture's path went into the box: its markers say when it is in. Only those read from
     /// then on count: what the box showed before may be the message before this one.
     pub(super) fn is_attaching(&self) -> bool {
-        matches!(&self.current, Some((_, Stage::Attaching { .. })))
+        matches!(self.stage(), Some(Stage::Attaching { .. }))
     }
 
-    /// A new `claude` starts with an empty box.
-    pub(super) fn forget_box(&mut self) {
+    fn forget_box(&mut self) {
         self.leftover = None;
+        self.late = Late::default();
+        self.own = Own::default();
+        self.refused = Refused::default();
+        self.has_told = false;
+        self.turn_due = None;
+        self.is_silent = false;
     }
 
-    /// The box may hold pictures no longer known here, as after a restart: clear it first.
-    pub(super) fn expect_leftover(&mut self) {
-        self.leftover.get_or_insert(Leftover { words: None });
+    /// The plugin said something, whatever it is.
+    pub(super) fn plugin_says(&mut self) {
+        self.heard += 1;
+    }
+
+    pub(super) fn turn_started(&mut self) {
+        self.has_told = true;
+        self.turn_due = None;
+        self.unrecorded.turn_started();
+    }
+
+    /// The plugin just said hello: it answers from now on.
+    pub(super) fn plugin_is_back(&mut self) {
+        self.is_silent = false;
+    }
+
+    /// Whether the box is to be emptied before anything goes in.
+    fn may_hold_more(&self) -> bool {
+        self.leftover.is_some() || !self.late.is_empty() || self.is_silent
+    }
+
+    /// The words that may stand there, of messages that did not go in or went another way.
+    fn words_left(&self) -> Vec<Left> {
+        let words = self
+            .leftover
+            .as_ref()
+            .and_then(|left| left.words.as_deref());
+        let mut left = self.late.to_clear();
+        left.extend(words.map(Left::typed));
+        left
     }
 
     /// The CLI gives a command stopped with Esc back to its box, with all that came after its
@@ -176,7 +287,7 @@ impl Delivery {
             Stage::Attaching { path, .. } => Some(Leftover {
                 words: Some(path.clone()),
             }),
-            Stage::Filling(_) | Stage::Entering if !outgoing.images.is_empty() => {
+            Stage::Filling(_) | Stage::Entering(_) if !outgoing.images.is_empty() => {
                 Some(Leftover { words: None })
             }
             _ => None,
@@ -185,19 +296,14 @@ impl Delivery {
 
     /// What it holds that is not counted elsewhere: the message going in and those waiting.
     pub(super) fn bytes(&self) -> usize {
-        let outgoing = |outgoing: &Outgoing| {
-            outgoing.text.len()
-                + super::queue::images_bytes(&outgoing.images)
-                + outgoing
-                    .entries
-                    .iter()
-                    .map(super::queue::Entry::bytes)
-                    .sum::<usize>()
-        };
-        self.current
-            .as_ref()
-            .map_or(0, |(current, _)| outgoing(current))
-            + super::queue::images_bytes(&self.sent_images)
+        let going = self.current.as_ref();
+        going.map_or(0, |(outgoing, _)| outgoing.bytes())
+            + queue::images_bytes(&self.sent_images)
+            + self.late.bytes()
+            + self.own.bytes()
+            + self.refused.bytes()
+            + self.untold.as_ref().map_or(0, Untold::bytes)
+            + self.missing.bytes()
             + self.unrecorded.bytes()
             + self.entered_command.as_ref().map_or(0, String::len)
     }
@@ -209,8 +315,11 @@ impl Conversation {
         if let Some(successor) = &self.successor {
             return successor.images_held();
         }
+        let untold = self.delivery.untold.as_ref();
         let entered = self.delivery.unrecorded.entries();
         entered
+            .chain(untold.map_or(&[][..], Untold::entries))
+            .chain(self.delivery.missing.entries())
             .chain(self.reach.entries())
             .chain(self.delivery.going())
             .chain(self.queue.entries())
@@ -235,13 +344,22 @@ impl Conversation {
     }
 
     fn begin_typing(&mut self) {
-        match &self.delivery.leftover {
-            Some(leftover) => {
-                let words = leftover.words.clone();
-                self.clear_before_typing(" ", words);
-            }
-            None => self.type_message(),
+        let Some(outgoing) = self.outgoing() else {
+            return;
+        };
+        let picture = outgoing.images.first();
+        if picture.is_none() && !self.delivery.may_hold_more() {
+            return self.type_message();
         }
+        // Pictures alone go only where they may be ours. With no words to look for, what no box
+        // holds finds out whether it is empty.
+        let over = match picture {
+            _ if self.delivery.leftover.is_some() => " ".to_owned(),
+            Some(picture) if outgoing.text.is_empty() => picture.id.clone(),
+            _ => sanitize(&outgoing.text),
+        };
+        let others = self.delivery.words_left();
+        self.clear_before_typing(Left::typed(&over), others, Vec::new());
     }
 
     fn type_message(&mut self) {
@@ -252,30 +370,33 @@ impl Conversation {
         }
     }
 
-    /// The plugin empties the box only when it holds nothing but pictures and `words`.
-    pub(super) fn clear_box(&mut self, words: &str) -> String {
-        let request_id = self.next_request_id("p");
-        self.request(Request::Bridge(BridgeCommand::FillPrompt {
-            request_id: request_id.clone(),
-            text: " ".to_owned(),
-            mode: FillMode::Replace,
-            over: Some(words.to_owned()),
-        }));
-        request_id
-    }
-
-    fn clear_before_typing(&mut self, words: &str, path: Option<String>) {
-        let request_id = self.clear_box(words);
-        self.stage(Stage::Clearing { request_id, path });
+    fn clear_before_typing(&mut self, over: Left, others: Vec<Left>, mut asked: Vec<String>) {
+        asked.push(self.empty_box(&over));
+        self.stage(Stage::Clearing {
+            asked,
+            over,
+            others,
+        });
         self.start_timer(Purpose::Delivery, FILL_WAIT_MS);
     }
 
-    fn box_cleared(&mut self, is_filled: bool, refusal: Option<FillRefusal>, path: Option<String>) {
+    fn box_cleared(
+        &mut self,
+        is_filled: bool,
+        refusal: Option<FillRefusal>,
+        over: &Left,
+        mut others: Vec<Left>,
+    ) {
         self.timers.cancel(Purpose::Delivery);
+        // The plugin does not look while a dialog has the keys.
+        let has_looked = is_filled || refusal != Some(FillRefusal::Dialog);
+        if has_looked && self.delivery.own.is_looked_for(&over.words) && is_filled {
+            self.nothing_came_of(&over.words);
+        }
         match refusal.filter(|_| !is_filled) {
-            Some(FillRefusal::Draft) => match path {
+            Some(FillRefusal::Draft) => match others.pop() {
                 // A picture the CLI could not read stays as its path.
-                Some(path) => self.clear_before_typing(&path, None),
+                Some(left) => self.clear_before_typing(left, others, Vec::new()),
                 None => self.turned_away_by_draft(),
             },
             Some(FillRefusal::Dialog) => self.turned_away_by_dialog(),
@@ -283,6 +404,7 @@ impl Conversation {
                 // Emptied now or before; what could not be asked about is tried again next time.
                 if is_filled || refusal == Some(FillRefusal::Absent) {
                     self.delivery.leftover = None;
+                    self.delivery.late.is_cleared(self.now);
                 }
                 self.type_message();
             }
@@ -351,73 +473,6 @@ impl Conversation {
         }
     }
 
-    /// The words into the box: replacing it when they go alone, after the images when not. A
-    /// trailing space keeps the CLI's own menus from taking the Enter. A command goes in the same
-    /// way: typed past the plugin it is lost in a dialog, or sent as the end of a draft.
-    fn enter_words(&mut self) {
-        let Some(outgoing) = self.outgoing() else {
-            return;
-        };
-        if outgoing.text.is_empty() {
-            self.entering();
-            return;
-        }
-        let words = sanitize(&outgoing.text);
-        let (text, mode) = if outgoing.images.is_empty() {
-            (format!("{} ", as_prompt(&words)), FillMode::Replace)
-        } else {
-            (format!(" {words} "), FillMode::Append)
-        };
-        let request_id = self.next_request_id("p");
-        self.stage(Stage::Filling(request_id.clone()));
-        self.request(Request::Bridge(BridgeCommand::FillPrompt {
-            request_id,
-            text,
-            mode,
-            over: None,
-        }));
-        self.start_timer(Purpose::Delivery, FILL_WAIT_MS);
-    }
-
-    pub(super) fn on_prompt_filled(
-        &mut self,
-        request_id: &str,
-        is_filled: bool,
-        refusal: Option<FillRefusal>,
-    ) {
-        if self.box_looked_at(request_id, is_filled, refusal) {
-            return;
-        }
-        match &self.delivery.current {
-            Some((
-                _,
-                Stage::Clearing {
-                    request_id: id,
-                    path,
-                },
-            )) if id == request_id => {
-                let path = path.clone();
-                self.box_cleared(is_filled, refusal, path);
-                return;
-            }
-            Some((_, Stage::Filling(id))) if id == request_id => {}
-            _ => {
-                self.clear_stopped_fill(request_id, is_filled);
-                return;
-            }
-        }
-        self.timers.cancel(Purpose::Delivery);
-        match refusal.filter(|_| !is_filled) {
-            None if is_filled => {
-                self.menu_gone();
-                self.entering();
-            }
-            Some(FillRefusal::Dialog) => self.turned_away_by_dialog(),
-            Some(FillRefusal::Draft) => self.turned_away_by_draft(),
-            _ => self.paste_words(),
-        }
-    }
-
     /// A dialog or a menu of the CLI's own holds the keys.
     fn turned_away_by_dialog(&mut self) {
         let holder = self.holder();
@@ -428,9 +483,24 @@ impl Conversation {
         }
     }
 
+    /// The box holds other words: the person's, unless they are a message that is over.
     fn turned_away_by_draft(&mut self) {
-        if !self.enter_is_on_its_way() {
-            self.fail_delivery(notice::SUBMIT_BLOCKED, "draft");
+        if self.enter_is_on_its_way() {
+            return;
+        }
+        match self.delivery.own.last() {
+            Some(own) => {
+                self.note_left();
+                self.clear_before_typing(own, Vec::new(), Vec::new());
+            }
+            None => self.fail_delivery(notice::SUBMIT_BLOCKED, "draft"),
+        }
+    }
+
+    /// The box holds pictures of the message going in, which goes no further for now.
+    fn note_left(&mut self) {
+        if let Some(leftover) = self.delivery.left_in_box() {
+            self.delivery.leftover = Some(leftover);
         }
     }
 
@@ -443,12 +513,15 @@ impl Conversation {
             .delivery
             .entered_at
             .is_some_and(|at| at <= self.now && millis_between(at, self.now) < ENTER_SEEN_MS);
+        // One that did nothing yet comes again, and what follows waits for it.
+        let untold = self.delivery.untold.as_ref();
+        let is_untold = untold.is_some_and(Untold::is_on_its_way);
         let goes_again = self.delivery.going().first().is_some_and(|entry| {
             entry.is_command()
                 || self.delivery.entered_command.is_some()
                 || (entry.is_next_step && self.turn.is_running)
         });
-        if !is_recent || !goes_again {
+        if !is_untold && !(is_recent && goes_again) {
             return false;
         }
         if let Some(outgoing) = self.take_outgoing() {
@@ -456,96 +529,128 @@ impl Conversation {
                 self.turn.is_awaiting = false;
                 self.turn.is_queued_handover = false;
             }
-            self.delivery.going_again = outgoing.entries.first().map(|entry| entry.id.clone());
-            self.queue.hold_head(outgoing.entries);
-            self.start_timer(Purpose::NextStep, ENTER_SEEN_RETRY_MS);
+            if is_untold {
+                self.queue.put_back(outgoing.entries, false);
+                self.next_waits();
+            } else {
+                self.delivery.going_again = outgoing.entries.first().map(|entry| entry.id.clone());
+                self.queue.hold_head(outgoing.entries);
+                self.start_timer(Purpose::NextStep, ENTER_SEEN_RETRY_MS);
+            }
         }
         true
-    }
-
-    /// The plugin could not fill the box: the words are pasted, as the person would.
-    fn paste_words(&mut self) {
-        let Some(outgoing) = self.outgoing() else {
-            return;
-        };
-        if outgoing.is_command() && self.terminal_need().is_some() {
-            self.turned_away_by_dialog();
-            return;
-        }
-        let words = sanitize(&outgoing.text);
-        let tail = if has_mention(&outgoing.text) { " " } else { "" };
-        let typed = if outgoing.images.is_empty() {
-            format!("{}{tail}", as_prompt(&words))
-        } else {
-            format!(" {words}{tail}")
-        };
-        self.request(Request::Type(pasted(&typed)));
-        self.entering();
-    }
-
-    /// The box holds it already: Enter alone.
-    pub(super) fn enter_as_it_stands(&mut self, outgoing: Outgoing) {
-        self.delivery.current = Some((outgoing, Stage::Entering));
-        self.start_timer(Purpose::Delivery, ENTER_WAIT_MS);
     }
 
     /// Takes back what is going in, before its Enter.
     pub(super) fn take_outgoing(&mut self) -> Option<Outgoing> {
         self.timers.cancel(Purpose::Delivery);
-        if let Some(leftover) = self.delivery.left_in_box() {
-            self.delivery.leftover = Some(leftover);
-        }
+        self.note_left();
         self.delivery.current.take().map(|(outgoing, _)| outgoing)
     }
 
-    fn entering(&mut self) {
+    fn entering(&mut self, tried: Tried) {
         let images = self
             .outgoing()
             .map(|outgoing| outgoing.images.clone())
             .unwrap_or_default();
         self.delivery.sent_images.extend(images);
-        self.stage(Stage::Entering);
+        self.stage(Stage::Entering(tried));
         self.start_timer(Purpose::Delivery, ENTER_WAIT_MS);
     }
 
     pub(super) fn delivery_timed_out(&mut self) {
-        match self
-            .delivery
-            .current
-            .as_ref()
-            .map(|(_, stage)| stage.clone())
-        {
-            // A plugin that does not answer cannot clear the box: it is typed into as it is.
-            Some(Stage::Clearing { .. }) => self.type_message(),
+        match self.delivery.stage().cloned() {
+            Some(Stage::Clearing {
+                asked,
+                over,
+                others,
+            }) => {
+                if asked.len() < self.delivery.patience() {
+                    self.clear_before_typing(over, others, asked);
+                } else {
+                    // Nothing else empties the box: it is typed into as it is.
+                    self.delivery.is_silent = true;
+                    self.type_message();
+                }
+            }
             Some(Stage::Attaching { .. }) => self.fail_delivery(notice::IMAGE_FAILED, ""),
-            Some(Stage::Filling(_)) => self.paste_words(),
-            Some(Stage::Entering) => self.press_enter(),
+            Some(Stage::Filling(tried)) => self.words_unanswered(tried),
+            Some(Stage::Entering(tried)) if self.might_answer(&tried) => {
+                self.forget_sent_images();
+                self.words_unanswered(tried);
+            }
+            Some(Stage::Entering(_)) => self.hand_over(true),
             _ => {}
         }
     }
 
-    fn press_enter(&mut self) {
-        let Some((outgoing, _)) = self.delivery.current.take() else {
+    /// The pictures of the message going in, which is not entered after all.
+    fn forget_sent_images(&mut self) {
+        let count = self.outgoing().map_or(0, |outgoing| outgoing.images.len());
+        let sent = &mut self.delivery.sent_images;
+        sent.truncate(sent.len().saturating_sub(count));
+    }
+
+    /// The CLI took a prompt that says `row`. When that ends with the message going in, the person
+    /// pressed Enter before we did, and it is not entered again.
+    pub(super) fn entered_by_person(&mut self, row: &str) {
+        let Some((outgoing, Stage::Filling(tried) | Stage::Entering(tried))) =
+            &self.delivery.current
+        else {
             return;
         };
+        let is_it = !outgoing.is_command()
+            && ahead_of(row, &outgoing.text).is_some()
+            && (tried.is_pasted || holds(row, &outgoing.text));
+        if !is_it || self.is_of_earlier(row) {
+            return;
+        }
+        if let Some(Stage::Filling(tried)) = self.delivery.stage().cloned() {
+            self.entering(tried);
+        }
+        self.timers.cancel(Purpose::Delivery);
+        self.hand_over(false);
+    }
+
+    /// What the box holds is the CLI's from now on: Enter sends it, or did when the person pressed
+    /// it.
+    fn hand_over(&mut self, is_pressed: bool) {
+        let Some((outgoing, stage)) = self.delivery.current.take() else {
+            return;
+        };
+        let tried = match stage {
+            Stage::Entering(tried) => tried,
+            _ => Tried::default(),
+        };
+        let in_its_place = self.delivery.late.texts();
+        // A command is not told of as a message is.
+        let is_told = !outgoing.is_command();
+        self.expect_late(tried.clone().entered(), &outgoing.text, is_told);
         // Busy before the Enter: the turn it starts may be heard of at once.
         // What goes in during a turn starts none of its own: the CLI reads it at its next step,
         // or begins a turn with it once this one ends.
         let is_next_step = outgoing.entries.iter().any(|entry| entry.is_next_step);
-        let is_during_turn = is_next_step && self.turn.is_running;
+        let is_during_turn = (is_next_step || !is_pressed) && self.turn.is_running;
         let is_command = outgoing.is_command();
         if !is_during_turn && !is_command {
             self.note_handover();
-            // A crew's go again by themselves ([`super::reach`]).
-            if self.person == PersonMessages::AfterTurn && !outgoing.is_exit() {
+            let is_persons = outgoing.entries.iter().any(|entry| entry.is_person);
+            if (is_persons || self.person == PersonMessages::AfterTurn) && !outgoing.is_exit() {
                 let entries = outgoing.entries.clone();
                 self.delivery.unrecorded.entered(entries, &outgoing.text);
             }
         }
         self.entered();
+        if is_command {
+            let command = Left::typed(&sanitize(&outgoing.text));
+            self.delivery.own.note(command, true);
+        }
         self.delivery.entered_command = is_command.then(|| outgoing.text.clone());
         self.delivery.entered_at = Some(self.now);
-        self.request(Request::Type(ENTER.to_owned()));
+        if is_pressed {
+            self.request(Request::Type(ENTER.to_owned()));
+        }
+        self.follow_enter(&outgoing, &tried, in_its_place);
         if !is_command && self.is_followed(&outgoing.entries) {
             self.note_handed(outgoing.entries, outgoing.text);
         }
@@ -554,6 +659,7 @@ impl Conversation {
             self.delivery.awaited_command = Some(self.log.next());
             self.start_timer(Purpose::NextStep, ENTER_SEEN_MS);
         }
+        self.queue.retry_refused();
         self.pump();
     }
 
@@ -601,14 +707,15 @@ impl Conversation {
         if self.person != PersonMessages::AfterTurn {
             return;
         }
-        let Some((going, stage)) = &self.delivery.current else {
+        let Some((going, stage)) = self.delivery.current.clone() else {
+            self.leave_entered();
+            self.forget_missing();
             self.delivery.is_stop_wanted = self.turn.is_awaiting;
             if self.turn.is_awaiting {
                 self.queue.hold();
             }
             return;
         };
-        let words = sanitize(&going.text);
         if going.is_command() {
             // What is awaited is the message entered before it.
             self.delivery.is_stop_wanted = self.turn.is_awaiting;
@@ -616,41 +723,16 @@ impl Conversation {
             self.turn.is_awaiting = false;
             self.turn.is_queued_handover = false;
         }
-        match stage.clone() {
-            Stage::Filling(request_id) => self.delivery.stopped_fill = Some((request_id, words)),
-            Stage::Entering => {
-                let sent = &mut self.delivery.sent_images;
-                let kept = sent.len().saturating_sub(going.images.len());
-                sent.truncate(kept);
-                if !words.is_empty() {
-                    self.clear_box(&words);
-                }
+        match stage {
+            Stage::Filling(tried) => self.take_words_out(tried, &going.text, false),
+            Stage::Entering(tried) => {
+                self.forget_sent_images();
+                self.take_words_out(tried, &going.text, true);
             }
             _ => {}
         }
         if let Some(outgoing) = self.take_back() {
             self.queue.hold_head(outgoing.entries);
-        }
-    }
-
-    /// The words of a message stopped meanwhile are in the box after all: out again.
-    fn clear_stopped_fill(&mut self, request_id: &str, is_filled: bool) {
-        let stopped = self
-            .delivery
-            .stopped_fill
-            .take_if(|fill| fill.0 == request_id);
-        if let Some((_, words)) = stopped.filter(|_| is_filled) {
-            self.clear_box(&words);
-        }
-    }
-
-    /// The turn of what was stopped before it began has started, or none will.
-    fn stop_as_it_starts(&mut self) {
-        if self.turn.is_awaiting || !std::mem::take(&mut self.delivery.is_stop_wanted) {
-            return;
-        }
-        if self.turn.is_running {
-            self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
         }
     }
 
@@ -676,63 +758,42 @@ impl Conversation {
         self.pump();
     }
 
-    /// The conversation ended: what was going in goes back to the queue, as it was. Ahead of it
-    /// what was entered and is on no record, for the person to send.
+    /// The conversation or its `claude` is over: whatever is on its way waits again, oldest first.
+    /// What was entered and is on no record waits for the person to send it; a crew's goes again
+    /// by itself, as nobody may be there.
     pub(super) fn abandon_delivery(&mut self) {
         if let Some((outgoing, _)) = self.delivery.current.take() {
             self.queue.put_back(outgoing.entries, false);
         }
+        self.abandon_reach();
+        let mut unheard = self.take_unheard();
+        let is_held_elsewhere = |entry: &queue::Entry| {
+            let entered = self.delivery.unrecorded.entries();
+            let mut others = entered.chain(self.queue.entries());
+            others.any(|other| other.id == entry.id)
+        };
+        unheard.retain(|entry| entry.is_person && !is_held_elsewhere(entry));
+        self.queue.put_back(unheard, false);
         let entered = self.delivery.unrecorded.take_entries();
-        self.queue.put_back(entered, true);
+        let is_held = self.person == PersonMessages::AfterTurn;
+        self.queue.put_back(entered, is_held);
     }
 
-    pub(super) fn note_handover(&mut self) {
-        self.turn.is_awaiting = true;
-        self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
+    /// Another `claude` starts, with an empty box. What a crew's conversation entered into the one
+    /// before, and that did not tell of, waits again.
+    pub(super) fn box_is_gone(&mut self) {
+        let unheard = self.take_unheard();
+        if self.person != PersonMessages::AfterTurn {
+            self.delivery.unrecorded.forget(&unheard);
+            self.queue.put_back(unheard, false);
+        }
+        self.delivery.forget_box();
     }
 
-    /// Nothing came of the Enter. Its words may still stand in the terminal's box, or be gone:
-    /// the person looks, since sent again by itself it could go twice.
-    pub(super) fn handover_timed_out(&mut self) {
-        let is_followed = self.turn.is_awaiting || self.delivery.unrecorded.is_awaited();
-        if is_followed && self.reach.compacting_since().is_some() {
-            // Nothing is read before that is over.
-            self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
-            return;
-        }
-        if self.turn.is_running {
-            // Nor, but at its next step, before a turn is that began ahead of it.
-            return;
-        }
-        self.delivery.is_stop_wanted = false;
-        for message in self.delivery.unrecorded.give_up() {
-            // Nobody saw it arrive: a window that lost its answer may send it again.
-            for key in &message.keys {
-                self.keys.unstarted(key, true);
-            }
-            self.add_notice(notice::TURN_NOT_STARTED, queue_preview(&message.text));
-        }
-        if self.turn.is_awaiting {
-            self.turn.is_awaiting = false;
-            self.turn.is_queued_handover = false;
-            self.pump();
-        }
-    }
-
-    /// A turn ended: what was entered as it ran is read from now on, and has its time anew.
-    pub(super) fn wait_for_entered(&mut self) {
-        if self.delivery.unrecorded.is_awaited() {
-            self.start_timer(Purpose::Handover, HANDOVER_WAIT_MS);
-        }
-    }
-
-    /// A hand-over is over once its turn starts or cannot, and the record holds its words.
-    pub(super) fn follow_handover(&mut self) {
-        self.stop_as_it_starts();
-        if !self.turn.is_awaiting && !self.delivery.unrecorded.is_awaited() {
-            self.timers.cancel(Purpose::Handover);
-        }
-        self.follow_command();
+    fn take_unheard(&mut self) -> Vec<queue::Entry> {
+        let entries = self.delivery.unheard().cloned().collect();
+        self.forget_entered();
+        entries
     }
 
     /// Hands over what goes next, once nothing else is going in and the CLI is free.
@@ -757,11 +818,14 @@ impl Conversation {
         self.start_delivery(outgoing);
     }
 
-    /// What goes next waits for the person, for the command before it or, a command itself, for
-    /// what the terminal asks.
+    /// What goes next waits for the person, for the message or the command before it or, a command
+    /// itself, for what the terminal asks.
     fn is_head_waiting(&self) -> bool {
+        let head = self.queue.entries().first();
+        let untold = self.delivery.untold.as_ref();
         self.queue.is_head_failed()
             || self.queue.is_head_held()
+            || untold.is_some_and(|untold| untold.holds_back(head))
             || self.delivery.awaited_command.is_some()
             || (self.is_head_command() && self.terminal_need().is_some())
     }
@@ -799,8 +863,11 @@ impl Conversation {
         });
         if goes_again {
             self.queue.retry_head();
-            self.pump();
+            // The timer is of all that it would not take.
+            self.queue.retry_refused();
         }
+        // The person may have taken it back: what stood behind it goes.
+        self.pump();
     }
 
     /// Sends what waits without waiting for the turn: a running turn, or a compaction, is stopped,
@@ -816,8 +883,8 @@ impl Conversation {
             if !self.queue.is_head_next_step() {
                 self.queue.release();
             }
-            if !self.stop_compaction() && !self.interrupts_now() {
-                self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
+            if !self.stop_compaction() && !self.interrupts_now(false) {
+                self.request(Request::Bridge(BridgeCommand::STOP));
             }
             return;
         }

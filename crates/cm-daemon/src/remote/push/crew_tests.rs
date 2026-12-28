@@ -10,14 +10,35 @@ use crate::remote::testing::crew as sample;
 const TASK: &str = "t1a2b3";
 const GOAL: &str = "o1a2b3";
 
-/// A policy of a daemon that started before anything of the samples.
-fn policy() -> CrewPolicy {
-    let mut policy = CrewPolicy {
-        started: "2026-11-01T00:00:00Z".parse().unwrap(),
-        ..CrewPolicy::default()
-    };
-    policy.seed(&[], &[]);
+/// What a daemon kept that began to before anything of the samples: that, and `told`.
+fn kept(told: &[(&str, CrewGoalNeed)]) -> Told {
+    let since = ("since|2026-11-01T00:00:00Z", CrewGoalNeed::Unknown);
+    let told = told.iter().chain([&since]);
+    told.map(|(key, need)| ((*key).to_owned(), *need)).collect()
+}
+
+/// The policy of a daemon that starts after `told` was kept, with `task` and `goal` as they are.
+fn starts(
+    told: &Told,
+    task: Option<&CrewTask>,
+    goal: Option<&CrewGoal>,
+    now: Instant,
+) -> CrewPolicy {
+    let tasks = task.map_or(&[][..], std::slice::from_ref);
+    let goals = goal.map_or(&[][..], std::slice::from_ref);
+    let mut policy = CrewPolicy::default();
+    policy.restore(told.clone());
+    policy.seed(tasks, goals, now);
     policy
+}
+
+fn policy() -> CrewPolicy {
+    starts(&kept(&[]), None, None, Instant::now())
+}
+
+/// What is to be kept, when that changed.
+fn to_keep(policy: &mut CrewPolicy) -> Option<Told> {
+    policy.take_changed().then(|| policy.told())
 }
 
 fn asks(question: &str) -> CrewTask {
@@ -60,6 +81,60 @@ fn a_need_is_told_once_after_five_seconds_and_settled_once() {
     assert_eq!(policy.due(now + NOW * 20), [], "told already");
 }
 
+/// The Live Activity shows first what came last, and nothing before its notification may go.
+#[test]
+fn a_need_is_as_old_as_what_it_asks_and_said_to_be_told_once_it_is() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let after = |count: u32| now + NOW * count;
+    assert_eq!(
+        (policy.since(&task()), policy.will_tell(&task())),
+        (None, false)
+    );
+    policy.task(&asks("q1"), now);
+    policy.task(&asks("q1"), now + NOW / 2);
+    assert_eq!(policy.since(&task()), Some(now), "the same need");
+    assert!(policy.will_tell(&task()));
+    policy.due(after(1));
+    assert!(!policy.will_tell(&task()) && policy.still_holds(&task()));
+    policy.task(&asks("q2"), after(2));
+    assert_eq!(policy.since(&task()), Some(after(2)), "another question");
+    assert!(policy.will_tell(&task()));
+    policy.task(&works(), after(3));
+    assert_eq!(
+        (policy.since(&task()), policy.will_tell(&task())),
+        (None, false)
+    );
+    policy.task(&asks("q1"), after(4));
+    assert_eq!(policy.since(&task()), Some(after(4)), "back as it was");
+    assert!(!policy.will_tell(&task()), "told already");
+
+    policy.goal(&waiting("no_lead"), after(5));
+    assert_eq!(policy.since(&goal()), Some(after(5)));
+    policy.goal(&waiting("needs_authorization"), after(6));
+    assert_eq!(policy.since(&goal()), Some(after(6)));
+    policy.goal(&idle(), after(7));
+    assert_eq!(
+        (policy.since(&goal()), policy.will_tell(&goal())),
+        (None, false)
+    );
+    policy.goal(&not_ready(RecordsNotMounted), after(8));
+    let long = after(8) + RECORDS_AFTER;
+    assert_eq!(policy.due(long), [goal()]);
+    assert_eq!(policy.since(&goal()), Some(long), "from when it needs them");
+    policy.project_removed("g1a2b3");
+    assert_eq!((policy.since(&task()), policy.since(&goal())), (None, None));
+}
+
+#[test]
+fn what_an_earlier_daemon_told_is_the_oldest() {
+    let now = Instant::now();
+    let told = kept(&[("told|task|t1a2b3|t1a2b3:q1", CrewGoalNeed::Unknown)]);
+    let mut policy = starts(&told, Some(&asks("q1")), None, now);
+    policy.task(&asks("q1"), now);
+    assert!(policy.still_holds(&task()) && !policy.will_tell(&task()));
+    assert_eq!(policy.since(&task()), None);
+}
+
 #[test]
 fn another_question_is_another_need() {
     let (mut policy, now) = (policy(), Instant::now());
@@ -77,14 +152,18 @@ fn what_is_settled_in_time_is_not_told() {
     assert_eq!(policy.due(now + NOW * 2), []);
 }
 
+/// Whether an older version told of it is not known: not all of it at once as that is brought up
+/// to date.
 #[test]
-fn what_needed_the_person_before_the_daemon_started_is_no_news() {
-    let mut policy = CrewPolicy::default();
+fn what_needed_the_person_before_anything_was_kept_is_no_news() {
+    let now = Instant::now();
     let old = asks("q1");
     let waits = waiting("no_lead");
-    policy.seed(std::slice::from_ref(&old), std::slice::from_ref(&waits));
+    let of_older = Told::from([("o99999".to_owned(), CrewGoalNeed::Landing)]);
+    let mut policy = starts(&of_older, Some(&old), Some(&waits), now);
     assert!(policy.is_seeded());
-    let now = Instant::now();
+    let told = to_keep(&mut policy).expect("it begins now");
+    assert!(told.keys().any(|key| key.starts_with("since|")));
     policy.task(&old, now);
     policy.goal(&waits, now);
     assert_eq!(policy.due(now + NOW * 2), []);
@@ -93,10 +172,109 @@ fn what_needed_the_person_before_the_daemon_started_is_no_news() {
         Some(task()),
         "taken down all the same"
     );
+
+    // From then on what is told is known.
+    let mut again = starts(&told, Some(&old), Some(&waits), now);
+    assert_eq!(again.due(now + NOW * 2), []);
+}
+
+/// A daemon that ends within the five seconds told nobody, nor does it say so.
+#[test]
+fn what_an_earlier_daemon_did_not_tell_is_news() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    policy.goal(&waiting("no_lead"), now);
+    assert_eq!(to_keep(&mut policy), None);
+    let (asked, waits) = (asks("q1"), waiting("no_lead"));
+    let mut next = starts(&kept(&[]), Some(&asked), Some(&waits), now);
+    assert_eq!(next.since(&task()), Some(now), "the last that came");
+    assert_eq!(next.due(now + NOW / 2), []);
+    assert_eq!(next.due(now + NOW), [task(), goal()]);
+    let told = to_keep(&mut next).expect("it is kept once it was told");
+    assert_eq!(
+        told,
+        kept(&[
+            (GOAL, CrewGoalNeed::NoLead),
+            ("told|task|t1a2b3|t1a2b3:q1", CrewGoalNeed::Unknown),
+        ])
+    );
+
+    // The one after that knows, and what the task asks next is news to it.
+    let mut last = starts(&told, Some(&asked), Some(&waits), now);
+    assert_eq!(last.due(now + NOW * 2), []);
+    last.task(&asks("q2"), now);
+    assert_eq!(last.due(now + NOW), [task()]);
+    assert_eq!(to_keep(&mut last).map(|told| told.len()), Some(3));
+}
+
+/// What a task was told with goes with it, and stays while the task needs nothing: one that waits
+/// says only seconds after the daemon started what for.
+#[test]
+fn what_a_task_was_told_with_is_kept_until_it_is_closed() {
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    assert_eq!(policy.due(now + NOW), [task()]);
+    let told = to_keep(&mut policy).expect("to be kept");
+    for (state, is_kept) in [("working", true), ("done", true), ("closed", false)] {
+        let mut next = starts(&told, None, None, now);
+        let mut other = sample::task(TASK, state, "member");
+        other.question = None;
+        next.task(&other, now);
+        assert_eq!(next.told() == told, is_kept, "{state}");
+        next.task(&asks("q1"), now);
+        assert_eq!(next.due(now + NOW).is_empty(), is_kept, "{state}");
+    }
+    let mut next = starts(&told, None, None, now);
+    next.keep_only(|_| false);
+    assert_eq!(to_keep(&mut next), Some(kept(&[])));
+}
+
+/// The store keeps less of a time than there was.
+#[test]
+fn a_need_without_a_question_has_the_same_key_in_every_daemon() {
+    let stopped = |since: &str| {
+        let mut task = sample::task(TASK, "stopped", "you");
+        task.question = None;
+        task.since = since.parse().unwrap();
+        task
+    };
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&stopped("2026-12-01T00:00:00.123456789Z"), now);
+    assert_eq!(policy.due(now + NOW), [task()]);
+    let told = to_keep(&mut policy).expect("to be kept");
+    let read = stopped("2026-12-01T00:00:00.123Z");
+    let mut next = starts(&told, Some(&read), None, now);
+    assert_eq!(next.due(now + NOW * 2), []);
+    next.task(&stopped("2026-12-01T00:00:00.124Z"), now);
+    assert_eq!(next.due(now + NOW * 3), [task()], "it stopped again");
+}
+
+/// The clock was ahead as all this began and is right again: what is asked by it is news.
+#[test]
+fn a_clock_set_back_makes_nothing_told() {
+    let mut policy = policy();
+    let now = Instant::now();
+    policy.go_by("2026-10-01T12:00:00Z".parse().unwrap());
+    let asked = |at: &str| {
+        let mut task = asks("q1");
+        if let Some(asked) = &mut task.question {
+            asked.at = at.parse().unwrap();
+        }
+        task
+    };
+    policy.task(&asked("2026-10-01T11:00:00Z"), now);
+    assert_eq!(policy.due(now + NOW), [], "long before");
+    policy.task(&works(), now);
+    let mut later = asked("2026-10-01T12:00:01Z");
+    later.id = "t99999".into();
+    policy.task(&later, now);
+    assert_eq!(policy.due(now + NOW), [Subject::Task("t99999".into())]);
+    let told = to_keep(&mut policy).expect("to be kept");
+    assert!(told.contains_key("since|2026-10-01T11:59:00Z"), "{told:?}");
 }
 
 #[test]
-fn a_command_passed_on_to_the_person_after_the_daemon_started_is_news() {
+fn a_command_passed_on_to_the_person_after_the_last_daemon_ended_is_news() {
     let mut task = asks("q1");
     if let Some(asked) = &mut task.question {
         asked.at = "2026-10-31T23:55:00Z".parse().unwrap();
@@ -105,12 +283,8 @@ fn a_command_passed_on_to_the_person_after_the_daemon_started_is_news() {
             at: "2026-11-01T00:05:00Z".parse().unwrap(),
         });
     }
-    let mut policy = CrewPolicy {
-        started: "2026-11-01T00:00:00Z".parse().unwrap(),
-        ..CrewPolicy::default()
-    };
-    policy.seed(std::slice::from_ref(&task), &[]);
     let now = Instant::now();
+    let mut policy = starts(&kept(&[]), Some(&task), None, now);
     assert_eq!(policy.task(&task, now), None);
     assert_eq!(policy.due(now + NOW), [self::task()]);
 }
@@ -137,16 +311,13 @@ fn each_reminder_of_a_question_the_terminal_holds_is_told_once() {
     assert_eq!(policy.due(now + NOW * 2), [task()]);
     policy.task(&ten, now + NOW * 2);
     assert_eq!(policy.due(now + NOW * 20), [], "told already");
-    policy.task(&reminded(60, "2026-11-01T01:00:00Z"), now + NOW * 20);
+    let last = reminded(60, "2026-11-01T01:00:00Z");
+    policy.task(&last, now + NOW * 20);
     assert_eq!(policy.due(now + NOW * 21), [task()]);
 
-    let mut again = CrewPolicy {
-        started: "2026-11-01T02:00:00Z".parse().unwrap(),
-        ..CrewPolicy::default()
-    };
-    let old = reminded(60, "2026-11-01T01:00:00Z");
-    again.seed(std::slice::from_ref(&old), &[]);
-    again.task(&old, now);
+    let told = to_keep(&mut policy).expect("to be kept");
+    let mut again = starts(&told, Some(&last), None, now);
+    again.task(&last, now);
     assert_eq!(again.due(now + NOW * 2), []);
 }
 
@@ -183,13 +354,7 @@ fn a_goal_is_told_of_once_for_each_thing_it_waits_for() {
 
 /// A daemon that starts again after `told` was kept, its goals idle until they are taken up.
 fn started_again(told: &Told) -> CrewPolicy {
-    let mut policy = CrewPolicy {
-        started: "2026-11-01T00:00:00Z".parse().unwrap(),
-        ..CrewPolicy::default()
-    };
-    policy.restore(told.clone());
-    policy.seed(&[], &[idle()]);
-    policy
+    starts(told, None, Some(&idle()), Instant::now())
 }
 
 #[test]
@@ -197,11 +362,11 @@ fn what_a_goal_waits_for_is_told_once_however_often_the_daemon_starts() {
     let (mut policy, now) = (policy(), Instant::now());
     let asked = waiting("needs_authorization");
     policy.goal(&asked, now);
-    assert_eq!(policy.take_told(), None, "not told yet");
+    assert_eq!(to_keep(&mut policy), None, "not told yet");
     assert_eq!(policy.due(now + NOW), [goal()]);
-    let told = policy.take_told().expect("to be kept");
-    assert_eq!(told, Told::from([(GOAL.into(), CrewGoalNeed::Authorize)]));
-    assert_eq!(policy.take_told(), None, "kept");
+    let told = to_keep(&mut policy).expect("to be kept");
+    assert_eq!(told, kept(&[(GOAL, CrewGoalNeed::Authorize)]));
+    assert_eq!(to_keep(&mut policy), None, "kept");
 
     let mut again = started_again(&told);
     again.goal(&idle(), now);
@@ -209,27 +374,19 @@ fn what_a_goal_waits_for_is_told_once_however_often_the_daemon_starts() {
     assert_eq!(again.due(now + NOW * 2), [], "told before");
     again.goal(&waiting("no_lead"), now);
     assert_eq!(again.due(now + NOW * 2), [goal()], "another need");
-    assert_eq!(
-        again.take_told(),
-        Some(Told::from([(GOAL.into(), CrewGoalNeed::NoLead)]))
-    );
+    let no_lead = kept(&[(GOAL, CrewGoalNeed::NoLead)]);
+    assert_eq!(to_keep(&mut again), Some(no_lead));
 
     // It went on meanwhile, so that it waits for it anew.
     let mut again = started_again(&told);
     let mut runs = idle();
     runs.state = cm_proto::CrewGoalState::Running;
     again.goal(&runs, now);
-    assert_eq!(again.take_told(), Some(Told::new()));
+    assert_eq!(to_keep(&mut again), Some(kept(&[])));
     again.goal(&asked, now);
     assert_eq!(again.due(now + NOW * 2), [goal()]);
     again.goal(&idle(), now + NOW);
-    assert_eq!(again.take_told(), Some(Told::new()), "settled");
-
-    // A goal that is no more is not kept.
-    let mut again = CrewPolicy::default();
-    again.restore(told);
-    again.seed(&[], &[]);
-    assert_eq!(again.take_told(), Some(Told::new()));
+    assert_eq!(to_keep(&mut again), Some(kept(&[])), "settled");
 }
 
 /// A goal whose lead's Claude Code is not ready for `why`.
@@ -332,24 +489,23 @@ fn a_long_wait_for_conversations_is_told_once_however_often_the_daemon_starts() 
     let waits = not_ready(RecordsNotMounted);
     policy.goal(&waits, now);
     assert_eq!(policy.due(now + RECORDS_AFTER), [goal()]);
-    let told = policy.take_told().expect("to be kept");
-    assert_eq!(told, Told::from([(GOAL.into(), CrewGoalNeed::NoLead)]));
+    let told = to_keep(&mut policy).expect("to be kept");
+    assert_eq!(told, kept(&[(GOAL, CrewGoalNeed::NoLead)]));
 
     let mut again = started_again(&told);
     again.goal(&waits, now);
     assert_eq!(again.due(now + RECORDS_AFTER * 2), [], "told before");
     assert_eq!(again.goal(&idle(), now), [goal()], "taken down");
-    assert_eq!(again.take_told(), Some(Told::new()));
+    assert_eq!(to_keep(&mut again), Some(kept(&[])));
 
     // What was not told yet waits anew.
-    let mut again = started_again(&Told::new());
-    again.goal(&waits, now);
+    let mut again = starts(&kept(&[]), None, Some(&waits), now);
+    again.goal(&waits, now + NOW);
     assert_eq!(again.due(now + NOW * 2), []);
     assert_eq!(again.due(now + RECORDS_AFTER), [goal()]);
 
-    // It waited before the daemon started: no news.
-    let mut again = CrewPolicy::default();
-    again.seed(&[], std::slice::from_ref(&waits));
+    // It waited before anything was kept: no news.
+    let mut again = starts(&Told::new(), None, Some(&waits), now);
     again.goal(&waits, now);
     assert_eq!(again.due(now + RECORDS_AFTER * 2), []);
 }
@@ -495,8 +651,45 @@ fn a_question_of_the_lead_is_told_once_and_settled_when_answered() {
     assert_eq!(
         policy.due(now + NOW * 4),
         [],
-        "asked before the daemon started"
+        "asked before anything was kept"
     );
+}
+
+/// All that a goal asks beside what it waits for is told as one: something that comes to it is
+/// news, and what was told with it is none in the next daemon.
+#[test]
+fn what_a_goal_asks_is_told_once_however_often_the_daemon_starts() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let decision = Subject::Decision(GOAL.into());
+    let mut lineup = sample::lineup();
+    lineup.created_at = "2026-12-01T00:00:00Z".parse().unwrap();
+    policy.goal(&asking("a1"), now);
+    assert_eq!(policy.due(now + NOW), std::slice::from_ref(&decision));
+    let told = to_keep(&mut policy).expect("to be kept");
+    let ask = ("told|decision|o1a2b3|ask:a1", CrewGoalNeed::Unknown);
+    assert_eq!(told, kept(&[ask]));
+
+    let mut next = starts(&told, None, Some(&asking("a1")), now);
+    assert_eq!(next.due(now + NOW), []);
+    assert!(next.still_holds(&decision));
+    assert_eq!(next.lineup(&lineup, now), None);
+    assert_eq!(next.due(now + NOW), std::slice::from_ref(&decision));
+    let told = to_keep(&mut next).expect("to be kept");
+    let of_lineup = ("told|decision|o1a2b3|lineup:l1a2b3", CrewGoalNeed::Unknown);
+    assert_eq!(told, kept(&[ask, of_lineup]));
+
+    let mut last = starts(&told, None, Some(&asking("a1")), now);
+    last.lineup(&lineup, now);
+    assert_eq!(last.due(now + NOW), []);
+    // Another question of its lead's, and the ones before are answered.
+    last.goal(&asking("a2"), now);
+    assert_eq!(last.due(now + NOW), std::slice::from_ref(&decision));
+    let ask = ("told|decision|o1a2b3|ask:a2", CrewGoalNeed::Unknown);
+    assert_eq!(to_keep(&mut last), Some(kept(&[ask, of_lineup])));
+    let mut archived = idle();
+    archived.is_archived = true;
+    last.goal(&archived, now);
+    assert_eq!(to_keep(&mut last), Some(kept(&[])));
 }
 
 #[test]
@@ -580,7 +773,24 @@ fn a_thread_handed_to_the_person_is_told_once_and_taken_down_once_none_waits() {
         [Subject::Thread(GOAL.into())]
     );
     assert!(!policy.still_holds(&Subject::Thread(GOAL.into())));
-    // One that waited before the daemon started is no news either.
+    // Passed to them again, as when 駕駛員 once more cannot run, it is.
+    assert!(policy.inbox(&fresh, later).is_empty());
+    let again = later + NEEDS_YOU_AFTER;
+    assert_eq!(policy.due(again), [Subject::Thread(GOAL.into())]);
+
+    // The next daemon knows what was told, though it does not list it at once: whether 駕駛員 can
+    // run is not known as it starts.
+    let told = to_keep(&mut policy).expect("to be kept");
+    let mut next = starts(&told, None, Some(&idle()), now);
+    assert!(next.inbox(&inbox(Vec::new()), now).is_empty());
+    assert!(next.inbox(&fresh, now).is_empty());
+    assert_eq!(next.due(later), []);
+    let handed_again = inbox(vec![item("thread:h1", "2026-12-02T00:00:00Z")]);
+    let mut next = starts(&told, None, Some(&idle()), now);
+    assert!(next.inbox(&handed_again, now).is_empty());
+    assert_eq!(next.due(later), [Subject::Thread(GOAL.into())]);
+
+    // One that waited before anything was kept is no news either.
     let old = inbox(vec![item("thread:h2", "2026-10-01T00:00:00Z")]);
     assert!(policy.inbox(&old, later).is_empty());
     assert!(policy.due(later + NEEDS_YOU_AFTER * 2).is_empty());

@@ -131,8 +131,10 @@
   white-space: nowrap;
 }
 
+/* Room for the halo of the branch's light, taken back outside. */
 .fact dd {
-  margin: 0;
+  margin: 0 0 0 -3px;
+  padding-left: 3px;
   overflow: hidden;
   color: var(--crew-text-2);
   font: 600 14px / 20px var(--font-ui);

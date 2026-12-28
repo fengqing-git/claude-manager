@@ -4,11 +4,14 @@
 
 mod support;
 
-use cm_chat::conversation::{Observation, Request};
+use cm_chat::conversation::{Observation, PersonMessages, Request};
 use cm_chat_proto::{ChatCommandResult, ConversationState, ViewerKind};
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use support::typing::{entered, enters, filled, queue_texts, queued, state};
+use support::typing::{
+    ELSE, GONE, UNANSWERED_MS, entered, enters, filled, fills, free_for_picture, idle, kinds,
+    queue_texts, queued, state,
+};
 use support::{Harness, assert_matches, event, image, turn_end, turn_start, user};
 
 #[test]
@@ -26,7 +29,12 @@ fn types_a_message_with_images_alone_after_the_texts_ahead_of_it() {
     harness.line(turn_end("t1", "answer"));
     filled(&mut harness, None);
     assert_eq!(entered(&harness), ["text first"]);
-    harness.lines(vec![turn_start("t2"), turn_end("t2", "answer")]);
+    harness.lines(vec![
+        user("text first"),
+        turn_start("t2"),
+        turn_end("t2", "answer"),
+    ]);
+    free_for_picture(&mut harness);
     assert!(matches!(harness.requests.last(), Some(Request::SaveImage { image }) if image == "p"));
     harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
     assert!(
@@ -36,8 +44,8 @@ fn types_a_message_with_images_alone_after_the_texts_ahead_of_it() {
     );
     harness.screen(Observation::ImageMarkers(1));
     let fills = harness.sent("fill_prompt");
-    assert_eq!(fills[1]["text"], " see this ");
-    assert_eq!(fills[1]["mode"], "append");
+    assert_eq!(fills[2]["text"], " see this ");
+    assert_eq!(fills[2]["mode"], "append");
     filled(&mut harness, None);
     assert_eq!(enters(&harness), 2);
     assert!(harness.viewer().queue.is_empty());
@@ -64,16 +72,18 @@ fn keeps_an_entry_whose_image_could_not_be_attached_first_failed_and_stops_there
         .ok();
     harness.send("k2", "after it").ok();
     harness.line(turn_end("t1", "answer"));
+    free_for_picture(&mut harness);
     harness.line(json!({ "type": "image_failed", "id": "p", "reason": "disk" }));
     assert_eq!(
         queue_texts(&harness),
         [("see this".to_owned(), true), queued("after it")]
     );
     assert_eq!(state(&harness), ConversationState::Idle);
-    assert!(entered(&harness).is_empty());
+    assert!(fills(&harness).is_empty());
     assert_eq!(saves(&harness), 1);
     // Sending again tries the image again.
     harness.send("k3", "one more").ok();
+    free_for_picture(&mut harness);
     assert_eq!(saves(&harness), 2);
 }
 
@@ -88,8 +98,9 @@ fn takes_an_image_that_never_shows_as_failed() {
             vec![image("p")],
         )
         .ok();
+    free_for_picture(&mut harness);
     harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
-    harness.advance(4000);
+    harness.advance(25_000);
     assert_matches(
         harness.items().last().expect("a notice"),
         json!({ "body": { "code": "image_failed" } }),
@@ -108,9 +119,55 @@ fn failed_picture() -> Harness {
             vec![image("p")],
         )
         .ok();
+    free_for_picture(&mut harness);
     harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
-    harness.advance(4000);
+    harness.advance(25_000);
     harness
+}
+
+fn see_this(harness: &mut Harness, text: &str) {
+    let action = json!({ "kind": "send", "text": text, "images": ["p"] });
+    harness
+        .command_from(ViewerKind::Desktop, "k1", action, vec![image("p")])
+        .ok();
+}
+
+/// A picture is pasted, and what stands there would go along with it.
+#[test]
+fn a_picture_goes_in_beside_no_draft() {
+    for text in ["see this", ""] {
+        let mut harness = Harness::started();
+        see_this(&mut harness, text);
+        filled(&mut harness, ELSE);
+        assert_eq!((saves(&harness), enters(&harness)), (0, 0));
+        assert_eq!(queue_texts(&harness), [(text.to_owned(), true)]);
+        assert_matches(
+            harness.items().last().expect("a notice"),
+            json!({ "body": { "code": "submit_blocked", "params": { "detail": "draft" } } }),
+        );
+        // Not even one that is nothing but a picture of the person's own.
+        assert_ne!(cleared(&harness), [" "]);
+    }
+    let mut harness = idle(PersonMessages::NextStep);
+    see_this(&mut harness, "see this");
+    filled(&mut harness, ELSE);
+    harness.advance(5_000);
+    filled(&mut harness, GONE);
+    assert_eq!(kinds(&harness), ["empty", "empty"]);
+    assert_eq!(saves(&harness), 1, "once the box is free");
+}
+
+#[test]
+fn the_cli_has_its_time_to_take_up_a_picture() {
+    let mut harness = Harness::started();
+    see_this(&mut harness, "see this");
+    free_for_picture(&mut harness);
+    harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
+    harness.advance(24_000);
+    harness.screen(Observation::ImageMarkers(1));
+    filled(&mut harness, None);
+    assert_eq!(enters(&harness), 1);
+    assert!(harness.viewer().queue.is_empty());
 }
 
 /// What each `fill_prompt` clearing the box takes along with pictures.
@@ -135,10 +192,10 @@ fn saves(harness: &Harness) -> usize {
 fn clears_a_picture_that_did_not_go_in_and_looks_at_the_box_before_it_goes_again() {
     let mut harness = failed_picture();
     // At once, as pictures alone or as the path the CLI kept.
-    assert_eq!(cleared(&harness), [" ", "/cache/p.png"]);
+    assert_eq!(cleared(&harness), ["see this", " ", "/cache/p.png"]);
     harness.send("k2", "again").ok();
     // The CLI may have shown it since: the box first.
-    assert_eq!(cleared(&harness), [" ", "/cache/p.png", " "]);
+    assert_eq!(cleared(&harness), ["see this", " ", "/cache/p.png", " "]);
     assert_eq!(saves(&harness), 1);
     filled(&mut harness, None);
     assert_eq!(saves(&harness), 2);
@@ -181,7 +238,9 @@ fn clears_a_path_left_as_words_but_never_the_persons() {
 fn types_the_message_when_the_plugin_does_not_answer_about_the_box() {
     let mut harness = failed_picture();
     harness.send("k2", "again").ok();
-    harness.advance(5000);
+    harness.advance(24_900);
+    assert_eq!(saves(&harness), 1);
+    harness.advance(100);
     assert_eq!(saves(&harness), 2);
 }
 
@@ -214,6 +273,7 @@ fn keeps_a_command_whose_picture_could_not_be_attached() {
             vec![image("p")],
         )
         .ok();
+    free_for_picture(&mut harness);
     harness.line(json!({ "type": "image_failed", "id": "p", "reason": "disk" }));
     assert_eq!(queue_texts(&harness), [("/review this".to_owned(), true)]);
     assert_eq!(harness.viewer().queue[0].images.len(), 1);
@@ -247,7 +307,9 @@ fn a_command_the_box_turned_away_is_said_though_the_clock_was_set_back() {
     harness.line(turn_end("t1", "answer"));
     harness.now -= 3_600_000;
     harness.send("k2", "/compact").ok();
-    filled(&mut harness, Some("draft"));
+    // It is not the message before, given back.
+    filled(&mut harness, ELSE);
+    filled(&mut harness, ELSE);
     assert_matches(
         harness.items().last().expect("a notice"),
         json!({ "body": { "code": "submit_blocked", "params": { "detail": "draft" } } }),
@@ -265,7 +327,11 @@ fn a_command_right_behind_an_enter_the_cli_has_not_seen_goes_again_by_itself() {
     assert!(harness.items().is_empty());
     harness.advance(300);
     assert_eq!(queue_texts(&harness), [queued("/compact")]);
-    harness.lines(vec![turn_start("t1"), turn_end("t1", "answer")]);
+    harness.lines(vec![
+        user("one"),
+        turn_start("t1"),
+        turn_end("t1", "answer"),
+    ]);
     assert_eq!(entered(&harness), ["one", "/compact", "/compact"]);
 }
 
@@ -289,16 +355,14 @@ fn a_command_turned_away_goes_again_only_when_the_person_sends_it() {
 fn pastes_a_command_the_plugin_does_not_answer_for_but_not_into_a_dialog() {
     let mut harness = Harness::started();
     harness.send("k1", "/compact").ok();
-    harness.advance(5000);
-    harness.advance(100);
+    harness.advance(UNANSWERED_MS);
     assert_eq!(harness.typed(), ["\u{1b}[200~/compact\u{1b}[201~", "\r"]);
     let mut asked = Harness::started();
     asked.send("k1", "/compact").ok();
     asked.line(event(
         json!({ "kind": "attention", "reason": "permission", "message": "", "skipped": false }),
     ));
-    asked.advance(5000);
-    asked.advance(100);
+    asked.advance(UNANSWERED_MS);
     assert!(asked.typed().is_empty());
     assert_eq!(queue_texts(&asked), [("/compact".to_owned(), true)]);
 }
@@ -349,7 +413,7 @@ fn retry_sends_a_failed_picture_again_once_the_box_is_clear() {
     let mut harness = failed_picture();
     retry(&mut harness, "r1");
     // The CLI may have shown it since: the box first.
-    assert_eq!(cleared(&harness), [" ", "/cache/p.png", " "]);
+    assert_eq!(cleared(&harness), ["see this", " ", "/cache/p.png", " "]);
     assert_eq!(saves(&harness), 1);
     filled(&mut harness, None);
     harness.line(json!({ "type": "image_saved", "id": "p", "path": "/cache/p.png" }));
@@ -382,6 +446,19 @@ fn retry_of_words_alone_never_clears_what_the_person_put_in_the_box() {
     assert_eq!(enters(&harness), 1);
 }
 
+/// Nothing of ours went into the box: a picture alone there is the person's own.
+#[test]
+fn retry_of_a_picture_never_clears_one_the_person_put_in_the_box() {
+    let mut harness = Harness::started();
+    see_this(&mut harness, "see this");
+    filled(&mut harness, ELSE);
+    retry(&mut harness, "r1");
+    assert_eq!(cleared(&harness), ["see this", "see this"]);
+    filled(&mut harness, ELSE);
+    assert_eq!((saves(&harness), enters(&harness)), (0, 0));
+    assert_eq!(queue_texts(&harness), [("see this".to_owned(), true)]);
+}
+
 #[test]
 fn retry_during_a_turn_sends_the_message_when_it_ends() {
     let mut harness = failed_picture();
@@ -390,7 +467,7 @@ fn retry_during_a_turn_sends_the_message_when_it_ends() {
     assert_eq!(queue_texts(&harness), [queued("see this")]);
     assert_eq!(saves(&harness), 1);
     harness.line(turn_end("t1", "answer"));
-    assert_eq!(cleared(&harness), [" ", "/cache/p.png", " "]);
+    assert_eq!(cleared(&harness), ["see this", " ", "/cache/p.png", " "]);
     filled(&mut harness, None);
     assert_eq!(saves(&harness), 2);
 }
@@ -411,8 +488,7 @@ fn retry_leaves_alone_what_did_not_fail() {
 fn pastes_the_words_when_the_plugin_cannot_fill_the_box() {
     let mut harness = Harness::started();
     harness.send("k1", "then read @src/auth.rs").ok();
-    harness.advance(5000);
-    harness.advance(100);
+    harness.advance(UNANSWERED_MS);
     assert_eq!(
         harness.typed(),
         ["\u{1b}[200~then read @src/auth.rs \u{1b}[201~", "\r"]

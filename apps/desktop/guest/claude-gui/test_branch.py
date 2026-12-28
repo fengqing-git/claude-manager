@@ -85,6 +85,23 @@ class BranchTest(unittest.TestCase):
         self.assertEqual((text, images), ("two", 1))
         self.assertEqual(self.copied(new_id)[-1]["leafUuid"], S1)
 
+    def test_a_prompt_comes_back_without_the_marks_of_a_paste(self):
+        def pasted(words):
+            return f'\n\n<pasted_content id="d590">\n{words}\n</pasted_content id="d590">\n'
+
+        first, second = (f"{U3[:-1]}{digit}" for digit in "78")
+        with open(self.original, "a", encoding="utf-8") as file:
+            for record in [
+                row("user", first, U3, f"why?{pasted('No route')}"),
+                row("user", second, first, f"Fix it {pasted('Fix it')}"),
+            ]:
+                file.write(line(record))
+        _, text, _ = copy_session(self.folder, OLD, first, "before")
+        self.assertEqual(text, "why?\n\nNo route")
+        new_id, text, _ = copy_session(self.folder, OLD, second, "before")
+        self.assertEqual(text, "Fix it")
+        self.assertEqual(self.copied(new_id)[-1]["lastPrompt"], "why? No route")
+
     def test_nothing_before_the_first_prompt_means_no_copy(self):
         self.assertEqual(copy_session(self.folder, OLD, U1, "before"), (None, "one", 0))
         self.assertEqual(os.listdir(self.folder), [f"{OLD}.jsonl"])

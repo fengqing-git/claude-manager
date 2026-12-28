@@ -36,9 +36,12 @@
   outline-offset: 1px;
 }
 
+/* A line as high as its letters would cut the tails of g and y: room for them, taken back outside. */
 .label,
 .short {
   max-width: 18em;
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

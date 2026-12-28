@@ -3,6 +3,7 @@ and what bridge.py passes on to the plugin of the commands that wait on the term
 mode. Run: python3 -I test_files.py
 """
 
+import base64
 import contextlib
 import json
 import os
@@ -550,6 +551,10 @@ class ForwardTest(unittest.TestCase):
         self.assertEqual(checked_forward({**fill, "over": "Fix it"}), {**fill, "over": "Fix it"})
         for over in (None, "", 7, ["Fix it"], "x" * 400001):
             self.assertIsNone(checked_forward({**fill, "over": over}), over)
+        pasted = {**fill, "over": "Fix it", "isPasted": True}
+        self.assertEqual(checked_forward(pasted), pasted)
+        for told in (False, None, 1, "yes"):
+            self.assertEqual(checked_forward({**fill, "isPasted": told}), fill, told)
 
     def test_an_abort_carries_at_most_a_short_note(self):
         told = {"type": "abort", "note": "n" * 1000}
@@ -702,6 +707,17 @@ class SessionTest(FileCase):
                     break
                 taken += ask(ready, "GET", "/commands")["commands"]
             self.assertEqual(taken, expected)
+
+    def test_an_image_is_saved_as_often_as_its_message_goes_in(self):
+        image = {"type": "image", "id": "p-1", "ext": "png"}
+        with standing_in(self.plain("a.txt")), self.session() as (_, out):
+            for data in (b"a picture", b"a picture", b"the picture"):
+                self.say({**image, "data": base64.b64encode(data).decode()})
+                saved = out.next()
+                self.assertEqual((saved["type"], saved["id"]), ("image_saved", "p-1"), saved)
+                with open(saved["path"], "rb") as file:
+                    self.assertEqual(file.read(), data)
+                self.assertEqual(os.listdir(os.path.dirname(saved["path"])), ["p-1.png"])
 
     def test_the_app_is_answered_with_the_session_folders_files(self):
         folder = self.plain("a.txt", "src/main.rs")

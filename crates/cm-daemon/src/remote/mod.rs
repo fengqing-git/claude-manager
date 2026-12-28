@@ -35,6 +35,7 @@ mod tests;
 mod verified;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_model::Preferences;
 use cm_platform::SecretStore;
@@ -61,6 +62,8 @@ use crate::events::EventBus;
 use crate::store_handle::StoreHandle;
 
 const COMMANDS: usize = 64;
+/// How long the daemon waits for phone remote control as it stops.
+const STOPS_WITHIN: Duration = Duration::from_secs(3);
 
 pub(crate) enum Command {
     Status(oneshot::Sender<RemoteStatus>),
@@ -313,6 +316,16 @@ impl Remote {
 
     pub(crate) async fn void(&self, reason: VoidReason) {
         let _ = self.ask(|reply| Command::Void(reason, reply)).await;
+    }
+
+    /// Waits, a few seconds at most, until it stopped: what is yet to ring at a phone goes first.
+    pub(crate) async fn stopped(&self) {
+        if tokio::time::timeout(STOPS_WITHIN, self.commands.closed())
+            .await
+            .is_err()
+        {
+            tracing::warn!("phone remote control did not stop in time");
+        }
     }
 }
 

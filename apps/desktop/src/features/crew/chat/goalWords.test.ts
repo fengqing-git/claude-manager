@@ -1,7 +1,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { CrewGoalWaiting, CrewGoalWaitReason, CrewGoalWaitWhy } from '@/ipc/types';
-import { delayWords, goalWaitDetail, goalWaitWords } from './goalWords';
+import { delayWords, goalWaitDetail, goalWaitWords, isReconnecting } from './goalWords';
 
 const t = i18n.t.bind(i18n);
 const clock = () => '14:30';
@@ -109,6 +109,19 @@ describe('a goal an account’s Codex leads', () => {
     );
     expect(delayWords({ delay: starts, lead: claude }, t)).toBe('Claude Code 正在啟動…');
     expect(delayWords({ delay: starts }, t)).toBe('Claude Code 正在啟動…');
+  });
+});
+
+describe('a goal whose lead’s program broke off', () => {
+  const delay = { reason: 'claude' as const, since: '2026-12-05T10:00:00Z' };
+
+  it('goes on in its conversation, unlike one that starts', () => {
+    expect(isReconnecting({ state: 'running', delay })).toBe(true);
+    expect(isReconnecting({ state: 'starting', delay })).toBe(false);
+    expect(isReconnecting({ state: 'running' })).toBe(false);
+    for (const reason of ['linux', 'handover', 'compacting'] as const) {
+      expect(isReconnecting({ state: 'running', delay: { ...delay, reason } })).toBe(false);
+    }
   });
 });
 

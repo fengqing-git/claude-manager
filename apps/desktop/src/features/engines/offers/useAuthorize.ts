@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
+import { useProxyFix } from '@/features/errors/useProxyFix';
 import { useInstances } from '@/ipc/queries';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { ClaudeEngine, EngineAuthorization, InstanceId } from '@/ipc/types';
@@ -43,6 +44,7 @@ export function useAuthorize(): (asked: Asked) => void {
   const authorizations = useAuthorizations();
   const { signIns } = useInPlace();
   const isActive = usePageActive();
+  const fixOf = useProxyFix();
   const followed = useRef(new Map<InstanceId, Followed>());
 
   const authorize = useCallback(
@@ -77,7 +79,8 @@ export function useAuthorize(): (asked: Asked) => void {
       }
       // None started, or it was told how the last one ended.
       if (!latest) return false;
-      const message = outcomeToast(t, view, engine, latest.state, () => authorize(one.asked));
+      const again = () => authorize(one.asked);
+      const message = outcomeToast(t, view, engine, latest.state, again, fixOf);
       if (message && !isActive) return true;
       if (message) showToast(message, { timeout: SHOWN_MS });
       return false;
@@ -85,7 +88,7 @@ export function useAuthorize(): (asked: Asked) => void {
     for (const one of followed.current.values()) {
       if (!goesOn(one)) followed.current.delete(one.asked.instance);
     }
-  }, [instances, authorizations, signIns, isActive, authorize, t]);
+  }, [instances, authorizations, signIns, isActive, authorize, fixOf, t]);
 
   return authorize;
 }

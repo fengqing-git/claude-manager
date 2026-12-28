@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
-import { CornerDownLeft } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { CornerDownLeft, TriangleAlert } from 'lucide-react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isWindows } from '@/lib/platform';
+import { commandParts } from '@/ui/commandText';
 import { useCardDraft } from './cardDraft/cardDraftStore';
 import { answerRequest } from './chatActions';
 import type { ChatItem } from './chatModel';
@@ -12,7 +13,14 @@ import { ChatButton } from './kit/ChatButton';
 import { ICON_XS } from './kit/icons';
 import { Markdown } from './Markdown';
 import styles from './PermissionCard.module.css';
-import { type CardLine, saidLines, subjectWords, withLines } from './permission/cardLines';
+import {
+  type CardLine,
+  overwritten,
+  saidLines,
+  subjectWords,
+  withLines,
+} from './permission/cardLines';
+import { GivenText, givenName } from './permission/GivenText';
 import { cardWords } from './permission/ownLines';
 import { PermissionOptions, RuleNote } from './permission/PermissionOptions';
 import { RefusalField, useRefusalNote } from './permission/RefusalNote';
@@ -29,7 +37,7 @@ import { plansOnByItself } from './provider';
 import { firstQuestion, QuestionCard } from './QuestionCard';
 import { SessionCard } from './subSession/SessionCard';
 import { useAgentName, useHasTabTerminal, useTabProvider } from './tabProvider';
-import { inputDiff } from './toolActivity';
+import { type InputDiff, inputDiff } from './toolActivity';
 import { toolLabel, toolTarget } from './toolSummary';
 import { ExpiredRow } from './transcript/SystemRows';
 import { CardTab, useBoxTakesShortcut, usePrimaryShortcut } from './usePrimaryShortcut';
@@ -112,18 +120,21 @@ export function CardPosition({ position, total }: { position: number; total: num
 
 function Card({
   title,
+  isGiven = false,
   badge,
   children,
 }: {
   title: string;
+  /** It says what a call was given. */
+  isGiven?: boolean;
   badge: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className={styles.card} aria-label={title}>
+    <section className={styles.card} aria-label={isGiven ? givenName(title) : title}>
       <div className={styles.title}>
         <span className={styles.dot} aria-hidden="true" />
-        <h3 className={styles.heading}>{title}</h3>
+        <h3 className={styles.heading}>{isGiven ? <GivenText text={title} /> : title}</h3>
         {badge}
       </div>
       {children}
@@ -138,15 +149,26 @@ function Card({
 function Said({ item: { words, input } }: { item: RequestItem }) {
   const { t } = useTranslation();
   if (words) {
-    return saidLines(words, t).map(({ text, isTelling }) => (
+    return saidLines(words, t).map(({ text, isTelling, isGiven }) => (
       <p key={text} className={styles.description} data-line data-telling={isTelling || undefined}>
-        {text}
+        {isGiven ? <GivenText text={text} /> : text}
       </p>
     ));
   }
   const description = (input as { description?: unknown } | null)?.description;
   if (typeof description !== 'string' || !description) return null;
   return <p className={styles.description}>{description}</p>;
+}
+
+/** What a yes changes beyond what stands in the box; null where that is all. */
+function untold(
+  { tool, words }: Pick<RequestItem, 'tool' | 'words'>,
+  diff: InputDiff | null,
+  t: TFunction,
+): string | null {
+  if (tool === 'Write') return t('chat.permission.overwrites');
+  if (diff?.isEverywhere) return t('chat.permission.everywhere');
+  return words ? overwritten(words, t) : null;
 }
 
 /** The change an edit makes, or all the call was given, for the person to read before saying yes. */
@@ -166,11 +188,20 @@ function InputDetails({
   const name = useAgentName(tabId);
   const cut = cutInput(input);
   const diff = cut === null ? inputDiff(tool, input) : null;
-  const given = diff ? null : (cut ?? fullInput(input));
-  if (!diff && !given) return null;
+  const given = diff ? '' : (cut ?? fullInput(input) ?? '');
   const text = given && words ? withLines(given, words, t) : given;
+  const read = diff ? [diff.path, ...diff.lines.map((line) => line.text)].join('\n') : text;
+  const hasHidden = useMemo(() => commandParts(read).some((part) => part.isHidden), [read]);
+  const beyond = untold({ tool, words }, diff, t);
+  if (!diff && !given) return null;
   return (
     <>
+      {/* Over the box, not in it: what is in the box scrolls away. */}
+      {beyond && (
+        <p className={styles.description} data-line data-telling>
+          <GivenText text={beyond} />
+        </p>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset holds form controls; this is text. */}
       <div
         className={styles.details}
@@ -180,8 +211,20 @@ function InputDetails({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so the keyboard must reach it.
         tabIndex={0}
       >
-        {diff ? <DiffView diff={diff} /> : <pre className={styles.detailText}>{text}</pre>}
+        {diff ? (
+          <DiffView diff={diff} isGiven isOverwriting={tool === 'Write'} />
+        ) : (
+          <pre className={styles.detailText}>
+            <GivenText text={text} />
+          </pre>
+        )}
       </div>
+      {hasHidden && (
+        <p className={styles.unseen}>
+          <TriangleAlert {...ICON_XS} />
+          {t('chat.permission.hidden')}
+        </p>
+      )}
       {cut !== null && (
         <p className={styles.note}>
           {hasTerminal
@@ -287,6 +330,7 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
   return (
     <Card
       title={permissionTitle(item, t)}
+      isGiven
       badge={<CardPosition position={position} total={total} />}
     >
       <Said item={item} />
@@ -427,10 +471,11 @@ export function SettledRequest({
   if (overruled) {
     // The terminal asks the question again, so the answer given here is worth keeping in sight.
     const answer = overruled.outcome === 'ask' && item.request === 'question' ? item.summary : '';
+    const asked = askedOf(item, name, t);
     return (
       <div className={styles.overruled}>
         <p className={styles.settled}>
-          <span>{askedOf(item, name, t)} </span>
+          <span>{item.request === 'permission' ? <GivenText text={asked} /> : asked} </span>
           {answer && <strong className={styles.answer}>{answer}</strong>}
         </p>
         {record}
@@ -453,7 +498,9 @@ export function SettledRequest({
   // A plain yes says nothing; a yes that is remembered says for how long.
   if (item.state === 'allowed' && item.summary) {
     return (
-      <p className={styles.settled}>{t('chat.permission.remembered', { option: item.summary })}</p>
+      <p className={styles.settled}>
+        <GivenText text={t('chat.permission.remembered', { option: item.summary })} />
+      </p>
     );
   }
   return null;

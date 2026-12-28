@@ -182,6 +182,13 @@ impl CodexAccounts for Codexes {
     }
 }
 
+impl Fixture {
+    /// 「Back」 joins, on the Codex of Lucky's account, for the tests of what shows the crew.
+    pub(crate) async fn add_codex_member(&mut self) {
+        Codexes::of(self).await;
+    }
+}
+
 pub(super) async fn worker(fixture: &Fixture, worker: &TeamMemberRef) -> CrewWorker {
     let workers = fixture.crew.workers().await.unwrap();
     let found = workers.into_iter().find(|shown| shown.worker == *worker);

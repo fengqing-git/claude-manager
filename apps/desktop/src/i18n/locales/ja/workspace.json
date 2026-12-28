@@ -336,7 +336,10 @@
       "position": "{current}/{total}",
       "positionLabel": "{total} 件中 {current} 件目",
       "details": "すべての内容",
+      "everywhere": "ファイル内の一致する箇所がすべて置き換わります。",
+      "overwrites": "ファイルがすでにある場合は、内容がすべて置き換わります。",
       "truncated": "長すぎるため、最初の部分だけを表示しています。続きはターミナルで確認してください。",
+      "hidden": "目に見えない文字が含まれています。印を付けたので、よく確認してください。",
       "remember": "常に許可",
       "wholeTool": "{tool} のすべての操作",
       "remembered": "許可済み：{option}",
@@ -1012,6 +1015,7 @@
       "imageTooLarge": "画像が大きすぎるため、サムネイルを表示できません",
       "diffExpand": "途中の {count} 行を表示",
       "newFile": "新規ファイル",
+      "everywhere": "すべて置換",
       "lineOld": "変更前の行番号",
       "lineNew": "変更後の行番号"
     },
@@ -1112,7 +1116,7 @@
       "reconnectAll": "すべて再接続",
       "manage": "MCP サーバを管理",
       "reconnectFailed": "「{server}」に再接続できませんでした",
-      "reconnectAllFailed": "再接続できなかった MCP サーバーがあります",
+      "reconnectAllFailed": "再接続できなかった MCP サーバがあります",
       "reconnectFailedLead": "もう一度試すか、ターミナルで /mcp を実行して原因を確認してください。"
     },
     "engine": {
@@ -1252,9 +1256,9 @@
       "tryNowHint": "今すぐ送信して、もう一度試します"
     },
     "turnFailed": {
-      "overloaded": "{name} のサーバーが混み合っていて、このターンは完了していません。",
-      "server": "{name} のサーバーで問題が起き、このターンは完了していません。",
-      "busy": "{name} のサーバーが一時的にリクエストを制限しています（あなたの利用枠ではありません）。このターンは完了していません。",
+      "overloaded": "{name} のサーバが混み合っていて、このターンは完了していません。",
+      "server": "{name} のサーバで問題が起き、このターンは完了していません。",
+      "busy": "{name} のサーバが一時的にリクエストを制限しています（あなたの利用枠ではありません）。このターンは完了していません。",
       "network": "{name} との接続に問題が起き、このターンは完了していません。",
       "certificate": "このネットワークの証明書を {program} が信頼していないため、{name} に接続できず、このターンは完了していません。",
       "signIn": "{name} へのサインインが無効になりました。続けるには、サインインし直してください。",

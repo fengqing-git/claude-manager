@@ -214,6 +214,12 @@ fn turns_notices_commands_attention_and_failure_into_contract_values() {
         .as_deref(),
         Some("think-t1-0.1")
     );
+    // Codex writes no such marks: there they are the person's words.
+    let marks = "\n\n<pasted_content id=\"d590\">\nlook\n</pasted_content id=\"d590\">\n";
+    assert!(matches!(
+        translate::user_body(marks, Vec::new(), false),
+        ItemBody::User { text, .. } if text == marks
+    ));
     let user = translate::user_body("[Image #1] look", Vec::new(), true);
     assert_eq!(
         user,

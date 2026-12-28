@@ -196,7 +196,7 @@ fn retrying_text(reason: Option<RemoteLinkReason>, language: Language) -> String
             "Server Busy",
             "伺服器忙碌中",
             "服务器繁忙",
-            "サーバーが混み合っています",
+            "サーバが混み合っています",
         ),
         Some(RemoteLinkReason::DeviceLimit) => (
             "Too Many Devices Connected",
@@ -208,7 +208,7 @@ fn retrying_text(reason: Option<RemoteLinkReason>, language: Language) -> String
             "Server Refused the Connection",
             "伺服器不接受連線",
             "服务器拒绝了连接",
-            "サーバーが接続を拒否しました",
+            "サーバが接続を拒否しました",
         ),
         Some(RemoteLinkReason::PhoneRemoteOff) => {
             ("Paused by the Server", "暫停中", "暂停中", "一時停止中")
@@ -217,7 +217,7 @@ fn retrying_text(reason: Option<RemoteLinkReason>, language: Language) -> String
             "Can’t Reach the Server",
             "連不上伺服器",
             "连不上服务器",
-            "サーバーに接続できません",
+            "サーバに接続できません",
         ),
     };
     match language {

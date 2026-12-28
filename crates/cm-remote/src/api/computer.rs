@@ -54,6 +54,12 @@ pub enum PhoneFeature {
     /// brings none. A phone without it is not told of an account that has Codex alone, and reads
     /// a conversation with Codex as one with Claude.
     Codex,
+    /// A command 協作 asks the person to approve, answered from its notification and from the
+    /// Live Activity, and a Live Activity that opens and rings by itself for what needs the
+    /// person, whose notification may then come quietly
+    /// ([`PushMessage::is_quiet`](crate::PushMessage::is_quiet)). It comes with no other and
+    /// brings none. A phone without it is told that a command waits, not which.
+    QuickApprove,
     /// One a newer phone or computer added.
     #[serde(other)]
     Unknown,
@@ -68,6 +74,7 @@ impl PhoneFeature {
         PhoneFeature::ChatTerminal,
         PhoneFeature::ChatTerminalFit,
         PhoneFeature::Codex,
+        PhoneFeature::QuickApprove,
     ];
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
@@ -297,5 +304,22 @@ mod tests {
             PhoneFeature::granted(&[PhoneFeature::Crew3], all),
             [PhoneFeature::Crew2, PhoneFeature::Crew3]
         );
+    }
+
+    #[test]
+    fn quick_approve_goes_by_its_name_and_stands_alone() {
+        let quick = [PhoneFeature::QuickApprove];
+        assert_eq!(
+            serde_json::to_string(&quick).unwrap(),
+            r#"["quickApprove"]"#
+        );
+        assert_eq!(PhoneFeature::granted(&quick, PhoneFeature::ALL), quick);
+        assert_eq!(PhoneFeature::granted(PhoneFeature::ALL, &quick), quick);
+        let others: Vec<PhoneFeature> = PhoneFeature::ALL
+            .iter()
+            .copied()
+            .filter(|feature| *feature != PhoneFeature::QuickApprove)
+            .collect();
+        assert_eq!(PhoneFeature::granted(&others, PhoneFeature::ALL), others);
     }
 }

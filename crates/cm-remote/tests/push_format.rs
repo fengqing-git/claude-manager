@@ -6,9 +6,9 @@
 use cm_chat_proto::{Card, CardAsk, CardState, Provider};
 use cm_remote::api::{NotificationPrefs, PhoneCapabilities};
 use cm_remote::{
-    COMPUTER_ID_TEXT_LEN, ComputerId, MAX_PUSH_TEXT_LEN, PushKey, PushKeyRing, PushMessage,
-    PushMessageDetail, PushMessageKind, PushTarget, PushTrigger, computer_of_collapse_id,
-    push_limits,
+    COMPUTER_ID_TEXT_LEN, ComputerId, MAX_PUSH_TEXT_LEN, PushCrewNeed, PushKey, PushKeyRing,
+    PushMessage, PushMessageDetail, PushMessageKind, PushTarget, PushTrigger,
+    computer_of_collapse_id, push_limits,
 };
 
 fn approval_card() -> Card {
@@ -113,6 +113,61 @@ fn a_card_becomes_a_notification_the_phone_can_answer() {
     assert!(command.is_cut);
     let offered = message.actions_to_offer(true);
     assert!(offered.deny && !offered.allow);
+}
+
+/// The computer has the phone's Live Activity ring first, then sends the notification quietly;
+/// when nobody answers, the same one again to ring.
+#[test]
+fn a_members_command_comes_quietly_then_rings() {
+    let computer = ComputerId::generate().unwrap();
+    let key = PushKey::generate().unwrap();
+    let mut ring = PushKeyRing::new(PushKey::from_bytes(key.as_bytes()).unwrap());
+    let capabilities = PhoneCapabilities::all();
+    let made = 1_795_000_000_000;
+    let mut built = PushMessage::build(
+        PushTrigger::CrewCommand {
+            project: "g1a2b3",
+            goal: "o1a2b3",
+            task: "t4k2az",
+            member: "Release",
+            question: "q0123456789ab",
+            command: "git push origin main",
+        },
+        &PushTarget {
+            computer,
+            account: [2; 16],
+            conversation: None,
+            provider: Provider::Codex,
+            title: "Send it out",
+            collapse_tag: "Qm9vazEyMzQ1Njc4OTAx",
+            created_at_millis: made,
+            capabilities: &capabilities,
+        },
+        &NotificationPrefs::new("en"),
+        |_, _| "A command waits for you".to_owned(),
+    )
+    .unwrap()
+    .unwrap();
+    built.is_quiet = true;
+    let (_, quiet) = phone_reads(&mut ring, &built.collapse_id, &built.seal(&key).unwrap());
+    assert!(quiet.stays_quiet(made + 2_000));
+    assert_eq!(quiet.provider, Provider::Codex);
+    let crew = quiet.crew.as_ref().unwrap();
+    assert_eq!(crew.need, Some(PushCrewNeed::Command));
+    assert_eq!(crew.question.as_deref(), Some("q0123456789ab"));
+    let Some(PushMessageDetail::Command { command, .. }) = &quiet.detail else {
+        panic!("expected the command");
+    };
+    assert_eq!(command.text, "git push origin main");
+    let offered = quiet.actions_to_offer(true);
+    assert!(offered.allow && offered.deny);
+
+    built.is_quiet = false;
+    built.created_at_millis = made + 62_000;
+    let (_, again) = phone_reads(&mut ring, &built.collapse_id, &built.seal(&key).unwrap());
+    assert!(!again.stays_quiet(made + 62_000));
+    assert_eq!(again.collapse_id, quiet.collapse_id);
+    assert_eq!((again.detail, again.actions), (quiet.detail, quiet.actions));
 }
 
 #[test]

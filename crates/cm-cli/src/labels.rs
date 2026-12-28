@@ -94,7 +94,8 @@ pub(crate) fn ssh_state(texts: Texts, access: &SshAccess) -> String {
     texts.get(key).to_owned()
 }
 
-pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
+/// What a notice says; nothing of the browser that only versions up to 0.1.62 had.
+pub(crate) fn notice(texts: Texts, notice: &Notice) -> Option<&'static str> {
     // A crew worker's quota holds new tasks only from a point of its own.
     let is_held = notice
         .params
@@ -105,7 +106,7 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         .params
         .get("place")
         .is_some_and(|place| place == "conversation");
-    texts.get(match notice.code {
+    let key = match notice.code {
         NoticeCode::DaemonRecovered => "notice.daemon_recovered",
         NoticeCode::DaemonUpdated => "notice.daemon_updated",
         NoticeCode::DaemonStopping => "notice.daemon_stopping",
@@ -118,9 +119,9 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         NoticeCode::GitGuardFailed => "notice.git_guard_failed",
         NoticeCode::GitGuardThrottled => "notice.git_guard_throttled",
         NoticeCode::AccessEnded => "notice.access_ended",
-        NoticeCode::BrowserMemoryWarning => "notice.browser_memory_warning",
-        NoticeCode::BrowserMemoryPageStopped => "notice.browser_memory_page_stopped",
-        NoticeCode::BrowserMemoryClosed => "notice.browser_memory_closed",
+        NoticeCode::BrowserMemoryWarning
+        | NoticeCode::BrowserMemoryPageStopped
+        | NoticeCode::BrowserMemoryClosed => return None,
         NoticeCode::OpenFilesLow => "notice.open_files_low",
         NoticeCode::CrewQuotaNearlyFull if is_held => "notice.crew_quota_nearly_full",
         NoticeCode::CrewQuotaNearlyFull => "notice.crew_quota_high",
@@ -131,7 +132,8 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         NoticeCode::DiskMoveUnfinished => "notice.disk_move_unfinished",
         NoticeCode::DiskLeftover => "notice.disk_leftover",
         NoticeCode::DiskLeftoverRemoved => "notice.disk_leftover_removed",
-    })
+    };
+    Some(texts.get(key))
 }
 
 pub(crate) fn component(texts: Texts, id: ComponentId) -> &'static str {
@@ -164,5 +166,28 @@ pub(crate) fn component_state(texts: Texts, state: &ComponentState) -> String {
         }
         ComponentState::Installed => texts.get("component.state.installed").to_owned(),
         ComponentState::Failed { .. } => texts.get("component.state.failed").to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_model::Language;
+
+    use super::*;
+
+    #[test]
+    fn a_notice_of_the_browser_that_is_gone_says_nothing() {
+        for &language in Language::ALL {
+            let said = |code| notice(Texts::new(language), &Notice::new(code, None));
+            for code in [
+                NoticeCode::BrowserMemoryWarning,
+                NoticeCode::BrowserMemoryPageStopped,
+                NoticeCode::BrowserMemoryClosed,
+            ] {
+                assert_eq!(said(code), None, "{language} {code:?}");
+            }
+            let stopped = said(NoticeCode::IdleStopped).expect("words of its own");
+            assert_ne!(stopped, "notice.idle_stopped", "{language}");
+        }
     }
 }

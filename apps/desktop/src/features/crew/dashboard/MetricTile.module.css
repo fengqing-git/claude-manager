@@ -59,9 +59,12 @@
   letter-spacing: -0.01em;
 }
 
+/* A line as high as its letters would cut the tails of g and y: room for them, taken back outside. */
 .unit {
   min-width: 0;
   max-width: 9em;
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   color: var(--crew-text-3);
   font: 11.5px / 1 var(--font-ui);

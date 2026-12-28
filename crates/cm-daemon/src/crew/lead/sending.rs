@@ -28,6 +28,8 @@ pub(super) struct Sent {
     pub(super) at: Timestamp,
     /// Its pictures did not attach, for the first time then.
     pub(super) failed_at: Option<Instant>,
+    /// Its program broke off since: what became of it is seen once that is back.
+    pub(super) is_in_doubt: bool,
 }
 
 impl Sent {
@@ -38,6 +40,7 @@ impl Sent {
             what,
             at: Timestamp::now(),
             failed_at: None,
+            is_in_doubt: false,
         }
     }
 

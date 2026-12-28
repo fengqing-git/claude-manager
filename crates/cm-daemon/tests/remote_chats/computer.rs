@@ -158,7 +158,7 @@ async fn the_accounts_own_folder_is_named_in_the_phones_language() {
         .iter()
         .filter_map(|folder| folder["name"].as_str())
         .collect();
-    assert_eq!(names.first(), Some(&"這臺電腦"), "{folders}");
+    assert_eq!(names.first(), Some(&"這台電腦"), "{folders}");
     assert!(!names.contains(&"This computer"));
     computer.served.stop().await;
 }

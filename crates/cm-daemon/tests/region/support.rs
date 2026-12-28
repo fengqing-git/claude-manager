@@ -2,11 +2,13 @@
 
 use std::net::SocketAddr;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use cm_client::{Client, EventStream, Session, SessionEvent, attach};
 use cm_daemon::{Endpoints, Options, RegionTiming, RuntimeChoice, Timing};
 use cm_model::{Environment, Instance, InstanceId, ProxyId};
+use cm_platform::SecretStore;
 use cm_proto::{
     ApiError, AttachParams, BootPhase, Event, InstancePatch, InstanceState, InstanceStatus,
     InstanceTarget, InstanceView, NewInstance, NewProxy, Program, ResourcesPatch, StartInstance,
@@ -65,13 +67,23 @@ pub async fn launch_at(
     timing: Timing,
     prepare: impl FnOnce(&mut Store),
 ) -> TestDaemon {
+    launch_with_secrets(dir, timing, |secrets| secrets, prepare).await
+}
+
+/// With the daemon's secret store wrapped by `wrap`.
+pub async fn launch_with_secrets(
+    dir: TempDir,
+    timing: Timing,
+    wrap: impl FnOnce(Arc<dyn SecretStore>) -> Arc<dyn SecretStore>,
+    prepare: impl FnOnce(&mut Store),
+) -> TestDaemon {
     let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
     TestDaemon::launch_with(dir, move |paths, secrets, open_app| {
         prepare(&mut Store::open(&paths.state_db()).unwrap());
         Options {
             paths: paths.clone(),
             runtime: RuntimeChoice::Fake,
-            secrets,
+            secrets: wrap(secrets),
             home: std::env::home_dir().unwrap(),
             timing,
             shortcuts,

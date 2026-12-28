@@ -1,6 +1,7 @@
 //! Turns, messages, notices and endings (`protocol.md`, 對照表: `turn_end`, `user`, `text`,
 //! `notice`／`gap`, `attention`, `command_output`, `failed`).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use cm_chat_proto::limits::{self, MAX_USER_ITEM_BYTES};
@@ -9,6 +10,7 @@ use cm_chat_proto::{
     ToolState, TurnEndReason, TurnTokens, Usd, notice,
 };
 
+use super::paste::without_paste_marks;
 use crate::wire::{self, BridgeEvent, BridgeMessage};
 
 /// The CLI's word for how a turn ended.
@@ -157,6 +159,15 @@ pub fn block_item_id(event: &BridgeEvent) -> Option<String> {
         BridgeEvent::Thinking { turn, block, .. } => Some(format!("think-{turn}-{block}")),
         _ => None,
     }
+}
+
+/// A person's message as the conversation shows it: without the marks Claude Code writes around
+/// what was pasted, and with images without its `[Image #N]` markers.
+pub fn shown_words(text: &str, has_images: bool) -> Cow<'_, str> {
+    if !has_images {
+        return without_paste_marks(text);
+    }
+    Cow::Owned(without_paste_marks(&without_image_markers(text)).into_owned())
 }
 
 /// A person's message as an item. Which images it carries, and whether it came from the queue,

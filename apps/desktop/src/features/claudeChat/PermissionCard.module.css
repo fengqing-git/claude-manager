@@ -92,6 +92,22 @@
   line-height: 16px;
 }
 
+/* It holds what a reader would not see: named where it stands (`GivenText`), and said here. */
+.unseen {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--cc-warn-glyph);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.unseen > :global(.lucide) {
+  flex: none;
+  margin-top: 2px;
+}
+
 .plan {
   min-width: 0;
   padding: 8px 12px;

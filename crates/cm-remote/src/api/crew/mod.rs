@@ -59,7 +59,7 @@ pub(crate) use validate::{goal as check_goal, task as check_task};
 
 pub use agents::*;
 pub use board::*;
-pub use command::{CrewCommandText, mark_hidden};
+pub use command::{CrewCommandText, mark_hidden, reads_as_written};
 pub use crew3::ForCrew2Phone;
 pub use dashboard::*;
 pub use decisions::*;

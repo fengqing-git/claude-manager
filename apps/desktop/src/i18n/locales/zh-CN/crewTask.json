@@ -80,6 +80,20 @@
       "approvedAlwaysScript": "已批准，{name}会运行；这个目标里脚本内容不变就不再问",
       "onceOnly": "只批准这一次：这条命令会运行脚本，下次再运行还会问你。"
     },
+    "decided": {
+      "youApproved": "你批准了这条命令",
+      "youDeclined": "你没有批准这条命令",
+      "pilotApproved": "驾驶员批准了这条命令",
+      "pilotDeclined": "驾驶员没有批准这条命令",
+      "ruleApproved": "按你定的规则批准了这条命令",
+      "holds": {
+        "task": "这个任务里再运行同一条命令，也直接批准。",
+        "script": "这个目标里，只要脚本内容不变，再运行也直接批准。",
+        "onceOnly": "只批准这一次：下次再运行同一条命令，还会再问。"
+      },
+      "note": "附注"
+    },
+    "answered": "回答：{question}",
     "handIn": {
       "action": "交件",
       "again": "再交一次",

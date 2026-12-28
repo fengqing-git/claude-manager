@@ -264,6 +264,8 @@ fn fullest(fill: &str) -> LiveSummary {
             pv: Provider::Codex,
             c: Some(u8::MAX),
             w: Some(text(MAX_LIVE_MEMBER_LEN)),
+            t: Some("t".repeat(16)),
+            h: Some(text(MAX_LIVE_TITLE_LEN)),
             tl: Some(text(MAX_LIVE_TOOL_LEN)),
             q: Some("q".repeat(MAX_LIVE_QUESTION_LEN)),
             qc: false,
@@ -273,6 +275,7 @@ fn fullest(fill: &str) -> LiveSummary {
                 a: uuid.to_owned(),
                 c: uuid.to_owned(),
                 k: "k".repeat(64),
+                q: Some("q".repeat(16)),
                 ct: "t".repeat(31),
                 s: Some("ab".repeat(16)),
             }),
@@ -358,6 +361,8 @@ fn what_is_left_out_goes_in_the_formats_order() {
     let need = summary.y.as_ref().unwrap();
     assert_eq!(need.pv, Provider::Codex, "who asks is never left out");
     assert_eq!((need.q.as_ref(), need.tl.as_ref()), (None, None));
+    assert_eq!(need.h, None, "with the words it is the title of");
+    assert!(need.t.is_some(), "where a tap leads stays");
     assert_eq!(need.act, LIVE_ACT_DENY, "允許 goes with the command");
     let answer = need.ans.as_ref().unwrap();
     assert_eq!(answer.s, None);
@@ -473,10 +478,10 @@ fn the_writer_uses_only_the_formats_keys() {
     allowed(
         &json["y"],
         &[
-            "i", "k", "pv", "c", "w", "tl", "q", "qc", "qn", "act", "ans",
+            "i", "k", "pv", "c", "w", "t", "h", "tl", "q", "qc", "qn", "act", "ans",
         ],
     );
-    allowed(&json["y"]["ans"], &["a", "c", "k", "ct", "s"]);
+    allowed(&json["y"]["ans"], &["a", "c", "k", "q", "ct", "s"]);
     // A reader takes what a newer computer adds.
     let newer = r#"{"v":1,"t":1,"n":"M","p":"run","i":[],"o":0,"d":0,"z":true}"#;
     let read: LiveSummary = serde_json::from_str(newer).unwrap();

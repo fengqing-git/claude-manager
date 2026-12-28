@@ -64,6 +64,7 @@ fn parts_of(case: &Case) -> ListParts {
         },
         labels: case.labels.clone(),
         live: Vec::new(),
+        asked_by_us: HashSet::new(),
         from_phone: HashSet::new(),
         tasks: case.tasks.clone(),
         workspaces: case.workspaces.clone(),

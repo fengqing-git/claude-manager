@@ -13,6 +13,7 @@ use jiff::Timestamp;
 
 use super::Crew;
 use super::actions::By;
+use super::asks::Kept;
 use super::asks::notice::{NOT_APPROVED, not_a_notice};
 use super::board::record::{from_json, from_word, json, word};
 use super::board::state::{Event, Refused};
@@ -62,6 +63,16 @@ pub(super) enum Decision {
     },
 }
 
+/// What is decided on the command a task's question asks to run.
+pub(super) struct Approval {
+    pub(super) question: String,
+    pub(super) decision: Decision,
+    /// As the task's history says it.
+    pub(super) words: String,
+    /// For the record of decisions.
+    pub(super) kept: Kept,
+}
+
 /// What a message is, as the task's history says it.
 enum What {
     Message(String),
@@ -72,12 +83,7 @@ enum What {
         question: String,
         words: String,
     },
-    /// Approves or refuses the command that question asks to run.
-    Approval {
-        question: String,
-        decision: Decision,
-        words: String,
-    },
+    Approval(Box<Approval>),
     /// Claude Manager's own message, and what the history says of it.
     Noted {
         kind: CrewEventKind,
@@ -89,7 +95,8 @@ impl What {
     fn question(&self) -> Option<&str> {
         match self {
             Self::Message(_) | Self::Left(_) | Self::Noted { .. } => None,
-            Self::Answer { question, .. } | Self::Approval { question, .. } => Some(question),
+            Self::Answer { question, .. } => Some(question),
+            Self::Approval(approval) => Some(&approval.question),
         }
     }
 
@@ -101,7 +108,7 @@ impl What {
     fn said(&self) -> Option<&str> {
         match self {
             Self::Message(words) | Self::Left(words) => Some(words),
-            Self::Answer { .. } | Self::Approval { .. } | Self::Noted { .. } => None,
+            Self::Answer { .. } | Self::Approval(_) | Self::Noted { .. } => None,
         }
     }
 
@@ -109,12 +116,10 @@ impl What {
         match self {
             Self::Message(words) | Self::Left(words) => (CrewEventKind::Messaged, words),
             Self::Answer { words, .. } => (CrewEventKind::Answered, words),
-            Self::Approval {
-                decision: Decision::Refused,
-                words,
-                ..
-            } => (CrewEventKind::Denied, words),
-            Self::Approval { words, .. } => (CrewEventKind::Approved, words),
+            Self::Approval(approval) => match approval.decision {
+                Decision::Refused => (CrewEventKind::Denied, approval.words),
+                Decision::Approved { .. } => (CrewEventKind::Approved, approval.words),
+            },
             Self::Noted { kind, words } => (kind, words),
         }
     }
@@ -316,21 +321,15 @@ impl Crew {
         sent
     }
 
-    /// Claude Manager's answer to the command the task's `question` asks about.
+    /// Claude Manager's answer to the command the task asks about.
     pub(super) async fn answer_command(
         self: &Arc<Self>,
         id: &str,
         from: CrewSpeaker,
-        question: String,
         text: &str,
-        decision: Decision,
-        words: String,
+        approval: Approval,
     ) -> Result<CrewSent, ApiError> {
-        let what = What::Approval {
-            question,
-            decision,
-            words,
-        };
+        let what = What::Approval(Box::new(approval));
         self.put(id, &Sender::Speaker(from), text, Vec::new(), false, what)
             .await
     }
@@ -402,6 +401,10 @@ impl Crew {
         if what.question().is_some() {
             // Answered from here on, whatever becomes of the daemon.
             self.keep(id).await;
+        }
+        if let What::Approval(approval) = &what {
+            // Before the member has it: by this a phone is shown what comes after it (`told`).
+            self.keep_decision(&approval.kept).await;
         }
         let is_kept = matches!(reach, Reach::Kept);
         if was_closed && !is_kept {
@@ -502,10 +505,11 @@ impl Crew {
                 .and(task.question.as_ref())
                 .and_then(|question| question.command.clone());
             let allowed = match what {
-                What::Approval {
-                    decision: Decision::Approved { for_task: true },
-                    ..
-                } => answered.clone(),
+                What::Approval(approval)
+                    if approval.decision == (Decision::Approved { for_task: true }) =>
+                {
+                    answered.clone()
+                }
                 _ => None,
             };
             let kept_before = task

@@ -3,8 +3,10 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CrewRule } from '@/ipc/types';
 import { tightenPunctuation } from '@/lib/quotes';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { CommandPieces } from '@/ui/CommandPieces';
 import { classNames } from '@/ui/classNames';
-import { commandParts } from '../task/commandText';
+import { commandParts } from '@/ui/commandText';
 import styles from './Rules.module.css';
 import { SHELL_SYNTAX } from './ruleModel';
 
@@ -26,17 +28,8 @@ export function RuleValue({
     <>
       <p className={classNames(styles.value, isCompact && styles.compact)}>
         <span className={styles.kind}>{t(`crew.rules.kinds.${rule.kind}`)}</span>
-        <code className={styles.code}>
-          {parts.map((part, index) =>
-            part.isHidden ? (
-              // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed value.
-              <mark key={index} className={styles.hidden}>
-                {part.text}
-              </mark>
-            ) : (
-              part.text
-            ),
-          )}
+        <code className={classNames(styles.code, AS_WRITTEN)}>
+          <CommandPieces parts={parts} hidden={styles.hidden} />
         </code>
       </p>
       {hasHidden && (

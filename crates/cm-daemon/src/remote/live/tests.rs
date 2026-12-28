@@ -3,6 +3,11 @@
 //! offers, and the server's refusals.
 
 mod codex_allow;
+#[cfg(unix)]
+mod older;
+mod ringing;
+#[cfg(unix)]
+mod whole;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +20,7 @@ use cm_remote::live::{
     LIVE_ACT_ALLOW, LIVE_ACT_DENY, LiveItemKind, LiveItemState, LiveKey, LiveNeedKind, LivePhase,
     LiveStepKind, LiveSummary,
 };
-use cm_remote::{ComputerId, PushKeyRing, PushMessage, PushMessageKind};
+use cm_remote::{ComputerId, PushKeyRing, PushMessage, PushMessageDetail, PushMessageKind};
 use serde_json::json;
 
 use super::send::{LiveRefusal, LiveSubmission};
@@ -467,7 +472,7 @@ async fn a_need_without_its_notification_has_no_buttons() {
 #[tokio::test(start_paused = true)]
 async fn a_command_over_two_hundred_bytes_offers_only_deny() {
     let mut api = detailed().await;
-    let command = format!("echo {}", "x".repeat(300));
+    let command = format!("echo {}", "x".repeat(200));
     api.asks_to_run(&command);
     api.idle(Duration::from_secs(8)).await;
     assert!(
@@ -479,6 +484,61 @@ async fn a_command_over_two_hundred_bytes_offers_only_deny() {
     assert_eq!(need.q.unwrap().len(), 200);
     assert_eq!(need.act, LIVE_ACT_DENY);
     assert_eq!(need.ans.unwrap().s, None);
+}
+
+/// An iPhone leaves out the end of a longer notification and does not say so. An app of any age is
+/// told such a command as before, but for 允許.
+#[tokio::test(start_paused = true)]
+async fn a_command_longer_than_a_notification_shows_is_told_and_only_denied() {
+    for feature in ["crew2", "quickApprove"] {
+        for (letters, may_allow) in [(239, true), (240, false)] {
+            let mut api = detailed().await;
+            let asked = json!({"chat": {"protocol": 1}, "features": [feature]});
+            api.call("computer.get", asked).await.unwrap();
+            let command = format!("echo {}", "x".repeat(letters));
+            api.asks_to_run(&command);
+            api.idle(Duration::from_secs(8)).await;
+            let told = api.approval();
+            let offered = (told.actions.allow, told.actions.deny);
+            assert_eq!(offered, (may_allow, true), "{feature}, {letters}");
+            let Some(PushMessageDetail::Command { command: said, .. }) = &told.detail else {
+                panic!("an approval says its command");
+            };
+            assert_eq!((said.text.as_str(), said.is_cut), (&*command, false));
+        }
+    }
+}
+
+/// Between words written from right to left a screen draws `a > b` as `b < a`, and a letter that is
+/// blank makes one folder look like two. An app of any age is told a command with such in it as
+/// before, but for 允許.
+#[tokio::test(start_paused = true)]
+async fn a_command_that_does_not_read_as_written_is_told_and_only_denied() {
+    for (feature, command) in [
+        ("crew2", "cat \u{627} > \u{628}"),
+        ("crew2", "rm -rf ./build\u{3164}./src"),
+        ("quickApprove", "cat \u{627} > \u{628}"),
+        ("quickApprove", "rm -rf ./build\u{3164}./src"),
+    ] {
+        let mut api = detailed().await;
+        let asked = json!({"chat": {"protocol": 1}, "features": [feature]});
+        api.call("computer.get", asked).await.unwrap();
+        api.asks_to_run(command);
+        api.idle(Duration::from_secs(8)).await;
+        let told = api.approval();
+        assert!(told.actions.deny && !told.actions.allow, "{feature}");
+        let Some(PushMessageDetail::Command { command: said, .. }) = &told.detail else {
+            panic!("an approval says its command");
+        };
+        assert_eq!((said.text.as_str(), said.is_cut), (command, false));
+        let need = api.last_summary().y.unwrap();
+        assert_eq!(
+            (need.q.as_deref(), need.act),
+            (Some(command), LIVE_ACT_DENY),
+            "{feature}"
+        );
+        assert_eq!(need.ans.unwrap().s, None, "{feature}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

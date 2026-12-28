@@ -1,6 +1,6 @@
 use std::fmt;
 
-use cm_chat_proto::{ChatEventBatch, ChatListChanged, InstanceId};
+use cm_chat_proto::{ChatEventBatch, InstanceId};
 use serde::{Deserialize, Serialize};
 
 use super::accounts::AccountsEvent;
@@ -10,6 +10,7 @@ use super::codec::{self, EncodeError};
 use super::computer::Account;
 use super::crew::{CrewChange, CrewTaskEvents};
 use super::list::ListChanges;
+use super::listed::PhoneListEntry;
 use super::terminal::TerminalEvent;
 use crate::channel::{Body, SubscriptionId};
 
@@ -82,7 +83,9 @@ pub enum ComputerEvent {
         account: InstanceId,
     },
     /// An open conversation's entry in `chat.list`, whole.
-    ChatListChanged(ChatListChanged),
+    ChatListChanged {
+        entry: PhoneListEntry,
+    },
     /// Recent conversations changed: read the first page of `chat.list` again.
     RecentChanged,
     #[default]

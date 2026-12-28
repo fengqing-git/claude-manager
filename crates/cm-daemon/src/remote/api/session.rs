@@ -10,9 +10,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat_proto::{
     AddChatImage, CHAT_PROTOCOL, Capability, ChatCommandResult, ChatHello, ChatHelloReply,
-    ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListPage,
-    ChatListQuery, ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery,
-    MIN_CHAT_PROTOCOL, MarkChatSeen, OpenChat,
+    ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListQuery,
+    ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery, MIN_CHAT_PROTOCOL,
+    MarkChatSeen, OpenChat,
 };
 use cm_proto::RemoteOutcome;
 use cm_remote::RequestId;
@@ -21,13 +21,15 @@ use cm_remote::api::{
     AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginCrewImage, BeginImage,
     ChatResumed, Computer, ComputerInfo, ComputerPlatform, CrewImageAdded, CrewProject, Folder,
     FolderList, FollowCrewTask, GetAccountDetail, Granted, ListFolders, Method, NotificationPrefs,
-    PhoneCapabilities, PhoneCapability, PhoneCommand, PhoneFeature, ResumeConversation,
-    SetCrewMemberImage, StartAccount, StartConversation, StopAccount, UploadedCrewImage,
-    UploadedImage, Visible, WatchChatPanel, WatchList, limits, mode_needs_full_access,
+    PhoneCapabilities, PhoneCapability, PhoneCommand, PhoneFeature, PhoneListPage,
+    ResumeConversation, SetCrewMemberImage, StartAccount, StartConversation, StopAccount,
+    UploadedCrewImage, UploadedImage, Visible, WatchChatPanel, WatchList, limits,
+    mode_needs_full_access,
 };
 use tokio::task::AbortHandle;
 
 use super::Shared;
+use super::asking;
 use super::chats::{PhoneViewer, viewer_capabilities};
 use super::command::Commander;
 use super::deferred::{StartIn, audited, start};
@@ -429,7 +431,7 @@ impl Computer for Session {
         })))
     }
 
-    fn list_chats(&mut self, query: ChatListQuery) -> Result<ChatListPage, ApiError> {
+    fn list_chats(&mut self, query: ChatListQuery) -> Result<PhoneListPage, ApiError> {
         let chats = Arc::clone(&self.shared.chats);
         let titles = Arc::clone(self.shared.lists.titles());
         let language = self.shared.language(self.phone);
@@ -439,6 +441,7 @@ impl Computer for Session {
             ears.chats(&mut page);
             // Each goes by the title its row in the account's list has.
             titles.name_page(&mut page, language).await;
+            let page = asking::page(&*chats, page);
             Ok(Answer::ready(ApiResponse::ListChats(page)))
         })))
     }

@@ -6,6 +6,8 @@
 use cm_chat_proto::Provider;
 use serde::{Deserialize, Serialize};
 
+use crate::push::PushCrewNeed;
+
 /// Everything a phone's Live Activity shows of one computer.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -125,8 +127,8 @@ pub struct LiveNeed {
     /// The item of `i` it belongs to.
     pub i: u8,
     pub k: LiveNeedKind,
-    /// Who asks, for a phone that names them: left out for Claude, for 協作, whose words name the
-    /// member, and for a phone not given `codex`.
+    /// Who asks, for a phone that names them: left out for Claude, for 協作 but a member's command,
+    /// whose words name the member, and for a phone not given `codex`.
     #[serde(skip_serializing_if = "Provider::is_claude")]
     pub pv: Provider,
     /// With [`LiveNeedKind::Crew`]: the crew need's code, as a notification's.
@@ -135,10 +137,17 @@ pub struct LiveNeed {
     /// Detail, 協作: the member's name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub w: Option<String>,
+    /// With a member's command: the task, which tapping it leads to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t: Option<String>,
+    /// Detail, with a member's command: the task's title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub h: Option<String>,
     /// Detail: the tool an approval is for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tl: Option<String>,
-    /// Detail: the command to approve or the first question.
+    /// Detail: the command to approve or the first question. A member's command is there whole
+    /// or not at all.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub q: Option<String>,
     /// `q` was cut: the phone adds a mark of its own.
@@ -148,11 +157,20 @@ pub struct LiveNeed {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub qn: Option<u8>,
     /// [`LIVE_ACT_ALLOW`](super::LIVE_ACT_ALLOW) and [`LIVE_ACT_DENY`](super::LIVE_ACT_DENY).
+    /// With a member's command: both offer both; 拒絕 alone says that it is read and decided in
+    /// the app, and none of them that only the computer can.
     #[serde(skip_serializing_if = "is_zero")]
     pub act: u8,
     /// With any `act`: what the answer names.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ans: Option<LiveAnswer>,
+}
+
+impl LiveNeed {
+    /// Whether a member of 協作 asks to approve a command.
+    pub fn asks_command(&self) -> bool {
+        self.k == LiveNeedKind::Crew && self.c == Some(PushCrewNeed::Command.code())
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -166,16 +184,23 @@ pub enum LiveNeedKind {
     Crew,
 }
 
-/// What an answer from the Live Activity names: the card of the notification the phone got.
+/// What an answer from the Live Activity names: the card of the notification the phone got, or
+/// the question a member's command is asked in. An older phone reads none of it without a card.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LiveAnswer {
     /// The account's UUID, lower case with hyphens.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub a: String,
     /// The conversation's UUID.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub c: String,
     /// The card's id.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub k: String,
+    /// With a member's command: the question's id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub q: Option<String>,
     /// The notification's collapse tag.
     pub ct: String,
     /// With 允許: the notification's `SeenDigest`.

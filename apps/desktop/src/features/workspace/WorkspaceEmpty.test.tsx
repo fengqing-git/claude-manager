@@ -20,7 +20,7 @@ describe('an account with nothing open', () => {
   it('starts a conversation on this computer, or in a folder of the person’s choosing', async () => {
     const { unmount } = renderWithProviders(<WorkspaceEmpty view={sampleInstance('work')} />);
     expect(await screen.findByRole('heading', { name: '沒有開啟的對話' })).toBeInTheDocument();
-    expect(screen.getByText('對話會在這臺電腦開始，不用選資料夾')).toBeInTheDocument();
+    expect(screen.getByText('對話會在這台電腦開始，不用選資料夾')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '新增 Claude 對話' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '選擇資料夾…' })).toBeInTheDocument();
     expect(screen.queryByText('開啟對話時會自動啟動')).toBeNull();

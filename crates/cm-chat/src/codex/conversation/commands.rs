@@ -193,6 +193,7 @@ impl CodexConversation {
             is_held: false,
             is_person: true,
             refusals: 0,
+            in_vain: 0,
         }
     }
 

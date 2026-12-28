@@ -5,8 +5,8 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use cm_chat_proto::ConversationState;
 use cm_chat_proto::desktop::DesktopRunningTask;
+use cm_chat_proto::{ChatNeed, ConversationState};
 use cm_remote::api::{ApiError, Missing, limits};
 use serde_json::{Value, json};
 
@@ -385,6 +385,75 @@ async fn changes_are_told_merged_at_most_once_a_second() {
         list_events(&mut api, Duration::from_secs(3))
             .await
             .is_empty()
+    );
+}
+
+/// A row that waits on the person says who asks, the conversation's agent or Claude Manager
+/// itself; one that changes in nothing else goes out again.
+#[tokio::test(start_paused = true)]
+async fn a_row_that_waits_says_who_asks() {
+    use cm_model::Provider::{Claude, Codex};
+
+    let mut api = connected().await;
+    let question = Some(ChatNeed::Questions { count: 1 });
+    let mut list = parts(account());
+    let waiting = [
+        (1, Claude, &question),
+        (2, Codex, &question),
+        (3, Claude, &question),
+        (4, Codex, &question),
+        (5, Claude, &None),
+    ];
+    for (number, provider, need) in waiting {
+        let mut one = conversation(&session(number), WORK_APP, i64::from(number));
+        one.provider = provider;
+        list.index.conversations.push(one);
+        let mut live = entry(ConversationState::NeedsAnswer, false);
+        live.chat = serde_json::from_value(chat(number)).unwrap();
+        live.provider = cm_proto::provider::wire(provider);
+        live.need = need.clone();
+        list.live.push(live);
+    }
+    list.index.projects = projects_of(&list.index.conversations);
+    list.asked_by_us = [3, 4, 5].map(session).into_iter().collect();
+    api.lists.set(account(), list);
+
+    api.call("list.watch", json!({"account": account()}))
+        .await
+        .unwrap();
+    let page = api
+        .call("list.get", json!({"account": account()}))
+        .await
+        .unwrap();
+    let asked: Vec<Option<&str>> = (1..=5)
+        .map(|number| row(&page, number)["askedBy"].as_str())
+        .collect();
+    let us = Some("claudeManager");
+    assert_eq!(asked, [Some("claude"), Some("codex"), us, us, None]);
+    assert!(
+        row(&page, 5).get("askedBy").is_none(),
+        "nothing is asked there"
+    );
+
+    // The cards are answered as the agents ask as much.
+    api.lists
+        .change(account(), |parts| parts.asked_by_us.clear());
+    let events = list_events(&mut api, Duration::from_millis(2500)).await;
+    assert_eq!(events.len(), 1, "{events:?}");
+    let told: HashSet<(&str, &str)> = events[0]["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| {
+            let row = &change["row"];
+            let session = row["chat"]["session"].as_str().unwrap();
+            (session, row["askedBy"].as_str().unwrap())
+        })
+        .collect();
+    let (third, fourth) = (session(3), session(4));
+    assert_eq!(
+        told,
+        HashSet::from([(third.as_str(), "claude"), (fourth.as_str(), "codex")])
     );
 }
 

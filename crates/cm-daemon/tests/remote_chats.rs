@@ -13,6 +13,8 @@ mod common;
 mod accounts;
 #[path = "remote_chats/answers.rs"]
 mod answers;
+#[path = "remote_chats/asking.rs"]
+mod asking;
 #[path = "chat/claude_desktop.rs"]
 mod claude_desktop;
 #[path = "remote_chats/closing.rs"]

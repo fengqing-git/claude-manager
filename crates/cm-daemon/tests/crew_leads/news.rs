@@ -147,6 +147,26 @@ async fn news_counts_as_told_only_once_claude_code_took_it() {
     crew.stop().await;
 }
 
+/// Such as where a hook of the person's keeps the turn from beginning.
+#[tokio::test(flavor = "multi_thread")]
+async fn news_the_conversation_shows_holds_up_no_other_though_no_turn_begins() {
+    let crew = Crew::start(Setup::default()).await;
+    let (_, work) = crew.answered(GOAL).await;
+    settle().await;
+    tell(&crew, 41, DONE);
+    let update = entered(&work, DONE).await;
+    work.line(user(&update));
+    settle().await;
+    assert_eq!(crew.core.news_left(GOAL), [41], "a turn may begin yet");
+    work.line(event(
+        json!({ "kind": "notice", "code": "submit_failed", "detail": "no" }),
+    ));
+    until_told(&crew).await;
+    tell(&crew, 42, ASKED);
+    entered(&work, ASKED).await;
+    crew.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn news_wakes_an_idle_goal_on_its_lead() {
     let crew = Crew::start(Setup::default()).await;

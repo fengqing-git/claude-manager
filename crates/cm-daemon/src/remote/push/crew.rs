@@ -3,7 +3,7 @@
 //!
 //! - a task newly needs the person (`next: you`), as the app's reminder has it
 //!   (`features/crew/attention/needsYou.ts`): another question of the same task is another need,
-//!   each is told once, and none of before the daemon started;
+//!   and each is told once;
 //! - a goal itself newly waits for the person;
 //! - a member of some project newly cannot work at all;
 //! - 駕駛員 finished a turn that read the person's words, and nobody saw it;
@@ -13,8 +13,9 @@
 //! - something serious went wrong ([`super::crew_alerts`]);
 //! - settled: take down what went out.
 //!
-//! What a goal waits for is kept once it was told ([`Told`]): a goal that still waits for it after
-//! the daemon started again is no news, until it went on meanwhile.
+//! What needs the person is kept once it was told ([`super::crew_told`]). What still does after the
+//! daemon started again is no news then, and what none before it told is, however it ended: once
+//! too often rather than never.
 //!
 //! What needs the person must still do so five seconds later, as a conversation's does. A goal
 //! that waits for its conversations goes on by itself, mostly within seconds: that needs the
@@ -23,15 +24,19 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
-use cm_proto::{CrewGoal, CrewGoalState, CrewNext, CrewTask, CrewWorkerState, TeamMemberRef};
+use cm_proto::{
+    CrewGoal, CrewGoalState, CrewNext, CrewTask, CrewTaskState, CrewWorkerState, TeamMemberRef,
+};
 use cm_remote::api::CrewGoalNeed;
 use jiff::Timestamp;
 use tokio::time::Instant;
 
 use super::crew_alerts::Alerts;
 use super::crew_decisions::Decisions;
-pub(crate) use super::crew_news::{News, Subject, Told, need_key};
+pub(crate) use super::crew_news::{News, Subject, need_key};
 use super::crew_news::{need_since, waits_for_records};
+use super::crew_told::Record;
+pub(crate) use super::crew_told::Told;
 use super::policy::NEEDS_YOU_AFTER;
 use crate::remote::crew::view::need_of;
 
@@ -53,8 +58,10 @@ struct TaskNeed {
 
 /// What is known of the crew, and what waits to be told.
 pub(crate) struct CrewPolicy {
-    started: Timestamp,
     is_seeded: bool,
+    /// What was told, by earlier daemons too.
+    record: Record,
+    /// What this one told of tasks, or took over as told.
     told: HashSet<String>,
     told_order: VecDeque<String>,
     tasks: HashMap<String, TaskNeed>,
@@ -63,33 +70,31 @@ pub(crate) struct CrewPolicy {
     goals: HashMap<String, (Option<CrewGoalNeed>, String)>,
     /// Of each goal that waits for its conversations, when that is told; none once it was.
     records: HashMap<String, Option<Instant>>,
-    /// What each goal waits for that was told, and whether that is yet to be kept.
-    told_goals: Told,
-    is_told_new: bool,
-    /// Of it, what an earlier daemon told and this one saw nothing of yet.
+    /// What each goal was told to wait for by an earlier daemon, while this one saw nothing of it.
     before: Told,
     /// Goals whose 駕駛員 answered, and their projects.
     replied: HashMap<String, String>,
     decisions: Decisions,
-    /// Of each goal, its project and the board threads handed to the person.
-    threads: HashMap<String, (String, BTreeSet<String>)>,
+    /// Of each goal, its project and the board threads handed to the person, with when.
+    threads: HashMap<String, (String, BTreeMap<String, Timestamp>)>,
     alerts: Alerts,
     workers: Option<HashMap<TeamMemberRef, CrewWorkerState>>,
     checks: BTreeMap<Subject, Instant>,
+    /// When each task and goal came to need the person for what it does now, by what it asks;
+    /// none for what an earlier daemon told.
+    since: HashMap<Subject, Instant>,
 }
 
 impl Default for CrewPolicy {
     fn default() -> Self {
         Self {
-            started: Timestamp::now(),
             is_seeded: false,
+            record: Record::new(Timestamp::now()),
             told: HashSet::new(),
             told_order: VecDeque::new(),
             tasks: HashMap::new(),
             goals: HashMap::new(),
             records: HashMap::new(),
-            told_goals: Told::new(),
-            is_told_new: false,
             before: Told::new(),
             replied: HashMap::new(),
             decisions: Decisions::default(),
@@ -97,76 +102,86 @@ impl Default for CrewPolicy {
             alerts: Alerts::default(),
             workers: None,
             checks: BTreeMap::new(),
+            since: HashMap::new(),
         }
     }
 }
 
 impl CrewPolicy {
-    /// How things stood as the daemon started: nothing of it is news.
-    pub(crate) fn seed(&mut self, tasks: &[CrewTask], goals: &[CrewGoal]) {
+    /// How things stood as the daemon started: `tasks` are all that need the person now, `goals`
+    /// all that are not archived. What an earlier one told of it is no news.
+    pub(crate) fn seed(&mut self, tasks: &[CrewTask], goals: &[CrewGoal], now: Instant) {
         if std::mem::replace(&mut self.is_seeded, true) {
             return;
         }
-        for task in tasks {
-            let at = need_since(task);
-            if at < self.started {
-                let key = need_key(task);
-                self.tell(&key);
-                self.tasks.insert(
-                    task.id.clone(),
-                    TaskNeed {
-                        key,
-                        project: task.project.clone(),
-                    },
-                );
-            }
-        }
-        let is_there = |id: &String| goals.iter().any(|goal| goal.id == *id);
-        self.before.retain(|id, _| is_there(id));
-        self.is_told_new |= self.told_goals.len() != self.before.len();
-        self.told_goals.clone_from(&self.before);
         for goal in goals {
-            self.decisions.goal(goal, self.started);
-            let is_old = goal.updated_at < self.started;
-            if waits_for_records(goal) {
-                // One of before is no news; any other begins to wait with its own event.
-                if is_old {
-                    self.records.insert(goal.id.clone(), None);
-                    let known = (Some(CrewGoalNeed::NoLead), goal.project.clone());
-                    self.goals.insert(goal.id.clone(), known);
+            if self.record.is_older(goal.updated_at) {
+                let need = if waits_for_records(goal) {
+                    Some(CrewGoalNeed::NoLead)
+                } else {
+                    need_of(goal)
+                };
+                if let Some(need) = need {
+                    self.record.tell_goal(&goal.id, need);
+                    self.before.insert(goal.id.clone(), need);
                 }
-                continue;
             }
-            let Some(need) = need_of(goal) else {
-                continue;
-            };
-            let was_told = self.before.remove(&goal.id) == Some(need);
-            if was_told || is_old {
-                self.goals
-                    .insert(goal.id.clone(), (Some(need), goal.project.clone()));
-            }
+            self.goal(goal, now);
+        }
+        for task in tasks {
+            self.task(task, now);
         }
     }
 
-    /// What an earlier daemon told, before anything else is heard.
+    /// What earlier daemons told, before anything else is heard.
     pub(crate) fn restore(&mut self, told: Told) {
-        self.told_goals.clone_from(&told);
-        self.before = told;
+        self.record.restore(told);
+        self.before.clone_from(self.record.goals());
     }
 
-    /// What is to be kept of what was told, when that changed.
-    pub(crate) fn take_told(&mut self) -> Option<Told> {
-        std::mem::take(&mut self.is_told_new).then(|| self.told_goals.clone())
+    /// The clock says `now`.
+    pub(crate) fn go_by(&mut self, now: Timestamp) {
+        self.record.go_by(now);
+    }
+
+    /// Of what was told, only what is of something that `is_there` is kept.
+    pub(crate) fn keep_only(&mut self, is_there: impl Fn(&Subject) -> bool) {
+        self.before
+            .retain(|id, _| is_there(&Subject::Goal(id.clone())));
+        self.record.retain(is_there);
+    }
+
+    /// All that was told, to be kept.
+    pub(crate) fn told(&self) -> Told {
+        self.record.all()
+    }
+
+    /// Whether that changed since the last time.
+    pub(crate) fn take_changed(&mut self) -> bool {
+        self.record.take_changed()
     }
 
     /// The goal went on: what it waits for next is news.
     fn went_on(&mut self, goal: &str) {
         self.before.remove(goal);
-        self.is_told_new |= self.told_goals.remove(goal).is_some();
+        self.record.forget(&Subject::Goal(goal.to_owned()));
     }
 
     pub(crate) fn is_seeded(&self) -> bool {
         self.is_seeded
+    }
+
+    /// `subject` needs the person since `now`, for something they are to be told of after
+    /// [`NEEDS_YOU_AFTER`].
+    fn begins(&mut self, subject: Subject, now: Instant) {
+        self.since.insert(subject.clone(), now);
+        self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+    }
+
+    /// `subject` needs the person no more.
+    fn ends(&mut self, subject: &Subject) {
+        self.since.remove(subject);
+        self.checks.remove(subject);
     }
 
     fn tell(&mut self, key: &str) -> bool {
@@ -186,7 +201,10 @@ impl CrewPolicy {
     pub(crate) fn task(&mut self, task: &CrewTask, now: Instant) -> Option<Subject> {
         let subject = Subject::Task(task.id.clone());
         if task.next != CrewNext::You {
-            self.checks.remove(&subject);
+            if task.state == CrewTaskState::Closed {
+                self.record.forget(&subject);
+            }
+            self.ends(&subject);
             return self.tasks.remove(&task.id).map(|_| subject);
         }
         let key = need_key(task);
@@ -195,11 +213,13 @@ impl CrewPolicy {
             .get(&task.id)
             .is_some_and(|known| known.key == key);
         if !is_known {
-            let at = need_since(task);
-            if at < self.started {
+            if self.told.contains(&key) {
+                self.since.insert(subject, now);
+            } else if self.record.knows(&subject, &key, need_since(task)) {
                 self.tell(&key);
-            } else if !self.told.contains(&key) {
-                self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+                self.since.remove(&subject);
+            } else {
+                self.begins(subject, now);
             }
             self.tasks.insert(
                 task.id.clone(),
@@ -230,7 +250,7 @@ impl CrewPolicy {
         for id in gone {
             self.tasks.remove(&id);
             let subject = Subject::Task(id);
-            self.checks.remove(&subject);
+            self.ends(&subject);
             settled.push(subject);
         }
         for task in needing {
@@ -241,7 +261,7 @@ impl CrewPolicy {
             .goals
             .keys()
             .chain(self.replied.keys())
-            .chain(self.told_goals.keys())
+            .chain(self.record.goals().keys())
             .chain(self.decisions.goals().map(|(goal, _)| goal))
             .chain(self.threads.keys())
             .filter(|id| is_gone(id))
@@ -265,14 +285,18 @@ impl CrewPolicy {
         if self.goals.remove(id).is_some() {
             settled.insert(0, Subject::Goal(id.to_owned()));
         }
+        let decision = Subject::Decision(id.to_owned());
+        let thread = Subject::Thread(id.to_owned());
+        self.record.forget(&decision);
+        self.record.forget(&thread);
         if self.decisions.remove(id) {
-            settled.push(Subject::Decision(id.to_owned()));
+            settled.push(decision);
         }
         if self.threads.remove(id).is_some() {
-            settled.push(Subject::Thread(id.to_owned()));
+            settled.push(thread);
         }
         for subject in &settled {
-            self.checks.remove(subject);
+            self.ends(subject);
         }
         settled
     }
@@ -283,7 +307,9 @@ impl CrewPolicy {
             return self.goal_gone(&goal.id);
         }
         let mut settled = self.waits(goal, now);
-        let change = self.decisions.goal(goal, self.started);
+        let (subject, record) = (Subject::Decision(goal.id.clone()), &self.record);
+        let knows = |key: &str, at| record.knows(&subject, key, at);
+        let change = self.decisions.goal(goal, knows);
         settled.extend(self.decided(&goal.id, change, now));
         settled
     }
@@ -301,7 +327,7 @@ impl CrewPolicy {
         let before = before.and_then(|(before, _)| before);
         match need {
             None => {
-                self.checks.remove(&subject);
+                self.ends(&subject);
                 // As the daemon starts it says nothing yet: only a lead that took it up went on.
                 if before.is_some() || goal.state == CrewGoalState::Running {
                     self.went_on(&goal.id);
@@ -311,7 +337,7 @@ impl CrewPolicy {
             Some(need) => {
                 let was_told = self.before.remove(&goal.id) == Some(need);
                 if before != Some(need) && !was_told {
-                    self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+                    self.begins(subject, now);
                 }
                 Vec::new()
             }
@@ -349,7 +375,9 @@ impl CrewPolicy {
             if let Some((need, _)) = self.goals.get_mut(id) {
                 *need = Some(CrewGoalNeed::NoLead);
             }
-            self.checks.insert(Subject::Goal(id.clone()), now);
+            let subject = Subject::Goal(id.clone());
+            self.since.insert(subject.clone(), now);
+            self.checks.insert(subject, now);
         }
     }
 
@@ -365,29 +393,35 @@ impl CrewPolicy {
         due.into_iter()
             .filter(|subject| {
                 self.checks.remove(subject);
-                match subject {
-                    Subject::Task(id) => {
-                        let Some(key) = self.tasks.get(id).map(|need| need.key.clone()) else {
-                            return false;
-                        };
-                        self.tell(&key)
-                    }
-                    Subject::Goal(id) => {
-                        let Some((Some(need), _)) = self.goals.get(id) else {
-                            return false;
-                        };
-                        self.is_told_new |=
-                            self.told_goals.insert(id.clone(), *need) != Some(*need);
-                        true
-                    }
-                    Subject::Worker(_)
-                    | Subject::Reply(_)
-                    | Subject::Decision(_)
-                    | Subject::Thread(_)
-                    | Subject::Alert(_) => self.still_holds(subject),
-                }
+                self.still_holds(subject) && self.tells(subject)
             })
             .collect()
+    }
+
+    /// What `subject` needs now is told: whether it was not yet.
+    fn tells(&mut self, subject: &Subject) -> bool {
+        let keys = match subject {
+            Subject::Task(id) => {
+                let Some(key) = self.tasks.get(id).map(|need| need.key.clone()) else {
+                    return false;
+                };
+                if !self.tell(&key) {
+                    return false;
+                }
+                BTreeSet::from([key])
+            }
+            Subject::Goal(id) => {
+                if let Some((Some(need), _)) = self.goals.get(id) {
+                    self.record.tell_goal(id, *need);
+                }
+                return true;
+            }
+            Subject::Decision(id) => self.decisions.waiting(id),
+            Subject::Thread(id) => self.threads_waiting(id),
+            Subject::Worker(_) | Subject::Reply(_) | Subject::Alert(_) => return true,
+        };
+        self.record.tell(subject.clone(), keys);
+        true
     }
 
     /// Whether what `subject` told still needs the person.
@@ -403,6 +437,17 @@ impl CrewPolicy {
                 .as_ref()
                 .is_some_and(|workers| workers.get(worker) == Some(&CrewWorkerState::Unavailable)),
         }
+    }
+
+    /// Whether what `subject` needs now is yet to be told.
+    pub(crate) fn will_tell(&self, subject: &Subject) -> bool {
+        self.checks.contains_key(subject)
+    }
+
+    /// Since when `subject` has needed the person for what it does now, unless an earlier daemon
+    /// told it.
+    pub(crate) fn since(&self, subject: &Subject) -> Option<Instant> {
+        self.since.get(subject).copied()
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {

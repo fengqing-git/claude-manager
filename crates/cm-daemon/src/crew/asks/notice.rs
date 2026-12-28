@@ -163,6 +163,10 @@ pub(in crate::crew) enum Held {
     Unchecked,
 }
 
+impl Held {
+    pub(super) const ALL: [Self; 4] = [Self::Once, Self::Task, Self::Script, Self::Unchecked];
+}
+
 /// What approves by a rule, as its notice names it.
 pub(super) const BY_RULE: &str = "A rule the person confirmed";
 
@@ -178,10 +182,6 @@ pub(super) fn deciders(by: CrewSpeaker) -> &'static [&'static str] {
 }
 
 /// The first sentence of a decision: who decided what, with nothing of the command.
-fn heading(by: CrewSpeaker, is_approved: bool) -> String {
-    heading_of(deciders(by)[0], is_approved)
-}
-
 pub(super) fn heading_of(who: &str, is_approved: bool) -> String {
     let (mark, did) = if is_approved {
         ("[Claude Manager approval]", "approved")
@@ -198,12 +198,12 @@ pub(super) fn decision(
     is_approved: bool,
     note: Option<&str>,
 ) -> String {
-    decided(command, by, is_approved, Held::Once, note)
+    decided(command, deciders(by)[0], is_approved, Held::Once, note)
 }
 
 /// An approval of `command`, which holds as `held` says.
 pub(super) fn approval(command: &str, by: CrewSpeaker, held: Held, note: Option<&str>) -> String {
-    decided(command, by, true, held, note)
+    decided(command, deciders(by)[0], true, held, note)
 }
 
 /// `command`, approved for the rest of the task or as its script is in the goal, asked for
@@ -214,7 +214,8 @@ pub(super) fn approved_again(command: &str, by: CrewSpeaker, held: Held) -> Stri
     } else {
         "It was approved for the rest of this task."
     };
-    format!("{} {how} {RUN_ONCE}\n{command}", heading(by, true))
+    let heading = heading_of(deciders(by)[0], true);
+    format!("{heading} {how} {RUN_ONCE}\n{command}")
 }
 
 /// `command`, which rule `rule` covers, as `written`.
@@ -229,14 +230,23 @@ pub(in crate::crew) fn approved_by_rule(command: &str, rule: &str, written: &str
 const RUN_ONCE: &str = "Run it once, exactly as you asked it, from the same folder, then go on. This approves \
      nothing else:";
 
-fn decided(
+#[cfg(test)]
+thread_local! {
+    /// How many decisions this thread has worded.
+    pub(super) static WORDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The whole of a decision of `who`'s, word for word.
+pub(super) fn decided(
     command: &str,
-    by: CrewSpeaker,
+    who: &str,
     is_approved: bool,
     held: Held,
     note: Option<&str>,
 ) -> String {
-    let heading = heading(by, is_approved);
+    #[cfg(test)]
+    WORDED.set(WORDED.get() + 1);
+    let heading = heading_of(who, is_approved);
     let then = if is_approved {
         RUN_ONCE
     } else {

@@ -9,8 +9,8 @@
 <h1 align="center">Claude Manager</h1>
 
 <p align="center">
-  <b>Let Claude reach without bounds, truly serving all humanity.</b><br>
-  We leave Claude entirely intact, and simply help you keep to its user agreement with ease.
+  <b>Let your AI reach without bounds, truly serving all humanity.</b><br>
+  We leave the original programs intact, and simply help you keep to their terms with ease.
 </p>
 
 <p align="center">

@@ -107,7 +107,7 @@ describe('the folder chip before the first message', () => {
     const menu = await openMenu(user);
     const items = within(menu).getAllByRole('menuitemradio');
     expect(items.map((item) => item.textContent)).toEqual([
-      '這臺電腦不用選資料夾，適合排查問題等小任務',
+      '這台電腦不用選資料夾，適合排查問題等小任務',
       'app~/Developer',
       'website~/Developer',
     ]);
@@ -122,7 +122,7 @@ describe('the folder chip before the first message', () => {
     });
     const { user } = await row();
     const menu = await openMenu(user);
-    await user.click(within(menu).getByRole('menuitemradio', { name: /^這臺電腦/ }));
+    await user.click(within(menu).getByRole('menuitemradio', { name: /^這台電腦/ }));
     await waitFor(() => expect(useTerminalStore.getState().tabs[TAB]).toBeUndefined());
     const [opened] = Object.values(useTerminalStore.getState().tabs).filter(
       (tab) => tab.id !== 'tab-before' && tab.id !== 'tab-after',
@@ -270,7 +270,7 @@ describe('a conversation on this computer', () => {
       order: state.order,
     }));
     await row({ connection });
-    expect(await screen.findByRole('button', { name: '這臺電腦' })).toHaveTextContent('這臺電腦');
+    expect(await screen.findByRole('button', { name: '這台電腦' })).toHaveTextContent('這台電腦');
     expect(screen.queryByRole('checkbox', { name: 'Worktree', hidden: true })).toBeNull();
   });
 });

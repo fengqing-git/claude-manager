@@ -1,5 +1,5 @@
 //! The words the computer puts in a title, in the language a phone said it uses: 「貼上的內容」
-//! and 「這臺電腦」, as the app's own strings word them.
+//! and 「這台電腦」, as the app's own strings word them.
 
 use cm_remote::api::list_rules::TitleWords;
 
@@ -32,7 +32,7 @@ impl Language {
 
     pub(crate) fn words(self) -> TitleWords<'static> {
         let (pasted, this_computer) = match self {
-            Self::Traditional => ("貼上的內容", "這臺電腦"),
+            Self::Traditional => ("貼上的內容", "這台電腦"),
             Self::Simplified => ("粘贴的内容", "这台电脑"),
             Self::Japanese => ("貼り付けた内容", "このコンピュータ"),
             Self::English => ("Pasted content", "This computer"),

@@ -36,6 +36,14 @@ fn the_title_leaves_out_what_the_person_did_not_type() {
             "幫我看",
         ),
         (
+            "\n\n<pasted_content id=\"b191\">\nTraceback\n</pasted_content id=\"b191\">\n幫我看",
+            "幫我看",
+        ),
+        (
+            "\n\n<pasted_content id=\"b191\">\nTraceback\n</pasted_content id=\"b191\">\n",
+            "Traceback",
+        ),
+        (
             "<?xml version=\"1.0\"?><!-- note -->\n<b>Bold</b> words",
             "Bold</b> words",
         ),

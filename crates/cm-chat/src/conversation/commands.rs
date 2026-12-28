@@ -84,8 +84,8 @@ impl Conversation {
                     // What waits goes once it is over, as after a stopped turn.
                 } else if !self.turn.is_running {
                     self.stop_before_turn();
-                } else if !self.interrupts_now() {
-                    self.request(Request::Bridge(BridgeCommand::Abort { note: None }));
+                } else if !self.interrupts_now(true) {
+                    self.request(Request::Bridge(BridgeCommand::STOP));
                 }
                 Ok(ChatCommandResult::Done)
             }
@@ -147,6 +147,7 @@ impl Conversation {
             is_held: false,
             is_person: true,
             refusals: 0,
+            in_vain: 0,
         }
     }
 
@@ -260,15 +261,12 @@ impl Conversation {
     }
 
     /// The failed head, or what a limit keeps, goes again, at once or when a running turn ends.
-    /// One with images first clears the box of those an earlier try may have left there; words
-    /// alone never take a picture the person may have pasted there.
+    /// What an earlier try left in the box makes way first; any other picture there is the
+    /// person's, and stays.
     fn retry(&mut self) -> CommandOutcome {
         if self.queue.is_head_failed() || self.queue.is_holding() {
             if self.terminal_need().is_some() {
                 return Err(CommandRefused::Busy(CannotSend::InTerminal));
-            }
-            if self.limit.is_none() && self.queue.head_has_images() {
-                self.delivery.expect_leftover();
             }
             self.queue.release();
             self.pump();

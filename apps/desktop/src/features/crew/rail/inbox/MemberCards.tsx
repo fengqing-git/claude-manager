@@ -7,6 +7,10 @@ import { useTranslation } from 'react-i18next';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
 import type { CrewScript } from '@/ipc/types';
 import { spacedName } from '@/lib/quotes';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { CommandPieces } from '@/ui/CommandPieces';
+import { classNames } from '@/ui/classNames';
+import { commandParts } from '@/ui/commandText';
 import { TextArea } from '@/ui/TextArea';
 import { AlwaysAllow } from '../../approval/AlwaysAllow';
 import { CommandSummary, LeadAdvice } from '../../approval/ApprovalWords';
@@ -14,7 +18,6 @@ import { CommandReveal } from '../../approval/CommandReveal';
 import { draftKeyOf } from '../../model/inbox';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
-import { commandParts } from '../../task/commandText';
 import { programPrompt } from '../../task/taskModel';
 import { TalkButton } from '../../ui/TalkButton';
 import { CardHead, CardText } from './CardParts';
@@ -139,18 +142,9 @@ function ShownCommand({ command, isFolded = false }: { command: string; isFolded
   const parts = useMemo(() => commandParts(command), [command]);
   const hasHidden = parts.some((part) => part.isHidden);
   const whole = (
-    <pre className={styles.command}>
+    <pre className={classNames(styles.command, AS_WRITTEN)}>
       <code>
-        {parts.map((part, index) =>
-          part.isHidden ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one fixed command.
-            <mark key={index} className={styles.hidden}>
-              {part.text}
-            </mark>
-          ) : (
-            part.text
-          ),
-        )}
+        <CommandPieces parts={parts} hidden={styles.hidden} />
       </code>
     </pre>
   );
@@ -189,7 +183,7 @@ function ScriptMark({
           {t('crew.script.marker', { change: t(`crew.script.short.${script.change}`) })}
         </span>
         <code className={styles.scriptPath} title={script.path}>
-          <bdi>{script.path}</bdi>
+          <bdi className={AS_WRITTEN}>{script.path}</bdi>
         </code>
       </span>
       <Button

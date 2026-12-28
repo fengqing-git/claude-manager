@@ -3,7 +3,6 @@
 //! stops. The hub and its connections never count as activity.
 
 use std::sync::{Arc, Weak};
-use std::time::Duration;
 
 use cm_instance::{
     InstanceState, MCP_ACCOUNT, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION, SessionCommand,
@@ -13,18 +12,12 @@ use cm_proto::ApiError;
 use futures::future::BoxFuture;
 use serde_json::{Map, Value};
 use tokio::sync::watch;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::RealAccount;
 use crate::errors::Chain;
 use crate::mcp::session::{NoTools, tools_late};
-use crate::mcp::{self, Ended, GuestPipe, GuestProcess, Launcher, SessionTools, codex};
-
-const FIRST_PAUSE: Duration = Duration::from_secs(2);
-const MAX_PAUSE: Duration = Duration::from_secs(300);
-/// A hub that ran this long counts as healthy: the next restart comes quickly again.
-const HEALTHY_RUN: Duration = Duration::from_secs(120);
+use crate::mcp::{self, GuestPipe, GuestProcess, Launcher, SessionTools, codex};
 
 /// Starts bridge programs in the account's Linux, as long as the account exists.
 struct AccountLauncher(Weak<RealAccount>);
@@ -107,51 +100,28 @@ async fn wait_until(
     }
 }
 
-/// Runs the hub over and over, pausing longer each time it ends early; returns only when the
-/// account is gone.
+/// Has the account's hub running; returns only when the account is gone.
 async fn run_hubs(account: Weak<RealAccount>, connections: CancellationToken) {
-    let mut pause = FIRST_PAUSE;
-    loop {
-        let Some(current) = account.upgrade() else {
-            return;
-        };
-        let (host, bridge, instance) = (
-            Arc::clone(&current.services.mcp),
-            Arc::clone(&current.mcp),
-            current.id,
-        );
-        let opened = current
-            .runtime
-            .open_service(vec![MCP_BRIDGE.to_owned(), "hub".to_owned()])
-            .await;
-        drop(current);
-        let started = Instant::now();
-        match opened {
-            Ok(handle) => {
-                let launcher: Arc<dyn Launcher> = Arc::new(AccountLauncher(account.clone()));
-                let hub = mcp::from_session(handle, "hub");
-                match mcp::serve(hub, bridge, host, launcher, connections.clone()).await {
-                    Ended::Exited if started.elapsed() >= HEALTHY_RUN => {
-                        tracing::info!(%instance, "the MCP hub ended; starting it again");
-                    }
-                    Ended::Exited => {
-                        tracing::warn!(%instance, pause_s = pause.as_secs(), "the MCP hub ended early");
-                    }
-                    Ended::Broken(reason) => {
-                        tracing::warn!(%instance, reason, pause_s = pause.as_secs(), "stopped an MCP hub that misbehaved");
-                    }
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%instance, error = %Chain(&error), pause_s = pause.as_secs(), "could not start the MCP hub");
-            }
+    let Some(current) = account.upgrade() else {
+        return;
+    };
+    let (host, bridge) = (Arc::clone(&current.services.mcp), Arc::clone(&current.mcp));
+    drop(current);
+    let launcher: Arc<dyn Launcher> = Arc::new(AccountLauncher(account.clone()));
+    let open = || {
+        let account = account.clone();
+        async move {
+            let account = account.upgrade()?;
+            let argv = vec![MCP_BRIDGE.to_owned(), "hub".to_owned()];
+            let opened = account.runtime.open_service(argv).await;
+            Some(
+                opened
+                    .map(|handle| mcp::from_session(handle, "hub"))
+                    .map_err(|error| Chain(&error).to_string()),
+            )
         }
-        if started.elapsed() >= HEALTHY_RUN {
-            pause = FIRST_PAUSE;
-        }
-        tokio::time::sleep(pause).await;
-        pause = (pause * 2).min(MAX_PAUSE);
-    }
+    };
+    mcp::keep_hub(&bridge, &host, &launcher, &connections, open).await;
 }
 
 /// Keeps the account's servers in the settings of its Codex; returns only when the account is

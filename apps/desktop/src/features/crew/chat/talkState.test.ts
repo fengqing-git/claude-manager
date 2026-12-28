@@ -71,6 +71,20 @@ describe('the chip beside a goal that Codex leads', () => {
   });
 });
 
+describe('the chip beside a goal whose lead’s program broke off', () => {
+  const delay = { reason: 'claude' as const, since: iso(START_MS) };
+
+  it('says that it starts, whichever agent leads', () => {
+    expect(chip({ delay }, open('codex'))).toBe('準備中');
+    expect(chip({ delay }, open('claude', { desktop: DESKTOP }))).toBe('準備中');
+    expect(chip({ delay })).toBe('準備中');
+  });
+
+  it('goes on saying what comes before that', () => {
+    expect(chip({ delay, menuSince: iso(START_MS) }, open('claude'))).toBe('等待中');
+  });
+});
+
 describe('the chip beside a goal that Claude leads', () => {
   it('says that it starts until the plugin in Claude Code says hello', () => {
     expect(chip({}, open('claude'))).toBe('準備中');

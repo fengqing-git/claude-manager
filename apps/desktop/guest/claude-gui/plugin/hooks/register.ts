@@ -78,7 +78,10 @@ const PLAN_TOOL = 'mcp__cm__update_plan';
 const MAX_EFFORT_ARGS_CHARS = 100;
 const MAX_IN_FLIGHT_TASKS = 200;
 const MAX_REF_TEXT_CHARS = 200;
-/** As much of a prompt's row as tells it from any other. */
+/**
+ * As much of a prompt's row as tells it from any other (`MAX_READ_UNITS`,
+ * crates/cm-chat/src/conversation/reach/mod.rs).
+ */
 const MAX_READ_TEXT_CHARS = 20_000;
 /**
  * The commands the view runs for its model menu and its MCP list, whose answer it hears from the

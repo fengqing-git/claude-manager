@@ -8,7 +8,9 @@ use super::{
     MAX_LIVE_NAME_LEN, MAX_LIVE_PLAINTEXT, MAX_LIVE_QUESTION_LEN, MAX_LIVE_ROUTE_LEN,
     MAX_LIVE_STEP_TEXT_LEN, MAX_LIVE_TITLE_LEN, MAX_LIVE_TOOL_LEN,
 };
-use crate::text::{cut_text, fit_text};
+use crate::api::reads_as_written;
+use crate::push::limits::MAX_CREW_ID_LEN;
+use crate::text::{Text, check_text, cut_text, fit_text};
 
 /// The computer's name when nothing else is left to leave out.
 const SHORTEST_NAME_LEN: usize = 16;
@@ -99,11 +101,18 @@ impl LiveSummary {
         }
         if let Some(need) = &mut self.y {
             need.w = shown(need.w.take(), MAX_LIVE_MEMBER_LEN);
+            need.t = need.t.take().filter(|task| is_id(task));
+            need.h = shown(need.h.take(), MAX_LIVE_TITLE_LEN);
             need.tl = shown(need.tl.take(), MAX_LIVE_TOOL_LEN);
             if let Some(question) = need.q.take() {
                 let (cut, is_cut) = cut_text(&question, MAX_LIVE_QUESTION_LEN);
+                let is_whole = !need.qc && cut == question && reads_as_written(&question);
                 need.qc |= is_cut;
                 need.q = Some(cut).filter(|cut| !cut.is_empty());
+                if need.asks_command() && !is_whole {
+                    need.q = None;
+                    need.qc = false;
+                }
             }
             settle_acts(need);
         }
@@ -127,10 +136,11 @@ fn settle_acts(need: &mut LiveNeed) {
 }
 
 fn drop_need_words(need: &mut LiveNeed) -> bool {
-    let had = need.q.is_some() || need.tl.is_some();
+    let had = need.q.is_some() || need.tl.is_some() || need.h.is_some();
     need.q = None;
     need.qc = false;
     need.tl = None;
+    need.h = None;
     settle_acts(need);
     had
 }
@@ -138,6 +148,10 @@ fn drop_need_words(need: &mut LiveNeed) -> bool {
 fn shown(text: Option<String>, limit: usize) -> Option<String> {
     text.map(|text| fit_text(&text, limit))
         .filter(|text| !text.is_empty())
+}
+
+fn is_id(id: &str) -> bool {
+    check_text(id, Text::Identifier, MAX_CREW_ID_LEN, "a crew id").is_ok()
 }
 
 fn is_route(route: &str) -> bool {

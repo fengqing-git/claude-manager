@@ -41,6 +41,7 @@ import { LeadQueue } from './LeadQueue';
 import { LeadTranscript } from './LeadTranscript';
 import { clearSaid, useSaid } from './outbox';
 import { useChatReadiness } from './queueModel';
+import { Reconnecting } from './Reconnecting';
 import { TerminalPane } from './TerminalPane';
 import { RecordLine } from './takeOver/RecordLine';
 import { TakeOverDialog } from './takeOver/TakeOverDialog';
@@ -309,6 +310,7 @@ export function GoalConversation({
                   }
                 />
               )}
+              <Reconnecting goal={goal} />
               <LeadComposer project={project} target={{ kind: 'chat', chatKey, goal }} />
               <LeadDelay goal={goal} />
             </div>

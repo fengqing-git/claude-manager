@@ -59,7 +59,7 @@ pub fn row_json() -> Value {
         "chat": chat_json(), "project": PROJECT, "title": "修正登入頁", "titleFrom": "custom",
         "isCustom": true, "automatic": "Fix the login page", "pin": 0, "createdAt": AT,
         "updatedAt": AT, "state": "needsApproval",
-        "need": { "kind": "approval", "tool": "Bash", "subject": "npm test" },
+        "need": { "kind": "approval", "tool": "Bash", "subject": "npm test" }, "askedBy": "claude",
         "isUnseen": false, "isBackground": false, "isLinuxOnly": false, "worktree": "fix-login",
         "origin": { "kind": "account", "account": INSTANCE }, "said": "Fix the login page",
         "tasks": [{

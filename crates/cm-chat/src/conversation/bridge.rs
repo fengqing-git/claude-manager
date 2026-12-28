@@ -105,7 +105,10 @@ impl Conversation {
                 decision,
                 label,
             } => self.on_answered(&id, decision, label.as_deref()),
-            BridgeMessage::Event { event } => self.on_event(&event),
+            BridgeMessage::Event { event } => {
+                self.delivery.plugin_says();
+                self.on_event(&event);
+            }
             // Sub-sessions' requests, files, notes, history and worktrees are the daemon's own.
             _ => {}
         }
@@ -167,6 +170,7 @@ impl Conversation {
             self.controls.picked_model = self.launched_model.clone();
         }
         self.has_hello = true;
+        self.delivery.plugin_is_back();
         self.trust = None;
         self.await_first_mode();
         let desktop = self.desktop_mut();

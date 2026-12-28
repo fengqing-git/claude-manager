@@ -2,7 +2,7 @@
 //! ([`super::super::crew_decisions`]), threads of a goal's board handed to the person, workers
 //! that cannot work, alerts, and what goes with a project.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use cm_proto::{CrewInbox, CrewInboxKind, CrewLineup, CrewWorker, CrewWorkerState};
 use jiff::Timestamp;
@@ -13,10 +13,17 @@ use super::super::crew_decisions::Change;
 use super::super::policy::NEEDS_YOU_AFTER;
 use super::{CrewPolicy, SEEN_AFTER, Subject};
 
+/// What a thread is told with: it may be handed to the person again.
+fn handed(key: &str, at: Timestamp) -> String {
+    format!("{key}@{}", at.as_millisecond())
+}
+
 impl CrewPolicy {
     /// What a lineup that was proposed or decided settles.
     pub(crate) fn lineup(&mut self, lineup: &CrewLineup, now: Instant) -> Option<Subject> {
-        let change = self.decisions.lineup(lineup, self.started);
+        let (subject, record) = (Subject::Decision(lineup.goal.clone()), &self.record);
+        let knows = |key: &str, at| record.knows(&subject, key, at);
+        let change = self.decisions.lineup(lineup, knows);
         self.decided(&lineup.goal, change, now)
     }
 
@@ -25,11 +32,11 @@ impl CrewPolicy {
         let subject = Subject::Decision(goal.to_owned());
         match change {
             Change::New => {
-                self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+                self.begins(subject, now);
                 None
             }
             Change::Gone => {
-                self.checks.remove(&subject);
+                self.ends(&subject);
                 Some(subject)
             }
             Change::Same => None,
@@ -37,16 +44,15 @@ impl CrewPolicy {
     }
 
     /// What waits for the person in a project changed: a thread newly handed to them is told,
-    /// and a goal none waits in any more settles. Threads that waited before the daemon started
-    /// are no news.
+    /// and a goal none waits in any more settles.
     pub(crate) fn inbox(&mut self, inbox: &CrewInbox, now: Instant) -> Vec<Subject> {
-        let mut found: HashMap<String, Vec<(String, Timestamp)>> = HashMap::new();
+        let mut found: HashMap<String, BTreeMap<String, Timestamp>> = HashMap::new();
         for item in &inbox.items {
             if let (CrewInboxKind::Thread, Some(goal)) = (item.kind, &item.goal) {
                 found
                     .entry(goal.clone())
                     .or_default()
-                    .push((item.key.clone(), item.at));
+                    .insert(item.key.clone(), item.at);
             }
         }
         let goals: BTreeSet<String> = self
@@ -60,24 +66,41 @@ impl CrewPolicy {
         for goal in goals {
             let subject = Subject::Thread(goal.clone());
             let now_waiting = found.remove(&goal).unwrap_or_default();
-            let before = self.threads.remove(&goal).map(|(_, keys)| keys);
+            let before = self.threads.remove(&goal).map(|(_, threads)| threads);
+            for (key, at) in before.iter().flatten() {
+                if !now_waiting.contains_key(key) {
+                    self.record.went(&subject, &handed(key, *at));
+                }
+            }
             if now_waiting.is_empty() {
                 if before.is_some() {
-                    self.checks.remove(&subject);
+                    self.ends(&subject);
                     settled.push(subject);
                 }
                 continue;
             }
             let is_new = now_waiting.iter().any(|(key, at)| {
-                *at >= self.started && before.as_ref().is_none_or(|before| !before.contains(key))
+                before
+                    .as_ref()
+                    .is_none_or(|before| !before.contains_key(key))
+                    && !self.record.knows(&subject, &handed(key, *at), *at)
             });
             if is_new {
-                self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+                self.begins(subject, now);
             }
-            let keys = now_waiting.into_iter().map(|(key, _)| key).collect();
-            self.threads.insert(goal, (inbox.project.clone(), keys));
+            self.threads
+                .insert(goal, (inbox.project.clone(), now_waiting));
         }
         settled
+    }
+
+    /// The goal's threads that wait for the person, as they are told.
+    pub(super) fn threads_waiting(&self, goal: &str) -> BTreeSet<String> {
+        let waiting = self.threads.get(goal).into_iter();
+        waiting
+            .flat_map(|(_, threads)| threads)
+            .map(|(key, at)| handed(key, *at))
+            .collect()
     }
 
     pub(crate) fn alert(&mut self, alert: Alert, now: Instant) {
@@ -131,7 +154,7 @@ impl CrewPolicy {
             is_kept
         });
         for subject in &settled {
-            self.checks.remove(subject);
+            self.ends(subject);
         }
         let of_goals = self.goals.iter().map(|(id, (_, of))| (id, of));
         let of_threads = self.threads.iter().map(|(id, (of, _))| (id, of));

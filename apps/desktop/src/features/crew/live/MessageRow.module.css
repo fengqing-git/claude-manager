@@ -1,7 +1,7 @@
 /*
  * Messages to the helper sit on the right, as the person's prompts do in the chat. The person's
  * own take the chat's bubble; the leader's Claude speaks in a quiet one, its account named above,
- * and so does a plugin, by its name: neither is the person.
+ * and so do a plugin and Claude Manager, by their names: none of them is the person.
  */
 .message {
   display: flex;
@@ -38,7 +38,8 @@
 }
 
 .message[data-from="leader"] .bubble,
-.message[data-from="plugin"] .bubble {
+.message[data-from="plugin"] .bubble,
+.message[data-from="check"] .bubble {
   border-radius: var(--radius-tile);
   background: var(--cc-bubble-quiet);
   color: var(--cc-text);
@@ -46,11 +47,11 @@
 }
 
 /* 駕駛員's words are Markdown, with its own breaks between blocks. */
-.message[data-from="leader"] .bubble {
+.message .bubble[data-markdown] {
   white-space: normal;
 }
 
-.message[data-from="leader"] .bubble > :first-child {
+.message .bubble[data-markdown] > :first-child {
   color: inherit;
   font-size: inherit;
   line-height: inherit;

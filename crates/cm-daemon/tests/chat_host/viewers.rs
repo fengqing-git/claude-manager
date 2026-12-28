@@ -21,7 +21,8 @@ async fn a_new_viewer_takes_over_and_the_old_one_is_told() {
         let mut starter = held
             .start_role(&host.id, role, held.program(&program, tty))
             .await;
-        output_until(&mut starter, |bytes| contains(bytes, "up")).await;
+        // The end of the line may come by itself.
+        output_until(&mut starter, |bytes| contains(bytes, "\n")).await;
         let mut second = held.attach(&host.id, role, None).await.unwrap();
         let watched = watch(&mut second, |_| true).await;
         assert!(contains(&watched.replayed(), "up"));

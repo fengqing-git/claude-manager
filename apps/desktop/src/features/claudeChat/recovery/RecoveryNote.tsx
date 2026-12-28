@@ -19,22 +19,31 @@ const REBUILDING = {
  * waits for the new `claude`. A stopped one is the tab's to tell, with 「繼續」.
  */
 export function RecoveryNote({ tabId }: { tabId: string }) {
-  const { t } = useTranslation();
   const program = useProgramName(tabId);
   const recovery = useHostRecovery(tabId);
   if (recovery?.state !== 'rebuilding') return null;
+  return <RebuildingNote cause={recovery.cause} attempt={recovery.attempt} program={program} />;
+}
+
+/** That line, also for a conversation no tab holds; which try it is stays out where unknown. */
+export function RebuildingNote({
+  cause,
+  attempt = 1,
+  program,
+}: {
+  cause: ChatRecoveryCause;
+  attempt?: number;
+  program: string;
+}) {
+  const { t } = useTranslation();
   return (
     <p className={styles.note} role="status">
       <Spinner size="small" className={styles.spinner} />
-      <span className={styles.what}>
-        {t(REBUILDING[recovery.cause] ?? REBUILDING.unknown, { program })}
-      </span>
+      <span className={styles.what}>{t(REBUILDING[cause] ?? REBUILDING.unknown, { program })}</span>
       <span className={styles.hint}>
-        {recovery.attempt > 1 && (
+        {attempt > 1 && (
           <>
-            <span className={styles.attempt}>
-              {t('chat.recovery.attempt', { attempt: recovery.attempt })}
-            </span>
+            <span className={styles.attempt}>{t('chat.recovery.attempt', { attempt })}</span>
             <span aria-hidden="true"> · </span>
           </>
         )}

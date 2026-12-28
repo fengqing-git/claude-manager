@@ -2,8 +2,8 @@ use pretty_assertions::assert_eq;
 
 use super::*;
 use crate::crew_asks::{CrewAskRecord, CrewDecisionFilter, KEPT_CREW_ASKS};
-use crate::crew_tasks::CrewTaskFilter;
 use crate::crew_tasks::tests::{at, goal, task, with_goal};
+use crate::crew_tasks::{CrewHistoryRecord, CrewTaskFilter};
 use crate::crew_watches::CrewWatchRecord;
 
 fn with_task() -> (tempfile::TempDir, Store) {
@@ -162,6 +162,63 @@ fn an_open_asks_body_changes_until_it_is_settled() {
         .unwrap();
     assert!(!store.set_crew_ask_body("qaaaaa", "{}").unwrap());
     assert_eq!(store.crew_ask("qaaaaa").unwrap().unwrap().body, body);
+}
+
+#[test]
+fn a_conversation_knows_the_commands_decided_for_its_task_alone() {
+    let (_dir, mut store, _) = with_goal();
+    let mut working = task("taaaaa", "oaaaaa", "working");
+    working.session = Some("S1".into());
+    let others = task("tbbbbb", "oaaaaa", "working");
+    store
+        .add_crew_tasks(&[(working, "Do it.".into()), (others, "Do that.".into())])
+        .unwrap();
+    // An earlier conversation of the same task's, another task's, and the goal's lead's.
+    for (session, id) in [("S0", "taaaaa"), ("s2", "tbbbbb"), ("s3", "oaaaaa")] {
+        store.keep_crew_session(session, id).unwrap();
+    }
+    let decided = |id: &str, task: &str, second: i64| CrewAskRecord {
+        task: Some(task.into()),
+        kind: "command".into(),
+        body: r#"{"command":"git push"}"#.into(),
+        state: "answered".into(),
+        answer: Some("approved".into()),
+        answered_by: Some("lead".into()),
+        created_at: at(second),
+        answered_at: Some(at(second + 1)),
+        ..ask(id)
+    };
+    let first = decided("kbbbbb", "taaaaa", 4);
+    let second = decided("kaaaaa", "taaaaa", 6);
+    let question = CrewAskRecord {
+        task: Some("taaaaa".into()),
+        ..ask("qaaaaa")
+    };
+    for record in [&second, &first, &decided("kccccc", "tbbbbb", 5), &question] {
+        store.add_crew_ask(record).unwrap();
+    }
+    let known = |session: &str| store.crew_commands_decided_in(session).unwrap();
+    for session in ["s0", "s1", "S1"] {
+        assert_eq!(known(session), [first.clone(), second.clone()], "{session}");
+    }
+    assert_eq!(known("S2"), [decided("kccccc", "tbbbbb", 5)]);
+    assert_eq!(known("s3"), []);
+    assert_eq!(known("s4"), []);
+
+    // Moved to another goal, it leaves what was decided in this one here.
+    store.save_crew_goal(&goal("obbbbb")).unwrap();
+    let moved = CrewHistoryRecord {
+        at: at(7),
+        speaker: Some("lead".into()),
+        what: "moved".into(),
+        text: None,
+        plugin: None,
+    };
+    store
+        .set_crew_task_goal("taaaaa", "obbbbb", &moved)
+        .unwrap();
+    let known = |session: &str| store.crew_commands_decided_in(session).unwrap();
+    assert_eq!(known("s1"), [first, second]);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! What a goal asks the person beside what it waits for ([`super::crew`]): the questions of its
 //! lead and the lines its reports have for them, a card waiting in its lead's chat, and lineups
-//! to decide. Each new one is told once, and so is each reminder of a question's due time; none
-//! of before the daemon started.
+//! to decide. Each is told once, and so is each reminder of a question's due time, whichever
+//! daemon did ([`super::crew_told`]).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -36,8 +36,18 @@ impl Pending {
 #[derive(Debug, Default)]
 pub(crate) struct Decisions(HashMap<String, Pending>);
 
+/// What names a lineup among all that waits in its goal.
+fn of_lineup(id: &str) -> String {
+    format!("lineup:{id}")
+}
+
 impl Decisions {
-    pub(crate) fn goal(&mut self, goal: &CrewGoal, started: Timestamp) -> Change {
+    /// `knows` says whether something was told already, by what names it and when it came.
+    pub(crate) fn goal(
+        &mut self,
+        goal: &CrewGoal,
+        knows: impl Fn(&str, Timestamp) -> bool,
+    ) -> Change {
         let asks = goal.asks.iter().flat_map(|ask| {
             let reminded = ask.reminded.map(|reminded| {
                 let stage = match reminded.stage {
@@ -54,7 +64,7 @@ impl Decisions {
         let found: Vec<(String, Timestamp)> = asks.chain(card).collect();
         let before = self.0.get(&goal.id);
         let is_new = found.iter().any(|(key, at)| {
-            *at >= started && before.is_none_or(|before| !before.asks.contains(key))
+            before.is_none_or(|before| !before.asks.contains(key)) && !knows(key, *at)
         });
         let found = found.into_iter().map(|(key, _)| key).collect();
         self.change(&goal.id, &goal.project, is_new, |pending| {
@@ -62,13 +72,18 @@ impl Decisions {
         })
     }
 
-    pub(crate) fn lineup(&mut self, lineup: &CrewLineup, started: Timestamp) -> Change {
+    pub(crate) fn lineup(
+        &mut self,
+        lineup: &CrewLineup,
+        knows: impl Fn(&str, Timestamp) -> bool,
+    ) -> Change {
         let is_pending = lineup.state == TeamLineupState::Pending;
         let is_known = self
             .0
             .get(&lineup.goal)
-            .is_some_and(|pending| pending.lineups.contains(&lineup.id));
-        let is_new = is_pending && !is_known && lineup.created_at >= started;
+            .is_some_and(|pending| pending.lineups.contains(&lineup.id))
+            || knows(&of_lineup(&lineup.id), lineup.created_at);
+        let is_new = is_pending && !is_known;
         self.change(&lineup.goal, &lineup.project, is_new, |pending| {
             if is_pending {
                 pending.lineups.insert(lineup.id.clone());
@@ -104,6 +119,15 @@ impl Decisions {
 
     pub(crate) fn has(&self, goal: &str) -> bool {
         self.0.contains_key(goal)
+    }
+
+    /// All that waits in `goal`, by what names it.
+    pub(crate) fn waiting(&self, goal: &str) -> BTreeSet<String> {
+        let Some(pending) = self.0.get(goal) else {
+            return BTreeSet::new();
+        };
+        let lineups = pending.lineups.iter().map(|id| of_lineup(id));
+        pending.asks.iter().cloned().chain(lineups).collect()
     }
 
     /// The goal went: whether anything of it waited.

@@ -5,6 +5,7 @@ import {
   type CardLine,
   isDaemonsOwn,
   lineText,
+  overwritten,
   readCardLines,
   ruleWords,
   saidLines,
@@ -117,6 +118,68 @@ describe('what the daemon says on a card', () => {
   });
 });
 
+describe('files it would write over what is there', () => {
+  const added = (path: string) => line('codex_card_file_added', { path }, 'detail');
+  const moved = (to: string, path = '/work/a.txt') =>
+    line('codex_card_file_moved', { path, to }, 'detail');
+  const deleted = (path: string) => line('codex_card_file_deleted', { path }, 'detail');
+  /** The line that lists all files of a card, as the daemon does: five by name. */
+  const all = (...names: string[]) =>
+    line('codex_card_files', { files: names.slice(0, 5), count: names.length }, 'subject');
+
+  it('are named in every language: a new one shortly, a moved one by where to', () => {
+    const lines = [added('/work/src/new.txt'), moved('/work/b/a.txt')];
+    expect(LANGUAGES.map((language) => overwritten(lines, i18n.getFixedT(language)))).toEqual([
+      '已經有的話，會整個換掉：new.txt、/work/b/a.txt。',
+      '已经有的话，会整个换掉：new.txt、/work/b/a.txt。',
+      'すでにある場合は内容がすべて置き換わります：new.txt、/work/b/a.txt',
+      'This replaces anything already in new.txt, /work/b/a.txt.',
+    ]);
+  });
+
+  it('are counted where the daemon would only count them', () => {
+    const lines = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => added(`/work/${name}`));
+    expect(overwritten(lines, t)).toBe('已經有的話，會整個換掉：a、b、c、d、e 等 7 個檔案。');
+  });
+
+  it.each([
+    ['only edited', [], '/w/a/x.md'],
+    ['deleted', [deleted('/w/b/x.md')], '/w/a/x.md'],
+    ['moved away', [moved('/w/c/y.md', '/w/b/x.md')], '/w/a/x.md、/w/c/y.md'],
+    ['new as well', [added('/w/b/x.md')], '/w/a/x.md、/w/b/x.md'],
+  ])('are told by their paths from another of that name, one that is %s', (_, others, files) => {
+    const lines = [all('x.md', 'x.md'), added('/w/a/x.md'), ...others];
+    expect(overwritten(lines, t)).toBe(`已經有的話，會整個換掉：${files}。`);
+    // Whatever else is on the card keeps its short name.
+    const more = [all('x.md', 'x.md', 'z.md'), ...lines.slice(1), added('/w/z.md')];
+    expect(overwritten(more, t)).toBe(`已經有的話，會整個換掉：${files}、z.md。`);
+  });
+
+  it('are told by their paths from one that would move to that name', () => {
+    const lines = [all('x.md', 'old.md'), added('/w/a/x.md'), moved('/w/b/x.md', '/w/b/old.md')];
+    expect(overwritten(lines, t)).toBe('已經有的話，會整個換掉：/w/a/x.md、/w/b/x.md。');
+  });
+
+  it('are told by their paths where the card does not name every other file', () => {
+    const names = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'x.md'];
+    expect(overwritten([all(...names), added('/w/x.md')], t)).toBe(
+      '已經有的話，會整個換掉：/w/x.md。',
+    );
+    // As it does where each has a line of its own, and where there are five at most.
+    const each = [all(...names), added('/w/x.md'), ...names.slice(0, 5).map(deleted)];
+    expect(overwritten(each, t)).toBe('已經有的話，會整個換掉：x.md。');
+    const few = [all(...names.slice(1)), added('/w/x.md')];
+    expect(overwritten(few, t)).toBe('已經有的話，會整個換掉：x.md。');
+  });
+
+  it('are none where files are only edited or deleted, or none is named', () => {
+    const gone = deleted('/work/a.txt');
+    expect(overwritten([gone, line('codex_card_files', FILES, 'subject')], t)).toBeNull();
+    expect(overwritten([line('codex_card_file_added'), moved('')], t)).toBeNull();
+    expect(overwritten([], t)).toBeNull();
+  });
+});
+
 describe('a folder it would open', () => {
   const says = (folder: string) =>
     saidLines([line('codex_card_opens_folder', { folder })], english)[0]?.text;
@@ -162,8 +225,8 @@ describe('the lines of a card', () => {
   it('are split into what is said of it, what an always means and what it is about', () => {
     const lines = read(given);
     expect(saidLines(lines, t)).toEqual([
-      { text: '會刪除 a.txt。', isTelling: true },
-      { text: 'Codex 說：「Tidy up」', isTelling: false },
+      { text: '會刪除 a.txt。', isTelling: true, isGiven: true },
+      { text: 'Codex 說：「Tidy up」', isTelling: false, isGiven: false },
     ]);
     expect(ruleWords(lines, t)).toMatch(/^如果選「之後都允許」/);
     expect(subjectWords(lines, english)).toBe('a.txt, b.txt');

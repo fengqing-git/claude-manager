@@ -151,6 +151,19 @@ describe('a command Codex asks about', () => {
     expect(within(card).getAllByText(/To check it/)).toHaveLength(1);
   });
 
+  it('names what a reader would not see in what it was given, not in what Codex says', async () => {
+    const reason = 'To\u3000check';
+    const types = { code: 'codex_card_types', params: { command: 'yes\u200d' }, text: '……' };
+    const { card } = await waits('codex', COMMAND, {
+      input,
+      words: [{ ...REASON, params: { reason } }, types],
+    });
+    expect(lines(card)).toEqual([
+      `Codex 說：「${reason}」`,
+      expect.stringContaining('yes⟨U+200D⟩'),
+    ]);
+  });
+
   it('stands out where its own limits stopped it once', async () => {
     const again = { code: 'codex_card_outside_sandbox', text: '……' };
     const { card } = await waits('codex', COMMAND, { input, words: [REASON, again, RULE] });
@@ -258,10 +271,97 @@ it('names every file of a change in the person’s language', async () => {
     ],
   });
   expect(within(card).getByRole('heading')).toHaveTextContent('允許 Edit：new.txt、old.txt？');
-  expect(lines(card)).toEqual(['會刪除 old.txt。']);
+  expect(lines(card)).toEqual(['會刪除 old.txt。', '已經有的話，會整個換掉：new.txt。']);
   expect(within(card).getByRole('group', { name: '完整內容' }).textContent).toBe(
     'new.txt、old.txt\n\n/work/new.txt\n（新檔案）\n+one\n\n/work/old.txt\n（刪除這個檔案）\n-two',
   );
+});
+
+describe('a file Codex would write over one that is there already', () => {
+  const OVERWRITES = '檔案已經有的話，會整個換掉。';
+  const at = (name: string) => `/work/${name}`;
+  const added = (name: string) => ({
+    code: 'codex_card_file_added',
+    params: { path: at(name) },
+    text: `${at(name)}\n（新文件）`,
+    in: 'detail',
+  });
+  const moved = (name: string, to: string) => ({
+    code: 'codex_card_file_moved',
+    params: { path: at(name), to: at(to) },
+    text: `${at(name)}\n（移到 ${at(to)}）`,
+    in: 'detail',
+  });
+  const asked = (tool: string, subject: string, detail: string): CardAsk => ({
+    kind: 'permission',
+    tool,
+    subject,
+    description: '',
+    options: [],
+    detail,
+  });
+  const box = (card: HTMLElement) => within(card).getByRole('group', { name: '完整內容' });
+
+  it('is told of as Claude’s is, where it is the only one', async () => {
+    const line = added('a.txt');
+    const { card } = await waits('codex', asked('Write', 'a.txt', `${line.text}\n+one`), {
+      input: { file_path: at('a.txt'), content: 'one\n' },
+      words: [line],
+    });
+    expect(lines(card)).toEqual([OVERWRITES]);
+    expect(box(card).textContent).toBe('/work/a.txt+1+one');
+  });
+
+  it('is told of once where all of several are new', async () => {
+    const all = [added('a.txt'), added('b.txt')];
+    const detail = ['a.txt、b.txt', ...all.map(({ text }) => `${text}\n+one`)].join('\n\n');
+    const { card } = await waits('codex', asked('Write', 'a.txt、b.txt', detail), { words: all });
+    expect(lines(card)).toEqual([OVERWRITES]);
+    expect(box(card).textContent?.match(/（新檔案）/g)).toHaveLength(2);
+  });
+
+  it('is named among others that are only edited, and so is where one moves to', async () => {
+    const placed = [added('new.txt'), moved('old.txt', 'sub/old.txt')];
+    const detail = [
+      'kept.txt、new.txt、old.txt',
+      `${at('kept.txt')}\n@@ -1 +1 @@\n-one\n+two`,
+      ...placed.map(({ text }) => `${text}\n+one`),
+    ].join('\n\n');
+    const ask = asked('Edit', 'kept.txt、new.txt、old.txt', detail);
+    const { card } = await waits('codex', ask, { words: placed });
+    expect(lines(card)).toEqual(['已經有的話，會整個換掉：new.txt、/work/sub/old.txt。']);
+    const said = within(card).getByText(/會整個換掉/);
+    expect(said.closest('p')).toHaveAttribute('data-telling');
+  });
+
+  it('is told by its path from one of the same name that is only edited', async () => {
+    const [subject, line] = ['x.md、x.md', added('a/x.md')];
+    const all = {
+      code: 'codex_card_files',
+      params: { files: ['x.md', 'x.md'], count: 2 },
+      text: subject,
+      in: 'subject',
+    };
+    const edited = `${at('b/x.md')}\n@@ -1 +1 @@\n-one\n+two`;
+    const detail = [subject, `${line.text}\n+one`, edited].join('\n\n');
+    const { card } = await waits('codex', asked('Edit', subject, detail), { words: [all, line] });
+    expect(lines(card)).toEqual(['已經有的話，會整個換掉：/work/a/x.md。']);
+  });
+
+  it('is named with what a reader would not see in its name', async () => {
+    const line = added('new\u200b.txt');
+    const ask = asked('Edit', 'a.txt、new\u200b.txt', `a.txt、new\u200b.txt\n\n${line.text}`);
+    const { card } = await waits('codex', ask, { words: [line] });
+    expect(lines(card)[0]).toBe('已經有的話，會整個換掉：new⟨U+200B⟩.txt。');
+  });
+
+  it('is none where a file is only edited', async () => {
+    const { card } = await waits('codex', asked('Edit', 'a.txt', `${at('a.txt')}\n-one\n+two`), {
+      input: { file_path: at('a.txt'), old_string: 'one', new_string: 'two' },
+    });
+    expect(lines(card)).toEqual([]);
+    expect(box(card).textContent).toBe('/work/a.txt+1 −1-one+two');
+  });
 });
 
 it('says what a tool does in its own words, and that every use of it would be allowed', async () => {

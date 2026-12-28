@@ -132,7 +132,6 @@ impl Conversation {
             // waited is its again, as are what was taken back and a turn cut off.
             if let Some(mut unnamed) = self.successor.take() {
                 unnamed.abandon_delivery();
-                unnamed.abandon_reach();
                 self.take_up_withdrawn(now, unnamed.withdrawn(now));
                 self.queue = unnamed.queue;
                 self.limit = unnamed.limit;

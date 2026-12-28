@@ -1,18 +1,20 @@
 //! One phone's summary: what works here as the inputs say, worded
 //! for its language, with the detail only a phone that shows detail gets, and a need that says
-//! and offers only what its notification to that phone did.
+//! and offers only what its notification to that phone did. A member's command is there whole,
+//! with 允許 and 拒絕, or not at all: then the need only says whether the app or the computer
+//! decides it.
 
 use std::collections::HashMap;
 
 use cm_chat_proto::Provider;
-use cm_remote::api::{PhoneCapabilities, PhoneCapability, SeenDigest};
+use cm_remote::api::{Method, PhoneCapabilities, PhoneCapability, SeenDigest};
 use cm_remote::live::{
     LIVE_ACT_ALLOW, LIVE_ACT_DENY, LIVE_VERSION, LiveAnswer, LiveItem, LiveItemState, LiveNeed,
     LiveNeedKind, LiveStep, LiveSummary, MAX_LIVE_ITEMS, MAX_LIVE_QUESTION_LEN,
 };
 use cm_remote::{PushMessage, PushMessageDetail, PushMessageKind};
 
-use super::inputs::{LiveInput, LiveInputs, NeedInput};
+use super::inputs::{CommandInput, LiveInput, LiveInputs, NeedInput};
 use crate::remote::list::words::Language;
 use crate::remote::push::allow;
 
@@ -40,10 +42,7 @@ impl PhoneView {
 
 /// The summary for `view`'s phone, fitted; its time is set as it is sealed.
 pub(crate) fn summarize(inputs: &LiveInputs, view: &PhoneView) -> LiveSummary {
-    let inputs = match &inputs.told_to_all {
-        Some(told_to_all) if !view.knows_codex => told_to_all,
-        _ => inputs,
-    };
+    let inputs = inputs.told_to(view.knows_codex);
     let detailed = view.is_detailed;
     let mut summary = LiveSummary {
         v: LIVE_VERSION,
@@ -106,7 +105,12 @@ fn need(index: usize, item: &LiveInput, view: &PhoneView) -> Option<LiveNeed> {
         c: need.crew,
         ..LiveNeed::default()
     };
-    let Some(message) = notified(need, view) else {
+    let message = notified(need, view);
+    if let Some(command) = &need.command {
+        say_command(&mut said, need, command, message, view);
+        return Some(said);
+    }
+    let Some(message) = message else {
         return Some(said);
     };
     let detailed = view.is_detailed;
@@ -126,16 +130,55 @@ fn need(index: usize, item: &LiveInput, view: &PhoneView) -> Option<LiveNeed> {
     if let Some(PushMessageDetail::Command { tool, .. }) = &message.detail {
         said.tl = Some(tool.text.clone()).filter(|tool| detailed && !tool.is_empty());
     }
-    said.w = message
-        .crew
-        .as_ref()
-        .and_then(|crew| crew.member.as_ref())
-        .map(|member| member.text.clone())
-        .filter(|member| detailed && !member.is_empty());
+    said.w = member_of(message).filter(|_| detailed);
     if need.kind == LiveNeedKind::Approval {
         offer(&mut said, need, message, view);
     }
     Some(said)
+}
+
+/// The member the notification names.
+fn member_of(message: &PushMessage) -> Option<String> {
+    let member = message.crew.as_ref()?.member.as_ref()?;
+    Some(member.text.clone()).filter(|member| !member.is_empty())
+}
+
+/// The command a member asks to run, as `message`, its notification, had it: the whole of it
+/// where 允許 stands beside it. Else 拒絕 alone tells the phone that the app has it, and neither
+/// that only the computer decides.
+fn say_command(
+    said: &mut LiveNeed,
+    need: &NeedInput,
+    command: &CommandInput,
+    message: Option<&PushMessage>,
+    view: &PhoneView,
+) {
+    said.pv = view.told(command.provider);
+    said.t = Some(command.task.clone());
+    if let Some(message) = message.filter(|_| view.is_detailed) {
+        said.w = member_of(message);
+        said.h = Some(message.title.text.clone()).filter(|title| !title.is_empty());
+    }
+    let needed = Method::ApproveCrewCommand.capabilities();
+    if !command.is_decided_away || view.capabilities.missing(needed).is_some() {
+        return;
+    }
+    said.act = LIVE_ACT_DENY;
+    said.ans = need.tag.clone().map(|tag| LiveAnswer {
+        q: Some(command.question.clone()),
+        ct: tag,
+        ..LiveAnswer::default()
+    });
+    let whole = match message.and_then(|message| message.detail.as_ref()) {
+        Some(PushMessageDetail::Command { command, .. }) => Some(&command.text),
+        _ => None,
+    };
+    let is_allowed =
+        message.is_some_and(|message| message.actions_to_offer(view.is_detailed).allow);
+    if let Some(whole) = whole.filter(|_| is_allowed) {
+        said.act |= LIVE_ACT_ALLOW;
+        said.q = Some(whole.clone());
+    }
 }
 
 /// The notification `view`'s phone was sent about `need`, while it still is about it.
@@ -147,7 +190,13 @@ fn notified<'a>(need: &NeedInput, view: &'a PhoneView) -> Option<&'a PushMessage
             .as_ref()
             .is_some_and(|card| message.card.as_deref() == Some(card.id.as_str())),
         LiveNeedKind::Terminal => message.kind == PushMessageKind::NeedsYou,
-        LiveNeedKind::Crew => message.kind.is_crew(),
+        LiveNeedKind::Crew => {
+            let asked = message
+                .crew
+                .as_ref()
+                .and_then(|crew| crew.question.as_ref());
+            message.kind.is_crew() && asked == need.command.as_ref().map(|asked| &asked.question)
+        }
     };
     is_about_it.then_some(message)
 }
@@ -181,15 +230,22 @@ fn offer(said: &mut LiveNeed, need: &NeedInput, message: &PushMessage, view: &Ph
         k: card.id.clone(),
         ct: tag.clone(),
         s: may_allow.then(|| SeenDigest::of(message).to_hex()),
+        ..LiveAnswer::default()
     });
 }
 
 #[cfg(test)]
 mod tests {
+    use cm_remote::api::{NotificationKind, NotificationPrefs};
     use cm_remote::live::{LiveItemKind, LivePhase, LiveStepKind};
+    use cm_remote::{ComputerId, PushTarget, PushTrigger};
 
     use super::*;
+    use crate::remote::live::inputs::{Asker, CardInput, Top};
     use crate::remote::live::stretch::Titled;
+    use crate::remote::push::crew::Subject;
+
+    const BOTH: u8 = LIVE_ACT_ALLOW | LIVE_ACT_DENY;
 
     fn goal(is_you: bool) -> LiveInput {
         LiveInput {
@@ -207,11 +263,17 @@ mod tests {
             }),
             route: Some("g/p1/g1".to_owned()),
             need: is_you.then(|| NeedInput {
+                top: Top {
+                    asker: Asker::Crew(Subject::Task("t1".to_owned())),
+                    since: None,
+                },
+                about: "question:q1".to_owned(),
                 kind: LiveNeedKind::Crew,
                 crew: Some(1),
                 tag: Some("tag".to_owned()),
                 chat: None,
                 card: None,
+                command: None,
             }),
         }
     }
@@ -324,5 +386,97 @@ mod tests {
         let routes: Vec<bool> = summary.i.iter().map(|item| item.r.is_some()).collect();
         assert_eq!(routes, [true, false, true]);
         assert_eq!(summary.y.unwrap().i, 2);
+    }
+
+    /// The notification of `trigger`, on a phone that may do everything.
+    fn told(trigger: PushTrigger<'_>, conversation: Option<[u8; 16]>) -> PushMessage {
+        let capabilities = PhoneCapabilities::all();
+        let target = PushTarget {
+            computer: ComputerId::from_bytes([3; 16]),
+            account: [1; 16],
+            conversation,
+            provider: Provider::default(),
+            title: "修正登入頁",
+            collapse_tag: "tag",
+            created_at_millis: 1,
+            capabilities: &capabilities,
+        };
+        let prefs = NotificationPrefs {
+            language: "zh-TW".to_owned(),
+            is_detailed: true,
+            kinds: vec![NotificationKind::NeedsYou],
+        };
+        let built = PushMessage::build(trigger, &target, &prefs, |_, _| "a".to_owned());
+        built.unwrap().expect("the phone takes it")
+    }
+
+    /// What is said of `need` to that phone, whose last notification is `message`.
+    fn said_after(message: &PushMessage, need: NeedInput) -> LiveNeed {
+        let mut inputs = inputs();
+        inputs.items[0].need = Some(need);
+        let view = PhoneView {
+            capabilities: PhoneCapabilities::all(),
+            cards: HashMap::from([("tag".to_owned(), message.clone())]),
+            ..view(true)
+        };
+        summarize(&inputs, &view).y.expect("a need")
+    }
+
+    /// The phone still has the notification of the question before: its command never stands
+    /// beside the answers to this one.
+    #[test]
+    fn the_command_of_the_question_before_is_not_said_with_this_ones_answers() {
+        let need = |question: &str| NeedInput {
+            command: Some(CommandInput {
+                task: "t1".to_owned(),
+                question: question.to_owned(),
+                provider: Provider::default(),
+                is_decided_away: true,
+            }),
+            ..goal(true).need.expect("a need")
+        };
+        let asks = PushTrigger::CrewCommand {
+            project: "p1",
+            goal: "g1",
+            task: "t1",
+            member: "前端",
+            question: "q1",
+            command: "git fetch",
+        };
+        let message = told(asks, None);
+        let answered = |need: &LiveNeed| need.ans.clone().and_then(|answer| answer.q);
+        let own = said_after(&message, need("q1"));
+        assert_eq!((own.q.as_deref(), own.act), (Some("git fetch"), BOTH));
+        assert_eq!(answered(&own).as_deref(), Some("q1"));
+        let next = said_after(&message, need("q2"));
+        assert_eq!((next.q.as_deref(), next.act), (None, LIVE_ACT_DENY));
+        assert_eq!(answered(&next).as_deref(), Some("q2"));
+    }
+
+    /// The same of a conversation's cards: nothing is said or offered of the one that waits now.
+    #[test]
+    fn the_command_of_the_card_before_is_not_said_with_this_ones_answers() {
+        let need = |id: &str| NeedInput {
+            kind: LiveNeedKind::Approval,
+            crew: None,
+            chat: Some(("a1".to_owned(), "c1".to_owned())),
+            card: Some(CardInput {
+                id: id.to_owned(),
+                mode: cm_chat_proto::PermissionModeId::Default,
+                is_plain: true,
+            }),
+            ..goal(true).need.expect("a need")
+        };
+        let card = crate::remote::tests::api::permission("request-1", "git fetch").card;
+        let asks = PushTrigger::Card {
+            id: "request-1",
+            card: &card,
+        };
+        let message = told(asks, Some([2; 16]));
+        let own = said_after(&message, need("request-1"));
+        assert_eq!((own.q.as_deref(), own.act), (Some("git fetch"), BOTH));
+        assert_eq!(own.ans.expect("an answer").k, "request-1");
+        let next = said_after(&message, need("request-2"));
+        assert_eq!((next.q, next.act, next.ans), (None, 0, None));
     }
 }

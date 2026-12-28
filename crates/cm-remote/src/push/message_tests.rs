@@ -4,7 +4,7 @@ use proptest::prelude::*;
 use super::*;
 use crate::codec::IGNORABLE;
 use crate::push::envelope::push_collapse_id;
-use crate::push::fields::{ACTION_ALLOW, ACTION_DENY};
+use crate::push::fields::{ACTION_ALLOW, ACTION_DENY, CREW_NEED};
 use crate::push::frame::PADDING_BLOCK;
 use crate::push::limits::{MAX_COLLAPSE_TAG_LEN, SERVER_PAYLOAD_LIMIT};
 use crate::push::notification::{MAX_PUSH_TEXT_LEN, PUSH_SERVICE_LIMIT};
@@ -36,6 +36,7 @@ fn message(kind: PushMessageKind, detail: Option<PushMessageDetail>) -> PushMess
         fallback: "需要你 · 修正登入頁".to_owned(),
         collapse_id: push_collapse_id(&COMPUTER_ID, "Qm9vazEyMzQ1Njc4OTAx").unwrap(),
         created_at_millis: 1_795_000_000_000,
+        is_quiet: false,
     }
 }
 
@@ -108,6 +109,7 @@ fn largest() -> PushMessage {
         push_collapse_id(&largest.computer, &"t".repeat(MAX_COLLAPSE_TAG_LEN)).unwrap();
     largest.created_at_millis = u64::MAX;
     largest.provider = Provider::Codex;
+    largest.is_quiet = true;
     largest.detail = Some(PushMessageDetail::Command {
         tool: wide(MAX_TOOL_LEN),
         command: wide(MAX_COMMAND_LEN),
@@ -597,11 +599,15 @@ proptest! {
             proptest::collection::vec(any::<u8>(), 0..40),
             0..20,
         ),
-        kind in prop_oneof![Just(KIND_NEEDS_YOU), any::<u8>()],
+        kind in prop_oneof![Just(KIND_NEEDS_YOU), Just(KIND_CREW_TASK), any::<u8>()],
         need in 0u8..5,
+        crew_need in 20u8..25,
     ) {
         let mut fields = fields;
         fields.insert(KIND, vec![kind]);
+        if fields.contains_key(&CREW_NEED) {
+            fields.insert(CREW_NEED, vec![crew_need]);
+        }
         if fields.contains_key(&NEED) {
             fields.insert(NEED, vec![need]);
         }

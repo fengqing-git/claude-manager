@@ -4,6 +4,7 @@
 // before saying yes, so a code this version has no words for, or one without the values it needs,
 // is shown in the daemon's own words.
 import type { TFunction } from 'i18next';
+import { baseName } from '@/lib/paths';
 import { isRecord } from '../wireValues';
 import { folderName } from './folderName';
 import { cardWords, isOwnLine } from './ownLines';
@@ -152,14 +153,68 @@ export const lineText = (line: CardLine, t: TFunction): string => worded(line, t
 export interface SaidLine {
   text: string;
   isTelling: boolean;
+  /** It names what the call was given, such as a command: not what the agent says of itself. */
+  isGiven: boolean;
 }
+
+/** Who asks, and why it says it does. */
+const OF_THE_AGENT: ReadonlySet<string> = new Set(['agent', 'reason']);
+const isGiven = ({ params }: CardLine) =>
+  Object.keys(params).some((name) => !OF_THE_AGENT.has(name));
 
 /** What is said of the request, a sentence a line; what an "always" would mean is `ruleWords`. */
 export function saidLines(lines: readonly CardLine[], t: TFunction): readonly SaidLine[] {
   return lines
     .filter((line) => line.place === 'said' && !OF_THE_RULE.has(line.code ?? ''))
-    .map((line) => ({ text: lineText(line, t), isTelling: TELLING.has(line.code ?? '') }))
+    .map((line) => ({
+      text: lineText(line, t),
+      isTelling: TELLING.has(line.code ?? ''),
+      isGiven: isGiven(line),
+    }))
     .filter(({ text }) => text !== '');
+}
+
+/** As many files as the daemon names in a line before it only counts them. */
+const NAMED_FILES = 5;
+
+/**
+ * The names on a card: one for each file, and one for each place a file would move to. Null where
+ * not all of them are told: a file that is only edited has no line of its own, and the line that
+ * lists them all may only count some.
+ */
+function namesOn(lines: readonly CardLine[]): readonly unknown[] | null {
+  const names = (value: 'path' | 'to') =>
+    lines
+      .filter(({ place }) => place === 'detail')
+      .flatMap(({ params }) => wordOf(params[value]) ?? [])
+      .map((path) => baseName(path));
+  const placed = names('path');
+  const all = lines.find(({ code }) => code === 'codex_card_files')?.params;
+  const listed = Array.isArray(all?.files) ? all.files : [];
+  const count = all?.count ?? placed.length;
+  const told = [placed, listed].find(({ length }) => length === count);
+  return told ? [...told, ...names('to')] : null;
+}
+
+/** The file a line says would be written whole: a new one, or one moved to where it stands. */
+function writtenWhole({ code, params }: CardLine, names: readonly unknown[] | null): string | null {
+  const path = wordOf(params.path);
+  if (code === 'codex_card_file_moved') return wordOf(params.to);
+  if (code !== 'codex_card_file_added' || !path) return null;
+  const name = baseName(path);
+  // Only its path tells it from another of that name, or from one that may have it.
+  return names?.filter((other) => other === name).length === 1 ? name : path;
+}
+
+/**
+ * Which files lose all they hold where they are there already: Codex writes a new one, and one it
+ * moves, over whatever it finds. Null for a card with neither.
+ */
+export function overwritten(lines: readonly CardLine[], t: TFunction): string | null {
+  const names = namesOn(lines);
+  const written = lines.map((line) => writtenWhole(line, names)).filter((file) => file !== null);
+  const files = filesOf({ files: written.slice(0, NAMED_FILES), count: written.length }, t);
+  return files && t('codex.chat.card.overwrites', { files });
 }
 
 /** What allowing it from now on would mean; null where the card has no such button. */

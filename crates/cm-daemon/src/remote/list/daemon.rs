@@ -121,6 +121,11 @@ impl Lists for DaemonLists {
             .await?
             .labels;
         let live = daemon.chat.live_list(account);
+        let asked_by_us = live
+            .iter()
+            .filter(|entry| daemon.chat.asks_itself(entry))
+            .map(|entry| entry.chat.session.clone())
+            .collect();
         let indexed: HashSet<&str> = index
             .conversations
             .iter()
@@ -168,6 +173,7 @@ impl Lists for DaemonLists {
             index,
             labels,
             live,
+            asked_by_us,
             from_phone,
             tasks,
             workspaces,

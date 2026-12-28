@@ -11,8 +11,8 @@ use cm_daemon::testing::{
 };
 use cm_model::InstanceId;
 use cm_proto::{
-    CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, InstanceState, InstanceTarget,
-    StopInstance, TeamHandoverCause, method,
+    CrewGoalState, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, InstanceState,
+    InstanceTarget, StopInstance, TeamHandoverCause, method,
 };
 use serde_json::{Value, json};
 
@@ -442,6 +442,9 @@ async fn one_only_its_linux_may_have_is_not_left_to_wait() {
     work.lines(hello());
     let goal = crew.until_running(GOAL).await;
     assert_eq!(goal.session.as_deref(), Some(old.as_str()));
+    settle().await;
+    let state = crew.goal(GOAL).state;
+    assert_eq!(state, CrewGoalState::Running, "its start was no idle time");
     crew.stop().await;
 }
 

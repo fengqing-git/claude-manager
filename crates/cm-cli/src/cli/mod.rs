@@ -95,7 +95,7 @@ pub(crate) enum Command {
         confirm: Option<String>,
         #[command(flatten)]
         settings: AccountSettings,
-        /// Let the sandbox and the account browser reach private (LAN) addresses directly from this computer.
+        /// Let the sandbox, Google Chrome inside it included, reach private (LAN) addresses directly from this computer.
         #[arg(long, value_enum)]
         lan_access: Option<Switch>,
         /// Turn a Claude Code launch option on or off for sessions opened from now on, such as chrome=on (adds --chrome), skip-permissions=on (adds --dangerously-skip-permissions) or code-mode=on (sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 for interactive sessions); fullscreen=off keeps claudeN in a terminal on Claude Code's classic interface. Repeatable.

@@ -3,17 +3,22 @@
 use cm_chat_proto::limits::{MAX_QUEUE_PREVIEW_CHARS, cut_bytes};
 use cm_chat_proto::{
     Card, CardAsk, CardState, ChatCommandResult, ChatEventBody, ChatItem, ChatItemsPage,
-    ChatOpened, CrewCall, ItemBody, QueuedMessage, ToolCall,
+    ChatOpened, CrewCall, ItemBody, QueuedMessage, Timestamp, ToolCall,
 };
 use cm_remote::api::limits::MAX_STREAMED_THINKING_BYTES;
 
 use super::Sight;
 use super::attachment_note::without_attachment_note;
-use crate::crew::{ASK_CALL, without_command};
+use crate::crew::{ASK_CALL, DecidedCommands, without_command};
 use crate::remote::crew::view::text::Places;
 
 /// `item` as a phone shown `sight` may see it.
 pub(crate) fn item(item: ChatItem, sight: Sight) -> ChatItem {
+    item_with(item, sight, &DecidedCommands::default())
+}
+
+/// [`item`] of a conversation in which `decided` were decided, as far as anyone knows.
+pub(super) fn item_with(item: ChatItem, sight: Sight, decided: &DecidedCommands) -> ChatItem {
     let ChatItem {
         id,
         order,
@@ -21,7 +26,7 @@ pub(crate) fn item(item: ChatItem, sight: Sight) -> ChatItem {
         fallback,
         body,
     } = item;
-    let (body, is_whole) = body_of(body, sight);
+    let (body, is_whole) = body_of(body, sight, at, decided);
     ChatItem {
         id,
         order,
@@ -31,8 +36,14 @@ pub(crate) fn item(item: ChatItem, sight: Sight) -> ChatItem {
     }
 }
 
-/// The body a phone may see, and whether it is whole, so that its plain text may go with it.
-fn body_of(body: ItemBody, sight: Sight) -> (ItemBody, bool) {
+/// The body a phone may see of an item that came at `at`, and whether it is whole, so that its
+/// plain text may go with it.
+fn body_of(
+    body: ItemBody,
+    sight: Sight,
+    at: Timestamp,
+    decided: &DecidedCommands,
+) -> (ItemBody, bool) {
     let is_full = sight == Sight::Full;
     match body {
         ItemBody::User {
@@ -45,8 +56,12 @@ fn body_of(body: ItemBody, sight: Sight) -> (ItemBody, bool) {
             reference: _,
         } => {
             let text = without_attachment_note(&text, text_total.is_some());
-            // A command a member asked to run stays at the computer.
-            let cut = without_command(&text);
+            // A command a member asked to run stays at the computer. Of a text cut short it is
+            // not known what the rest is.
+            let cut = match text_total {
+                Some(_) => without_command(&text),
+                None => decided.taken_out_of(&text, at),
+            };
             let is_whole = cut.is_none();
             (
                 ItemBody::User {
@@ -367,14 +382,20 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
     (Card { ask, state, words }, is_whole)
 }
 
-pub(crate) fn page(page: ChatItemsPage, is_crews: bool, sight: Sight) -> ChatItemsPage {
+/// A page of a conversation, 協作's or not, in which `decided` were decided.
+pub(crate) fn page(
+    page: ChatItemsPage,
+    is_crews: bool,
+    sight: Sight,
+    decided: &DecidedCommands,
+) -> ChatItemsPage {
     let ChatItemsPage {
         items,
         earlier,
         kept,
     } = page;
     let shown = |given| {
-        let shown = item(given, sight);
+        let shown = item_with(given, sight, decided);
         if is_crews { shown } else { not_crews(shown) }
     };
     ChatItemsPage {

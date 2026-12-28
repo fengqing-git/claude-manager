@@ -6,6 +6,7 @@ import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
+import { EDIT_PROXY, notStored, toWhatIsMissing } from '@/features/errors/proxyFixTestKit';
 import { holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
 import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
@@ -240,6 +241,24 @@ describe('opening all of a folder’s conversations', () => {
     });
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.getByText('一段都沒有開啟，還有 2 段。')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('leads to the account’s proxy where nothing is stored for it', async () => {
+    const { user, menuOf, accountIs, unmount } = render(connect(), sampleInstance('research'));
+    const menu = await menuOf(/^papers/);
+    await user.click(menu.getByRole('menuitem', { name: /^開啟全部對話/ }));
+    await user.click(await screen.findByRole('button', { name: '啟動並開啟 2 段' }));
+    const tabs = () => terminal().order[4] ?? [];
+    await waitFor(() => expect(tabs()).not.toEqual([]));
+    const error = notStored('Taipei');
+    act(() => {
+      accountIs({ kind: 'starting', phase: 'startingLinux' });
+      accountIs({ kind: 'failed', error });
+      for (const id of tabs()) terminal().updateTab(id, { phase: 'failed', error });
+    });
+    expect(await screen.findByText('「Taipei」這個代理要重新填一次')).toBeInTheDocument();
+    await toWhatIsMissing(user, screen.getByRole('button', { name: EDIT_PROXY }));
     unmount();
   });
 

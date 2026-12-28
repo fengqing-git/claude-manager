@@ -52,6 +52,7 @@ mod granted;
 mod lenient;
 pub mod limits;
 mod list;
+mod listed;
 mod method;
 mod needs;
 mod notification;
@@ -126,7 +127,7 @@ pub use crew::{
     RemoveCrewWorktree, ResumeCrew, SendBackCrewReview, SendCrewGoal, SendCrewTask,
     SetCrewAgentChoice, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal,
     StopCrewJob, StopCrewTask, UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember,
-    UpdateCrewProject, WatchCrew, mark_hidden,
+    UpdateCrewProject, WatchCrew, mark_hidden, reads_as_written,
 };
 // What the computer's third phone version added to 協作 (`crew3`).
 pub use crew::{
@@ -153,11 +154,12 @@ pub use event::{
 };
 pub use list::rules as list_rules;
 pub use list::{
-    AccountList, ChatDeleted, DeleteChat, GetList, ListChange, ListChanges, ListChat, ListOrigin,
-    ListPath, ListPathQuery, ListProject, ListRows, ListRowsQuery, ListSource, ListSummary,
-    ListTask, ListTaskKind, ListTitleFrom, MoveProject, PinChat, ProjectMove, RenameChat,
-    ResetProjectOrder, StartInProject, UnwatchList, WatchList,
+    AccountList, AskedBy, ChatDeleted, DeleteChat, GetList, ListChange, ListChanges, ListChat,
+    ListOrigin, ListPath, ListPathQuery, ListProject, ListRows, ListRowsQuery, ListSource,
+    ListSummary, ListTask, ListTaskKind, ListTitleFrom, MoveProject, PinChat, ProjectMove,
+    RenameChat, ResetProjectOrder, StartInProject, UnwatchList, WatchList,
 };
+pub use listed::{PhoneListEntry, PhoneListPage};
 pub use method::{ApiRequest, ApiResponse, Call, Method};
 pub use needs::{
     action_capabilities, answer_capabilities, capabilities_in_mode, check_in_mode,

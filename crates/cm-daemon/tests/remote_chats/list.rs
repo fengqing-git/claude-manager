@@ -21,14 +21,14 @@ use crate::terminal::typed_until;
 const FIRST: &str = "5a4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 const SECOND: &str = "6a4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 
-fn row<'a>(rows: &'a [Value], session: &str) -> &'a Value {
+pub fn row<'a>(rows: &'a [Value], session: &str) -> &'a Value {
     rows.iter()
         .find(|row| row["chat"]["session"] == session)
         .unwrap_or_else(|| panic!("{session} is not listed"))
 }
 
 /// The row of `session` the list stream says next that `wanted` takes.
-async fn told(
+pub async fn told(
     phone: &mut PhoneLink,
     stream: u64,
     session: &str,
@@ -415,7 +415,7 @@ async fn a_phone_hears_of_a_new_conversation_a_window_read_first() {
 }
 
 /// The entry of `session` the computer's stream says next that `wanted` takes.
-async fn entry_told(
+pub async fn entry_told(
     phone: &mut PhoneLink,
     stream: u64,
     session: &str,
@@ -443,7 +443,7 @@ async fn entry_told(
 }
 
 /// `chat.list`'s live entry of `session`.
-async fn live_entry(phone: &mut PhoneLink, session: &str) -> Value {
+pub async fn live_entry(phone: &mut PhoneLink, session: &str) -> Value {
     let list = phone.call("chat.list", json!({})).await.unwrap();
     row(list["live"].as_array().unwrap(), session).clone()
 }

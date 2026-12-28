@@ -280,6 +280,71 @@ describe('permission card', () => {
     );
   });
 
+  it('says over the change that it is made at each place in the file', async () => {
+    const edit = { old_string: 'old', new_string: 'new' };
+    const each = { ...edit, replace_all: true };
+    const asks = async (tool: string, input: object) => {
+      const { unmount } = card(request({ tool, input: { file_path: '/work/a.rs', ...input } }));
+      const box = await screen.findByRole('group', { name: '完整內容' });
+      return { unmount, box, said: screen.queryByText('檔案裡每一處都會換。') };
+    };
+    for (const [tool, input] of [
+      ['Edit', each],
+      ['MultiEdit', { edits: [each, each] }],
+    ] as const) {
+      const { unmount, box, said } = await asks(tool, input);
+      // Read before the box, and outside it: what is in the box scrolls away.
+      expect(said?.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(within(box).getAllByText('new').length).toBeGreaterThan(0);
+      expect(box).not.toHaveTextContent(/[+−]\d/);
+      unmount();
+    }
+    for (const input of [edit, { ...edit, replace_all: false }]) {
+      const { unmount, box, said } = await asks('Edit', input);
+      expect(said).toBeNull();
+      expect(box).toHaveTextContent('+1 −1');
+      unmount();
+    }
+  });
+
+  it.each([
+    ['a new text', { content: 'one\ntwo\n' }, '/work/a.rs+2+one+two'],
+    ['nothing at all', { content: '' }, '/work/a.rs+0'],
+    ['more than it is shown of', { truncated: '{"content":"one' }, '{"content":"one'],
+  ])('says over a file written whole that all it held goes: %s', async (_, given, shown) => {
+    const input = 'truncated' in given ? given : { file_path: '/work/a.rs', ...given };
+    card(request({ tool: 'Write', input }));
+    const box = await screen.findByRole('group', { name: '完整內容' });
+    const said = screen.getByText('檔案已經有的話，會整個換掉。');
+    // Read before the box, and outside it: what is in the box scrolls away.
+    expect(said.compareDocumentPosition(box)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(said.closest('p')).toHaveAttribute('data-telling');
+    // Not that it takes no line away: nobody knows.
+    expect(box.textContent).toBe(shown);
+  });
+
+  it.each([
+    ['Edit', { file_path: '/work/a.rs', old_string: 'old', new_string: 'new' }],
+    ['MultiEdit', { file_path: '/work/a.rs', edits: [{ old_string: 'a', new_string: 'b' }] }],
+    ['Bash', { command: 'cat a > b' }],
+  ])('says that of no other call: %s', async (tool, input) => {
+    card(request({ tool, input }));
+    await screen.findByRole('group', { name: '完整內容' });
+    expect(screen.queryByText(/會整個換掉/)).toBeNull();
+  });
+
+  it('shows a list of edits as it is where only some are of each place', async () => {
+    const once = { old_string: 'a', new_string: 'b' };
+    const each = { old_string: 'c', new_string: 'd', replace_all: true };
+    card(request({ tool: 'MultiEdit', input: { file_path: '/work/a.rs', edits: [once, each] } }));
+    const box = await screen.findByRole('group', { name: '完整內容' });
+    expect(box.textContent).toContain('/work/a.rs\n\nedits: [');
+    expect(box.textContent?.match(/"replace_all": true/g)).toHaveLength(1);
+    expect(box.textContent?.indexOf('replace_all')).toBeGreaterThan(
+      box.textContent?.indexOf('"c"') ?? 0,
+    );
+  });
+
   it('moves the focus to the next card once the first is answered', async () => {
     const second = request({ id: 'request-2', input: { command: 'cargo build' } });
     const { rerender } = card(request());
@@ -287,6 +352,69 @@ describe('permission card', () => {
     (document.activeElement as HTMLElement).blur();
     rerender(<RequestCard tabId="tab" item={second} position={1} total={1} onLink={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('button', { name: /^允許/ })).toHaveFocus());
+  });
+});
+
+describe('what a reader would not see in a call', () => {
+  it.each([
+    ['a letter that is blank', '\u3164', '⟨U+3164⟩'],
+    ['a space that is no plain one', '\u3000', '⟨U+3000⟩'],
+    ['a joiner', '\u200d', '⟨U+200D⟩'],
+  ])('is named where it stands: %s', async (_, character, name) => {
+    card(request({ input: { command: `rm${character}-rf build`, cwd: `/a${character}` } }));
+    const box = await screen.findByRole('group', { name: '完整內容' });
+    expect(box.textContent).toBe(`rm${name}-rf build\n\ncwd: /a${name}`);
+    expect(within(box).getAllByText(name)).toHaveLength(2);
+    for (const mark of within(box).getAllByText(name)) expect(mark.tagName).toBe('MARK');
+    // Its title says it, and so does the name it is read out by.
+    const title = `允許 Bash：rm${name}-rf build？`;
+    expect(screen.getByRole('heading')).toHaveTextContent(title);
+    expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
+    expect(screen.getByText('裡面有看不見的字元，已經標出來，請看清楚。')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Edit', { old_string: 'ls', new_string: 'rm\u3164a\nls' }, '+1 −0+rm⟨U+3164⟩a ls'],
+    ['Write', { content: 'rm\u3164a\nls' }, '+2+rm⟨U+3164⟩a+ls'],
+    ['MultiEdit', { edits: [{ old_string: 'rm\u3164a', new_string: '' }] }, '+0 −1-rm⟨U+3164⟩a'],
+  ])('is named in a file as it would change: %s', async (tool, change, lines) => {
+    card(request({ tool, input: { file_path: '/w/a.sh', ...change } }));
+    const box = await screen.findByRole('group', { name: '完整內容' });
+    expect(box.textContent).toBe(`/w/a.sh${lines}`);
+    expect(within(box).getByText('⟨U+3164⟩').tagName).toBe('MARK');
+    expect(screen.getByText('裡面有看不見的字元，已經標出來，請看清楚。')).toBeInTheDocument();
+  });
+
+  it('is named in where that file is', async () => {
+    card(request({ tool: 'Write', input: { file_path: '/w\u200b/a.sh', content: 'ls' } }));
+    const box = await screen.findByRole('group', { name: '完整內容' });
+    expect(box.textContent).toBe('/w⟨U+200B⟩/a.sh+1+ls');
+    expect(screen.getByText('裡面有看不見的字元，已經標出來，請看清楚。')).toBeInTheDocument();
+  });
+
+  const PLAIN = 'printf "登入 ☕\ufe0f"\n\tgit status';
+  it.each([
+    ['a command', { input: { command: PLAIN } }, PLAIN],
+    [
+      'a file',
+      { tool: 'Write', input: { file_path: '/w/a.sh', content: PLAIN } },
+      `/w/a.sh+2+${PLAIN.replace('\n', '+')}`,
+    ],
+  ])('is nothing in most of them, which show as they are: %s', async (_, given, shown) => {
+    const { container } = card(request(given));
+    const box = await screen.findByRole('group', { name: '完整內容' });
+    expect(box.textContent).toBe(shown);
+    expect(container.querySelector('mark')).toBeNull();
+    expect(screen.queryByText(/看不見/)).toBeNull();
+  });
+
+  it('is named in what the answer left in the conversation', async () => {
+    renderWithProviders(
+      <SettledRequest
+        item={request({ state: 'allowed', summary: '都允許 Bash(npm\u200d test)' })}
+      />,
+    );
+    expect(await screen.findByText('⟨U+200D⟩')).toBeInTheDocument();
   });
 });
 

@@ -65,7 +65,7 @@ export const DOES: Record<string, Sentence> = {
     'zh-TW': '管理 SSH 伺服器與連接埠',
     'zh-CN': '管理 SSH 服务器与端口',
     en: 'Manage your SSH servers and ports',
-    ja: 'SSH サーバーとポートを管理する',
+    ja: 'SSH サーバとポートを管理する',
   },
   browser: {
     'zh-TW': '使用帳號的瀏覽器',

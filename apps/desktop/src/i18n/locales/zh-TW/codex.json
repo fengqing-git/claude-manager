@@ -64,15 +64,15 @@
       "signOut": {
         "button": "登出",
         "title": "要登出 Codex 嗎？",
-        "body": "登出的是 {who}。對話記錄會留著，再用 Codex 時得重新登入。",
-        "bodyUnnamed": "對話記錄會留著，再用 Codex 時得重新登入。"
+        "body": "登出的是 {who}。對話紀錄會留著，再用 Codex 時得重新登入。",
+        "bodyUnnamed": "對話紀錄會留著，再用 Codex 時得重新登入。"
       },
       "endedNotice": "{name} 的 Codex 需要重新登入。",
       "othersFine": "{others} 不受影響。"
     },
     "chat": {
       "newTab": "新增 {name} 對話",
-      "newTabOnThisComputer": "在這臺電腦上新增 {name} 對話",
+      "newTabOnThisComputer": "在這台電腦上新增 {name} 對話",
       "installing": "正在安裝 {name}…",
       "installingPercent": "正在安裝 {name}… {percent}%",
       "agent": {
@@ -136,6 +136,7 @@
         "changesUnknown": "沒有收到要修改的內容。",
         "deletes": "會刪除 {files}。",
         "moves": "會移動或改名：{files}。",
+        "overwrites": "已經有的話，會整個換掉：{files}。",
         "opensFolder": "允許之後，它在這段對話裡還能直接修改「{folder}」裡的任何檔案，不再詢問。",
         "usesTool": "{who}要使用這個工具。",
         "asks": "{who}問：{question}",

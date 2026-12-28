@@ -14,7 +14,9 @@
 //! lost its content. Streamed pieces are kept only for Claude's words this phone was shown
 //! streaming. From the person's words, queued and taken back ones too, goes the app's note
 //! about attached files ([`attachment_note`]). From a message of 協作's goes a command a member
-//! asked to have approved, as from that call's line: it is decided at the computer.
+//! asked to have approved, as from that call's line, and the note that came with the decision on
+//! it: they show at the computer. What comes after a decision stays where the record of decisions
+//! says where that ends ([`decided`]), and goes with it where it does not.
 //!
 //! A phone its session gave `fullItems` ([`Sight::Full`], `remote.md` 第二期契約) keeps thinking,
 //! each item and its streamed pieces within
@@ -24,6 +26,7 @@
 
 pub(crate) mod attachment_note;
 mod controls;
+pub(crate) mod decided;
 mod items;
 mod stream;
 
@@ -32,9 +35,9 @@ use cm_chat_proto::{Capability, CardAsk, ChatItem, ItemBody};
 use super::chats::PhoneViewer;
 
 pub(crate) use controls::{controls, mode, mode_and_previous};
-pub(crate) use items::{
-    command_result, item, not_crews, page, queue, tool_lines, without_tool_detail,
-};
+#[cfg(test)]
+use items::item;
+pub(crate) use items::{command_result, not_crews, page, queue, tool_lines, without_tool_detail};
 pub(crate) use stream::{ShownFeed, Streaming};
 
 /// How much of a conversation's items a phone is shown: what the first version gives, or what

@@ -10,7 +10,8 @@ use cm_proto::{CrewGoalState, method};
 use crate::common::eventually;
 use crate::support::{
     Crew, GOAL, LIMIT, PERSONAL_CARD, Setup, WORK_CARD, attached, entered, event, failed_end,
-    filled, filled_with, hello, images, not_saved, picture, pressed, settle, took, turn_end,
+    filled, filled_with, free_for_picture, hello, images, not_saved, picture, pressed, settle,
+    took, turn_end,
 };
 
 /// The pictures kept for the goal.
@@ -175,6 +176,8 @@ async fn words_go_without_pictures_that_do_not_attach_and_say_so() {
         if work.saved_images().len() > failed {
             not_saved(&work, failed).await;
             failed += 1;
+        } else {
+            free_for_picture(&work);
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }

@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { EDIT_PROXY, notStored, toWhatIsMissing } from '@/features/errors/proxyFixTestKit';
 import { apiError } from '@/ipc/errors';
 import { ids } from '@/ipc/mock/fixtures';
 import { useInstances } from '@/ipc/queries';
@@ -30,6 +31,20 @@ describe('an account’s Chrome that cannot open', () => {
     });
     expect(await screen.findByText('無法開啟 Work 的 Chrome')).toBeInTheDocument();
     expect(toastQueue.visibleToasts).toHaveLength(1);
+    unmount();
+  });
+
+  it('leads to the account’s proxy where nothing is stored for it', async () => {
+    const { connection, queryClient, user, unmount } = renderWithProviders(<Listener />);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.instances)).toBeDefined());
+    connection.desktopApp.publishForeign({
+      instance: ids.research,
+      app: 'chrome',
+      phase: 'failed',
+      error: notStored('Taipei'),
+    });
+    expect(await screen.findByText('無法開啟 Research 的 Chrome')).toBeInTheDocument();
+    await toWhatIsMissing(user, screen.getByRole('button', { name: EDIT_PROXY }));
     unmount();
   });
 

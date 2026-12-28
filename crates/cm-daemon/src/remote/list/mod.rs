@@ -38,6 +38,8 @@ pub(crate) struct ListParts {
     pub(crate) labels: Vec<ConversationLabel>,
     /// The account's conversations the daemon runs now, as `chat.list` gives them.
     pub(crate) live: Vec<ChatListEntry>,
+    /// Sessions of `live` whose `need` the daemon itself asks, and no agent.
+    pub(crate) asked_by_us: HashSet<String>,
     /// Sessions a phone started that the daemon runs.
     pub(crate) from_phone: HashSet<String>,
     /// What each running conversation runs on the side, oldest first.

@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering;
 
 use async_trait::async_trait;
 use cm_chat::conversation::{
-    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, OwnCard, SendState,
-    SwitchReport, ViewerCommand, ViewerDesktopCommand, WantedSwitch,
+    CommandOutcome, CommandRefused, Conversation, HistoryBoundary, Input, ItemText, OwnCard,
+    SendState, SwitchReport, ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_proto::chat::desktop::{ChatDesktop, DesktopAction};
 use cm_proto::chat::{
@@ -189,6 +189,15 @@ impl Runner for Scripted {
         let conversation = &mut lock(&self.engine).conversation;
         let state = conversation.send_state(Timestamp::now(), &key);
         Ok((state, conversation.log().epoch().to_owned()))
+    }
+
+    async fn knows_send(&self, key: String) -> Result<bool, RunnerGone> {
+        self.give_held();
+        let engine = &mut *lock(&self.engine);
+        let has = |conversation: &mut Conversation| {
+            conversation.send_state(Timestamp::now(), &key) != SendState::Unknown
+        };
+        Ok(has(&mut engine.conversation) || engine.on_record.as_mut().is_some_and(has))
     }
 
     async fn waiting(&self) -> Result<Vec<cm_chat::conversation::WaitingMessage>, RunnerGone> {

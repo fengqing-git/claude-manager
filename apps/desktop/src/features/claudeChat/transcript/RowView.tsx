@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { pluginWords } from '@/features/plugins/pluginWords';
+import { pluginWords, pluginWordsEnd } from '@/features/plugins/pluginWords';
 import { splitAttachedFiles } from '../attachmentNote';
 import { MessageActions } from '../branch/MessageActions';
 import { ChatFiles } from '../ChatFiles';
@@ -27,6 +27,7 @@ import { TaskResultRow } from '../tasks/TaskResultRow';
 import { WorktreeRow } from '../worktree/WorktreeRow';
 import { PluginSaid } from './PluginSaid';
 import type { Row } from './rows';
+import { SeveralMessages } from './SeveralMessages';
 import { CommandRow, NoticeRow } from './SystemRows';
 import { TasksRow } from './TasksRow';
 
@@ -71,18 +72,25 @@ export function LeadNotes({
 }
 
 /** What the person sent: its pictures and files above its words. */
-function UserMessage({
+export function UserMessage({
   tabId,
   row,
   copy,
+  isPart = false,
 }: {
   tabId: string;
   row: UserRow;
   copy: (text: string) => void;
+  /** Inside a row that holds several messages, which is named for find as a whole. */
+  isPart?: boolean;
 }) {
   const { words, files } = splitAttachedFiles(row.text);
   return (
-    <div className={styles.user} data-item-id={row.id} data-from-queue={row.fromQueue || undefined}>
+    <div
+      className={styles.user}
+      data-item-id={isPart ? undefined : row.id}
+      data-from-queue={row.fromQueue || undefined}
+    >
       <ChatImages tabId={tabId} images={row.images} past={row.pastImages} saved={row.savedImages} />
       <ChatFiles files={files} />
       {words && (
@@ -112,6 +120,8 @@ export interface RowViewProps {
   onShowTerminal?: (() => void) | undefined;
   /** The conversation's first message (`openingPromptId`): the only one drawn as a brief. */
   isOpening?: boolean;
+  /** One of several messages in the row, which is named for find as a whole. */
+  isPart?: boolean;
 }
 
 /**
@@ -127,8 +137,10 @@ export const RowView = memo(function RowView({
   copy,
   onShowTerminal,
   isOpening = false,
+  isPart = false,
 }: RowViewProps) {
-  const fromPlugin = row.kind === 'user' ? pluginWords(row.text) : null;
+  const words = row.kind === 'user' ? row.text : '';
+  const fromPlugin = pluginWords(words);
   switch (row.kind) {
     case 'user':
       // What sub-sessions reported back was not written by the person: no bubble of theirs.
@@ -143,8 +155,28 @@ export const RowView = memo(function RowView({
           />
         );
       }
-      // A plugin's words are the plugin's, under its name.
-      if (fromPlugin) return <PluginSaid tabId={tabId} id={row.id} said={fromPlugin} />;
+      // A plugin's words are the plugin's, under its name; what went in as one with them is not.
+      if (fromPlugin) {
+        const after = words.slice(pluginWordsEnd(words)).trim();
+        const id = isPart || after !== '' ? undefined : row.id;
+        const said = <PluginSaid tabId={tabId} id={id} said={fromPlugin} />;
+        if (after === '') return said;
+        return (
+          <SeveralMessages item={row.id} isPart={isPart}>
+            {said}
+            <RowView
+              tabId={tabId}
+              row={{ ...row, text: after }}
+              isStreaming={isStreaming}
+              openLink={openLink}
+              openPath={openPath}
+              copy={copy}
+              onShowTerminal={onShowTerminal}
+              isPart
+            />
+          </SeveralMessages>
+        );
+      }
       // News of the conversation's tasks is the app's, as reports are.
       if (isNews(row.text)) return <NewsRow id={row.id} text={row.text} />;
       if (hasLeadNote(row.text)) {
@@ -159,6 +191,7 @@ export const RowView = memo(function RowView({
                 openPath={openPath}
                 copy={copy}
                 onShowTerminal={onShowTerminal}
+                isPart={isPart}
               />
             )}
           </LeadNotes>
@@ -183,7 +216,7 @@ export const RowView = memo(function RowView({
         }
       }
       // A message that waited for its turn arrives in the waiting look and settles into its own.
-      return <UserMessage tabId={tabId} row={row} copy={copy} />;
+      return <UserMessage tabId={tabId} row={row} copy={copy} isPart={isPart} />;
     case 'assistant':
       return (
         <div className={styles.assistant} data-item-id={row.id}>

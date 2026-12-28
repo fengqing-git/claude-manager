@@ -26,26 +26,31 @@ async fn change_of(crewed: &mut Crewed, stream: u64, id: &str, is_live: bool) ->
     changed[kind.as_str()].clone()
 }
 
-/// Claude Code's record of the conversation, as it keeps one of what it ran in the project.
-fn keep_record(whole: &Whole, chat: &Value, words: &str) {
+/// Claude Code's record of the conversation, as it keeps one of what it ran in the project, in
+/// which it was told `words` at `when`.
+pub(crate) fn keep_record_of(whole: &Whole, chat: &Value, words: &str, when: &str) {
     let cwd = whole.repo.to_str().unwrap();
     let session = chat["session"].as_str().unwrap();
     let library = whole.daemon.home().join(".claude").join("projects");
     let folder = library.join(cm_conversations::project_key(cwd));
     std::fs::create_dir_all(&folder).unwrap();
     let record = json!({
-        "type": "user", "cwd": cwd, "sessionId": session, "timestamp": "2026-11-27T08:00:00.000Z",
+        "type": "user", "cwd": cwd, "sessionId": session, "timestamp": when,
         "message": {"role": "user", "content": words},
     });
     let path = folder.join(format!("{session}.jsonl"));
     std::fs::write(path, format!("{record}\n")).unwrap();
 }
 
-fn chat_ref(chat: &Value) -> cm_proto::chat::ChatRef {
+fn keep_record(whole: &Whole, chat: &Value, words: &str) {
+    keep_record_of(whole, chat, words, "2026-11-27T08:00:00.000Z");
+}
+
+pub(crate) fn chat_ref(chat: &Value) -> cm_proto::chat::ChatRef {
     serde_json::from_value(chat.clone()).unwrap()
 }
 
-async fn opened(crewed: &mut Crewed, chat: &Value) -> (u64, Value) {
+pub(crate) async fn opened(crewed: &mut Crewed, chat: &Value) -> (u64, Value) {
     let opened = crewed.call("chat.open", json!({"chat": chat})).await;
     (
         opened["subscription"].as_u64().unwrap(),

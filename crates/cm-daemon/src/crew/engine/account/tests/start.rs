@@ -133,6 +133,17 @@ async fn a_picture_that_is_none_is_left_out() {
     run.delivered("m1").await;
 }
 
+/// Has the plugin say that the box is empty, if that was asked last: so it is ahead of a picture.
+fn free_for_picture(conversation: &ScriptedConversation) {
+    let asked = fills(conversation).pop();
+    if let Some(look) = asked.filter(|asked| asked["over"].is_string()) {
+        conversation.line(event(json!({
+            "kind": "prompt_filled", "requestId": look["requestId"], "isFilled": false,
+            "refusal": "absent",
+        })));
+    }
+}
+
 #[tokio::test]
 async fn pictures_that_do_not_attach_let_the_words_go_alone() {
     let member = Member::new();
@@ -149,6 +160,7 @@ async fn pictures_that_do_not_attach_let_the_words_go_alone() {
                     conversation
                         .line(json!({ "type": "image_failed", "id": image.id, "reason": "x" }));
                 }
+                free_for_picture(&conversation);
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         }

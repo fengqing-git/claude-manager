@@ -203,6 +203,13 @@ pub struct ListChat {
         deserialize_with = "or_unknown"
     )]
     pub need: Option<ChatNeed>,
+    /// Who asks what `need` says; none without a `need`, nor from a computer that does not say.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "or_unknown"
+    )]
+    pub asked_by: Option<AskedBy>,
     /// A turn ended that nobody has seen yet.
     #[serde(default)]
     pub is_unseen: bool,
@@ -256,12 +263,38 @@ impl fmt::Debug for ListChat {
             .field("pin", &self.pin)
             .field("updated_at", &self.updated_at)
             .field("state", &self.state)
+            .field("asked_by", &self.asked_by)
             .field("is_unseen", &self.is_unseen)
             .field("is_background", &self.is_background)
             .field("tasks", &self.tasks.len())
             .field("more_tasks", &self.more_tasks)
             .field("rev", &self.rev)
             .finish_non_exhaustive()
+    }
+}
+
+/// Who asks what a conversation waits on the person for. A phone that is not told, or told in a
+/// word it does not know, names the agent the conversation is with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AskedBy {
+    Claude,
+    Codex,
+    /// The computer itself, on a card that no agent knows of: whether two conversations with
+    /// different agents go on.
+    ClaudeManager,
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl From<Provider> for AskedBy {
+    fn from(agent: Provider) -> Self {
+        match agent {
+            Provider::Claude => Self::Claude,
+            Provider::Codex => Self::Codex,
+            Provider::Unknown => Self::Unknown,
+        }
     }
 }
 

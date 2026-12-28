@@ -5,6 +5,7 @@ use cm_chat_proto::{
 };
 
 use super::*;
+use crate::crew::DecidedCommands;
 use crate::remote::testing::leaky::{self, has_what_a_phone_sees, leaks};
 
 fn json(value: &impl serde::Serialize) -> String {
@@ -26,6 +27,7 @@ fn each_item_keeps_only_what_a_phone_may_see() {
         },
         true,
         Sight::Lines,
+        &DecidedCommands::default(),
     );
     assert!(has_what_a_phone_sees(&json(&page)));
     assert_eq!(page.earlier.as_deref(), Some("o3"));
@@ -434,7 +436,8 @@ fn a_call_of_a_server_called_as_the_crews_says_nothing_in_another_conversation()
             earlier: None,
             kept: None,
         };
-        shown.extend(page(before, is_crews, Sight::Lines).items);
+        let decided = DecidedCommands::default();
+        shown.extend(page(before, is_crews, Sight::Lines, &decided).items);
         shown
             .iter()
             .filter(|item| matches!(&item.body, ItemBody::Tool(call) if call.crew.is_some()))

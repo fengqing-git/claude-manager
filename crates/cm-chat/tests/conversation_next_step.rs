@@ -3,10 +3,11 @@
 
 mod support;
 
+use cm_chat::conversation::PersonMessages;
 use cm_chat_proto::{ChatCommandResult, ConversationState, ItemBody};
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use support::typing::{entered, enters, filled, queue_texts, queued, state};
+use support::typing::{entered, enters, filled, idle, queue_texts, queued, state};
 use support::{Harness, event, turn_end, turn_start, user};
 
 #[test]
@@ -83,6 +84,43 @@ fn a_draft_in_the_box_only_delays_it() {
         .into_iter()
         .filter(|item| matches!(item.body, ItemBody::Notice { .. }));
     assert_eq!(notices.count(), 1, "said once");
+}
+
+/// The person's words went ahead of it, and the box took them.
+#[test]
+fn what_a_draft_kept_out_goes_right_behind_what_went_in() {
+    let mut harness = idle(PersonMessages::NextStep);
+    harness.next_step("d1", "news").ok();
+    filled(&mut harness, Some("draft"));
+    harness.send("k1", "mine").ok();
+    filled(&mut harness, Some("draft"));
+    harness.advance(5_000);
+    assert_eq!(entered(&harness), ["news", "mine", "mine"]);
+    filled(&mut harness, None);
+    harness.lines(vec![
+        user("mine"),
+        turn_start("t1"),
+        turn_end("t1", "answer"),
+    ]);
+    assert_eq!(entered(&harness).last().expect("a fill"), "news");
+    filled(&mut harness, None);
+    assert_eq!(enters(&harness), 2);
+}
+
+/// No turn runs, and nothing else is to happen before that goes.
+#[test]
+fn what_stands_behind_a_message_that_is_taken_back_goes_when_that_one_was_due() {
+    let mut harness = idle(PersonMessages::NextStep);
+    harness.send("k1", "one").ok();
+    harness.send("k2", "two").ok();
+    filled(&mut harness, Some("draft"));
+    let entry = harness.viewer().queue[0].id.clone();
+    harness
+        .command("k3", json!({ "kind": "unqueue", "entry": entry }))
+        .ok();
+    assert_eq!(queue_texts(&harness), [queued("two")]);
+    harness.advance(5_000);
+    assert_eq!(entered(&harness), ["one", "two"]);
 }
 
 #[test]

@@ -89,7 +89,7 @@ pub(crate) const SENTENCES: [Sentence; 18] = [
         zh_tw: "以你的會員身分連到 Claude Manager 的伺服器，只能使用這個插件自己的服務",
         zh_cn: "以你的会员身份连到 Claude Manager 的服务器，只能使用这个插件自己的服务",
         en: "Connect to Claude Manager’s server as you, only for this plugin’s own service",
-        ja: "あなたの会員アカウントで Claude Manager のサーバーに接続する。使えるのはこのプラグイン専用のサービスだけ",
+        ja: "あなたの会員アカウントで Claude Manager のサーバに接続する。使えるのはこのプラグイン専用のサービスだけ",
     },
     Sentence {
         scope: "accounts.control",
@@ -147,7 +147,7 @@ pub(crate) const SENTENCES: [Sentence; 18] = [
         zh_tw: "管理 SSH 伺服器與連接埠",
         zh_cn: "管理 SSH 服务器与端口",
         en: "Manage your SSH servers and ports",
-        ja: "SSH サーバーとポートを管理する",
+        ja: "SSH サーバとポートを管理する",
     },
     Sentence {
         scope: "browser",

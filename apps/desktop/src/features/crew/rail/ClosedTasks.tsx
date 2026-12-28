@@ -53,11 +53,12 @@ export function ClosedTasks({
   const ofResult = useCrewResultTasks({ ...scope, result }, isOpen);
   const shown = result === null ? closed : ofResult;
   const { data, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = shown;
+  // Asked for one result, the daemon lists the open ones too, which stand in their own groups.
   const tasks = useMemo(
     () =>
       data?.pages
         .flatMap((page) => page.tasks)
-        .filter((task) => member === null || task.member === member),
+        .filter((task) => task.state === 'closed' && (member === null || task.member === member)),
     [data, member],
   );
   const total = closed.data?.pages[0]?.total ?? count ?? 0;

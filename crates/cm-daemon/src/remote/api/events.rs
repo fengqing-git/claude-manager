@@ -5,12 +5,13 @@
 
 use std::sync::Arc;
 
-use cm_chat_proto::{ChatEventBatch, ChatListChanged, ChatListEntry, ChatOpened, ChatRef};
+use cm_chat_proto::{ChatEventBatch, ChatListEntry, ChatOpened, ChatRef};
 use cm_remote::api::{ComputerEvent, Streams};
 use cm_remote::{Message, RequestId};
 use tokio::sync::{broadcast, mpsc};
 
 use super::Shared;
+use super::asking;
 use super::chats::{ChatChange, ChatFeed, ChatPush};
 use super::session::Session;
 use super::whose::{Ears, Hearing};
@@ -56,7 +57,8 @@ impl ComputerFeed {
         work.spawn(async move {
             let listed = |mut entry: ChatListEntry| {
                 titles.name(&mut entry, shared.language(phone));
-                ComputerEvent::ChatListChanged(ChatListChanged { entry })
+                let entry = asking::entry(&*shared.chats, entry);
+                ComputerEvent::ChatListChanged { entry }
             };
             loop {
                 let events = tokio::select! {

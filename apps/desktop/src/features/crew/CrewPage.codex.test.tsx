@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
 import type { MockConnection } from '@/ipc/mock';
-import { goalIds, type MockCrew } from '@/ipc/mock/crew';
+import { goalIds, latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
 import { codexIds } from '@/ipc/mock/crew/codex';
 import { leadChatsOf } from '@/ipc/mock/crew/leadChats';
 import { crewIds } from '@/ipc/mock/crew/samples';
@@ -140,6 +140,18 @@ describe('a goal that an account’s Codex leads', () => {
     expect(within(lead).queryByRole('radio', { name: '終端機' })).toBeNull();
     expect(within(lead).queryByRole('region', { name: /終端機$/ })).toBeNull();
     expect(box.closest('[inert]')).toBeNull();
+  });
+
+  it('is said to be away by its own name while its program is', async () => {
+    const { lead } = await openLead();
+    const crew = latestMockCrew();
+    act(() => {
+      const goal = crew?.goal(goalIds.signIn);
+      if (!crew || !goal) return;
+      crew.delays.breakOff(goal);
+      crew.changedGoal(goal);
+    });
+    await within(lead).findByText('和 Codex 的連線中斷了，正在重新接上…');
   });
 
   it('hears what is no command of its own as any other words', async () => {

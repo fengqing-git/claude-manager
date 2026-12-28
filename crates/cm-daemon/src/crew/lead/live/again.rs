@@ -7,7 +7,8 @@
 //!
 //! A program that broke off is begun again by itself (`chat::supervisor`), or, with Codex, its
 //! server is reached anew: until then nothing is known of the conversation, and what became of the
-//! turn under way shows once it is back. Codex may have gone on with it; Claude Code's ended.
+//! turn under way shows once it is back. Codex may have gone on with it; Claude Code's ended. News
+//! waits there for the word to go on (`broke_off`).
 
 use cm_proto::TeamHandoverCause;
 use jiff::Timestamp;
@@ -33,6 +34,28 @@ pub(super) struct Again {
     pub(super) owes_answer: bool,
     /// A turn was cut short, and none ended otherwise since.
     is_left: bool,
+    /// Its program broke off since: the lead is told to go on before any news goes in.
+    pub(super) goes_first: bool,
+}
+
+impl Again {
+    /// A turn cut short is gone on with ahead of any news: as soon as there is some, or `is_now`.
+    pub(super) fn go_first(&mut self, is_now: bool) {
+        if !self.is_left {
+            return;
+        }
+        self.goes_first = true;
+        if is_now {
+            self.at = Some(Instant::now());
+            self.due = None;
+        }
+    }
+
+    /// The lead was told to go on, or something else has it do so.
+    pub(super) fn told(&mut self) {
+        self.at = None;
+        self.goes_first = false;
+    }
 }
 
 /// What a lead that takes a goal over has to go on with, and what of the person's it answers with
@@ -75,7 +98,9 @@ impl Follow<'_> {
     /// it got going.
     pub(super) fn is_out_of_reach(&mut self, now: &RunnerStatus) -> bool {
         let is_out = self.went_live && !now.is_linked;
-        self.was_out_of_reach |= is_out;
+        if is_out {
+            self.away_since.get_or_insert_with(Instant::now);
+        }
         is_out
     }
 
@@ -125,6 +150,7 @@ impl Follow<'_> {
             due: wait.and_then(|wait| Timestamp::now().checked_add(wait).ok()),
             owes_answer: was_heard,
             is_left: true,
+            goes_first: false,
         };
     }
 
@@ -148,7 +174,7 @@ impl Follow<'_> {
     pub(super) async fn go_on(&mut self) {
         let is_stopped = self.leads.guard.is_held(&self.slot.goal);
         if self.is_turn_on || is_stopped || !self.is_cut_short() {
-            self.again.at = None;
+            self.again.told();
             return;
         }
         // Looked at again a little later: what comes before it now may not get the lead going.
@@ -180,7 +206,7 @@ impl Follow<'_> {
             tracing::warn!(goal = self.slot.goal, code = %error.code, "a goal's conversation could not be told to go on after a turn cut short");
             return;
         }
-        self.again.at = None;
+        self.again.told();
         tracing::info!(
             goal = self.slot.goal,
             failed = self.again.failed,

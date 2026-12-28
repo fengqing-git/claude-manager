@@ -5,6 +5,7 @@ import type { MockCrew } from '@/ipc/mock/crew';
 import { onceOnlyQuestion } from '@/ipc/mock/crew/approvalSamples';
 import { FOLDER } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { AS_WRITTEN } from '@/ui/asWritten';
 import { toastQueue } from '@/ui/Toast';
 import { CrewPage } from '../CrewPage';
 import { resetChanges } from '../changes/changesStore';
@@ -183,7 +184,8 @@ describe('a command that runs a script', () => {
     expect(script).toHaveTextContent('核准後改過');
     expect(script).toHaveTextContent('這個目標核准過它，但之後內容改了，請看看改了什麼。');
     const changes = await within(script).findByRole('region', { name: /核准的版本相比$/ });
-    expect(changes).toHaveTextContent('curl -fsS "$PREVIEW_URL/healthz" > /dev/null');
+    const added = within(changes).getByText('curl -fsS "$PREVIEW_URL/healthz" > /dev/null');
+    expect(added.closest(`.${AS_WRITTEN}`)).not.toBeNull();
     expect(script).toHaveTextContent('+7−1');
     expect(call).toHaveBeenCalledWith('crew.commandScript', { task: 'th0014', question: 'q3' });
 

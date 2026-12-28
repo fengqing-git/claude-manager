@@ -463,7 +463,7 @@ describe('who is signed in to Codex', () => {
     await user.click((await group()).getByRole('button', { name: 'Codex 的更多動作' }));
     await user.click(await screen.findByRole('menuitem', { name: '登出' }));
     const dialog = within(await screen.findByRole('alertdialog', { name: '要登出 Codex 嗎？' }));
-    expect(dialog.getByText('對話記錄會留著，再用 Codex 時得重新登入。')).toBeVisible();
+    expect(dialog.getByText('對話紀錄會留著，再用 Codex 時得重新登入。')).toBeVisible();
   });
 
   it('signs out only while the account runs, and says so', async () => {
@@ -634,7 +634,7 @@ describe('taking Codex out', () => {
     const { user, call } = open('signedIn');
     const dialog = await ask(user);
     expect(
-      dialog.getByText('對話記錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。'),
+      dialog.getByText('對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。'),
     ).toBeVisible();
     expect(dialog.getByRole('checkbox')).not.toBeChecked();
     expect(dialog.queryByText(/啟動帳號/)).toBeNull();
@@ -657,10 +657,10 @@ describe('taking Codex out', () => {
     const { user, call } = open('signedIn');
     const dialog = await ask(user);
     await user.click(
-      dialog.getByRole('checkbox', { name: '把 Codex 的對話記錄、登入資料、設定和技能一起刪掉' }),
+      dialog.getByRole('checkbox', { name: '把 Codex 的對話紀錄、登入資料、設定和技能一起刪掉' }),
     );
-    expect(dialog.getByText(/裡的對話記錄/)).toHaveTextContent(
-      '~/.codex 裡的對話記錄、登入資料、你寫的設定、AGENTS.md 和技能都會刪掉，沒辦法復原。用 codex --worktree 開的工作樹，裡面還有檔案的會留下來。',
+    expect(dialog.getByText(/裡的對話紀錄/)).toHaveTextContent(
+      '~/.codex 裡的對話紀錄、登入資料、你寫的設定、AGENTS.md 和技能都會刪掉，沒辦法復原。用 codex --worktree 開的工作樹，裡面還有檔案的會留下來。',
     );
     for (const literal of ['~/.codex', 'codex --worktree']) {
       expect(dialog.getByText(literal).tagName).toBe('CODE');

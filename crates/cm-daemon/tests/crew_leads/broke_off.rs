@@ -8,7 +8,7 @@ use std::time::Duration;
 use cm_daemon::testing::ScriptedConversation;
 use cm_model::Provider;
 
-use crate::again::{CONTINUE, DONE, GOES_ON, next_lead_waits, times};
+use crate::again::{CONTINUE, DONE, GOES_ON, count, next_lead_waits, times};
 use crate::common::eventually;
 use crate::late_tools::{led_by, started_again};
 use crate::support::{Crew, GOAL, answered, entered, hello, settle, took, turn_end};
@@ -18,7 +18,7 @@ const SOON: Duration = Duration::from_millis(50);
 const LATER: Duration = Duration::from_millis(800);
 
 /// A goal whose lead is in the turn that news of a task began.
-async fn woken(provider: Provider) -> (Crew, ScriptedConversation) {
+pub async fn woken(provider: Provider) -> (Crew, ScriptedConversation) {
     let crew = led_by(provider).await;
     crew.leads.time_again([SOON; 3]);
     let (goal, work) = crew.answered(GOAL).await;
@@ -65,6 +65,7 @@ async fn goes_on_once_back(provider: Provider) {
     work.lines(hello());
     goes_on(&crew, &work).await;
     assert_eq!(crew.goal(GOAL).chat, before.chat, "the same conversation");
+    assert_eq!(count(&work, DONE), 1, "a turn had begun on the news");
     crew.stop().await;
 }
 

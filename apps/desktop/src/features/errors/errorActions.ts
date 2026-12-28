@@ -286,6 +286,16 @@ export function actionsFor(code: ErrorCode): readonly ErrorActionId[] {
   return ERROR_ACTIONS[code];
 }
 
+const MENDED_IN_PROXY: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  'proxy_auth_failed',
+  'proxy_link_invalid',
+]);
+
+/** Only a change of the proxy mends it; one that can't be reached may come back by itself. */
+export function needsProxyEdit(error: ApiError): boolean {
+  return isProxyNotStored(error) || MENDED_IN_PROXY.has(error.code);
+}
+
 /** `actionsFor`, for an error whose parameters may put another fix first. */
 export function actionsForError(error: ApiError): readonly ErrorActionId[] {
   // Until the proxy is entered again, trying again only says the same.

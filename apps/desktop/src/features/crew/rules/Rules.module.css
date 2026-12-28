@@ -29,7 +29,6 @@
   font: 12px / 18px var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  unicode-bidi: isolate;
   -webkit-user-select: text;
   user-select: text;
   cursor: text;

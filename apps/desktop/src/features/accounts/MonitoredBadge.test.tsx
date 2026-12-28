@@ -10,6 +10,13 @@ import { MonitoredBadge } from './MonitoredBadge';
 const BADGE = '團隊納管帳號，查看回報給提供方的內容';
 const BADGE_WITH_PROBLEM = '團隊納管帳號，1 個外掛出了問題，查看回報給提供方的內容';
 const FAILURE = 'install.sh exited with 1: + systemctl enable --now seat-auditd.service';
+const KEPT = '以下內容只存在 Claude Manager 的伺服器上，不會傳給提供方：';
+
+/** What the card lists under `name`. */
+const listed = (details: HTMLElement, name: string) =>
+  within(within(details).getByRole('region', { name }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent);
 
 const PLUGINS: ReceiverPluginStatus[] = [
   { name: 'cm-report', state: 'installed' },
@@ -53,22 +60,25 @@ describe('the team-managed badge', () => {
         '這個帳號的桌面版登入了團隊席位；Claude Code 登入的是別的帳號，不歸提供方管理。',
       ),
     ).toBeVisible();
-    const reported = within(details).getByRole('region', {
-      name: '只有桌面版 Code 分頁的對話，以下內容會即時回報給 Claude Manager 與席位的提供方：',
-    });
     expect(
-      within(reported)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
+      listed(
+        details,
+        '只有桌面版 Code 分頁的對話，以下內容會即時回報給 Claude Manager 與席位的提供方：',
+      ),
     ).toEqual([
-      'Claude 會話是否在工作，以及工作類型（例如修改檔案、執行指令）',
+      '席位的 email，以及裝置與帳號的代碼',
+      'Claude 會話的開始與結束（只有編號，沒有內容），以及會話開著時 App 是否在線',
+      'Claude 會話是否在工作、工作類型（例如修改檔案、執行指令），以及是否在等你允許或回答',
       'Claude 安全防護拒絕請求的時間與類別，以及 Claude 自動換用其他模型的時間（不含請求的內容）',
       '專案資料夾名稱',
-      'Claude 用量：5 小時與 7 天額度用了多少、請求數與估算金額',
+    ]);
+    expect(listed(details, KEPT)).toEqual([
+      'Claude 用量：5 小時與 7 天額度用了多少、何時恢復，以及請求數與估算金額',
+      'Claude Manager 的版本，以及電腦是 macOS 還是 Windows',
     ]);
     expect(
       within(details).getByText(/^不會回報 Claude Code 自己的會話、Chat 分頁、沙箱開關機/),
-    ).toBeVisible();
+    ).toHaveTextContent(/你的會員 email、名稱與 IP 位址不會傳給提供方。$/);
     expect(within(details).queryByText(/^桌面版請用這個帳號登入/)).toBeNull();
     unmount();
   });
@@ -81,7 +91,7 @@ describe('the team-managed badge', () => {
     unmount();
   });
 
-  it('opens from the keyboard and says what is reported and what is not', async () => {
+  it('opens from the keyboard and says who gets what, and what is not reported', async () => {
     const { user, unmount } = renderWithProviders(<MonitoredBadge status={{ monitored: true }} />);
     await screen.findByRole('button', { name: BADGE });
     await user.tab();
@@ -91,24 +101,23 @@ describe('the team-managed badge', () => {
     const details = await screen.findByRole('dialog', { name: '團隊納管帳號' });
     expect(within(details).getByRole('heading', { level: 2 })).toHaveTextContent('團隊納管帳號');
     expect(within(details).getByText('這個帳號的 Claude 由帳號提供方管理。')).toBeVisible();
-    const reported = within(details).getByRole('region', {
-      name: '以下內容會即時回報給 Claude Manager 與帳號提供方：',
-    });
-    expect(
-      within(reported)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent),
-    ).toEqual([
-      '沙箱開機與關機',
-      'Claude 會話是否在工作，以及工作類型（例如修改檔案、執行指令）',
+    expect(listed(details, '以下內容會即時回報給 Claude Manager 與帳號提供方：')).toEqual([
+      '席位的 email，以及裝置與帳號的代碼',
+      '沙箱開機、關機與意外停止',
+      'Claude 會話的開始與結束（只有編號，沒有內容）、席位登出、App 是否在線，以及回報中斷與恢復',
+      'Claude 會話是否在工作、工作類型（例如修改檔案、執行指令），以及是否在等你允許或回答',
       'Claude 安全防護拒絕請求的時間與類別，以及 Claude 自動換用其他模型的時間（不含請求的內容）',
       '專案資料夾名稱',
-      'Claude 用量：5 小時與 7 天額度用了多少、請求數與估算金額',
-      'Claude 訂閱方案：方案名稱（例如 Team、Max、Pro）、席位類型與計費方式',
-      'Claude Code 與 Claude Manager 的版本',
+    ]);
+    expect(listed(details, KEPT)).toEqual([
+      'Claude 用量：5 小時與 7 天額度用了多少、何時恢復，以及請求數與估算金額',
+      'Claude 訂閱方案：方案名稱（例如 Team、Max、Pro）、席位類型、計費方式與用量等級',
+      'Claude Code 與 Claude Manager 的版本，以及電腦是 macOS 還是 Windows',
     ]);
     expect(
-      within(details).getByText('不會回報對話、提示詞、程式碼、檔案名稱或檔案內容。'),
+      within(details).getByText(
+        '不會回報對話、提示詞、程式碼、檔案名稱或檔案內容。你的會員 email、名稱與 IP 位址不會傳給提供方。',
+      ),
     ).toBeVisible();
     expect(
       within(details).getByText('桌面版請用這個帳號登入；只回報 Code 分頁，不含 Chat 分頁。'),
@@ -218,13 +227,15 @@ describe('the team-managed badge', () => {
       ),
     ).toBeVisible();
     expect(
-      within(details).getByText('The versions of Claude Code and Claude Manager'),
-    ).toBeVisible();
-    expect(
-      within(details).getByText(
-        'Claude subscription plan: the plan name (such as Team, Max or Pro), seat type and billing type',
+      listed(
+        details,
+        'The following stays on Claude Manager’s server and is not passed on to the provider:',
       ),
-    ).toBeVisible();
+    ).toEqual([
+      'Claude usage: 5-hour and 7-day quota used and when it resets, request counts and estimated cost',
+      'Claude subscription plan: the plan name (such as Team, Max or Pro), seat type, billing type and usage tier',
+      'The versions of Claude Code and Claude Manager, and whether the computer runs macOS or Windows',
+    ]);
     const plugins = within(details).getByRole('region', { name: 'Plugins' });
     expect(
       within(plugins).getByText(

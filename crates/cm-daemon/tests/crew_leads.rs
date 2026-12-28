@@ -16,6 +16,8 @@ mod crew_chat;
 mod again;
 #[path = "crew_leads/at_once.rs"]
 mod at_once;
+#[path = "crew_leads/away.rs"]
+mod away;
 #[path = "crew_leads/broke_off.rs"]
 mod broke_off;
 #[path = "crew_leads/code_mode.rs"]
@@ -34,6 +36,8 @@ mod held;
 mod hidden;
 #[path = "crew_leads/late_tools.rs"]
 mod late_tools;
+#[path = "crew_leads/lost.rs"]
+mod lost;
 #[path = "crew_leads/memory.rs"]
 mod memory;
 #[path = "crew_leads/menu.rs"]
@@ -52,6 +56,8 @@ mod planned;
 mod record;
 #[path = "crew_leads/restart.rs"]
 mod restart;
+#[path = "crew_leads/said_away.rs"]
+mod said_away;
 #[path = "crew_leads/sub_sessions.rs"]
 mod sub_sessions;
 #[path = "crew_leads/support.rs"]

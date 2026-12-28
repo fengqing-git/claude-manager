@@ -80,6 +80,20 @@
       "approvedAlwaysScript": "Approved; {name} will run it, and this goal’s tasks too while the script stays the same",
       "onceOnly": "Approving covers this time only: it runs a script, so you’ll be asked again next time."
     },
+    "decided": {
+      "youApproved": "You approved the command",
+      "youDeclined": "You declined the command",
+      "pilotApproved": "The pilot approved the command",
+      "pilotDeclined": "The pilot declined the command",
+      "ruleApproved": "Approved by a rule you set",
+      "holds": {
+        "task": "The same command is also approved for the rest of this task.",
+        "script": "It stays approved in this goal while the script stays the same.",
+        "onceOnly": "This time only: the same command will be asked about again."
+      },
+      "note": "Note"
+    },
+    "answered": "Answer to: {question}",
     "handIn": {
       "action": "Hand in",
       "again": "Hand in again",

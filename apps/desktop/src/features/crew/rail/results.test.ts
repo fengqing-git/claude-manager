@@ -21,16 +21,25 @@ const goal = (id: string, patch: Partial<CrewCounts>) =>
     },
   }) as CrewGoal;
 
-describe('what finished work came to', () => {
+describe('what closed work came to', () => {
   const goals = [
+    // One of its `unlanded` is done and still open.
     goal('o1', { closed: 5, landed: 3, unlanded: 2, unmerged: 1 }),
     goal('o2', { closed: 2, landed: 1, unlanded: 0, unmerged: 1 }),
   ];
 
   it('is the goal’s own, or every goal’s of the project', () => {
     expect(resultCounts(goals, goals[1] ?? null)).toEqual({ landed: 1, unlanded: 0, unmerged: 1 });
-    expect(resultCounts(goals, null)).toEqual({ landed: 4, unlanded: 2, unmerged: 2 });
+    expect(resultCounts(goals, null)).toEqual({ landed: 4, unlanded: 1, unmerged: 2 });
     expect(resultCounts([], null)).toEqual({ landed: 0, unlanded: 0, unmerged: 0 });
+  });
+
+  it('adds up to the closed ones, whatever is done and still open', () => {
+    for (const scope of [...goals, null]) {
+      const { landed, unlanded, unmerged } = resultCounts(goals, scope);
+      const closed = (scope ? [scope] : goals).reduce((sum, each) => sum + each.counts.closed, 0);
+      expect(landed + unlanded + unmerged).toBe(closed);
+    }
   });
 
   it('says on a merged row whether its work reached the work branch', async () => {

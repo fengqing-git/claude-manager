@@ -1,5 +1,5 @@
-// A command as the approval card shows it: whatever a reader would not see is named, so nothing
-// is approved unread.
+// What runs, or is let through, as the cards that ask about it show it: whatever a reader would not
+// see is named, so nothing is approved unread. `CommandPieces` draws it.
 
 export interface CommandPart {
   text: string;

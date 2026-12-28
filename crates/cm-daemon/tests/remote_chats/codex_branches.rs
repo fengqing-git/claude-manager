@@ -388,7 +388,10 @@ async fn a_copy_from_before_a_yes_asks_about_the_plan_again() {
     });
     talk.act(&chat, yes.clone()).await;
     talk.answer(YES).await;
-    let is_done = |read: &Value| texts(read).last() == Some(&answer_to(YES));
+    // Its last words can be read while the turn runs, and a copy can be made only after it.
+    let is_done = |read: &Value| {
+        read["status"]["state"] == "idle" && texts(read).last() == Some(&answer_to(YES))
+    };
     let opened = talk.reads(&chat, is_done).await;
     assert_eq!(texts(&opened), [FIRST, LOOKED, &answer_to(YES)]);
 

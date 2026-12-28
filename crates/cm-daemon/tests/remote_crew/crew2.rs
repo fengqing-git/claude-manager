@@ -70,7 +70,7 @@ async fn read_whole(crewed: &mut Crewed, task: &str, file: &Value) -> (usize, us
     }
 }
 
-async fn with_crew2(crewed: &mut Crewed) {
+pub(crate) async fn with_crew2(crewed: &mut Crewed) {
     let described = crewed
         .call(
             "computer.get",

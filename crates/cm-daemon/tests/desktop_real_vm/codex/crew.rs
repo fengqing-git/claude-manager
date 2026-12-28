@@ -1,7 +1,8 @@
 //! Goals of the crew in real Linux, with the account's own agents: Codex as the pilot and as the
-//! member where the account has it alone, else each of the two once in either place. With each
-//! request the offline model is told what a conversation has to work with. The work goes by those
-//! tools alone: handed out, asked about, answered, done, reported, merged and landed.
+//! member where the account has it alone, else each of the two once in either place. Neither agent
+//! tells its model of every tool: the offline one looks for the crew's first, and notes what comes.
+//! The work goes by those tools alone: handed out, asked about, answered, done, reported, merged
+//! and landed.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -46,7 +47,7 @@ const REPORTED: &str = "写好了，交回去。";
 const LANDED: &str = "合进去了：说明的最后一行多了一句「欢迎，慢慢看。」";
 /// How what the crew tells a conversation begins there.
 const NEWS: &str = "[Crew update]";
-const ANSWERED: &str = "Answer from ";
+const ANSWERED: &str = "Answer from the pilot to your question";
 
 const LEADS: [&str; 4] = [
     "mcp__crew__start",
@@ -60,6 +61,8 @@ const WORKS: [&str; 4] = [
     "mcp__task__wait",
     "mcp__task__note",
 ];
+/// With this a member's work is over, and its conversation may end before its last words.
+const HANDED_IN: &str = "mcp__task__report : Done";
 const SUB_SESSIONS: &str = "mcp__cm__start_session";
 /// Said in a conversation of the person's own.
 const OWN: &str = "说一句欢迎的话。";
@@ -119,6 +122,16 @@ fn says(words: &str) -> Value {
     json!({ "say": words })
 }
 
+/// Looks for all the crew has, whichever of it is theirs: Claude Code goes by names, Codex by words.
+fn looks(provider: Provider) -> Value {
+    let all = [LEADS, WORKS].concat();
+    let words = match provider {
+        Provider::Claude => format!("select:{},{SUB_SESSIONS}", all.join(",")),
+        Provider::Codex => format!("{} {SUB_SESSIONS}", all.join(" ")).replace("__", " "),
+    };
+    json!({ "find": words })
+}
+
 /// What a request comes to, or how it was refused.
 async fn ask<M: method::Unary>(window: &Client, params: M::Params) -> Result<M::Output, String> {
     let answer = window.call::<M>(params).await;
@@ -140,21 +153,18 @@ impl Crew {
         let reported = json!({ "standing": "done", "conclusion": DONE });
         let merges = does("mcp__crew__merge", json!({ "tasks": ["{task}"] }));
         let lands = does("mcp__crew__land", json!({}));
+        let asks = does("mcp__task__ask", question);
+        let answers = does("mcp__crew__answer", answer);
+        let reports = does("mcp__task__report", reported);
+        let (leads, works) = (looks(self.lead), looks(self.member));
         [
-            told(GOAL, "", &[hands_out, says(HANDED)]),
-            told(TITLE, "", &[does("mcp__task__ask", question), says(ASKED)]),
+            told(GOAL, "", &[leads.clone(), hands_out, says(HANDED)]),
+            told(TITLE, "", &[works.clone(), asks, says(ASKED)]),
             // The first that fits counts, and what was asked may be told again beside it.
-            told(NEWS, DONE, &[merges, lands, says(LANDED)]),
-            told(
-                NEWS,
-                QUESTION,
-                &[does("mcp__crew__answer", answer), says(DECIDED)],
-            ),
-            told(
-                ANSWERED,
-                WELCOME,
-                &[writes, does("mcp__task__report", reported), says(REPORTED)],
-            ),
+            told(NEWS, DONE, &[leads, merges, lands, says(LANDED)]),
+            told(NEWS, QUESTION, &[answers, says(DECIDED)]),
+            // Whose message it is may stand before it.
+            told("", ANSWERED, &[works, writes, reports, says(REPORTED)]),
         ]
     }
 
@@ -230,22 +240,23 @@ impl Crew {
         let task = task_of(window, &goal).await?;
         let asked = model::asked(&guest).await?.split_off(before);
 
-        for (name, said, is_pilot) in [
-            ("the pilot has the tools to lead", GOAL, true),
-            ("it has them as news come", NEWS, true),
-            ("the member has the tools of its task", TITLE, false),
-            ("it has them once it is answered", ANSWERED, false),
+        for (name, begins, has, is_pilot) in [
+            ("the pilot has the tools to lead", GOAL, "", true),
+            ("it has them as news come", NEWS, DONE, true),
+            // The goal's own words have the title in them.
+            ("the member has the tools of its task", TITLE, "", false),
+            ("it has them once it is answered", "", ANSWERED, false),
         ] {
             let (all, others) = match is_pilot {
                 true => (LEADS, "mcp__task__"),
                 false => (WORKS, "mcp__crew__"),
             };
-            let given = given(&asked, said);
-            let is_so = given.as_ref().is_some_and(|tools| {
+            let found = found(&asked, begins, has);
+            let is_so = found.as_ref().is_some_and(|tools| {
                 all.iter().all(|tool| tools.contains(tool))
                     && !tools.iter().any(|tool| tool.starts_with(others))
             });
-            report.check(name, is_so, format!("{given:?}"));
+            report.check(name, is_so, format!("{found:?}"));
         }
         let steps: Vec<_> = task.iter().flat_map(|task| &task.history).collect();
         let steps: Vec<_> = steps.iter().map(|step| step.what).collect();
@@ -266,13 +277,15 @@ impl Crew {
         let pilot = landed?.session.ok_or("the goal has no conversation")?;
         let member = task.and_then(|task| task.task.session);
         let member = member.ok_or("the task has no conversation")?;
-        for (name, session, last) in [
-            ("the pilot's conversation shows it", &pilot, LANDED),
-            ("the member's conversation shows it", &member, REPORTED),
-        ] {
-            let seen = until_said(account, session, last).await?;
-            report.check(name, seen.has_answer(last), seen.words());
-        }
+        let has_landed = |seen: &Seen| seen.has_answer(LANDED);
+        let seen = until_seen(account, &pilot, has_landed).await?;
+        let name = "the pilot's conversation shows it";
+        report.check(name, has_landed(&seen), seen.words());
+        let has_reported =
+            |seen: &Seen| seen.has_answer(REPORTED) || seen.words().contains(HANDED_IN);
+        let seen = until_seen(account, &member, has_reported).await?;
+        let name = "the member's conversation shows it";
+        report.check(name, has_reported(&seen), seen.words());
         let index = account.index().await?;
         let mut listed = index.conversations.iter().map(|row| &row.session);
         report.check(
@@ -284,13 +297,17 @@ impl Crew {
     }
 }
 
-/// The conversation as the crew's page shows it, once `words` were said there, or as it is then.
-async fn until_said(account: &Account, session: &str, words: &str) -> Result<Seen, String> {
+/// The conversation as the crew's page shows it, once it `has` what is looked for, or as it is then.
+async fn until_seen(
+    account: &Account,
+    session: &str,
+    has: impl Fn(&Seen) -> bool,
+) -> Result<Seen, String> {
     let began = Instant::now();
     loop {
         let seen = look(account, session).await?.whole(&account.window);
         let seen = seen.await?;
-        if seen.has_answer(words) || began.elapsed() > LOOK_LIMIT {
+        if has(&seen) || began.elapsed() > LOOK_LIMIT {
             return Ok(seen);
         }
         tokio::time::sleep(SOON).await;
@@ -341,33 +358,39 @@ async fn task_of(window: &Client, goal: &str) -> Result<Option<CrewTaskDetail>, 
     Ok(None)
 }
 
-/// What Claude Manager gave the conversation to work with that was told what begins with `said`,
-/// as it was told it.
-fn given<'a>(asked: &'a [Asked], said: &str) -> Option<Vec<&'a str>> {
-    let mut asked = asked.iter();
-    let request = asked.find(|asked| asked.step == 0 && asked.said.starts_with(said))?;
-    let tools = request.tools.iter().map(String::as_str);
+/// What Claude Manager gives the conversation to work with that was told what begins with `begins`
+/// and has `has` in it, as with [`told`]: the tools it knew of as it was told that, and those it
+/// found when it looked.
+fn found<'a>(asked: &'a [Asked], begins: &str, has: &str) -> Option<Vec<&'a str>> {
+    let is_told = |asked: &&Asked| asked.said.starts_with(begins) && asked.said.contains(has);
+    let told = asked.iter().filter(is_told);
+    let steps: Vec<_> = told.take_while(|asked| asked.step < 2).collect();
+    steps.iter().find(|asked| asked.step == 1)?;
+    let tools = steps.iter().flat_map(|asked| match asked.step {
+        0 => &asked.tools,
+        _ => &asked.found,
+    });
     let is_ours = |tool: &&str| {
         let ours = ["mcp__crew__", "mcp__task__", "mcp__cm__"];
         ours.iter().any(|server| tool.starts_with(server))
     };
-    Some(tools.filter(is_ours).collect())
+    Some(tools.map(String::as_str).filter(is_ours).collect())
 }
 
 /// Its Codex gets none of the crew's tools in it.
 async fn own(account: &Account, folder: &Path) -> Result<(), String> {
     let guest = account.guest(folder.to_owned());
-    let line = json!({ "begins": OWN, "then": [{ "say": WELCOME }] });
+    let line = told(OWN, "", &[looks(Provider::Codex), says(WELCOME)]);
     model::learn(&guest, &[line]).await?;
     let talk = Talk::open(account, "the person's own", Opening::new(folder, OWN)).await?;
     talk.until_answered(OWN, TURN_LIMIT).await?;
     talk.close().await?;
     let asked = model::asked(&guest).await?;
-    let given = given(&asked, OWN).unwrap_or_default();
+    let found = found(&asked, OWN, "").unwrap_or_default();
     account.report.check(
         "it has the tools for sub-sessions, and none of the crew's",
-        given.contains(&SUB_SESSIONS) && given.iter().all(|tool| tool.starts_with("mcp__cm__")),
-        format!("{given:?}"),
+        found.contains(&SUB_SESSIONS) && found.iter().all(|tool| tool.starts_with("mcp__cm__")),
+        format!("{found:?}"),
     );
     Ok(())
 }

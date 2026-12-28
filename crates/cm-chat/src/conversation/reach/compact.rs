@@ -32,6 +32,7 @@ impl Conversation {
             self.compaction_told_over();
         } else if self.reach.compacting_since.is_none() {
             self.reach.compacting_since = Some(self.now);
+            self.delivery.commands_ran();
             self.desktop_revision += 1;
         }
     }
@@ -39,6 +40,7 @@ impl Conversation {
     /// The CLI said so, in one way or another: what waited for it goes next.
     pub(in crate::conversation) fn compaction_told_over(&mut self) {
         if self.compaction_over() {
+            self.settle_anew();
             self.pump();
         }
     }
@@ -50,6 +52,10 @@ impl Conversation {
         }
         self.reach.is_compaction_stopped = false;
         self.timers.cancel(Purpose::Compaction);
+        // The next step reads what waits: the turn has its whole time for that again.
+        for handed in &mut self.reach.handed {
+            handed.at = self.now;
+        }
         self.desktop_revision += 1;
         true
     }

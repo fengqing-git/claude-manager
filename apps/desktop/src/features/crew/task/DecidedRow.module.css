@@ -1,0 +1,139 @@
+/* Small, in the middle, as the program's own words are: nobody wrote this one. */
+.decided {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: 99px;
+  outline: none;
+  background: transparent;
+  color: var(--cc-text-muted);
+  font: 12px / 1.4 var(--font-ui);
+  text-align: start;
+}
+
+.line > :global(.lucide) {
+  flex: none;
+}
+
+button.line {
+  cursor: default;
+  transition: color var(--duration-micro) var(--ease);
+}
+
+button.line:hover {
+  color: var(--cc-text);
+}
+
+button.line:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+
+.chevron {
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.panel {
+  width: 100%;
+  max-width: 560px;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--cc-bg-flow);
+  color: var(--cc-text);
+}
+
+.well {
+  position: relative;
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--cc-code-bg);
+}
+
+.command {
+  max-height: min(28vh, 220px);
+  margin: 0;
+  padding: 8px 38px 8px 10px;
+  overflow: auto;
+  color: var(--cc-code-fg);
+  font: 12px / 1.6 var(--cc-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.hidden {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--cc-warn-badge-bg);
+  color: var(--cc-warn-badge-fg);
+  font-weight: 600;
+}
+
+.copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.holds {
+  margin: 0;
+  color: var(--cc-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--cc-text-muted);
+  font: 600 10.5px / 1.5 var(--font-ui);
+  letter-spacing: 0.02em;
+}
+
+.words {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.line,
+  .chevron {
+    transition: none;
+  }
+}

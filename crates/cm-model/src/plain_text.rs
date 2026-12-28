@@ -96,7 +96,7 @@ pub fn is_blank(text: &str) -> bool {
 }
 
 /// Whether `text` holds more than a reader sees of it, so that a command, say, is not judged by
-/// how it looks. The app names the same characters (`features/crew/task/commandText.ts`).
+/// how it looks. The app names the same characters (`ui/commandText.ts`).
 pub fn hides_characters(text: &str) -> bool {
     HIDDEN.is_match(&SELECTED_EMOJI.replace_all(text, ""))
 }

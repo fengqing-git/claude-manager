@@ -254,6 +254,24 @@ describe('a run of tool calls', () => {
     expect(screen.queryByText('The file has been updated.')).toBeNull();
   });
 
+  it('says that an edit is of each place in the file where no patch shows them', async () => {
+    const input = { file_path: '/w/a.rs', old_string: 'one', new_string: 'two' };
+    const { user, unmount } = renderWithProviders(
+      group([tool('a', 'Edit', { ...input, replace_all: true })]),
+    );
+    const line = await screen.findByRole('button', { name: /^編輯了 a\.rs/ });
+    expect(line).not.toHaveAccessibleName(/\+1/);
+    await user.click(line);
+    expect(screen.getByText('one')).toBeInTheDocument();
+    expect(screen.getByText('全部取代')).toBeInTheDocument();
+    unmount();
+
+    const once = renderWithProviders(group([tool('a', 'Edit', input)]));
+    await once.user.click(await screen.findByRole('button', { name: /^編輯了 a\.rs.*\+1/ }));
+    expect(screen.getByText('one')).toBeInTheDocument();
+    expect(screen.queryByText('全部取代')).toBeNull();
+  });
+
   it('opens a new file by its head, and folds it away the same way', async () => {
     const { user } = renderWithProviders(
       group([tool('a', 'Write', { file_path: '/w/new.rs', content: 'fn x() {}\n' })]),

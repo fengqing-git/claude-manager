@@ -6,7 +6,7 @@
 //! put back and the gap reported, while an earlier version's chat plugin beside a current
 //! hook is brought up to date once and quietly; signing Linux in to another Claude account
 //! ends it all, and to another listed seat hands the hook over cleanly; a refused report keeps
-//! its events.
+//! its events; a seat stays one across restarts, though the list comes as the daemon stops.
 //! The hook's lines are preferred to the chat plugin `cm`'s about the same session, which
 //! count only for sessions the hook says nothing about; `cm`'s usage lines go to the server
 //! as readings: at most 200 a request, sent again under the same ids when an answer is lost,
@@ -56,11 +56,8 @@ async fn setup_listing(signed_in: &str, seats: &[&str]) -> Setup {
     server.create_user(EMAIL);
     server.set_monitored_mailboxes(seats);
     server.set_monitoring_refresh(1);
-    let endpoints = Endpoints {
-        exit_ip: exit_ip_service(),
-        ..membership::endpoints(&server, membership::quick())
-    };
-    let (daemon, client, ids) = RealDaemon::with_ready_accounts_and(&["Work"], endpoints).await;
+    let (daemon, client, ids) =
+        RealDaemon::with_ready_accounts_and(&["Work"], endpoints(&server)).await;
     membership::sign_in(&client, &server, EMAIL).await;
     daemon.hypervisor.os.lock().unwrap().signed_in_email = Some(signed_in.to_owned());
     Setup {
@@ -68,6 +65,13 @@ async fn setup_listing(signed_in: &str, seats: &[&str]) -> Setup {
         daemon,
         client,
         work: ids[0],
+    }
+}
+
+fn endpoints(server: &FakeAccountServer) -> Endpoints {
+    Endpoints {
+        exit_ip: exit_ip_service(),
+        ..membership::endpoints(server, membership::quick())
     }
 }
 
@@ -667,6 +671,32 @@ async fn a_refused_report_keeps_its_events_until_the_server_takes_them() {
         .filter(|event| event["type"] == "vm.started")
         .count();
     assert_eq!(started, 1);
+    daemon.stop().await;
+}
+
+/// The list is asked for again as soon as it came, so one comes as the daemon stops too, once it
+/// has let go of its accounts; not every time, hence several restarts.
+#[tokio::test]
+async fn a_seat_stays_one_across_restarts_though_the_list_comes_as_the_daemon_stops() {
+    let Setup {
+        server,
+        mut daemon,
+        client,
+        ..
+    } = setup(SEAT).await;
+    start(&client).await;
+    eventually(|| async { is_monitored(&client).await }).await;
+    stop(&client).await;
+    server.set_monitoring_refresh(0);
+    for _ in 0..6 {
+        daemon = daemon.restart(endpoints(&server)).await;
+        // Its Linux is off: only what the daemon before kept tells that it is a seat's.
+        let client = daemon.client().await;
+        eventually(|| async { is_monitored(&client).await }).await;
+        // Reports go out once the list came.
+        let reports = server.monitoring_reports().len();
+        eventually(|| async { server.monitoring_reports().len() > reports }).await;
+    }
     daemon.stop().await;
 }
 

@@ -1,9 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { apiError } from '@/ipc/errors';
 import type { ErrorCode } from '@/ipc/types';
 import { codexAlone, ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ErrorNotice } from './ErrorNotice';
+import { EDIT_PROXY, notStored } from './proxyFixTestKit';
 import { errorInstance } from './useErrorActions';
 
 describe('the account an error is about', () => {
@@ -37,6 +39,25 @@ describe('the proxy an account’s error offers to edit', () => {
     );
     await user.click(await screen.findByRole('button', { name: '編輯代理伺服器' }));
     expect(await screen.findByRole('dialog', { name: `編輯「${name}」` })).toBeVisible();
+    unmount();
+  });
+
+  it.each([
+    ['it was deleted since', notStored('Old Taipei')],
+    ['the company managed it then', notStored()],
+    [
+      'the one before it was deleted since',
+      apiError('proxy_front_unreachable', 'no answer', { proxy: 'Taipei', front: 'Old Seoul' }),
+    ],
+  ])('is not the one the account has now, where %s', async (_, error) => {
+    const { unmount } = renderWithProviders(
+      <>
+        <ErrorNotice error={notStored('Taipei')} instanceId={ids.research} />
+        <ErrorNotice error={error} instanceId={ids.research} />
+      </>,
+    );
+    // Once the one beside it has its button, this one would too.
+    expect(await screen.findAllByRole('button', { name: EDIT_PROXY })).toHaveLength(1);
     unmount();
   });
 });

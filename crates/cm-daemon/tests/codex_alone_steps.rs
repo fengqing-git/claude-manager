@@ -9,7 +9,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cm_client::{Client, ConnectOptions, start_held};
 use cm_daemon::testing;
@@ -80,9 +80,10 @@ async fn talk(daemon: &RealDaemon, window: &Client, id: InstanceId, folder: &Pat
     hear(&mut relay, "hello").await;
 }
 
-/// An account that has these is made, starts, is talked with, stops and starts again. Other
-/// sites see its proxy exit in Japan, and Claude's in Germany.
-async fn use_one(daemon: &RealDaemon, providers: &[Provider]) -> InstanceId {
+/// An account that has these is made, starts, is talked with in a project folder, which comes
+/// back too, stops and starts again. Other sites see its proxy exit in Japan, and Claude's in
+/// Germany.
+async fn use_one(daemon: &RealDaemon, providers: &[Provider]) -> (InstanceId, PathBuf) {
     // This one keeps accounts from stopping by themselves.
     daemon.client().await;
     let window = window(&daemon.daemon).await;
@@ -124,12 +125,19 @@ async fn use_one(daemon: &RealDaemon, providers: &[Provider]) -> InstanceId {
     stop(&window, id).await;
     start(&window, id).await;
     until_set_up(&window, id).await;
-    id
+    (id, folder.path().to_owned())
 }
 
 /// What of Claude's was touched so far: its names in what Linux was given, each with one of the
 /// texts that have it, and its sites among those the proxy was asked for.
-fn touched(daemon: &RealDaemon) -> BTreeMap<String, String> {
+fn touched(daemon: &RealDaemon, project: &Path) -> BTreeMap<String, String> {
+    // The project may itself lie below a folder of such a name, and Linux gets every folder on
+    // the way to it. The longest comes first.
+    let ours: Vec<_> = project
+        .ancestors()
+        .filter_map(Path::to_str)
+        .filter(|folder| CLAUDES.iter().any(|name| folder.contains(name)))
+        .collect();
     let mut touched = BTreeMap::new();
     let os = daemon.hypervisor.os.lock().unwrap();
     // A script given as an argument is among the commands as well.
@@ -137,7 +145,12 @@ fn touched(daemon: &RealDaemon) -> BTreeMap<String, String> {
         .scripts
         .iter()
         .chain(&os.commands)
-        .filter(|asked| !HELPERS.iter().any(|helper| asked.contains(helper)));
+        .filter(|asked| !HELPERS.iter().any(|helper| asked.contains(helper)))
+        .map(|asked| {
+            ours.iter().fold(asked.clone(), |asked, folder| {
+                asked.replace(folder, "<ours>")
+            })
+        });
     for asked in asked {
         for name in CLAUDES.iter().filter(|name| asked.contains(**name)) {
             touched.insert((*name).to_owned(), asked.clone());
@@ -154,8 +167,8 @@ fn touched(daemon: &RealDaemon) -> BTreeMap<String, String> {
 #[tokio::test]
 async fn codex_alone_is_used_without_touching_anything_of_claudes() {
     let daemon = RealDaemon::start().await;
-    let id = use_one(&daemon, &[Provider::Codex]).await;
-    assert_eq!(touched(&daemon), BTreeMap::new());
+    let (id, project) = use_one(&daemon, &[Provider::Codex]).await;
+    assert_eq!(touched(&daemon, &project), BTreeMap::new());
     {
         let os = daemon.hypervisor.os.lock().unwrap();
         assert_eq!(os.installer_runs(), 0);
@@ -182,8 +195,8 @@ async fn codex_alone_is_used_without_touching_anything_of_claudes() {
 #[tokio::test]
 async fn the_same_with_claude_touches_its_files_and_its_sites() {
     let daemon = RealDaemon::start().await;
-    let id = use_one(&daemon, &Provider::ALL).await;
-    let touched = touched(&daemon);
+    let (id, project) = use_one(&daemon, &Provider::ALL).await;
+    let touched = touched(&daemon, &project);
     for expected in [".claude", "claude.ai", CLAUDE_HOST] {
         assert!(touched.contains_key(expected), "{expected}");
     }

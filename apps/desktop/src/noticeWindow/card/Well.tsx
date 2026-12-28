@@ -1,8 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { commandParts } from '@/features/crew/task/commandText';
 import type { DeskNotice } from '@/ipc/types';
+import { AS_WRITTEN } from '@/ui/asWritten';
+import { CommandPieces } from '@/ui/CommandPieces';
 import { classNames } from '@/ui/classNames';
+import { commandParts } from '@/ui/commandText';
 import styles from './Well.module.css';
 
 /** As high as it gets while a yes may be given: the daemon's ten full lines, wrapped. */
@@ -68,17 +70,11 @@ export function Well({ content, isCut, isRoomy, onWhole }: WellProps) {
 
   return (
     <div className={styles.well} style={{ maxHeight: most }} data-short={rest > 0 || undefined}>
-      <pre ref={text} className={classNames(styles.text, content.isCommand && styles.command)}>
-        {parts.map((part, index) =>
-          part.isHidden ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text never move.
-            <span key={index} className={styles.hidden}>
-              {part.text}
-            </span>
-          ) : (
-            part.text
-          ),
-        )}
+      <pre
+        ref={text}
+        className={classNames(styles.text, content.isCommand && `${styles.command} ${AS_WRITTEN}`)}
+      >
+        <CommandPieces parts={parts} hidden={styles.hidden} />
       </pre>
       {rest > 0 && (
         <p className={styles.rest}>

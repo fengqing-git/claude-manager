@@ -144,10 +144,10 @@ impl Hearing {
                 let was_untold = self.untold.remove(&account) && !self.ears.knows_codex();
                 (!was_untold).then_some(ComputerEvent::AccountRemoved { account })
             }
-            ComputerEvent::ChatListChanged(changed) => self
+            ComputerEvent::ChatListChanged { entry } => self
                 .ears
-                .hears_of(changed.entry.chat.instance)
-                .then_some(ComputerEvent::ChatListChanged(changed)),
+                .hears_of(entry.listed.chat.instance)
+                .then_some(ComputerEvent::ChatListChanged { entry }),
             other => Some(other),
         }
     }

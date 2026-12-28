@@ -2,7 +2,7 @@
 // would not see named, and what changed since it was approved as the chat shows a change.
 import type { PatchHunk } from '@/features/claudeChat/toolDetail';
 import { type FileDiff, patchFileDiff } from '@/features/claudeChat/tools/diffModel';
-import { type CommandPart, commandParts } from '../task/commandText';
+import { type CommandPart, commandParts } from '@/ui/commandText';
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 

@@ -30,6 +30,8 @@ pub(crate) enum Happened {
 struct Seen {
     state: ConversationState,
     need: Option<ChatNeed>,
+    /// When it came to need the person for this, while it does.
+    since: Instant,
     is_unseen: bool,
     /// The end nobody has seen was told of, or was there when it was first heard of.
     is_told: bool,
@@ -63,7 +65,10 @@ impl Policy {
         // Only a turn's end makes a conversation unseen, and the next turn's start makes it seen
         // again: as long as it stays unseen that is one end, whatever shows it working meanwhile
         // (`/compact`, another command, a message going in).
-        let was_told = self.seen.get(&entry.chat).is_some_and(|seen| seen.is_told);
+        let before = self.seen.get(&entry.chat);
+        let was_told = before.is_some_and(|seen| seen.is_told);
+        let same_need = before.filter(|seen| seen.needs() && seen.need == entry.need);
+        let is_same_need = same_need.is_some();
         let is_at_rest = matches!(
             entry.state,
             ConversationState::Idle | ConversationState::Failed
@@ -71,6 +76,7 @@ impl Policy {
         let next = Seen {
             state: entry.state,
             need: entry.need.clone(),
+            since: same_need.map_or(now, |seen| seen.since),
             is_unseen: entry.is_unseen,
             is_told: entry.is_unseen && (was_told || is_at_rest),
         };
@@ -79,10 +85,7 @@ impl Policy {
         let next = &self.seen[&entry.chat];
         let was_needing = previous.as_ref().is_some_and(Seen::needs);
         if next.needs() {
-            let is_new = previous
-                .as_ref()
-                .is_none_or(|previous| !previous.needs() || previous.need != next.need);
-            if is_new {
+            if !is_same_need {
                 self.checks
                     .insert(entry.chat.clone(), now + NEEDS_YOU_AFTER);
             }
@@ -135,6 +138,17 @@ impl Policy {
 
     pub(crate) fn still_needs(&self, chat: &ChatRef) -> bool {
         self.seen.get(chat).is_some_and(Seen::needs)
+    }
+
+    /// Whether what it needs now is yet to be told.
+    pub(crate) fn will_tell(&self, chat: &ChatRef) -> bool {
+        self.checks.contains_key(chat)
+    }
+
+    /// Since when it has needed the person for what it does now.
+    pub(crate) fn since(&self, chat: &ChatRef) -> Option<Instant> {
+        let seen = self.seen.get(chat).filter(|seen| seen.needs())?;
+        Some(seen.since)
     }
 
     pub(crate) fn next_deadline(&self) -> Option<Instant> {
@@ -191,6 +205,40 @@ mod tests {
             start + Duration::from_secs(6),
         );
         assert_eq!(answered, vec![Happened::Settled]);
+    }
+
+    /// Another need of the same conversation begins anew; the same one told again does not.
+    #[test]
+    fn a_need_is_as_old_as_what_is_asked() {
+        let start = Instant::now();
+        let after = |seconds| start + Duration::from_secs(seconds);
+        let mut policy = Policy::default();
+        let mut asked = entry(ConversationState::NeedsApproval, false);
+        let chat = asked.chat.clone();
+        assert_eq!(policy.since(&chat), None);
+        let runs = |subject: &str| {
+            Some(ChatNeed::Approval {
+                tool: "Bash".to_owned(),
+                subject: subject.to_owned(),
+            })
+        };
+        asked.need = runs("ls");
+        policy.observe(&asked, start);
+        assert_eq!(policy.since(&chat), Some(start));
+        assert!(policy.will_tell(&chat));
+        policy.due(after(5));
+        assert!(policy.still_needs(&chat) && !policy.will_tell(&chat));
+        asked.title = "Fix the login".to_owned();
+        policy.observe(&asked, after(6));
+        assert_eq!(policy.since(&chat), Some(start));
+        assert!(!policy.will_tell(&chat));
+        asked.need = runs("ls -la");
+        policy.observe(&asked, after(7));
+        assert_eq!(policy.since(&chat), Some(after(7)));
+        assert!(policy.will_tell(&chat));
+        policy.observe(&entry(ConversationState::Replying, false), after(8));
+        assert_eq!(policy.since(&chat), None);
+        assert!(!policy.will_tell(&chat));
     }
 
     #[test]

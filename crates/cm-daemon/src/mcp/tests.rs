@@ -336,6 +336,22 @@ pub(super) async fn say(program: &Program, message: Value) {
     program.writes.send(Bytes::from(line)).await.unwrap();
 }
 
+/// A hub that comes up and listens for all it is asked to, until nobody asks any more.
+pub(super) async fn listening(mut hub: Program) {
+    say(&hub, json!({"ready": 1})).await;
+    while let Some(ToGuest::Data(bytes)) = hub.reads.recv().await {
+        let asked: Value = serde_json::from_slice(&bytes).unwrap();
+        let Some(listen) = asked["listen"].as_array() else {
+            continue;
+        };
+        let ports: serde_json::Map<String, Value> = listen
+            .iter()
+            .map(|one| (one["server"].as_str().unwrap().to_owned(), json!(41000)))
+            .collect();
+        say(&hub, json!({"listening": ports})).await;
+    }
+}
+
 pub(super) const NONCE: &str = "00112233445566778899aabbccddeeff";
 
 #[tokio::test]

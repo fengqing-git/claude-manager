@@ -16,9 +16,11 @@ use cm_chat_proto::{
 };
 use cm_model::Provider;
 use cm_proto::ApiError;
+use cm_store::CrewAskRecord;
 use tokio::sync::{broadcast, mpsc};
 
 pub(crate) use super::machine::FakeMachine;
+use crate::crew::DecidedCommands;
 use crate::remote::api::{
     Branched, BridgeMessage, CARD_CHANGED, ChatChange, ChatFeed, ChatPush, ChatQuestion, ChatState,
     Chats, Checked, DesktopFeed, MODE_CHANGED, ModeFor, PhoneBranch, PhoneViewer, WorktreeLaunch,
@@ -121,9 +123,13 @@ struct State {
     texts: HashMap<String, String>,
     /// What the next commands answer, oldest first; `done` once none are left.
     results: VecDeque<ChatCommandResult>,
+    /// Conversations whose need it asks itself, and no agent.
+    asked_by_us: HashSet<ChatRef>,
     /// Conversations of 協作's.
     crews: HashSet<ChatRef>,
     are_crews_unknown: bool,
+    /// The commands decided in any conversation, as they are on record.
+    decided: Vec<CrewAskRecord>,
     /// What the computer's app shows beside the conversation; none while nothing runs it.
     desktop: Option<ChatDesktop>,
     refreshed: Vec<DesktopRefresh>,
@@ -163,6 +169,12 @@ impl FakeChats {
         self.state().listed = Some(entries);
     }
 
+    /// From now on it asks itself what `chats` need the person for, and what others do their
+    /// agents.
+    pub(crate) fn asks_itself_in(&self, chats: &[ChatRef]) {
+        self.state().asked_by_us = chats.iter().cloned().collect();
+    }
+
     /// `current` gives `state` once before what was set: the conversation has moved on since.
     pub(crate) fn stale_first(&self, state: ChatState) {
         self.state().stale.push_back(state);
@@ -195,6 +207,11 @@ impl FakeChats {
     /// The conversation is one of 協作's.
     pub(crate) fn give_to_crew(&self, chat: ChatRef) {
         self.state().crews.insert(chat);
+    }
+
+    /// These commands were decided in the conversations.
+    pub(crate) fn decide(&self, decided: Vec<CrewAskRecord>) {
+        self.state().decided = decided;
     }
 
     /// The daemon starts: which are 協作's cannot be told, or can again.
@@ -278,6 +295,11 @@ impl Chats for FakeChats {
 
     fn are_crews_known(&self) -> bool {
         !self.state().are_crews_unknown
+    }
+
+    async fn decided_in(&self, _chat: &ChatRef) -> DecidedCommands {
+        self.called("decidedIn");
+        DecidedCommands::of(self.state().decided.clone())
     }
 
     async fn open(
@@ -468,6 +490,10 @@ impl Chats for FakeChats {
 
     fn subscribe(&self) -> broadcast::Receiver<ChatChange> {
         self.changes.subscribe()
+    }
+
+    fn asks_itself(&self, entry: &ChatListEntry) -> bool {
+        self.state().asked_by_us.contains(&entry.chat)
     }
 
     async fn desktop(&self, _chat: &ChatRef) -> Option<ChatDesktop> {

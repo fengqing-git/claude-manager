@@ -331,6 +331,83 @@ fn what_became_of_each_message_is_known() {
     assert_eq!(states(&mut next), [Taken, Waiting, Unknown, Unknown]);
 }
 
+/// The daemon tells its own words again by itself where they are lost, which only their key says:
+/// the person's words behind them have the conversation at work, though no turn runs.
+#[test]
+fn what_the_daemon_said_is_forgotten_where_the_history_lacks_it() {
+    let mut bed = after_a_turn(PersonMessages::AtOnce);
+    bed.next_step("news");
+    let (_, news) = bed.asked("turn/start");
+    bed.send("how far?");
+
+    let mut next = bed.next_engine();
+    next.come_back("idle", json!([before()]));
+    let now = at(next.now);
+    let state = next.conversation.send_state(now, key_of(&news));
+    assert_eq!(state, SendState::Unknown);
+    let status = next.viewer().status.expect("a status");
+    assert_eq!(status.state, ConversationState::Replying);
+    assert_eq!(status.turn_started_at, None);
+    let waiting = next.conversation.untaken();
+    let texts: Vec<&str> = waiting.iter().map(|message| &*message.text).collect();
+    assert_eq!(texts, ["how far?"]);
+    let (_, asked) = next.asked("turn/start");
+    assert_eq!(key_of(&asked), waiting[0].key);
+}
+
+/// They waited at the same time, and the program breaks off before anything is heard of them. The
+/// daemon asks by its key what became of each: one the server has is not to go again.
+#[test]
+fn each_thing_the_daemon_said_is_known_by_its_own_key() {
+    let mut bed = after_a_turn(PersonMessages::AtOnce);
+    let told = ["go", "one", "two", "three"];
+    for words in told {
+        bed.next_step(words);
+    }
+    let mut given = vec![bed.answer("turn/start", started(TURN))];
+    bed.turn_started(MAIN, TURN);
+    while bed.is_asked("turn/steer") {
+        given.push(bed.answer("turn/steer", json!({ "turnId": TURN })));
+    }
+    for read in 1..=given.len() {
+        let there = given[..read].iter().enumerate();
+        let there = there.map(|(at, asked)| person(&format!("item-{at:016}"), asked));
+        let running = turn(TURN, "inProgress", None, there.collect());
+        let mut next = bed.next_engine();
+        next.come_back("active", json!([running, before()]));
+        for (words, key) in told.iter().zip(["key-2", "key-3", "key-4", "key-5"]) {
+            let mut said = given[..read].iter();
+            let is_there = said.any(|asked| {
+                let said = asked["input"][0]["text"].as_str();
+                said.is_some_and(|said| said.split("\n\n").any(|part| part == *words))
+            });
+            let state = next.conversation.send_state(at(next.now), key);
+            assert_eq!(state == SendState::Taken, is_there, "{words} of {read}");
+        }
+        next.wait(60_000);
+        assert!(!next.is_asked("turn/steer") && !next.is_asked("turn/start"));
+    }
+}
+
+/// The person's go as one all the same, with none of the daemon's among them.
+#[test]
+fn the_daemons_words_go_beside_the_persons() {
+    let mut bed = after_a_turn(PersonMessages::AtOnce);
+    bed.send("go");
+    bed.next_step("news");
+    bed.send("one");
+    bed.next_step("more news");
+    bed.send("two");
+    bed.answer("turn/start", started(TURN));
+    bed.turn_started(MAIN, TURN);
+    let mut told = Vec::new();
+    while bed.is_asked("turn/steer") {
+        let asked = bed.answer("turn/steer", json!({ "turnId": TURN }));
+        told.push(asked["input"][0]["text"].clone());
+    }
+    assert_eq!(told, ["one\n\ntwo", "news", "more news"]);
+}
+
 #[test]
 fn a_message_taken_back_stays_so_for_an_hour() {
     let mut bed = after_a_turn(PersonMessages::AfterTurn);

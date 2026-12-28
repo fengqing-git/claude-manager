@@ -2,6 +2,8 @@
 //! subsystem's task already holds: the open conversations' list entries, 協作 as it stands and
 //! whether the person at the computer looks at a conversation. Only the few items a summary
 //! lists are read further: their conversations' state once, and their goals' working tasks.
+//!
+//! What needs the person comes first, in one of two orders ([`Audience`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,9 +12,11 @@ use cm_chat_proto::{
     ChatListEntry, ChatNeed, ChatRef, ConversationState, PermissionModeId, Provider,
 };
 use cm_proto::{CrewActivityKind, CrewGoal, CrewGoalState, CrewTask};
+use cm_remote::PushCrewNeed;
 use cm_remote::live::{LiveItemKind, LiveNeedKind, LivePhase, LiveStep, LiveStepKind};
 use tokio::time::Instant;
 
+use super::Audience;
 use super::pace::Said;
 use super::stretch::{ItemKey, Ranked, Stretch, Titled};
 use crate::remote::api::whose::is_told_to_all;
@@ -20,9 +24,12 @@ use crate::remote::api::{ChatState, Machine, gate};
 use crate::remote::crew::view::{View, need_of};
 use crate::remote::list::names::ChatTitles;
 use crate::remote::list::words::Language;
-use crate::remote::push::crew::Subject;
-use crate::remote::push::crew_said::{goal_need, task_need};
-use crate::remote::push::{Desk, allow, policy};
+use crate::remote::push::crew::{CrewPolicy, Subject};
+use crate::remote::push::crew_said::{
+    CommandAsked, DECISION, THREAD, about_code, about_task, decision_need, decision_of, goal_need,
+    task_need,
+};
+use crate::remote::push::{CONVERSATION, Desk, about_need, about_question, allow, policy};
 
 /// How much of a title or a step is kept before the summary cuts it to its own limit.
 const TEXT_BYTES: usize = 256;
@@ -60,6 +67,49 @@ impl LiveInputs {
             urgent: self.items.iter().any(|item| item.is_you),
         }
     }
+
+    /// What a phone is told of it, that hears of every account or does not.
+    pub(crate) fn told_to(&self, hears_of_every_account: bool) -> &Self {
+        match &self.told_to_all {
+            Some(told_to_all) if !hears_of_every_account => told_to_all,
+            _ => self,
+        }
+    }
+
+    /// What needs the person first of all that is told.
+    pub(crate) fn top(&self) -> Option<&NeedInput> {
+        self.items.iter().find_map(|item| item.need.as_ref())
+    }
+
+    /// The same with nothing that needs the person any more.
+    pub(crate) fn without_needs(mut self) -> Self {
+        for item in &mut self.items {
+            item.is_you = false;
+            item.need = None;
+            if let Some([needs_you, ..]) = &mut item.counts {
+                *needs_you = 0;
+            }
+        }
+        self.told_to_all = self
+            .told_to_all
+            .map(|told_to_all| Box::new(told_to_all.without_needs()));
+        self
+    }
+}
+
+/// Who needs the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Asker {
+    Chat(ChatRef),
+    Crew(Subject),
+}
+
+/// Something that needs the person, and since when as the notifications' policies have it;
+/// `None` for what did before the daemon started, or what they know nothing of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Top {
+    pub(crate) asker: Asker,
+    pub(crate) since: Option<Instant>,
 }
 
 #[derive(Clone)]
@@ -81,6 +131,9 @@ pub(crate) struct LiveInput {
 
 #[derive(Clone)]
 pub(crate) struct NeedInput {
+    pub(crate) top: Top,
+    /// What its notification is about ([`crate::remote::push::Ringing`]).
+    pub(crate) about: String,
     pub(crate) kind: LiveNeedKind,
     pub(crate) crew: Option<u8>,
     /// The collapse tag of the notifications about it.
@@ -89,6 +142,18 @@ pub(crate) struct NeedInput {
     pub(crate) chat: Option<(String, String)>,
     /// A conversation's card as it waits now: what an answer names.
     pub(crate) card: Option<CardInput>,
+    /// The command a member asks to run, with [`PushCrewNeed::Command`].
+    pub(crate) command: Option<CommandInput>,
+}
+
+#[derive(Clone)]
+pub(crate) struct CommandInput {
+    pub(crate) task: String,
+    pub(crate) question: String,
+    /// Whose the member is.
+    pub(crate) provider: Provider,
+    /// A phone reads all of it, so that it may decide.
+    pub(crate) is_decided_away: bool,
 }
 
 #[derive(Clone)]
@@ -113,12 +178,44 @@ pub(crate) struct Sources<'a> {
     pub(crate) crew_tag: &'a dyn Fn(&Subject) -> Option<String>,
     /// Without the accounts only some phones hear of, as if they were not there.
     pub(crate) is_told_to_all: bool,
+    /// When what needs the person was told, and since when it does.
+    pub(crate) policy: &'a policy::Policy,
+    pub(crate) crew_policy: &'a CrewPolicy,
+    pub(crate) audience: Audience,
+}
+
+impl Sources<'_> {
+    fn since(&self, asker: &Asker) -> Option<Instant> {
+        match asker {
+            Asker::Chat(chat) => self.policy.since(chat),
+            Asker::Crew(subject) => self.crew_policy.since(subject),
+        }
+    }
+
+    /// Whether `told` still needs the person for what it did.
+    pub(crate) fn still_stands(&self, told: &Top) -> bool {
+        let needs = match &told.asker {
+            Asker::Chat(chat) => self.policy.still_needs(chat),
+            Asker::Crew(subject) => self.crew_policy.still_holds(subject),
+        };
+        needs && self.since(&told.asker) == told.since
+    }
+
+    pub(crate) fn tag(&self, asker: &Asker) -> Option<String> {
+        match asker {
+            Asker::Chat(chat) => (self.chat_tag)(chat),
+            Asker::Crew(subject) => (self.crew_tag)(subject),
+        }
+    }
 }
 
 /// One item at work.
 pub(crate) struct Found {
     pub(crate) key: ItemKey,
     pub(crate) needs: bool,
+    /// For [`Audience::Quick`], whether any of what it needs the person for was told; `None`
+    /// where the notifications' policies do not know, so that only time tells.
+    pub(crate) is_told: Option<bool>,
     pub(crate) title: Titled,
     source: Source,
 }
@@ -127,15 +224,57 @@ impl Found {
     fn is_goal(&self) -> bool {
         matches!(self.source, Source::Goal(..))
     }
+
+    /// What of it needs the person first.
+    fn top(&self, sources: &Sources<'_>) -> Top {
+        let asker = match &self.source {
+            Source::Chat(entry) => Asker::Chat(entry.chat.clone()),
+            Source::Goal(goal, tasks) => Asker::Crew(match sources.audience {
+                Audience::Usual => tasks.first().map_or_else(
+                    || Subject::Goal(goal.id.clone()),
+                    |task| Subject::Task(task.id.clone()),
+                ),
+                Audience::Quick => newest_told(goal, tasks, sources.crew_policy)
+                    .unwrap_or_else(|| Subject::Goal(goal.id.clone())),
+            }),
+        };
+        let since = sources.since(&asker);
+        Top { asker, since }
+    }
 }
 
 enum Source {
     Chat(Box<ChatListEntry>),
-    Goal(Box<CrewGoal>, Option<Box<CrewTask>>),
+    /// With its tasks that need the person, the longest waiting first.
+    Goal(Box<CrewGoal>, Vec<CrewTask>),
+}
+
+/// Whatever of the goal needs the person as the notifications have it, in no order.
+fn asking<'a>(
+    goal: &'a CrewGoal,
+    tasks: &'a [CrewTask],
+    policy: &'a CrewPolicy,
+) -> impl Iterator<Item = Subject> + 'a {
+    let id = || goal.id.clone();
+    [
+        Subject::Goal(id()),
+        Subject::Decision(id()),
+        Subject::Thread(id()),
+    ]
+    .into_iter()
+    .chain(tasks.iter().map(|task| Subject::Task(task.id.clone())))
+    .filter(move |subject| policy.still_holds(subject))
+}
+
+fn newest_told(goal: &CrewGoal, tasks: &[CrewTask], policy: &CrewPolicy) -> Option<Subject> {
+    asking(goal, tasks, policy)
+        .filter(|subject| !policy.will_tell(subject))
+        .max_by_key(|subject| policy.since(subject))
 }
 
 /// Everything at work now, in the order a summary lists it: what needs the person first, then
-/// goals, then the newest; the stretch of work brought up to date.
+/// goals, then the newest; the stretch of work brought up to date. For [`Audience::Quick`] what
+/// came to need the person last is before the others.
 pub(crate) fn gather(
     sources: &Sources<'_>,
     stretch: &mut Stretch,
@@ -166,22 +305,35 @@ pub(crate) fn gather(
             .iter()
             .map(|language| (*language, sources.titles.title(entry, *language)))
             .collect();
+        let is_told = (sources.audience == Audience::Quick)
+            .then(|| needs && !sources.policy.will_tell(&entry.chat));
         found.push(Found {
             key,
             needs,
+            is_told,
             title: Titled::ByLanguage(titles),
             source: Source::Chat(Box::new(entry.clone())),
         });
     }
     if let Some(view) = sources.crew {
-        found.extend(goals(view));
+        found.extend(goals(view, sources));
     }
     let mut ranked = stretch.update(found, &hidden, now, wall);
-    ranked.sort_by_key(|item| std::cmp::Reverse((item.is_you, item.found.is_goal(), item.since)));
+    for item in &mut ranked {
+        item.top = item.is_you.then(|| item.found.top(sources));
+    }
+    match sources.audience {
+        Audience::Usual => ranked
+            .sort_by_key(|item| std::cmp::Reverse((item.is_you, item.found.is_goal(), item.since))),
+        Audience::Quick => ranked.sort_by_key(|item| {
+            let asked = item.top.as_ref().and_then(|top| top.since);
+            std::cmp::Reverse((item.is_you, asked, item.found.is_goal(), item.since))
+        }),
+    }
     ranked
 }
 
-fn goals(view: &View) -> Vec<Found> {
+fn goals(view: &View, sources: &Sources<'_>) -> Vec<Found> {
     let needing = view.crew.needing_person();
     let mut found = Vec::new();
     for project in view.crew.projects() {
@@ -189,8 +341,22 @@ fn goals(view: &View) -> Vec<Found> {
             if goal.is_archived {
                 continue;
             }
-            let needs =
-                goal.counts.needs_you > 0 || need_of(&goal).is_some() || goal.menu_since.is_some();
+            let tasks: Vec<CrewTask> = needing
+                .iter()
+                .filter(|task| task.goal == goal.id)
+                .cloned()
+                .collect();
+            // Of each thing it asks, whether that was told.
+            let asked: Vec<bool> = match sources.audience {
+                Audience::Usual => Vec::new(),
+                Audience::Quick => asking(&goal, &tasks, sources.crew_policy)
+                    .map(|subject| !sources.crew_policy.will_tell(&subject))
+                    .collect(),
+            };
+            let needs = goal.counts.needs_you > 0
+                || need_of(&goal).is_some()
+                || goal.menu_since.is_some()
+                || !asked.is_empty();
             let works = is_led(view, &goal) || goal.counts.working > 0;
             if !needs && !works {
                 continue;
@@ -198,16 +364,13 @@ fn goals(view: &View) -> Vec<Found> {
             let title = view
                 .places_of_goal(&goal.project, &goal.folder)
                 .line(&goal.title, TEXT_BYTES);
-            let task = needing
-                .iter()
-                .find(|task| task.goal == goal.id)
-                .cloned()
-                .map(Box::new);
+            let is_told = (!asked.is_empty()).then(|| asked.contains(&true));
             found.push(Found {
                 key: ItemKey::Goal(goal.id.clone()),
                 needs,
+                is_told,
                 title: Titled::Plain(title),
-                source: Source::Goal(Box::new(goal), task),
+                source: Source::Goal(Box::new(goal), tasks),
             });
         }
     }
@@ -225,15 +388,13 @@ pub(crate) fn prepare(
     let mut items = Vec::new();
     let mut reads = Vec::new();
     for Ranked {
-        found,
-        is_you,
-        since,
+        found, since, top, ..
     } in ranked.into_iter().take(cm_remote::live::MAX_LIVE_ITEMS)
     {
         let (item, read) = match found.source {
-            Source::Chat(entry) => chat_item(&entry, found.title, is_you, since, sources),
-            Source::Goal(goal, task) => (
-                goal_item(&goal, task.as_deref(), found.title, is_you, since, sources),
+            Source::Chat(entry) => chat_item(&entry, found.title, top, since, sources),
+            Source::Goal(goal, tasks) => (
+                goal_item(&goal, &tasks, found.title, top, since, sources),
                 None,
             ),
         };
@@ -256,7 +417,7 @@ pub(crate) fn prepare(
 fn chat_item(
     entry: &ChatListEntry,
     title: Titled,
-    is_you: bool,
+    top: Option<Top>,
     since: u64,
     sources: &Sources<'_>,
 ) -> (LiveInput, Option<ChatRef>) {
@@ -265,19 +426,22 @@ fn chat_item(
     let conversation = uuid::Uuid::parse_str(&chat.session)
         .ok()
         .map(|id| id.hyphenated().to_string());
-    let need = is_you.then(|| NeedInput {
+    let need = top.map(|top| NeedInput {
+        about: about_need(CONVERSATION),
         kind: need_kind(entry),
         crew: None,
-        tag: (sources.chat_tag)(chat),
+        tag: sources.tag(&top.asker),
         chat: conversation
             .clone()
             .map(|conversation| (account.clone(), conversation)),
         card: None,
+        command: None,
+        top,
     });
     let item = LiveInput {
         kind: LiveItemKind::Chat,
         provider: entry.provider,
-        is_you,
+        is_you: need.is_some(),
         since,
         title,
         account: sources.machine.account_name(chat.instance),
@@ -305,9 +469,9 @@ fn need_kind(entry: &ChatListEntry) -> LiveNeedKind {
 
 fn goal_item(
     goal: &CrewGoal,
-    needing: Option<&CrewTask>,
+    tasks: &[CrewTask],
     title: Titled,
-    is_you: bool,
+    top: Option<Top>,
     since: u64,
     sources: &Sources<'_>,
 ) -> LiveInput {
@@ -332,23 +496,42 @@ fn goal_item(
             ..LiveStep::default()
         })
     });
-    let need = is_you.then(|| {
-        let (subject, need) = match needing {
-            Some(task) => (Subject::Task(task.id.clone()), task_need(task)),
-            None => (Subject::Goal(goal.id.clone()), need_of(goal).map(goal_need)),
+    let need = top.map(|top| {
+        let task = match &top.asker {
+            Asker::Crew(Subject::Task(id)) => tasks.iter().find(|task| task.id == *id),
+            _ => None,
+        };
+        let command = task
+            .filter(|_| sources.audience == Audience::Quick)
+            .and_then(command_input);
+        let need = match &top.asker {
+            Asker::Crew(Subject::Task(_)) if command.is_some() => Some(PushCrewNeed::Command),
+            Asker::Crew(Subject::Task(_)) => task.and_then(task_need),
+            Asker::Crew(Subject::Decision(_)) => Some(decision_need(decision_of(goal))),
+            Asker::Crew(Subject::Thread(_)) => Some(PushCrewNeed::Thread),
+            _ => need_of(goal).map(goal_need),
+        };
+        let about = match (&top.asker, task) {
+            (_, Some(task)) => about_task(task),
+            (Asker::Crew(Subject::Decision(_)), _) => about_need(DECISION),
+            (Asker::Crew(Subject::Thread(_)), _) => about_need(THREAD),
+            _ => about_code(need),
         };
         NeedInput {
+            about,
             kind: LiveNeedKind::Crew,
-            crew: need.map(cm_remote::PushCrewNeed::code),
-            tag: (sources.crew_tag)(&subject),
+            crew: need.map(PushCrewNeed::code),
+            tag: sources.tag(&top.asker),
             chat: None,
             card: None,
+            command,
+            top,
         }
     });
     LiveInput {
         kind: LiveItemKind::Goal,
         provider: Provider::default(),
-        is_you,
+        is_you: need.is_some(),
         since,
         title,
         account: None,
@@ -363,6 +546,17 @@ fn goal_item(
         route: Some(format!("g/{}/{}", goal.project, goal.id)),
         need,
     }
+}
+
+fn command_input(task: &CrewTask) -> Option<CommandInput> {
+    let asked = CommandAsked::of(task)?;
+    let provider = task.worker.provider().map(cm_proto::provider::wire);
+    Some(CommandInput {
+        task: task.id.clone(),
+        is_decided_away: asked.is_read_whole(),
+        question: asked.question,
+        provider: provider.unwrap_or_default(),
+    })
 }
 
 /// 駕駛員 starts, or is in a turn. A goal whose 駕駛員 merely keeps its conversation open is
@@ -403,6 +597,9 @@ pub(crate) fn complete(inputs: &mut LiveInputs, states: &[Option<ChatState>]) {
         let Some(need) = &mut item.need else {
             continue;
         };
+        if let Some(waiting) = state.first_card() {
+            need.about = about_question(&waiting.id);
+        }
         if !matches!(
             need.kind,
             LiveNeedKind::Approval | LiveNeedKind::Question | LiveNeedKind::Plan

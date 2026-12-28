@@ -43,6 +43,9 @@ pub struct Recorded {
     pub pushes: Vec<serde_json::Value>,
     /// Every `POST /v1/live` body, in order.
     pub lives: Vec<serde_json::Value>,
+    /// Whether Apple takes the alerts asked for with those. `None`: the server is older, and
+    /// refuses what asks for one.
+    pub alerts: Option<bool>,
     /// Every request body the front was sent, as it came.
     pub bodies: Vec<Vec<u8>>,
 }
@@ -112,6 +115,11 @@ fn reply(status: StatusCode, body: &str) -> Response<Full<Bytes>> {
     response
 }
 
+/// What the server says of a phone whose summary it took.
+fn stored(phone: &serde_json::Value) -> serde_json::Value {
+    serde_json::json!({"device": phone["device"], "result": "stored"})
+}
+
 impl Shared {
     fn recorded(&self) -> MutexGuard<'_, Recorded> {
         self.recorded.lock().unwrap_or_else(PoisonError::into_inner)
@@ -167,18 +175,7 @@ impl Shared {
             }
             ("POST", "/v1/live") if has_token => {
                 let body = self.body(request).await;
-                let live: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
-                let results: Vec<String> = live["phones"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|phone| format!(r#"{{"device":{},"result":"stored"}}"#, phone["device"]))
-                    .collect();
-                self.recorded().lives.push(live);
-                reply(
-                    StatusCode::OK,
-                    &format!(r#"{{"phones":[{}]}}"#, results.join(",")),
-                )
+                self.live(serde_json::from_slice(&body).unwrap_or_default())
             }
             ("DELETE", device) if device.starts_with("/v1/devices/") => {
                 let id = device.trim_start_matches("/v1/devices/").to_owned();
@@ -191,6 +188,34 @@ impl Shared {
             }
             _ => self.forward(request).await,
         }
+    }
+
+    /// Takes the summaries, and any alert to a phone as [`Recorded::alerts`] says.
+    fn live(&self, live: serde_json::Value) -> Response<Full<Bytes>> {
+        let phones = live["phones"].as_array().cloned().unwrap_or_default();
+        let mut recorded = self.recorded();
+        recorded.lives.push(live);
+        let answer = match recorded.alerts {
+            None if phones.iter().any(|phone| phone.get("hurry").is_some()) => {
+                return reply(
+                    StatusCode::BAD_REQUEST,
+                    r#"{"error":{"code":"invalid_request","message":"","params":{}}}"#,
+                );
+            }
+            None => serde_json::json!({"phones": phones.iter().map(stored).collect::<Vec<_>>()}),
+            Some(is_taken) => {
+                let result = |phone: &serde_json::Value| {
+                    let mut result = stored(phone);
+                    if phone["hurry"] == "alert" {
+                        result["alerted"] = is_taken.into();
+                    }
+                    result
+                };
+                let phones: Vec<_> = phones.iter().map(result).collect();
+                serde_json::json!({"hurry": true, "phones": phones})
+            }
+        };
+        reply(StatusCode::OK, &answer.to_string())
     }
 
     async fn body(&self, request: Request<Incoming>) -> Bytes {

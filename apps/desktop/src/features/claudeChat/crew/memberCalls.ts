@@ -6,7 +6,7 @@ import { clockText } from '@/features/crew/model/when';
 import { currentLanguage, languageTag } from '@/i18n';
 import type { CrewCondition } from '@/ipc/types';
 import { tightenPunctuation } from '@/lib/quotes';
-import type { ToolChild } from '../chatModel';
+import type { ChatItem, ToolChild } from '../chatModel';
 import { commandTitle, field } from '../runs/commandWords';
 import { answerOf } from './answer';
 import { boardCallOf } from './boardCall';
@@ -24,6 +24,18 @@ const memberToolOf = (tool: string): MemberTool | undefined =>
 /** A call a member made of its own tools. */
 export function isMemberCall(tool: string): boolean {
   return memberToolOf(tool) !== undefined;
+}
+
+/** The commands a member asked to be let run before the item `id` of its conversation. */
+export function askedBefore(items: readonly ChatItem[], id: string): string[] {
+  const commands: string[] = [];
+  for (const item of items) {
+    if (item.id === id) break;
+    if (item.kind !== 'tool' || memberToolOf(item.tool) !== 'ask') continue;
+    const command = field(item.input, 'command');
+    if (command) commands.push(command);
+  }
+  return commands;
 }
 
 /** `brief`: one of several that share a line, without the note or the command it carries. */

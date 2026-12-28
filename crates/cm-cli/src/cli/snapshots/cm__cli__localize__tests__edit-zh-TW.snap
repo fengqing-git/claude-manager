@@ -23,7 +23,7 @@ expression: "help(Language::ZhTw, path)"
           [possible values: claude, codex]
 
       --remove <PROVIDER>
-          從帳號移除 Claude 或 Codex，會先詢問。對話記錄、登入資料、設定和技能會留在帳號裡；要一起刪掉，請到 App 裡移除
+          從帳號移除 Claude 或 Codex，會先詢問。對話紀錄、登入資料、設定和技能會留在帳號裡；要一起刪掉，請到 App 裡移除
           
           [possible values: claude, codex]
 
@@ -58,7 +58,7 @@ expression: "help(Language::ZhTw, path)"
           帳號固定使用的 Claude Code 版本，例如 2.1.325（2.1.325 或更新）：安裝這個版本，不會自動更新。latest 跟著最新版，由 Claude Code 自動更新（預設）。修改後下次啟動帳號時套用
 
       --lan-access <LAN_ACCESS>
-          允許沙箱與帳號瀏覽器直接連到區網（私有 IP）
+          允許沙箱（包含裡面的 Google Chrome）直接連到區網（私有 IP）
           
           [possible values: on, off]
 

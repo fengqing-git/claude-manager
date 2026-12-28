@@ -185,7 +185,7 @@
   "cm.port.remove": "ルールを削除して、現在の接続を閉じる",
   "cm.create:sync_host_sessions": "会話の同期：共有フォルダ内のこのアカウントの会話を、ほかのアカウントやこのコンピュータと共有します（既定でオン）",
   "cm.edit:sync_host_sessions": "会話の同期：共有フォルダ内のこのアカウントの会話を、ほかのアカウントやこのコンピュータと共有します（既定でオン）",
-  "cm.edit:lan_access": "サンドボックスとアカウントのブラウザから LAN（プライベート IP）に直接接続できるようにする",
+  "cm.edit:lan_access": "サンドボックス（中の Google Chrome を含む）から LAN（プライベート IP）に直接接続できるようにする",
   "cm.edit:launch_options": "これから開くセッションで Claude Code の起動オプションをオンまたはオフにする。例：chrome=on（--chrome を追加）、skip-permissions=on（--dangerously-skip-permissions を追加）、code-mode=on（対話セッションで CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 を設定）。fullscreen=off でターミナルの claudeN を Claude Code の従来の表示に戻す。繰り返し指定可",
   "cm.edit:task_limit": "会話が自分で開くサブセッションと委任タスクを、このアカウントで同時にいくつまで動かすか：1〜1024、または auto（独自の上限なし。依頼を受けるときは依頼元に従う）。自分で開いた会話は数えない",
   "cm.auth": "Claude Manager のサインイン状態",

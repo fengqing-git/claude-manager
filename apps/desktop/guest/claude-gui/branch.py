@@ -23,7 +23,7 @@ def copied_line(line, old, new):
 
 
 def find_prompt(folder, key, at):
-    """The person's prompt `at`: its text and images, and the row it follows."""
+    """The person's prompt `at`: its text as they wrote it and images, and the row it follows."""
     with open_session(folder, key) as file:
         if os.fstat(file.fileno()).st_size > MAX_SESSION_BYTES:
             raise ValueError("session too long to copy")
@@ -34,7 +34,8 @@ def find_prompt(folder, key, at):
             if not found:
                 raise ValueError("not something a person wrote")
             parent = record.get("parentUuid")
-            return found[0], found[1], parent if isinstance(parent, str) and parent else None
+            text = without_paste_marks(found[0])
+            return text, found[1], parent if isinstance(parent, str) and parent else None
     raise ValueError("no such message")
 
 
@@ -59,7 +60,7 @@ def write_copy(folder, key, until, new_id):
                 sink.write(copied_line(line, key, new_id))
                 found = person_prompt(record)
                 if found:
-                    last_prompt = one_line(found[0], MAX_TITLE)
+                    last_prompt = one_line(without_paste_marks(found[0]), MAX_TITLE)
                 if until is not None and record.get("uuid") == until:
                     reached = True
                     break

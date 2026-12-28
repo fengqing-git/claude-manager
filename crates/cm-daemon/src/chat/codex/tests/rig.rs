@@ -570,7 +570,12 @@ impl Talk {
         action: ChatAction,
         images: Vec<DeliveredImage>,
     ) -> CommandOutcome {
-        let command = ViewerCommand {
+        let command = self.command(key, action, &images);
+        self.runner.command(command, images).await.unwrap()
+    }
+
+    fn command(&self, key: &str, action: ChatAction, images: &[DeliveredImage]) -> ViewerCommand {
+        ViewerCommand {
             viewer: ViewerRef {
                 id: "window-1".to_owned(),
                 name: None,
@@ -586,8 +591,7 @@ impl Talk {
             },
             images: images.iter().map(|image| image.image.clone()).collect(),
             checked: None,
-        };
-        self.runner.command(command, images).await.unwrap()
+        }
     }
 
     /// Presses a button of the desktop's panel.
@@ -619,6 +623,18 @@ impl Talk {
             when: SendWhen::Queue,
         };
         let outcome = self.act(key, action, images).await;
+        assert!(outcome.is_ok(), "{outcome:?}");
+    }
+
+    /// The daemon's own words, which go in at the next step.
+    pub(super) async fn tell(&self, key: &str, text: &str) {
+        let action = ChatAction::Send {
+            text: text.to_owned(),
+            images: Vec::new(),
+            when: SendWhen::Queue,
+        };
+        let command = self.command(key, action, &[]);
+        let outcome = self.runner.next_step(command, Vec::new()).await.unwrap();
         assert!(outcome.is_ok(), "{outcome:?}");
     }
 
