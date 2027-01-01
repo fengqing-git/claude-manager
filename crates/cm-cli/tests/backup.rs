@@ -182,6 +182,7 @@ async fn add_codex(daemon: &TestDaemon, name: &str) {
         claude_version: None,
         has_claude: false,
         has_codex: true,
+        has_antigravity: false,
     };
     let client = daemon.client().await;
     let created = client.call::<method::InstanceCreate>(account).await;

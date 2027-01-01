@@ -18,6 +18,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast, mpsc};
 use tokio::task::AbortHandle;
 use tokio_util::codec::Framed;
 
+use crate::client_knows::ClientKnows;
 use crate::daemon::Daemon;
 use crate::dispatch::dispatch;
 use crate::errors::Chain;
@@ -68,6 +69,7 @@ pub(crate) async fn serve(
     origin: &Origin,
 ) {
     let client = hello.client;
+    let knows = ClientKnows::of(&hello);
     let client_version: Arc<str> = hello.version.into();
     let chat = Arc::new(crate::chat::handlers::ChatConnection::new(client));
     let is_local = origin.is_local();
@@ -75,6 +77,7 @@ pub(crate) async fn serve(
         client,
         connection: ConnectionId::next(),
         is_local,
+        knows,
     };
     let mut gui_client = None;
     let (mut sink, mut frames) = framed.split();
@@ -123,7 +126,7 @@ pub(crate) async fn serve(
         match origin.passage(&request) {
             Passage::Open => {}
             Passage::Refused(error) => {
-                send(&outbox, &Response::new(request.id, Err(error))).await;
+                answer(&outbox, knows, Response::new(request.id, Err(error))).await;
                 continue;
             }
             Passage::Over => break,
@@ -137,7 +140,7 @@ pub(crate) async fn serve(
             if client == ClientKind::Gui && is_local && gui_client.is_none() {
                 gui_client = Some(daemon.logins.gui_client());
             }
-            subscription = subscribe(&daemon, request, outbox.clone(), is_local).await;
+            subscription = subscribe(&daemon, request, outbox.clone(), is_local, knows).await;
             if subscription.is_none() {
                 gui_client = None;
             }
@@ -145,7 +148,7 @@ pub(crate) async fn serve(
         }
         if method::is_stream_method(&request.method) {
             let error = ApiError::invalid_request("stream methods need a connection of their own");
-            send(&outbox, &Response::new(request.id, Err(error))).await;
+            answer(&outbox, knows, Response::new(request.id, Err(error))).await;
             continue;
         }
         let Some(permit) = room(&in_flight, origin).await else {
@@ -159,7 +162,7 @@ pub(crate) async fn serve(
             let is_shutdown = request.method == method::SystemShutdown::NAME;
             let response = dispatch(&daemon, request, caller, &client_version, &chat).await;
             let is_accepted = matches!(response.body, ResponseBody::Result(_));
-            send(&outbox, &response).await;
+            answer(&outbox, knows, response).await;
             if is_shutdown && is_accepted {
                 tracing::info!("shutdown requested by a client");
                 daemon.shutdown.cancel();
@@ -200,6 +203,7 @@ async fn subscribe(
     request: Request,
     outbox: Outbox,
     is_local: bool,
+    knows: ClientKnows,
 ) -> Option<AbortHandle> {
     let id = request.id;
     let receiver = daemon.events.subscribe();
@@ -212,11 +216,12 @@ async fn subscribe(
                 filter,
                 outbox,
                 is_local,
+                knows,
             ));
             Some(task.abort_handle())
         }
         Err(error) => {
-            send(&outbox, &Response::new(id, Err(error))).await;
+            answer(&outbox, knows, Response::new(id, Err(error))).await;
             None
         }
     }
@@ -266,6 +271,7 @@ async fn forward(
     filter: Option<cm_model::InstanceId>,
     outbox: Outbox,
     is_local: bool,
+    knows: ClientKnows,
 ) {
     loop {
         let event = match events.recv().await {
@@ -289,10 +295,18 @@ async fn forward(
         if is_other_account || (!is_local && stays_here(&event)) {
             continue;
         }
+        let Some(event) = knows.event(event) else {
+            continue;
+        };
         if !send(&outbox, &event).await {
             return;
         }
     }
+}
+
+/// Sends the answer to a request, as the client can read it.
+async fn answer(outbox: &Outbox, knows: ClientKnows, response: Response) {
+    send(outbox, &knows.response(response)).await;
 }
 
 /// Queues a control message; false once the connection is gone.

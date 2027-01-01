@@ -220,6 +220,7 @@ fn pins_the_new_fields_of_the_status_and_the_controls() {
         engine_block: None,
         cannot_start: None,
         codex_block: None,
+        provider_block: None,
     };
     pins(
         &status,
@@ -272,9 +273,10 @@ fn reads_the_desktops_state_from_a_daemon_that_knows_none_of_it() {
             desktop.cli,
             desktop.outcomes.len(),
             desktop.cards.len(),
-            desktop.is_clearing
+            desktop.is_clearing,
+            desktop.next_from,
         ),
-        (None, 0, 0, false)
+        (None, 0, 0, false, None)
     );
     assert_eq!(desktop.chat, chat());
 }
@@ -303,6 +305,7 @@ fn pins_the_new_fields_of_the_desktops_state() {
         can_remember: true,
     }];
     state.is_clearing = true;
+    state.next_from = Some(57);
     state.lacks_tools = true;
     state.usage_limit = Some(DesktopUsageLimit {
         window: Some("five_hour".to_owned()),
@@ -322,6 +325,7 @@ fn pins_the_new_fields_of_the_desktops_state() {
         json!([{ "card": "request-4", "input": { "file_path": "/w/a.rs", "old_string": "a", "new_string": "b" }, "canRemember": true }])
     );
     assert_eq!(wire["isClearing"], true);
+    assert_eq!(wire["nextFrom"], 57);
     assert_eq!(wire["lacksTools"], true);
     assert_eq!(
         wire["usageLimit"],
@@ -337,6 +341,7 @@ fn pins_the_new_fields_of_the_desktops_state() {
         "outcomes",
         "cards",
         "isClearing",
+        "nextFrom",
         "lacksTools",
         "usageLimit",
     ] {

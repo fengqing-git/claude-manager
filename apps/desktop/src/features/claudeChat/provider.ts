@@ -1,5 +1,5 @@
-// Whose agent a conversation is with. What differs between Claude and Codex is answered here
-// alone: every other file asks these functions and never compares the word itself.
+// Whose agent a conversation is with. What differs between the agents is answered here alone:
+// every other file asks these functions and never compares the word itself.
 import type { ChatProvider, Provider } from '@/ipc/types';
 
 interface Traits {
@@ -9,8 +9,11 @@ interface Traits {
   program: string;
   /** What a script runs it with, nobody at it. */
   headlessCommand: string;
-  /** This computer's terminal opens it with a command of its own in each account: `claude2`. */
-  hasCommand: boolean;
+  /**
+   * This computer's terminal opens it with a command of its own in each account, which begins so
+   * and ends in the account's number: `claude2`. Null for one that has none.
+   */
+  command: string | null;
   /**
    * The conversation can also be shown, and typed in, as a terminal. One without goes on in its
    * own program in a tab beside the chat (`terminal/besideChat.ts`).
@@ -28,13 +31,18 @@ interface Traits {
   /** The effort a new conversation starts at; null leaves it to the model it starts on. */
   effort: string | null;
   /** What asks the daemon for the models it offers an account. */
-  models: 'claude.models' | 'codex.models';
+  models: 'claude.models' | 'codex.models' | 'provider.models';
   /**
    * Another mode, model or effort can be picked at any time, and is what the next message goes
    * with: a turn that runs ends as it began. Else only between turns, and full access by starting
    * the agent again.
    */
   switchesWithNextMessage: boolean;
+  /**
+   * With nothing to do, the program of a conversation that is still open may make room for another
+   * one's: the next message starts it again.
+   */
+  restsWhenIdle: boolean;
   /** Which permission modes there are is each conversation's to say; else always the same ones. */
   listsModes: boolean;
   /** A model picked is what its new conversations start on by itself; else this app sees to it. */
@@ -44,6 +52,28 @@ interface Traits {
    * a settings file does, which the option names.
    */
   keepsRules: boolean;
+  /**
+   * A yes can hold for the rest of the conversation, which the daemon sees to and the card says how
+   * far; else only the ways to stop asking that come with a request are offered.
+   */
+  allowsForConversation: boolean;
+  /**
+   * Its card says what becomes of a file that is there already; else a write is known to replace
+   * it whole.
+   */
+  tellsOverwriting: boolean;
+  /**
+   * A no ends its turn, and what is written with it goes out as the next message; else the agent
+   * hears of both and works on.
+   */
+  stopsOnDenial: boolean;
+  /**
+   * The conversation's stop ends all that goes on in the background too, with no turn running as
+   * well; else it is the turn's alone, and each thing there has its own (`can.stopTask`).
+   */
+  stopsBackground: boolean;
+  /** Its engine names what a turn failed for (`failure/`); else its own words are all there is. */
+  namesFailures: boolean;
   /**
    * A `/command` is for its program to do; else it is a message like any other, but for those the
    * daemon carries out (`slash/agentCommand.ts`) and `appCommands`.
@@ -63,6 +93,10 @@ interface Traits {
   terminalTakesKeys: boolean;
   /** An MCP server is connected again at once, in a turn too; else only when the turn is over. */
   reconnectsInTurn: boolean;
+  /** Which MCP servers a conversation has, and how they are, is told. */
+  tellsMcpServers: boolean;
+  /** How full its context is can be asked for at any time; else its first answer tells. */
+  measuresWhenAsked: boolean;
   /** What a subagent asks the person comes with who asks it, said ahead of the question. */
   saysWhoAsks: boolean;
   /**
@@ -86,10 +120,10 @@ interface Traits {
    */
   syncsConversations: boolean;
   /**
-   * What a command that goes on has written comes by itself, with all else about it; else it is
-   * asked for while the person looks at it.
+   * What a command that goes on has written: asked for while the person looks at it, coming by
+   * itself with all else about it, or there only once the command is over.
    */
-  tellsOutput: boolean;
+  commandOutput: 'asked' | 'told' | 'atEnd';
   /**
    * It tells only its model of an image it cannot read: each is tried here before it goes, and
    * one that keeps its message back is told by its place in it, and why.
@@ -100,6 +134,11 @@ interface Traits {
    * for once it is about to be seen. Else the daemon reads its record, and all are fetched.
    */
   readsImagesOnSight: boolean;
+  /**
+   * Its bridge hands out the images of a message gone back to, to the new conversation; else they
+   * are taken along from the one it was said in.
+   */
+  handsOutImages: boolean;
   /** Its five hours' limit is known as the session's, as its own `/usage` calls it. */
   hasSessionLimit: boolean;
   /** How much of its quota is used is read when somebody asks; else it says so as it works. */
@@ -171,7 +210,9 @@ export type ChatAction =
   /** What is said during a turn reaching it in that turn, which is not stopped for it. */
   | 'tellNow'
   /** What a subagent of an earlier turn did, read from the record of its own that it has. */
-  | 'pastSubagent';
+  | 'pastSubagent'
+  /** Stopping one thing in the background, a subagent too, while all else goes on. */
+  | 'stopTask';
 
 /** What a command of this app's own opens. */
 export type AppCommand = 'new' | 'model' | 'skills' | 'mcp' | 'usage';
@@ -184,7 +225,7 @@ const TRAITS: Record<Provider, Traits> = {
     name: 'Claude',
     program: 'Claude Code',
     headlessCommand: 'claude -p',
-    hasCommand: true,
+    command: 'claude',
     hasTerminal: true,
     resumes: ['claude', '--resume'],
     namesConversations: false,
@@ -192,22 +233,31 @@ const TRAITS: Record<Provider, Traits> = {
     effort: 'xhigh',
     models: 'claude.models',
     switchesWithNextMessage: false,
+    restsWhenIdle: false,
     listsModes: false,
     keepsModel: true,
     keepsRules: false,
+    allowsForConversation: false,
+    tellsOverwriting: false,
+    stopsOnDenial: false,
+    stopsBackground: false,
+    namesFailures: false,
     takesCommands: true,
     appCommands: [],
     takesPluginText: true,
     terminalTakesKeys: true,
     reconnectsInTurn: false,
+    tellsMcpServers: true,
+    measuresWhenAsked: true,
     saysWhoAsks: false,
     plansOnByItself: true,
     keepsPrompts: true,
     sharesConversations: false,
     syncsConversations: true,
-    tellsOutput: false,
+    commandOutput: 'asked',
     triesImages: false,
     readsImagesOnSight: false,
+    handsOutImages: true,
     hasSessionLimit: true,
     readsQuotaWhenAsked: false,
     offersOtherAccounts: true,
@@ -232,13 +282,14 @@ const TRAITS: Record<Provider, Traits> = {
       modelById: true,
       tellNow: false,
       pastSubagent: false,
+      stopTask: true,
     },
   },
   codex: {
     name: 'Codex',
     program: 'Codex',
     headlessCommand: 'codex exec',
-    hasCommand: true,
+    command: 'codex',
     hasTerminal: false,
     resumes: ['codex', 'resume'],
     namesConversations: true,
@@ -246,22 +297,31 @@ const TRAITS: Record<Provider, Traits> = {
     effort: null,
     models: 'codex.models',
     switchesWithNextMessage: true,
+    restsWhenIdle: false,
     listsModes: true,
     keepsModel: false,
     keepsRules: true,
+    allowsForConversation: false,
+    tellsOverwriting: false,
+    stopsOnDenial: false,
+    stopsBackground: false,
+    namesFailures: false,
     takesCommands: false,
     appCommands: ['new', 'model', 'skills', 'mcp', 'usage'],
     takesPluginText: false,
     terminalTakesKeys: false,
     reconnectsInTurn: true,
+    tellsMcpServers: true,
+    measuresWhenAsked: true,
     saysWhoAsks: true,
     plansOnByItself: false,
     keepsPrompts: false,
     sharesConversations: true,
     syncsConversations: false,
-    tellsOutput: true,
+    commandOutput: 'told',
     triesImages: true,
     readsImagesOnSight: true,
+    handsOutImages: true,
     hasSessionLimit: false,
     readsQuotaWhenAsked: true,
     offersOtherAccounts: false,
@@ -286,6 +346,71 @@ const TRAITS: Record<Provider, Traits> = {
       modelById: false,
       tellNow: true,
       pastSubagent: true,
+      stopTask: true,
+    },
+  },
+  antigravity: {
+    name: 'Antigravity',
+    program: 'Antigravity',
+    headlessCommand: 'agy -p',
+    command: 'agy',
+    hasTerminal: false,
+    resumes: ['agy', '--conversation'],
+    namesConversations: true,
+    hasDesktopApp: false,
+    effort: null,
+    models: 'provider.models',
+    switchesWithNextMessage: true,
+    restsWhenIdle: true,
+    listsModes: true,
+    keepsModel: false,
+    keepsRules: false,
+    allowsForConversation: true,
+    tellsOverwriting: true,
+    stopsOnDenial: true,
+    stopsBackground: true,
+    namesFailures: true,
+    takesCommands: true,
+    appCommands: [],
+    takesPluginText: false,
+    terminalTakesKeys: true,
+    reconnectsInTurn: false,
+    tellsMcpServers: false,
+    measuresWhenAsked: false,
+    saysWhoAsks: false,
+    plansOnByItself: false,
+    keepsPrompts: false,
+    sharesConversations: false,
+    syncsConversations: false,
+    commandOutput: 'atEnd',
+    triesImages: true,
+    readsImagesOnSight: true,
+    handsOutImages: false,
+    hasSessionLimit: false,
+    readsQuotaWhenAsked: true,
+    offersOtherAccounts: false,
+    nextAccountSetting: null,
+    limitsAreWindows: false,
+    hasProgramEach: true,
+    saysHello: false,
+    rewinds: ['conversation'],
+    copiesConversations: true,
+    forksWhileBusy: false,
+    makesWorktrees: false,
+    isReadAnytime: true,
+    companySees: false,
+    can: {
+      worktree: true,
+      branch: true,
+      delete: true,
+      buildPlace: true,
+      ultracode: false,
+      fast: false,
+      outputStyle: false,
+      modelById: false,
+      tellNow: true,
+      pastSubagent: false,
+      stopTask: false,
     },
   },
 };
@@ -295,7 +420,7 @@ export type SaidProvider = ChatProvider | null | undefined;
 
 /** One left out is Claude, and so is one this version does not know. */
 export function providerOf(said: SaidProvider): Provider {
-  return said === 'codex' ? 'codex' : 'claude';
+  return isKnownProvider(said) ? said : 'claude';
 }
 
 export function isKnownProvider(said: unknown): said is Provider {
@@ -326,7 +451,13 @@ export function headlessCommand(said: SaidProvider): string {
 }
 
 export function hasCommand(said: SaidProvider): boolean {
-  return TRAITS[providerOf(said)].hasCommand;
+  return TRAITS[providerOf(said)].command !== null;
+}
+
+/** What opens it in the account of this number: `claude2`. */
+export function commandIn(said: SaidProvider, slot: number): string {
+  const provider = providerOf(said);
+  return `${TRAITS[provider].command ?? provider}${slot}`;
 }
 
 export function hasTerminal(said: SaidProvider): boolean {
@@ -371,6 +502,26 @@ export function keepsRules(said: SaidProvider): boolean {
   return TRAITS[providerOf(said)].keepsRules;
 }
 
+export function allowsForConversation(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].allowsForConversation;
+}
+
+export function tellsOverwriting(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].tellsOverwriting;
+}
+
+export function stopsOnDenial(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].stopsOnDenial;
+}
+
+export function stopsBackground(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].stopsBackground;
+}
+
+export function namesFailures(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].namesFailures;
+}
+
 export function takesCommands(said: SaidProvider): boolean {
   return TRAITS[providerOf(said)].takesCommands;
 }
@@ -389,6 +540,14 @@ export function terminalTakesKeys(said: SaidProvider): boolean {
 
 export function reconnectsInTurn(said: SaidProvider): boolean {
   return TRAITS[providerOf(said)].reconnectsInTurn;
+}
+
+export function tellsMcpServers(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].tellsMcpServers;
+}
+
+export function measuresWhenAsked(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].measuresWhenAsked;
 }
 
 export function saysWhoAsks(said: SaidProvider): boolean {
@@ -411,8 +570,8 @@ export function syncsConversations(said: SaidProvider): boolean {
   return TRAITS[providerOf(said)].syncsConversations;
 }
 
-export function tellsOutput(said: SaidProvider): boolean {
-  return TRAITS[providerOf(said)].tellsOutput;
+export function commandOutputOf(said: SaidProvider): Traits['commandOutput'] {
+  return TRAITS[providerOf(said)].commandOutput;
 }
 
 export function triesImages(said: SaidProvider): boolean {
@@ -421,6 +580,10 @@ export function triesImages(said: SaidProvider): boolean {
 
 export function readsImagesOnSight(said: SaidProvider): boolean {
   return TRAITS[providerOf(said)].readsImagesOnSight;
+}
+
+export function handsOutImages(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].handsOutImages;
 }
 
 export function hasSessionLimit(said: SaidProvider): boolean {
@@ -437,6 +600,10 @@ export function offersOtherAccounts(said: SaidProvider): boolean {
 
 export function nextAccountSetting(said: SaidProvider): Traits['nextAccountSetting'] {
   return TRAITS[providerOf(said)].nextAccountSetting;
+}
+
+export function restsWhenIdle(said: SaidProvider): boolean {
+  return TRAITS[providerOf(said)].restsWhenIdle;
 }
 
 export function limitsAreWindows(said: SaidProvider): boolean {
@@ -486,12 +653,16 @@ export const PROVIDERS = Object.keys(TRAITS) as readonly Provider[];
 export interface ProvidersOfAccount {
   hasClaude?: boolean;
   hasCodex?: boolean;
+  hasAntigravity?: boolean;
 }
 
-export function providersOf({ hasClaude, hasCodex }: ProvidersOfAccount): readonly Provider[] {
-  const providers: Provider[] = hasClaude === false ? [] : ['claude'];
-  if (hasCodex) providers.push('codex');
-  return providers;
+export function providersOf(account: ProvidersOfAccount): readonly Provider[] {
+  const has: Record<Provider, boolean | undefined> = {
+    claude: account.hasClaude !== false,
+    codex: account.hasCodex,
+    antigravity: account.hasAntigravity,
+  };
+  return PROVIDERS.filter((provider) => has[provider]);
 }
 
 /** The same said in a request, where Claude alone goes unsaid. */
@@ -499,6 +670,7 @@ export function saidProviders(providers: readonly Provider[]): ProvidersOfAccoun
   return {
     ...(providers.includes('claude') ? {} : { hasClaude: false }),
     ...(providers.includes('codex') ? { hasCodex: true } : {}),
+    ...(providers.includes('antigravity') ? { hasAntigravity: true } : {}),
   };
 }
 
@@ -512,7 +684,7 @@ export function canSyncConversations(account: ProvidersOfAccount): boolean {
   return providersOf(account).some((provider) => TRAITS[provider].syncsConversations);
 }
 
-/** Whom a new conversation is with when nobody says: as the daemon has it, Claude where there is. */
+/** Whom a new conversation is with when nobody says: as the daemon has it, the first there is. */
 export function defaultProvider(account: ProvidersOfAccount): Provider {
   return providersOf(account)[0] ?? 'claude';
 }

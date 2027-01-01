@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasCodex } from '@/features/codexAccount/codexModel';
+import { providerName } from '@/features/claudeChat/provider';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { actionsFor } from '@/features/errors/errorActions';
 import { currentLanguage } from '@/i18n';
@@ -23,6 +23,7 @@ import { ArchiveProgress } from './ArchiveProgress';
 import { archiveFileName } from './archiveFileName';
 import { CopyRestrictedNotice } from './CopyRestrictedNotice';
 import { FrontPasswordsNote } from './FrontPasswordsNote';
+import { type Agreed, agentsToSignIn, asksToAgree, WHAT_GOES } from './leftBehind';
 import { useArchiveProgress } from './useArchiveProgress';
 
 const MIN_PASSWORD = 12;
@@ -49,20 +50,23 @@ interface Destination {
 
 /**
  * What is seen to somewhere else first: errors on the sandbox's disk, which only starting the
- * account can repair, and a Codex sign-in where no copy can leave it out.
+ * account can repair, and a sign-in where no copy can leave it out.
  */
 function isSeenToElsewhere(error: ApiError | null): error is ApiError {
   if (error?.code === 'account_archive_unsupported') {
     return error.params?.reason === 'linux_disk_damaged';
   }
-  return error?.code === 'codex_sign_in_in_keyring';
+  return (
+    error?.code === 'codex_sign_in_in_keyring' || error?.code === 'provider_sign_in_in_keyring'
+  );
 }
 
 /**
  * Packs one stopped account into a password-protected file for another computer. A company seat
  * this person may not copy, known before or found while packing, and what is seen to somewhere
  * else first end in the reason and a way to close, never in a retry that would fail the same way.
- * Worktrees of Codex that would stay behind are asked about, before anything is packed.
+ * Worktrees of an agent that would stay behind and a sign-in that would go along are asked about,
+ * before anything is packed: one after the other, as the daemon finds them.
  */
 export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const { t } = useTranslation();
@@ -74,6 +78,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const [choosing, setChoosing] = useState(false);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [agreed, setAgreed] = useState<Agreed>({});
   const progress = useArchiveProgress(EXPORT_STAGES);
   const create = useDaemonMutation('account.archive.create', {
     onSuccess: ({ path }) => {
@@ -105,11 +110,12 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
     !running &&
     ((view !== undefined && isExportRestricted(view.status)) || isCopyRestrictedError(error));
   const isStuck = !running && !restricted && isSeenToElsewhere(error);
-  const isAsking = !running && !restricted && error?.code === 'codex_worktrees_left_out';
-  const withCodex = view !== undefined && hasCodex(view);
-  const start = (chosen: Destination, withoutCodexWorktrees = false) => {
+  const asked = running || restricted ? null : asksToAgree(error);
+  const agents = agentsToSignIn(view?.instance);
+  const start = (chosen: Destination, to: Agreed = {}) => {
     setError(null);
     setDestination(chosen);
+    setAgreed(to);
     create.mutate({
       instanceId,
       path: chosen.path,
@@ -117,7 +123,8 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
       overwrite: chosen.replaces,
       // Chrome's data is on the sandbox's disk; there is no other browser profile to leave out.
       withoutBrowser: false,
-      withoutCodexWorktrees,
+      withoutCodexWorktrees: false,
+      ...to,
       operation: progress.begin(),
     });
   };
@@ -168,12 +175,16 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
           >
             {t('common.close')}
           </Button>
-        ) : isAsking && destination ? (
+        ) : asked && destination ? (
           <>
             <Button key="keep" autoFocus onPress={close}>
               {t('common.cancel')}
             </Button>
-            <Button key="anyway" variant="primary" onPress={() => start(destination, true)}>
+            <Button
+              key="anyway"
+              variant="primary"
+              onPress={() => start(destination, { ...agreed, [asked]: true })}
+            >
               {t('accountTransfer.codex.exportAnyway')}
             </Button>
           </>
@@ -200,7 +211,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
         <CopyRestrictedNotice />
       ) : isStuck ? (
         <ErrorNotice error={error} instanceId={instanceId} />
-      ) : isAsking ? (
+      ) : asked && error ? (
         <div role="alert">
           <InlineError tone="warn" {...describeError(error, currentLanguage())} />
         </div>
@@ -247,19 +258,24 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
             <dt>{t('accountTransfer.excludes')}</dt>
             <dd>
               {t(
-                withCodex
+                agents.length > 0
                   ? 'accountTransfer.codex.excludesList'
                   : isWindows()
                     ? 'accountTransfer.windows.excludesList'
                     : 'accountTransfer.excludesList',
               )}
             </dd>
-            {withCodex && (
-              <>
-                <dt>Codex</dt>
-                <dd>{t('accountTransfer.codex.goes')}</dd>
-              </>
-            )}
+            {agents.map((agent) => {
+              const goes = WHAT_GOES[agent];
+              return (
+                goes && (
+                  <Fragment key={agent}>
+                    <dt>{providerName(agent)}</dt>
+                    <dd>{t(goes)}</dd>
+                  </Fragment>
+                )
+              );
+            })}
           </dl>
           <FrontPasswordsNote proxyId={view?.instance.proxyId} />
           <p className={styles.note}>{t('accountTransfer.sourcePreserved')}</p>

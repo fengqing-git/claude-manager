@@ -5,6 +5,7 @@
 
 mod words;
 
+use cm_chat::codex::without_address;
 use cm_proto::{CrewProblem, CrewStopCause, CrewStopReason};
 use jiff::Timestamp;
 use serde_json::Value;
@@ -35,6 +36,8 @@ const SLOW: &[&str] = &[
     "Codex did not start",
     "Codex service did not start",
     "Codex did not open the conversation",
+    "Antigravity did not start",
+    "Antigravity did not open the conversation",
     "began no turn within",
     "did not finish within",
     "was not ready within",
@@ -399,7 +402,7 @@ pub(super) fn refuses_tier(said: &str) -> bool {
 }
 
 /// The words worth showing, in a line or two: an error's own message out of the JSON it may come
-/// in, without control characters.
+/// in, without control characters or the address of a service.
 pub(super) fn detail(said: &str) -> String {
     let message = said
         .find('{')
@@ -415,7 +418,7 @@ pub(super) fn detail(said: &str) -> String {
         .filter(|line| !line.is_empty())
         .take(2)
         .collect();
-    stream::clean(&lines.join(" "), MAX_DETAIL_CHARS)
+    stream::clean(&without_address(&lines.join(" ")), MAX_DETAIL_CHARS)
 }
 
 /// When the limit in `said` resets, if it says so in a way that can be read; a clock time is on
@@ -429,11 +432,11 @@ fn reset_of(said: &str, now: Timestamp, zone: &jiff::tz::TimeZone) -> Option<Tim
     (until != unread && until > now).then(|| until + jiff::SignedDuration::from_mins(1))
 }
 
-/// `Your quota will reset after 13h20m5s.`
+/// `Your quota will reset after 13h20m5s.`, in Gemini CLI's output inside `[API Error: …]`.
 fn gemini_reset(said: &str) -> Option<String> {
     let (_, after) = said.split_once("reset after ")?;
     let time = after.split_whitespace().next()?;
-    Some(format!("in {}", time.trim_end_matches('.')))
+    Some(format!("in {}", time.trim_end_matches(['.', ']'])))
 }
 
 #[cfg(test)]

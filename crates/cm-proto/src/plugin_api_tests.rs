@@ -211,6 +211,8 @@ const APP_ONLY_METHODS: &[&str] = &[
     "chat.switchSubSessions",
     "chat.runningTasks",
     "chat.promptHistory",
+    // What a window kept by itself.
+    "conversations.fillInLinks",
     "proxy.recheck",
 ];
 

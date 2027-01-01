@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ConversationNode } from '../sidebarTree';
+import type { TabPhase } from '@/features/terminal/terminalStore';
+import { type ConversationNode, tabsOf } from '../sidebarTree';
 import {
   ASK_ABOVE,
   type AskFacts,
@@ -9,15 +10,16 @@ import {
   closingOrder,
   conversationsIn,
   countBulk,
+  countClosed,
   needsAsking,
   type OpenFacts,
   type OpenPlan,
-  type OpenRow,
   openIn,
   othersOpen,
+  runsWithoutTab,
   stillAmong,
 } from './bulkRules';
-import { conversation, RUNS, shell, tabOf, withCodex } from './bulkTestKit';
+import { conversation, RUNS, shell, tabOf, terminalTab, withCodex } from './bulkTestKit';
 
 const facts = (patch: Partial<OpenFacts> = {}): OpenFacts => ({
   sessionOf: (node) => node.session,
@@ -169,7 +171,7 @@ describe('closing all of them', () => {
   });
 
   it('is about the ones counted when it was asked, whatever became of them since', () => {
-    const row = (key: string, tab: string) => conversation(key, { tab: tabOf(tab) }) as OpenRow;
+    const row = (key: string, tab: string) => conversation(key, { tab: tabOf(tab) });
     const counted = [row('s1', 't1'), row('tab:t2', 't2'), row('s3', 't3')];
     // Something was said in the second, the third was taken up again; the first is closed.
     const now = [row('s2', 't2'), row('s3', 't9'), row('s4', 't4'), row('tab:t5', 't5')];
@@ -189,10 +191,68 @@ describe('closing all of them', () => {
         { ...project, key: 'api', roots: [shell('sh')] },
       ],
     };
-    const others = (keep: string) => othersOpen(tree, keep).map(({ tab }) => tab.id);
+    const others = (keep: string) =>
+      othersOpen(tree, keep).flatMap((row) => tabsOf(row).map(({ id }) => id));
     expect(others('t1')).toEqual(['t5', 't4', 'sh']);
     expect(others('sh')).toEqual(['t5', 't1', 't3', 't4']);
     // The one to stay is gone by then: closing them all would take what took its place along.
     expect(others('t9')).toEqual([]);
+  });
+});
+
+describe('one that goes on in a terminal', () => {
+  /** Its two sides by the phases of their tabs; null: no tab has the chat. */
+  const beside = (key: string, chat: TabPhase | null, terminal: TabPhase = 'ready') =>
+    conversation(key, {
+      tab: chat && tabOf(`${key}-chat`, chat),
+      terminal: terminalTab(`${key}-terminal`, key, terminal),
+      indexed: withCodex,
+    });
+
+  it.each([
+    ['beside its chat', 'ready', 'ready', { openable: 0, closable: 1, running: 1 }],
+    ['beside a chat that ended', 'exited', 'ready', { openable: 0, closable: 1, running: 1 }],
+    ['alone', null, 'ready', { openable: 0, closable: 1, running: 1 }],
+    ['alone, and ended', null, 'exited', { openable: 1, closable: 1, running: 0 }],
+  ] as const)('is one, as its terminal or its chat has it: %s', (_, chat, terminal, counts) => {
+    expect(countBulk({ roots: [beside('s1', chat, terminal)] }, facts())).toEqual(counts);
+  });
+
+  it('has a tab with its terminal alone, unlike one a phone runs', () => {
+    const terminal = terminalTab('t1', 's1');
+    expect(runsWithoutTab(conversation('s1', { indexed: RUNS }))).toBe(true);
+    expect(runsWithoutTab(conversation('s1', { indexed: RUNS, terminal }))).toBe(false);
+  });
+
+  it('closes in one place of the order with both its tabs, and counts once they are gone', () => {
+    const child = beside('child', null);
+    const roots = [{ ...beside('parent', 'ready'), children: [child] }, beside('last', 'ready')];
+    const rows = openIn({ roots });
+    expect(closingOrder(rows)).toEqual([
+      'child-terminal',
+      'parent-chat',
+      'parent-terminal',
+      'last-chat',
+      'last-terminal',
+    ]);
+    expect(countClosed(rows, {})).toBe(3);
+    // Its worktree holds work: the chat stays until the person has answered.
+    expect(countClosed(rows, { 'parent-chat': {} })).toBe(2);
+  });
+
+  it('stays, or closes with the others, as a whole', () => {
+    const project = { key: 'app', path: '/Users/me/Developer/app', isLinuxOnly: false };
+    const roots = [beside('both', 'ready'), beside('alone', null)];
+    const tree = { pinned: [], projects: [{ ...project, updatedAt: 0, roots }] };
+    const others = (keep: string) => othersOpen(tree, keep).map(({ key }) => key);
+    expect(others('both-chat')).toEqual(['alone']);
+    expect(others('both-terminal')).toEqual(['alone']);
+    expect(others('alone-terminal')).toEqual(['both']);
+  });
+
+  it('is the one a question counted, known by its terminal, once the list has it', () => {
+    const counted = [{ ...shell('t2'), tab: terminalTab('t2', 's2') }];
+    const now = [conversation('s2', { terminal: terminalTab('t2', 's2') }), beside('s3', null)];
+    expect(stillAmong(now, counted).map(({ key }) => key)).toEqual(['s2']);
   });
 });

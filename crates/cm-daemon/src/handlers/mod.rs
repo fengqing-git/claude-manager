@@ -13,6 +13,7 @@ pub(crate) mod instructions;
 pub(crate) mod login;
 pub(crate) mod mcp;
 pub(crate) mod preferences;
+pub(crate) mod providers;
 pub(crate) mod proxies;
 mod region_choice;
 pub(crate) mod storage;

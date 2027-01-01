@@ -40,6 +40,12 @@ export const ERROR_ACTION_IDS = [
   /** The same place, for who is signed in there. */
   'openCodexSettings',
   'signInToCodex',
+  /** The same three for an agent whose errors all have it as `provider`. */
+  'showProviderSetup',
+  'openProviderSettings',
+  'signInToProvider',
+  /** Another key in place of the one its provider refuses. */
+  'replaceProviderKey',
   /** A shell in the account, for a file only the person changes. */
   'openShell',
 ] as const;
@@ -151,6 +157,11 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   // The sheet that exports asks whether to go on without them.
   codex_worktrees_left_out: [],
   codex_sign_in_in_keyring: ['openCodexSettings'],
+  provider_worktrees_left_out: [],
+  // Signed out in the program that put it there, which is none of ours.
+  provider_sign_in_in_keyring: [],
+  // Asked about by the sheet as well.
+  provider_sign_in_goes_along: [],
   file_in_use: [],
   file_name_invalid: [],
   file_too_large: [],
@@ -279,11 +290,28 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   // The conversation itself offers to bring it back.
   codex_conversation_archived: [],
   codex_conversation_missing: [],
+  provider_not_installed: ['showProviderSetup', 'retry'],
+  provider_signed_out: ['signInToProvider', 'retry'],
+  provider_key_refused: ['replaceProviderKey', 'retry'],
+  // What the provider says of it, and trying once more, are there.
+  provider_suspended: ['openProviderSettings'],
+  provider_quota_reached: ['retry'],
+  // Tried again once the person has mended their own file.
+  provider_settings_broken: ['openShell', 'retry'],
+  provider_failed: ['retry', 'showLogs'],
+  // The card of the sign-in offers both ways again.
+  provider_sign_in_failed: [],
+  provider_sign_in_timed_out: [],
+  provider_not_removed: ['retry'],
+  // Asked where the conversation was to open.
+  provider_folder_not_trusted: [],
+  provider_conversation_missing: [],
   worktree_failed: ['retry'],
 };
 
 export function actionsFor(code: ErrorCode): readonly ErrorActionId[] {
-  return ERROR_ACTIONS[code];
+  // A newer background service may name one this app has no fix for.
+  return ERROR_ACTIONS[code] ?? [];
 }
 
 const MENDED_IN_PROXY: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
@@ -299,5 +327,10 @@ export function needsProxyEdit(error: ApiError): boolean {
 /** `actionsFor`, for an error whose parameters may put another fix first. */
 export function actionsForError(error: ApiError): readonly ErrorActionId[] {
   // Until the proxy is entered again, trying again only says the same.
-  return isProxyNotStored(error) ? ['editProxy', 'retry'] : actionsFor(error.code);
+  if (isProxyNotStored(error)) return ['editProxy', 'retry'];
+  // That many of one agent's, which its settings raise.
+  if (error.code === 'chat_limit_reached' && error.params?.provider) {
+    return ['retry', 'openProviderSettings'];
+  }
+  return actionsFor(error.code);
 }

@@ -177,7 +177,9 @@ impl Run<'_> {
             }
             "item/started" | "item/completed" => {
                 if let Some(item) = params.get("item") {
-                    self.item(item, method == "item/completed").await;
+                    let turn = field(params, "turnId");
+                    let is_late = turn.is_some_and(|turn| self.over.contains(turn));
+                    self.item(item, method == "item/completed", is_late).await;
                 }
                 None
             }
@@ -239,7 +241,8 @@ impl Run<'_> {
         }
     }
 
-    async fn item(&mut self, item: &Value, is_done: bool) {
+    /// `is_late`: it is of a turn that is over, whose words are not what this one came to.
+    async fn item(&mut self, item: &Value, is_done: bool, is_late: bool) {
         match self.commands.see(item, is_done) {
             Seen::Now => {
                 for id in self.commands.left() {
@@ -264,7 +267,7 @@ impl Run<'_> {
                 }
                 return;
             }
-            Some("agentMessage") if is_done => {
+            Some("agentMessage") if is_done && !is_late => {
                 field(item, "text")
                     .unwrap_or_default()
                     .clone_into(&mut self.last_words);
@@ -349,6 +352,7 @@ impl Run<'_> {
             return None;
         }
         self.turn = None;
+        self.over.extend(field(turn, "id").map(str::to_owned));
         self.interrupt_until = None;
         self.asked = None;
         self.is_retrying = false;

@@ -6,15 +6,12 @@
 use cm_chat_proto::Provider;
 use serde::{Deserialize, Serialize};
 
-use super::accounts::{AccountIdentity, AccountSummary};
+use super::accounts::AccountIdentity;
 use super::chat::PanelModes;
-use super::computer::{Account, PhoneFeature};
+use super::computer::PhoneFeature;
 use super::error::ApiError;
 use super::granted::Granted;
 use super::quota::AccountQuota;
-
-/// What `unsupported` names for a session not given [`PhoneFeature::Codex`].
-const CODEX: &str = "codex";
 
 /// Whether the account's Codex can be talked to, as last seen: said while its Linux is stopped too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -42,7 +39,7 @@ pub enum CodexStanding {
 pub struct AccountCodex {
     #[serde(default, deserialize_with = "super::lenient::or_unknown")]
     pub standing: CodexStanding,
-    /// Whose sign-in it is, masked as [`AccountSummary::identity`].
+    /// Whose sign-in it is, masked as [`AccountSummary::identity`](super::AccountSummary).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<AccountIdentity>,
     /// The plan in OpenAI's own word, such as `plus`. None with `isKey`.
@@ -67,26 +64,6 @@ pub(super) fn is_had(has: &bool) -> bool {
     *has
 }
 
-impl Account {
-    /// As a phone not given `codex` is told of it; `None` for one it is not told of at all.
-    pub fn without_codex(self) -> Option<Self> {
-        self.has_claude.then_some(Self {
-            codex: None,
-            ..self
-        })
-    }
-}
-
-impl AccountSummary {
-    /// As a phone not given `codex` is told of it; `None` for one it is not told of at all.
-    pub fn without_codex(self) -> Option<Self> {
-        self.has_claude.then_some(Self {
-            codex: None,
-            ..self
-        })
-    }
-}
-
 impl PanelModes {
     /// As a phone not given `codex` is told of them.
     pub fn without_codex(self) -> Self {
@@ -101,10 +78,16 @@ impl PanelModes {
 
 /// What asks for Codex by name, only from a session given it.
 pub(super) fn require_codex(granted: &Granted) -> Result<(), ApiError> {
-    if granted.has_feature(PhoneFeature::Codex) {
-        Ok(())
-    } else {
-        Err(ApiError::unsupported(CODEX))
+    require_provider(Provider::Codex, granted)
+}
+
+/// What names one of an account's agents, only from a session that knows its provider.
+pub(super) fn require_provider(provider: Provider, granted: &Granted) -> Result<(), ApiError> {
+    match PhoneFeature::of(provider) {
+        Some(feature) if !granted.has_feature(feature) => {
+            Err(ApiError::unsupported(feature.word()))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -117,5 +100,6 @@ pub(super) fn check_provider(
         None => Ok(()),
         Some(Provider::Unknown) => Err(ApiError::unsupported("provider")),
         Some(Provider::Claude | Provider::Codex) => require_codex(granted),
+        Some(Provider::Antigravity) => require_provider(Provider::Antigravity, granted),
     }
 }

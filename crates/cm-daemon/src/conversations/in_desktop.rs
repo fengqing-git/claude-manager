@@ -31,6 +31,7 @@ use crate::chat::Live;
 use crate::chat::claims::DesktopClaim;
 use crate::chat_host::Host;
 use crate::daemon::Daemon;
+use crate::providers::traits;
 use crate::resolve;
 use crate::runtime::Account;
 use crate::streams::desktop::DesktopSessions;
@@ -68,10 +69,9 @@ pub(crate) async fn continue_in_desktop(
                 .with_param("account", instance.command()),
         );
     };
-    match daemon.chat.provider_of(id, &session).await {
-        Provider::Claude => {}
+    if !traits(daemon.chat.provider_of(id, &session).await).syncs_conversations {
         // Claude Desktop knows none of these: it would only end here.
-        Provider::Codex => return Err(crate::chat::unsupported()),
+        return Err(crate::chat::unsupported());
     }
     // Until this is over nothing here takes it up again: not a tab, nor a phone, nor another
     // account's Claude Desktop.
@@ -275,9 +275,14 @@ impl Ours {
         let Some(live) = self.live.as_deref() else {
             return is_busy_on_app;
         };
-        // In this order: a message that goes in meanwhile shows as work.
-        is_busy_on_app || sends_once_it_starts(live).await || works(live)
+        is_busy_on_app || is_at_work_here(live).await
     }
+}
+
+/// Whether ending what the daemon runs of a conversation would cut something off.
+pub(crate) async fn is_at_work_here(live: &Live) -> bool {
+    // In this order: a message that goes in meanwhile shows as work.
+    sends_once_it_starts(live).await || works(live)
 }
 
 /// Whether its `claude` is still to come and a message goes in as soon as it does.

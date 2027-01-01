@@ -50,7 +50,9 @@ async fn computer(available: u64) -> Computer {
         team,
         linux: shown,
         codex: Arc::new(crate::codex::NoCodex::default()),
+        antigravity: crate::crew::fake_agy::Agys::new(),
         data: fixture.root.clone(),
+        home: fixture.root.join("home"),
         language: Box::new(|| Language::En),
     });
     let computer = Computer {

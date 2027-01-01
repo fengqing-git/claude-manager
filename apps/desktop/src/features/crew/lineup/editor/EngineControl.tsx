@@ -4,6 +4,7 @@ import { CLAUDE_ENGINES, enginesOf, resolveEngine } from '@/features/engines/eng
 import { engineStateText, engineWho } from '@/features/engines/engineText';
 import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeEngine, InstanceId, InstanceView } from '@/ipc/types';
+import { outOfReach, saidInstead } from '../../model/signIns';
 import styles from './EngineControl.module.css';
 import choice from './SpeedControl.module.css';
 
@@ -38,8 +39,8 @@ function Choices({
   const { t } = useTranslation();
   const engines = enginesOf(view.status);
   const inUse = resolveEngine(engines, value, view.instance.engine);
-  const standing = engineStateText(t, engines, inUse);
-  const who = engineWho(t, engines[inUse]);
+  const who = engineWho(t, engines[inUse]) ?? engineStateText(t, engines, inUse).text;
+  const trouble = saidInstead(outOfReach(engines, inUse));
   return (
     <div className={choice.speed}>
       <span className={choice.name} aria-hidden="true">
@@ -67,9 +68,11 @@ function Choices({
         ))}
       </ToggleButtonGroup>
       <p className={styles.who}>
-        {[value === undefined ? t(`engine.name.${inUse}`) : null, who ?? standing.text]
-          .filter(Boolean)
-          .join(' · ')}
+        {trouble
+          ? t(`crew.state.problem.${trouble}`)
+          : [value === undefined ? t(`engine.name.${inUse}`) : null, who]
+              .filter(Boolean)
+              .join(' · ')}
       </p>
     </div>
   );

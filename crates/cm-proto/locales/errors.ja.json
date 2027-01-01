@@ -355,6 +355,18 @@
     "title": "Codex のサインイン情報がサンドボックスのキーリングにあるため、このアカウントは書き出せません",
     "hint": "そこにあるサインイン情報は取り除けず、コピーに含まれてしまいます。アカウントを起動し、アカウントの設定で Codex からサインアウトして、アカウントを停止してから書き出してください。"
   },
+  "provider_worktrees_left_out": {
+    "title": "{provider} の worktree {count} 個は含まれません",
+    "hint": "まだコミットしていない変更は、このコンピュータにしかありません（サンドボックスの {folder}）。先に対処してから書き出すか、含めずにこのまま書き出してください。"
+  },
+  "provider_sign_in_in_keyring": {
+    "title": "{provider} のサインイン情報がサンドボックスのキーリングにあるため、このアカウントは書き出せません",
+    "hint": "そこにあるサインイン情報は取り除けず、コピーに含まれてしまいます。Claude Manager でのサインインではありません。アカウントを起動し、サンドボックスで {provider} にサインインしたプログラムからサインアウトして、アカウントを停止してから書き出してください。"
+  },
+  "provider_sign_in_goes_along": {
+    "title": "このアカウントにある {provider} のサインイン情報は、コピーに含まれます",
+    "hint": "Claude Manager でサインインしたものではないため、これだけを除くことはありません。含めたくない場合はキャンセルし、アカウントを起動して、サンドボックスで {provider} にサインインしたプログラムからサインアウトしてから、もう一度書き出してください。"
+  },
   "file_in_use": {
     "title": "Claude Manager が必要とするファイルを別のプログラムが使用しています",
     "hint": "少し待ってから、使用している可能性のあるプログラム（バックアップツールやウイルススキャンなど）を閉じて、もう一度お試しください。"
@@ -697,6 +709,54 @@
   },
   "codex_conversation_missing": {
     "title": "この会話はもう Codex にありません",
+    "hint": "続きから始めることはできません。ここに残っている履歴は引き続き読めます。"
+  },
+  "provider_not_installed": {
+    "title": "{provider} のインストールがまだ終わっていません",
+    "hint": "少し待ってからもう一度お試しください。変わらない場合は、アカウントの設定で「もう一度インストール」を選んでください。"
+  },
+  "provider_signed_out": {
+    "title": "{provider} にサインインする必要があります",
+    "hint": "{provider} にサインインしてから、もう一度お試しください。"
+  },
+  "provider_key_refused": {
+    "title": "{provider} の API キーが拒否されました",
+    "hint": "アカウントの設定で有効なキーに変えてから、もう一度お試しください。"
+  },
+  "provider_suspended": {
+    "title": "ここで使っている {provider} の利用が停止されました",
+    "hint": "もう一度試すことを選ぶまで、何も送信しません。提供元の説明: {detail}"
+  },
+  "provider_quota_reached": {
+    "title": "{provider} の利用上限に達しました",
+    "hint": "上限がリセットされると、また使えるようになります。"
+  },
+  "provider_settings_broken": {
+    "title": "{provider} の設定ファイルに誤りがあります",
+    "hint": "このアカウントの {file} を修正してから、もう一度お試しください。"
+  },
+  "provider_failed": {
+    "title": "{provider} を起動できないか、応答がありません",
+    "hint": "もう一度お試しください。それでもうまくいかない場合は、このアカウントの作業がすべて終わってから、アカウントを再起動してください。"
+  },
+  "provider_sign_in_failed": {
+    "title": "{provider} にサインインできませんでした",
+    "hint": "もう一度サインインしてください。"
+  },
+  "provider_sign_in_timed_out": {
+    "title": "{provider} へのサインインに時間がかかりすぎたため、中止しました",
+    "hint": "もう一度お試しください。"
+  },
+  "provider_not_removed": {
+    "title": "{provider} を完全には削除できませんでした",
+    "hint": "もう一度削除してください。サンドボックスの説明: {detail}"
+  },
+  "provider_folder_not_trusted": {
+    "title": "{provider} はまだこのフォルダで作業できません",
+    "hint": "Claude Manager でこのフォルダの会話を {provider} で始め、そこで許可してください。このアカウントでは、このフォルダについて再び確認されることはありません。"
+  },
+  "provider_conversation_missing": {
+    "title": "この会話はもう {provider} にありません",
     "hint": "続きから始めることはできません。ここに残っている履歴は引き続き読めます。"
   },
   "worktree_failed": {

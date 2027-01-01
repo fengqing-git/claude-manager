@@ -13,8 +13,9 @@ use cm_proto::chat::{
     ChatRef, ChatStatus, OpenChat, PermissionModeId, ViewerKind, ViewerRef,
 };
 use cm_proto::{ApiError, ChatHostRole, Program, TtySize};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, oneshot};
 
+use super::account_copy::{AccountCopy, Candidate, Listed};
 use super::by_provider::ByProvider;
 use super::handle::{DeliveredImage, RunnerEvent, RunnerHandle, RunnerStart};
 use super::persist;
@@ -24,6 +25,7 @@ use super::runner::config::{
 use super::runner::{DaemonOpener, RoleOpener, RoleSpec};
 use super::runners::DaemonStarter;
 use crate::chat_host::{Host, Owned};
+use crate::conversations::Copies;
 use crate::daemon::Daemon;
 
 /// How the test starts its conversation.
@@ -50,6 +52,8 @@ pub struct ProbeStart {
     /// Runs it as a team's 駕駛員 conversation whose `claude` must get going this soon after its
     /// terminal opened (`runner::lead_start`).
     pub lead: Option<std::time::Duration>,
+    /// Makes that a task's member instead.
+    pub is_members: bool,
     /// Runs it as a conversation this plugin opened (`plugin_tier`, `runner::plugin_start`).
     pub plugin: Option<cm_proto::PluginActor>,
     /// Runs it as a sub-session that a conversation with another agent started
@@ -89,6 +93,8 @@ pub struct ProbeStatus {
     pub is_linked: bool,
     /// A 駕駛員's `claude` that could not get going by itself.
     pub is_stuck: bool,
+    /// The daemon's own `claude` waits at the question whose its conversation is.
+    pub asks_whose: bool,
     /// What its terminal last showed, when its `claude` ended before its `hello`.
     pub last_words: Option<String>,
     /// Why its `claude` was refused or ended unanswered.
@@ -144,7 +150,7 @@ pub(crate) fn run_on_own_runners(daemon: &Arc<Daemon>, bridge: BridgeProgram) {
     let own = daemon.chat.starter();
     daemon
         .chat
-        .use_starter(Arc::new(ByProvider::new(claude, own)));
+        .use_starter(Arc::new(ByProvider::new(claude, Arc::clone(&own), own)));
 }
 
 /// The daemon's own opener, with the bridge's program replaced by one the test plays.
@@ -173,8 +179,8 @@ impl RoleOpener for Replacing {
         self.opener.account_down(host)
     }
 
-    fn sign_in_failed(&self, host: &Host) {
-        self.opener.sign_in_failed(host);
+    fn read_sign_ins(&self, host: &Host, why: &'static str) {
+        self.opener.read_sign_ins(host, why);
     }
 
     fn runs_version(&self, host: &Host, version: &str) {
@@ -195,6 +201,29 @@ impl RoleOpener for Replacing {
 
     fn model_changes(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
         self.opener.model_changes()
+    }
+
+    fn account_copy(
+        &self,
+        host: &Host,
+        original: &str,
+        candidate: Candidate,
+    ) -> oneshot::Receiver<Option<AccountCopy>> {
+        self.opener.account_copy(host, original, candidate)
+    }
+
+    fn carry_copies(
+        &self,
+        host: &Host,
+        copies: Vec<AccountCopy>,
+        known: Listed,
+        kept: persist::Kept,
+    ) -> oneshot::Receiver<()> {
+        self.opener.carry_copies(host, copies, known, kept)
+    }
+
+    async fn copies(&self, host: &Host) -> Copies {
+        self.opener.copies(host).await
     }
 }
 
@@ -251,8 +280,13 @@ pub(crate) async fn start(daemon: Arc<Daemon>, setup: ProbeStart) -> Result<Chat
             };
             let mut config = RunnerConfig::new(start, choice);
             config.size = setup.size;
+            let server = if setup.is_members {
+                OwnServer::Member("builtin:task/ttest1/k0123456789ab".into())
+            } else {
+                OwnServer::Lead("builtin:crew/lead/otest1/k0123456789ab".into())
+            };
             config.owned = setup.lead.map(|ready_within| OwnedLaunch {
-                server: OwnServer::Lead("builtin:crew/lead/otest1/k0123456789ab".into()),
+                server,
                 env: Vec::new(),
                 person: Default::default(),
                 instructions: "You lead the team.".into(),
@@ -390,6 +424,7 @@ impl ChatProbe {
             ended: status.ended,
             is_linked: status.is_linked,
             is_stuck: status.stuck.is_some(),
+            asks_whose: status.asks_whose,
             last_words: status.last_words,
             refused: status.refused,
         }

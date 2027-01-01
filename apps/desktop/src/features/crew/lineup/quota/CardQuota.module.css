@@ -6,6 +6,15 @@
   line-height: 14px;
 }
 
+.paidByUse {
+  overflow: hidden;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .group {
   margin-bottom: -2px;
   overflow: hidden;

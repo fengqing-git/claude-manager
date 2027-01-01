@@ -269,8 +269,10 @@ fn status(chat: ChatRef, count: u32) -> RunnerStatus {
         host: "h".into(),
         is_linked: true,
         stuck: None,
+        asks_whose: false,
         last_words: None,
         is_compacting: false,
+        is_relaunching: false,
         is_cleared: false,
         chat,
         chain: Vec::new(),
@@ -287,6 +289,7 @@ fn status(chat: ChatRef, count: u32) -> RunnerStatus {
             engine_block: None,
             cannot_start: None,
             codex_block: None,
+            provider_block: None,
         },
         but_for_own_card: None,
         title: String::new(),
@@ -322,6 +325,7 @@ fn started(start: LaunchStart, count: usize) -> SavedConversation {
             images: Vec::new(),
             is_held: n == 0,
             is_handed: false,
+            in_vain: 0,
         })
         .collect();
     config.limit = Some(DesktopUsageLimit {

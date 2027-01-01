@@ -334,6 +334,8 @@ async fn project(
                     max_watches: update.max_watches,
                     // The person reads what it means on this computer first.
                     switch_codex_accounts: None,
+                    // A phone tells them nothing of that.
+                    told_of: Vec::new(),
                 })
                 .await
                 .map_err(local_error)?;

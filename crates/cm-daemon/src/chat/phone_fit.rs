@@ -135,6 +135,7 @@ mod tests {
                 engine_block: None,
                 cannot_start: None,
                 codex_block: None,
+                provider_block: None,
             },
             controls: ChatControls::default(),
             queue: Vec::new(),

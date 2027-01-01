@@ -101,6 +101,7 @@ fn pins_starting_a_conversation() {
         &StartChat {
             engine: None,
             provider: None,
+            trusts_folder: false,
             instance: instance(),
             folder: "/Users/me/app".to_owned(),
             key: "s-1".to_owned(),
@@ -144,6 +145,7 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
         &StartChat {
             engine: None,
             provider: None,
+            trusts_folder: false,
             instance: instance(),
             folder: "/Users/me/app".to_owned(),
             key: "s-2".to_owned(),
@@ -249,6 +251,7 @@ fn pins_a_desktop_tab_starting_in_full_access_and_a_worktree_of_its_choosing() {
     let tab = |worktree_start| StartChat {
         engine: None,
         provider: None,
+        trusts_folder: false,
         instance: instance(),
         folder: "/Users/me/app".to_owned(),
         key: "s-4".to_owned(),

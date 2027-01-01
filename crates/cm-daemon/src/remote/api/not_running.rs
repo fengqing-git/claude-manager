@@ -89,7 +89,7 @@ fn is_over(status: &ChatStatus) -> bool {
 }
 
 /// Why `chat` broke, for `failure`: what of its account's stood in the way, as far as a phone
-/// given `granted` knows it.
+/// given `granted` knows it. What its provider ended a turn for the conversation says itself.
 fn say_failure(
     failure: Option<&ApiError>,
     chat: &ChatRef,
@@ -100,11 +100,16 @@ fn say_failure(
     status.codex_block = failure
         .and_then(|error| errors::codex_block(error, chat.instance))
         .map(Box::new);
+    let said = status.provider_block.take();
+    status.provider_block = said.or_else(|| {
+        let block = failure.and_then(|error| errors::provider_block(error, chat.instance));
+        block.map(Box::new)
+    });
     status.redact_for(granted);
 }
 
 /// A conversation whose program could not start says which sign-in waits for the person, what
-/// keeps its account's Codex from it, or what its account's Linux lacked.
+/// keeps its account's other agent from it, or what its account's Linux lacked.
 fn say_why_not_started(
     service: &ChatService,
     chat: &ChatRef,
@@ -169,7 +174,10 @@ pub(super) async fn say_in(
 
 #[cfg(test)]
 mod tests {
-    use cm_chat_proto::{CannotStart, CodexProblem, ConversationState, Timestamp};
+    use cm_chat_proto::{
+        CannotStart, CodexProblem, ConversationState, Provider, ProviderBlock, ProviderTrouble,
+        Timestamp,
+    };
     use cm_proto::ErrorCode;
 
     use super::*;
@@ -187,6 +195,7 @@ mod tests {
             engine_block: None,
             cannot_start: None,
             codex_block: None,
+            provider_block: None,
         }
     }
 
@@ -258,5 +267,44 @@ mod tests {
             assert_eq!(lacking.codex_block, None);
         }
         assert_eq!(told(None, &[Capability::Codex]), status(false, None));
+    }
+
+    /// Its conversation started and works on: no start failed, and only the conversation knows.
+    #[test]
+    fn what_a_provider_stopped_in_the_middle_of_a_turn_is_told_to_a_phone_that_knows_it() {
+        let chat = ChatRef {
+            instance: uuid::Uuid::from_bytes([7; 16]).into(),
+            session: "33333333-2222-4333-8444-555555555555".into(),
+        };
+        let block = |problem| ProviderBlock {
+            account: chat.instance,
+            provider: Provider::Antigravity,
+            problem,
+        };
+        let told = |said: Option<ProviderTrouble>, failure: Option<&ApiError>, granted: &[_]| {
+            let mut stands = status(true, None);
+            stands.state = ConversationState::Failed;
+            stands.provider_block = said.map(block).map(Box::new);
+            say_failure(failure, &chat, granted, &mut stands);
+            stands
+        };
+        let knows = [Capability::Codex, Capability::Antigravity];
+        let problem = |stands: ChatStatus| stands.provider_block.map(|block| block.problem);
+        let suspended = Some(ProviderTrouble::Suspended);
+        assert_eq!(problem(told(suspended, None, &knows)), suspended);
+        let older: [&[Capability]; 2] = [&[], &knows[..1]];
+        for granted in older {
+            let unsaid = told(None, None, granted);
+            assert_eq!(told(suspended, None, granted), unsaid, "{granted:?}");
+        }
+
+        // One that never began says it by the start that failed, unless the conversation does.
+        let refused =
+            ApiError::new(ErrorCode::ProviderKeyRefused, "x").with_param("provider", "Antigravity");
+        let key_refused = Some(ProviderTrouble::KeyRefused);
+        assert_eq!(problem(told(None, Some(&refused), &knows)), key_refused);
+        assert_eq!(problem(told(suspended, Some(&refused), &knows)), suspended);
+        let of_codex = ApiError::new(ErrorCode::CodexSignedOut, "x");
+        assert_eq!(problem(told(None, Some(&of_codex), &knows)), None);
     }
 }

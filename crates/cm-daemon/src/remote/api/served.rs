@@ -99,6 +99,15 @@ mod tests {
         );
     }
 
+    /// No phone app that is out says who its words go to, where that is Antigravity: the feature
+    /// is given once one does.
+    #[test]
+    fn keeps_antigravity_from_the_phones_until_their_app_knows_it() {
+        assert!(PhoneFeature::ALL.contains(&PhoneFeature::Antigravity));
+        assert!(!FEATURES.contains(&PhoneFeature::Antigravity));
+        assert!(!CAPABILITIES.contains(&Capability::Antigravity));
+    }
+
     /// A feature of the third version is given exactly when all of its methods are served, so
     /// that no phone is told of one it cannot use.
     #[test]

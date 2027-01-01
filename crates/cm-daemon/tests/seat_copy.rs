@@ -121,6 +121,8 @@ async fn export(client: &Client, id: InstanceId, folder: &Path) -> Result<PathBu
             overwrite: false,
             without_browser: false,
             without_codex_worktrees: false,
+            without_antigravity_worktrees: false,
+            with_antigravity_sign_in: false,
             operation: None,
         })
         .await

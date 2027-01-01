@@ -6,7 +6,7 @@
 import type { ChatQuestion, ChatRef, DesktopTask } from '@/gen/proto';
 import type { ChatCalls } from '@/ipc/chat';
 import { toApiError } from '@/ipc/errors';
-import { receiveHistory } from '../history/historyStore';
+import { receiveHistory, refuseCopy } from '../history/historyStore';
 import { type BridgeCommand, type BridgeMessage, parseBridgeLine } from '../protocol';
 import { isTitleAnswer, receiveSessionTitle } from '../sessionTitle';
 import type { BackgroundTask } from '../tasks/taskModel';
@@ -72,22 +72,13 @@ async function onceUp<T>(put: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The lines the bridge answered with, each carrying `requestId`; null when it could not ask. */
-async function repliesTo(
-  target: AskTarget,
-  command: BridgeCommand,
-): Promise<BridgeMessage[] | null> {
+/** The lines the bridge answered with, each carrying `requestId`; fails where it was not asked. */
+async function repliesTo(target: AskTarget, command: BridgeCommand): Promise<BridgeMessage[]> {
   const { requestId, ...question } = command as BridgeCommand & { requestId?: string };
   const put = () =>
     target.calls.ask({ chat: target.chat(), question: question as unknown as ChatQuestion });
-  let replies: readonly Record<string, unknown>[];
-  try {
-    // The pictures of a message that a new conversation goes back to are wanted at once.
-    const answer = await (command.type === 'read_image' ? onceUp(put) : put());
-    replies = answer.replies;
-  } catch {
-    return null;
-  }
+  // The pictures of a message that a new conversation goes back to are wanted at once.
+  const { replies } = await (command.type === 'read_image' ? onceUp(put) : put());
   return replies.flatMap((reply) => {
     const line = JSON.stringify(requestId === undefined ? reply : { ...reply, requestId });
     const message = parseBridgeLine(line);
@@ -138,9 +129,13 @@ function deliver(tabId: string, port: BridgePort, message: BridgeMessage): void 
 }
 
 async function ask(tabId: string, target: AskTarget, port: BridgePort, command: BridgeCommand) {
-  const replies = await repliesTo(target, command);
-  const failure = replies === null ? failureOf(command) : null;
-  for (const message of replies ?? (failure ? [failure] : [])) deliver(tabId, port, message);
+  try {
+    for (const message of await repliesTo(target, command)) deliver(tabId, port, message);
+  } catch (error) {
+    if (command.type === 'copy_session') return refuseCopy(command.requestId, toApiError(error));
+    const failure = failureOf(command);
+    if (failure) deliver(tabId, port, failure);
+  }
 }
 
 const ports = new Map<string, { port: BridgePort; settled: Promise<void>; isDetached: boolean }>();
@@ -223,7 +218,8 @@ export async function askFor<M extends BridgeMessage>(
     timer = setTimeout(() => resolve(null), timeoutMs);
   });
   const answered = repliesTo(target, command).then(
-    (replies) => (replies?.find((reply) => types.includes(reply.type)) as M | undefined) ?? null,
+    (replies) => (replies.find((reply) => types.includes(reply.type)) as M | undefined) ?? null,
+    () => null,
   );
   const answer = await Promise.race([answered, late]);
   clearTimeout(timer);

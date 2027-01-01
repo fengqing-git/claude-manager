@@ -1,9 +1,10 @@
 import { useNavigate } from '@tanstack/react-router';
-import { CircleAlert, CircleUser } from 'lucide-react';
+import { CircleAlert, CircleUser, KeyRound } from 'lucide-react';
 import { Fragment, type ReactNode, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { AccountLogin } from '@/features/accounts/AccountLogin';
+import { AgyLogin } from '@/features/agyAccount/AgyLogin';
 import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
 import { providerName, providersOf } from '@/features/claudeChat/provider';
 import type { InstanceView, Provider } from '@/ipc/types';
@@ -16,6 +17,7 @@ import { codexStanding, codexWho } from './codexText';
 const SIGN_INS: Record<Provider, (view: InstanceView) => ReactNode> = {
   claude: ({ status }) => <AccountLogin status={status} />,
   codex: (view) => <CodexLogin view={view} />,
+  antigravity: (view) => <AgyLogin view={view} />,
 };
 
 /** Who an account is signed in as: with more than one agent, a line for each under its name. */
@@ -79,10 +81,16 @@ function ProviderMark({ provider, slot }: { provider: Provider; slot: number }) 
 
 function CodexLogin({ view }: { view: InstanceView }) {
   const { t } = useTranslation();
-  const who = codexWho(t, codexStatusOf(view).signIn);
+  const { signIn } = codexStatusOf(view);
+  const who = codexWho(t, signIn);
   const standing = codexStanding(t, view, false);
   const hasEnded = codexStage(view) === 'ended';
   const said = who ?? standing.title;
+  const Icon = hasEnded
+    ? CircleAlert
+    : signIn.kind === 'signedIn' && signIn.isKey
+      ? KeyRound
+      : CircleUser;
   const title = hasEnded ? `${said}${t('common.listSeparator')}${standing.state?.text}` : said;
   return (
     <p
@@ -91,7 +99,7 @@ function CodexLogin({ view }: { view: InstanceView }) {
       data-ended={hasEnded || undefined}
       title={title}
     >
-      {hasEnded ? <CircleAlert aria-hidden="true" /> : <CircleUser aria-hidden="true" />}
+      <Icon aria-hidden="true" />
       <span className={styles.who} aria-hidden="true">
         {said}
       </span>

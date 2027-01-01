@@ -220,8 +220,9 @@ impl<'de> Deserialize<'de> for VoiceProxy {
 }
 
 /// An address of a service: `secure://host[:port][/path]`, or `insecure://` to this
-/// computer. No user name, query or fragment; ASCII only (international names in punycode).
-pub(super) fn is_service_url(text: &str, secure: &str, insecure: &str) -> bool {
+/// computer, in capitals or not. No user name, query or fragment; ASCII only (international names
+/// in punycode).
+pub fn is_service_url(text: &str, secure: &str, insecure: &str) -> bool {
     if text.len() > MAX_URL_LEN || !text.bytes().all(|byte| byte.is_ascii_graphic()) {
         return false;
     }
@@ -242,14 +243,15 @@ pub(super) fn is_service_url(text: &str, secure: &str, insecure: &str) -> bool {
         _ => (authority, None),
     };
     let is_port_valid = port.is_none_or(|port| {
-        !port.is_empty() && port.len() <= 5 && port.bytes().all(|byte| byte.is_ascii_digit())
+        port.bytes().all(|byte| byte.is_ascii_digit()) && port.parse::<u16>().is_ok()
     });
     let is_host_valid = !host.is_empty()
         && host.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'[' | b']' | b':')
         });
-    let is_scheme_allowed = scheme == secure
-        || (scheme == insecure && LOCAL_HOSTS.contains(&host.to_ascii_lowercase().as_str()));
+    let is_scheme_allowed = scheme.eq_ignore_ascii_case(secure)
+        || (scheme.eq_ignore_ascii_case(insecure)
+            && LOCAL_HOSTS.contains(&host.to_ascii_lowercase().as_str()));
     is_port_valid && is_host_valid && is_scheme_allowed
 }
 
@@ -266,6 +268,9 @@ mod tests {
             "http://localhost:11434/v1",
             "http://127.0.0.1:8080",
             "http://[::1]:9000/v1",
+            "HTTPS://API.OPENAI.COM/v1",
+            "Https://example.com:65535",
+            "HTTP://LocalHost:11434",
         ] {
             assert!(is_service_url(valid, "https", "http"), "{valid}");
         }
@@ -279,6 +284,10 @@ mod tests {
             "https://",
             "https://example.com:",
             "https://example.com:123456",
+            "https://example.com:65536",
+            "https://example.com:70000/v1",
+            "https://example.com:+80",
+            "HTTP://api.openai.com/v1",
             "api.openai.com",
             "https://例子.com",
         ] {

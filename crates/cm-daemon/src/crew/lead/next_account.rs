@@ -162,7 +162,7 @@ impl Leads {
     }
 
     fn is_at_limit(&self, lead: &Lead) -> bool {
-        self.core.resting(&lead.worker(), lead.engine).is_some()
+        self.core.resting(&lead.worker(), lead.choice()).is_some()
     }
 
     /// The goal goes on with none of `passed` by itself, after a restart of the daemon neither.
@@ -199,7 +199,7 @@ impl Leads {
             .away(account::key(daemon, lead), Timestamp::now())
             .map(|away| away.cause)
             .filter(|cause| is_limit(*cause));
-        let read = || limits::cause_of(&self.core.usage(&lead.worker(), lead.engine));
+        let read = || limits::cause_of(&self.core.usage(&lead.worker(), lead.choice()));
         Handover {
             from: Some(lead.left()),
             cause: Some(known.unwrap_or_else(read)),

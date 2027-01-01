@@ -33,6 +33,7 @@ import { canDo, hasDesktopApp } from '@/features/claudeChat/provider';
 import { requestCloseTab, requestCloseTabs } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { useContinueInDesktop } from '@/features/continueInDesktop/useContinueInDesktop';
+import { closeTerminal } from '@/features/terminal/besideChat';
 import { useLabelChanges } from '@/features/terminal/conversationLabels';
 import { openTerminalTab } from '@/features/terminal/tabActions';
 import { currentLanguage } from '@/i18n';
@@ -48,6 +49,7 @@ import { useAwayFolder } from './awayFolder';
 import { BulkDialogs } from './projectBulk/BulkDialogs';
 import { BulkMenuItem } from './projectBulk/BulkMenuItem';
 import { BulkStrip } from './projectBulk/BulkStrip';
+import { isOpenRow } from './projectBulk/bulkRules';
 import { useBulkMenu } from './projectBulk/useBulkMenu';
 import { type ProjectBulk, useProjectBulk } from './projectBulk/useProjectBulk';
 import type { MenuPoint } from './RowParts';
@@ -63,10 +65,11 @@ import {
 import {
   type ConversationNode,
   descendants,
-  isTaskRow,
+  isLiveTab,
   type ProjectGroup,
   type ShellNode,
   type SidebarTree,
+  tabsOf,
 } from './sidebarTree';
 import { startInFolder, useStartsInFolder } from './startInFolder';
 import type { SidebarOpen } from './useSidebarOpen';
@@ -111,6 +114,7 @@ const ROW_ICONS: Record<ConversationAction, ReactNode> = {
   copyPath: <Copy />,
   copySession: <Hash />,
   close: <X />,
+  closeTerminal: <SquareTerminal />,
   closeWithSubSessions: <ListX />,
   closeOthers: <SquareX />,
   delete: <Trash />,
@@ -187,6 +191,9 @@ function RowItems({
   const failed = useFailed();
   const changes = useLabelChanges(view.instance.id);
   const tab = node.tab;
+  const sides = tabsOf(node);
+  const [main] = sides;
+  const terminal = node.kind === 'conversation' ? node.terminal : undefined;
   const worktree = useTabWorktree(tab?.id ?? '');
   const desktop = useContinueInDesktop(view);
   const hasSaid = useChatStore(
@@ -198,12 +205,8 @@ function RowItems({
   );
   const session = node.kind === 'conversation' ? node.session : null;
   const indexed = node.kind === 'conversation' ? node.indexed : null;
-  const openUnder = descendants(node).flatMap((child) =>
-    !isTaskRow(child) && child.tab ? [child.tab] : [],
-  );
-  const tabCount = [...tree.byKey.values()].filter(
-    (other) => !isTaskRow(other) && other.tab !== null,
-  ).length;
+  const openUnder = descendants(node).filter(isOpenRow);
+  const openCount = [...tree.byKey.values()].filter(isOpenRow).length;
   const provider = node.kind === 'conversation' ? rowProvider(node) : undefined;
   const cantGo = isPlugins ? t('continueInDesktop.afterPlugin') : desktop.blocked;
   const canGoAtAll =
@@ -218,10 +221,11 @@ function RowItems({
     session,
     hasTranscript: indexed !== null || hasSaid || (tab?.resume !== undefined && !tab.fork),
     isPinned: tree.pinned.some((pinned) => pinned.key === node.key),
-    tab: tab === null ? null : tab.phase === 'exited' || tab.phase === 'failed' ? 'ended' : 'live',
+    tab: main ? (isLiveTab(main) ? 'live' : 'ended') : null,
+    hasTerminalBeside: tab !== null && terminal !== undefined,
     hasOpenSubSessions: openUnder.length > 0,
     // Its sub-sessions stay with it.
-    tabCount: tabCount - openUnder.length,
+    tabCount: openCount - openUnder.length,
     isAccountRunning: view.status.state.kind === 'running',
     isLinuxOnly: node.kind === 'conversation' && node.isLinuxOnly,
     desktop: canGoAtAll ? (cantGo === undefined ? 'ready' : 'blocked') : 'none',
@@ -257,13 +261,15 @@ function RowItems({
     reveal: () => void host.revealInFinder(folder).catch(failed),
     copyPath: () => void copy(folder, t('tabs.menu.pathCopied')),
     copySession: withSession((id) => copy(id, t('tabs.menu.sessionCopied'))),
-    close: () => tab && requestCloseTab(tab.id),
+    // Either side stands for the conversation: both close.
+    close: () => main && requestCloseTab(main.id),
+    closeTerminal: () => terminal && closeTerminal(terminal.id),
     closeWithSubSessions: () => {
       // The deepest first: none of them is moved up a level only to be closed.
-      const under = openUnder.map((sub) => sub.id).reverse();
-      requestCloseTabs(tab ? [...under, tab.id] : under);
+      const leaving = [node, ...openUnder].reverse().flatMap(tabsOf);
+      requestCloseTabs(leaving.map(({ id }) => id));
     },
-    closeOthers: () => tab && bulk.closeOthers(tab.id),
+    closeOthers: () => main && bulk.closeOthers(main.id),
     delete: () => onDelete(node.key),
   };
   const words: Record<ConversationAction, string> = {
@@ -278,6 +284,7 @@ function RowItems({
     copyPath: t('tabs.menu.copyPath'),
     copySession: t('tabs.menu.copySession'),
     close: t('tabs.menu.close'),
+    closeTerminal: t('tabs.menu.closeTerminal'),
     closeWithSubSessions: t('subSession.closeWith'),
     closeOthers: t('tabs.menu.closeOthers'),
     delete: t('tabs.menu.delete'),
@@ -301,7 +308,9 @@ function RowItems({
           isDestructive={action === 'delete'}
           textValue={words[action]}
           shortcut={
-            action === 'close' && tab?.id === active ? SHORTCUTS.closeTab.display : undefined
+            action === 'close' && sides.some(({ id }) => id === active)
+              ? SHORTCUTS.closeTab.display
+              : undefined
           }
           detail={isDisabled ? reasons[action] : undefined}
           onAction={run[action]}

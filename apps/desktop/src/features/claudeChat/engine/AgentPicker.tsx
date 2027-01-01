@@ -2,10 +2,11 @@ import { ChevronDown } from 'lucide-react';
 import { Button, Focusable, Header, Menu, MenuSection, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
-import { useCodexSupport } from '@/features/codexAccount/useCodexSupport';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { useOfferedProviders } from '@/features/workspace/useOfferedProviders';
 import { useInstanceBySlot } from '@/ipc/queries';
 import type { InstanceView, Provider } from '@/ipc/types';
+import { useFormat } from '@/lib/useFormat';
 import { announce } from '@/ui/LiveRegion';
 import { isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -23,6 +24,7 @@ import { changeAgent } from './agentChange';
 import { agentStanding } from './agentStanding';
 import { PickerRow } from './PickerRow';
 import styles from './PickerRow.module.css';
+import { useSupportedProviders } from './useSupportedProviders';
 
 interface PickerProps {
   tabId: string;
@@ -32,7 +34,7 @@ interface PickerProps {
 
 /** Whether the tab may still go on with another agent: it is the person's, and nothing was said. */
 function useCanChangeAgent(tabId: string): boolean {
-  const isSupported = useCodexSupport();
+  const isSupported = useSupportedProviders().length > 1;
   const isUntouched = useIsUntouchedTab(tabId);
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));
   const isSubSession = useTerminalStore((state) => state.tabs[tabId]?.parent !== undefined);
@@ -58,10 +60,11 @@ export function AgentPicker(props: PickerProps) {
 
 function AgentLabel({ tabId, view }: { tabId: string; view: InstanceView }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const provider = useTabProvider(tabId);
   const name = providerName(provider);
-  const other = providersOf(view.instance).find((each) => each !== provider);
-  const why = t('codex.chat.agent.fixed', { name, other: providerName(other) });
+  const others = providersOf(view.instance).filter((each) => each !== provider);
+  const why = t('codex.chat.agent.fixed', { name, other: format.oneOf(others.map(providerName)) });
   return (
     <ChatTooltip content={name} description={why}>
       <Focusable>
@@ -85,7 +88,7 @@ function AgentMenu({ tabId, isOpen, onOpenChange, view }: PickerProps & { view: 
   const provider = useTabProvider(tabId);
   const engine = useTerminalStore((state) => state.tabs[tabId]?.engine);
   const name = providerName(provider);
-  const rows = providersOf(view.instance).map((each) => ({
+  const rows = useOfferedProviders(view, provider).map((each) => ({
     provider: each,
     standing: agentStanding(t, view, each, engine),
   }));

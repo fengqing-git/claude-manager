@@ -14,7 +14,7 @@ use cm_proto::chat::{
 };
 use cm_proto::{ApiError, ChatRecord, ErrorCode, PluginActor};
 
-use super::handle::RunnerStatus;
+use super::handle::{ClaudeStuck, RunnerStatus};
 use super::plugin_tier::PluginLaunch;
 use super::service::{ChatService, Live};
 use crate::chat_host::Host;
@@ -66,6 +66,15 @@ fn folder_not_trusted() -> ApiError {
         ErrorCode::FolderNotTrusted,
         "the conversation stopped at Claude Code's question whether to trust its folder, which only the person answers; it ended",
     )
+}
+
+/// The same of its question whether to work with the API key that is set.
+fn key_not_agreed_to() -> ApiError {
+    ApiError::new(
+        ErrorCode::EngineSignedOut,
+        "the conversation stopped at Claude Code's question whether to use the API key that is set for it, which only the person answers; it ended",
+    )
+    .with_param("reason", "api_key")
 }
 
 fn only_the_person(field: &str) -> ApiError {
@@ -185,16 +194,19 @@ pub(super) fn check_fixed(live: &Live, action: &ChatAction) -> Result<(), ApiErr
 /// sent anything in it, and its host is still the one made for it. A host's record alone, which
 /// the app writes, never makes one.
 pub(super) fn check_owner(plugin: &PluginActor, live: &Live) -> Result<(), ApiError> {
-    let (launch, refused) = {
+    let (launch, refused, stuck) = {
         let status = live.runner.status();
         let status = status.borrow();
-        (status.running.plugin.clone(), status.refused)
+        (status.running.plugin.clone(), status.refused, status.stuck)
     };
     let Some(launch) = launch.filter(|launch| launch.plugin.id == plugin.id) else {
         return Err(not_its_own());
     };
     if refused == Some(ErrorCode::FolderNotTrusted) {
         return Err(folder_not_trusted());
+    }
+    if stuck == Some(ClaudeStuck::ApiKey) {
+        return Err(key_not_agreed_to());
     }
     if launch.is_taken_over {
         return Err(not_its(

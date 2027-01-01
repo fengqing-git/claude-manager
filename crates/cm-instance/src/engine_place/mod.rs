@@ -1,6 +1,7 @@
 //! Claude Code's second place (`~/.claude-desktop`, its public `CLAUDE_CONFIG_DIR`), made ready
 //! before anything runs in it, and Claude Code's own word (`claude auth status`) on whom a place
-//! is signed in as (`docs/engines.md`).
+//! is signed in as (`docs/engines.md`). Its own place is made ready for a conversation too: nobody
+//! can go through its first screens there.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -128,6 +129,19 @@ pub(crate) async fn sign_out(inner: &Arc<Inner>, place: EnginePlace) -> Result<S
     Ok(run(inner, &request).await?.signed_in.unwrap_or_default())
 }
 
+/// Claude Code's first screens (its colours, what to mind) are over in its own place. Its question
+/// about a folder and the one about a key stay the person's.
+pub(crate) async fn finish_first_start(inner: &Arc<Inner>) -> Result<()> {
+    inner.require_claude()?;
+    let request = Request {
+        action: "finishFirstStart",
+        place: place_word(EnginePlace::Own),
+        cwd: None,
+        check: false,
+    };
+    run(inner, &request).await.map(drop)
+}
+
 async fn run(inner: &Arc<Inner>, request: &Request<'_>) -> Result<ReadyPlace> {
     let client = inner.claude_machine()?.connected_client().await?;
     let request = serde_json::to_string(request).expect("a place request always serializes");
@@ -158,7 +172,7 @@ fn parse(output: &str) -> std::result::Result<ReadyPlace, String> {
         return Err(match refused.as_str() {
             "taken" => TAKEN.to_owned(),
             "own_link" => OWN_IS_A_LINK.to_owned(),
-            "folder" | "config" | "claude" => format!("refused: {refused}"),
+            "folder" | "config" | "claude" | "busy" => format!("refused: {refused}"),
             _ => "refused".to_owned(),
         });
     }

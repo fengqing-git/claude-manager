@@ -2,7 +2,7 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use cm_model::Language;
+use cm_model::{Language, Provider};
 use cm_proto::{CrewBoardMode, CrewMember, CrewSpeaker, CrewWorkspace, HostAgentKind};
 
 use super::Crew;
@@ -35,6 +35,35 @@ pub(super) fn nudge(is_agent: bool, is_unread: bool) -> String {
          you are done{unread}. If the task is done, or you cannot do it, call report, a tool of \
          the server `task`{lines}. If you need something, ask. Otherwise go on."
     )
+}
+
+/// What Claude Manager's own servers are called in a conversation with an account's Antigravity,
+/// ahead of the names the crew has for them.
+const AGY_SERVERS: &str = "claude-manager_";
+
+/// How `provider`'s agent calls the tools of our `server`, with `tool` one of them; nothing where
+/// it finds them by the names they are told by.
+pub(super) fn own_server(provider: Provider, server: &str, tool: &str) -> String {
+    match provider {
+        Provider::Claude | Provider::Codex => String::new(),
+        Provider::Antigravity => format!(
+            "The server `{server}` is `{AGY_SERVERS}{server}` here: call its tools with \
+             call_mcp_tool, ServerName `{AGY_SERVERS}{server}` and as ToolName the tool's name, \
+             such as `{tool}`."
+        ),
+    }
+}
+
+/// What a member of `provider`'s is told besides, as its program is.
+fn of_its_program(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Claude | Provider::Codex => "",
+        Provider::Antigravity => {
+            "What you leave running in the background keeps one of the account's few places, and \
+             no tool stops a single one of those commands: end them with a command of your own \
+             before you report.\n"
+        }
+    }
 }
 
 /// Longest earlier report a new conversation starts with, in characters.
@@ -102,6 +131,14 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          ask or wait.\n",
         language = super::language::name(about.language),
     ));
+    if let Some(provider) = task.worker.provider() {
+        let how = own_server(provider, "task", "report");
+        if !how.is_empty() {
+            text.push_str(&how);
+            text.push('\n');
+        }
+        text.push_str(of_its_program(provider));
+    }
     if about.is_agent {
         text.push_str(job_rule(about.program));
         text.push_str(&format!(

@@ -14,6 +14,7 @@ import {
 import { useId } from 'react';
 import { Button, DialogTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { AGY } from '@/features/agyAccount/agyModel';
 import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
 import type { InstanceStatus, ReceiverPluginStatus } from '@/ipc/types';
 import { Popover } from '@/ui/Popover';
@@ -69,12 +70,15 @@ const KEPT: Record<MonitoredScope, readonly Reported[]> = {
  * provider; pressing it says exactly what goes to the provider, what stays on our server and what
  * is not reported, and which plugins the provider has installed. A failed plugin turns the badge a
  * quiet amber. Where only Claude Desktop's conversations are reported it says that instead. Nothing
- * of Codex is.
+ * of the other agents is.
  */
 export function MonitoredBadge({
   status,
 }: {
-  status: Pick<InstanceStatus, 'monitored' | 'desktopMonitored' | 'receiverPlugins' | 'codex'>;
+  status: Pick<
+    InstanceStatus,
+    'monitored' | 'desktopMonitored' | 'receiverPlugins' | 'codex' | 'providers'
+  >;
 }) {
   const { t } = useTranslation();
   const scope = monitoredScope(status);
@@ -108,6 +112,7 @@ export function MonitoredBadge({
           title={title}
           isDesktop={isDesktop}
           hasCodex={status.codex !== undefined}
+          hasAgy={status.providers?.some(({ provider }) => provider === AGY) === true}
           plugins={plugins}
         />
       </Popover>
@@ -119,11 +124,13 @@ function MonitoringDetails({
   title,
   isDesktop,
   hasCodex,
+  hasAgy,
   plugins,
 }: {
   title: string;
   isDesktop: boolean;
   hasCodex: boolean;
+  hasAgy: boolean;
   plugins: readonly ReceiverPluginStatus[];
 }) {
   const { t } = useTranslation();
@@ -163,6 +170,12 @@ function MonitoringDetails({
         <p className={styles.note}>
           <ProviderIcon provider="codex" className={styles.privateIcon} />
           <span>{t('monitoring.codex')}</span>
+        </p>
+      )}
+      {hasAgy && (
+        <p className={styles.note}>
+          <ProviderIcon provider={AGY} className={styles.privateIcon} />
+          <span>{t('agy.account.notReported')}</span>
         </p>
       )}
       <ReceiverPlugins plugins={plugins} />

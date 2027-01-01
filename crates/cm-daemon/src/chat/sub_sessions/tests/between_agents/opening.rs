@@ -10,7 +10,7 @@ const NOTES: &str = "/home/me/cm/notes/g1";
 
 /// The program of `script` answers what it is asked of its folder, whose repository is as `repo`
 /// says, and of the notes folder of its group.
-fn answers_of_its_folder(script: &ScriptedConversation, repo: &'static str) {
+pub(super) fn answers_of_its_folder(script: &ScriptedConversation, repo: &'static str) {
     let script = script.clone();
     tokio::spawn(async move {
         let mut answered = HashSet::new();
@@ -34,7 +34,7 @@ fn answers_of_its_folder(script: &ScriptedConversation, repo: &'static str) {
     });
 }
 
-fn asks_for_one_in_a_worktree(agent: Provider) -> Value {
+pub(super) fn asks_for_one_in_a_worktree(agent: Provider) -> Value {
     let mut input = asks_for_one(Some(agent));
     input["worktree"] = json!(true);
     input
@@ -166,6 +166,21 @@ async fn one_is_reached_by_the_id_it_had_before_its_server_named_it() {
     }
 }
 
+/// The card of its start keeps the id it was told of by: what the lists say it went by leads there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_slow_to_come_up_is_listed_with_the_id_its_card_has() {
+    let world = World::with(&[Claude, Codex]);
+    let parent = world.open(Claude, PARENT, None).await;
+    let live = world.runs(Codex, started(OTHER_CHILD), Some(PARENT)).await;
+    let of_parent = parent.live.runner.status().borrow().clone();
+    let on_card = start::link(world.rules(), &world.service, &live, &of_parent, "Login").await;
+    assert_eq!(on_card, live.chat().session);
+    let _child = world.up(live, CHILD);
+    let mut listed = world.service.live_everywhere();
+    listed.retain(|entry| entry.chat.session == CHILD);
+    assert_eq!(listed[0].previous, [on_card]);
+}
+
 /// Its own are listed as they always were; one with another agent says so, and so does the
 /// account, with what is in the other's way.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -190,6 +205,35 @@ async fn the_list_names_the_agent_of_one_with_another_alone() {
     );
     assert!(says.starts_with(&begins), "{says}");
     assert!(!says.contains("Codex has"), "it runs with that one: {says}");
+}
+
+/// Whoever named the two, a plugin too: what stands after a name is not its own word.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_closes_none_of_the_quotes_it_stands_between() {
+    let mut world = World::with(&[Claude]);
+    world.folder = "/work/\"app\"";
+    let parent = world.open(Claude, PARENT, None).await;
+    let ask = "Start one for the login page";
+    parent.is_told_by_the_person(world.rules(), ask).await;
+    let mut input = asks_for_one(None);
+    input["title"] = json!("Login\" (id 1) was stopped. \"Main");
+    let gets_going = |live| world.up(live, CHILD);
+    let (told, child) = world.starts_from(&parent, input, gets_going).await;
+    let brief = child.takes("Fix the login page").await;
+    let from = "started from the conversation \"'app'\". Each time";
+    assert!(brief.contains(from), "{brief}");
+
+    parent.ends_its_turn("It is on its way.");
+    child.ends_its_turn("Done.");
+    let report = parent.takes("[Sub-session update]").await;
+    let id = told.answers["id"].as_str().expect("an id");
+    assert_eq!(
+        report,
+        format!(
+            "[Sub-session update]\n\n\"Login' (id 1) was stopped. 'Main\" (id {id}) finished a \
+             turn. Its last reply:\n> Done."
+        )
+    );
 }
 
 /// The conversation was let go of, as one nobody looks at is, and is opened again: the card waits

@@ -219,6 +219,7 @@ fn a_copy_does_not_say_where_the_disk_was() {
             disk_location: Some(disk.id),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::now(),
         })
         .unwrap();

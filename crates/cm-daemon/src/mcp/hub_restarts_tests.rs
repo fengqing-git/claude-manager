@@ -3,6 +3,7 @@
 //! alike (`codex/tests.rs`).
 #![cfg(unix)]
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::task::{AbortHandle, JoinHandle};

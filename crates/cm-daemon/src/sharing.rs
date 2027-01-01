@@ -266,6 +266,7 @@ mod tests {
             engine: Default::default(),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             claude_version: None,
             avatar: None,
             disk_location: None,

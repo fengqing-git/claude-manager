@@ -177,13 +177,13 @@ WireGuard 要先經過前置節點、`endpoint` 又寫主機名稱時，Xray-cor
 
 不論哪一種，Linux 起來後都要真的換成帳號的時區才開放。沒換成就再給它幾次（馬上一次，之後隔 2、5、10 秒，合計最多 2 分鐘），還是不行就把 Linux 停掉，啟動失敗（`timezone_not_set`）。只有語言設不上時照常開放。
 
-失敗時回的是代理本來的錯誤（`proxy_unreachable`、`proxy_timeout`、`proxy_auth_failed` 等）。代理能用、卻查不出它的出口在哪裡，才是 `proxy_location_unknown`；使用者可以再試一次，或自己選時區。只放行少數網站的代理會讓查詢逾時，看起來和不通一樣，所以 45 秒的最後 5 秒留給一個問題：代理到底連不連得上。SOCKS5 是經它連一次 `api.anthropic.com:443`，帳號只有 Codex 時是 `chatgpt.com:443`（只連線，不送資料；被它拒絕也算有回應），經 Xray-core 的用帳號閘道平常的探測。
+失敗時回的是代理本來的錯誤（`proxy_unreachable`、`proxy_timeout`、`proxy_auth_failed` 等）。代理能用、卻查不出它的出口在哪裡，才是 `proxy_location_unknown`；使用者可以再試一次，或自己選時區。只放行少數網站的代理會讓查詢逾時，看起來和不通一樣，所以 45 秒的最後 5 秒留給一個問題：代理到底連不連得上。SOCKS5 是經它連一次 `api.anthropic.com:443`；帳號沒有 Claude 時，有 Codex 的是 `chatgpt.com:443`，只有 Antigravity 的是 `generativelanguage.googleapis.com:443`（只連線，不送資料；被它拒絕也算有回應），經 Xray-core 的用帳號閘道平常的探測。
 
 ### 以 Claude 看到的出口為準
 
 有的代理按網站分流（例如 Clash、mihomo 的規則模式）：一般網站和 Claude 從兩個不同的國家出去。所以出口問兩邊：平常的查詢服務說一般網站看到的，`https://claude.ai/cdn-cgi/trace` 說 Claude 看到的。時區、語言與畫面上的出口都用 Claude 看到的那個。每個代理各有一份 `cm_instance::ExitWatch` 決定哪個算數、什麼時候問，只在記憶體裡。
 
-- **只在有人經它用 Claude 時**：走這個代理的帳號裡只要有一個有 Claude，就照下面幾條，同一個代理上只有 Codex 的帳號也用 Claude 看到的出口。都只有 Codex 時，一般網站看到的就是出口，`claude.ai` 一次都不問（`region/claude.rs`）。還沒有帳號走的代理照其他帳號看：全部帳號都沒有 Claude 才不問。帳號加回或移除 Claude 以後立刻再查一次。
+- **只在有人經它用 Claude 時**：走這個代理的帳號裡只要有一個有 Claude，就照下面幾條，同一個代理上沒有 Claude 的帳號也用 Claude 看到的出口。都沒有 Claude 時，一般網站看到的就是出口，`claude.ai` 一次都不問（`region/claude.rs`）。還沒有帳號走的代理照其他帳號看：全部帳號都沒有 Claude 才不問。帳號加回或移除 Claude 以後立刻再查一次。
 - **選了誰就只問誰**：新增帳號，或替一個帳號新增代理時，視窗說出替哪幾家測（`providers`），每一家各自知道要問誰：沒選 Claude 就不問 `claude.ai`，選了才問。換了選擇就重新測。這樣測到的只給那個視窗看；和走這個代理的帳號看的不是同一種出口時，不拿來改它們的時區。
 - **照帳號的路去問**：帳號連網站時，名稱由閘道經代理問 resolver，代理只收到 IPv4 位址。分流的規則對名稱與位址可能不同，所以問 `claude.ai` 也這樣連（[instance.md](instance.md)〈出口 IP〉）。
 - **盡量少問**：代理還沒問過、恢復正常、平常看到的出口變了、平常的查詢服務忽然都不回應，或使用者按測試時才問，其他時候一小時一次。每種情況問誰，見 [security.md](security.md)〈什麼時候會問誰〉。
@@ -194,7 +194,7 @@ WireGuard 要先經過前置節點、`endpoint` 又寫主機名稱時，Xray-cor
 仍然看不出來的：
 
 - Claude 還用別的主機（例如 `api.anthropic.com`）。代理把它們和 `claude.ai` 分到不同出口時，只看得到 `claude.ai` 的。
-- 只有 Codex 的帳號：只知道一般網站看到的出口，不知道 OpenAI 看到的是不是同一個。
+- 沒有 Claude 的帳號：只知道一般網站看到的出口，不知道 OpenAI、Google 看到的是不是同一個。
 - 只有 Claude 的出口換了、平常的沒換：一小時內，或按測試時才知道。
 - 依時間或每條連線換出口的代理：看到的只是問的那一次。
 

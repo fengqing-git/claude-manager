@@ -44,6 +44,12 @@ describe('what the digest says waits for the person', () => {
     expect(said(kind)).toBe(nobody);
   });
 
+  it('says what keeps its sign-in from 協作 where that has not ended', () => {
+    const said = (kind: CrewInboxKind) => inboxWords(t, { kind, worker: CLAUDE }, 'desktop_api');
+    expect(said('sign_in')).toBe('Work 的 Claude 在桌面版用 API 登入，協作用不了');
+    expect(said('authorize')).toBe('Work 的 Claude 需要你授權一次');
+  });
+
   it.each(['zh-CN', 'ja', 'en'])('and so in %s', async (language) => {
     await i18n.changeLanguage(language);
     for (const kind of ['sign_in', 'authorize', 'org_settings'] as const) {

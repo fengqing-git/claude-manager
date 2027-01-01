@@ -116,7 +116,17 @@ export type NoticeCode =
   /** `/compact` was carried out: a turn to the server, and none to the person. */
   | 'codex_compacted'
   /** What Codex itself warns of, in its own words (`detail`). */
-  | 'codex_warning';
+  | 'codex_warning'
+  /** The person said no, and with that the turn was over: nothing goes on until they say more. */
+  | 'turn_stopped_by_denial'
+  /** The model of Antigravity asked something nobody can answer here yet: it was skipped. */
+  | 'agy_question_declined'
+  /** Antigravity goes without this app's plugin: no tools of the app's, and no plan mode. */
+  | 'agy_plugin_off'
+  /** Nobody could tell in time whether plan mode is guarded: the message was not sent. */
+  | 'agy_plugin_unsure'
+  /** Another program went on with the conversation; what was said there was read in. */
+  | 'agy_written_beside';
 
 /** A message written while Claude was busy, waiting for the turn to end. */
 export interface QueuedPrompt {
@@ -203,7 +213,10 @@ export type ChatItem =
       at?: number;
       /** With `turn_error`: the usage limit that ended the turn. */
       limit?: UsageLimit;
-      /** With what Codex alone tells (`codex_…`, or why an image failed): what it is said with. */
+      /**
+       * With what one agent alone tells (`codex_…`, why an image failed), and with a `turn_error`
+       * whose cause the daemon names (`failure/namedFailure.ts`): what it is said with.
+       */
       params?: Readonly<Record<string, string>>;
     }
   | WorktreeItem
@@ -413,9 +426,9 @@ export interface ChatState {
   /** What that menu shows, once the daemon read it off the screen; null while unknown. */
   terminalPrompt: TerminalPrompt | null;
   /**
-   * What the CLI asks in its terminal before it begins at all, whether to trust the folder: only
-   * the person answers that, and only there. Without a title it stays there at something nobody
-   * could read. Null once it goes on.
+   * What the CLI asks in its terminal before it begins at all, as whether to trust the folder:
+   * only the person answers that, and only there. Without a title it stays there at something
+   * nobody could read. Null once it goes on.
    */
   startPrompt: TerminalPrompt | null;
   /** What the terminal shows under its logo from the settings' `companyAnnouncements`; null for none. */

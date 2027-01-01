@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import type { MockCodexQuota } from '@/ipc/mock/accountQuota';
 import type { MockCodexCase } from '@/ipc/mock/codex/cases';
+import type { MockEngineCase } from '@/ipc/mock/engines';
 import { useInstanceById } from '@/ipc/queries';
 import type { Language } from '@/ipc/types';
 import { ids } from '@/test/fixtures';
@@ -31,16 +32,26 @@ interface Scene {
   /** Personal unless said otherwise. */
   id?: string;
   codex?: MockCodexCase;
+  engines?: MockEngineCase;
   quota?: MockCodexQuota;
   readAgo?: number;
   language?: Language;
   prepare?: (connection: MockConnection) => void;
 }
 
-async function show({ id = ids.personal, codex, quota, readAgo, language, prepare }: Scene = {}) {
+async function show({
+  id = ids.personal,
+  codex,
+  engines,
+  quota,
+  readAgo,
+  language,
+  prepare,
+}: Scene = {}) {
   const connection = createMockConnection({ live: false, latency: 0 });
   const { scenarios } = connection;
   if (codex) scenarios.codex.play(2, codex);
+  if (engines) scenarios.engines(2, engines);
   if (quota) scenarios.quotas.codex(quota, readAgo);
   prepare?.(connection);
   const rendered = renderWithProviders(<Quota id={id} />, {
@@ -113,7 +124,6 @@ describe('the quotas on an account’s card', () => {
   });
 
   it.each([
-    ['signedInKey', undefined],
     ['signedOut', undefined],
     ['signedIn', 'none'],
   ] as const)('has no line for a Codex with no quota (%s, %s)', async (codex, quota) => {
@@ -164,5 +174,65 @@ describe('the quotas on an account’s card', () => {
     const codex = await group(name);
     expect(within(codex).getByText(limit)).toBeVisible();
     expect(within(codex).getByText(week)).toBeVisible();
+  });
+});
+
+describe('an account that works with an API', () => {
+  const BY_USE = '用的是 API，沒有方案額度';
+
+  it.each(['cliApi', 'cliApiBefore'] as const)(
+    'says that Claude has no quota, and nothing of the account before (%s)',
+    async (engines) => {
+      await show({ engines });
+      const claude = await group('Claude 的額度');
+      expect(within(claude).getByText(BY_USE)).toBeVisible();
+      expect(groups()).toEqual(['Claude 的額度']);
+      // The reading of before is still there to be had.
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+      expect(screen.queryByRole('meter')).toBeNull();
+      expect(screen.queryByText(/讀取/)).toBeNull();
+    },
+  );
+
+  it.each(['signedInKey', 'ownService'] as const)('says it of Codex alone (%s)', async (which) => {
+    await show({ codex: which, prepare: (it) => it.scenarios.codex.takeClaudeOut(2) });
+    const codex = await group('Codex 的額度');
+    expect(within(codex).getByText(BY_USE)).toBeVisible();
+    expect(groups()).toEqual(['Codex 的額度']);
+    expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('says it of both, on a line each', async () => {
+    await show({ codex: 'signedInKey', engines: 'cliApi' });
+    for (const name of ['Claude', 'Codex']) {
+      const line = within(await group(`${name} 的額度`));
+      expect(line.getByText(name)).toBeVisible();
+      expect(line.getByText(BY_USE)).toBeVisible();
+    }
+    expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('leaves the quota of the other one as it is', async () => {
+    await show({ codex: 'signedIn', engines: 'cliApi' });
+    expect(bars(await group('Codex 的額度'))).toHaveLength(2);
+    expect(within(await group('Claude 的額度')).getByText(BY_USE)).toBeVisible();
+  });
+
+  it.each(['cliToken', 'cliUnsure', 'cliTerminal', 'desktopApi'] as const)(
+    'is not one whose Claude may have a plan, or works with none (%s)',
+    async (engines) => {
+      await show({ engines });
+      expect(bars(await group('Claude 的額度'))).toHaveLength(2);
+      expect(screen.queryByText(BY_USE)).toBeNull();
+    },
+  );
+
+  it.each([
+    ['zh-CN', 'Claude 的额度', '用的是 API，没有套餐额度'],
+    ['en', 'Claude usage', 'Uses an API, with no plan limits'],
+    ['ja', 'Claude の使用量', 'API 利用のため、プランの利用枠はありません'],
+  ] as const)('says it in %s', async (language, name, said) => {
+    await show({ engines: 'cliApi', language });
+    expect(within(await group(name)).getByText(said)).toBeVisible();
   });
 });

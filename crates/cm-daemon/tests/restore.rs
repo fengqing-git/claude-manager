@@ -219,7 +219,7 @@ async fn accounts_come_back_with_the_same_of_claude_and_codex() {
     let accounts = [
         ("Codex", &[Provider::Codex][..], (false, true)),
         ("Claude", &[Provider::Claude], (true, false)),
-        ("Both", &Provider::ALL, (true, true)),
+        ("Both", &[Provider::Claude, Provider::Codex], (true, true)),
     ];
     let daemon = TestDaemon::start().await;
     let client = window(&daemon).await;
@@ -257,7 +257,7 @@ async fn an_account_that_lost_claude_gets_it_back_with_its_command() {
     let installed = client.call::<method::ShortcutsInstall>(install).await;
     let command = Path::new(&installed.unwrap().dir).join("claude1");
     let has_command = || std::fs::symlink_metadata(&command).is_ok();
-    let id = create_with(&client, "Both", &Provider::ALL).await;
+    let id = create_with(&client, "Both", &[Provider::Claude, Provider::Codex]).await;
     create(&client, &path).await.unwrap();
     let remove = RemoveProvider {
         instance: id.to_string(),
@@ -265,7 +265,7 @@ async fn an_account_that_lost_claude_gets_it_back_with_its_command() {
         deletes_records: false,
     };
     let removed = client.call::<method::InstanceRemoveProvider>(remove).await;
-    assert!(!removed.unwrap().instance.has_claude);
+    assert!(!removed.unwrap().view.instance.has_claude);
     assert!(!has_command());
 
     // Its Linux came up to have Claude taken out.

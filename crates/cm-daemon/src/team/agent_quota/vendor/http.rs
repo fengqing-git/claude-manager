@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use reqwest::header::{DATE, HeaderMap, HeaderName, HeaderValue};
-use reqwest::{Method, Response, StatusCode};
+use reqwest::{Response, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
 use url::Url;
@@ -24,31 +24,15 @@ pub(super) const JSON: HeaderValue = HeaderValue::from_static("application/json"
 const PROXY_VARIABLES: [&str; 4] = ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"];
 const NO_PROXY_VARIABLES: [&str; 2] = ["NO_PROXY", "no_proxy"];
 
-/// One request: its headers are only the ones the vendor's section lists.
+/// One GET request: its headers are only the ones the vendor's section lists.
 pub(super) struct Request {
-    method: Method,
     url: Url,
     headers: HeaderMap,
-    body: Option<Vec<u8>>,
 }
 
 impl Request {
     pub(super) fn get(url: Url, headers: HeaderMap) -> Self {
-        Self {
-            method: Method::GET,
-            url,
-            headers,
-            body: None,
-        }
-    }
-
-    pub(super) fn post(url: Url, headers: HeaderMap, body: Vec<u8>) -> Self {
-        Self {
-            method: Method::POST,
-            url,
-            headers,
-            body: Some(body),
-        }
+        Self { url, headers }
     }
 }
 
@@ -130,21 +114,20 @@ pub(super) async fn send(
     }
     let host = request.url.host_str().unwrap_or_default().to_owned();
     let client = client(place)?;
-    let mut builder = client
-        .request(request.method, request.url)
-        .headers(request.headers);
-    if let Some(body) = request.body {
-        builder = builder.body(body);
-    }
-    let response = builder.send().await.map_err(|error| {
-        tracing::debug!(
-            vendor = vendor.name(),
-            host,
-            error = category(&error),
-            "agent quota request failed"
-        );
-        Failure::Failed
-    })?;
+    let response = client
+        .get(request.url)
+        .headers(request.headers)
+        .send()
+        .await
+        .map_err(|error| {
+            tracing::debug!(
+                vendor = vendor.name(),
+                host,
+                error = category(&error),
+                "agent quota request failed"
+            );
+            Failure::Failed
+        })?;
     let arrived = Timestamp::now();
     let status = response.status();
     tracing::debug!(

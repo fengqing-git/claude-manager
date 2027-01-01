@@ -25,6 +25,10 @@ pub const CODEX_OTHER: &str = "codex_other";
 /// with no share and nobody to say when it ends.
 pub const CODEX_WORKSPACE: &str = "codex_workspace";
 
+/// How the names of Antigravity's windows begin. Between it and the length is the group of models
+/// that share the window, as in `antigravity_gemini_five_hour` and `antigravity_other_weekly`.
+pub const ANTIGRAVITY_WINDOW: &str = "antigravity_";
+
 /// What an account's usage amounts to.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,8 +70,9 @@ pub enum QuotaState {
 #[serde(rename_all = "camelCase")]
 pub struct QuotaWindow {
     /// Claude Code's own name for it: `five_hour`, `seven_day`, `seven_day_opus`…; Codex's are
-    /// [`CODEX_FIVE_HOUR`], [`CODEX_WEEKLY`], [`CODEX_OTHER`] and [`CODEX_WORKSPACE`]. 1 to
-    /// [`MAX_QUOTA_KIND_LEN`] of `[a-z0-9_]`.
+    /// [`CODEX_FIVE_HOUR`], [`CODEX_WEEKLY`], [`CODEX_OTHER`] and [`CODEX_WORKSPACE`], and
+    /// Antigravity's begin with [`ANTIGRAVITY_WINDOW`]. 1 to [`MAX_QUOTA_KIND_LEN`] of
+    /// `[a-z0-9_]`.
     pub kind: String,
     #[serde(default, deserialize_with = "super::lenient::or_unknown")]
     pub span: QuotaSpan,
@@ -81,7 +86,7 @@ pub struct QuotaWindow {
     pub used_percent: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<Timestamp>,
-    /// The limit is reached: Claude, or Codex, refuses until it resets.
+    /// The limit is reached: whose it is refuses until it resets.
     #[serde(default)]
     pub is_limited: bool,
     /// When the computer heard it.
@@ -104,9 +109,16 @@ impl QuotaSpan {
     /// The span of the window `kind`; [`QuotaSpan::Unknown`] for what is not a subscription
     /// window, such as extra usage, and for a length of Codex's that is neither.
     pub fn of_kind(kind: &str) -> Self {
-        if kind.starts_with("five_hour") || kind == CODEX_FIVE_HOUR {
+        let antigravity = kind.strip_prefix(ANTIGRAVITY_WINDOW).unwrap_or_default();
+        if kind.starts_with("five_hour")
+            || kind == CODEX_FIVE_HOUR
+            || antigravity.ends_with("five_hour")
+        {
             Self::FiveHour
-        } else if kind.starts_with("seven_day") || kind == CODEX_WEEKLY {
+        } else if kind.starts_with("seven_day")
+            || kind == CODEX_WEEKLY
+            || antigravity.ends_with("weekly")
+        {
             Self::Weekly
         } else {
             Self::Unknown

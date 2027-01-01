@@ -3,7 +3,8 @@
     "choose": {
       "signIn": {
         "claude": "用 Claude 帳號登入",
-        "codex": "用 ChatGPT 帳號登入"
+        "codex": "用 ChatGPT 帳號登入",
+        "antigravity": "用 API 金鑰或 Google 帳號登入"
       },
       "several": "各自登入，共用一個沙箱",
       "none": "至少選一個"
@@ -15,26 +16,31 @@
       "endsOpen": "開著的 {provider} 對話會先結束。",
       "stays": {
         "claude": "Claude Code 和桌面版會一起移除。對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。",
-        "codex": "對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。"
+        "codex": "對話紀錄、登入資料、設定和技能會留在帳號裡，重新加入後都還在。",
+        "antigravity": "對話紀錄、設定和技能會留在帳號裡，重新加入後都還在。登入資料和 API 金鑰會清掉，到時要再登入一次。"
       },
       "gone": {
         "claude": "<code>~/.claude</code> 和桌面版裡的對話紀錄、登入資料、你寫的設定、CLAUDE.md、技能和外掛都會刪掉，沒辦法復原。共用資料夾裡的對話別的帳號也在用，會留下來。",
-        "codex": "<code>~/.codex</code> 裡的對話紀錄、登入資料、你寫的設定、AGENTS.md 和技能都會刪掉，沒辦法復原。用 <code>codex --worktree</code> 開的工作樹，裡面還有檔案的會留下來。"
+        "codex": "<code>~/.codex</code> 裡的對話紀錄、登入資料、你寫的設定、AGENTS.md 和技能都會刪掉，沒辦法復原。用 <code>codex --worktree</code> 開的工作樹，裡面還有檔案的會留下來。",
+        "antigravity": "對話紀錄、登入資料和 API 金鑰都會刪掉，沒辦法復原。你寫的設定、GEMINI.md 和技能會留在 <code>~/.gemini</code>，Google 的其他工具也會用到。它開的工作樹，裡面還有檔案的也會留下來。"
       },
       "alsoDelete": "把 {provider} 的對話紀錄、登入資料、設定和技能一起刪掉",
+      "alsoDeleteRecords": "把 {provider} 的對話紀錄一起刪掉",
       "reported": "公司以後看不到這個帳號的使用情況。",
       "startsFirst": "會先啟動帳號，再移除。",
       "mayClose": "可以先關掉這個視窗，做完會告訴你。",
       "confirm": "移除",
       "confirmDelete": "移除並刪除",
       "done": "已從 {name} 移除 {provider}",
+      "setAside": "有些檔案認不出是誰的，沒有刪，搬到了帳號裡的 {folder}。",
       "failed": "沒能從 {name} 移除 {provider}",
       "refused": {
         "conversations_running": {
           "title": "{provider} 的對話還在執行",
           "hint": {
             "claude": "先結束這個帳號裡的 Claude 對話，終端機和桌面版裡的也算，再移除。",
-            "codex": "先結束這個帳號裡的 Codex 對話，再移除。"
+            "codex": "先結束這個帳號裡的 Codex 對話，再移除。",
+            "antigravity": "先結束這個帳號裡的 Antigravity 對話，再移除。"
           }
         },
         "crew_member": {
@@ -50,6 +56,11 @@
           "hint": "不再需要的話，請刪除整個帳號。"
         }
       }
-    }
+    },
+    "copy": {
+      "exportHint": "保留來源帳號，不含對話歷史和 {names} 的登入",
+      "imported": "啟動帳號後，要重新登入 {names}。"
+    },
+    "conversationsDeleted": "留在這台電腦上的 {names} 對話也會一起刪除。"
   }
 }

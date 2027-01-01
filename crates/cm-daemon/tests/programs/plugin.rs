@@ -9,7 +9,7 @@ use std::time::Duration;
 use cm_platform::ipc;
 use cm_plugin_channel::testing::{Answers, Delivery, FakePlugin, Subscription, lifecycle_answers};
 use cm_plugin_channel::{Invoke, PROTOCOL, PluginKind, exports, official};
-use cm_proto::{ClientHello, ClientKind, Frame, FrameCodec, Hello, Request, VERSION};
+use cm_proto::{ClientHello, ClientKind, Frame, FrameCodec, Hello, Request};
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -168,8 +168,7 @@ async fn connect(endpoint: &Path, protocol: u32) -> Option<(Connection, Value)> 
     let mut connection = Framed::new(stream, FrameCodec::new());
     let hello = ClientHello::Hello(Hello {
         protocol,
-        client: ClientKind::Gui,
-        version: VERSION.to_owned(),
+        ..Hello::new(ClientKind::Gui)
     });
     connection.send(Frame::control(&hello).ok()?).await.ok()?;
     let answer = next(&mut connection).await?;

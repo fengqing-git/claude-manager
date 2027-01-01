@@ -62,14 +62,18 @@ claudeVersion?: ClaudeVersion,
  */
 engine: ClaudeEngineSetting, 
 /**
- * Whether the account has Claude. It has Claude, Codex or both; one that does not say is
- * from before Codex, and has Claude alone.
+ * Whether the account has Claude. It has that, Codex or Antigravity, or more of them; one that
+ * does not say is from before Codex, and has Claude alone.
  */
 hasClaude?: boolean, 
 /**
  * Whether the account has OpenAI's Codex.
  */
 hasCodex?: boolean, 
+/**
+ * Whether the account has Google's Antigravity.
+ */
+hasAntigravity?: boolean, 
 /**
  * Version of the account's picture (`avatar.png` in its folder): a short hash of the
  * file, so clients know when to fetch it again. `None` shows its initial on its color.

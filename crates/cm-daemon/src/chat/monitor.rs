@@ -7,7 +7,7 @@
 
 use std::sync::{Arc, Weak};
 
-use cm_model::Provider;
+use cm_model::InstanceId;
 use cm_proto::chat::{
     ChatControls, ChatEventBody, ChatOpened, ChatRef, ItemBody, OpenChat, Timestamp,
 };
@@ -26,7 +26,9 @@ use super::record_lookup::says_gone;
 use super::runners::RunnerEvent;
 use super::running_tasks::TaskThrottle;
 use super::service::{ChatChange, ChatService, Live, MAX_UNWATCHED_BYTES};
+use super::sub_sessions::{Went, hear_while_running, went};
 use crate::chat_host::Host;
+use crate::providers::traits;
 
 pub(super) fn spawn(service: &Arc<ChatService>, live: &Arc<Live>) {
     tokio::spawn(run(Arc::downgrade(service), Arc::clone(live)));
@@ -60,7 +62,7 @@ fn learn(
     chat: &ChatRef,
     controls: &ChatControls,
 ) {
-    if !live.host.provider.is_claude() {
+    if traits(live.host.provider).is_read_by_account {
         return;
     }
     let Some(service) = service.upgrade() else {
@@ -111,12 +113,57 @@ fn heard(
     }
 }
 
-async fn recv(
-    events: &mut Option<broadcast::Receiver<RunnerEvent>>,
-) -> Result<RunnerEvent, RecvError> {
-    match events {
-        Some(events) => events.recv().await,
-        None => std::future::pending().await,
+/// Hears what the conversation tells, for as long as its monitor runs.
+struct Listener {
+    service: Weak<ChatService>,
+    /// Who hears of its cards: nobody of a team's.
+    teller: Weak<ChatService>,
+    live: Arc<Live>,
+    era: u64,
+    events: Option<broadcast::Receiver<RunnerEvent>>,
+}
+
+impl Listener {
+    /// All it tells from now on.
+    async fn follow(&mut self) {
+        self.events = subscribe(&self.service, &self.live, self.era).await;
+        watch_sub_sessions(&self.service, &self.live).await;
+    }
+
+    async fn next(&mut self) -> Result<RunnerEvent, RecvError> {
+        match &mut self.events {
+            Some(events) => events.recv().await,
+            None => std::future::pending().await,
+        }
+    }
+
+    fn hear(&self, event: RunnerEvent) {
+        heard(&self.service, &self.teller, &self.live, self.era, event);
+    }
+
+    async fn take(&mut self, next: Result<RunnerEvent, RecvError>) {
+        match next {
+            Ok(event) => self.hear(event),
+            Err(RecvError::Lagged(skipped)) => {
+                tracing::warn!(host = %self.live.host.id, skipped, "the chat service fell behind a conversation");
+                self.follow().await;
+            }
+            // Its runner ended: the one rebuilt after it, if any, is followed from here.
+            Err(RecvError::Closed) => self.follow().await,
+        }
+    }
+
+    /// Waits for `work` with the links, which may take a while, and listens meanwhile: what
+    /// `/clear` ended is to be found as that at once.
+    async fn during<T>(&mut self, work: impl Future<Output = T>) -> T {
+        tokio::pin!(work);
+        loop {
+            let next = tokio::select! {
+                done = &mut work => return done,
+                next = self.next() => next,
+            };
+            self.take(next).await;
+        }
     }
 }
 
@@ -127,32 +174,46 @@ fn leave_plugin(live: &Live, now: &RunnerStatus) {
     }
 }
 
-/// What the person gave the conversation, its title and its pin, goes with it from the id it
-/// went by so far to `now`: Codex names it only once it is open, and again where it forgot one.
-/// `/clear` leaves an earlier conversation, which keeps its own.
-async fn carry_label(
-    service: &Weak<ChatService>,
-    live: &Live,
-    goes_by: &mut ChatRef,
-    now: &ChatRef,
-) {
+/// What is kept of the conversation goes with it from the id it went by so far to `now`: any but
+/// Claude names it only once it is open, and Codex again where it forgot one. `/clear` leaves an
+/// earlier conversation, which keeps its title and its pin; whose sub-session it is, and which are
+/// its own, goes along then too (`sub_sessions::went`). To a copy for another account all of it
+/// goes at once, elsewhere (`account_copy`).
+async fn carry(service: &Weak<ChatService>, live: &Live, goes_by: &mut ChatRef, now: &ChatRef) {
     if goes_by == now {
         return;
     }
     let former = std::mem::replace(goes_by, now.clone());
-    let is_same = match live.host.provider {
-        Provider::Claude => live.is_stand_in(&former),
-        Provider::Codex => true,
-    };
-    let Some(service) = service.upgrade().filter(|_| is_same) else {
+    let is_same = traits(live.host.provider).names_conversations || live.is_stand_in(&former);
+    let Some(service) = service.upgrade() else {
         return;
     };
+    let how = if is_same { Went::Named } else { Went::On };
+    went(&service, live, (&former, now), how).await;
     let archive = Arc::clone(&service.surroundings.archive);
     drop(service);
-    let account = live.host.instance;
-    archive
-        .carry_label(account, &former.session, &now.session)
-        .await;
+    if is_same {
+        let account = live.host.instance;
+        archive
+            .carry_label(account, &former.session, &now.session)
+            .await;
+    }
+}
+
+/// The next change of an account's links: whether it may be one of `account`'s own. Never
+/// without an account behind the conversation.
+async fn links_changed(
+    links: &mut Option<broadcast::Receiver<InstanceId>>,
+    account: InstanceId,
+) -> bool {
+    if let Some(changes) = links {
+        match changes.recv().await {
+            Ok(changed) => return changed == account,
+            Err(RecvError::Lagged(_)) => return true,
+            Err(RecvError::Closed) => *links = None,
+        }
+    }
+    std::future::pending().await
 }
 
 async fn sleep_or_never(at: Option<Instant>) {
@@ -201,8 +262,19 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
         .upgrade()
         .map_or(0, |service| service.known.era(live.chat().instance));
     let mut status = live.runner.status();
-    let mut events = subscribe(&service, &live, era).await;
-    watch_sub_sessions(&service, &live).await;
+    // Before the links are first asked.
+    let mut links = service.upgrade().and_then(|service| {
+        let store = service.surroundings.archive.links()?;
+        Some(store.links().subscribe())
+    });
+    let mut listener = Listener {
+        service: Weak::clone(&service),
+        teller: Weak::clone(&teller),
+        live: Arc::clone(&live),
+        era,
+        events: None,
+    };
+    listener.follow().await;
     let finished = live.runner.finished();
     tokio::pin!(finished);
     let mut throttle = Throttle::default();
@@ -220,14 +292,15 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     // It may have got its id, or come up, before anybody listened.
     if let Some(service) = service.upgrade() {
         service.renamed(&host, &first.chat);
-        service.sub_sessions.changed(&live, &first);
     }
     let mut goes_by = live.stand_in.clone().unwrap_or_else(|| first.chat.clone());
-    carry_label(&service, &live, &mut goes_by, &first.chat).await;
+    carry(&service, &live, &mut goes_by, &first.chat).await;
+    if let Some(service) = service.upgrade() {
+        service.sub_sessions.changed(&live, &first);
+    }
     leave_plugin(&live, &first);
     let remember = |engine: &mut Remembered, now: &RunnerStatus| {
-        // The engines are Claude Code's.
-        if !live.host.provider.is_claude() || live.is_stand_in(&now.chat) {
+        if !traits(live.host.provider).has_two_sign_ins || live.is_stand_in(&now.chat) {
             return;
         }
         let Some(service) = service.upgrade() else {
@@ -243,10 +316,7 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     };
     remember(&mut engine, &first);
     if !live.is_stand_in(&first.chat) {
-        tell(
-            &teller,
-            throttle.offer(entry(&live, &first), Instant::now()),
-        );
+        tell(&teller, &live, &first, &mut throttle);
         tell_tasks(
             &teller,
             tasks.offer(&first.chat, &first.tasks, Instant::now()),
@@ -272,45 +342,53 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 leave_plugin(&live, &now);
                 let Some(strong) = service.upgrade() else { return };
                 strong.renamed(&host, &now.chat);
+                drop(strong);
+                listener.during(carry(&service, &live, &mut goes_by, &now.chat)).await;
+                let Some(strong) = service.upgrade() else { return };
                 strong.sub_sessions.changed(&live, &now);
                 remember(&mut engine, &now);
                 if ended_at.is_none() {
                     ended_at = over_since(&live, &now, is_teams);
                 }
                 drop(strong);
-                carry_label(&service, &live, &mut goes_by, &now.chat).await;
                 if !live.is_stand_in(&now.chat) {
-                    tell(&teller, throttle.offer(entry(&live, &now), Instant::now()));
+                    tell(&teller, &live, &now, &mut throttle);
                     tell_tasks(&teller, tasks.offer(&now.chat, &now.tasks, Instant::now()));
                 }
             }
-            received = recv(&mut events) => match received {
-                Ok(event) => heard(&service, &teller, &live, era, event),
-                Err(RecvError::Lagged(skipped)) => {
-                    tracing::warn!(%host, skipped, "the chat service fell behind a conversation");
-                    events = subscribe(&service, &live, era).await;
-                    watch_sub_sessions(&service, &live).await;
+            is_own = links_changed(&mut links, live.host.instance) => {
+                let now = status.borrow().clone();
+                let Some(strong) = service.upgrade() else { return };
+                listener.during(hear_while_running(&strong, &live, &now)).await;
+                if !is_own {
+                    // What came of it for this account is told as a change of its own.
+                    continue;
                 }
-                // Its runner ended: the one rebuilt after it, if any, is followed from here.
-                Err(RecvError::Closed) => {
-                    events = subscribe(&service, &live, era).await;
-                    watch_sub_sessions(&service, &live).await;
+                strong.sub_sessions.moved(&strong, &live, &now);
+                drop(strong);
+                if !live.is_stand_in(&now.chat) {
+                    tell(&teller, &live, &now, &mut throttle);
                 }
-            },
-            () = sleep_or_never(due) => tell(&teller, throttle.take_due(Instant::now())),
+            }
+            next = listener.next() => listener.take(next).await,
+            () = sleep_or_never(due) => told(&teller, throttle.take_due(Instant::now())),
             () = sleep_or_never(tasks_due) => {
                 tell_tasks(&teller, tasks.take_due(Instant::now()));
             }
             () = sleep_or_never(limit_due) => {
+                let now = status.borrow().clone();
                 if limit.take_over(Timestamp::now())
                     && let Some(service) = teller.upgrade()
-                    && let Some(over) = LimitOver::of(&live, &status.borrow())
+                    && let Some(over) = LimitOver::of(&service, &live, &now)
                 {
                     service.tell_limit_over(over);
                 }
             }
             _ = tick.tick() => {
                 let Some(service) = service.upgrade() else { return };
+                // The one it is under may have come where this account can see it.
+                let now = status.borrow().clone();
+                listener.during(hear_while_running(&service, &live, &now)).await;
                 if look_over(&service, &live, ended_at).await {
                     live.runner.give_way().await;
                     is_let_go = true;
@@ -320,16 +398,16 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
         }
     }
     // What it told as it ended may still be unread, its end above all; what it asked goes with it.
-    while let Some(events) = &mut events {
+    while let Some(events) = &mut listener.events {
         match events.try_recv() {
             Ok(RunnerEvent::AppRequest(_)) | Err(TryRecvError::Lagged(_)) => {}
-            Ok(event) => heard(&service, &teller, &live, era, event),
+            Ok(event) => listener.hear(event),
             Err(TryRecvError::Empty | TryRecvError::Closed) => break,
         }
     }
     // It may have been named as it ended.
     let last = status.borrow().chat.clone();
-    carry_label(&service, &live, &mut goes_by, &last).await;
+    carry(&service, &live, &mut goes_by, &last).await;
     // Nothing ends it with its plugin from here on.
     live.host.set_runs_for_plugin(false);
     tell_tasks(&teller, tasks.finish());
@@ -384,7 +462,18 @@ fn is_of_card(event: &ChatEventBody) -> bool {
     }
 }
 
-fn tell(service: &Weak<ChatService>, entry: Option<cm_proto::chat::ChatListEntry>) {
+/// The conversation's entry as it is `now`, told when it is due.
+fn tell(service: &Weak<ChatService>, live: &Live, now: &RunnerStatus, throttle: &mut Throttle) {
+    let Some(strong) = service.upgrade() else {
+        return;
+    };
+    told(
+        service,
+        throttle.offer(entry(&strong, live, now), Instant::now()),
+    );
+}
+
+fn told(service: &Weak<ChatService>, entry: Option<cm_proto::chat::ChatListEntry>) {
     if let (Some(service), Some(entry)) = (service.upgrade(), entry) {
         service.tell(ChatChange::Listed(Box::new(entry)));
     }
@@ -427,12 +516,12 @@ async fn look_over(service: &ChatService, live: &Live, ended_at: Option<Instant>
     false
 }
 
-/// One with Codex that broke too often: its server may go on with what it ran, which only its
-/// runner stops should the person close the tab instead of going on with it.
+/// One without a terminal that broke too often: what it ran may go on, which only its runner stops
+/// should the person close the tab instead of going on with it.
 fn waits_in_its_tab(host: &Host) -> bool {
     let state = host.lock();
     let is_stopped = |recovery: &ChatHostRecovery| recovery.state == ChatRecoveryState::Stopped;
-    !host.provider.is_claude()
+    !traits(host.provider).runs_in_terminal
         && state.recovery.as_ref().is_some_and(is_stopped)
         && is_tabs(&state.record)
 }

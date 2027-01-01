@@ -17,6 +17,7 @@ use tokio_util::codec::Framed;
 use super::handlers::{check, offered};
 use super::queue::ChatPush;
 use super::viewers::{Viewer, next_number};
+use crate::client_knows::ClientKnows;
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::streams::send;
@@ -27,12 +28,14 @@ pub(crate) async fn serve(
     id: u32,
     params: WatchChat,
     client: ClientKind,
+    knows: ClientKnows,
 ) {
     let (mut sink, mut frames) = framed.split();
-    let mut watch = match open(&daemon, params, client).await {
+    let mut watch = match open(&daemon, params, client, knows).await {
         Ok(watch) => watch,
         Err(error) => {
-            let _ = send(&mut sink, &Response::new(id, Err(error))).await;
+            let refused = knows.response(Response::new(id, Err(error)));
+            let _ = send(&mut sink, &refused).await;
             return;
         }
     };
@@ -73,6 +76,7 @@ async fn open(
     daemon: &Arc<Daemon>,
     params: WatchChat,
     client: ClientKind,
+    knows: ClientKnows,
 ) -> Result<super::Watch, ApiError> {
     if client != ClientKind::Gui {
         return Err(ApiError::invalid_request(
@@ -83,6 +87,9 @@ async fn open(
         .validate()
         .map_err(|error| super::handlers::invalid(&error))?;
     check(params.open().validate())?;
+    if knows != ClientKnows::ALL {
+        knows.require(daemon.chat.provider_of_chat(&params.chat).await)?;
+    }
     let viewer = Viewer::window(
         &params.viewer.window,
         params.viewer.place,

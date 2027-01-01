@@ -165,6 +165,7 @@ impl TestDaemon {
                 claude_version: None,
                 has_claude: true,
                 has_codex,
+                has_antigravity: false,
             })
             .await
             .unwrap();

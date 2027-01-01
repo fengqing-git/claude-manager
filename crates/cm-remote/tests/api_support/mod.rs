@@ -90,6 +90,7 @@ pub fn account() -> Account {
         chat_start_blocked: None,
         has_claude: true,
         codex: None,
+        providers: Vec::new(),
     }
 }
 
@@ -273,6 +274,7 @@ pub fn summary() -> AccountSummary {
         chat_start_blocked: None,
         has_claude: true,
         codex: None,
+        providers: Vec::new(),
     }
 }
 

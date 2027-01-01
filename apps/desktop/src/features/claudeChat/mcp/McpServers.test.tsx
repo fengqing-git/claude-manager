@@ -55,6 +55,17 @@ describe('the MCP servers in the usage panel', () => {
     expect(toggle).toHaveTextContent('讀取中…');
   });
 
+  it('is not there in a conversation whose servers are never told', async () => {
+    const tab = useTerminalStore
+      .getState()
+      .openTab(2, 'claude', '/work', { chat: true, provider: 'antigravity' });
+    showChat(tab);
+    const { container } = renderWithProviders(<McpServers tabId={tab} onClose={vi.fn()} />);
+    await act(async () => {});
+    expect(container).toBeEmptyDOMElement();
+    useTerminalStore.getState().closeTab(tab);
+  });
+
   it('stays one line while every server is connected, and opens on request', async () => {
     say(CONNECTED);
     const { user } = draw();

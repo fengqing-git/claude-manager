@@ -2,7 +2,7 @@
 
 使用者 2026-12-02 決定：對話與協作可以選「CLI」或「桌面版」。只登入桌面版的人也要能用我們的對話與協作；App 的對話不用終端機登入。
 
-這裡說的都是 Claude。帳號的 Codex 只有一個登入，和下面兩個互不影響，也沒有引擎可選（`docs/codex.md`）。
+這裡說的都是 Claude。帳號的 Codex 和 Antigravity 各只有一個登入，和下面兩個互不影響，也沒有引擎可選（`docs/codex.md`、`docs/agy.md`）。
 
 ## 兩個引擎
 
@@ -10,7 +10,7 @@
 
 | 引擎 | 登入 | 放在哪裡 |
 |---|---|---|
-| `cli` | Claude Code 自己的登入（含長期權杖、API 金鑰） | `~/.claude`、`~/.claude.json` |
+| `cli` | Claude Code 自己的登入（含長期權杖、API 金鑰、中轉閘道） | `~/.claude`、`~/.claude.json` |
 | `desktop` | 桌面版（Claude Desktop）登入的帳號，授權給 Claude Code 一次 | 見下 |
 
 桌面版的登入由它自己加密保管，沒有公開的方法交給我們啟動的 Claude Code，也不讀、不搬任何憑證。所以第一次要用桌面版引擎時，帳號瀏覽器打開官方的授權頁，使用者按同意一次，之後就是 Claude Code 自己以那個帳號登入。桌面版的 email 是它的外掛記錄的那一個（`docs/monitoring.md`〈桌面版〉）；記錄被組織設定擋掉時，是沒登入的 Claude Code 抄進 `~/.claude.json` 的那一個。
@@ -29,7 +29,7 @@
 - 以連結共用 `~/.claude` 的：`projects`（對話與記憶，所以換引擎就是以同一個 id 接續）、`file-history`、`sessions`、`tasks`、`plans`、`history.jsonl`、`settings.json`、`CLAUDE.md`、`agents`、`commands`、`rules`、`output-styles`、`keybindings.json` 等。Claude Code 經連結寫 `settings.json`、`history.jsonl`（目標不存在也會建立），不會把連結換掉。`skills` 一個一個連結，因為 `skills/synced` 是各帳號從 claude.ai 同步的。
 - 外掛以官方的 `CLAUDE_CODE_PLUGIN_CACHE_DIR` 共用 `~/.claude/plugins`（安裝紀錄、marketplace）；`plugins/synced` 仍是各自的。
 - 分開的：`.credentials.json`、`.claude.json`、`backups`、組織的設定與限制（`remote-settings.json`、`policy-limits.json`）、快取、背景工作階段（`daemon`、`jobs`）。
-- 每次開始前從 `~/.claude.json` 帶過去：使用者的 MCP 伺服器（含我們登記的）、工作資料夾與上層的信任與 MCP 設定、介面偏好、已完成初次設定。不帶帳號、費用與任何憑證；`~/.claude.json` 從不改。MCP 伺服器自己的登入要在這裡再登入一次。
+- 每次開始前從 `~/.claude.json` 帶過去：使用者的 MCP 伺服器（含我們登記的）、工作資料夾與上層的信任與 MCP 設定、介面偏好、已完成初次設定。不帶帳號、費用與任何憑證；`~/.claude.json` 在這裡從不改（只有〈第一次開始〉那一個記號例外）。MCP 伺服器自己的登入要在這裡再登入一次。
 - managed settings、監控 hook、`cm` 與公司的外掛是整個 Linux 的，兩邊都有。
 
 ## 選擇
@@ -39,11 +39,19 @@
 - **不自己換帳號**：沒有自己選的對話，繼續、分岔、子對話與背景重開都用上次執行的那一個引擎（`conversation.json` 的 `lastEngine` 與 `conversation_last_engines`，`ClaudeEngines::goes_on_with`）。那一個不能用時照樣拒絕開始，面板給「改用桌面版（x@…）繼續／改用 CLI（x@…）繼續」，由使用者選；帳號的預設改了、CLI 登出都不會把進行中的對話移到另一個帳號。兩邊是同一個 email 時沒有分別，用得了的那一邊。`setEngine` 不帶引擎是明確要跟著帳號，照當時的帳號。沒有紀錄的舊對話當成 CLI（帳號明確設成一個引擎時照設定）。
 - 協作的成員卡與駕駛員卡：`CrewMember.engine`；沒選的，新的任務與目標跟著帳號，已經有對話的任務與目標用上次的那一個，不能用就等使用者。駕駛員套用陣容時不改使用者選的。進行中的任務用開始時的那一個。
 - 終端機的 `cm claude`／`claudeN` 與終端機分頁：照舊用 Claude Code 自己的登入，除非帳號的設定是 `desktop`（還沒授權就回錯誤，不會用別的登入）；`auto` 不影響終端機。
-- 解析只有 `ClaudeEngines::resolve`；開始前在 Linux 裡重新確認（`engines/launch.rs`），只有 Claude Code 自己、上次讀到就緒的登入省掉這一步。
+- 解析只有 `ClaudeEngines::resolve`；開始前在 Linux 裡重新確認（`engines/launch.rs`），只有 Claude Code 自己、上次讀到就緒的登入省掉這一步。每一次讀都經過 `RealAccount::sign_ins`，Claude Code 沒有回答時怎麼辦只在那裡決定（`engines/reading.rs`，〈不用帳號的登入〉）。
 
 ## 狀態與協定
 
 - `InstanceStatus.engines`：兩個引擎各是 `ready`、`needs_authorization`、`ended`、`signed_out`，帶 email；`auto` 現在是哪一個。Linux 停止、背景服務重啟後是最後讀到的（`engine_sign_ins`）。
+- `engines.cli.signInKind`：`cli` 能用，但用的不是帳號時，用的是哪一種（〈不用帳號的登入〉）。這時沒有 email，`signedInAs` 照舊寫 `~/.claude.json` 裡的帳號，但那已經不是現在用的登入，畫面與手機都不當成它。沒有這一欄就是帳號，或是還不會說的舊版本讀的。
+  - `api`：用 API，包括 Anthropic 自己的金鑰、中轉閘道與別的雲端供應商。沒有方案，也就沒有額度：以前的帳號留下的讀數不拿來派工，也不顯示（`Team::is_paid_by_use`），讀數本身留著，換回帳號就照舊。
+  - `token`：訂閱的長期權杖。
+  - `unsure`：Claude Code 說有登入，但看不出是哪一種。畫面寫「已登入，看不出是哪一種」，不猜。
+- `engines.apiKey`：設了 `ANTHROPIC_API_KEY`，使用者答過 Claude Code 那一句「要不要用這把金鑰」沒有（〈不用帳號的登入〉）。沒有這一欄就是答過要用、沒設，或舊版本讀的。
+  - `unasked`：還沒答過，下一段對話開始時 Claude Code 會先問。`cli` 是 `ready`、`signInKind` 是 `api`。
+  - `refused`：答過不要。`cli` 照沒有這把金鑰算；畫面在「登入已結束」或「沒登入」下面多說一句：有一把金鑰沒被同意使用，在 Claude Code 的 `/config`「Use custom API key」改。
+- `engines.terminalSignIn`：`cli` 不能用，但終端機的 shell 會讀的檔案裡設了金鑰或權杖時，那一種（`api`、`token`）。對話讀不到，所以不算登入，狀態本身不變；畫面說明搬到哪裡就能用。
 - `engines.desktopSignIn`：桌面版沒有記錄帳號時，我們知道多少。只在 `desktop` 是 `signed_out` 時才有，狀態本身不變，舊的客戶端照舊。
   - `api`：上次用 Code 分頁時是以 API 登入（外掛的 hook 看到 Claude Code 自稱 `claude-desktop-3p`，記在 `~/.local/state/claude-manager/desktop-api.json`，只有時間）。
   - `unsure`：這個 Linux 裝過桌面版（安裝時留下的 `/var/lib/cm/desktop/state`），但沒有任何紀錄。桌面版要到 Code 分頁開始一段對話才說得出自己是誰，在那之前看不出有沒有登入。
@@ -55,6 +63,44 @@
 - 協作的額度快用完（`docs/crew.md`〈額度快用完〉）與組織受管設定載入不了（〈失敗〉）同樣各算各的：暫停、提醒、收件匣卡片與「照樣開始」「現在試試」只管那一個登入；第二個登入的提醒名稱帶「 (Claude Desktop)」。
 - `engine.refresh` 重新讀；`engine.signOut` 登出一個引擎（`claude auth logout`，不動桌面版）。
 - 登入桌面版之後的問題：快照的 `engineOffers`、事件 `engine.offer`、回答用的 `engine.declineOffer`，見〈登入後的提示〉。
+
+## 不用帳號的登入
+
+`claude auth status --json` 只說大類，`account/identity.py` 再照設了哪些名字分（只看有沒有值，值不離開 Linux，也不寫進 log；閘道的網址也一樣）。離線實測，Claude Code 2.1.358：
+
+| 設定 | `authMethod` | 開場那一行 | 算哪一種 |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | `api_key` | API Usage Billing | `api` |
+| `apiKeyHelper` | `api_key_helper` | API Usage Billing | `api` |
+| `ANTHROPIC_AUTH_TOKEN`（中轉閘道多半用它） | `oauth_token` | API Usage Billing | `api` |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `oauth_token` | Claude subscription | `token` |
+| Bedrock、Vertex、Foundry | `third_party` | 供應商的名字 | `api` |
+| Console 登入留下的 `primaryApiKey` | `api_key` | API Usage Billing | `api`（沒有用真的 Console 帳號試過） |
+
+- 只設 `ANTHROPIC_BASE_URL` 不算登入。
+- 讀得到的地方：`settings.json` 的 `env` 與 `apiKeyHelper`、`/etc/environment`。對話與讀登入的程式看到的一樣。
+- **怎樣算有設**：照 Claude Code 自己的算法（`is_set`、`as_text`）。`settings.json` 裡的數字、`true` 先變成文字，檔案開頭有 BOM 也讀得懂。`CLAUDE_CODE_USE_*` 是開關，只有 `1`、`true`、`yes`、`on`（不分大小寫）算開；其他名字有值就算，寫成 `0` 也算。
+- **旁邊還存著帳號的登入時**：`ANTHROPIC_AUTH_TOKEN`、`apiKeyHelper`、`CLAUDE_CODE_OAUTH_TOKEN` 與雲端供應商一定排在前面。`ANTHROPIC_API_KEY` 看使用者答過 Claude Code 那一句沒有（`~/.claude.json` 的 `customApiKeyResponses`，認金鑰去掉前後空白後的最後 20 個字）：同意過的排在前面；沒問過的，帳號的登入還有效就照帳號算，已經失效或從沒登入過就算用 API、能開對話，由 Claude Code 自己問；拒絕過的不算，照它後面的（`apiKeyHelper`，再來是長期權杖）。空字串與只有空白的不算有金鑰。
+- **帳號的登入失效了，但上面那些確定在生效**：不算失效，可以開對話，協作、子對話、手機與「自動」都一樣（`SignIns::engines` 一處決定）。拿掉以後又是「登入已結束」。Claude Code 回答了卻看不準時照失效算。
+- **Claude Code 沒有回答**：`claude auth status` 最多等 4 秒（Linux 正忙時會超過），什麼都沒印就結束也算。這和「沒有設」是兩回事：答案會影響結果時（設了可能排在前面的東西，或根本沒存登入），兩支讀登入的程式都多印 `unanswered`（`SignIns::is_unanswered`、`SignedInAccount::is_unanswered`），`cli` 與登入的是誰維持上次讀到的，不會因此說「登入已結束」、跳出重新登入的提示，也不擋對話；背景服務重新啟動後，上次讀到的是 `engine_sign_ins` 裡的那一份。從沒讀到過時算 `unsure`。下一次有回答就照新的。只有帳號登入、沒設金鑰的人，登入還存著就不必問 Claude Code，不受影響；登出以後沒有存著的登入，就要問它。那時沒有回答，不再照上次說那個帳號已登入，信箱也不留：這時看不出是真的什麼都沒有，還是另外設了什麼，先算 `unsure`、不擋對話，下一次有回答才說「沒登入」。上次讀到的是 API 或長期權杖的，照舊維持。
+- **只寫在 shell 的檔案裡**（`~/.bashrc`、`~/.bash_profile`、`~/.profile`，有 zsh 時加上 `~/.zshrc`、`~/.zshenv`）：只找上面那些名字的指定，不執行檔案；太大或讀不到就當作沒有。關著的開關（`CLAUDE_CODE_USE_BEDROCK=0`）、設成自己（`X="${X:-}"`）、別的指令引號裡的字（`echo "…"`）不算，後面一定會執行到的 `unset` 或設成空的會收回；在函式、條件或 `&&` 後面的 `unset` 不知道會不會執行，不收回。`terminalSignIn` 就是這樣來的。
+- **多久會跟著變**：每次開始對話前，除非上次讀到已經能用，都會重新讀，所以寫好 `settings.json` 就能開；還沒答過要不要用的金鑰每次都重讀，答完那一句也馬上重讀，答了不要就不會一直放行又一直失敗。那一問在對話裡怎麼說見 `docs/daemon-chat/protocol.md`〈`dialog` 的 `prompt`〉，協作見 `docs/crew.md`。畫面在前面時，正在看的那個帳號一分鐘內跟著變（`features/engines/useFreshEngines.ts`），不必重新啟動帳號。寫在 `/etc/environment` 的，Codex 要等它的服務重新啟動。
+
+## 第一次開始
+
+Claude Code 第一次在終端機裡執行時，先停在自己的開頭幾屏：選顏色、安全說明，之後才問要不要信任資料夾。這和用什麼登入無關（2.1.358 離線實測），走完才在 `~/.claude.json` 記 `hasCompletedOnboarding: true`。會停住的不只是從沒登入過、只寫了 `settings.json` 的帳號：
+
+- `claude auth login`（〈授權〉用的就是它）登入成功也不寫這個記號；在終端機裡執行 `claude` 登入的人走過那幾屏，所以平常看不到。
+- `/logout` 把它改回 `false`，所以登出之後改用 API 的帳號也一樣。
+- 設的是金鑰或長期權杖時，第一屏還要先連得上 `api.anthropic.com`，設了 `ANTHROPIC_BASE_URL` 也一樣；連不上就停在「Unable to connect to Anthropic services」，過不去。用 `ANTHROPIC_AUTH_TOKEN` 或 `apiKeyHelper` 的沒有這一步。
+
+對話裡沒有人走得過那幾屏，所以：
+
+- 讀登入的程式多印 `firstStart`（`SignIns::is_before_first_start`）：`~/.claude` 有東西可用，而且記號不是 `true`。檔案讀不懂就不說。
+- 對話、子對話、協作的成員、駕駛員與外掛的對話用 `~/.claude` 開始之前，daemon 替它補上這個記號（`engines/first_start.rs`、`place.py` 的 `finish_first_start`）；已經走過的不多做任何事。終端機分頁與 `claudeN` 不補，那裡有人看著。
+- 只動這一個記號，檔案裡其他的字一個也不變；寫的時候拿 Claude Code 自己的鎖（旁邊的 `.claude.json.lock` 資料夾），整份換上去，中途被別人改過就重讀。別的 `claude` 正在寫（等 2 秒）、檔案壞了、是連結或不是使用者的，都不碰。
+- 補不上時對話照樣開始，停住了照舊說「停在終端機裡，還沒有開始」。
+- 要人決定的兩問不替人答：要不要信任資料夾、要不要用設好的金鑰。
 
 ## 授權
 
@@ -129,5 +175,5 @@
 - **輸入框下方**（`claudeChat/engine/EnginePicker`）：模型旁的小控制項，只在兩個登入可選、或用的不是自動會選的那一個時出現。選了另一個：還沒說過話直接換；說過話先問（這一輪結束後重新啟動、接續同一段）；要授權的先授權再換。選回帳號預設的那個就是跟隨帳號（`setEngine` 不帶引擎）。
 - **帶著走**：分岔、倒回、移到別的資料夾、在 worktree 開始、子對話，新分頁的 `engine` 是原本那段的選擇（`engineOption`），由 `chat.start` 帶去。
 - **協作**：成員卡與駕駛員卡的浮層有「引擎」（跟隨帳號／CLI／桌面版，帳號才有；兩邊是同一個登入時不顯示），卡上只在與帳號不同時多一個小圖示。`workerAs` 以卡片的引擎看 `CrewWorker.desktop`。「要授權一次」是琥珀色（等人，不是故障），按鈕在卡片上、浮層、任務欄那一列的尾端與目標等待的面板；目標授權完就 `crew.openGoal`。
-- **總覽**：兩個登入是不同的人時兩行（`AccountLogin`）。沒有 email、桌面版以 API 登入或看不出來時照實寫，不寫「未登入」。「登入已結束」的提示直接在帳號瀏覽器登入，不用終端機；帳號用桌面版而且能用時不提。
-- **預覽**：`?engines=<情況>` 讓 Personal 一開始就在某個情況（`offerDesktopOnly`、`offerBoth`、`offerCliEnded`、`offerUnnamed`、`offerReturned` 帶著登入後的提示）、`?engineAuth=<結果>` 決定授權怎麼結束（`ipc/mock/engines.ts`）；開發者頁的「對話引擎（Personal）」也能切換。
+- **總覽**：兩個登入是不同的人時兩行（`AccountLogin`）。沒有 email、以 API 登入或看不出來時照實寫，不寫「未登入」。CLI、桌面版、Codex 和 Antigravity 都用同一句「用 API 登入」（`engine.with.api`）。「登入已結束」的提示直接在帳號瀏覽器登入，不用終端機；帳號用桌面版而且能用時不提。
+- **預覽**：`?engines=<情況>` 讓 Personal 一開始就在某個情況（`offerDesktopOnly`、`offerBoth`、`offerCliEnded`、`offerUnnamed`、`offerReturned` 帶著登入後的提示；`cliApi`、`cliApiBefore`、`cliToken`、`cliUnsure`、`cliTerminal`、`cliEndedTerminal`、`cliKeyUnasked`、`cliKeyDeclined`、`cliEndedKeyDeclined` 是〈不用帳號的登入〉的各種情形）、`?engineAuth=<結果>` 決定授權怎麼結束（`ipc/mock/engines.ts`）；開發者頁的「對話引擎（Personal）」也能切換。

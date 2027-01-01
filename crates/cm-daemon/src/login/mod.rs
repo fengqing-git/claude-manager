@@ -17,8 +17,8 @@
 mod urls;
 
 pub(crate) use urls::{
-    has_listener_redirect, is_authorization, is_manual_sign_in, is_openai_authorization,
-    listener_port,
+    has_listener_redirect, is_authorization, is_google_authorization, is_manual_sign_in,
+    is_openai_authorization, listener_port,
 };
 
 use std::collections::{HashMap, VecDeque};

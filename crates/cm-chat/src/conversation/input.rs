@@ -106,8 +106,9 @@ pub enum Observation {
     Ultracode(UltracodeOutcome),
     /// The menu of the CLI's own the terminal ends with, or none.
     Menu(Option<TerminalPrompt>),
-    /// What the CLI asks in its terminal before it begins, whether to trust the folder, or none;
-    /// without a title where it stays there at something that could not be read.
+    /// What the CLI asks in its terminal before it begins, whether to trust the folder or to work
+    /// with an API key, or none; without a title where it stays there at something that could not
+    /// be read.
     Trust(Option<TerminalPrompt>),
 }
 
@@ -148,6 +149,9 @@ pub enum Fact {
     AwaitsRecords { is_waiting: bool },
     /// The account is stopping, and everything in it with it.
     AccountStopping,
+    /// The same `claude` goes on in a copy of the conversation, whose record holds what was said
+    /// before: the session the copy goes by.
+    GoesOnInCopy(String),
     /// The conversation's title, as the daemon names it.
     Title(String),
     /// The linked worktree the session's directory is in; none in the folder's own checkout.

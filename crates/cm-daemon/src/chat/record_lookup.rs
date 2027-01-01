@@ -3,24 +3,28 @@
 //! has any record of it left ([`sight`]); and an account's folders of records here, which the
 //! list reads as well (`archive.rs`).
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_conversations::history::ListSource;
-use cm_conversations::{Judge, TranscriptScan};
+use cm_conversations::{Judge, Place, TranscriptScan};
 use cm_instance::{ConversationMount, ConversationMove};
 use cm_proto::chat::InstanceId;
 use cm_proto::{ApiError, InstanceState};
 
 use super::archive::{folders, model_id};
 use super::owners::{Sharing, has_record};
+use crate::conversations::{copy_of, listed_cwd};
 use crate::daemon::Daemon;
 use crate::runtime::Account;
 
 /// How long this computer's folders of conversations may take to answer.
 const ANSWER: Duration = Duration::from_secs(2);
+/// Of more conversations than this a folder is listed once instead of asked for each.
+const ASKED_ONE_BY_ONE: usize = 8;
 
 /// Where a record says its conversation ran, as this computer names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +35,16 @@ pub(crate) struct RecordPlace {
     pub(crate) project: String,
     /// The worktree it started in, by name.
     pub(crate) worktree: Option<String>,
+}
+
+impl From<Place> for RecordPlace {
+    fn from(place: Place) -> Self {
+        Self {
+            cwd: place.cwd,
+            project: place.project,
+            worktree: place.worktree,
+        }
+    }
 }
 
 /// Where an account's Claude Code finds its conversations, as its Linux has them now.
@@ -310,6 +324,66 @@ pub(super) async fn sees(
     holds(list, session).await
 }
 
+/// Which of `sessions` that is so of; none where its records are not on this computer. An error
+/// too while its Linux has yet to get them, which its lists show nothing of then, and where they
+/// were not read `within` that time.
+pub(crate) async fn sees_which(
+    daemon: &Daemon,
+    id: cm_model::InstanceId,
+    sessions: HashSet<String>,
+    within: Duration,
+) -> Result<Option<HashSet<String>>, ApiError> {
+    if records_in(daemon, id) == Records::Apart {
+        return Err(ApiError::internal(
+            "the account's Linux has yet to get this computer's conversations",
+        ));
+    }
+    let looking = async {
+        let (list, _, is_here) = here(daemon, id).await?;
+        if !is_here {
+            return Ok(None);
+        }
+        tokio::task::spawn_blocking(move || Some(held(&list.folders, &sessions)))
+            .await
+            .map_err(|error| crate::errors::internal("finding conversations stopped", &error))
+    };
+    tokio::time::timeout(within, looking)
+        .await
+        .map_err(|_| ApiError::internal("the account's records were not read in time"))?
+}
+
+/// Which of `sessions` one of `folders` has a record of. Blocking.
+fn held(folders: &[PathBuf], sessions: &HashSet<String>) -> HashSet<String> {
+    let mut held = HashSet::new();
+    for folder in folders {
+        let left = sessions.difference(&held);
+        let found: Vec<String> = if sessions.len() > ASKED_ONE_BY_ONE {
+            let recorded = recorded_in(folder);
+            left.filter(|session| recorded.contains(*session))
+                .cloned()
+                .collect()
+        } else {
+            left.filter(|session| has_record(folder, session))
+                .cloned()
+                .collect()
+        };
+        held.extend(found);
+    }
+    held
+}
+
+/// The conversations `folder` has a record of.
+fn recorded_in(folder: &Path) -> HashSet<String> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let records = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()));
+    records
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            Some(name.to_str()?.strip_suffix(".jsonl")?.to_owned())
+        })
+        .collect()
+}
+
 async fn holds(list: ListSource, session: &str) -> Result<bool, ApiError> {
     let session = session.to_owned();
     tokio::task::spawn_blocking(move || {
@@ -380,10 +454,21 @@ pub(super) async fn record_place(
     session: &str,
 ) -> Result<Option<RecordPlace>, ApiError> {
     let (list, _, _) = here(daemon, instance).await?;
+    let copy = copy_of(&daemon.store, instance, session).await?;
     let session = session.to_owned();
-    tokio::task::spawn_blocking(move || place_of(&list, &session))
-        .await
-        .map_err(|error| crate::errors::internal("reading a record stopped", &error))
+    tokio::task::spawn_blocking(move || {
+        let own = place_of(&list, &session)?;
+        // One that goes on in a copy goes on where it was.
+        Some(match &copy {
+            Some(copy) => {
+                let cwd = listed_cwd(copy, &own.cwd, &list.rules);
+                list.rules.place(cwd).into()
+            }
+            None => own,
+        })
+    })
+    .await
+    .map_err(|error| crate::errors::internal("reading a record stopped", &error))
 }
 
 /// Where the record of `session` in one of `list`'s folders says it ran. Blocking.
@@ -398,12 +483,7 @@ fn place_of(list: &ListSource, session: &str) -> Option<RecordPlace> {
     // As the list reads it, so that whatever is listed can be taken up.
     let cwd = TranscriptScan::read(&mut file, len).ok()?.transcript.cwd?;
     let cwd = Judge::new(&list.rules).listed(folder, cwd);
-    let place = list.rules.place(&cwd);
-    Some(RecordPlace {
-        cwd: place.cwd,
-        project: place.project,
-        worktree: place.worktree,
-    })
+    Some(list.rules.place(&cwd).into())
 }
 
 #[cfg(test)]
@@ -577,5 +657,32 @@ mod tests {
             std::fs::write(record(&own), "{}\n").unwrap();
             assert_eq!(look().unwrap(), Some(3), "found, the rest does not matter");
         }
+    }
+
+    /// Of a few each is asked for; of many the folders are listed.
+    #[test]
+    fn of_few_and_of_many_the_same_are_found() {
+        let folders = [(); 2].map(|()| tempfile::tempdir().unwrap());
+        let sessions: HashSet<String> = (0..=ASKED_ONE_BY_ONE)
+            .map(|nth| format!("0b7c6f2e-8d1a-4c3b-9e5f-{nth:012}"))
+            .collect();
+        for (nth, session) in [SESSION, OTHER].iter().enumerate() {
+            let record = folders[nth].path().join(format!("{session}.jsonl"));
+            std::fs::write(record, "{}\n").unwrap();
+        }
+        // No record, though it is called one.
+        let folder = sessions.iter().next().unwrap();
+        std::fs::create_dir(folders[0].path().join(format!("{folder}.jsonl"))).unwrap();
+        let mut places = folders
+            .each_ref()
+            .map(|folder| folder.path().to_owned())
+            .to_vec();
+        places.push(folders[0].path().join("gone"));
+
+        let recorded = HashSet::from([SESSION.to_owned(), OTHER.to_owned()]);
+        let few = HashSet::from([SESSION.to_owned(), OTHER.to_owned(), folder.clone()]);
+        assert_eq!(held(&places, &few), recorded);
+        let many: HashSet<String> = sessions.union(&recorded).cloned().collect();
+        assert_eq!(held(&places, &many), recorded);
     }
 }

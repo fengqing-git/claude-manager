@@ -95,6 +95,8 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0079_proxy_region.sql")),
     M::up(include_str!("../migrations/0080_disk_locations.sql")),
     M::up(include_str!("../migrations/0081_codex.sql")),
+    M::up(include_str!("../migrations/0082_antigravity.sql")),
+    M::up(include_str!("../migrations/0083_conversation_copies.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -247,6 +249,14 @@ mod disk_locations_migration_tests;
 #[path = "codex_migration_tests.rs"]
 mod codex_migration_tests;
 
+#[cfg(test)]
+#[path = "antigravity_migration_tests.rs"]
+mod antigravity_migration_tests;
+
+#[cfg(test)]
+#[path = "conversation_copies_migration_tests.rs"]
+mod conversation_copies_migration_tests;
+
 impl Store {
     /// Opens (creating if needed) and upgrades the database at `path`. An existing database is
     /// copied to [`backup_path`] before any pending migration runs.
@@ -254,6 +264,7 @@ impl Store {
         let mut conn = Connection::open(path)?;
         configure(&conn)?;
         migrate(&mut conn, Some(path), MIGRATIONS)?;
+        crate::link_copy::watch(&conn)?;
         Ok(Self { conn })
     }
 
@@ -262,6 +273,7 @@ impl Store {
         let mut conn = Connection::open_in_memory()?;
         configure(&conn)?;
         migrate(&mut conn, None, MIGRATIONS)?;
+        crate::link_copy::watch(&conn)?;
         Ok(Self { conn })
     }
 
@@ -454,6 +466,8 @@ mod tests {
         M::up(include_str!("../migrations/0079_proxy_region.sql")),
         M::up(include_str!("../migrations/0080_disk_locations.sql")),
         M::up(include_str!("../migrations/0081_codex.sql")),
+        M::up(include_str!("../migrations/0082_antigravity.sql")),
+        M::up(include_str!("../migrations/0083_conversation_copies.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

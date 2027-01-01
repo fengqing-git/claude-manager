@@ -21,7 +21,11 @@ import { descendants, hasRow, type SidebarNode } from '@/features/sidebar/sideba
 import { useProjectOrder } from '@/features/sidebar/useProjectOrder';
 import { type SidebarData, useSidebarData } from '@/features/sidebar/useSidebarData';
 import { useSidebarOpen } from '@/features/sidebar/useSidebarOpen';
-import { useLinkSync, useSeenTracking, useTabOrderSync } from '@/features/sidebar/useSidebarSync';
+import {
+  useSeenTracking,
+  useSubSessionSync,
+  useTabOrderSync,
+} from '@/features/sidebar/useSidebarSync';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { WorkspaceEmpty } from '@/features/workspace/WorkspaceEmpty';
 import { usePreferences } from '@/ipc/queries';
@@ -83,7 +87,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   const tree = { ...sidebar.tree, projects: projectOrder.arranged(sidebar.tree.projects) };
   // Kept up while the list is put away too.
   useSeenTracking(account, sidebar.index, sidebar.tree, sidebar.current);
-  useLinkSync(account, sidebar.tree);
+  useSubSessionSync(account, sidebar);
   useTabOrderSync(slot, tree);
   const [menu, setMenu] = useState<MenuRequest | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -232,6 +236,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
         <DeleteConversationDialog
           view={view}
           tab={deletingNode.tab}
+          terminal={deletingNode.terminal}
           isInWorktree={deletingNode.indexed?.worktree !== undefined}
           title={sidebar.titles.get(deletingNode.key)?.title ?? ''}
           session={deletingNode.session}
@@ -247,6 +252,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
       <CantStartDialog view={view} isOpen={opener.isBlocked} onClose={opener.dismissBlocked} />
       <InUseDialog
         places={opener.places}
+        provider={opener.placesOf}
         onFork={opener.forkInstead}
         onTakeOver={opener.takeOver}
         onDismiss={opener.dismissPlaces}

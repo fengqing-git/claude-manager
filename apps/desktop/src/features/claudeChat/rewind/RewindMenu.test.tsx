@@ -18,6 +18,7 @@ const LONG =
   '把登入逾時從三十秒改成五分鐘，並且更新所有相關的測試與文件說明，順便檢查設定檔裡的預設值是否一致';
 const POINT: RewindPoint = { promptId: 'p1', ref: 'r1', text: LONG };
 const DRAFT = { text: 'draft', images: [], files: [] };
+const readDraft = () => DRAFT;
 
 function menu(point: RewindPoint = POINT, canCopySession = true, tabId = TAB) {
   const onWorking = vi.fn();
@@ -28,7 +29,7 @@ function menu(point: RewindPoint = POINT, canCopySession = true, tabId = TAB) {
       canCopySession={canCopySession}
       placement="bottom start"
       isDisabled={false}
-      readDraft={() => DRAFT}
+      readDraft={readDraft}
       onWorking={onWorking}
     />,
   );
@@ -82,7 +83,7 @@ describe('the rewind menu', () => {
     expect(dialog).toHaveTextContent(`請選「${promptExcerpt(LONG)}」這一則，再選 Restore code`);
     expect(rewind).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: '到終端機' }));
-    expect(rewind).toHaveBeenCalledExactlyOnceWith(TAB, POINT, 'files', null);
+    expect(rewind).toHaveBeenCalledExactlyOnceWith(TAB, POINT, 'files', readDraft);
     await waitFor(() => expect(onWorking).toHaveBeenLastCalledWith(false));
   });
 
@@ -96,7 +97,7 @@ describe('the rewind menu', () => {
     list = await open(user);
     await user.click(within(list).getByRole('menuitem', { name: /^對話與檔案/ }));
     await user.click(await screen.findByRole('button', { name: '到終端機' }));
-    expect(rewind).toHaveBeenCalledWith(TAB, POINT, 'both', null);
+    expect(rewind).toHaveBeenCalledWith(TAB, POINT, 'both', readDraft);
   });
 
   it('says so when the terminal’s menu could not be opened', async () => {
@@ -116,7 +117,7 @@ describe('the rewind menu', () => {
     const list = await open(user);
     await user.click(within(list).getByRole('menuitem', { name: /^只有對話/ }));
     expect(await screen.findByText('沒辦法從這則訊息分出對話')).toBeInTheDocument();
-    expect(rewind).toHaveBeenCalledWith(TAB, POINT, 'conversation', DRAFT);
+    expect(rewind).toHaveBeenCalledWith(TAB, POINT, 'conversation', readDraft);
   });
 });
 
@@ -139,7 +140,7 @@ describe('the rewind menu of an agent whose files cannot go back', () => {
     ]);
     expect(list).toHaveAccessibleDescription('檔案不會跟著倒回：在這之後改過的檔案維持現狀。');
     await user.click(items[0] as HTMLElement);
-    expect(rewind).toHaveBeenCalledExactlyOnceWith(tab, POINT, 'conversation', DRAFT);
+    expect(rewind).toHaveBeenCalledExactlyOnceWith(tab, POINT, 'conversation', readDraft);
   });
 
   it('says of a plan that it waits for a yes again, as no message goes back to the box', async () => {

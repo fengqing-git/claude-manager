@@ -29,6 +29,16 @@ async fn the_bounds_and_the_record_are_read_from_the_runner() {
         Some(HistoryBoundary::Latest),
         "a resumed session's past is the record's"
     );
+    // Its terminal shows the mode whenever it is drawn, and the log keeps that too.
+    viewer
+        .until(&mut probe, |viewer| {
+            viewer.snapshot.controls.mode.is_some()
+                || viewer.has(|body| {
+                    matches!(body, ChatEventBody::ControlsChanged { controls }
+                        if controls.mode.is_some())
+                })
+        })
+        .await;
     let before = probe.approx_bytes().await.unwrap();
     assert!(before > 0);
 

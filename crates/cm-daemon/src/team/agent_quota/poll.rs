@@ -299,7 +299,10 @@ fn routes_of_agent(agent: &Agent, home: &Path, env: &[(String, String)]) -> Vec<
         ],
         HostAgentKind::ClaudeCode => vec![Route::ClaudeUsage(agent.program.clone())],
         HostAgentKind::Antigravity => vec![Route::Agy(agent.program.clone())],
-        HostAgentKind::Gemini | HostAgentKind::Cli | HostAgentKind::Custom => {
+        // Google's terms forbid other software to use Gemini CLI's sign-in: a limit is known
+        // once a run meets it.
+        HostAgentKind::Gemini => Vec::new(),
+        HostAgentKind::Cli | HostAgentKind::Custom => {
             Vendor::of(agent.kind, agent.cli.map(|cli| cli.id))
                 .map(Route::Vendor)
                 .into_iter()
@@ -337,12 +340,15 @@ fn route_name(route: &Route) -> &'static str {
         Route::CodexServer(..) => "codex_app_server",
         Route::ClaudeUsage(_) => "claude_usage",
         Route::Agy(_) => "agy_usage",
-        Route::Vendor(Vendor::Gemini) => "gemini",
         Route::Vendor(Vendor::Kimi) => "kimi",
         Route::Vendor(Vendor::Droid) => "droid",
         Route::Vendor(Vendor::Qoder) => "qoder",
     }
 }
+
+#[cfg(test)]
+#[path = "never_read_tests.rs"]
+mod never_read_tests;
 
 #[cfg(test)]
 mod tests {

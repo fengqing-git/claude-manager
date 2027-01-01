@@ -1,0 +1,265 @@
+{
+  "agy": {
+    "account": {
+      "aboutLabel": "Antigravity について",
+      "notReported": "Antigravity のセッションと使用量は Claude Manager から報告されません。",
+      "about": {
+        "what": "Antigravity は Google のコーディングアシスタントです。このアカウントのサンドボックスで動き、アカウントの共有フォルダで作業します。",
+        "signIn": "Gemini の API キー（従量課金）か、Google アカウント（そのプランの利用枠）で使えます。",
+        "onComputer": "このコンピュータにインストールした Antigravity とは別のもので、サインイン、設定、会話は共有しません。"
+      },
+      "setup": {
+        "waiting": "まだインストールされていません",
+        "nextStart": "次にアカウントを起動するとインストールされます",
+        "thenSignIn": "アカウントを起動するとインストールされます。そのあとここでサインインします",
+        "startNow": "サンドボックスを起動",
+        "preparing": "インストールを準備中",
+        "installing": "Google からダウンロードしてインストール中",
+        "meanwhile": "{others} はそのまま使えます",
+        "progress": "Antigravity のインストールの進み具合",
+        "failed": "Antigravity をインストールできませんでした",
+        "again": "もう一度インストール",
+        "installed": "インストール済み",
+        "notStarted": "Antigravity を起動できませんでした",
+        "stillNotStarted": "今回も Antigravity を起動できませんでした",
+        "triesOnStart": "アカウントを起動すると、もう一度試します。"
+      },
+      "version": "バージョン {version}",
+      "leftBehind": "サインイン情報はバックアップやアカウントのコピーに含まれません",
+      "who": {
+        "unnamed": "Google アカウントでサインイン"
+      },
+      "later": "Antigravity の準備ができるとサインインできます",
+      "state": {
+        "signedOut": "未サインイン",
+        "signedIn": "サインイン済み",
+        "ended": "再サインインが必要",
+        "leftBehind": "Antigravity への再サインインが必要",
+        "unsure": "サインイン状況は不明",
+        "signingIn": "サインイン中",
+        "suspended": "Google による利用停止",
+        "suspendedByHost": "利用停止中",
+        "keyRefused": "キーが使えません",
+        "settingsBroken": "設定ファイルに誤り"
+      },
+      "key": {
+        "name": "API キー",
+        "pays": "従量課金",
+        "direct": "キー保存済み · Google に直接接続",
+        "toHost": "キー保存済み · {host}",
+        "add": "キーを貼り付け",
+        "replace": "キーを変更",
+        "use": "API キーを使う",
+        "before": {
+          "label": "貼り付ける前に",
+          "pays": "使った分だけ、このキーに請求されます。",
+          "limit": "先にキーの支出上限を設定しておくと安心です。",
+          "readable": "Antigravity がサンドボックスで実行するコマンドは、このキーを読めます。"
+        },
+        "label": "API キー",
+        "placeholder": "ここに貼り付け",
+        "where": "Google AI Studio で作成できます",
+        "address": "カスタム URL（省略可）",
+        "addressEmpty": "空欄なら Google に直接接続します",
+        "addressTo": "キーと会話は {host} に送られます",
+        "save": "キーを保存",
+        "saving": "キーを保存中…",
+        "startsFirst": "先にサンドボックスを起動してから保存します。",
+        "saved": "キーを保存しました",
+        "notSaved": "キーを保存できませんでした",
+        "problems": {
+          "empty": "先にキーを貼り付けてください",
+          "spaces": "途中に空白か改行があります。コピーし直してください",
+          "characters": "キーに使えない文字があります。コピーし直してください",
+          "tooLong": "長すぎます。キーは 512 文字までです"
+        },
+        "addressProblems": {
+          "notAddress": "https:// から始まる URL を入力してください",
+          "notSecure": "https:// を使ってください。http:// は 127.0.0.1 と localhost だけです",
+          "extra": "URL にユーザー名、疑問符、シャープ記号は使えません",
+          "tooLong": "長すぎます。URL は 2048 文字までです"
+        },
+        "addressBefore": "今のキーの送信先は {host} です。同じにするには URL をもう一度入力してください"
+      },
+      "google": {
+        "name": "Google アカウント",
+        "draws": "その Google アカウントのプランの利用枠を使います",
+        "signIn": "サインイン…",
+        "use": "Google に切り替え…"
+      },
+      "risks": {
+        "title": "Google アカウントでサインインする前に",
+        "suspended": "Google の規約に違反すると、Antigravity が利用停止になることがあります。公式のプログラムしか使っていないのに利用停止にされ、理由の説明もなかったという報告もあります。",
+        "thirdParty": "Google の規約では、公式のプログラムをサードパーティの画面から使うことが認められています。一方、異議申し立てフォームでは、サードパーティのソフトウェアから Antigravity を使うことが今も違反とされていて、この例外には触れていません。",
+        "shared": "Google の規約では、個人の Antigravity の利用資格を複数の人で共有することは認められていません。リモートサポートを受けている間は、相手もあなたの Antigravity を使えます。",
+        "appeal": "Google の公式フォーラムの回答によると、異議申し立てはアカウントごとに一度だけです。申し立てフォームには、復旧後に再び違反すると、永久に利用停止になると書かれています。",
+        "family": "フォーラムの回答によると、ファミリーグループの管理者が利用停止になると、同じプランを共有している全員が、管理者が復旧するまで使えなくなります。",
+        "others": "Google の規約には、Google アカウント全体には影響しないと書かれています。",
+        "region": "このアカウントのプロキシの出口は、普段 Google を使う地域に合わせてください。",
+        "advice": "まずは API キーをおすすめします。API キーの利用で利用停止になった例は、今のところ見つかっていません。",
+        "useKey": "API キーを使う",
+        "goOn": "理解してサインイン",
+        "keepKey": "API キーのまま使う"
+      },
+      "signIn": {
+        "title": "{name} の Antigravity にサインイン",
+        "button": "Antigravity にサインイン",
+        "again": "もう一度サインイン…",
+        "startOver": "もう一度サインイン",
+        "steps": "サインインの進み具合",
+        "finish": "このアカウントの Chrome で Google にサインイン",
+        "byItself": "サインインが済むと自動で完了します。10 分以内に終わらないと取り消されます。",
+        "enterCode": "サインインしたら、ページのコードをここに貼り付け",
+        "code": "コード",
+        "codePlaceholder": "ページのコードを貼り付け",
+        "codeEmpty": "先にコードを貼り付けてください",
+        "submit": "送信",
+        "checking": "サインインを確認",
+        "useCode": "自動で完了しないときはコードを使う",
+        "useAutomatic": "コードを使わず自動で完了",
+        "failed": "Antigravity にサインインできませんでした",
+        "stopped": "サインインが中断されました",
+        "why": {
+          "timedOut": "10 分以内に完了しなかったため、取り消しました。",
+          "code": "コードがこのサインインのものではないか、期限が切れています。前のサインインページを閉じて、もう一度サインインしてください。",
+          "slow": "Google からの応答に時間がかかりすぎたため、サインインできませんでした。もう一度お試しください。",
+          "refused": "Google がこのサインインを受け付けませんでした。",
+          "browser": "このアカウントの Chrome でサインインページを開けませんでした。"
+        }
+      },
+      "signOut": {
+        "button": "サインアウト",
+        "title": "Antigravity からサインアウトしますか？",
+        "body": "{who} をサインアウトします。会話は残ります。Antigravity を再び使うには、サインインし直してください。",
+        "bodyUnnamed": "会話は残ります。Antigravity を再び使うには、サインインし直してください。",
+        "bodyKey": "サンドボックスに保存したキーを削除します。キー自体は有効なままです。会話は残ります。"
+      },
+      "usage": {
+        "title": "利用枠",
+        "none": "表示できる利用枠はありません",
+        "noneHint": "キーは従量課金です。使用量はキーの発行元で確認できます",
+        "unread": "まだ読み込んでいません。次の応答のあとに表示されます",
+        "gemini": "Gemini",
+        "other": "ほかのモデル",
+        "others": "その他",
+        "all": "すべてのモデル"
+      },
+      "chats": {
+        "title": "同時に開く会話",
+        "label": "上限",
+        "hint": "超えて開くと、最も長く使っていない会話から閉じます",
+        "whyLabel": "通常 {count} 件の理由",
+        "why": "多く開くと Google に利用停止にされるという証拠はなく、念のため控えめにしています。1 件につき約 180 MB のメモリを使います。",
+        "usual": "{count} 件に戻す"
+      },
+      "problem": {
+        "suspended": "Google が {name} の Antigravity を利用停止にしました",
+        "suspendedByHost": "{host} が、このアカウントは利用停止だと応答しました",
+        "googleSays": "Google からのメッセージ",
+        "hostSays": "{host} からのメッセージ",
+        "serviceSays": "サービスからのメッセージ",
+        "appealOnce": "Google の公式フォーラムの回答によると、異議申し立てはアカウントごとに一度だけです。復旧するまで、ここから Google には何も送信しません。",
+        "untilBack": "復旧するまで、ここからは何も送信しません。",
+        "appeal": "異議申し立てページを開く",
+        "back": "復旧したので再試行",
+        "keyRefused": "Google がこのキーを受け付けません",
+        "keyRefusedBy": "{host} がこのキーを受け付けません",
+        "keyHint": "コピーが不完全か、無効になっているか、課金が未設定の可能性があります。",
+        "settingsBroken": "Antigravity の設定ファイルに誤りがあり、読み込めません",
+        "settingsHint": "ターミナルで {file} を直してから、もう一度お試しください。",
+        "openTerminal": "ターミナルを開く"
+      },
+      "notice": {
+        "ended": "{name} の Antigravity は再サインインが必要です。",
+        "suspended": "Google が {name} の Antigravity を利用停止にしました。",
+        "suspendedByHost": "{host} が、{name} のアカウントは利用停止だと応答しました。",
+        "keyRefused": "{name} の Antigravity のキーが使えません。",
+        "settingsBroken": "{name} の Antigravity の設定ファイルに誤りがあります。",
+        "show": "表示",
+        "othersFine": "{others} に影響はありません。"
+      },
+      "copy": {
+        "goes": "サインイン情報、API キー、会話、worktree と、Antigravity で追加した MCP サーバやプラグインは含まれません。読み込んだあと、Antigravity にサインインし直してください。~/.gemini/config のワークフロー（global_workflows/）、自動タスク（sidecars/）と、config.json と projects/ に書いたルールも、「拒否」のルールを含めて引き継がれません。読み込んだあとに追加し直してください。アカウントの Chrome での Google へのサインインは、Chrome のデータと一緒に引き継がれます。"
+      }
+    },
+    "chat": {
+      "folder": {
+        "title": "{name} に「{folder}」での作業を許可しますか？",
+        "body": "このフォルダで使うのは初めてです。ほかの人がフォルダ内に用意した hook（自動で実行されるコマンド）と MCP ツールは、確認なしで起動します。中身を信頼できる場合だけ許可してください。",
+        "allow": "許可",
+        "goBack": "{name} に戻す",
+        "once": "一度許可すると、このアカウントではこのフォルダについて再び確認しません。"
+      },
+      "card": {
+        "withoutLimits": "このコマンドは Antigravity 自身の制限の外で実行されます。このアカウントで変更できるファイルならどれでも変更でき、ネットワークにも接続できます。",
+        "subagent": "サブエージェント「{agent}」からの依頼です。",
+        "someSubagent": "サブエージェントからの依頼です。",
+        "overwrites": "このファイルの元の内容はすべて置き換えられます。",
+        "appends": "このファイルの元の内容の後ろに追加されます。",
+        "keepsRunning": "バックグラウンドで実行され続けます。",
+        "sameCommand": "「{always}」を選ぶと、まったく同じコマンドは再び確認しません。",
+        "editsBelow": "「{always}」を選ぶと、{folder} 内のファイルの変更は再び確認しません。",
+        "readsBelow": "「{always}」を選ぶと、{folder} 内のファイルの読み取りは再び確認しません。",
+        "sameTool": "「{always}」を選ぶと、{tool} の使用は再び確認しません。",
+        "forConversation": "この会話ではずっと許可",
+        "keptUntil": "この会話の中だけで有効",
+        "allowed": "この会話では再び確認しない"
+      },
+      "denial": {
+        "note": "拒否するとこのターンは終わり、書いた内容は次のメッセージとして送られます。",
+        "send": "拒否して送信",
+        "stopped": "拒否したので、このターンはここで終わりました。続けるには、もう一度メッセージを送ってください。"
+      },
+      "notice": {
+        "questionSkipped": "{name} から質問がありましたが、ここではまだ回答できないため、スキップしました。",
+        "pluginOff": "Claude Manager のプラグインが有効になっていないため、ここではそのツールと「{mode}」を使えません。オフにした場合は、このアカウントのターミナルで agy plugin enable claude-manager を実行してください。プロジェクトの .agents フォルダがブロックしている場合は、そこの設定を変更してください。どちらでもない場合は、このアカウントの作業が終わってから再起動してください。有効に戻してからもう一度送信すると、「{mode}」も自動で戻ります。",
+        "pluginUnsure": "コンピュータの負荷が高く、「{mode}」が有効かどうかを確認できなかったため、メッセージは送信されていません。もう一度送信してください。",
+        "writtenBeside": "この会話は別の場所（ターミナルなど）で続けられていました。そこでのやり取りも読み込みました。"
+      },
+      "failed": {
+        "keyRefused": "Google がこのキーを受け付けなかったため、このターンは完了していません。",
+        "keyRefusedBy": "{host} がこのキーを受け付けなかったため、このターンは完了していません。",
+        "keyWasRefused": "キーが使えなかったため、このターンは完了していません。",
+        "suspended": "Google が {account} の {name} を利用停止にしたため、このターンは完了していません。",
+        "suspendedByHost": "{host} が、このアカウントは利用停止だと応答したため、このターンは完了していません。",
+        "wasSuspended": "その時点で {account} の {name} が利用停止だったため、このターンは完了していません。",
+        "quotaOf": "{group} の利用枠を使い切りました",
+        "quotaOfOthers": "ほかのモデルの利用枠を使い切りました",
+        "quotaUnknown": "{used}。いつリセットされるかは示されていません。",
+        "quotaBack": "{used}。もうリセットされているはずです。",
+        "unreadable": "サービスの応答の形式が正しくなく、何度試しても読み取れませんでした。無駄に使い続けないように停止しました。",
+        "unreadableHint": "別のモデルでもう一度お試しください。",
+        "unreadableHintAt": "{host} のサービスに問題がないか確認するか、別のモデルでもう一度お試しください。"
+      },
+      "task": {
+        "outputAtEnd": "実行中です。出力は終了後に表示されます。",
+        "stopAll": "すべて停止",
+        "stopAllHint": "バックグラウンドタスクはまとめて停止します。1 件だけは停止できません。"
+      },
+      "mode": {
+        "planDetail": "ファイルを変更せずに調査し、計画を提案します（許可した MCP ツールを除く）",
+        "autoDetail": "ファイルの変更は確認せず、コマンドは Antigravity が判断します",
+        "bypassBody": "Antigravity は確認なしでファイルを変更したり、任意のコマンドを実行したりできるようになります。このアカウントが書き込める共有フォルダも対象です。ファイルを削除するコマンドを含め、すべての要求が自動で許可されます。影響するのはこのタブだけで、次のメッセージから適用されます。"
+      },
+      "usage": {
+        "afterFirst": "メッセージを送信すると表示されます"
+      },
+      "place": {
+        "waits": "空きを待っています。空くと自動で送信されます。",
+        "hint": "{limit, plural, =0 {このアカウントで同時に動かせる {name} の会話が上限に達しています} other {このアカウントで同時に動かせる {name} の会話は # 件までで、すべて作業中です}}（コラボレーションの会話も数えます）。早く空けるには、回答待ちの会話に答えるか、バックグラウンドタスクを止めるか、会話を 1 つ閉じてください。",
+        "which": "どの会話か見る",
+        "queue": "{count, plural, other {# 件待機中}} · 空くと送信"
+      },
+      "branch": {
+        "inTerminal": "先にそのターミナルで終了してから、もう一度お試しください。会話は変更されていません。"
+      },
+      "past": {
+        "tooLong": "この会話は長すぎるため、ここに表示できません",
+        "tooLongDetail": "内容は {name} に残っています。ターミナルで続けられます。"
+      }
+    },
+    "crew": {
+      "unattended": "誰も見ていない間も作業を続けます。サードパーティのソフトウェアが Google アカウントをこのように使ってよいかどうかを、Google は明確にしていません。API キーの利用をおすすめします。"
+    }
+  }
+}

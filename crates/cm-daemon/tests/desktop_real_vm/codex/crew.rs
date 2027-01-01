@@ -128,6 +128,7 @@ fn looks(provider: Provider) -> Value {
     let words = match provider {
         Provider::Claude => format!("select:{},{SUB_SESSIONS}", all.join(",")),
         Provider::Codex => format!("{} {SUB_SESSIONS}", all.join(" ")).replace("__", " "),
+        Provider::Antigravity => panic!("no conversation is with it yet"),
     };
     json!({ "find": words })
 }
@@ -149,6 +150,7 @@ impl Crew {
         let writes = match self.member {
             Provider::Claude => does("Bash", json!({ "command": words })),
             Provider::Codex => does("exec_command", json!({ "cmd": words })),
+            Provider::Antigravity => panic!("no conversation is with it yet"),
         };
         let reported = json!({ "standing": "done", "conclusion": DONE });
         let merges = does("mcp__crew__merge", json!({ "tasks": ["{task}"] }));
@@ -204,6 +206,7 @@ impl Crew {
         let worker = match self.member {
             Provider::Claude => json!({ "account": account.id }),
             Provider::Codex => json!({ "codex": account.id }),
+            Provider::Antigravity => json!({ "antigravity": account.id }),
         };
         let member = json!({ "name": MEMBER, "worker": worker });
         let member = AddCrewMember {

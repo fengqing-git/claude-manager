@@ -146,8 +146,9 @@ fn copies_where_agreed_reading_the_screen_before_each_key() {
         looks.look(confirm(Some(0)), true),
         Action::Press(vec![TrustKey::Enter])
     );
+    assert!(!looks.switch.is_behind());
     assert_eq!(looks.look(gone(), true), Action::Wait);
-    assert!(looks.switch.has_appeared());
+    assert!(looks.switch.has_appeared() && looks.switch.is_behind());
     assert_eq!(looks.switch.shown(), None);
     assert_eq!(looks.switch.due(Some(looks.start + looks.at)), None);
 }
@@ -156,14 +157,17 @@ fn copies_where_agreed_reading_the_screen_before_each_key() {
 fn with_answering_off_it_says_what_happened_for_every_form_and_presses_nothing() {
     for seen in [choose(0), choose_353(), title_only()] {
         let mut looks = Looks::answering(false);
+        assert!(!looks.switch.is_behind(), "it did not show yet");
         assert_eq!(looks.look(seen, true), Action::Wait);
         assert_eq!(looks.reason(), Some(AccountDialogReason::Unknown));
         assert!(looks.switch.has_appeared());
         for seen in [choose(2), confirm(Some(0))] {
             assert_eq!(looks.look(seen, true), Action::Wait);
+            assert!(!looks.switch.is_behind());
         }
         assert_eq!(looks.look(gone(), true), Action::Wait);
         assert_eq!(looks.switch.shown(), None);
+        assert!(looks.switch.is_behind(), "the person answered it");
     }
 }
 

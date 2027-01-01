@@ -23,6 +23,7 @@ use super::sizes::Sizes;
 use super::store::Saved;
 use super::tap::Tap;
 use super::turns::Turns;
+use crate::chat::account_copy::AccountCopy;
 use crate::events::EventBus;
 
 pub(crate) struct HostState {
@@ -74,6 +75,9 @@ pub(crate) struct HostState {
     pub(crate) fit: Fit,
     /// A plugin whose program runs started what runs here, and the person has not taken it over.
     pub(crate) runs_for_plugin: bool,
+    /// The copies its conversation went on in that have yet to take over what is kept of their
+    /// originals.
+    pub(crate) handing_over: Vec<AccountCopy>,
 }
 
 impl HostState {
@@ -225,12 +229,12 @@ pub(crate) struct Host {
     is_second_sign_in: std::sync::atomic::AtomicBool,
 }
 
-/// Why a host ended, as its record keeps it: Claude Desktop may not have the conversation any
-/// more after a restart, so one that went there ended as any other.
+/// Why a host ended, as its record keeps it: Claude Desktop, or a terminal, may not have the
+/// conversation any more after a restart, so one that went there ended as any other.
 fn kept_end(ended: ChatHostEndedBy) -> Option<ChatHostEndedBy> {
     match ended {
         ChatHostEndedBy::DaemonRestarted => None,
-        ChatHostEndedBy::ClaudeDesktop => Some(ChatHostEndedBy::Exited),
+        ChatHostEndedBy::ClaudeDesktop | ChatHostEndedBy::Terminal => Some(ChatHostEndedBy::Exited),
         ended => Some(ended),
     }
 }
@@ -295,6 +299,7 @@ impl Host {
             phone_terminals: Vec::new(),
             fit: Fit::default(),
             runs_for_plugin: false,
+            handing_over: Vec::new(),
         };
         state.refresh_idle();
         Self {

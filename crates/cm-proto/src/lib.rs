@@ -74,6 +74,7 @@ mod plugin_windows;
 mod port_forward;
 mod prompt_history;
 pub mod provider;
+mod provider_account;
 mod proxy;
 mod remote;
 mod share_page;
@@ -161,16 +162,17 @@ pub use claude_models::{ClaudeModels, ClaudeModelsQuery, claude_model_name, is_e
 pub use cm_model::DesktopApp;
 pub use codex::{
     AddProvider, CodexModels, CodexQuota, CodexQuotaWindow, CodexSetup, CodexSignIn,
-    CodexSignInStep, CodexSignInWay, CodexSigningIn, CodexStatus, CodexWindowKind, RemoveProvider,
-    SignInToCodex,
+    CodexSignInStep, CodexSignInWay, CodexSigningIn, CodexStatus, CodexWindowKind, ProviderRemoved,
+    RemoveProvider, SignInToCodex,
 };
 pub use components::{
     ComponentId, ComponentInfo, ComponentState, ComponentTarget, InstallComponent,
 };
 pub use conversation_index::{
     ArrangeProjects, ConversationIndex, ConversationIndexChanged, ConversationIndexSource,
-    ConversationStart, IndexedConversation, IndexedProject, LinkConversation,
-    MAX_ARRANGED_PROJECTS, MAX_INDEXED_CONVERSATIONS, MAX_PROJECT_PATH,
+    ConversationStart, FillInLinks, IndexedConversation, IndexedProject, KeptLink,
+    LinkConversation, MAX_ARRANGED_PROJECTS, MAX_FILLED_IN_LINKS, MAX_INDEXED_CONVERSATIONS,
+    MAX_PROJECT_PATH,
 };
 pub use conversations::{
     ContinueInDesktop, ContinuedInDesktop, ConversationDeleted, ConversationLabel,
@@ -319,10 +321,10 @@ pub use disk_move::{
 };
 pub use doctor::{Check, CheckId, CheckOutcome, CheckStatus};
 pub use engine::{
-    AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines, ClaudeOrganization,
-    DeclineEngineOffer, DesktopSignIn, EngineAuthorization, EngineAuthorizationState,
-    EngineAuthorizationTarget, EngineOffer, EngineOfferChanged, MAX_ENGINE_CODE_CHARS,
-    SignOutEngine, SubmitEngineCode, is_authorization_id,
+    ApiKeyAnswer, AuthorizeEngine, ClaudeEngineStanding, ClaudeEngineState, ClaudeEngines,
+    ClaudeOrganization, ClaudeSignInKind, DeclineEngineOffer, DesktopSignIn, EngineAuthorization,
+    EngineAuthorizationState, EngineAuthorizationTarget, EngineOffer, EngineOfferChanged,
+    MAX_ENGINE_CODE_CHARS, SignOutEngine, SubmitEngineCode, is_authorization_id,
 };
 pub use error::{ApiError, ErrorCode};
 pub use event::{Event, Notice, NoticeCode, Progress, Removed, SessionClosed, StatusChanged};
@@ -340,6 +342,7 @@ pub use handshake::{
     Welcome,
 };
 pub use instructions::{ClaudeInstructions, SetClaudeInstructions};
+pub use lenient::counting_left_out;
 pub use login::{LoginBrowser, LoginFinished, LoginOutcome, LoginRequest, LoginTarget};
 pub use mcp::{
     HostCheckProblem, HostControlStatus, McpRoute, McpServer, McpServerTarget, McpServers,
@@ -392,6 +395,13 @@ pub use port_forward::{
 pub use prompt_history::{
     MAX_PROMPT_HISTORY_FOLDER, PROMPT_HISTORY_DEPTH, PROMPT_HISTORY_PAGE, PromptHistoryPage,
     PromptHistoryQuery,
+};
+pub use provider_account::{
+    MAX_PROVIDER_KEY_CHARS, ProviderChatLimit, ProviderKey, ProviderModels, ProviderProblem,
+    ProviderQuota, ProviderQuotaGroup, ProviderQuotaWindow, ProviderSetup, ProviderSignIn,
+    ProviderSignInKind, ProviderSignInStep, ProviderSignInWay, ProviderSigningIn, ProviderStatus,
+    ProviderTarget, QuotaWindowKind, SaveProviderInstructions, SetProviderChatLimit,
+    SignInToProvider, SubmitProviderCode,
 };
 pub use proxy::{
     DraftProxy, ProxyCheck, ProxyHealth, ProxyHealthChanged, ProxyLink, ProxyLinkPreview,

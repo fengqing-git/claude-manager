@@ -32,6 +32,7 @@ use cm_proto::chat::{CannotResume, ChatCommandResult, ChatRef, PermissionModeId}
 use cm_proto::{ApiError, ChatRecord};
 use tokio::time::Instant;
 
+use super::account_copy::keep_its_id;
 use super::archive::RecordPlace;
 use super::codex;
 use super::owners::Sharing;
@@ -40,8 +41,10 @@ use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
 use super::service::{ChatService, Found, Live};
 use super::session_owner::Taker;
 use super::start::FirstMessage;
+use super::sub_sessions::{hear_others, place_start};
 use super::viewers::Viewer;
 use crate::chat_host::Host;
+use crate::providers::traits;
 
 /// How long a phone waits, in all, for the `claude` of a conversation that is ending.
 const LEAVES_WITHIN: Duration = Duration::from_secs(8);
@@ -133,12 +136,11 @@ fn chat_id(instance: cm_model::InstanceId) -> cm_proto::chat::InstanceId {
     cm_proto::chat::InstanceId::from(instance.as_uuid())
 }
 
-/// The id `live`, just taken up, goes on by: Codex may give one that nothing was said in another
-/// now. Why, where Codex would not open it.
+/// The id `live`, just taken up, goes on by: an agent that names conversations may give one that
+/// nothing was said in another now. Why, where it would not open it.
 async fn gone_on(live: &Live) -> Result<ChatRef, ApiError> {
-    match live.host.provider {
-        Provider::Claude => return Ok(live.chat()),
-        Provider::Codex => {}
+    if !traits(live.host.provider).names_conversations {
+        return Ok(live.chat());
     }
     let now = live.linked(Instant::now() + OPENS_WITHIN).await;
     if now.ended.is_none() {
@@ -188,9 +190,12 @@ impl ChatService {
         let session = asked.session.clone();
         let archive = &self.surroundings.archive;
         let asked_under = model_id(asked.instance);
+        let with = self.provider_of(asked_under, &session).await;
+        self.refuse_what_is_in_terminal(&asked, with).await?;
         // A disk takes its time to answer: the starts of other accounts do not wait for it. Where
         // the conversation is open is asked last: that it is open nowhere holds for seconds only.
         let mut disks = HashMap::from([(asked_under, archive.check_ready(asked_under).await)]);
+        hear_others(self, asked_under, &session).await;
         let deadline = Instant::now() + LEAVES_WITHIN;
         let mut accounts = archive.with_claude_desktop();
         accounts.push(asked_under);
@@ -200,6 +205,7 @@ impl ChatService {
             let ahead = self.ahead(&asked, self.held_elsewhere(&asked)).await;
             let starts = self.starts.lock().await;
             self.refuse_what_goes_to_desktop(&session)?;
+            self.refuse_what_is_claimed(&asked)?;
             if self.is_leaving(&asked, &accounts, deadline) {
                 // Every account's starts wait for the lock; all is looked at again after.
                 drop(starts);
@@ -256,6 +262,7 @@ impl ChatService {
             drop(starts);
             let ready = archive.check_ready(plan.owner).await;
             disks.insert(plan.owner, ready);
+            hear_others(self, plan.owner, &session).await;
         };
         let mode = mode_for(plan.last.mode);
         let images = self.images.take(asked.instance, &request.images)?;
@@ -302,8 +309,10 @@ impl ChatService {
         if config.launch.last_engine.is_none() {
             config.launch.last_engine = self.last_engine_of(plan.owner, &session).await;
         }
+        place_start(self, plan.owner, &mut config);
+        keep_its_id(self, plan.owner, &mut config).await;
         config.recovery = self.recovery();
-        let is_stand_in = !provider.is_claude() && config.has_stand_in();
+        let is_stand_in = traits(provider).names_conversations && config.has_stand_in();
         let runner = match self.starter().start(Arc::clone(&host), config) {
             Ok(runner) => runner,
             Err(error) => {
@@ -412,9 +421,12 @@ impl ChatService {
     ) -> Result<Plan, Block> {
         if let Some(live) = ended {
             let status = live.runner.status().borrow().clone();
-            if live.host.provider == Provider::Codex {
-                self.refuse_blocked(live.host.instance, &status.chat.session)
-                    .await?;
+            match live.host.provider {
+                Provider::Codex => {
+                    self.refuse_blocked(live.host.instance, &status.chat.session)
+                        .await?;
+                }
+                Provider::Claude | Provider::Antigravity => {}
             }
             let kept = Kept::of(Arc::clone(&live.host)).await;
             let saved = kept.as_ref().map(|kept| kept.saved().last_known());
@@ -476,6 +488,10 @@ impl ChatService {
             Provider::Codex => {
                 let owner = model_id(chat.instance);
                 self.refuse_blocked(owner, &chat.session).await?;
+                (owner, vec![owner])
+            }
+            Provider::Antigravity => {
+                let owner = model_id(chat.instance);
                 (owner, vec![owner])
             }
         };

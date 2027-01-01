@@ -184,6 +184,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算。提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
 - `menu` 的 `prompt`（可省略）：daemon 從終端機畫面底部讀到的選單（`cm-chat-screen` 的 `menu_prompt`，只在選單佔著鍵盤時讀最後 40 列）：`title` 是選單的第一列，`options` 是編號選項（最多 8 個，`isSelected` 是 CLI 的 `❯` 游標所在，Enter 會選它），文字各最多 200 字。讀不到（畫面還沒畫好、不像選單）就省略，選單關掉時跟著消失。只供顯示：關選單照舊只用 `closeMenu`（Esc，不選任何選項）。舊的檢視者忽略這個欄位。
 - `dialog` 的 `prompt`（可省略）：Claude Code 還沒開始，就停在終端機裡等人（`runner/start_prompt.rs`，外掛說 `hello` 以前每 0.15 秒看一次畫面，問出來以後每秒一次）。`title` 是它問的那一句，例如要不要信任這個資料夾，`options` 是它的選項；過了 30 秒（要先建 worktree 的是 5 分鐘）還沒開始、畫面不動又認不出來時，`title` 是空的，也沒有 `options`。背景服務只讀畫面，不替人按；使用者先送的話排著，它開始以後自己送進去。說的是使用者自己新開的對話、駕駛員的，和另一家的對話開的子對話；接續的、分岔的，和 Claude 替自己開的子對話不說。插件的對話一遇到就結束（`docs/plugins.md`）。
+  - 要不要用那把 API 金鑰（`Do you want to use this API key?`，`cm-chat-screen` 的 `api_key_prompt`）**每一種對話都說**，接續的、分岔的、協作成員的、切換權限而重新開始的也一樣：Claude Code 只在第一次遇到一把金鑰時問，問完才開始，哪一種對話都可能遇到。畫面上那把金鑰的結尾不進 `title`、`options`、遺言與 log。回答以後（或在那裡結束了）馬上重讀這個帳號的登入，選了 No 又沒有別的登入的，下一次開始就照「登入已結束」或「沒登入」擋下（`docs/engines.md`〈不用帳號的登入〉）。等人回答的時間不算進切換的期限。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你、或 `isUnseen` 變回沒有時立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
 - 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的到帳號的 Linux 裡一段一段讀，帳號沒開時回 `instance_not_running`（`stage2.md`〈列表與歷史〉）。
@@ -215,24 +216,24 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - 檢視者逐則解碼（先取 `seq` 再解 `body`），解不開的照樣推進 `seq`，不讓整批失敗（`cm-client` 現在也略過解不開的事件，`docs/protocol.md:31`）。
 - 檢視者送的指令維持 `deny_unknown_fields`（預設拒絕）：新欄位或動作只在 daemon 的 `capabilities` 有列時才送；不認得的回 `invalid_request`（`reason: unsupported`）。
 - `capabilities` v1：`images` `queue` `planModes` `fullAccess` `itemText` `history`；桌面另有 `slashCommands` `tasks` `subSessions` `terminal` `desktopControls`（用量、context、MCP、Ultracode 等）、`skipQuestions`（問題卡整張略過）、`retry`（沒送出的訊息再送一次）與 `takeOver`（`chat.start` 自己查 Claude Desktop 是不是開著要接續的對話，並收 `resume.takeOver`）。
-- App 的視窗還可以宣告 `codex`，見下一節。
+- App 的視窗還可以宣告 `codex` 與 `antigravity`，見下一節。
 
 ## 對話是哪一家（`provider`，2026-12-23）
 
-一段對話是 Claude 的還是 Codex 的，開始時決定、之後不變；怎麼決定、現在還沒有什麼見 `docs/codex.md`。型別 `Provider`（TypeScript 是 `ChatProvider`）是 `claude` 或 `codex`，不認得的讀成 `unknown`。
+一段對話是 Claude、Codex 還是 Antigravity 的，開始時決定、之後不變；怎麼決定見 `docs/codex.md`〈一段對話是哪一家〉，後兩家各自怎麼跑見 `docs/codex.md` 與 `docs/agy.md`。型別 `Provider`（TypeScript 是 `ChatProvider`）是 `claude`、`codex` 或 `antigravity`，不認得的讀成 `unknown`。
 
 | 欄位 | 誰送 | 內容 |
 |---|---|---|
 | `StartChat.provider` | 檢視者 | 可省略：新對話要和哪一家。接續的對話與分頁的 host 已經定了是哪一家，寫另一家就拒絕 |
 | `ChatSnapshot.provider` | daemon | 這段對話是哪一家 |
 | `ChatListEntry.provider` | daemon | 同上，不必打開對話就知道 |
-| `ChatSnapshot.kept`、`ChatItemsPage.kept` | daemon | `{until, isCut?}`，可省略：Codex 的紀錄現在讀不到（Linux 停著、問不到，或那邊已經沒有這段），給的是這台電腦自己留的那一份。`until` 是它到什麼時候為止，之後說的不在裡面；`isCut` 是太長，開頭沒有留 |
-| `ChatStatus.cannotResume` 的 `archived`、`missing` | daemon | Codex 把這段收起來了（拿回來就能繼續）／Codex 那邊已經沒有這段（不能接著聊，有留底的照樣讀得到）。App 的視窗也收得到，其他原因照舊只給手機 |
+| `ChatSnapshot.kept`、`ChatItemsPage.kept` | daemon | `{until, isCut?}`，可省略：Codex 或 Antigravity 的紀錄現在讀不到（Linux 停著、問不到，或那邊已經沒有這段），給的是這台電腦自己留的那一份。`until` 是它到什麼時候為止，之後說的不在裡面；`isCut` 是太長，開頭沒有留，只有 Codex 的會這樣 |
+| `ChatStatus.cannotResume` 的 `archived`、`missing` | daemon | Codex 把這段收起來了（拿回來就能繼續）／Codex 那邊已經沒有這段（不能接著聊，有留底的照樣讀得到）。App 的視窗也收得到，其他原因照舊只給手機；Antigravity 那邊已經沒有這段時是 `noRecord`，App 的視窗同樣收得到 |
 
 - daemon 送出的兩欄是 Claude 時省略，沒有這一欄的就是 Claude：Claude 的對話讀起來和以前一樣，舊的檢視者也照常讀。
-- 能力 `codex`：`StartChat.provider` 寫 `claude` 以外的要有它。只有 App 的視窗在 `chat.hello` 宣告時才給，不在 `Capability::DESKTOP` 裡，是另外加上的；插件、`cm` 與手機宣告了也拿不到。手機另外由遠端協定的功能 `codex` 決定，拿到的工作階段才有這個能力（`docs/daemon-chat/remote.md`〈Codex〉）。
-- 沒有這個能力卻寫了 `codex`，或寫了 daemon 不認得的一家，都回 `invalid_request`（`reason: unsupported`），什麼都不開始。
-- 寫 `claude` 或不寫都不看能力。兩者不完全一樣：帳號只有 Codex 時，寫 `claude` 是 `provider_missing`，不寫就是 Codex 的對話，手機開的也是。
+- 能力 `codex`、`antigravity`：`StartChat.provider` 寫哪一家，就要有同名的那一個。只有 App 的視窗在 `chat.hello` 宣告時才給，不在 `Capability::DESKTOP` 裡，是另外加上的；插件、`cm` 與手機宣告了也拿不到。手機另外由遠端協定的功能 `codex` 決定，拿到的工作階段才有 `codex`（`docs/daemon-chat/remote.md`〈Codex〉）；`antigravity` 現在一支手機都不給（〈Antigravity 與已經在用的手機〉）。
+- 沒有那個能力卻寫了 `codex` 或 `antigravity`，或寫了 daemon 不認得的一家，都回 `invalid_request`（`reason: unsupported`），什麼都不開始。
+- 寫 `claude` 或不寫都不看能力。兩者不完全一樣：帳號沒有 Claude 時，寫 `claude` 是 `provider_missing`，不寫就是帳號有的第一家（次序是 Claude、Codex、Antigravity）。手機開的也是，只是它看不到只有 Antigravity 的帳號。
 
 ### Codex 才會填的卡片欄位（2026-12-24）
 
@@ -277,6 +278,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `ChatDesktop.outcomes` | 引擎的 `Desktop.outcomes`（最新 16 筆） | 桌面專用 | `{key, action, result, reason?}`：桌面指令最後怎樣了；快速模式畫面上的拒絕理由也在這裡 |
 | `ChatDesktop.cards` | 引擎：等待中的權限卡的 bridge 請求 | 桌面專用 | `{card, input?, canRemember}`：原始輸入（同工具輸入的上限），Edit／MultiEdit／Write 的對照圖與標題用 |
 | `ChatDesktop.isClearing` | 引擎 | 桌面專用 | `/clear` 之後、接班的對話還沒有 session id；這時 `ChatDesktop` 已經是接班者的（組織、用量、還在跑的任務照舊，計畫與 context 清掉），`Conversation::desktop()`、`tasks()` 也一樣 |
+| `ChatDesktop.nextFrom` | 引擎 | 桌面專用 | 只在 `isClearing` 時有：這份 log 裡從這個 `order` 起的項目是接班者的，之前的已經清掉。接班者命名前，它的狀態、控制、佇列與項目都另寫進這份 log（`conversation/next_shown.rs`），手機沒有這個欄位，接在舊的項目後面看到；再一次 `/clear` 時往後移 |
 | `ChatDesktop.lacksTools` | 執行者：開對話時 `mcp/session.rs`（Claude）、`mcp/codex/servers.rs`（Codex）說工具沒準備好 | 桌面專用 | 這段對話沒接上 Claude Manager 的工具；關掉再打開就會接上（`docs/mcp.md`〈`claude` 工作階段的設定〉、`docs/codex.md`〈對話用得到的工具〉） |
 | `DesktopTask.isStopping`、`DesktopTaskStep.endedAt` | 引擎：`stopTask` 等 CLI 回答時；子代理的步驟結束時 | 桌面專用 | |
 

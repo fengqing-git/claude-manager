@@ -45,6 +45,17 @@ describe('DeleteAccountDialog', () => {
     unmount();
   });
 
+  it('names each agent whose conversations are kept on this computer', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.play(4, 'signedIn');
+    connection.scenarios.agy.play(4, 'apiKey');
+    const { unmount } = await openDialog(connection);
+    expect(
+      screen.getByText('留在這台電腦上的 Codex 和 Antigravity 對話也會一起刪除。'),
+    ).toBeVisible();
+    unmount();
+  });
+
   it('says when the sandbox can only go later, with the disk that is missing', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     answerDisks(connection, () => placesWith(missingFor()));

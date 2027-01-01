@@ -7,7 +7,8 @@ mod fake;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) use self::fake::FakeAccount;
 #[cfg(all(feature = "fake", unix))]
-pub use self::fake::{CodexPerson, CodexTroubles, ToolsStanding};
+pub use self::fake::{AgyPerson, AgyTalk, CodexPerson, CodexTroubles, ToolsStanding};
+mod agy_login;
 mod command_name;
 pub(crate) mod image;
 pub(crate) mod real;
@@ -20,12 +21,13 @@ use bytes::Bytes;
 use cm_model::{Instance, Provider, SessionId};
 use cm_platform::{Paths, SecretStore};
 use cm_proto::{
-    ApiError, BootPhase, ErrorCode, ExitStatus, Program, RuntimeKind, Signal, TerminalEnv,
-    TtyRequest, TtySize,
+    ApiError, BootPhase, ErrorCode, ExitStatus, Program, ProviderKey, RuntimeKind, Signal,
+    TerminalEnv, TtyRequest, TtySize,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::agy_login::{AgyLogin, AgyLoginWay, AgySaid};
 pub(crate) use self::command_name::CommandName;
 pub(crate) use self::real::{
     RealRuntime, RuntimeUpdate, SharingHandle, SharingTarget, TargetFolder,
@@ -304,12 +306,13 @@ impl Account {
         workspace: PathBuf,
         cancel: &CancellationToken,
         progress: Option<cm_instance::ExportProgress>,
+        agy: cm_instance::WhoseAgy,
         gate: cm_instance::ExportGate<'_>,
     ) -> Result<cm_instance::ExportedDisk, ApiError> {
         match self {
             Self::Real(account) => {
                 account
-                    .export_disk_without_sessions(workspace, cancel, progress, gate)
+                    .export_disk_without_sessions(workspace, cancel, progress, agy, gate)
                     .await
             }
             #[cfg(all(feature = "fake", unix))]
@@ -570,7 +573,7 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(account) => {
                 let _ = (limit, time);
-                account.answer(&argv)
+                account.answer(&argv).await
             }
             Self::Real(account) => account.service_output(argv, limit, time).await,
         }
@@ -685,6 +688,226 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(account) => account.remove_codex(deletes_records).await,
             Self::Real(account) => account.remove_codex(deletes_records).await,
+        }
+    }
+
+    /// How far the installation of the account's agy is.
+    pub(crate) fn agy_install(&self) -> watch::Receiver<cm_instance::AgyInstall> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_install(),
+            Self::Real(account) => account.agy_install(),
+        }
+    }
+
+    /// Waits until the account's agy is installed; `instance_not_running` once Linux stops. Like
+    /// all that follows, it never starts Linux.
+    pub(crate) async fn agy_ready(&self) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_ready().await,
+            Self::Real(account) => account.agy_ready().await,
+        }
+    }
+
+    /// Whether agy goes by the app's plugin in a conversation that works in `folder`, a path in
+    /// Linux.
+    pub(crate) async fn agy_plugin(
+        &self,
+        folder: &str,
+    ) -> Result<cm_instance::AgyPlugin, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_plugin(folder).await,
+            Self::Real(account) => account.agy_plugin(folder).await,
+        }
+    }
+
+    /// The account got agy while its Linux runs, or its installation is to be tried again.
+    pub(crate) fn want_agy(&self) {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.want_agy(),
+            Self::Real(account) => account.want_agy(),
+        }
+    }
+
+    /// Takes agy out of the running Linux with its sign-in and the person's key, and with
+    /// `deletes_records` their conversations too. Says where it put what nobody knows whose it is.
+    pub(crate) async fn remove_agy(
+        &self,
+        deletes_records: bool,
+    ) -> Result<Option<String>, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.remove_agy(deletes_records).await,
+            Self::Real(account) => account.remove_agy(deletes_records).await,
+        }
+    }
+
+    /// Keeps the person's key in Linux in place of any other, for agy to go by from its next
+    /// start on. All is as it was where this fails.
+    pub(crate) async fn save_agy_key(
+        &self,
+        key: &ProviderKey,
+        base_url: Option<&str>,
+    ) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.save_agy_key(key, base_url).await,
+            Self::Real(account) => account.save_agy_key(key, base_url).await,
+        }
+    }
+
+    /// The key is gone after it, also where it fails because agy's settings cannot be read.
+    pub(crate) async fn forget_agy_key(&self) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.forget_agy_key().await,
+            Self::Real(account) => account.forget_agy_key().await,
+        }
+    }
+
+    /// Signs agy's Google account out. A key that is kept stays.
+    pub(crate) async fn forget_agy_account(&self) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.forget_agy_account().await,
+            Self::Real(account) => account.forget_agy_account().await,
+        }
+    }
+
+    /// What there is of a sign-in; nobody is asked whether it still counts.
+    pub(crate) async fn agy_kept(&self) -> Result<cm_instance::AgyKept, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_kept().await,
+            Self::Real(account) => account.agy_kept().await,
+        }
+    }
+
+    /// The Google project agy works in, where it keeps one: it stays when somebody else signs in.
+    pub(crate) async fn agy_project(&self) -> Result<Option<cm_instance::AgyProject>, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_project().await,
+            Self::Real(account) => account.agy_project().await,
+        }
+    }
+
+    /// agy finds out anew which project it works in, unless it keeps another than `was` by now.
+    pub(crate) async fn forget_agy_project(
+        &self,
+        was: &cm_instance::AgyProject,
+    ) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.forget_agy_project(was).await,
+            Self::Real(account) => account.forget_agy_project(was).await,
+        }
+    }
+
+    /// `provider_settings_broken` where agy cannot read the person's settings.
+    pub(crate) async fn check_agy_settings(&self) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.check_agy_settings().await,
+            Self::Real(account) => account.check_agy_settings().await,
+        }
+    }
+
+    /// One run of agy with these arguments, which everybody in Linux can see, for at most
+    /// `limit`. Dropped, it ends.
+    pub(crate) async fn run_agy(
+        &self,
+        args: &[&str],
+        limit: Duration,
+    ) -> Result<cm_instance::AgyOutput, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.run_agy(args, limit).await,
+            Self::Real(account) => account.run_agy(args, limit).await,
+        }
+    }
+
+    /// The official program for signing in with a Google account, as it runs.
+    pub(crate) async fn agy_login(&self, way: AgyLoginWay) -> Result<AgyLogin, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_login(way).await,
+            Self::Real(account) => account.agy_login(way).await,
+        }
+    }
+
+    /// The conversations that agy has, unless nothing changed since `mark`.
+    pub(crate) async fn agy_conversations(
+        &self,
+        mark: Option<&str>,
+    ) -> Result<cm_instance::AgyListing, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_conversations(mark).await,
+            Self::Real(account) => account.agy_conversations(mark).await,
+        }
+    }
+
+    /// All that was said in one of them, unless that is no more than what is `known`.
+    pub(crate) async fn agy_past(
+        &self,
+        conversation: &str,
+        known: cm_instance::AgyPastKnown<'_>,
+    ) -> Result<cm_instance::AgyPastRead, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_past(conversation, known).await,
+            Self::Real(account) => account.agy_past(conversation, known).await,
+        }
+    }
+
+    /// One of its own of it, in the folder `cwd`: up to and with the turn that `step` is of, or
+    /// all of it.
+    pub(crate) async fn fork_agy_conversation(
+        &self,
+        conversation: &str,
+        cwd: &str,
+        until: Option<cm_instance::AgyForkUntil>,
+    ) -> Result<cm_instance::AgyForked, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => {
+                account
+                    .fork_agy_conversation(conversation, cwd, until)
+                    .await
+            }
+            Self::Real(account) => {
+                account
+                    .fork_agy_conversation(conversation, cwd, until)
+                    .await
+            }
+        }
+    }
+
+    /// Who in Linux has it open: agy in a terminal, or another program, the app's own too.
+    pub(crate) async fn agy_open(
+        &self,
+        conversation: &str,
+    ) -> Result<cm_instance::AgyOpen, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.agy_open(conversation).await,
+            Self::Real(account) => account.agy_open(conversation).await,
+        }
+    }
+
+    /// Deletes it there, with every word of it; nothing while somebody has it open.
+    pub(crate) async fn delete_agy_conversation(
+        &self,
+        conversation: &str,
+    ) -> Result<cm_instance::AgyCleaned, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.delete_agy_conversation(conversation).await,
+            Self::Real(account) => account.delete_agy_conversation(conversation).await,
         }
     }
 
@@ -1046,8 +1269,8 @@ impl Account {
         }
     }
 
-    /// The MCP connections the account's conversations hold open now; a simulated account
-    /// has none.
+    /// How many of the account's places for MCP connections are taken
+    /// ([`crate::mcp::AccountBridge::taken_places`]); none of a simulated account's.
     pub(crate) fn mcp_connections(&self) -> usize {
         match self {
             #[cfg(all(feature = "fake", unix))]
@@ -1072,6 +1295,18 @@ impl Account {
             Self::Fake(account) => account.read_engines(),
             Self::Real(account) => account
                 .read_engines()
+                .await
+                .map_err(|error| crate::engines::launch::failed(&error)),
+        }
+    }
+
+    /// [`Self::read_engines`], for whoever says what they keep from starting.
+    pub(crate) async fn reread_engines(&self) -> Result<crate::engines::Reading, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => Ok(account.reread_engines()),
+            Self::Real(account) => account
+                .reread_engines()
                 .await
                 .map_err(|error| crate::engines::launch::failed(&error)),
         }
@@ -1137,7 +1372,7 @@ impl Account {
     pub(crate) fn refresh_signed_in(&self, attempts: u32) {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => {}
+            Self::Fake(account) => account.refresh_signed_in(),
             Self::Real(account) => account.refresh_signed_in(attempts),
         }
     }

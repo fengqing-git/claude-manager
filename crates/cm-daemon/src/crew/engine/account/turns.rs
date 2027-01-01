@@ -11,8 +11,8 @@ use cm_proto::{CrewActivityKind, CrewQuestionKind, TeamQuotaWindow};
 use jiff::Timestamp;
 
 use super::super::steps::{self, Activity, Steps};
-use super::program;
 use super::run::is_turn;
+use super::{asks_the_person, program, tells_past_on_opening};
 
 const MAX_WORDS_BYTES: usize = 256 * 1024;
 const MAX_OPTIONS: usize = 20;
@@ -40,7 +40,7 @@ pub(super) enum Happened {
     },
     Asked(Question),
     /// It waits for what only the person gives, in the app: an approval, a plan's review, or
-    /// the answer to a question of Codex's.
+    /// the answer to a question that is the person's alone.
     Waits {
         card: String,
         kind: CrewQuestionKind,
@@ -59,6 +59,20 @@ pub(super) enum TurnEnded {
     Failed(Failure),
     /// Stopped by someone.
     Stopped,
+    /// Over before it was through, though nobody stopped it.
+    CutShort(CutShort),
+}
+
+/// What cut a turn of Antigravity's short.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CutShort {
+    /// A no to what it asked for, which its program ends the whole turn with.
+    Denied,
+    /// Its program was gone. Another one goes on with the conversation, not with the turn.
+    BrokenOff,
+    /// The same before anybody heard a word of it: the next one has its message in the past. Of a
+    /// stop meanwhile nobody is told.
+    Unheard,
 }
 
 /// Why a turn failed.
@@ -68,6 +82,21 @@ pub(in crate::crew) struct Failure {
     pub(in crate::crew) words: String,
     /// Its notice says beside them that a limit is used up.
     pub(in crate::crew) limit: Option<UsedUp>,
+    /// The models that limit is about, by their provider's word (`notice::GROUP`).
+    pub(in crate::crew) group: Option<String>,
+    /// Its notice says beside them what only a person ends.
+    pub(in crate::crew) trouble: Option<Trouble>,
+}
+
+/// Why a turn failed, where another try would only fail as well.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::crew) enum Trouble {
+    /// The provider switched its service off for whoever is signed in.
+    Suspended,
+    KeyRefused,
+    SignedOut,
+    /// Its program asked again and again for an answer it could make nothing of, and was stopped.
+    KeptRetrying,
 }
 
 /// A used-up limit, as far as the notice knows it.
@@ -77,11 +106,29 @@ pub(in crate::crew) struct UsedUp {
     pub(in crate::crew) window: Option<TeamQuotaWindow>,
 }
 
+impl CutShort {
+    /// As the notice of a turn's end says it by its `code`.
+    fn of(code: &str) -> Option<Self> {
+        match code {
+            notice::TURN_STOPPED_BY_DENIAL => Some(Self::Denied),
+            notice::TURN_INTERRUPTED => Some(Self::BrokenOff),
+            _ => None,
+        }
+    }
+}
+
 impl Failure {
     /// As the notice of a failed turn says it.
     pub(in crate::crew) fn of(params: &BTreeMap<String, String>) -> Self {
         let has = |key: &str| params.get(key).map(String::as_str);
         let is_limit = has(notice::KIND) == Some(notice::USAGE_LIMIT);
+        let trouble = match has(notice::KIND) {
+            Some(notice::SUSPENDED) => Some(Trouble::Suspended),
+            Some(notice::KEY_REFUSED) => Some(Trouble::KeyRefused),
+            Some(notice::SIGNED_OUT) => Some(Trouble::SignedOut),
+            Some(notice::KEPT_RETRYING) => Some(Trouble::KeptRetrying),
+            _ => None,
+        };
         Self {
             words: has(notice::DETAIL).unwrap_or_default().to_owned(),
             limit: is_limit.then(|| UsedUp {
@@ -92,6 +139,8 @@ impl Failure {
                     _ => None,
                 },
             }),
+            group: has(notice::GROUP).filter(|_| is_limit).map(str::to_owned),
+            trouble,
         }
     }
 }
@@ -104,8 +153,16 @@ pub(super) struct Turns {
     pub(super) steps: Steps,
     /// The reply being written, or written last.
     reply: Option<(String, String)>,
+    /// Where the last end stands: a row before it is of a turn that is over.
+    over: u64,
     /// What the notice of the turn under way says of its failure.
     failure: Option<Failure>,
+    /// The same says that nobody stopped it.
+    cut_short: Option<CutShort>,
+    /// The past says so of the turn it tells.
+    was_broken_off: bool,
+    /// It told that of the turn under way.
+    is_unheard: bool,
     /// Calls by their item, to know when one ends.
     calls: HashMap<String, ()>,
 }
@@ -116,6 +173,14 @@ impl Turns {
             provider,
             ..Self::default()
         }
+    }
+
+    /// The conversation as it begins to be followed, or followed anew: a log of its own numbers
+    /// its rows from the start.
+    pub(super) fn past(&mut self, items: &[ChatItem]) {
+        let is_end = |item: &&ChatItem| matches!(item.body, ItemBody::TurnEnd { .. });
+        let last = items.iter().filter(is_end).map(|item| item.order).max();
+        self.over = last.unwrap_or(0);
     }
 
     pub(super) fn event(&mut self, body: &ChatEventBody) -> Happened {
@@ -134,6 +199,10 @@ impl Turns {
             }
             ChatEventBody::StatusChanged { status } if status.is_live => {
                 self.is_on = is_turn(self.provider, status.state);
+                if std::mem::take(&mut self.is_unheard) && !self.is_on {
+                    self.cut_short = Some(CutShort::Unheard);
+                    return self.ended(TurnEndReason::Stopped);
+                }
                 Happened::Other
             }
             _ => Happened::Other,
@@ -152,6 +221,20 @@ impl Turns {
                 is_cut: text_total.is_some(),
                 is_automatic: *is_automatic,
             },
+            // Words of the past, as Antigravity's opens: a turn that was cut off has no end that
+            // would tell them from the next one's.
+            ItemBody::Assistant { .. }
+                if self.provider == Provider::Antigravity && !is_new && !self.is_on =>
+            {
+                Happened::Other
+            }
+            // What a turn that is over said, told anew: a question asked in passing is words
+            // again once the next message goes past it.
+            ItemBody::Assistant { .. }
+                if self.provider == Provider::Codex && item.order < self.over =>
+            {
+                Happened::Other
+            }
             ItemBody::Assistant { text, .. } => {
                 self.reply = Some((item.id.clone(), text.clone()));
                 self.thinks()
@@ -163,11 +246,25 @@ impl Turns {
                 self.failure = Some(Failure::of(params));
                 Happened::Other
             }
-            ItemBody::TurnEnd { reason, .. } if is_new => self.ended(*reason),
-            // One of the past, which a conversation with Codex tells as it is taken up again:
-            // its words are not the next turn's.
-            ItemBody::TurnEnd { .. } if self.provider == Provider::Codex => {
+            ItemBody::Notice { code, .. } if self.provider == Provider::Antigravity => {
+                let by = CutShort::of(code);
+                if is_new {
+                    self.cut_short = by.or(self.cut_short);
+                } else {
+                    self.was_broken_off |= by == Some(CutShort::BrokenOff);
+                }
+                Happened::Other
+            }
+            ItemBody::TurnEnd { reason, .. } if is_new => {
+                self.over = item.order;
+                self.ended(*reason)
+            }
+            // One of the past, told as the conversation is taken up again: its words are not the
+            // next turn's.
+            ItemBody::TurnEnd { .. } if tells_past_on_opening(self.provider) => {
+                self.over = self.over.max(item.order);
                 self.reply = None;
+                self.is_unheard = std::mem::take(&mut self.was_broken_off) && self.is_on;
                 Happened::Other
             }
             _ => Happened::Other,
@@ -195,17 +292,19 @@ impl Turns {
     }
 
     fn ended(&mut self, reason: TurnEndReason) -> Happened {
+        self.is_unheard = false;
         self.steps.clear();
         self.calls.clear();
         let words = self.reply.take().map(|(_, words)| words);
         let words = words.unwrap_or_default();
         let failure = self.failure.take();
+        let cut_short = self.cut_short.take();
         Happened::TurnEnded(match reason {
             TurnEndReason::Error => TurnEnded::Failed(failure.unwrap_or(Failure {
                 words,
                 ..Failure::default()
             })),
-            TurnEndReason::Stopped => TurnEnded::Stopped,
+            TurnEndReason::Stopped => cut_short.map_or(TurnEnded::Stopped, TurnEnded::CutShort),
             TurnEndReason::Done | TurnEndReason::Unknown => TurnEnded::Done(words),
         })
     }
@@ -228,9 +327,7 @@ impl Turns {
                     .filter(|text| !text.is_empty())
                     .collect();
                 let text = texts.join("\n");
-                if self.provider == Provider::Codex {
-                    // Codex may ask for anything, an MCP server's sign-in too: only the person
-                    // answers it, never a program in their place.
+                if asks_the_person(self.provider) {
                     return waits(CrewQuestionKind::Question, text);
                 }
                 // One answer goes to all of it: the options of several would be mixed up.

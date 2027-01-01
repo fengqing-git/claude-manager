@@ -1,5 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useHostRecoveries } from '@/features/terminal/hostRecovery';
 import type { QueuedMessage } from '@/gen/proto';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useChatStore } from '../chatStore';
@@ -22,6 +23,7 @@ const queued = (id: string, text: string, isFailed = false): QueuedMessage => ({
 
 beforeEach(() => {
   useChatStore.setState({ chats: {}, viewers: {} });
+  useHostRecoveries.setState({ tabs: {} });
 });
 
 describe('the waiting list on the daemon’s engine', () => {
@@ -55,5 +57,29 @@ describe('the waiting list on the daemon’s engine', () => {
     act(() => useChatStore.getState().changeViewer(TAB, (state) => withdraw(state, 'q1')));
     expect(within(region).queryByText('look at this')).toBeNull();
     expect(within(region).getByText('then this')).toBeVisible();
+  });
+
+  it('goes once there is a place for its conversation, and cannot be sent before', async () => {
+    const log = new DaemonLog();
+    log.queue = [queued('q1', 'then this')];
+    putDaemonChat(TAB, createDaemonChat(chatRef()));
+    act(() => feedViewer(TAB, { kind: 'opened', opened: log.opened() }));
+    const recovery = { cause: 'unknown', attempt: 0, at: '2026-12-31T08:00:00Z' } as const;
+    useHostRecoveries.setState({ tabs: { [TAB]: { ...recovery, state: 'waitingForPlace' } } });
+    renderWithProviders(
+      <WaitingList
+        tabId={TAB}
+        onTakeBack={vi.fn()}
+        onDiscard={vi.fn()}
+        onSendNow={vi.fn()}
+        onEmptied={vi.fn()}
+      />,
+    );
+    const region = await screen.findByRole('region', { name: '等待中的訊息' });
+    expect(within(region).getByText('1 則等待中 · 有位子後送出')).toBeVisible();
+    expect(within(region).queryByRole('button', { name: '立即送出' })).toBeNull();
+    expect(within(region).getByRole('button', { name: '收回' })).toBeVisible();
+    act(() => useHostRecoveries.setState({ tabs: {} }));
+    expect(within(region).getByRole('button', { name: '立即送出' })).toBeVisible();
   });
 });

@@ -97,10 +97,11 @@ impl State {
                 .filter(|_| task.state != CrewTaskState::Closed),
             has_card: card.is_some(),
             is_live,
-            needs_person: self
-                .workers
-                .get(&self.sign_in(task).base())
-                .is_some_and(super::workers::Worker::needs_person),
+            needs_person: {
+                let sign_in = self.sign_in(task).base();
+                let found = self.workers.get(&sign_in);
+                found.is_some_and(|worker| worker.needs_person(&sign_in))
+            },
             is_stuck: waits_on(CrewWaitReason::Dependency)
                 && task
                     .depends_on

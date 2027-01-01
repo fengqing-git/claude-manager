@@ -879,6 +879,39 @@ describe('a conversation a terminal runs', () => {
   });
 });
 
+describe('a conversation somebody took back to an earlier message elsewhere', () => {
+  const error = {
+    code: 'conflict' as const,
+    message: 'private guest details must stay hidden',
+    params: { reason: 'conversationChanged' },
+  };
+
+  it.each([
+    [
+      'zh-CN',
+      '这段对话在终端里回退过',
+      '这里显示的已经不是它现在的样子。关掉这个标签页再打开，然后再试一次。什么都没有改动。',
+    ],
+    [
+      'zh-TW',
+      '這段對話在終端機裡倒回過',
+      '這裡顯示的已經不是它現在的樣子。關掉這個分頁再打開，然後再試一次。什麼都沒有改動。',
+    ],
+    [
+      'en',
+      'This conversation was rewound in a terminal',
+      'What you see here is no longer how it stands. Close this tab, open the conversation again, and then try again. Nothing was changed.',
+    ],
+    [
+      'ja',
+      'この会話はターミナルで巻き戻されています',
+      'ここに表示されているのは今の状態ではありません。このタブを閉じて会話を開き直してから、もう一度お試しください。何も変更されていません。',
+    ],
+  ] as const)('is opened again first (%s)', (language, title, hint) => {
+    expect(describeError(error, language)).toEqual({ title, hint });
+  });
+});
+
 describe('a conversations folder that is not connected yet', () => {
   it('is why nothing was started, without what the daemon said of it', () => {
     const error = {
@@ -889,5 +922,29 @@ describe('a conversations folder that is not connected yet', () => {
       title: '对话文件夹还没连上',
       hint: '这个账号的沙箱还没连上这台电脑的对话文件夹。现在启动，Claude 可能接到旧的一份，所以没有启动。请过一会儿再试一次。',
     });
+  });
+});
+
+describe('an agent that comes beside others', () => {
+  const error = (code: 'provider_not_removed' | 'chat_limit_reached', params: object) => ({
+    code,
+    message: 'private',
+    params: { account: 'agy2', provider: 'Antigravity', ...params },
+  });
+
+  it('is not removed over a folder that leads elsewhere', () => {
+    const linked = error('provider_not_removed', { reason: 'linked', detail: 'leads to another' });
+    expect(describeError(linked, 'zh-CN')).toEqual({
+      title: 'Antigravity 没有移除干净',
+      hint: '放 Antigravity 对话的文件夹连到了别的文件夹，所以什么都没有动。先把连接拿掉，或者不勾“一起删掉”，再移除一次。',
+    });
+    const other = describeError(error('provider_not_removed', { detail: 'busy' }), 'zh-CN');
+    expect(other.hint).toContain('请再移除一次');
+  });
+
+  it('is full by its own number, not by that of all conversations', () => {
+    const full = describeError(error('chat_limit_reached', { limit: '2' }), 'zh-CN');
+    expect(full.title).toBe('Antigravity 的对话已经开满');
+    expect(full.hint).toContain('最多同时开 2 段 Antigravity 对话');
   });
 });

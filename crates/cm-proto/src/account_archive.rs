@@ -20,6 +20,16 @@ pub struct CreateAccountArchive {
     #[serde(default, skip_serializing_if = "is_false")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub without_codex_worktrees: bool,
+    /// Go on although worktrees that Antigravity made for its subagents stay behind, instead of
+    /// failing with `provider_worktrees_left_out`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub without_antigravity_worktrees: bool,
+    /// Go on although a sign-in to an Antigravity of the person's own goes along, instead of
+    /// failing with `provider_sign_in_goes_along`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub with_antigravity_sign_in: bool,
     /// Names this export in `account.archive.progress` and `account.archive.cancel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -163,6 +173,11 @@ pub struct AccountArchiveSummary {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_codex: bool,
+    /// Whether the account has Google's Antigravity, which somebody has to sign in to
+    /// once more.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_antigravity: bool,
     /// `excluded`; legacy schema 1 uses `guest-disk-only`.
     pub conversation_scope: String,
     /// References only; import grants no access and requires explicit rebinding.

@@ -1,7 +1,13 @@
 import type { TFunction } from 'i18next';
 import { saidName } from '@/features/claudeChat/provider';
 import { toolVerb } from '@/features/claudeChat/toolSummary';
-import type { CrewInboxKind, CrewProblem, DiskMoveFailure, Provider } from '@/gen/proto';
+import type {
+  CrewInboxKind,
+  CrewProblem,
+  DiskMoveFailure,
+  Provider,
+  ProviderTrouble,
+} from '@/gen/proto';
 import type { DeskNotice, DeskNoticeBody, DeskNoticeReminder } from '@/ipc/types';
 import { formatBytes, formatClockTime, formatList, formatNumber, joinedCjk } from '@/lib/format';
 import { tildePath } from '@/lib/paths';
@@ -30,6 +36,18 @@ export function windowOf(name: string): QuotaWindow {
   return name === 'weekly' || name.startsWith('seven_day') ? 'weekly' : 'other';
 }
 
+/** One that some models share comes with which those are, ahead of its length: `gemini_weekly`. */
+function sharedWindow(window: string): { group: string; span: QuotaWindow } | null {
+  const [, group, length] = /^(.+)_(five_hour|weekly|other)$/.exec(window) ?? [];
+  return group && length ? { group, span: windowOf(length) } : null;
+}
+
+function modelsIn(group: string, t: TFunction): string {
+  if (group === 'other') return t('notices.title.quota.otherModels');
+  const name = plainLine(group.replaceAll('_', ' '), 40);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** What became of a limit; it says whose it is where the daemon does. */
 function limitTitle(
   news: 'reached' | 'restored' | 'nearlyFull',
@@ -42,6 +60,11 @@ function limitTitle(
   // What a company allows is no window of the person's own.
   if (window === 'workspace' && news !== 'nearlyFull') {
     return t(`notices.title.quota.workspace.${news}`, { name });
+  }
+  const shared = sharedWindow(window);
+  if (shared) {
+    const models = modelsIn(shared.group, t);
+    return t(`notices.title.quota.shared.${news}.${shared.span}`, { name, models });
   }
   return t(`notices.title.quota.named.${news}.${span}`, { name });
 }
@@ -76,6 +99,9 @@ const PROBLEMS = [
   'cannot_start',
   'org_settings',
 ] as const satisfies readonly CrewProblem[];
+
+/** Why whoever an agent is of lets it work no more. */
+const STOPS = ['suspended', 'keyRefused'] as const satisfies readonly ProviderTrouble[];
 
 /** Why a sandbox stayed where it was. */
 const STAYS = [
@@ -204,6 +230,15 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
       const { provider = 'claude' } = body;
       const title = downTitle({ provider, problem: 'signed_out' }, t);
       return { title, lines: [t('notices.say.signIn')] };
+    }
+    case 'providerStopped': {
+      const why = STOPS.find((each) => each === body.problem);
+      const name = saidName(body.provider);
+      if (!why || !name) return { title: downTitle({ provider: body.provider }, t), lines: [] };
+      return {
+        title: t(`notices.title.stopped.${why}`, { name }),
+        lines: [t(`notices.say.stopped.${why}`)],
+      };
     }
     case 'memberDown':
       return { title: downTitle(body, t), lines: written(body.text) };

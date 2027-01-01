@@ -1,13 +1,17 @@
 // What the sidebar keeps in step with what it shows: which conversations the person has seen,
-// the daemon's copy of the sub-session links the app knows of, and the order the keys that step
-// through tabs follow.
+// which sub-session each tab is nested as and the links the app keeps of them, and the order the
+// keys that step through tabs follow.
 import { useEffect, useRef } from 'react';
-import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
+import { useChatStore } from '@/features/claudeChat/chatStore';
+import { followPlaces, settleLinks } from '@/features/claudeChat/subSession/subSessionPlaces';
+import { noteTold, useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
+import { sessionOf } from '@/features/terminal/conversationLabels';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import type { ConversationIndex, InstanceId } from '@/ipc/types';
 import { markSeen, meetAccount } from './sidebarStore';
-import { type SidebarTree, tabsInOrder } from './sidebarTree';
+import { type SidebarTree, tabsInOrder, tabsOf } from './sidebarTree';
+import type { SidebarData } from './useSidebarData';
 
 function hasFocus(): boolean {
   return document.visibilityState === 'visible' && document.hasFocus();
@@ -55,36 +59,59 @@ export function useSeenTracking(
   }, [account, session, updatedAt]);
 }
 
-const told = new Set<string>();
+/** Links offered since the app was opened, whatever came of it. */
+const offered = new Set<string>();
+
+/** Forgets what was offered, as a new launch of the app would. Only tests use it. */
+export function forgetOffers(): void {
+  offered.clear();
+}
+
+/** The conversations open in tabs, of every account. */
+function openSessions(): ReadonlySet<string | null> {
+  const { tabs } = useTerminalStore.getState();
+  const { chats } = useChatStore.getState();
+  return new Set(
+    Object.values(tabs).map((tab) => tab.continues?.session ?? sessionOf(tab, chats[tab.id])),
+  );
+}
 
 /**
- * Hands the daemon the sub-session links the app keeps in this window for the account's
- * conversations, so they nest in every window and after the app's own storage is gone. Each link
- * is told once per launch.
+ * Whose sub-session a conversation is, the daemon says: the account's tabs, and the links the app
+ * keeps of its conversations, follow the list. Links the daemon may never have heard of are offered
+ * to it once ever, and it takes what it did not know. One it did not get waits for the next launch.
  */
-export function useLinkSync(account: InstanceId, tree: SidebarTree): void {
+export function useSubSessionSync(
+  account: InstanceId,
+  { index, tree, readAt }: Pick<SidebarData, 'index' | 'tree' | 'readAt'>,
+): void {
   const client = useDaemon();
-  const links = useSubSessionStore((state) => state.links);
+  useEffect(() => followPlaces(tree), [tree]);
   useEffect(() => {
-    for (const [child, link] of Object.entries(links)) {
-      const node = tree.byKey.get(child);
-      if (node?.kind !== 'conversation') continue;
-      if (node.indexed?.parent === link.parent && (node.indexed.givenTitle ?? '') === link.title) {
-        continue;
-      }
-      const key = `${account}\u0000${child}\u0000${link.parent}\u0000${link.title}`;
-      if (told.has(key)) continue;
-      told.add(key);
-      void client
-        .call('conversations.link', {
-          instance: account,
-          session: child,
-          parent: link.parent,
-          title: link.title || null,
-        })
-        .catch(() => told.delete(key));
+    if (!index) return;
+    const own = useSubSessionStore.getState();
+    const isOpen = (session: string) => {
+      const node = tree.byKey.get(session);
+      return node !== undefined && tabsOf(node).length > 0;
+    };
+    const everywhere = openSessions();
+    // Accounts that share a folder list the same ones: one open in another goes by that one's list.
+    const conversations = index.conversations.filter(
+      ({ session }) => isOpen(session) || !everywhere.has(session),
+    );
+    const { offers, ...settled } = settleLinks(own, conversations, { readAt, isOpen });
+    if (settled.links !== own.links || settled.untold !== own.untold) {
+      useSubSessionStore.setState(settled);
     }
-  }, [client, account, links, tree]);
+    const links = offers.filter(({ session }) => !offered.has(session));
+    if (links.length === 0) return;
+    const children = links.map(({ session }) => session);
+    for (const child of children) offered.add(child);
+    void client
+      .call('conversations.fillInLinks', { instance: account, links })
+      .then(() => noteTold(children))
+      .catch(() => {});
+  }, [client, account, index, tree, readAt]);
 }
 
 const NO_TABS: readonly string[] = [];

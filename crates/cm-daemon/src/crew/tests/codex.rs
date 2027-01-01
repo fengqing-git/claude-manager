@@ -34,6 +34,7 @@ pub(super) fn signed_in() -> CodexSignIn {
         email: Some("me@example.com".into()),
         plan: None,
         is_key: false,
+        is_own_service: false,
     }
 }
 
@@ -196,14 +197,14 @@ pub(super) async fn worker(fixture: &Fixture, worker: &TeamMemberRef) -> CrewWor
 }
 
 /// The first notice of `code` since `events` was read.
-fn told(events: &mut broadcast::Receiver<Event>, code: NoticeCode) -> Option<Notice> {
+pub(super) fn told(events: &mut broadcast::Receiver<Event>, code: NoticeCode) -> Option<Notice> {
     std::iter::from_fn(|| events.try_recv().ok()).find_map(|event| match event {
         Event::Notice(notice) if notice.code == code => Some(notice),
         _ => None,
     })
 }
 
-fn param<'a>(notice: &'a Notice, key: &str) -> Option<&'a str> {
+pub(super) fn param<'a>(notice: &'a Notice, key: &str) -> Option<&'a str> {
     notice.params.get(key).map(String::as_str)
 }
 

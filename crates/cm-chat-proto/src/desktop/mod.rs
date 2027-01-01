@@ -108,6 +108,11 @@ pub struct ChatDesktop {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_clearing: bool,
+    /// While `isClearing`: this log's items from this `order` on are the conversation's that goes
+    /// on, such as the notice of a message no turn came of; those before it were cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional, type = "number"))]
+    pub next_from: Option<u64>,
     /// Since when the CLI compacts the conversation, by itself during a turn or for a `/compact`,
     /// which is no turn: `replying` with no `turnStartedAt`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -348,6 +353,9 @@ pub enum DesktopPlanStatus {
     Pending,
     InProgress,
     Completed,
+    /// Left out on purpose.
+    Skipped,
+    Failed,
     #[serde(other)]
     Unknown,
 }

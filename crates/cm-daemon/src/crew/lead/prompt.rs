@@ -12,6 +12,7 @@ use jiff::tz::TimeZone;
 use super::pending::{Anew, Left};
 use crate::crew::asks::notice::not_a_notice;
 use crate::crew::language;
+use crate::crew::prompt::own_server;
 
 /// The handbook is cut to this much in the instructions; `notes` reads it whole.
 const MAX_HANDBOOK: usize = 16 * 1024;
@@ -81,8 +82,12 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          You are {name}, the pilot (駕駛員) of one goal in Claude Manager: \"{title}\". You talk \
          with the user here, split the work, decide who does each task and answer for the \
          result, through the `crew` tools.\n\n\
-         {THE_USER_FIRST}{stay_free}\n\n{HANDING_OUT}\n\n{WHILE_THEY_WORK}\n\n{verifying}{board}\
+         {tools}{THE_USER_FIRST}{stay_free}\n\n{HANDING_OUT}\n\n{WHILE_THEY_WORK}\n\n{verifying}{board}\
          {LANDING}\n\n{TALKING}{chat}",
+        tools = match own_server(about.provider, "crew", "start") {
+            how if how.is_empty() => how,
+            how => format!("{how}\n\n"),
+        },
         stay_free = stay_free(about.provider),
         chat = in_the_chat(about.provider),
         name = one_line(about.name, MAX_NAME_CHARS),
@@ -163,6 +168,13 @@ fn stay_free(provider: Provider) -> &'static str {
             "- Stay free to answer: a command that may take over a minute, leave running in the \
              background, and wait for no subagent at long work; never sleep, poll or wait for \
              members. Hand out and end your turn."
+        }
+        Provider::Antigravity => {
+            "- Stay free to answer: a command that may take over a minute, leave running in the \
+             background: you hear when it ends, and no tool stops a single one. Wait for no \
+             subagent at long work; never sleep, poll or wait for members. Hand out and end your \
+             turn. What the user declines ends your turn at once: ask before what they may not \
+             want."
         }
     }
 }
@@ -258,6 +270,10 @@ fn in_the_chat(provider: Provider) -> &'static str {
             "- The user reads this in Claude Manager's chat, not in Codex's own terminal: never \
              ask them to run its commands, such as /permissions, /mcp or /logout."
         }
+        Provider::Antigravity => {
+            "- The user reads this in Claude Manager's chat, not in Antigravity's own terminal: \
+             never ask them to run its commands, such as /permissions, /mcp or /logout."
+        }
     }
 }
 
@@ -298,6 +314,17 @@ pub(super) fn cut_short(name: &str) -> String {
     format!(
         "{}taken up again: {name}'s last turn was cut short by an error that passes] Continue \
          where you left off.",
+        HANDOVER[0],
+        name = one_line(name, MAX_NAME_CHARS)
+    )
+}
+
+/// What a lead reads whose last turn ended with the person's no to what it asked for.
+pub(super) fn turned_down(name: &str) -> String {
+    format!(
+        "{}taken up again: the user turned down what {name} was about to do, which ended the \
+         turn] Continue where you left off. Do not do the same in another way: go on without it, \
+         and if you cannot, ask the user.",
         HANDOVER[0],
         name = one_line(name, MAX_NAME_CHARS)
     )
@@ -506,6 +533,7 @@ fn reason(provider: Provider, cause: Option<TeamHandoverCause>) -> &'static str 
         Some(TeamHandoverCause::SignInEnded) => match provider {
             Provider::Claude => "was signed out of Claude Code",
             Provider::Codex => "was signed out of Codex",
+            Provider::Antigravity => "was signed out of Antigravity",
         },
         Some(TeamHandoverCause::MemberHeld) => "was paused by the user",
         Some(TeamHandoverCause::MemberRemoved) => "is no longer a pilot",
@@ -726,6 +754,12 @@ mod tests {
         }
         // The chat page tells it as it does the ones above (`leadNotes.ts`).
         assert_eq!(
+            turned_down("駕駛員"),
+            "[Pilot taken up again: the user turned down what 駕駛員 was about to do, which ended \
+             the turn] Continue where you left off. Do not do the same in another way: go on \
+             without it, and if you cannot, ask the user."
+        );
+        assert_eq!(
             cut_short("駕駛員"),
             "[Pilot taken up again: 駕駛員's last turn was cut short by an error that passes] \
              Continue where you left off."
@@ -823,6 +857,47 @@ mod tests {
             but_for_these(Provider::Codex),
             but_for_these(Provider::Claude)
         );
+    }
+
+    #[test]
+    fn an_antigravitys_instructions_say_how_it_reaches_our_tools_and_what_it_cannot_do() {
+        let said = |provider| {
+            instructions(&About {
+                provider,
+                ..about("Members:\n- Front", "")
+            })
+        };
+        let agy = said(Provider::Antigravity);
+        for words in [
+            "ServerName `claude-manager_crew`",
+            "call_mcp_tool",
+            "such as `start`",
+            "no tool stops a single one",
+            "What the user declines ends your turn at once",
+            "not in Antigravity's own terminal",
+        ] {
+            assert!(agy.contains(words), "{words}: {agy}");
+        }
+        for others in [
+            "Claude Code",
+            "run_in_background",
+            "Codex",
+            "/config",
+            "/mcp here",
+        ] {
+            assert!(!agy.contains(others), "{others}: {agy}");
+        }
+        let own = own_server(Provider::Antigravity, "crew", "start");
+        let shared = agy
+            .replace(&format!("{own}\n\n"), "")
+            .replace(stay_free(Provider::Antigravity), "")
+            .replace(in_the_chat(Provider::Antigravity), "");
+        let claude = said(Provider::Claude)
+            .replace(stay_free(Provider::Claude), "")
+            .replace(in_the_chat(Provider::Claude), "");
+        assert_eq!(shared, claude);
+        assert!(own_server(Provider::Claude, "crew", "start").is_empty());
+        assert!(own_server(Provider::Codex, "crew", "start").is_empty());
     }
 
     #[test]

@@ -3,9 +3,9 @@
 # for conversations played from a folder (`CM_FAKE_CHATS`, see mod.rs). It keeps its pid (`pid`)
 # and what it is sent in the folder it is given (the program line, `init`, then every command),
 # says `ready` (`ready.json` when the test wrote one), answers `fill_prompt` and `image` as the
-# bridge would, and prints whatever the test drops into `say/`, oldest name first. It ends when
-# its input closes or `exit` appears, and kills itself, by its own pid, once `kill` appears
-# (which it takes away first).
+# bridge would (while `dialog` exists, that a dialog holds the terminal's keys), and prints
+# whatever the test drops into `say/`, oldest name first. It ends when its input closes or `exit`
+# appears, and kills itself, by its own pid, once `kill` appears (which it takes away first).
 #
 # Given a second folder, it also leaves Claude Code's record there as Claude Code would in its
 # `~/.claude/projects`: each person's message it prints (`user` of an origin the engine takes for
@@ -154,8 +154,11 @@ while ($is_open) {
             my $command = eval { decode_json($line) } or next;
             my $type = $command->{type} // '';
             if ($type eq 'fill_prompt') {
+                my $is_held = -e "$dir/dialog";
                 say_line({type => 'event', event => {kind => 'prompt_filled',
-                    requestId => $command->{requestId}, isFilled => JSON::PP::true, refusal => undef}});
+                    requestId => $command->{requestId},
+                    isFilled => $is_held ? JSON::PP::false : JSON::PP::true,
+                    refusal => $is_held ? 'dialog' : undef}});
             } elsif ($type eq 'image') {
                 say_line({type => 'image_saved', id => $command->{id},
                     path => "/fake/images/$command->{id}.$command->{ext}"});

@@ -102,7 +102,7 @@ pub(crate) fn spawn(
             models: offered.models.clone(),
         },
     );
-    let chain = config
+    let chain: Vec<ChatRef> = config
         .chain
         .iter()
         .map(|session| ChatRef {
@@ -117,11 +117,13 @@ pub(crate) fn spawn(
         host: host.id.clone(),
         is_linked: false,
         stuck: None,
+        asks_whose: false,
         last_words: None,
         is_compacting: false,
+        is_relaunching: false,
         is_cleared: false,
         chat,
-        chain: Vec::new(),
+        chain: chain.clone(),
         epoch: conversation.log().epoch().to_owned(),
         status: conversation.snapshot().status,
         but_for_own_card: None,
@@ -146,6 +148,7 @@ pub(crate) fn spawn(
         }
         None => Arc::new(watch::Sender::new(first_status)),
     };
+    host.lock().handing_over.clone_from(&config.copied);
     let (persister, flushed) = Persister::start(Arc::clone(&host));
     let runner = Runner {
         tap: host.tap.subscribe(),
@@ -169,10 +172,8 @@ pub(crate) fn spawn(
         is_account_told: false,
         is_hello: false,
         last_words: None,
-        account_switch: super::account_switch::AccountSwitch::for_start(
-            &config.start,
-            crate::cross_account::ANSWERS,
-        ),
+        account_switch: None,
+        copy_watch: super::account_copy::CopyWatch::new(),
         lead_start: config
             .owned
             .as_ref()
@@ -200,6 +201,7 @@ pub(crate) fn spawn(
         first_words: None,
         ended: None,
         cli_title: None,
+        is_cli_title_custom: false,
         desktop_shown: None,
         tasks_shown: None,
         persisted: None,

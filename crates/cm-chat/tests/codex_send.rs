@@ -164,6 +164,22 @@ fn a_message_a_hook_turned_away_waits_for_the_person_and_says_why() {
 }
 
 #[test]
+fn why_a_message_was_not_taken_does_not_name_the_address_of_the_service() {
+    let mut bed = Bed::open();
+    bed.send("hello");
+    let why = "failed to start turn: error sending request";
+    let asked = "https://gateway.example/v1/responses";
+    bed.refuse("turn/start", &format!("{why} for url ({asked})"));
+    let told = bed.items().into_iter().find_map(|item| match item.body {
+        ItemBody::Notice { code, params } if code == notice::SUBMIT_FAILED => {
+            params.get(notice::DETAIL).cloned()
+        }
+        _ => None,
+    });
+    assert_eq!(told.as_deref(), Some(why));
+}
+
+#[test]
 fn a_mode_chosen_during_a_turn_holds_from_the_next_message_on() {
     let mut bed = Bed::open();
     bed.runs("first", TURN);

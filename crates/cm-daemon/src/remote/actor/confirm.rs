@@ -73,7 +73,7 @@ impl Actor {
             }
             Target::Raise(phone, wanted) => {
                 let (known, row) = self
-                    .known(&phone)
+                    .paired(&phone)
                     .and_then(|known| Some((known, self.rows.get(&known)?)))
                     .ok_or_else(|| ApiError::not_found("phone", &phone))?;
                 let current = self.switches(known);

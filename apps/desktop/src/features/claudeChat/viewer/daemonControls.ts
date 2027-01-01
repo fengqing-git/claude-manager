@@ -23,8 +23,8 @@ import { outcomeOf } from './toDesktopState';
  */
 const CONFIRM_MS = 28_000;
 const STOP_MS = 10_000;
-/** A relaunch and the one back to the mode before, which the daemon gives a minute each. */
-const RELAUNCH_MS = 150_000;
+/** A relaunch and the one back to the mode before, which the daemon gives five minutes each. */
+const RELAUNCH_MS = 2 * 300_000 + 30_000;
 /** Each may first wait ten minutes for the account's conversations, still moved to this computer. */
 const RECORDS_MS = 2 * 600_000;
 /** Past the 60 s the daemon gives the CLI's answer (`ANSWER_WAIT_MS` of `mcp_reconnect.rs`). */

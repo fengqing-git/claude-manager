@@ -14,6 +14,7 @@ import type {
   PluginActor,
   TeamMemberRef,
 } from '@/ipc/types';
+import type { ShownWorker, SignInTrouble } from './signIns';
 import { rowLine, taskLine, type WordContext, waitWords } from './taskWords';
 
 const AT = '2026-12-01T06:30:00.000Z';
@@ -189,6 +190,19 @@ describe('a task that waits', () => {
     expect(says({ account: 'a1' }, 'Work')).toBe(words.replace('Codex', 'Claude'));
   });
 
+  it('says what its worker’s sign-in lacks where that has not ended', () => {
+    const out: ShownWorker = { ...worker, state: 'unavailable', problem: 'signed_out' };
+    const says = (trouble: SignInTrouble) =>
+      line(waits({ reason: 'resting' }, { worker: { account: 'a1' }, workerName: 'Work' }), {
+        workerOf: () => ({ ...out, trouble }),
+      });
+    expect(says('desktop_api')).toBe('Work 的 Claude 在桌面版用 API 登入，協作用不了');
+    expect(says('terminal_api')).toBe('Work 的 Claude 只在終端機裡用 API 登入，協作讀不到');
+    expect(says('refused')).toBe('Work 的 Claude 的登入沒通過');
+    expect(says('refused_api')).toBe('Work 的 Claude 的金鑰沒有被接受');
+    expect(says('refused_token')).toBe('Work 的 Claude 的長期權杖沒有被接受');
+  });
+
   it('reads the same for several that share a row', () => {
     expect(waitWords(waits({ reason: 'capacity', capacity: '建置' }), context(), t)).toBe(
       '等「建置」名額',
@@ -324,6 +338,22 @@ describe('a task that stopped', () => {
     expect(line(claude)).toBe('Work 的 Claude 要重新登入');
     expect(line(claude, { isBesideName: true })).toBe('Claude 要重新登入');
     expect(line(of({}))).toBe('Codex 要重新登入');
+    const workerOf = (): ShownWorker => ({ ...worker, trouble: 'refused' });
+    expect(line(claude, { workerOf })).toBe('Work 的 Claude 的登入沒通過');
+  });
+
+  it('says by what stopped it whether that was the key there is now', () => {
+    const says = (detail?: string) => {
+      const stop = { reason: 'error', cause: 'signed_out', ...(detail ? { detail } : {}) } as const;
+      const of = { worker: { account: 'a1' }, workerName: 'Work' };
+      return line(task('stopped', { next: 'lead', stop, ...of }), {
+        workerOf: () => ({ ...worker, trouble: 'refused_api' }),
+      });
+    };
+    expect(says()).toBe('Work 的 Claude 的金鑰沒有被接受');
+    expect(says('Invalid API key · Fix external API key')).toBe('Work 的 Claude 的金鑰沒有被接受');
+    // Set since, the key had no part in it.
+    expect(says('Login expired · Please run /login')).toBe('Work 的 Claude 的登入沒通過');
   });
 
   it('says it stopped when nothing says why', () => {

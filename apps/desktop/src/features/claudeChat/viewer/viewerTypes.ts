@@ -22,10 +22,18 @@ export type ViewerEnd =
 /**
  * What keeps the past of a conversation that is over away until something else changes. Some of it
  * is held, and what came before can only be asked for once the conversation goes on, or its
- * account runs: `ended`. None of it is: its record is in a sandbox that is stopped (`asleep`), or
- * its agent has it no more, or put it away (`gone`).
+ * account runs: `ended`. None of it is: its record is in a sandbox that is stopped (`asleep`), its
+ * agent has it no more, or put it away (`gone`), or there is more of it than can be read
+ * (`tooLong`).
  */
-export type SettledProblem = 'ended' | 'asleep' | 'gone';
+export type SettledProblem = 'ended' | 'asleep' | 'gone' | 'tooLong';
+
+/** Why it did not come, as the daemon said it. */
+export interface Refusal {
+  code: ErrorCode;
+  /** What `code` leaves open (`params.reason`). */
+  reason?: string | undefined;
+}
 
 /**
  * What keeps it away for now: its record is in the account's sandbox, which does not answer yet;
@@ -77,6 +85,8 @@ export interface ChatViewer {
   readonly end: ViewerEnd | null;
   /** `followed` named the conversation after `/clear`: its snapshot comes next. */
   readonly following: ChatRef | null;
+  /** The other name its log was heard under last: a snapshot of it is asked for once. */
+  readonly heardAs: ChatRef | null;
   readonly desktop: ChatDesktop | null;
   /** The mode before the last switch into plan mode, as the events showed it. */
   readonly modeBeforePlan: PermissionModeId | null;
@@ -104,11 +114,11 @@ export type ViewerInput =
   | { kind: 'followed'; chat: ChatRef }
   | { kind: 'earlier'; cursor: string; page: ChatItemsPage }
   /** `isOver`: the conversation runs nowhere, and is only read. */
-  | { kind: 'earlierFailed'; cursor: string; code?: ErrorCode; isOver?: boolean }
+  | ({ kind: 'earlierFailed'; cursor: string; isOver?: boolean } & Partial<Refusal>)
   /** The past of a conversation that runs nowhere was asked for, from its end. */
   | { kind: 'opening' }
   /** It could not be had. */
-  | { kind: 'unopened'; code: ErrorCode }
+  | ({ kind: 'unopened' } & Refusal)
   /** Its agent would not go on with it. */
   | { kind: 'refused'; code: ErrorCode }
   /** The sandbox runs again: what could not be had for want of it can be asked for. */

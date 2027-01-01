@@ -73,9 +73,23 @@ impl Team {
         }
     }
 
+    /// Whether `account`'s Claude Code works with an API, which has no usage limits.
+    pub(crate) fn is_paid_by_use(&self, account: InstanceId) -> bool {
+        self.linux.is_paid_by_use(account)
+    }
+
+    /// Whether `account`'s Claude Code was read to work with its plan. Neither this nor
+    /// [`Self::is_paid_by_use`] holds where nobody knows.
+    pub(crate) fn is_on_plan(&self, account: InstanceId) -> bool {
+        self.linux.is_on_plan(account)
+    }
+
     /// What `account`'s usage means now, each window with when it runs out at the rate it is
-    /// used.
+    /// used. An account that is paid for by use has none.
     pub(crate) fn standing(&self, account: InstanceId) -> Standing {
+        if self.linux.is_paid_by_use(account) {
+            return Standing::default();
+        }
         let now = Timestamp::now();
         let mut standing = self
             .quota
@@ -125,7 +139,9 @@ impl Team {
                 .filter(|reading| reading.name.is_none())
                 .collect(),
             TeamMemberRef::Agent(agent) => self.agent_limits(agent, family, now).windows,
-            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => Vec::new(),
+            TeamMemberRef::Codex(_) | TeamMemberRef::Antigravity(_) | TeamMemberRef::Unknown => {
+                Vec::new()
+            }
         };
         windows.retain(|reading| reading.runs_out_at.is_some());
         windows.sort_by_key(|reading| reading.runs_out_at);

@@ -13,8 +13,9 @@ use super::pending::{self, Stood};
 use super::run::{Command, idle, starting};
 use super::{By, Leads, files, pictures};
 use crate::codex::CodexAccounts;
-use crate::crew::engine::account_codex;
+use crate::crew::engine::{account_antigravity, account_codex};
 use crate::daemon::Daemon;
+use crate::providers::accounts::ProviderAccounts;
 
 impl Leads {
     /// Before anything else: what an earlier daemon's runs left is cleared, the goals the person
@@ -56,6 +57,8 @@ impl Leads {
         let mut events = daemon.events.subscribe();
         let codex = Arc::clone(&daemon.codex);
         let mut codex_changes = codex.changes();
+        let agy = Arc::clone(&daemon.antigravity);
+        let mut agy_changes = agy.changes();
         tokio::spawn(async move {
             leads.go_on().await;
             // Looked over every tick however busy the events are.
@@ -72,6 +75,11 @@ impl Leads {
                     },
                     changed = codex_changes.recv() => match changed {
                         Ok(account) => leads.codex_changed(&*codex, account),
+                        Err(RecvError::Lagged(_)) => leads.recheck_all(),
+                        Err(RecvError::Closed) => return,
+                    },
+                    changed = agy_changes.recv() => match changed {
+                        Ok(account) => leads.antigravity_changed(&*agy, account),
                         Err(RecvError::Lagged(_)) => leads.recheck_all(),
                         Err(RecvError::Closed) => return,
                     },
@@ -116,6 +124,17 @@ impl Leads {
         if account_codex::known_problem(codex.status(account).as_ref()).is_none() {
             self.book
                 .forget_signed_out((account, Provider::Codex, false));
+        }
+        self.recheck_all();
+    }
+
+    fn antigravity_changed(&self, agy: &dyn ProviderAccounts, account: InstanceId) {
+        let worker = TeamMemberRef::Antigravity(account);
+        let is_known_down = account_antigravity::known_problem(agy.status(account).as_ref());
+        // One the service turned down since as whoever it goes by still stays so.
+        if is_known_down.is_none() && self.core.turned_down(&worker).is_none() {
+            self.book
+                .forget_signed_out((account, Provider::Antigravity, false));
         }
         self.recheck_all();
     }

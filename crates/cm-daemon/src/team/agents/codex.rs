@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use cm_chat::codex::without_address;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -91,6 +92,7 @@ impl Reader {
             }),
             Event::TurnFailed { error } => {
                 let text = error.and_then(|error| error.message).unwrap_or_default();
+                let text = without_address(&text);
                 self.complaint = Some(stream::clean(&text, MAX_COMPLAINT_CHARS));
                 // It wrote its last word, then the connection broke before the turn could end:
                 // that word is the report.
@@ -109,7 +111,8 @@ impl Reader {
                 })
             }
             Event::Error { message } => {
-                self.complaint = message.map(|text| stream::clean(&text, MAX_COMPLAINT_CHARS));
+                let text = message.map(|text| without_address(&text));
+                self.complaint = text.map(|text| stream::clean(&text, MAX_COMPLAINT_CHARS));
                 None
             }
             Event::Other => None,

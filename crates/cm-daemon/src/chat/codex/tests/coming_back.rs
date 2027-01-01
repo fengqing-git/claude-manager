@@ -176,6 +176,19 @@ async fn one_nothing_was_said_in_gets_another_name_and_keeps_the_first_in_its_ch
     playing.await.unwrap().checked();
 }
 
+/// The service looks at once, for those the account's links know of already.
+#[tokio::test(start_paused = true)]
+async fn one_taken_up_again_names_those_it_came_from_from_the_start() {
+    let rig = Rig::new();
+    let [earlier, now] = [BLANK, BLANK_BACK].map(|of| Recording::of(of).thread());
+    let mut config = config(LaunchStart::Resume { session: now });
+    config.chain = vec![earlier.clone()];
+    let talk = rig.start(config);
+    let chain = talk.now().chain.into_iter().map(|chat| chat.session);
+    assert_eq!(chain.collect::<Vec<_>>(), [earlier]);
+    talk.runner.close().await;
+}
+
 const FIRST_WORDS: &str = "the first words";
 
 /// A new conversation is given its first message, and the relay goes before the server says

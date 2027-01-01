@@ -1,0 +1,38 @@
+# Google's agy with these arguments, for a conversation of the app's as for whoever types `agy`.
+# It becomes that program: whoever ends it ends the program, and nothing of this is left.
+# Told: root (empty but in tests).
+# agy hands its environment to every command it runs. So the key is only there while one is
+# kept and agy goes by it (`modelProvider`, as `sign_in.sh` tells it too), and one that somebody
+# left in the environment never takes its place.
+releases=$root/usr/local/lib/cm/agy
+settings=$root/usr/local/libexec/cm/agy-settings
+kept=$root/var/lib/cm/agy/key
+shell=$root/usr/local/libexec/cm/agy-shell
+unset GEMINI_API_KEY GOOGLE_GEMINI_BASE_URL
+
+# In a terminal agy says itself what is wrong with the settings, and asks. As `acp` it goes on
+# without any of them, rules about what it may touch included, and says nobody is signed in.
+if [ "${1:-}" = acp ]; then
+    "$settings" check || exit
+fi
+# Another user, root too, has no part in it.
+if [ -O "$kept" ] && [ -r "$kept" ] && [ "$("$settings" provider 2>/dev/null)" = gemini ]; then
+    while IFS= read -r line; do
+        case $line in
+        key=*) export GEMINI_API_KEY="${line#key=}" ;;
+        base=*) export GOOGLE_GEMINI_BASE_URL="${line#base=}" ;;
+        esac
+    done <"$kept"
+fi
+# What the account uses is the release the app was tried with. And without the second, agy looks
+# for a keyring first, which there may be none of, or one with an older sign-in.
+export AGY_CLI_DISABLE_AUTO_UPDATE=true AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true
+# What it runs has no more memory and CPUs than Claude's commands have.
+if [ -r "$shell" ] && [ "${BASH_ENV:-}" != "$shell" ]; then
+    [ -z "${BASH_ENV:-}" ] || export CM_AGY_BASH_ENV="$BASH_ENV"
+    export BASH_ENV="$shell"
+fi
+release=$(readlink "$releases/current") && program=$releases/$release/agy &&
+    [ -x "$program" ] && exec "$program" "$@"
+echo "agy is not installed yet" >&2
+exit 127

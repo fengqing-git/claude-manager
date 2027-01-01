@@ -2,6 +2,7 @@ import { Plus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { SHORTCUTS } from '@/app/shortcuts';
+import { useFreshEngines } from '@/features/engines/useFreshEngines';
 import { useFreshQuota } from '@/features/quota/useFreshQuota';
 import { useInstances } from '@/ipc/queries';
 import { SkeletonRows } from '@/lib/motion/SkeletonRows';
@@ -25,7 +26,8 @@ export function OverviewPage() {
   const running = accounts.filter((view) => isActive(view.status.state)).length;
   const rows = useListMotion(instances, (view) => view.instance.id);
   const inFront = useAccountInFront(accounts);
-  useFreshQuota(inFront.view);
+  useFreshQuota(inFront.quota);
+  useFreshEngines(inFront.engines);
 
   const addAccount = (
     <Tooltip content={t('overview.addAccount')} shortcut={SHORTCUTS.newAccount.display}>

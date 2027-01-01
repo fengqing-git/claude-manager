@@ -19,7 +19,7 @@ use super::format::Manifest;
 use super::{commit, files, tests};
 
 /// A copy, without Linux, of an account that has these.
-fn copy(has_claude: bool, has_codex: bool) -> (tempfile::TempDir, Manifest) {
+pub(super) fn copy(has_claude: bool, has_codex: bool) -> (tempfile::TempDir, Manifest) {
     let (source, mut manifest) = tests::fixture();
     manifest.schema = if has_claude { 3 } else { 6 };
     manifest

@@ -36,10 +36,14 @@ syncHostSessions: boolean,
  */
 claudeVersion?: string, 
 /**
- * Whether the account has Claude; it does unless told otherwise. One of the two at least.
+ * Whether the account has Claude; it does unless told otherwise. One of the three at least.
  */
 hasClaude?: boolean, 
 /**
  * Whether the account has OpenAI's Codex, which its Linux then installs.
  */
-hasCodex?: boolean, };
+hasCodex?: boolean, 
+/**
+ * Whether the account has Google's Antigravity, which its Linux then installs.
+ */
+hasAntigravity?: boolean, };

@@ -62,6 +62,7 @@ fn account(store: &mut Store, name: &str, proxy_id: Option<ProxyId>) -> Instance
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap()

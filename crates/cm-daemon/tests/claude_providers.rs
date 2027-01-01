@@ -186,6 +186,8 @@ async fn taking_it_out_starts_linux_and_the_persons_records_stay_unless_they_go_
     until_set_up(work, true).await;
     let cli = PlaceSignIn {
         login: CliLogin::Stored,
+        kind: None,
+        key: None,
         email: Some("zoe@example.com".into()),
         has_ended: false,
         organization: None,
@@ -487,7 +489,7 @@ async fn one_the_company_manages_can_go_and_the_proxy_stays_hidden() {
         deletes_records: true,
     };
     let left = window.call::<method::InstanceRemoveProvider>(asked).await;
-    let left = left.unwrap();
+    let left = left.unwrap().view;
     assert!(!left.instance.has_claude);
     assert!(left.managed && left.proxy_hidden);
     assert_eq!(left.instance.proxy_id, proxy);

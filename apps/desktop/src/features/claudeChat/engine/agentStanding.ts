@@ -2,11 +2,14 @@
 // to it, or what keeps a conversation with it from opening.
 import type { TFunction } from 'i18next';
 import type { DialogRequest } from '@/app/dialogs';
+import { type AgyStage, agyStage, agyStatusOf } from '@/features/agyAccount/agyModel';
+import { agyProblemState, agyStanding, agyWho } from '@/features/agyAccount/agyText';
 import { type CodexStage, codexStage, codexStatusOf } from '@/features/codexAccount/codexModel';
 import { codexStanding, codexWho } from '@/features/codexAccount/codexText';
 import { enginesOf, resolveEngine } from '@/features/engines/engineModel';
 import { engineStateText, engineWho } from '@/features/engines/engineText';
 import type { ClaudeEngine, InstanceId, InstanceView, Provider } from '@/ipc/types';
+import { outOfReach } from './keyInUse';
 import type { PickerStanding } from './PickerRow';
 
 export interface AgentStanding extends PickerStanding {
@@ -23,7 +26,13 @@ function claudeStanding(
   const engine = resolveEngine(engines, choice, instance.engine);
   const isReady = engines[engine].state === 'ready';
   const who = isReady ? engineWho(t, engines[engine]) : null;
-  return who ? { text: who } : engineStateText(t, engines, engine);
+  if (who) return { text: who };
+  // How Claude Desktop is signed in would read as something a conversation can start with.
+  if (outOfReach(engines, engine) === 'api') {
+    const words = engine === 'cli' ? 'engine.need.unusable' : 'engine.need.unusableDesktop';
+    return { text: t(words), tone: 'off' };
+  }
+  return engineStateText(t, engines, engine);
 }
 
 function beforeCodex(stage: CodexStage, instanceId: InstanceId): AgentStanding['before'] {
@@ -60,10 +69,51 @@ function codexStandingOf(t: TFunction, view: InstanceView): AgentStanding {
   }
 }
 
+function beforeAgy(stage: AgyStage, instanceId: InstanceId): AgentStanding['before'] {
+  switch (stage) {
+    case 'signedOut':
+    case 'ended':
+    case 'leftBehind':
+      return (onDone) => ({ kind: 'agySignIn', instanceId, onDone });
+    case 'waiting':
+    case 'installing':
+    case 'failed':
+    case 'down':
+      return () => ({
+        kind: 'accountSettings',
+        instanceId,
+        section: 'general',
+        field: 'antigravityVersion',
+      });
+    default:
+      return undefined;
+  }
+}
+
+function agyStandingOf(t: TFunction, view: InstanceView): AgentStanding {
+  const stage = agyStage(view);
+  const before = beforeAgy(stage, view.instance.id);
+  const { title, state } = agyStanding(t, view, false);
+  switch (stage) {
+    case 'apiKey':
+    case 'account': {
+      // It opens all the same: what is wrong is said there, with what helps.
+      const problem = agyProblemState(t, view);
+      return problem ?? { text: agyWho(t, agyStatusOf(view).signIn) ?? title };
+    }
+    case 'failed':
+      return { text: t('agy.account.setup.failed'), tone: 'warn', before };
+    case 'down':
+      return { text: t('agy.account.setup.notStarted'), tone: 'warn', before };
+    default:
+      return { text: state?.text ?? title, tone: state?.tone ?? 'off', before };
+  }
+}
+
 const STANDINGS: Record<
   Provider,
   (t: TFunction, view: InstanceView, choice?: ClaudeEngine) => AgentStanding
-> = { claude: claudeStanding, codex: codexStandingOf };
+> = { claude: claudeStanding, codex: codexStandingOf, antigravity: agyStandingOf };
 
 /** `choice`: the engine the tab chose for itself, where that is its agent's to choose. */
 export function agentStanding(

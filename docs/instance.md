@@ -19,6 +19,7 @@ runtime.create().await?;                          // 金鑰、clone 磁碟、see
 runtime.ensure_ready().await?;                    // 冪等；已有開機在進行就一起等
 let session = runtime.open_session(request).await?;  // PTY 或 exec；`claude` 會等佈建完成
 let service = runtime.open_service(argv).await?;     // daemon 自己在 Linux 裡跑的程式（MCP hub 等）：只在就緒時、從 `/`、不算活動
+let carried = runtime.open_mcp_connection(argv).await?; // 同上，只給 `cm-mcp attach`：走帳號另外的 SSH 連線（見〈工作階段〉）
 runtime.set_projects(projects).await?;            // 執行中即時生效
 runtime.set_session_sharing(SessionSharing::Instances).await?;
 runtime.set_proxy(proxy).await?;                  // 連線重設、DNS 清空，改走新的代理
@@ -34,9 +35,10 @@ let exit = cm_instance::check_exit_ip(&proxy).await?;  // 同上，不需要 run
 let exits = watch.look(&proxy, &service, is_test).await?;  // ExitWatch：哪個出口算數，代理伺服器檢查用（見〈出口 IP〉）
 let progress = runtime.install_progress();        // watch::Receiver<Option<InstallProgress>>：首次佈建的下載進度（Claude Code，或改從 Debian 下載套件時）
 let email = runtime.signed_in_account().await?;   // Linux 裡 Claude Code 登入的 email
-let notes = runtime.instructions(Provider::Claude).await?; // ~/.claude/CLAUDE.md；Codex 的是 ~/.codex/AGENTS.md（只在就緒時、不算活動）
+let notes = runtime.instructions(Provider::Claude).await?; // ~/.claude/CLAUDE.md；Codex 的是 ~/.codex/AGENTS.md，Antigravity 的是 ~/.gemini/GEMINI.md（只在就緒時、不算活動）
 runtime.save_instructions(Provider::Claude, text, revision).await?; // 以客體使用者身分原子寫回，檔案被改過就拒絕
 runtime.set_codex_servers(&servers).await?;       // 帳號整個的 MCP 伺服器，放進 Linux 裡 Codex 的全機設定（只在就緒時；帳號沒有 Codex 就什麼都不做）
+runtime.set_agy_tools(tools).await?;              // 同上，連同不必問人的工具，寫進我們自己的 agy 外掛（帳號沒有 Antigravity 就什麼都不做；見 docs/agy.md）
 runtime.set_local_ssh_keys(&keys).await?;         // 這台電腦的 ssh 可以登入的公鑰（只在就緒時，見〈本機 SSH 金鑰〉）
 let who = cm_instance::recorded_ssh_identity(&dir)?;  // 不需要 runtime：Linux 使用者與主機公鑰；Linux 尚未建立時為 None
 let is_created = runtime.is_created().await?;
@@ -231,7 +233,7 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
 
 ### 沒有 Claude 的帳號
 
-`InstanceSpec.has_claude` 是 `false`（只有 Codex）。系統、套件、共用資料夾、Google Chrome 與 Codex 照舊；Claude 的一樣都不做：不裝它，不讀寫 `~/.claude*` 與桌面版的資料夾，不連 Anthropic 的網域。
+`InstanceSpec.has_claude` 是 `false`：帳號只有 Codex、只有 Antigravity，或這兩家都有。系統、套件、共用資料夾、Google Chrome 與帳號有的那幾家照舊；Claude 的一樣都不做：不裝它，不讀寫 `~/.claude*` 與桌面版的資料夾，不連 Anthropic 的網域。
 
 - **佈建**只有 `System`、`Packages` 兩步，標記寫在 `/var/lib/cm/provisioned-without-claude`。`/var/lib/cm/provisioned` 永遠表示 Claude Code 也在，舊版 App 看到它才不會弄錯。
 - **這台電腦上的對話**掛在 Linux 的 `~/.claude/projects`，所以一律不掛；帳號的設定照樣記著。
@@ -397,7 +399,11 @@ VM 自己結束時（monitor 收到事件）：
 - 收到 `Exit` 或丟掉 handle 時，工作階段就不再計入活動。
 - SSH 連線斷了（例如 sshd 重啟）會在下一次需要時重連一次。
 - 內部的 SSH 工作（掛載、時鐘、佈建）不算使用者工作階段。
-- `open_service(argv)`：daemon 自己的程式（`cm-mcp hub`、`attach`、`write-config`，見 `docs/mcp.md`）。Linux 不是 `Ready` 就回 `NotRunning`，不會開機、不等佈建、不算活動，所以不會讓閒置的帳號一直開著；cwd 固定是 Linux 的 `/`（不經 Windows 的路徑對應）。
+- `open_service(argv)`：daemon 自己的程式（`cm-mcp hub`、`write-config`，見 `docs/mcp.md`）。Linux 不是 `Ready` 就回 `NotRunning`，不會開機、不等佈建、不算活動，所以不會讓閒置的帳號一直開著；cwd 固定是 Linux 的 `/`（不經 Windows 的路徑對應）。
+- `open_mcp_connection(argv)`：和 `open_service` 一樣，只給 `cm-mcp attach` 用，走自己的 SSH 連線（`mcp_connections.rs`，2026-12-31）：一條最多帶 192 個，最多 3 條，合計 576 個，比一個帳號的上限（512 條）多。
+  - 要用時才開，前面的有空位就先用前面的；沒有程式的那條，下一次有人要連線而用不到它時關掉。同時要連線的一起等一條，不會各開各的；這一條開不起來，等著的一起回報，不會排隊重試同一件事，原因只在 log 說一次。
+  - 剛斷掉或拒絕的那條會跳過、換下一條；斷掉的只影響它自己帶的程式。
+  - 屬於那次開機的 `Machine`：停止、當機、重新開機時一起結束。呼叫者不等了，已經送出的啟動仍會做完再關掉，不會在 Linux 留下沒人管的程式。
 - 對話查詢 helper 也是這裡自己開的服務工作階段（沒有終端機、不算活動），每次開機最多一個，見〈閒置時的 CPU〉。
 - `cm_instance::guest_path(host)`／`host_path(guest)`：主機路徑與 Linux 路徑的對應（Mac 上相同；Windows 是 `/mnt/cm-host/<磁碟>/…`）。`host_path` 拒絕含 `.`、`..`、空段落或控制字元的路徑。
 

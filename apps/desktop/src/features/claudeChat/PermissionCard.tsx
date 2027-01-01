@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { CornerDownLeft, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Provider } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { commandParts } from '@/ui/commandText';
 import { useCardDraft } from './cardDraft/cardDraftStore';
@@ -13,6 +14,7 @@ import { ChatButton } from './kit/ChatButton';
 import { ICON_XS } from './kit/icons';
 import { Markdown } from './Markdown';
 import styles from './PermissionCard.module.css';
+import { isAgyCard, isSubagents } from './permission/agyLines';
 import {
   type CardLine,
   overwritten,
@@ -33,7 +35,7 @@ import {
   offeredModes,
   type PlanFollowMode,
 } from './plan/planFollowUp';
-import { plansOnByItself } from './provider';
+import { plansOnByItself, stopsOnDenial, tellsOverwriting } from './provider';
 import { firstQuestion, QuestionCard } from './QuestionCard';
 import { SessionCard } from './subSession/SessionCard';
 import { useAgentName, useHasTabTerminal, useTabProvider } from './tabProvider';
@@ -57,9 +59,16 @@ export interface RequestCardProps {
 /** Fields shown first, as they are, before the rest of what a call was given. */
 const LEAD_FIELDS = ['command', 'file_path', 'url', 'path'] as const;
 
+/** What a call acts on; lines of the card that stand in its `description` as well are not that. */
+function targetOf({ input, words }: RequestItem): string {
+  if (!isAgyCard(words) || !isRecord(input)) return toolTarget(input).short;
+  const { description: _lines, ...given } = input;
+  return toolTarget(given).short;
+}
+
 function permissionTitle(item: RequestItem, t: TFunction): string {
   const worded = item.words ? subjectWords(item.words, t) : null;
-  const target = worded ?? toolTarget(item.input).short;
+  const target = worded ?? targetOf(item);
   const tool = toolLabel(item.tool);
   return target
     ? t('chat.permission.titleTarget', { tool, target })
@@ -164,9 +173,10 @@ function Said({ item: { words, input } }: { item: RequestItem }) {
 function untold(
   { tool, words }: Pick<RequestItem, 'tool' | 'words'>,
   diff: InputDiff | null,
+  provider: Provider,
   t: TFunction,
 ): string | null {
-  if (tool === 'Write') return t('chat.permission.overwrites');
+  if (tool === 'Write' && !tellsOverwriting(provider)) return t('chat.permission.overwrites');
   if (diff?.isEverywhere) return t('chat.permission.everywhere');
   return words ? overwritten(words, t) : null;
 }
@@ -186,13 +196,14 @@ function InputDetails({
   const { t } = useTranslation();
   const hasTerminal = useHasTabTerminal(tabId);
   const name = useAgentName(tabId);
+  const provider = useTabProvider(tabId);
   const cut = cutInput(input);
   const diff = cut === null ? inputDiff(tool, input) : null;
   const given = diff ? '' : (cut ?? fullInput(input) ?? '');
   const text = given && words ? withLines(given, words, t) : given;
   const read = diff ? [diff.path, ...diff.lines.map((line) => line.text)].join('\n') : text;
   const hasHidden = useMemo(() => commandParts(read).some((part) => part.isHidden), [read]);
-  const beyond = untold({ tool, words }, diff, t);
+  const beyond = untold({ tool, words }, diff, provider, t);
   if (!diff && !given) return null;
   return (
     <>
@@ -317,6 +328,8 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
 function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
   const { t } = useTranslation();
   const name = useAgentName(tabId);
+  const stops = stopsOnDenial(useTabProvider(tabId));
+  const takesReason = !stops || !isSubagents(item.words);
   const refusal = useRefusalNote(tabId, item.id);
   const allowButton = useRef<HTMLButtonElement>(null);
   const isFirst = position === 1;
@@ -340,6 +353,7 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
           note={refusal}
           label={t('chat.permission.reasonLabel', { name })}
           placeholder={t('chat.permission.reasonPlaceholder')}
+          hint={stops ? t('agy.chat.denial.note') : undefined}
           onSend={denyWithNote}
         />
       )}
@@ -352,7 +366,7 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
             </div>
             <div className={styles.accept}>
               <ChatButton variant="danger" onPress={denyWithNote}>
-                {t('chat.permission.denySend')}
+                {t(stops && refusal.words ? 'agy.chat.denial.send' : 'chat.permission.denySend')}
               </ChatButton>
             </div>
           </>
@@ -360,9 +374,11 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
           <>
             <div className={styles.refuse}>
               <ChatButton onPress={deny}>{t('chat.deny')}</ChatButton>
-              <ChatButton variant="ghost" onPress={() => refusal.setIsOpen(true)}>
-                {t('chat.permission.denyWithReason')}
-              </ChatButton>
+              {takesReason && (
+                <ChatButton variant="ghost" onPress={() => refusal.setIsOpen(true)}>
+                  {t('chat.permission.denyWithReason')}
+                </ChatButton>
+              )}
             </div>
             <div className={styles.accept}>
               <PermissionOptions tabId={tabId} item={item} />

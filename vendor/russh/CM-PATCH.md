@@ -4,7 +4,7 @@
 
 ## 為什麼要改
 
-原版 client 收到 channel 資料時，先補滿那個 channel 的視窗，再 `await` 送進 channel 的 bounded queue。只要有一個 channel 的資料沒人讀（例如輸出接到不捲動的 `less`），queue 一滿，整個 session loop 就停在那裡：其他 channel 的資料、視窗調整、keepalive 全部跟著停。Claude Manager 每台 VM 只有一條 SSH 連線，等於整個帳號卡住。
+原版 client 收到 channel 資料時，先補滿那個 channel 的視窗，再 `await` 送進 channel 的 bounded queue。只要有一個 channel 的資料沒人讀（例如輸出接到不捲動的 `less`），queue 一滿，整個 session loop 就停在那裡：其他 channel 的資料、視窗調整、keepalive 全部跟著停。Claude Manager 一個帳號的終端機都在同一條 SSH 連線上（MCP 連線另有幾條，每條最多 192 個），等於整個帳號卡住。
 
 上游的立場是「應用程式必須一直讀」（[#730](https://github.com/Eugeny/russh/pull/730) 已被拒絕），但連到應用程式之外的讀取端（終端機、App、MCP 程式、連接埠轉送的 TCP 用戶端）時做不到。
 

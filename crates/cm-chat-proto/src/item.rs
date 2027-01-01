@@ -153,12 +153,17 @@ pub mod notice {
     pub const HISTORY_FAILED: &str = "history_failed";
     pub const HISTORY_PARTIAL: &str = "history_partial";
     /// The turn ended in an error; [`DETAIL`] holds the CLI's words. When a used-up limit ended
-    /// it, [`KIND`] is [`USAGE_LIMIT`], with its [`WINDOW`] and [`RESETS_AT`] where known.
+    /// it, [`KIND`] is [`USAGE_LIMIT`], with its [`WINDOW`] and [`RESETS_AT`] where known, and its
+    /// [`GROUP`] where models have limits of their own. The other kinds are [`SUSPENDED`],
+    /// [`KEY_REFUSED`], [`SIGNED_OUT`] and [`KEPT_RETRYING`].
     pub const TURN_ERROR: &str = "turn_error";
     /// [`TASKS`] says how many tasks go on in the background, where any do.
     pub const TURN_STOPPED: &str = "turn_stopped";
     /// Cut short only so that the person's message is answered at once.
     pub const TURN_STOPPED_FOR_PERSON: &str = "turn_stopped_for_person";
+    /// The person turned an action down, and with that the whole turn ended, as it does with
+    /// Antigravity.
+    pub const TURN_STOPPED_BY_DENIAL: &str = "turn_stopped_by_denial";
     /// The turn ended with what the conversation ran on, which was started again since.
     pub const TURN_INTERRUPTED: &str = "turn_interrupted";
     /// Events from the bridge were lost; [`LOST`] says how many.
@@ -191,6 +196,17 @@ pub mod notice {
     pub const TASKS: &str = "tasks";
     pub const KIND: &str = "kind";
     pub const USAGE_LIMIT: &str = "usage_limit";
+    /// The provider switched the service off for whoever is signed in: [`DETAIL`] is its own
+    /// sentence, and [`PAGE`] where to appeal. Neither goes to a phone.
+    pub const SUSPENDED: &str = "suspended";
+    pub const KEY_REFUSED: &str = "key_refused";
+    pub const SIGNED_OUT: &str = "signed_out";
+    /// The program could not read the answers, asked again and again without a word, and was
+    /// stopped before it used up more.
+    pub const KEPT_RETRYING: &str = "kept_retrying";
+    pub const PAGE: &str = "page";
+    /// The models that share a used-up limit, such as `gemini`.
+    pub const GROUP: &str = "group";
     /// Claude Code's name for a limit's window, such as `five_hour`.
     pub const WINDOW: &str = "window";
     pub const RESETS_AT: &str = "resetsAt";

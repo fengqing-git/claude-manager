@@ -230,12 +230,12 @@ async fn what_was_held_for_one_goes_with_it_once_it_is_deleted() {
     assert_eq!(kept_for(&world, PARENT), [CHILD, OTHER_CHILD]);
 
     // It goes on under its id after a `/clear`: only the conversation before that is gone.
-    world.rules().deleted(&deleted(CHILD));
+    world.rules().deleted(&deleted(CHILD), &HashSet::new());
     assert_eq!(kept_for(&world, PARENT), [CHILD, OTHER_CHILD]);
 
     child.script.account_stopping();
     world.puts_away(&child).await;
-    world.rules().deleted(&deleted(CHILD));
+    world.rules().deleted(&deleted(CHILD), &HashSet::new());
     assert_eq!(kept_for(&world, PARENT), [OTHER_CHILD]);
     let deadline = tokio::time::Instant::now() + PATIENCE;
     loop {
@@ -276,7 +276,7 @@ async fn what_is_on_disk_goes_with_the_conversations_that_are_deleted() {
         &of(&[PARENT, OTHER_CHILD]),
     );
 
-    world.rules().deleted(&deleted(PARENT));
+    world.rules().deleted(&deleted(PARENT), &HashSet::new());
     assert!(outbox::load(&folder, PARENT).is_empty());
     assert!(kept_for(&world, PARENT).is_empty());
     assert_eq!(kept_for(&world, ABOVE), [OTHER_CHILD]);

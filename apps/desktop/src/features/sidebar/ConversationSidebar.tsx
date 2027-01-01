@@ -52,6 +52,7 @@ import {
   projectRowKey,
   type ShellNode,
   type SidebarNode,
+  tabsOf,
 } from './sidebarTree';
 import { startInFolder } from './startInFolder';
 import { useBackgroundRuns } from './useBackgroundRuns';
@@ -97,7 +98,7 @@ function keepsInSight(
 ): boolean {
   if (node.key === current) return true;
   if (isTaskRow(node)) return false;
-  if (node.tab && isLiveTab(node.tab)) return true;
+  if (tabsOf(node).some(isLiveTab)) return true;
   if (node.kind === 'conversation') {
     if (node.indexed?.isOpen || (node.session && runs.has(node.session))) return true;
   }
@@ -209,7 +210,7 @@ export function ConversationSidebar({
     else search.current?.blur();
     pick(node.key);
     const shown = useTerminalStore.getState().active[slot];
-    if (shown && !isTaskRow(node) && node.tab?.id === shown) requestTerminalFocus(shown);
+    if (shown && tabsOf(node).some((tab) => tab.id === shown)) requestTerminalFocus(shown);
   };
 
   /** A project folded or unfolded by its arrow or the ← → keys is chosen as by a click. */

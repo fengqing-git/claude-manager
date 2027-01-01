@@ -52,6 +52,8 @@ pub(super) struct Met {
     has_more: Option<InstanceId>,
     /// The person has it tried again, and nothing was done about it yet.
     is_asked: bool,
+    /// The conversation Claude Code asked whose it is, and in which account.
+    asked_whose: Option<(InstanceId, String)>,
 }
 
 /// The account whose record the goal waits for, and why.
@@ -91,12 +93,23 @@ impl Slot {
     /// The person has it tried again. Whose Linux has more of it stays known.
     pub(super) fn ask_for_record(&self) {
         let mut met = lock(&self.record);
-        let has_more = met.has_more;
         *met = Met {
-            has_more,
+            has_more: met.has_more,
             is_asked: true,
+            asked_whose: met.asked_whose.take(),
             ..Met::default()
         };
+    }
+
+    /// Claude Code asks in `account` whose `session` is, and nobody answers it there.
+    pub(super) fn was_asked_whose(&self, account: InstanceId, session: &str) {
+        lock(&self.record).asked_whose = Some((account, session.to_owned()));
+    }
+
+    pub(super) fn is_asked_whose(&self, account: InstanceId, session: &str) -> bool {
+        let met = lock(&self.record);
+        let asked = met.asked_whose.as_ref();
+        asked.is_some_and(|(at, of)| *at == account && of.eq_ignore_ascii_case(session))
     }
 
     /// Whether `last`'s Linux was last seen to have more of the conversation than this computer.
@@ -245,7 +258,7 @@ impl Leads {
         let before = goal.lead.as_ref();
         let is_same = before == Some(&lead.worker());
         let last = match (lead.provider, before) {
-            (Provider::Codex, _) => {
+            (Provider::Codex | Provider::Antigravity, _) => {
                 let is_gone = is_same && slot.refusals(session) > 0;
                 return if is_gone {
                     Record::Missing

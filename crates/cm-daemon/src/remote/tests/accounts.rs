@@ -286,7 +286,7 @@ async fn a_reached_limit_and_its_end_reach_the_phone_that_asked_for_them() {
     );
 }
 
-fn alert_of(window: &str, event: AlertEvent) -> QuotaAlert {
+pub(super) fn alert_of(window: &str, event: AlertEvent) -> QuotaAlert {
     QuotaAlert {
         kind: window.to_owned(),
         ..alert(event)

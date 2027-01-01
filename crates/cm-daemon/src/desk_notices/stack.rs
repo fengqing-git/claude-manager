@@ -414,6 +414,11 @@ impl Stack {
             }
         }
         for (id, entry) in &self.entries {
+            let is_told = |by: &String| self.entries.contains_key(by);
+            if entry.ready_at > at.now && entry.card.told_by.iter().any(is_told) {
+                gone.push((id.clone(), DeskNoticeEnd::Over));
+                continue;
+            }
             let of = entry.card.lasts;
             if of == Lasts::Standing || entry.is_in_sight || entry.ready_at > at.now {
                 continue;

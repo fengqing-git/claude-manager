@@ -9,6 +9,7 @@ mod client;
 mod desktop;
 mod establish;
 mod held;
+mod left_out;
 mod linked;
 mod options;
 mod recovery;

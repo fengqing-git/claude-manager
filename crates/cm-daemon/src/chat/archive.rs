@@ -11,8 +11,8 @@
 //! several of them see is read once, and what is in it says which accounts see it
 //! (`owners.rs`).
 //!
-//! A conversation with Codex has no such record: the list has those the account's Codex listed
-//! last, from the database.
+//! A conversation with Codex or agy has no such record: the list has those the account's own
+//! listed last, from the database.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,21 +22,26 @@ use std::time::Duration;
 use async_trait::async_trait;
 use cm_chat_proto::SubSessionRefusal;
 use cm_conversations::history::{Ask, FarError, HistoryError, LinuxOnly, ListSource, Storage};
-use cm_conversations::{HEAD_SCAN, Judge, Registered, Rules, Verdict};
+use cm_conversations::{HEAD_SCAN, Judge, Place, Registered, Rules, Verdict};
 use cm_model::Provider;
 use cm_proto::chat::{ChatListEntry, ChatRef, InstanceId};
 use cm_proto::{ApiError, ClaudeEngine, ErrorCode, InstanceState, InstanceTarget, TeamMemberRef};
-use cm_store::CodexThreadRecord;
+use cm_store::{CodexThreadRecord, ConversationCopyRecord, ProviderConversation};
 use tokio::sync::broadcast;
 
+use super::agy_past::AgySource;
 use super::owners::{Sharing, share_out, sharers};
 pub(crate) use super::record_lookup::RecordPlace;
 use super::record_lookup::{Records, here, records_in};
 use super::refusals::unknown_chat;
 use super::session_owner::{self, Taker};
-use super::sub_sessions::{NearLimit, codex_problem};
+use super::sub_sessions::{NearLimit, codex_problem, provider_problem, running_in};
+use crate::agy::conversations;
 use crate::codex::{CodexAccounts, kept};
+use crate::conversations::is_made_title;
 use crate::daemon::Daemon;
+use crate::store_handle::StoreHandle;
+use crate::team::sign_in_trouble;
 
 const MAX_FOLDERS: usize = 10_000;
 /// Records sampled to tell whether a library folder belongs to a shared folder.
@@ -47,6 +52,13 @@ const OPEN_WAIT: Duration = Duration::from_millis(1500);
 /// How long looking for a conversation in an account's records may take: one of its shared
 /// folders may be on a disk that does not answer.
 const SEEN_WAIT: Duration = Duration::from_millis(1500);
+/// How long agy may take to tell of a conversation, where a copy can be read instead.
+const AGY_PATIENCE: Duration = Duration::from_secs(8);
+/// The same where there is none: less than whoever asks waits.
+const AGY_ASKED: Duration = Duration::from_secs(25);
+/// How long a conversation that may choose its agent waits for how Claude is signed in to be read
+/// once more.
+const LOOK_WAIT: Duration = Duration::from_secs(3);
 
 /// A page of recent conversations.
 #[derive(Debug, Default)]
@@ -91,6 +103,10 @@ pub(crate) trait Archive: Send + Sync {
     async fn task_load(&self, _instance: cm_model::InstanceId) -> TaskLoad {
         TaskLoad::default()
     }
+    /// Where it is kept who is whose sub-session (`crate::conversations::Links`), and changed.
+    fn links(&self) -> Option<StoreHandle> {
+        None
+    }
     /// Keeps that `session` is a sub-session of `parent`, started with `title`.
     async fn link(
         &self,
@@ -99,10 +115,6 @@ pub(crate) trait Archive: Send + Sync {
         _parent: &str,
         _title: &str,
     ) {
-    }
-    /// The conversation `session` was started from, as the account keeps its links.
-    async fn parent_of(&self, _instance: cm_model::InstanceId, _session: &str) -> Option<String> {
-        None
     }
     /// The conversation that went by `former` goes by `session` from now on: the title and the
     /// pin the person gave it go along.
@@ -125,7 +137,8 @@ pub(crate) trait Archive: Send + Sync {
         Ok(())
     }
     /// Whom `instance` has, Claude first: a new conversation is with the first unless it names
-    /// another.
+    /// another. Where there is a choice, what [`Self::agent_problem`] says next of Claude was
+    /// looked at again.
     async fn providers(&self, _instance: cm_model::InstanceId) -> Vec<Provider> {
         vec![Provider::Claude]
     }
@@ -153,10 +166,23 @@ pub(crate) trait Archive: Send + Sync {
     fn agent_changes(&self) -> Option<broadcast::Receiver<cm_model::InstanceId>> {
         None
     }
+    /// The same of the agents that are kept the general way.
+    fn provider_changes(&self) -> Option<broadcast::Receiver<cm_model::InstanceId>> {
+        None
+    }
     /// Whether `session` is one of `instance`'s conversations with Codex: one that it opened or
     /// made here lately, as last listed, or as kept.
     async fn is_codex_thread(&self, _instance: cm_model::InstanceId, _session: &str) -> bool {
         false
+    }
+    /// Whose `session`, one of `instance`'s, was noted to be before anybody saw it, as those of
+    /// every provider after Codex are; none where nobody noted it.
+    async fn noted_provider(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+    ) -> Option<Provider> {
+        None
     }
     /// All of `instance`'s conversations with Codex, as last listed: archived ones too, the last
     /// spoken in first.
@@ -172,6 +198,33 @@ pub(crate) trait Archive: Send + Sync {
         _instance: cm_model::InstanceId,
         _session: &str,
     ) -> Result<CodexSource, ApiError> {
+        Err(unknown_chat())
+    }
+    /// All of `instance`'s conversations with its agy that a list may show, the last spoken in first.
+    async fn agy_conversations(
+        &self,
+        _instance: cm_model::InstanceId,
+    ) -> Result<Vec<ProviderConversation>, ApiError> {
+        Ok(Vec::new())
+    }
+    /// Where the past of one of them is. `is_first`: nobody read any of it just now, so what is kept
+    /// of it is brought up to date where agy can be asked.
+    async fn agy_source(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+        _is_first: bool,
+    ) -> Result<AgySource, ApiError> {
+        Err(unknown_chat())
+    }
+    /// Has `instance`'s agy copy one of its conversations, all of it or `until` a message; what the
+    /// copy is called.
+    async fn fork_agy(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+        _until: Option<conversations::Until>,
+    ) -> Result<String, ApiError> {
         Err(unknown_chat())
     }
     /// Where a conversation of `instance`'s may start for `folder`: a folder shared with it, as
@@ -192,6 +245,20 @@ pub(crate) trait Archive: Send + Sync {
         _session: &str,
     ) -> Result<bool, ApiError> {
         Ok(true)
+    }
+    /// Which of `sessions` that is so of, looked for all at once.
+    async fn sees_which(
+        &self,
+        instance: cm_model::InstanceId,
+        sessions: HashSet<String>,
+    ) -> Result<HashSet<String>, ApiError> {
+        let mut seen = HashSet::new();
+        for session in sessions {
+            if self.sees(instance, &session).await? {
+                seen.insert(session);
+            }
+        }
+        Ok(seen)
     }
     /// Where `instance`'s record of `session` says it ran, as this computer names it; none
     /// when the account has no such record here, or it says nothing of a folder.
@@ -277,6 +344,12 @@ impl DaemonArchive {
     }
 }
 
+/// How many sub-sessions run in `instance`: conversations here, by the account's links, and the
+/// terminals and leads that say of themselves that they count as one.
+pub(crate) fn sub_sessions_in(daemon: &Daemon, instance: cm_model::InstanceId) -> usize {
+    running_in(&daemon.chat, instance) + daemon.team.sub_session_count(instance)
+}
+
 pub(super) fn model_id(instance: InstanceId) -> cm_model::InstanceId {
     cm_model::InstanceId::from(instance.as_uuid())
 }
@@ -321,6 +394,43 @@ async fn with_codex(
     Ok(listed.map(|thread| placed(thread, rules)).collect())
 }
 
+/// The same with agy.
+async fn with_agy(
+    daemon: &Daemon,
+    id: cm_model::InstanceId,
+    rules: &Rules,
+) -> Result<Vec<LinuxOnly>, ApiError> {
+    let noted = daemon
+        .store
+        .call(move |store| conversations::in_list(store, id))
+        .await?;
+    let placed = |one: ProviderConversation| {
+        let place = rules.place(&one.cwd);
+        LinuxOnly {
+            title: one.title.or(one.preview).unwrap_or_default(),
+            session: one.conversation,
+            project: place.project,
+            worktree: place.worktree,
+            updated_at: one.updated_at,
+            is_headless: one.is_headless,
+        }
+    };
+    Ok(noted.into_iter().map(placed).collect())
+}
+
+/// One of them, as it was noted last.
+async fn agy_conversation(
+    daemon: &Daemon,
+    id: cm_model::InstanceId,
+    session: &str,
+) -> Result<Option<ProviderConversation>, ApiError> {
+    let noted = daemon
+        .store
+        .call(move |store| conversations::in_list(store, id))
+        .await?;
+    Ok(noted.into_iter().find(|one| one.conversation == session))
+}
+
 /// One of them, as its Codex listed it last; an archived one too.
 async fn codex_thread(
     daemon: &Daemon,
@@ -334,8 +444,8 @@ async fn codex_thread(
         .await
 }
 
-fn place_of(thread: &CodexThreadRecord, rules: &Rules) -> RecordPlace {
-    let place = rules.place(&thread.cwd);
+fn place_of(cwd: &str, rules: &Rules) -> RecordPlace {
+    let place = rules.place(cwd);
     RecordPlace {
         cwd: place.cwd,
         project: place.project,
@@ -352,6 +462,18 @@ fn placed(thread: CodexThreadRecord, rules: &Rules) -> LinuxOnly {
         worktree: place.worktree,
         updated_at: thread.updated_at,
         is_headless: thread.is_headless,
+    }
+}
+
+/// `entry` is of a copy for another account: it is listed as the conversation it goes on from,
+/// `place` being where that one is, if the account has that folder.
+fn goes_on_from(entry: &mut ChatListEntry, copy: &ConversationCopyRecord, place: Option<&Place>) {
+    if is_made_title(copy, &entry.title) {
+        entry.title = copy.title.clone().unwrap_or_default();
+    }
+    if let Some(place) = place.filter(|place| entry.is_linux_only || !place.is_linux_only) {
+        entry.project.clone_from(&place.project);
+        entry.worktree.clone_from(&place.worktree);
     }
 }
 
@@ -457,8 +579,12 @@ impl Archive for DaemonArchive {
             .and_then(|instance| instance.task_limit);
         TaskLoad {
             limit,
-            load: daemon.team.sub_session_count(instance) + daemon.crew.working_in(instance),
+            load: sub_sessions_in(&daemon, instance) + daemon.crew.working_in(instance),
         }
+    }
+
+    fn links(&self) -> Option<StoreHandle> {
+        Some(self.daemon().ok()?.store.clone())
     }
 
     async fn link(&self, instance: cm_model::InstanceId, session: &str, parent: &str, title: &str) {
@@ -471,7 +597,9 @@ impl Archive for DaemonArchive {
             parent: Some(parent.to_owned()),
             title: Some(title.to_owned()),
         };
-        if let Err(error) = crate::conversations::link(&daemon, params).await {
+        // The person may have put it elsewhere while it came up.
+        let linking = crate::conversations::Linking::Remembered;
+        if let Err(error) = crate::conversations::link(&daemon, params, linking).await {
             tracing::warn!(code = ?error.code, "a sub-session could not be linked to its conversation");
         }
     }
@@ -484,19 +612,6 @@ impl Archive for DaemonArchive {
         if let Err(error) = carried.await {
             tracing::warn!(%instance, code = %error.code, "a conversation got its id without the title or the pin it had");
         }
-    }
-
-    async fn parent_of(&self, instance: cm_model::InstanceId, session: &str) -> Option<String> {
-        let daemon = self.daemon().ok()?;
-        let links = daemon
-            .store
-            .call(move |store| store.conversation_links(instance))
-            .await
-            .ok()?;
-        links
-            .into_iter()
-            .find(|link| link.session == session)
-            .map(|link| link.parent)
     }
 
     async fn recent(
@@ -518,23 +633,31 @@ impl Archive for DaemonArchive {
         let is_every_account = instance.is_none();
         let mut sources = Vec::new();
         let mut up = Vec::new();
-        let mut links = Vec::new();
-        let mut codexs = HashSet::new();
+        let mut copies = HashMap::new();
+        let mut others = HashMap::new();
         for id in &ids {
             let id = *id;
             let (mut listed, is_running) = source(&daemon, id).await?;
             let with_codex = with_codex(&daemon, id, &listed.rules).await?;
-            codexs.extend(with_codex.iter().map(|thread| thread.session.clone()));
-            listed.linux_only.extend(with_codex);
+            let with_agy = with_agy(&daemon, id, &listed.rules).await?;
+            for (provider, with) in [
+                (Provider::Codex, with_codex),
+                (Provider::Antigravity, with_agy),
+            ] {
+                others.extend(with.iter().map(|one| (one.session.clone(), provider)));
+                listed.linux_only.extend(with);
+            }
+            let copied = daemon
+                .store
+                .call(move |store| store.conversation_copies(id));
+            copies.extend(copied.await?.into_iter().map(|copy| {
+                let place = copy.cwd.as_deref().map(|cwd| listed.rules.place(cwd));
+                ((id, copy.session.clone()), (copy, place))
+            }));
             sources.push(listed);
             if is_running {
                 up.push(InstanceId::from(id.as_uuid()));
             }
-            let of = daemon
-                .store
-                .call(move |store| store.conversation_links(id))
-                .await?;
-            links.extend(of.into_iter().map(|link| (id, link.session, link.parent)));
         }
         let logs: Vec<(cm_model::InstanceId, PathBuf)> = ids
             .iter()
@@ -570,13 +693,12 @@ impl Archive for DaemonArchive {
         .map_err(|error| from_history(&error))?;
         let mut recent = page.recent;
         for entry in &mut recent {
-            // A session is one conversation of this computer, under whichever account.
-            entry.parent = links
-                .iter()
-                .find(|(_, session, _)| *session == entry.chat.session)
-                .map(|(_, _, parent)| parent.clone());
-            if codexs.contains(&entry.chat.session) {
-                entry.provider = cm_proto::chat::Provider::Codex;
+            let of = (model_id(entry.chat.instance), entry.chat.session.clone());
+            if let Some((copy, place)) = copies.get(&of) {
+                goes_on_from(entry, copy, place.as_ref());
+            }
+            if let Some(provider) = others.get(&entry.chat.session) {
+                entry.provider = cm_proto::provider::wire(*provider);
                 entry.is_linux_only = false;
             }
         }
@@ -651,17 +773,23 @@ impl Archive for DaemonArchive {
 
     async fn providers(&self, instance: cm_model::InstanceId) -> Vec<Provider> {
         let found = match self.daemon() {
-            Ok(daemon) => crate::resolve::instance(&daemon, &instance.to_string()).await,
+            Ok(daemon) => crate::resolve::instance(&daemon, &instance.to_string())
+                .await
+                .map(|account| (daemon, account)),
             Err(error) => Err(error),
         };
-        match found {
-            Ok(account) => Provider::ALL
-                .into_iter()
-                .filter(|provider| account.has(*provider))
-                .collect(),
-            // What starts there says why it can't.
-            Err(_) => vec![Provider::Claude],
+        // What starts there says why it can't.
+        let Ok((daemon, account)) = found else {
+            return vec![Provider::Claude];
+        };
+        let agents: Vec<Provider> = account.providers().collect();
+        if account.has_claude && agents.len() > 1 {
+            // Whoever may choose Claude is told next what is in its way (`agent_problem`). What is
+            // read too late for this one counts for the next.
+            let look = sign_in_trouble(&daemon, account.id, None);
+            let _ = tokio::time::timeout(LOOK_WAIT, look).await;
         }
+        agents
     }
 
     fn agent_problem(
@@ -681,6 +809,10 @@ impl Archive for DaemonArchive {
                 Some(status) => codex_problem(&status),
                 None => Some(SubSessionRefusal::NotInstalled),
             },
+            Provider::Antigravity => match daemon.antigravity.status(instance) {
+                Some(status) => provider_problem(&status),
+                None => Some(SubSessionRefusal::NotInstalled),
+            },
         }
     }
 
@@ -697,12 +829,20 @@ impl Archive for DaemonArchive {
                 daemon.codex.need_quota(instance);
                 TeamMemberRef::Codex(instance)
             }
+            Provider::Antigravity => {
+                daemon.antigravity.need_quota(instance);
+                TeamMemberRef::Antigravity(instance)
+            }
         };
         NearLimit::of(daemon.crew.nearly_full(&worker, engine))
     }
 
     fn agent_changes(&self) -> Option<broadcast::Receiver<cm_model::InstanceId>> {
         Some(self.daemon().ok()?.codex.changes())
+    }
+
+    fn provider_changes(&self) -> Option<broadcast::Receiver<cm_model::InstanceId>> {
+        Some(self.daemon().ok()?.antigravity.changes())
     }
 
     async fn is_codex_thread(&self, instance: cm_model::InstanceId, session: &str) -> bool {
@@ -729,6 +869,23 @@ impl Archive for DaemonArchive {
         tokio::task::spawn_blocking(is_kept).await.unwrap_or(false)
     }
 
+    async fn noted_provider(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+    ) -> Option<Provider> {
+        let daemon = self.daemon().ok()?;
+        let session = session.to_owned();
+        let noted = daemon
+            .store
+            .call(move |store| store.provider_of_conversation(instance, &session))
+            .await;
+        noted.unwrap_or_else(|error| {
+            tracing::warn!(%instance, code = %error.code, "could not tell whose a conversation is");
+            None
+        })
+    }
+
     async fn codex_threads(
         &self,
         instance: cm_model::InstanceId,
@@ -753,6 +910,52 @@ impl Archive for DaemonArchive {
         })
     }
 
+    async fn agy_conversations(
+        &self,
+        instance: cm_model::InstanceId,
+    ) -> Result<Vec<ProviderConversation>, ApiError> {
+        let daemon = self.daemon()?;
+        let noted = daemon
+            .store
+            .call(move |store| conversations::in_list(store, instance));
+        noted.await
+    }
+
+    async fn agy_source(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+        is_first: bool,
+    ) -> Result<AgySource, ApiError> {
+        let daemon = self.daemon()?;
+        let folder = daemon.paths.instance_dir(instance);
+        let stale = if is_first {
+            let (kept_in, one) = (folder.clone(), session.to_owned());
+            let is_kept = move || conversations::written(&kept_in, &one).is_some();
+            let is_kept = tokio::task::spawn_blocking(is_kept).await.unwrap_or(false);
+            let patience = if is_kept { AGY_PATIENCE } else { AGY_ASKED };
+            let taking = conversations::take_in_within(&daemon, instance, session, patience);
+            taking.await.err()
+        } else {
+            None
+        };
+        Ok(AgySource {
+            folder,
+            listed: agy_conversation(&daemon, instance, session).await?,
+            stale,
+        })
+    }
+
+    async fn fork_agy(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+        until: Option<conversations::Until>,
+    ) -> Result<String, ApiError> {
+        let daemon = self.daemon()?;
+        conversations::fork_in_time(&daemon, instance, session, until).await
+    }
+
     async fn start_folder(
         &self,
         instance: cm_model::InstanceId,
@@ -775,18 +978,34 @@ impl Archive for DaemonArchive {
             .map_err(|_| ApiError::internal("the account's records were not read in time"))?
     }
 
+    async fn sees_which(
+        &self,
+        instance: cm_model::InstanceId,
+        sessions: HashSet<String>,
+    ) -> Result<HashSet<String>, ApiError> {
+        let daemon = self.daemon()?;
+        let looking = super::record_lookup::sees_which(&daemon, instance, sessions, SEEN_WAIT);
+        Ok(looking.await?.unwrap_or_default())
+    }
+
     async fn record_place(
         &self,
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<Option<RecordPlace>, ApiError> {
         let daemon = self.daemon()?;
-        let Some(thread) = codex_thread(&daemon, instance, session).await? else {
+        let cwd = match codex_thread(&daemon, instance, session).await? {
+            Some(thread) => Some(thread.cwd),
+            None => agy_conversation(&daemon, instance, session)
+                .await?
+                .map(|one| one.cwd),
+        };
+        let Some(cwd) = cwd else {
             return super::record_lookup::record_place(&daemon, instance, session).await;
         };
         let account = crate::resolve::instance(&daemon, &instance.to_string()).await?;
         let rules = crate::sharing::conversation_rules(&daemon, &account).await?;
-        Ok(Some(place_of(&thread, &rules)))
+        Ok(Some(place_of(&cwd, &rules)))
     }
 
     async fn is_open_in(
@@ -827,10 +1046,56 @@ impl Archive for DaemonArchive {
 #[cfg(test)]
 mod tests {
     use cm_conversations::Folder;
-    use cm_proto::chat::Timestamp;
+    use cm_proto::chat::{ConversationState, Timestamp};
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    /// Another account may have made it, which has other folders.
+    #[test]
+    fn a_copy_is_listed_where_its_original_was_if_the_account_has_that() {
+        let (all, below, elsewhere) = ("/Users/me/app", "/Users/me/app/web", "/home/me/app");
+        let copy = ConversationCopyRecord {
+            session: "2b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f".into(),
+            copied_from: None,
+            notes: None,
+            cwd: Some(all.into()),
+            title: Some("Release desk".into()),
+            is_title_custom: true,
+            made_title: Some("Plan the release (Branch)".into()),
+            copied_at: Timestamp::UNIX_EPOCH,
+            is_anothers: true,
+        };
+        for (shared, own, expected) in [
+            (vec![all], below, all),
+            (vec![below], below, below),
+            (vec![], elsewhere, all),
+        ] {
+            let folders = shared.iter().map(|path| Folder::new(path, path));
+            let rules = Rules::new(folders.collect());
+            let mut listed = ChatListEntry {
+                chat: ChatRef {
+                    instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
+                    session: copy.session.clone(),
+                },
+                provider: cm_proto::chat::Provider::Claude,
+                title: "Plan the release (Branch)".into(),
+                project: own.into(),
+                worktree: None,
+                updated_at: Timestamp::UNIX_EPOCH,
+                state: ConversationState::Finished,
+                need: None,
+                is_unseen: false,
+                is_linux_only: rules.place(own).is_linux_only,
+                parent: None,
+                is_headless: false,
+                previous: Vec::new(),
+            };
+            goes_on_from(&mut listed, &copy, Some(&rules.place(all)));
+            assert_eq!(listed.project, expected, "{shared:?}");
+            assert_eq!(listed.title, "Release desk");
+        }
+    }
 
     #[test]
     fn a_conversation_with_codex_is_listed_by_this_computers_name_of_its_folder() {
@@ -860,7 +1125,7 @@ mod tests {
             project: r"C:\Users\me\app".into(),
             worktree: Some("login".into()),
         };
-        assert_eq!(place_of(&thread, &rules), taken_up);
+        assert_eq!(place_of(&thread.cwd, &rules), taken_up);
         assert_eq!(placed(thread, &rules), listed);
     }
 }

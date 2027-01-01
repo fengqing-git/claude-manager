@@ -12,6 +12,9 @@ import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { DeleteConversationDialog } from './DeleteConversationDialog';
+import { useTerminalStore } from './terminalStore';
+
+vi.mock('./terminalRegistry', () => ({ disposeTerminal: vi.fn() }));
 
 const SESSION = '0192f7a0-0006-7000-8001-000000000005';
 const work = sampleInstance('work');
@@ -21,12 +24,15 @@ interface Shown {
   provider?: SaidProvider;
   /** What a deletion that goes through answers. */
   deleted?: ConversationDeleted;
+  /** Its two sides, where they are open. */
+  tab?: string;
+  terminal?: string;
 }
 
 /** The dialog, for a conversation at work in a terminal of the account. */
 function dialog(
   answers: readonly (ApiError | null)[],
-  { provider, deleted = { removed: 1 } }: Shown = {},
+  { provider, deleted = { removed: 1 }, tab = '', terminal = '' }: Shown = {},
 ) {
   const subject = { instance: ids.work, slot: 1, session: SESSION, title: '首頁載入速度' };
   showMove(subject, { kind: 'waiting', work: 'busy' });
@@ -45,10 +51,12 @@ function dialog(
     return refusal ? Promise.reject(refusal) : Promise.resolve(deleted);
   }) as DaemonClient['call']);
   const onOpenChange = vi.fn();
+  const { tabs } = useTerminalStore.getState();
   const rendered = renderWithProviders(
     <DeleteConversationDialog
       view={work}
-      tab={null}
+      tab={tabs[tab] ?? null}
+      terminal={tabs[terminal]}
       title={subject.title}
       session={SESSION}
       {...(provider ? { provider } : {})}
@@ -66,6 +74,7 @@ function dialog(
 
 afterEach(() => {
   dismissMove(moveKey(ids.work, SESSION));
+  useTerminalStore.getState().closeAll();
   toastQueue.clear();
 });
 
@@ -110,6 +119,59 @@ describe('what goes with it', () => {
   });
 });
 
+describe('one that goes on in a terminal beside its chat', () => {
+  it('is said to run, ended first and closed on both sides', async () => {
+    const { openTab, updateTab } = useTerminalStore.getState();
+    const folder = '/Users/me/Developer/app';
+    const tab = openTab(1, 'claude', folder, { chat: true, provider: 'codex', resume: SESSION });
+    const terminal = openTab(1, 'shell', folder, {
+      continues: { provider: 'codex', session: SESSION, folder },
+    });
+    updateTab(tab, { phase: 'exited' });
+    updateTab(terminal, { phase: 'ready' });
+    const { press, stops, unmount } = dialog([null], { provider: 'codex', tab, terminal });
+    expect(await screen.findByText(/會先結束再刪除/)).toBeVisible();
+    await press('結束並刪除');
+    await waitFor(() => expect(useTerminalStore.getState().order[1]).toEqual([]));
+    expect(stops).toEqual([true]);
+    unmount();
+  });
+
+  it('is not said to be ended where the terminal has it to itself, but where to end it', async () => {
+    const { openTab, updateTab } = useTerminalStore.getState();
+    const folder = '/Users/me/Developer/app';
+    const provider = 'antigravity';
+    const tab = openTab(1, 'claude', folder, { chat: true, provider, resume: SESSION });
+    const terminal = openTab(1, 'shell', folder, {
+      continues: { provider, session: SESSION, folder },
+    });
+    updateTab(terminal, { phase: 'ready' });
+    const there = { place: 'terminal', provider };
+    const refused = apiError('conversation_in_use', 'it goes on in a terminal', there);
+    const { press, stops, unmount } = dialog([refused, null], { provider, tab, terminal });
+    await press('刪除');
+    expect(await screen.findByText('這段對話正在終端機裡繼續')).toBeVisible();
+    expect(screen.getByText(/請先回到對話，或在那個終端機裡結束它/)).toBeVisible();
+    expect(screen.queryByText(/會先結束再刪除|請等它跑完/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '結束並刪除' })).toBeNull();
+    updateTab(terminal, { phase: 'exited' });
+    await press('刪除');
+    expect(await screen.findByText('已刪除「首頁載入速度」')).toBeVisible();
+    expect(stops).toEqual([false, false]);
+    unmount();
+  });
+
+  it('is said the same way of a terminal that only its Linux knows of', async () => {
+    const refused = apiError('conversation_in_use', 'agy has it open', { place: 'terminal' });
+    const { press, unmount } = dialog([refused], { provider: 'antigravity' });
+    await press('刪除');
+    expect(await screen.findByText('這段對話正在終端機裡繼續')).toBeVisible();
+    expect(screen.getByText(/請先回到對話，或在那個終端機裡結束它/)).toBeVisible();
+    expect(screen.queryByText(/請等它跑完/)).toBeNull();
+    unmount();
+  });
+});
+
 describe('what is said once it is done', () => {
   it('says it is gone', async () => {
     const { press, unmount } = dialog([null], { provider: 'codex' });
@@ -142,6 +204,20 @@ describe('what is said once it is done', () => {
     expect(screen.queryByRole('button', { name: '結束並刪除' })).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     // Once it is done there, the same button goes through.
+    await press('刪除');
+    expect(await screen.findByText('已刪除「首頁載入速度」')).toBeVisible();
+    expect(stops).toEqual([false, false]);
+    unmount();
+  });
+
+  it('leaves one that another program there has open to that program', async () => {
+    const elsewhere = apiError('conversation_in_use', 'agy has it open', { place: 'elsewhere' });
+    const { press, stops, unmount } = dialog([elsewhere, null], { provider: 'antigravity' });
+    await press('刪除');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '這個帳號的沙箱裡，還有別的程式開著這段對話，例如編輯器。請先在那裡關掉它，再刪除。',
+    );
+    expect(screen.queryByRole('button', { name: '結束並刪除' })).toBeNull();
     await press('刪除');
     expect(await screen.findByText('已刪除「首頁載入速度」')).toBeVisible();
     expect(stops).toEqual([false, false]);

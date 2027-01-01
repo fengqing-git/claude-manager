@@ -12,6 +12,7 @@ const INTERRUPTIONS = {
   idle: 'terminal.held.idle',
   daemon_restarted: 'terminal.held.serviceRestarted',
   claude_desktop: 'terminal.held.claudeDesktop',
+  terminal: 'terminal.held.terminal',
   otherVersion: 'terminal.held.otherVersion',
 } as const satisfies Record<Exclude<HeldEnd, 'exited'>, string>;
 

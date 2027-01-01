@@ -6,6 +6,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatHost } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
+import { patchChat } from '../chatTestKit';
 import { removeWorktree } from './worktreeActions';
 import {
   answerClose,
@@ -62,6 +63,17 @@ async function openInWorktree(name = 'fix-login', over: Partial<SessionWorktree>
   const opened = await openReadyChat();
   useChatStore.getState().setWorktree(opened.tabId, sessionWorktree(name, over));
   return opened;
+}
+
+/** The terminal the tab's conversation goes on in, its other side; it comes on screen. */
+function openBeside(tabId: string): string {
+  const session = useChatStore.getState().chats[tabId]?.sessionId ?? '';
+  const beside = terminal().openTab(1, 'shell', '/work/app', {
+    continues: { provider: 'codex', session, folder: worktreePath('fix-login') },
+    after: tabId,
+  });
+  terminal().updateTab(beside, { phase: 'ready' });
+  return beside;
 }
 
 /** Asks to close, and has the bridge say what the worktree holds. */
@@ -146,19 +158,6 @@ describe('closing a tab that needs no question', () => {
     });
     expect(bridge.close).not.toHaveBeenCalled();
     expect(outcomes).toEqual([]);
-  });
-
-  it('closes one that goes on in a terminal, whose worktree it still needs', async () => {
-    const { tabId, bridge } = await openInWorktree('fix-login', DIRTY);
-    const session = useChatStore.getState().chats[tabId]?.sessionId ?? '';
-    const beside = terminal().openTab(1, 'shell', '/work/app', {
-      continues: { provider: 'codex', session, folder: worktreePath('fix-login') },
-    });
-    requestCloseTab(tabId);
-    await settled();
-    expect(tabIds()).toEqual([beside]);
-    expect(bridge.sent('worktree_status')).toEqual([]);
-    expect(bridge.sent('worktree_remove')).toEqual([]);
   });
 
   it('closes a plain shell tab, and does nothing for a tab that is gone', async () => {
@@ -375,6 +374,85 @@ describe('closing a tab whose worktree holds work', () => {
   });
 });
 
+describe('closing a conversation that goes on in a terminal too', () => {
+  const SIDES = ['chat', 'terminal'] as const;
+
+  /** The conversation in its worktree, with both sides open; `asked` is the one to close it by. */
+  async function openBoth(side: (typeof SIDES)[number]) {
+    const { tabId, bridge } = await openInWorktree();
+    const beside = openBeside(tabId);
+    return { tabId, beside, bridge, asked: side === 'chat' ? tabId : beside };
+  }
+
+  it.each(SIDES)('closes both by its %s, with a worktree that holds nothing', async (side) => {
+    const { asked, bridge } = await openBoth(side);
+    await closeWith(asked, bridge, sessionWorktree('fix-login'));
+    expect(tabIds()).toEqual([]);
+    expect(bridge.waiting('worktree_remove')).toMatchObject([
+      { path: worktreePath('fix-login'), force: false, wait: true },
+    ]);
+  });
+
+  it.each(SIDES)('asks first about work, by its %s, and “cancel” leaves both', async (side) => {
+    const { tabId, beside, asked, bridge } = await openBoth(side);
+    await closeWith(asked, bridge, sessionWorktree('fix-login', DIRTY));
+    expect(ask()).toMatchObject({ tabId, name: 'fix-login', changes: 3, ahead: 2 });
+    expect(tabIds()).toEqual([tabId, beside]);
+    answerClose(tabId, 'cancel');
+    await settled();
+    expect(ask()).toBeNull();
+    expect(tabIds()).toEqual([tabId, beside]);
+    expect(bridge.sent('worktree_remove')).toEqual([]);
+  });
+
+  it.each(['keep', 'remove'] as const)('closes both sides on “%s”', async (answer) => {
+    const { tabId, bridge } = await openBoth('terminal');
+    await closeWith(tabId, bridge, sessionWorktree('fix-login', DIRTY));
+    answerClose(tabId, answer);
+    await settled();
+    expect(tabIds()).toEqual([]);
+    const said = answer === 'keep' ? 'worktree_release' : 'worktree_remove';
+    expect(bridge.waiting(said)).toMatchObject([{ path: worktreePath('fix-login'), wait: true }]);
+  });
+
+  it('closes a terminal alone once the chat is on another conversation, and a shell', async () => {
+    const { tabId, beside, bridge } = await openBoth('terminal');
+    const shell = terminal().openTab(1, 'shell', '/work/app');
+    patchChat(tabId, { sessionId: 'another' });
+    requestCloseTab(beside);
+    requestCloseTab(shell);
+    await settled();
+    expect(tabIds()).toEqual([tabId]);
+    expect(ask()).toBeNull();
+    expect(bridge.sent('worktree_status')).toEqual([]);
+  });
+
+  it.each<[string, (ids: readonly string[]) => void]>([
+    ['together', requestCloseTabs],
+    [
+      'one after the other',
+      (ids) => {
+        for (const id of ids) requestCloseTab(id);
+      },
+    ],
+  ])('moves the screen past both sides of one that goes too, closed %s', async (_name, close) => {
+    const kept = terminal().openTab(1, 'shell', '/work/app');
+    const { tabId, beside, bridge } = await openBoth('terminal');
+    const shown = terminal().openTab(1, 'shell', '/work/app');
+    const screens: (string | null | undefined)[] = [];
+    const stop = useTerminalStore.subscribe((state, previous) => {
+      if (state.active[1] !== previous.active[1]) screens.push(state.active[1]);
+    });
+    close([beside, shown]);
+    // Its terminal was on screen last, but git still looks at the worktree it goes with.
+    expect(tabIds()).toEqual([kept, tabId, beside]);
+    await bridge.answer('worktree_status', status(sessionWorktree('fix-login')));
+    stop();
+    expect(tabIds()).toEqual([kept]);
+    expect(screens).toEqual([kept]);
+  });
+});
+
 describe('closing a tab whose worktree could not be looked at', () => {
   it('asks, saying it could not check, when the bridge cannot say', async () => {
     const { tabId, bridge } = await openInWorktree('fix-login', DIRTY);
@@ -506,6 +584,17 @@ describe('a session that ends while its tab is being closed', () => {
     expect(tabIds()).toEqual([]);
     expect(ask()).toBeNull();
     expect(outcomes).toEqual([]);
+  });
+
+  it('closes at once when asked again after it ended, whatever git finds later', async () => {
+    const { tabId, bridge } = await openInWorktree();
+    requestCloseTab(tabId);
+    terminal().updateTab(tabId, { phase: 'exited', exitCode: 0 });
+    requestCloseTab(tabId);
+    expect(tabIds()).toEqual([]);
+    await bridge.answer('worktree_status', status(sessionWorktree('fix-login', DIRTY)));
+    expect(ask()).toBeNull();
+    expect(bridge.sent('worktree_remove')).toEqual([]);
   });
 
   it('withdraws a question that was waiting, and leaves the ended tab as it is', async () => {

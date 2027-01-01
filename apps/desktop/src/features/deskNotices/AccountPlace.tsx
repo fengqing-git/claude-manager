@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { useDialogs } from '@/app/dialogs';
+import { agyProblem, awaitsAgySignIn } from '@/features/agyAccount/agyModel';
 import { providerOf } from '@/features/claudeChat/provider';
 import { awaitsCodexSignIn } from '@/features/codexAccount/codexModel';
 import { useEngineFix } from '@/features/crew/useEngineFix';
@@ -36,9 +37,30 @@ function CodexSignIn({ view }: { view: InstanceView }) {
   return null;
 }
 
+/** What its provider stopped is told in its settings, with the way on: signing in ends none of it. */
+function AgySignIn({ view }: { view: InstanceView }) {
+  const dialogs = useDialogs();
+  useOnce(() => {
+    const instanceId = view.instance.id;
+    const problem = agyProblem(view)?.kind;
+    if (problem === 'suspended' || problem === 'keyRefused') {
+      dialogs.open({
+        kind: 'accountSettings',
+        instanceId,
+        section: 'general',
+        field: 'antigravity',
+      });
+    } else if (awaitsAgySignIn(view)) {
+      dialogs.open({ kind: 'agySignIn', instanceId });
+    }
+  });
+  return null;
+}
+
 const SIGN_INS: Record<Provider, ComponentType<{ view: InstanceView }>> = {
   claude: SignIn,
   codex: CodexSignIn,
+  antigravity: AgySignIn,
 };
 
 /**

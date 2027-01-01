@@ -19,7 +19,8 @@ expression: text
         {"name":"five-hour","wire":"fiveHour","type":{"option":{"ref":"quota-window"}}},
         {"name":"weekly","wire":"weekly","type":{"option":{"ref":"quota-window"}},"docs":"The weekly window of every model; windows of one model are left out."},
         {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"docs":"When the newest of these readings was taken."},
-        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-quota"}},"optional":true,"docs":"What OpenAI last said of the account Codex is signed in with, apart from the above, which\nare Claude's alone; only where the account has Codex and it was read."}
+        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-quota"}},"optional":true,"docs":"What OpenAI last said of the account Codex is signed in with, apart from the above, which\nare Claude's alone; only where the account has Codex and it was read."},
+        {"name":"providers","wire":"providers","type":{"option":{"list":{"ref":"provider-quota"}}},"optional":true,"docs":"The same of the account's other agents, each only where it was read."}
       ],
       "docs": "An account's 5-hour and weekly usage windows as Claude Code last reported them while the\naccount worked (`accounts.quota`); a window not read since it last reset is `null`."
     },
@@ -56,10 +57,53 @@ expression: text
       ],
       "docs": "By its length: up to a day, up to a week, anything else."
     },
+    "provider": {
+      "enum": [
+        {"name":"claude","wire":"claude"},
+        {"name":"codex","wire":"codex"},
+        {"name":"antigravity","wire":"antigravity"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "Whose agent a conversation is with: Claude Code, OpenAI's Codex, or Google's Antigravity. A\nconversation keeps its own for good. An account has at least one of them."
+    },
+    "provider-quota": {
+      "record": [
+        {"name":"provider","wire":"provider","type":{"ref":"provider"}},
+        {"name":"groups","wire":"groups","type":{"list":{"ref":"provider-quota-group"}}},
+        {"name":"plan","wire":"plan","type":{"option":"string"},"optional":true,"docs":"The plan in the provider's own word."},
+        {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"optional":true}
+      ],
+      "docs": "The usage limits of whoever is signed in, as the provider last said; part of `account-quota`."
+    },
+    "provider-quota-group": {
+      "record": [
+        {"name":"id","wire":"id","type":"string","docs":"Such as `gemini`; empty where the provider has one set of limits for all its models."},
+        {"name":"name","wire":"name","type":{"option":"string"},"optional":true,"docs":"The provider's own name for it."},
+        {"name":"windows","wire":"windows","type":{"list":{"ref":"provider-quota-window"}}},
+        {"name":"is-reached","wire":"isReached","type":"bool","docs":"Nothing more goes to these models until a window starts afresh."}
+      ],
+      "docs": "Models that share their limits."
+    },
+    "provider-quota-window": {
+      "record": [
+        {"name":"kind","wire":"kind","type":{"ref":"quota-window-kind"}},
+        {"name":"percent","wire":"percent","type":"u8","docs":"Share used, 0–100; a reached limit reads as 100."},
+        {"name":"resets-at","wire":"resetsAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"When the window starts afresh, if the reading said."},
+        {"name":"minutes","wire":"minutes","type":{"option":"u32"},"optional":true,"docs":"How long the window is, if the reading said."}
+      ]
+    },
     "quota-window": {
       "record": [
         {"name":"percent","wire":"percent","type":"u8","docs":"Share used, 0–100; a reached limit reads as 100."},
         {"name":"resets-at","wire":"resetsAt","type":{"option":{"ref":"timestamp"}},"docs":"When the window starts afresh, if the reading said."}
+      ]
+    },
+    "quota-window-kind": {
+      "enum": [
+        {"name":"five-hour","wire":"fiveHour"},
+        {"name":"weekly","wire":"weekly"},
+        {"name":"other","wire":"other"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
     "timestamp": {"alias":"string","docs":"A time in UTC, written as RFC 3339 has it, such as `2026-12-12T09:30:00Z`."}
@@ -92,6 +136,8 @@ interface types {
     /// What OpenAI last said of the account Codex is signed in with, apart from the above, which
     /// are Claude's alone; only where the account has Codex and it was read.
     codex: option<codex-quota>,
+    /// The same of the account's other agents, each only where it was read.
+    providers: option<list<provider-quota>>,
   }
 
   /// Names one account by UUID, slot, `claudeN`, or name.
@@ -131,11 +177,59 @@ interface types {
     unknown,
   }
 
+  /// Whose agent a conversation is with: Claude Code, OpenAI's Codex, or Google's Antigravity. A
+  /// conversation keeps its own for good. An account has at least one of them.
+  enum provider {
+    claude,
+    codex,
+    antigravity,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
+  }
+
+  /// The usage limits of whoever is signed in, as the provider last said; part of `account-quota`.
+  record provider-quota {
+    provider: provider,
+    groups: list<provider-quota-group>,
+    /// The plan in the provider's own word.
+    plan: option<string>,
+    read-at: option<timestamp>,
+  }
+
+  /// Models that share their limits.
+  record provider-quota-group {
+    /// Such as `gemini`; empty where the provider has one set of limits for all its models.
+    id: string,
+    /// The provider's own name for it.
+    name: option<string>,
+    windows: list<provider-quota-window>,
+    /// Nothing more goes to these models until a window starts afresh.
+    is-reached: bool,
+  }
+
+  record provider-quota-window {
+    kind: quota-window-kind,
+    /// Share used, 0–100; a reached limit reads as 100.
+    percent: u8,
+    /// When the window starts afresh, if the reading said.
+    resets-at: option<timestamp>,
+    /// How long the window is, if the reading said.
+    minutes: option<u32>,
+  }
+
   record quota-window {
     /// Share used, 0–100; a reached limit reads as 100.
     percent: u8,
     /// When the window starts afresh, if the reading said.
     resets-at: option<timestamp>,
+  }
+
+  enum quota-window-kind {
+    five-hour,
+    weekly,
+    other,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
   }
 
   /// A time in UTC, written as RFC 3339 has it, such as `2026-12-12T09:30:00Z`.

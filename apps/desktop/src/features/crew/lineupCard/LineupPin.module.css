@@ -40,6 +40,10 @@
   white-space: nowrap;
 }
 
+.note {
+  padding: 2px 5px 6px 0;
+}
+
 /* Open, the card scrolls past half the window. */
 .card {
   max-height: min(52vh, 520px);

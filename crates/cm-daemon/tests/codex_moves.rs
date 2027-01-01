@@ -40,6 +40,8 @@ fn export(id: InstanceId, path: &Path) -> CreateAccountArchive {
         overwrite: false,
         without_browser: false,
         without_codex_worktrees: false,
+        without_antigravity_worktrees: false,
+        with_antigravity_sign_in: false,
         operation: None,
     }
 }

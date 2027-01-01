@@ -37,6 +37,7 @@ function readFolderRefusal(crew: CrewState, project: CrewProject, folders: reado
 const MEMBERS: Record<Provider, (account: InstanceId) => TeamMemberRef> = {
   claude: (account) => ({ account }),
   codex: (codex) => ({ codex }),
+  antigravity: (antigravity) => ({ antigravity }),
 };
 
 /** Which of the account's two leads a new project: the one asked for, else Claude where it is. */

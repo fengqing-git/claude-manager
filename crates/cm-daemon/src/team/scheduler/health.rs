@@ -1,7 +1,7 @@
 //! Accounts that take no run for now, whatever their seats: their Linux has too little memory
-//! left for one more Claude Code session, or their conversations hold so many MCP connections
-//! that one more session might not get its tools (`mcp::limits`). None is a rest, and none has
-//! a known end. Tasks wait meanwhile; they never fail for it.
+//! left for one more Claude Code session, or so many of the places for MCP connections and their
+//! programs are taken that one more session might not get its tools (`mcp::limits`). None is a
+//! rest, and none has a known end. Tasks wait meanwhile; they never fail for it.
 
 use std::time::Duration;
 
@@ -11,9 +11,9 @@ use super::super::linux::LinuxCapacity;
 use crate::mcp::limits::{MAX_CONNECTIONS, MAX_CONVERSATION_CONNECTIONS};
 
 /// The places one more session may take: the most one conversation may hold, so a session
-/// started while they are free gets every one of its servers. A session uses about six
-/// (host, cm-feedback, cm-pages, ssh, task, and one of the user's),
-/// but each server the user adds takes one more; the cap is the number the daemon enforces.
+/// started while they are free gets every one of its servers. A session uses six (host, ssh,
+/// cm-feedback, cm-pages, cm-plugins and task), and each server the user adds takes one more;
+/// the cap is the number the daemon enforces.
 pub(crate) const SESSION_ROOM: usize = MAX_CONVERSATION_CONNECTIONS;
 
 /// How long a run that began may still be connecting its servers: Claude Code connects them
@@ -52,7 +52,7 @@ pub(crate) fn room_hold(
 /// How an account's MCP connections stand.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Connections {
-    /// Held open now by the account's conversations, tasks and chats alike.
+    /// Taken now ([`crate::mcp::AccountBridge::taken_places`]), by tasks and chats alike.
     pub(crate) open: usize,
     /// Its runs that began within [`CONNECTING`], which may not hold theirs yet.
     pub(crate) connecting: usize,
@@ -96,6 +96,17 @@ mod tests {
             is_memory_low(&at(u64::MAX - 1), usize::MAX),
             "never overflows"
         );
+    }
+
+    #[test]
+    fn sixty_four_conversations_leave_room_for_one_more_session() {
+        let open = |conversations: usize| Connections {
+            open: conversations * 6,
+            connecting: 0,
+        };
+        assert!(!open(64).is_full(0));
+        assert!(!open(82).is_full(0));
+        assert!(open(83).is_full(0));
     }
 
     #[test]

@@ -408,13 +408,28 @@ impl Host {
 
     /// Its conversation went on in the account's Claude Desktop: a host that ended says so.
     pub(crate) fn went_to_desktop(&self) {
+        self.say_ended_by(ChatHostEndedBy::ClaudeDesktop, |_| true);
+    }
+
+    /// The same of one that goes on in a terminal (`crate::streams`).
+    pub(crate) fn goes_on_in_terminal(&self) {
+        self.say_ended_by(ChatHostEndedBy::Terminal, |_| true);
+    }
+
+    /// That terminal is over: the conversation can be taken up here again.
+    pub(crate) fn back_from_terminal(&self) {
+        let is_there = |ended| ended == ChatHostEndedBy::Terminal;
+        self.say_ended_by(ChatHostEndedBy::Exited, is_there);
+    }
+
+    /// A host that ended, `if_ended` so, says from now on that it was `by`.
+    fn say_ended_by(&self, by: ChatHostEndedBy, if_ended: impl Fn(ChatHostEndedBy) -> bool) {
         let mut state = self.lock();
-        if state.ended.is_none() || state.is_removed {
+        if state.is_removed || !state.ended.is_some_and(if_ended) {
             return;
         }
-        state.ended = Some(ChatHostEndedBy::ClaudeDesktop);
-        let ended = state.ended;
-        self.tap.change(|tap| tap.ended = ended);
+        state.ended = Some(by);
+        self.tap.change(|tap| tap.ended = Some(by));
         self.publish(&state);
     }
 

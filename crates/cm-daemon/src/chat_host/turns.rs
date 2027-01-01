@@ -97,6 +97,8 @@ pub(crate) fn effects(provider: Provider, lines: &[u8]) -> Vec<Effect> {
         .filter_map(|line| match provider {
             Provider::Claude => effect(line),
             Provider::Codex => codex_turns::step(line).map(Effect::Codex),
+            // Its runner says itself when it is at work.
+            Provider::Antigravity => None,
         })
         .collect()
 }

@@ -3,15 +3,19 @@ import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../ChatTranscript.module.css';
 import type { ChatItem, ChatMode } from '../chatModel';
+import { useOwnKey } from '../engine/keyInUse';
+import { NamedFailureRow } from '../failure/NamedFailureRow';
+import { namedFailure } from '../failure/namedFailure';
 import { useOpenOnFind } from '../find/findReveal';
 import { ICON_SM } from '../kit/icons';
 import { PLAN_FOLLOW_MODES } from '../plan/planFollowUp';
-import { hasTerminal, providerName } from '../provider';
+import { hasTerminal, namesFailures, providerName } from '../provider';
 import { useTabProvider } from '../tabProvider';
 import { openTasksPanel } from '../tasks/tasksActions';
 import { useCloseMenu, useMenuOffer } from '../useCloseMenu';
 import { NOT_KEPT } from '../viewer/attachmentsNotKept';
 import { notSentKey } from '../viewer/notSent';
+import { agyNoticeWords } from './agyNotices';
 import { codexNoticeWords } from './codexNotices';
 import { ResumedMark } from './ResumedMark';
 import { TurnErrorRow } from './TurnErrorRow';
@@ -112,6 +116,8 @@ export function NoticeRow({
   }
   if (item.code === 'replay_truncated') return plain(t('chat.host.truncated'));
   if (item.code === 'host_ended') return <ResumedMark item={item} />;
+  const agyWords = agyNoticeWords(item, name, t);
+  if (agyWords !== null) return plain(agyWords);
   const codexWords = codexNoticeWords(item, t);
   if (codexWords !== null) {
     const icon = item.code === 'codex_retrying' ? <Unplug {...ICON_SM} /> : undefined;
@@ -164,24 +170,19 @@ export function NoticeRow({
       </SystemRow>
     );
   }
-  const failure = item.code === 'turn_error' ? turnErrorKind(item, provider) : null;
-  if (failure) {
-    return (
-      <TurnErrorRow tabId={tabId} item={item} kind={failure} onShowTerminal={onShowTerminal} />
-    );
+  if (item.code === 'turn_error') {
+    return <FailedTurnRow tabId={tabId} item={item} onShowTerminal={onShowTerminal} />;
   }
   const title =
-    item.code === 'turn_error'
-      ? t('chat.turnError')
-      : item.code === 'image_failed'
-        ? t('chat.image.failed')
-        : item.code === 'file_failed'
-          ? t('chat.file.failed')
-          : item.code === 'disk_full'
-            ? t('chat.file.diskFull')
-            : item.code === 'message_too_long'
-              ? t('chat.file.tooLong')
-              : t('chat.submitFailed');
+    item.code === 'image_failed'
+      ? t('chat.image.failed')
+      : item.code === 'file_failed'
+        ? t('chat.file.failed')
+        : item.code === 'disk_full'
+          ? t('chat.file.diskFull')
+          : item.code === 'message_too_long'
+            ? t('chat.file.tooLong')
+            : t('chat.submitFailed');
   const notSent = item.code === 'submit_failed' ? notSentKey(item.detail) : null;
   const isNotStarted = item.code === 'turn_not_started';
   // Why the terminal's box turned the message away, and what to do there; the words stay in
@@ -199,19 +200,67 @@ export function NoticeRow({
               ? t('chat.failedWith', { what: title, why: item.detail })
               : (unsentImageWords(item, name, t) ?? title);
   return (
-    <div className={styles.error} role="alert" data-item-id={item.id}>
+    <ErrorRow
+      itemId={item.id}
+      onShowTerminal={onShowTerminal}
+      action={menu && tabId && <CloseMenuButton tabId={tabId} />}
+    >
+      {text}
+      {isNotStarted && item.detail && <q className={styles.errorQuote}>{item.detail}</q>}
+    </ErrorRow>
+  );
+}
+
+function ErrorRow({
+  itemId,
+  onShowTerminal,
+  action,
+  children,
+}: {
+  itemId: string;
+  onShowTerminal: (() => void) | undefined;
+  /** Before the way to the terminal. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.error} role="alert" data-item-id={itemId}>
       <CircleAlert {...ICON_SM} />
-      <span className={styles.errorText}>
-        {text}
-        {isNotStarted && item.detail && <q className={styles.errorQuote}>{item.detail}</q>}
-      </span>
-      {menu && tabId && <CloseMenuButton tabId={tabId} />}
+      <span className={styles.errorText}>{children}</span>
+      {action}
       {onShowTerminal && (
         <button type="button" className={styles.errorAction} onClick={onShowTerminal}>
           {t('chat.showTerminal')}
         </button>
       )}
     </div>
+  );
+}
+
+/** A turn that ended in an error: in the app's words where it knows it, else as it was told. */
+function FailedTurnRow({
+  tabId,
+  item,
+  onShowTerminal,
+}: {
+  tabId: string | undefined;
+  item: NoticeItem;
+  onShowTerminal: (() => void) | undefined;
+}) {
+  const { t } = useTranslation();
+  const provider = useTabProvider(tabId);
+  const kind = turnErrorKind(item, provider, useOwnKey(tabId) !== null);
+  const failure = namesFailures(provider) ? namedFailure(item) : null;
+  if (failure) return <NamedFailureRow tabId={tabId} item={item} failure={failure} />;
+  if (kind) {
+    return <TurnErrorRow tabId={tabId} item={item} kind={kind} onShowTerminal={onShowTerminal} />;
+  }
+  const what = t('chat.turnError');
+  return (
+    <ErrorRow itemId={item.id} onShowTerminal={onShowTerminal}>
+      {item.detail ? t('chat.failedWith', { what, why: item.detail }) : what}
+    </ErrorRow>
   );
 }
 

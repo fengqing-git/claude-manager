@@ -252,6 +252,14 @@
         "changedOutside": "編集中にサンドボックス内の AGENTS.md が変更されました。",
         "inProjects": "AGENTS.md がないプロジェクトでは、Codex はそこにある CLAUDE.md を読みます。もう一つ書く必要はありません。"
       },
+      "antigravity": {
+        "title": "Antigravity への指示",
+        "description": "このアカウントの Antigravity は、返信の言語やコードの書き方など、ここに書いた指示にすべてのプロジェクトと会話で従います。指示はアカウントのサンドボックス内の ~/.gemini/GEMINI.md に保存されます。",
+        "editorLabel": "GEMINI.md の内容",
+        "stoppedDescription": "GEMINI.md はこのアカウントのサンドボックス内にあります。ファイルを読み込んで編集するにはサンドボックスを起動してください。",
+        "changedOutside": "編集中にサンドボックス内の GEMINI.md が変更されました。",
+        "inProjects": "プロジェクトでは、Antigravity は AGENTS.md と GEMINI.md を読みます。CLAUDE.md は読みません。"
+      },
       "placeholder": "例：\n- 常に日本語で返信する\n- コードのコメントは英語で書く\n- コードを変更する前に計画を説明し、完了後に検証方法を挙げる",
       "notCreated": "まだ作成されていません。保存すると作成されます",
       "unsaved": "未保存",
@@ -296,7 +304,8 @@
       "more": "{name} のその他の操作",
       "about": {
         "claude": "Anthropic のコーディングアシスタント",
-        "codex": "OpenAI のコーディングアシスタント"
+        "codex": "OpenAI のコーディングアシスタント",
+        "antigravity": "Google のコーディングアシスタント"
       },
       "state": {
         "waiting": "未インストール",
@@ -310,7 +319,8 @@
         "needsAuthorization": "承認が必要",
         "ended": "再サインインが必要",
         "leftBehind": "再サインインが必要",
-        "unsure": "サインイン状況は不明"
+        "unsure": "サインイン状況は不明",
+        "unusable": "会話ではまだ使えません"
       },
       "add": {
         "title": "ほかのアシスタントを追加",
@@ -322,7 +332,6 @@
   "deleteAccount": {
     "title": "「{name}」を削除しますか？",
     "body": "{name} のサンドボックスを、サインイン情報を含むすべての内容とともに削除します。Mac 上のフォルダはそのまま残ります。",
-    "codexConversations": "このコンピュータに残してある Codex の会話も一緒に削除します。",
     "alsoDeleteProxy": "プロキシ「{proxy}」も削除",
     "confirmLabel": "確認のため {command} と入力してください",
     "confirm": "アカウントを削除",
@@ -382,14 +391,12 @@
       "compatibility": "アプリのバージョンの差が 10 以内の Windows x64 コンピュータにのみ読み込めます。"
     },
     "codex": {
-      "exportHint": "元のアカウントは残ります。会話の履歴と Codex のサインイン情報は含まれません",
       "excludesList": "すべての会話、以前のプロジェクトとの関連付け、共有フォルダの内容",
       "goes": "自分で書いた設定、指示、スキル、サブエージェントは含まれます（設定に書いたキーも含みます）。サインイン情報、会話、画像、worktree は含まれません。読み込んだあと、Codex にサインインし直してください。",
       "exportAnyway": "このまま書き出す",
       "signInAgain": "読み込み後に再サインインが必要",
       "historyExcluded": "会話の履歴なし",
-      "projectLinksExcluded": "サンドボックスのソフトウェアと設定は保持されます。以前のプロジェクトとの関連付け、開いている会話、共有フォルダの内容は含まれません。",
-      "imported": "アカウントを起動したら、Codex にサインインし直してください。"
+      "projectLinksExcluded": "サンドボックスのソフトウェアと設定は保持されます。以前のプロジェクトとの関連付け、開いている会話、共有フォルダの内容は含まれません。"
     },
     "progress": {
       "stage": {
@@ -492,7 +499,7 @@
     "desktopOnly": {
       "badge": "デスクトップ版のみ管理",
       "title": "デスクトップ版の会話だけを報告",
-      "managedBy": "このアカウントのデスクトップ版はチームのシートでサインインしています。Claude Code は別のアカウントでサインインしており、提供元の管理対象ではありません。",
+      "managedBy": "このアカウントのデスクトップ版はチームのシートでサインインしています。Claude Code が使っているのはこのシートではなく、提供元の管理対象ではありません。",
       "reported": "デスクトップ版の Code タブの会話についてのみ、次の内容がリアルタイムで Claude Manager とシートの提供元に報告されます：",
       "presence": "Claude のセッションの開始と終了（ID だけで、内容は含みません）、およびセッションが開いている間にアプリがオンラインかどうか",
       "versions": "Claude Manager のバージョン、およびコンピュータの OS（macOS または Windows）",

@@ -19,6 +19,7 @@ use cm_proto::{
 
 use super::person;
 use super::report_for_person;
+use super::window;
 use crate::daemon::Daemon;
 
 mod approvals;
@@ -50,14 +51,14 @@ pub(crate) async fn create_project(
     daemon: &Arc<Daemon>,
     params: NewCrewProject,
 ) -> Result<CrewProject, ApiError> {
-    crew(daemon)?.create_project(params).await
+    window::create_project(crew(daemon)?, params).await
 }
 
 pub(crate) async fn update_project(
     daemon: &Arc<Daemon>,
     params: UpdateCrewProject,
 ) -> Result<CrewProject, ApiError> {
-    crew(daemon)?.update_project(params).await
+    window::update_project(crew(daemon)?, params).await
 }
 
 pub(crate) async fn delete_project(
@@ -71,14 +72,14 @@ pub(crate) async fn add_member(
     daemon: &Arc<Daemon>,
     params: AddCrewMember,
 ) -> Result<CrewProject, ApiError> {
-    crew(daemon)?.add_member(params).await
+    window::add_member(crew(daemon)?, params).await
 }
 
 pub(crate) async fn update_member(
     daemon: &Arc<Daemon>,
     params: UpdateCrewMember,
 ) -> Result<CrewProject, ApiError> {
-    crew(daemon)?.update_member(params).await
+    window::update_member(crew(daemon)?, params).await
 }
 
 pub(crate) async fn remove_member(
@@ -310,7 +311,7 @@ pub(crate) async fn apply_lineup(
     daemon: &Arc<Daemon>,
     params: ApplyCrewLineup,
 ) -> Result<CrewLineup, ApiError> {
-    person::apply_lineup(crew(daemon)?, params).await
+    window::apply_lineup(crew(daemon)?, params).await
 }
 
 pub(crate) async fn dismiss_lineup(

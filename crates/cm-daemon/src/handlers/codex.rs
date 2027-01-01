@@ -1,15 +1,16 @@
-//! `instance.addProvider`, `instance.removeProvider` and `codex.*`: which of Claude and Codex an
-//! account has, and its Codex's sign-in. The first two the person may ask for at the command line
+//! `instance.addProvider`, `instance.removeProvider` and `codex.*`: which agents an account has,
+//! and its Codex's sign-in. The first two the person may ask for at the command line
 //! as well, everything else only in the app's own windows.
 
 use cm_model::{Instance, Provider};
 use cm_proto::{
     AddProvider, ApiError, BrowserStatus, ClientKind, CodexModels, CodexStatus, Event,
-    InstanceTarget, InstanceView, RemoveProvider, SignInToCodex, provider,
+    InstanceTarget, InstanceView, ProviderRemoved, RemoveProvider, SignInToCodex, provider,
 };
 
 use crate::codex::{self, CodexAccounts};
 use crate::daemon::Daemon;
+use crate::providers::accounts::Removed;
 use crate::providers::{claude, ensure_other};
 use crate::resolve;
 use crate::views::instance_view;
@@ -24,6 +25,7 @@ pub(crate) async fn add_provider(
     let instance = match params.provider {
         Provider::Claude => claude::add(daemon, instance.id).await?,
         Provider::Codex => codex::add(daemon, instance.id).await?,
+        Provider::Antigravity => daemon.antigravity.add(instance.id).await?,
     };
     Ok(tell(daemon, instance).await)
 }
@@ -32,7 +34,7 @@ pub(crate) async fn remove_provider(
     daemon: &Daemon,
     client: ClientKind,
     params: RemoveProvider,
-) -> Result<InstanceView, ApiError> {
+) -> Result<ProviderRemoved, ApiError> {
     person_only(client)?;
     if params.deletes_records {
         // Only the app says what is gone for good before it asks for that.
@@ -43,11 +45,23 @@ pub(crate) async fn remove_provider(
         return Err(provider::missing(params.provider));
     }
     ensure_other(&instance, params.provider)?;
-    let instance = match params.provider {
-        Provider::Claude => claude::remove(daemon, &instance, params.deletes_records).await?,
-        Provider::Codex => codex::remove(daemon, &instance, params.deletes_records).await?,
+    let deletes_records = params.deletes_records;
+    let removed: Removed = match params.provider {
+        Provider::Claude => claude::remove(daemon, &instance, deletes_records)
+            .await?
+            .into(),
+        Provider::Codex => codex::remove(daemon, &instance, deletes_records)
+            .await?
+            .into(),
+        Provider::Antigravity => {
+            let accounts = &daemon.antigravity;
+            accounts.remove(&instance, deletes_records).await?
+        }
     };
-    Ok(tell(daemon, instance).await)
+    Ok(ProviderRemoved {
+        view: tell(daemon, removed.instance).await,
+        set_aside: removed.set_aside,
+    })
 }
 
 /// The account as it is now, which every window hears of.
@@ -134,7 +148,7 @@ fn person_only(client: ClientKind) -> Result<(), ApiError> {
     }
 }
 
-fn app_only(client: ClientKind) -> Result<(), ApiError> {
+pub(super) fn app_only(client: ClientKind) -> Result<(), ApiError> {
     if client == ClientKind::Gui {
         return Ok(());
     }
@@ -157,5 +171,37 @@ mod tests {
             assert_eq!(person_only(client).is_ok(), is_person, "{client:?}");
             assert_eq!(app_only(client).is_ok(), is_window, "{client:?}");
         }
+    }
+
+    /// A window from before anything was set aside reads the account alone.
+    #[cfg(all(feature = "fake", unix))]
+    #[test]
+    fn what_was_set_aside_stands_beside_the_account_as_it_always_was() {
+        let view = InstanceView {
+            instance: crate::instance::fixtures::instance(),
+            status: cm_proto::InstanceStatus::stopped(jiff::Timestamp::UNIX_EPOCH),
+            proxy_hidden: false,
+            managed: true,
+        };
+        let told = |set_aside: Option<&str>| {
+            let removed = ProviderRemoved {
+                view: view.clone(),
+                set_aside: set_aside.map(str::to_owned),
+            };
+            let wire = serde_json::to_value(&removed).unwrap();
+            let read: ProviderRemoved = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(read, removed);
+            wire
+        };
+        let mut before = serde_json::to_value(&view).unwrap();
+        assert_eq!(told(None), before);
+        let folder = "~/.gemini/removed-antigravity-cli";
+        let wire = told(Some(folder));
+        assert_eq!(
+            serde_json::from_value::<InstanceView>(wire.clone()).unwrap(),
+            view
+        );
+        before["setAside"] = folder.into();
+        assert_eq!(wire, before);
     }
 }

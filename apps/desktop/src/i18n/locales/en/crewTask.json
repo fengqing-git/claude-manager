@@ -170,6 +170,7 @@
       "disk_full": "The disk is full. Free some space, then press Continue.",
       "network": "The network dropped. Press Continue once it is back.",
       "signed_out": "{name} needs to sign in again. Sign in, then press Continue.",
+      "sign_in": "{what}. Once that’s sorted out, press Continue.",
       "open_files": "This account’s Linux has as many files open in shared folders as it may. Run fewer tasks on this account at once, then press Continue.",
       "records_not_mounted": "This account’s sandbox hasn’t connected to the conversations folder on this computer. It could go on from an old copy, so it wasn’t started. Press Continue in a moment; if it stays this way, restart the account.",
       "disk_moving": "A sandbox this task needs is being moved to another location. The task goes on by itself once the move is done.",

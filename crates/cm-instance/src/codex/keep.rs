@@ -28,7 +28,7 @@ use crate::state::{InstanceState, ProvisionStep, Provisioning};
 const MAX_ATTEMPTS: u32 = 6;
 /// How long Claude Code's installer has Linux's connection to itself: whether it stalled is told
 /// by everything Linux downloads.
-const HEAD_START: Duration = Duration::from_secs(3 * 60);
+pub(crate) const HEAD_START: Duration = Duration::from_secs(3 * 60);
 /// Before a service that is in use is looked at again.
 const BUSY_PAUSE: Duration = Duration::from_secs(60);
 /// Before another round of tries for a new release that nobody waits for.
@@ -186,7 +186,10 @@ async fn put_files(inner: &Arc<Inner>, machine: &Machine) -> Result<Option<Strin
 
 /// Its turn comes after the packages, and once Claude Code is installed, was given up or had
 /// Linux's connection to itself for `head_start`.
-async fn its_turn(mut state: watch::Receiver<InstanceState>, head_start: Duration) -> Result<()> {
+pub(crate) async fn its_turn(
+    mut state: watch::Receiver<InstanceState>,
+    head_start: Duration,
+) -> Result<()> {
     let mut limit = None;
     loop {
         match &*state.borrow_and_update() {

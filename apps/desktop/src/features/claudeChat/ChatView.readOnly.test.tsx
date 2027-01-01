@@ -32,6 +32,7 @@ const opened = (more = {}): ViewerInput => {
   return { kind: 'opened', opened: { ...log.opened(200, OLDER), ...more } };
 };
 const unopened = (code: ErrorCode): ViewerInput => ({ kind: 'unopened', code });
+const TOO_LONG = { code: 'provider_failed', reason: 'tooLong' } as const;
 
 const feed = (...inputs: ViewerInput[]) =>
   act(() => {
@@ -146,6 +147,26 @@ describe('a conversation with Codex opened to be read', () => {
     expect(chat.getByText(detail)).toBeInTheDocument();
     expect(chat.getByRole('button', { name: '再試' })).toBeInTheDocument();
     expect(chat.queryByRole('button', { name: /終端機/ })).toBeNull();
+  });
+});
+
+describe('one with more in it than can be read', () => {
+  it('is said to be that, with nothing to ask for again', async () => {
+    const { chat } = await read(RUNNING);
+    feed({ kind: 'unopened', ...TOO_LONG });
+    expect(chat.getByRole('heading', { name: '這段對話太長，這裡顯示不了' })).toBeInTheDocument();
+    expect(chat.getByText('內容還在 Codex 那邊，可以在終端機裡接著用。')).toBeInTheDocument();
+    expect(chat.queryByRole('button', { name: '再試' })).toBeNull();
+  });
+
+  it('keeps what is shown of it, and says so above that', async () => {
+    const { chat } = await read(RUNNING);
+    feed(opened());
+    act(() => showEarlier(TAB));
+    feed({ kind: 'earlierFailed', cursor: OLDER, isOver: true, ...TOO_LONG });
+    expect(chat.getByText('the latest words')).toBeInTheDocument();
+    expect(await chat.findByText(/更早的內容太多，這裡不再顯示/)).toBeInTheDocument();
+    expect(chat.queryByRole('button', EARLIER)).toBeNull();
   });
 });
 

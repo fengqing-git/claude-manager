@@ -16,7 +16,8 @@
       "phone": "手機",
       "pluginOpened": "插件「{name}」開的",
       "atTerminal": "在電腦的終端機等你",
-      "movedToTerminal": "已轉到電腦的終端機"
+      "movedToTerminal": "已轉到電腦的終端機",
+      "terminalFailed": "終端機無法開啟"
     },
     "chatTask": {
       "label": "{kind}「{title}」",
@@ -132,8 +133,10 @@
         "title": "要開啟 {count, plural, other {# 段對話}}嗎？",
         "titleWith": "要開啟 {count, plural, other {# 段 {name} 對話}}嗎？",
         "titleElsewhere": "{count, plural, other {# 段對話}}正開在別處",
-        "each": "每段對話都會執行一個 Claude Code 程式，佔用一些記憶體。它們會一段接一段開啟，中途可以停下。",
+        "each": "每段對話都會執行一個 {program} 程式，佔用一些記憶體。它們會一段接一段開啟，中途可以停下。",
         "eachWith": "每段和 {name} 的對話都會執行一個 {program} 程式，佔用一些記憶體。對話會一段接一段開啟，中途可以停下。",
+        "eachOwn": "每段對話都會執行一個自己的程式，佔用一些記憶體。它們會一段接一段開啟，中途可以停下。",
+        "eachOwnWith": "{names} 的對話，每段都會執行一個自己的程式，佔用一些記憶體。對話會一段接一段開啟，中途可以停下。",
         "inTurn": "對話會一段接一段開啟，中途可以停下。",
         "start": "「{name}」的沙箱沒有在執行，會先啟動它，可能需要一點時間。",
         "takeOver": "另外 {count, plural, other {# 段}}正開在別處，在這裡也繼續",

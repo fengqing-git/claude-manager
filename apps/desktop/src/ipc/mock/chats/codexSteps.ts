@@ -10,7 +10,7 @@
 // yet. The rest gets a reply, as Claude gives it, or in plan mode a plan. With 「存不進去」 the last of a
 // message's photos keeps it back, and `/compact` alone is no message at all. 「子代理」 sends out a
 // subagent and waits for it, and 「背景子代理」 leaves it at work.
-import type { PermissionModeId } from '@/gen/proto';
+import type { DesktopPlanItem, PermissionModeId } from '@/gen/proto';
 import {
   type AskedCard,
   askedAgain,
@@ -29,7 +29,7 @@ import { scriptFor } from './tabScripts';
 
 export type Step =
   | { kind: 'think'; text: string }
-  | { kind: 'run'; call: CodexCall }
+  | { kind: 'run'; call: CodexCall; durationMs?: number }
   /** Each call waits on a card of its own, all of them at once. */
   | { kind: 'ask'; calls: CodexCall[] }
   | { kind: 'question'; asked: AskedCard }
@@ -46,10 +46,20 @@ export type Step =
   /** The connection drops, after `half` of a reply where there is one: what each try is told with. */
   | { kind: 'drop'; half?: string; tries: readonly string[] }
   | { kind: 'say'; text: string; durationMs?: number }
+  /** Its list of what there is to do says how each step stands by now. */
+  | { kind: 'list'; items: DesktopPlanItem[] }
   /** What it says last is a plan. */
   | { kind: 'plan'; text: string; durationMs?: number }
-  /** `limit`: for want of quota, by the window that ran out where it is one. */
-  | { kind: 'fail'; detail: string; limit?: { window?: string; resetsAt?: string } };
+  /**
+   * `limit`: for want of quota, by the window that ran out where it is one. `cause`: what else
+   * its engine knows of it.
+   */
+  | {
+      kind: 'fail';
+      detail: string;
+      limit?: { window?: string; resetsAt?: string };
+      cause?: Record<string, string>;
+    };
 
 const THINK: Step = { kind: 'think', text: '先看 `src/auth.rs` 怎麼更新 token，再決定改哪裡。' };
 const LOOKING = '我先看 `src/auth.rs` 怎麼更新 token，再決定改哪裡。';

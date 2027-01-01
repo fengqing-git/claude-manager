@@ -3,9 +3,9 @@
 //! (`conversation.json`): its id chain, how it started, its queue and whether its end was seen.
 //! Only an ended host is looked at (only the daemon's runner keeps such a file), or the one whose
 //! conversation just ended and gives way, its bridge still ending: the newest that kept the
-//! session. Its queue, a switch of the model that waits, a turn cut off and the turn Codex ran
-//! move to the new host once, images and all; the old host keeps none of them after. A rebuild
-//! (`chat/supervisor.rs`) starts the same way from what its own host kept.
+//! session. Its queue, a switch of the model that waits, a turn cut off, the turn Codex ran and
+//! the copies on their way move to the new host once, images and all; the old host keeps none of
+//! them after. A rebuild (`chat/supervisor.rs`) starts the same way from what its own host kept.
 
 use std::sync::Arc;
 
@@ -144,13 +144,15 @@ impl Kept {
         moved
     }
 
-    /// The old host keeps no queue, no switch and no running turn once another took them, nor that
-    /// its last turn did not finish: what came of the conversation since is the other's to know.
+    /// The old host keeps no queue, no switch, no running turn and no copy on its way once another
+    /// took them, nor that its last turn did not finish: what came of the conversation since is
+    /// the other's to know.
     pub(super) async fn forget_queue(self) {
         let Self { host, mut saved } = self;
         if saved.queue.is_empty()
             && saved.switch.is_none()
             && saved.running_turn.is_none()
+            && saved.copied.is_empty()
             && !saved.is_turn_unfinished
         {
             return;
@@ -158,6 +160,7 @@ impl Kept {
         saved.queue.clear();
         saved.limit = None;
         saved.running_turn = None;
+        saved.copied.clear();
         saved.switch = None;
         saved.is_turn_unfinished = false;
         let _saving = host.saving.lock().await;
@@ -222,7 +225,9 @@ async fn copy(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat::account_copy::AccountCopy;
     use crate::chat::runner::config::LaunchChoice;
+    use crate::chat_host::fixture;
 
     const ONE: &str = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
     const TWO: &str = "1f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
@@ -259,5 +264,27 @@ mod tests {
             "a fork named goes on as itself"
         );
         assert!(!takes_up(&named, ONE, true));
+    }
+
+    #[tokio::test]
+    async fn a_copy_on_its_way_goes_along_to_the_new_host_once() {
+        let (left, taking) = (fixture::empty(), fixture::empty());
+        let mut kept = saved(LaunchStart::Resume {
+            session: TWO.into(),
+        });
+        kept.copied = vec![AccountCopy {
+            from: ONE.into(),
+            session: TWO.into(),
+            made_title: None,
+        }];
+        std::fs::create_dir_all(&left.host.folder).unwrap();
+        persist::save(&left.host.folder, &kept).unwrap();
+
+        let old = Kept::of(Arc::clone(&left.host)).await.unwrap();
+        let config = old.config(&taking.host).await.unwrap();
+        assert_eq!(config.copied, kept.copied);
+        old.forget_queue().await;
+        let old = Kept::of(Arc::clone(&left.host)).await.unwrap();
+        assert!(old.saved.copied.is_empty());
     }
 }

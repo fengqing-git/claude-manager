@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { RemoveProviderDialog } from '@/features/accounts/providers/RemoveProviderDialog';
+import { AgySettingsGroup } from '@/features/agyAccount/AgySettingsGroup';
 import { PROVIDERS, providersOf } from '@/features/claudeChat/provider';
 import { CodexSettingsGroup } from '@/features/codexAccount/CodexSettingsGroup';
 import { isLost } from '@/features/codexAccount/useKeptFocus';
@@ -23,6 +24,7 @@ import { useShownProvider } from './useShownProvider';
 const SETTINGS: Record<Provider, ComponentType<ProviderSettingsProps>> = {
   claude: ClaudeSettings,
   codex: CodexSettingsGroup,
+  antigravity: AgySettingsGroup,
 };
 
 /**

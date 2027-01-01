@@ -2,7 +2,7 @@
 
 狀態：實作完成，待端對端驗證（2026-10-30）。共用核心、daemon 整合、CLI、App、打包與兩個平台都已完成；Mac 與 Windows 的畫面操作已用測試 App 在實機驗證（Mac：截圖約 220 ms、點擊約 38 ms、`ui_tree` 約 23 ms）。尚未驗證：從 VM 經橋接呼叫（需安裝新版 App）、Claude Code 的 `--allowedTools` 寫法、已登入帳號的端對端流程。
 
-讓帳號 Linux 裡的 Claude Code 像在本機一樣操作這台電腦（Mac 或 Windows）：執行指令、截圖、讀介面結構、點擊與輸入。用途是開發 Mac／Windows 軟體時，由 Claude 自己建置、啟動並實際操作受測的 App。
+讓帳號 Linux 裡的 Claude Code、Codex 與 Antigravity 像在本機一樣操作這台電腦（Mac 或 Windows）：執行指令、截圖、讀介面結構、點擊與輸入（以下以 Claude 為例，另外兩家怎麼拿到見 `docs/mcp.md`）。用途是開發 Mac／Windows 軟體時，由 Claude 自己建置、啟動並實際操作受測的 App。
 
 ## 使用者決定的範圍（2026-10-30）
 

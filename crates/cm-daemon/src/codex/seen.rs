@@ -147,6 +147,7 @@ mod tests {
                 email: Some("zoe@example.com".into()),
                 plan: Some("plus".into()),
                 is_key: false,
+                is_own_service: false,
             },
             models: Some(Arc::new(KeptModels {
                 models: vec![ModelChoice {

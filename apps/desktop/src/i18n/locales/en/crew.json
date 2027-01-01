@@ -137,6 +137,7 @@
       "why": {
         "trust_prompt": "Claude Code asks whether to trust this folder, which Claude Manager couldn’t answer for you.",
         "code_mode": "Claude Code asks whether to turn on Code Mode. Answer it once in a conversation of {name}’s, then try again.",
+        "api_key": "Claude Code asks whether to use the API key that’s set. Answer Yes once in a conversation of {name}’s, then try again.",
         "timed_out": "{program} took too long to get ready after it started.",
         "gone": "{name} is gone.",
         "wider_folder": "The project is inside a wider shared folder, so it’s given only if you agree.",
@@ -765,6 +766,12 @@
       "restingUntilNamed": "{name} is resting until {time}",
       "problem": {
         "signed_out": "Needs to sign in again",
+        "desktop_api": "API only in Claude Desktop",
+        "terminal_api": "API only in terminals",
+        "terminal_token": "Token only in terminals",
+        "refused": "Its sign-in was refused",
+        "refused_key": "Its key wasn’t accepted",
+        "refused_token": "Its long-lived token wasn’t accepted",
         "needs_authorization": "Not authorized yet",
         "program_missing": "Program not found",
         "version_not_allowed": "Version not allowed by its organization",
@@ -774,11 +781,24 @@
       },
       "problemNamed": {
         "signed_out": "{name} needs to sign in again",
+        "desktop_api": "{name} uses Claude Desktop with an API, which Collaboration can’t use",
+        "terminal_api": "{name} is signed in with an API, but only in terminals; Collaboration can’t read it",
+        "terminal_token": "{name} is signed in with a long-lived token, but only in terminals; Collaboration can’t read it",
+        "refused": "The sign-in of {name} was refused",
+        "refused_key": "The key of {name} wasn’t accepted",
+        "refused_token": "The long-lived token of {name} wasn’t accepted",
         "needs_authorization": "{name} isn’t authorized yet",
         "program_missing": "Can’t find the program of {name}",
         "version_not_allowed": "The organization doesn’t allow this version of {name}",
         "cannot_start": "{name} can’t start",
         "plain": "{name} isn’t available now"
+      },
+      "startFirst": "If you’ve already set a key in settings.json, start this account first so it’s read again.",
+      "mend": {
+        "api": "Check the key and the gateway’s address in ~/.claude/settings.json or the environment.",
+        "token": "Check the token in ~/.claude/settings.json or the environment, and replace it if it has expired.",
+        "service": "Check the key in config.toml or auth.json in ~/.codex.",
+        "signedInKey": "Sign out of Codex in the account’s settings, then sign in with ChatGPT or a new key."
       },
       "whose": "{provider} in {name}"
     },

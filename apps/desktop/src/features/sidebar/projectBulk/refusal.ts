@@ -15,12 +15,20 @@ const OF_ITS_AGENT: readonly ErrorCode[] = [
   'codex_not_installed',
   'codex_settings_broken',
   'codex_signed_out',
+  'provider_not_installed',
+  'provider_settings_broken',
+  'provider_signed_out',
+  'provider_key_refused',
+  'provider_suspended',
+  'provider_folder_not_trusted',
   'provider_missing',
 ];
 
 /** Which others would fail with `error` as well: all, those with the same agent, or none. */
 export function reachOf(error: ApiError | null): 'all' | 'agent' | null {
   if (!error) return null;
+  // Full for one agent, which has a number of its own, there is room for the others.
+  if (error.code === 'chat_limit_reached' && error.params?.provider) return 'agent';
   if (OF_ALL.includes(error.code)) return 'all';
   return OF_ITS_AGENT.includes(error.code) || refusedEngine(error) ? 'agent' : null;
 }

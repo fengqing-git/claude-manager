@@ -232,7 +232,7 @@ fn codex_has_a_file_of_its_own() {
 }
 
 #[test]
-fn the_helper_knows_both_files_by_the_same_names() {
+fn the_helper_knows_every_file_by_the_same_name() {
     for of in Provider::ALL {
         let (folder, name) = file(of).split_once('/').unwrap();
         let entry = format!(r#""{of}": ("{folder}", "{name}")"#);

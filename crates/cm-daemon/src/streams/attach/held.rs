@@ -18,6 +18,7 @@ use crate::chat::KeptRecord;
 use crate::chat::claims::{gone_on_from, taken_up};
 use crate::chat_host::watch::{self, Watching};
 use crate::chat_host::{HeldStart, clamp_size, handlers};
+use crate::client_knows::ClientKnows;
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::instance::SessionOpen;
@@ -30,12 +31,14 @@ pub(super) async fn serve(
     params: AttachParams,
     slot: ChatHostSlot,
     client: ClientKind,
+    knows: ClientKnows,
 ) {
     let (mut sink, frames) = framed.split();
     let (host, watching, session_id) = match start(&daemon, params, slot, client).await {
         Ok(started) => started,
         Err(error) => {
-            let _ = send(&mut sink, &Response::new(id, Err(error))).await;
+            let refused = knows.response(Response::new(id, Err(error)));
+            let _ = send(&mut sink, &refused).await;
             return;
         }
     };

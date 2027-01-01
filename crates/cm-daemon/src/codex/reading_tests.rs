@@ -79,6 +79,7 @@ fn signed_in(email: Option<&str>, plan: Option<&str>) -> Option<CodexSignIn> {
         email: email.map(str::to_owned),
         plan: plan.map(str::to_owned),
         is_key: false,
+        is_own_service: false,
     })
 }
 
@@ -87,13 +88,14 @@ fn each_answer_says_who_is_signed_in() {
     let answers = answers("account/read");
     for (when, expected) in [
         ("nobody", Some(CodexSignIn::SignedOut)),
-        ("ownProvider", Some(CodexSignIn::SignedOut)),
+        ("ownProvider", own_service()),
         (
             "key",
             Some(CodexSignIn::SignedIn {
                 email: None,
                 plan: None,
                 is_key: true,
+                is_own_service: false,
             }),
         ),
         ("chatgpt", signed_in(Some("zoe@example.com"), Some("plus"))),
@@ -103,6 +105,194 @@ fn each_answer_says_who_is_signed_in() {
     ] {
         assert_eq!(sign_in(&answers[when]), expected, "{when}");
     }
+}
+
+fn own_service() -> Option<CodexSignIn> {
+    Some(CodexSignIn::SignedIn {
+        email: None,
+        plan: None,
+        is_key: true,
+        is_own_service: true,
+    })
+}
+
+/// `requires_openai_auth` beside a key: Codex 0.180.0 answers `account/read` as if somebody had
+/// to sign in, and works all the same.
+#[test]
+fn a_service_the_settings_name_needs_a_key_from_somewhere() {
+    let settings = |name: Value, relay: Value| {
+        let named = json!({ "relay": relay });
+        json!({ "config": { "model_provider": name, "model_providers": named } })
+    };
+    let relay = |more: Value| settings(json!("relay"), more);
+    let by_name = json!({ "requires_openai_auth": true, "env_key": "RELAY_KEY" });
+    // Whoever is signed in to ChatGPT changes nothing.
+    for (answer, alone, with_a_key) in [
+        (relay(by_name.clone()), true, true),
+        (
+            relay(json!({ "experimental_bearer_token": "made-up" })),
+            true,
+            true,
+        ),
+        (relay(json!({ "requires_openai_auth": true })), false, true),
+        (
+            relay(json!({ "env_key": " ", "experimental_bearer_token": null })),
+            false,
+            true,
+        ),
+        // It is there, but Codex works with OpenAI's, or with one that is nowhere.
+        (settings(json!(null), by_name.clone()), false, false),
+        (settings(json!("openai"), by_name.clone()), false, false),
+        (settings(json!("rely"), by_name), false, false),
+        (relay(json!("made-up")), false, false),
+        (json!({ "config": null }), false, false),
+        (json!(null), false, false),
+        (json!([]), false, false),
+    ] {
+        assert_eq!(is_own_service(&answer, Held::Nothing), alone, "{answer}");
+        assert_eq!(is_own_service(&answer, Held::Other), alone, "{answer}");
+        assert_eq!(is_own_service(&answer, Held::Key), with_a_key, "{answer}");
+    }
+}
+
+/// Codex 0.180.0 sends them as they are while nobody is signed in, and what it is signed in with
+/// in the place of theirs.
+#[test]
+fn a_key_among_the_headers_counts_while_codex_holds_nothing() {
+    for (headers, is_key) in [
+        (json!({ "Authorization": "Bearer made-up" }), true),
+        (json!({ "api-key": "made-up" }), true),
+        (json!({ "X-Team": "one", "X-API-Key": "made-up" }), true),
+        (json!({ "Authorization": " " }), false),
+        (json!({ "Authorization": null }), false),
+        (json!({ "X-Team": "one" }), false),
+        (json!({}), false),
+        (json!(null), false),
+        (json!(["Authorization"]), false),
+    ] {
+        for kind in ["http_headers", "env_http_headers"] {
+            let relay = json!({ "requires_openai_auth": true, kind: headers });
+            let services = json!({ "relay": relay });
+            let answer = json!({ "config": {
+                "model_provider": "relay", "model_providers": services,
+            }});
+            assert_eq!(is_own_service(&answer, Held::Nothing), is_key, "{answer}");
+            assert!(!is_own_service(&answer, Held::Other), "{answer}");
+            assert!(is_own_service(&answer, Held::Key), "{answer}");
+        }
+    }
+}
+
+/// Codex 0.180.0 goes on calling it OpenAI's service then, and sends the key there.
+#[test]
+fn a_key_for_another_address_than_openais_is_for_a_service_of_the_settings_own() {
+    let settings = |name: Value, address: Value| {
+        json!({ "config": {
+            "model_provider": name, "model_providers": {}, "openai_base_url": address,
+        }})
+    };
+    for (address, is_own) in [
+        ("https://gateway.example/v1", true),
+        ("http://127.0.0.1:8080/v1", true),
+        ("https://api.openai.com.gateway.example/v1", true),
+        ("https://api.openai.com@gateway.example/v1", true),
+        ("https://notopenai.com/v1", true),
+        ("https://made-up.openai.azure.com/openai/v1", true),
+        // The key would go there for everybody to read, or nowhere at all.
+        ("http://api.openai.com/v1", true),
+        ("gateway.example/v1", true),
+        ("", false),
+        (" ", false),
+        ("https://api.openai.com/v1", false),
+        ("https://api.openai.com/v1/", false),
+        ("https://API.OpenAI.com", false),
+        ("https://gov.api.openai.com/v1", false),
+        ("https://chatgpt.com/backend-api/codex", false),
+    ] {
+        for name in [json!(null), json!("openai")] {
+            let answer = settings(name, json!(address));
+            assert_eq!(is_own_service(&answer, Held::Key), is_own, "{answer}");
+            // Somebody with a ChatGPT account, or nobody yet: a sign-in goes there too.
+            assert!(!is_own_service(&answer, Held::Nothing), "{answer}");
+            assert_eq!(is_sent_elsewhere(&answer), is_own, "{answer}");
+        }
+    }
+    for address in [json!(null), json!(5), json!([])] {
+        let answer = settings(json!(null), address);
+        assert!(!is_own_service(&answer, Held::Key), "{answer}");
+        assert!(!is_sent_elsewhere(&answer), "{answer}");
+    }
+    // It counts for OpenAI's service alone, and that one is nowhere.
+    let elsewhere = settings(json!("rely"), json!("https://gateway.example/v1"));
+    assert!(!is_own_service(&elsewhere, Held::Key));
+    assert!(!is_sent_elsewhere(&elsewhere));
+}
+
+/// Codex 0.180.0 sends it somebody's ChatGPT sign-in then.
+#[test]
+fn a_sign_in_that_a_service_of_the_settings_own_asks_for_goes_to_it() {
+    let gateway = "https://gateway.example/v1";
+    for (service, is_sent) in [
+        (
+            json!({ "requires_openai_auth": true, "base_url": gateway }),
+            true,
+        ),
+        (
+            json!({ "requires_openai_auth": true, "base_url": "https://api.openai.com/v1" }),
+            false,
+        ),
+        (
+            json!({ "requires_openai_auth": false, "base_url": gateway }),
+            false,
+        ),
+        (
+            json!({ "requires_openai_auth": null, "base_url": gateway }),
+            false,
+        ),
+        (json!({ "requires_openai_auth": true }), false),
+        (json!({ "base_url": gateway }), false),
+        (json!("made-up"), false),
+        (json!(null), false),
+    ] {
+        let named = |name: &str| {
+            json!({ "config": {
+                "model_provider": name, "model_providers": { "relay": service },
+            }})
+        };
+        let answer = named("relay");
+        assert_eq!(is_sent_elsewhere(&answer), is_sent, "{answer}");
+        // It is there, but not in use.
+        assert!(!is_sent_elsewhere(&named("openai")), "{answer}");
+    }
+}
+
+/// What Codex 0.180.0 answers where its settings name a gateway, a cloud or a program on this
+/// computer; signing in to OpenAI would change nothing there.
+#[test]
+fn a_service_the_settings_name_counts_as_an_api() {
+    for answer in [
+        json!({"account": null, "userId": null, "requiresOpenaiAuth": false}),
+        json!({"requiresOpenaiAuth": false}),
+        json!({
+            "account": {"type": "amazonBedrock", "usesCodexManagedCredentials": false},
+            "requiresOpenaiAuth": false,
+        }),
+        json!({"account": {"type": "later"}, "requiresOpenaiAuth": false}),
+    ] {
+        assert_eq!(sign_in(&answer), own_service(), "{answer}");
+    }
+    // A key of OpenAI's, also where the settings send it to another address.
+    let key = json!({"account": {"type": "apiKey"}, "requiresOpenaiAuth": true});
+    assert!(matches!(
+        sign_in(&key),
+        Some(CodexSignIn::SignedIn {
+            is_key: true,
+            is_own_service: false,
+            ..
+        })
+    ));
+    let nobody = json!({"account": null, "requiresOpenaiAuth": true});
+    assert_eq!(sign_in(&nobody), Some(CodexSignIn::SignedOut));
 }
 
 /// `account/read` answers the same for the two.
@@ -127,7 +317,6 @@ fn a_sign_in_that_ended_is_one_codex_still_holds() {
 #[test]
 fn another_way_to_sign_in_counts_without_a_name() {
     for account in [
-        json!({"type": "amazonBedrock", "usesCodexManagedCredentials": false}),
         json!({"type": "gcp"}),
         json!({"type": "later", "company": "Example"}),
         json!({"type": 3}),
@@ -208,6 +397,7 @@ fn whatever_else_changes_somebody_stays_signed_in() {
             email,
             plan,
             is_key,
+            is_own_service: false,
         }) = read
         else {
             panic!("{at}: {read:?} of {answer}");

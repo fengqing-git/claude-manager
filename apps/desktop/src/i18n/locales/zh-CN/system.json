@@ -53,6 +53,10 @@
     "showCodexSetup": "看安装进度",
     "openCodexSettings": "前往 Codex 设置",
     "signInToCodex": "登录 Codex",
+    "showProviderSetup": "看安装进度",
+    "openProviderSettings": "前往 {provider} 设置",
+    "signInToProvider": "登录 {provider}",
+    "replaceProviderKey": "更换密钥",
     "openShell": "打开终端去改"
   },
   "errorReason": {
@@ -90,6 +94,11 @@
     },
     "codexLinked": "~/.codex 连到了别的文件夹，所以没有动它。先把连接拿掉，或者不勾“一起删掉”，再移除一次。",
     "claudeLinked": "Claude 自己的文件夹（例如 ~/.claude）连到了别的文件夹，所以没有动它。先把连接拿掉，或者不勾“一起删掉”，再移除一次。",
+    "providerLinked": "放 {provider} 对话的文件夹连到了别的文件夹，所以什么都没有动。先把连接拿掉，或者不勾“一起删掉”，再移除一次。",
+    "agentChatLimit": {
+      "title": "{provider} 的对话已经开满",
+      "hint": "这个账号最多同时开 {limit} 段 {provider} 对话，现在都在忙。等一段做完再试，或者到设置里调高。"
+    },
     "codexSameServer": {
       "title": "Codex 的设置合不起来",
       "hint": "这个文件夹自己的 .codex/config.toml 和账号里都有叫“{server}”的 MCP 服务器，连接的方式却不一样。请再试一次；还是不行，就给其中一个换个名字。"
@@ -167,9 +176,21 @@
     "phonePairings": {
       "title": "无法读取或保存手机的配对"
     },
+    "conversationChanged": {
+      "title": "这段对话在终端里回退过",
+      "hint": "这里显示的已经不是它现在的样子。关掉这个标签页再打开，然后再试一次。什么都没有改动。"
+    },
     "inTerminal": {
       "title": "这段对话正在终端里运行",
       "hint": "请等它跑完，再打开。"
+    },
+    "goesOnInTerminal": {
+      "title": "这段对话正在终端里继续",
+      "hint": "请先回到对话，或在那个终端里退出，再试一次。"
+    },
+    "notLetGo": {
+      "title": "{provider} 还没有从这段对话退出",
+      "hint": "对话还在这里，什么都没有少。请再试一次。"
     },
     "chromeKeyring": {
       "title": "无法读取或保存保护 Google Chrome 登录信息的密码"

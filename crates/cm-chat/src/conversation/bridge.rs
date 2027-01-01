@@ -251,7 +251,8 @@ impl Conversation {
                     true,
                 );
             }
-            Fact::BridgeOpened => {}
+            // The second is taken before it gets here (`clear.rs`).
+            Fact::BridgeOpened | Fact::GoesOnInCopy(_) => {}
         }
     }
 
@@ -272,7 +273,7 @@ impl Conversation {
             Observation::FastRefused(sentence) => self.on_fast_refused(&sentence),
             Observation::Ultracode(outcome) => self.on_ultracode_drawn(outcome),
             Observation::Menu(prompt) => self.on_menu_drawn(prompt),
-            Observation::Trust(prompt) => self.trust = prompt.filter(|_| !self.has_hello),
+            Observation::Trust(prompt) => self.on_start_prompt(prompt),
         }
     }
 }

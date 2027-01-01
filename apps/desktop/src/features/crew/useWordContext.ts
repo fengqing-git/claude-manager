@@ -24,7 +24,7 @@ export function useWordContext(project: CrewProject): WordContext {
       memberOf: (member: string | undefined) => project.members.find((each) => each.id === member),
       workerOf: ({ worker, member }: Pick<CrewTask, 'worker' | 'member'>) => {
         const engine = project.members.find((each) => each.id === member)?.engine;
-        return workerFor({ worker, ...(engine ? { engine } : {}) });
+        return workerFor({ worker, engine });
       },
       isPaused,
       pausedBy,

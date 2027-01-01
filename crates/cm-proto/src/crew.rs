@@ -566,6 +566,8 @@ pub enum CrewGoalWaitWhy {
     TrustPrompt,
     /// `claude_not_ready`: it asks whether to turn on Code Mode.
     CodeMode,
+    /// `claude_not_ready`: it asks whether to work with the API key that is set.
+    ApiKey,
     /// `claude_not_ready`: it took too long.
     TimedOut,
     /// `unavailable`: the account is gone.
@@ -870,6 +872,11 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub switch_codex_accounts: Option<bool>,
+    /// Those of `folders` the person picked in the app while it told them what an account's
+    /// Antigravity starts there by itself: picking one says that it may. Nothing else sends it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub told_of: Vec<String>,
 }
 
 /// A member card as the person or a lineup writes it.

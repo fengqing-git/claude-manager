@@ -12,7 +12,7 @@ const CHUNK: usize = 64 * 1024;
 
 /// How the package is sent from now on.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Manners {
+pub(crate) struct Manners {
     /// For this many requests more: half of what was asked for, and the connection closed.
     pub cuts: usize,
     /// For requests from this byte on: half of what was asked for, and nothing after that.
@@ -26,7 +26,7 @@ pub(super) struct Manners {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct Request {
+pub(crate) struct Request {
     pub path: String,
     /// The bytes it is answered with; none unless it is about the package itself.
     pub range: Range<usize>,
@@ -34,7 +34,7 @@ pub(super) struct Request {
     pub sent: usize,
 }
 
-pub(super) struct Server {
+pub(crate) struct Server {
     shared: Arc<Shared>,
     accepting: Option<JoinHandle<()>>,
 }
@@ -50,7 +50,7 @@ struct Shared {
 
 impl Server {
     /// Has `package` under `name`, and nothing else.
-    pub(super) fn start(name: String, package: &'static [u8]) -> Self {
+    pub(crate) fn start(name: String, package: &'static [u8]) -> Self {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let shared = Arc::new(Shared {
             address: listener.local_addr().unwrap(),
@@ -83,16 +83,16 @@ impl Server {
     }
 
     /// The address the package's name goes after.
-    pub(super) fn downloads(&self) -> String {
+    pub(crate) fn downloads(&self) -> String {
         format!("http://{}/releases", self.shared.address)
     }
 
-    pub(super) fn behaves(&self, manners: Manners) {
+    pub(crate) fn behaves(&self, manners: Manners) {
         *self.shared.manners.lock().unwrap() = manners;
     }
 
     /// Everything it was asked so far, in that order.
-    pub(super) fn requests(&self) -> Vec<Request> {
+    pub(crate) fn requests(&self) -> Vec<Request> {
         self.shared.requests.lock().unwrap().clone()
     }
 }

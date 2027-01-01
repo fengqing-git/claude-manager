@@ -25,6 +25,38 @@
   color: var(--color-text-secondary);
 }
 
+.part {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+
+.part > .name {
+  width: 46px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Its name is longer than the picture is wide: over its groups, whose names are there instead. */
+.group[data-parts] {
+  row-gap: 3px;
+}
+
+.group[data-parts] > .name {
+  grid-column: 1 / -1;
+}
+
+/* No windows to line up with others: the words come after the name, however long that is. */
+.group[data-by-use] {
+  display: flex;
+  column-gap: 8px;
+}
+
+.group[data-by-use] > .name {
+  min-width: 44px;
+}
+
 /*
  * As wide with one window as with two, and with room beside them for when they were read whether
  * it is told or not: the bars line up all the way down the list.
@@ -109,6 +141,10 @@
   flex: none;
   width: 12px;
   height: 12px;
+}
+
+.paidByUse {
+  grid-column: 1 / -1;
 }
 
 /* Too narrow for two: one under the other. */

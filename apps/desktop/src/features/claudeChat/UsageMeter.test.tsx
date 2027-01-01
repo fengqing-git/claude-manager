@@ -1,6 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { refreshContext, refreshMcp, refreshUsage } from './chatActions';
 import { patchChat, showChat } from './chatTestKit';
@@ -124,6 +125,85 @@ describe('usage panel', () => {
     meter(true);
     const panel = await screen.findByRole('dialog');
     expect(within(panel).getByText('正在取得用量…')).toBeInTheDocument();
+  });
+});
+
+describe('an account paid by use', () => {
+  const PAID = '用的是 API，沒有方案額度';
+  let opened = '';
+  let dispose = () => {};
+
+  afterEach(() => {
+    dispose();
+    dispose = () => {};
+    useTerminalStore.getState().closeTab(opened);
+  });
+
+  async function panelOf(
+    provider: SaidProvider,
+    play: (scenarios: MockConnection['scenarios']) => void,
+    chat: Parameters<typeof patchChat>[1] = {},
+  ) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    play(connection.scenarios);
+    const said = provider === 'codex' ? { provider } : {};
+    opened = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true, ...said });
+    showChat(opened);
+    patchChat(opened, chat);
+    const view = renderWithProviders(<UsageMeter tabId={opened} isOpen onOpenChange={vi.fn()} />, {
+      connection,
+    });
+    dispose = view.unmount;
+    const panel = await screen.findByRole('dialog');
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+    return within(panel);
+  }
+
+  const { total, max, percent, categories } = CONTEXT;
+  const context = { total, max, percent, categories } as never;
+
+  it.each<[string, SaidProvider, (scenarios: MockConnection['scenarios']) => void]>([
+    ['Claude with an API', 'claude', ({ engines }) => engines(2, 'cliApi')],
+    ['Codex with a key', 'codex', ({ codex }) => codex.play(2, 'signedInKey')],
+    ['Codex with a service of its own', 'codex', ({ codex }) => codex.play(2, 'ownService')],
+  ])(
+    'waits for no quota, and shows the context once it is known: %s',
+    async (_, provider, play) => {
+      const panel = await panelOf(provider, play);
+      expect(await panel.findByText(PAID)).toBeVisible();
+      expect(panel.queryByText('正在取得用量…')).toBeNull();
+      expect(panel.queryByRole('progressbar')).toBeNull();
+      act(() => patchChat(opened, { context }));
+      expect(await panel.findByRole('progressbar', { name: '上下文' })).toBeVisible();
+      expect(panel.getAllByRole('progressbar')).toHaveLength(1);
+      expect(panel.getByText(PAID)).toBeVisible();
+    },
+  );
+
+  it('leaves out the limits of an account before', async () => {
+    const panel = await panelOf('claude', ({ engines }) => engines(2, 'cliApi'), {
+      usage: USAGE.usage as never,
+    });
+    expect(await panel.findByText(PAID)).toBeVisible();
+    expect(panel.queryByRole('progressbar', { name: '每週' })).toBeNull();
+  });
+
+  it.each<[string, SaidProvider, (scenarios: MockConnection['scenarios']) => void, boolean]>([
+    ['Claude with an API since', 'claude', ({ engines }) => engines(2, 'cliApiBefore'), false],
+    ['Codex with a service since', 'codex', ({ codex }) => codex.play(2, 'ownService'), false],
+    ['Claude with the same account', 'claude', ({ engines }) => engines(2, 'cliOnly'), true],
+    ['Claude with a long-lived token', 'claude', ({ engines }) => engines(2, 'cliToken'), true],
+  ])('is at no plan’s limit, on its ring either: %s', async (_, provider, play, isAtLimit) => {
+    const rateLimits = [{ kind: 'seven_day', percentUsed: 100, resetsAt: null }];
+    await panelOf(provider, play, { usage: { ...USAGE.usage, rateLimits } as never });
+    const ring = screen.getByRole('button', { name: /^用量/, hidden: true });
+    await waitFor(() => expect(ring.getAttribute('data-level')).toBe(isAtLimit ? 'limit' : null));
+  });
+
+  it('is none that works with a long-lived token, which is a plan’s', async () => {
+    const panel = await panelOf('claude', ({ engines }) => engines(2, 'cliToken'));
+    expect(await panel.findByText('正在取得用量…')).toBeVisible();
+    expect(panel.queryByText(PAID)).toBeNull();
   });
 });
 

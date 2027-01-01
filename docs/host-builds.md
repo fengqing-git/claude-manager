@@ -1,6 +1,6 @@
 # 編譯與測試在哪裡跑
 
-狀態：實作完成（2026-11-19），尚未發布；2026-11-23 改成由每個工作階段自己帶 hook，不再寫 managed settings（見〈為什麼不用 managed settings〉）；2026-12-24 起 Codex 也照同一個選擇（見〈Codex 怎麼帶上〉）。帳號 Linux 裡的 agent 跑編譯、測試套件時，Linux 的記憶體與 CPU 用光，整台 VM 卡住。改成預設在這台電腦（Mac 或 Windows）上跑這類工作，Linux 只跑對話；使用者可以在聊天輸入框下方改回在 Linux 裡跑。
+狀態：實作完成（2026-11-19），尚未發布；2026-11-23 改成由每個工作階段自己帶 hook，不再寫 managed settings（見〈為什麼不用 managed settings〉）；2026-12-24 起 Codex 也照同一個選擇（見〈Codex 怎麼帶上〉）；2026-12-31 起 agy 也是（見〈agy 怎麼帶上〉）。帳號 Linux 裡的 agent 跑編譯、測試套件時，Linux 的記憶體與 CPU 用光，整台 VM 卡住。改成預設在這台電腦（Mac 或 Windows）上跑這類工作，Linux 只跑對話；使用者可以在聊天輸入框下方改回在 Linux 裡跑。
 
 ## 使用者決定的範圍（2026-11-19）
 
@@ -20,6 +20,7 @@
 - 只用各家公開的介面，不改它們本身，也不碰帳號的登入資料：
   - Claude Code：工作階段自己的設定（`--settings`）裡的 hooks 與 `env`、`CLAUDE_CODE_SHELL_PREFIX`。**不寫它的 managed settings**（見〈為什麼不用 managed settings〉）。
   - Codex：全機的 `/etc/codex/requirements.toml` 裡的 `[hooks]`。
+  - agy：我們自己的外掛裡的 `hooks.json`。
 
 ## 介面
 
@@ -40,7 +41,7 @@
 
 | 檔案 | 作用 |
 |---|---|
-| `/usr/local/libexec/cm/build-guard` | 每一家的 hook 都是它（`guard.py`） |
+| `/usr/local/libexec/cm/build-guard` | Claude Code 與 Codex 的 hook（`guard.py`）；agy 的 hook 也問它一條命令算不算編譯 |
 | `/usr/local/libexec/cm/heavy-commands.json` | 判斷規則，和這台電腦用的是同一份（`cm-model` 的 `heavy_command/table.json`） |
 | `/usr/local/libexec/cm/claude-shell` | `CLAUDE_CODE_SHELL_PREFIX`：每個指令都在 `cm-commands.slice` 裡執行 |
 | `/etc/systemd/user/cm-commands.slice` | 指令合計的上限：記憶體 70% 開始節流、75% 為上限，CPU 為 CPU 數 × 75%，權重 50 |
@@ -66,13 +67,20 @@
 - 指令後面接了 `|| true`：`build-guard` 不在時 Python 以 2 結束，Codex 把 2 當成拒絕，連使用者送出的訊息都會被擋掉。實測（0.180.0）`build-guard` 不在、沒有 Python、答的不是 JSON、一直不答，訊息與指令都照常過去。
 - 沒有指令前綴；它的指令能用多少由它的服務管（見〈資源上限〉）。
 
+### agy 怎麼帶上
+
+- 寫在我們自己的外掛裡（`docs/agy.md`〈我們的工具、hook 與說明〉），App 的對話和終端機裡的 `agy` 都照它做。
+- 它的 hook 是另一個程式（`agy_guard.py`），因為輸入、答法和要擋的事都不同；判斷一條命令算不算編譯，仍然問 `build-guard`（`agy_refusal`），`/etc/cm/builds.json` 也是同一個，所以切換馬上算數。
+- 只有「執行指令之前」這一個。選了哪一邊寫在外掛的說明裡，切換時重寫；開著的對話說的還是舊的那句，被擋下時會聽到新的。
+- 沒有指令前綴；它的指令怎麼限住，見〈資源上限〉。
+
 ### 為什麼不用 managed settings
 
 2026-11-19 的第一版把 hook 與 prefix 寫成 managed settings 的 drop-in。依 `docs/organizations.md`〈問題〉記錄的 Claude Code 行為（2.1.325），工作階段只要有 managed settings，Claude Code 內建的安全外掛就排到最外層，把提問、計畫核准、權限詢問的 hook 事件直接送過使用者層的 `cm` 外掛。結果是每個帳號（不論是不是組織）的對話檢視都收不到卡片，只能在終端機回答（2026-11-22 在真機上看到：外掛回報 `managed: true`、`tier: user`，事件被越過）。所以改成每個工作階段自己帶。
 
 ### Hook
 
-事件後面的字說是哪一家（`build-guard bash codex`），沒寫是 Claude Code。判斷完全相同，只有說的話照它的名字與工具換：Codex 的 MCP 工具可能要先找才看得到，所以多說一句怎麼找。
+以下說的是 `build-guard`；agy 的是另一個程式，見〈agy 怎麼帶上〉。事件後面的字說是哪一家（`build-guard bash codex`），沒寫是 Claude Code。判斷完全相同，只有說的話照它的名字與工具換：Codex 的 MCP 工具可能要先找才看得到，所以多說一句怎麼找。
 
 - **執行指令之前**（`build-guard bash`）：選擇是這台電腦，而且指令裡有編譯、測試或安裝（照 `cd` 追蹤資料夾），資料夾又在共用資料夾裡（`virtiofs` 或 Windows 的 `fuse.sshfs` 掛載點，不含 `/mnt/cm` 本身與 `~/.claude` 底下）時，回 `permissionDecision: deny`，原因告訴它：改用 `mcp__host__run`（10 分鐘內）或 `mcp__host__job_start`＋`job_read`，`cwd` 用同一個資料夾；Windows 另外說明要寫成 PowerShell；這台電腦缺工具時告訴使用者，不要繞過。不在共用資料夾裡的（例如 Linux 的家目錄）照常在 Linux 跑，受上限約束。
   - Codex 不說被擋下的是哪一條指令，畫面與終端機都只拿得到原因，所以給它的原因第一行就是那條指令（最多 200 個字元）。對話裡顯示成「擋下了指令」，旁邊是那一行，打開是整段原因；終端機裡是 `Blocked by hook`。
@@ -91,9 +99,17 @@ Codex 的指令由它的服務管（`cm-codex.service`，`codex/service.rs` 的 
 - 數字和 `cm-commands.slice` 相同：記憶體 75% 為上限，CPU 為 CPU 數 × 75%，權重 50。服務自己、所有和 Codex 的對話、終端機裡的 `codex` 跑的指令都算在一起。不設節流（`MemoryHigh`），服務自己會跟著慢下來。
 - 不替指令加前綴：加過的樣子會出現在批准卡片與「以後都允許」的規則裡，使用者會把前綴也記成規則。
 - **`OOMPolicy=continue` 一定要寫**：記憶體到了上限，只有吃最多的那條指令被結束（結束碼 137），服務、別的對話與它們的指令都照常；不寫的話 systemd 把整個服務停掉。實測（2026-12-24，真的 systemd 257 與 0.180.0、假的模型，上限改成 900 MB，一條指令要 6 GB）：寫與不寫各走一次，就是這兩種結果。
-- **兩家放不進同一個上限**：`cm-commands.slice` 屬於使用者自己的 systemd；系統的服務寫同一個名字，得到的是最上層另一個沒有上限的群組。所以各自限，最壞的情形是兩邊同時用滿：
-  - 記憶體合計要到 150%，也就是 Linux 先用完，核心這時結束佔最多的那個程式，不管是哪一家的。實測（數字縮小，上層給 1200 MB，兩邊各要 700 MB）：只結束其中一個，另一邊、兩邊接下來的指令與旁邊的程式都照常。若是許多小程式一起佔滿，被結束的也可能是 Claude 或 Codex 自己；只有一家在用時走不到這一步，剩下的 25% 留給它。
+- **Codex 的放不進別家的那個上限**：`cm-commands.slice` 屬於使用者自己的 systemd；系統的服務寫同一個名字，得到的是最上層另一個沒有上限的群組。所以各自限，最壞的情形是兩邊（Claude 與 agy 的指令、Codex 的服務）同時用滿：
+  - 記憶體合計要到 150%，也就是 Linux 先用完，核心這時結束佔最多的那個程式，不管是哪一家的。實測（數字縮小，上層給 1200 MB，兩邊各要 700 MB）：只結束其中一個，另一邊、兩邊接下來的指令與旁邊的程式都照常。若是許多小程式一起佔滿，被結束的也可能是其中一家自己；只有一邊在用時走不到這一步，剩下的 25% 留給它。
   - CPU 用滿，但旁邊的程式照樣分得到：8 顆 CPU 上兩邊各跑 8 個忙碌迴圈時，第三個程式仍有 0.9 顆以上。
+
+agy 的指令和 Claude 的放在同一個 `cm-commands.slice`，合計不超過同一個上限；agy 自己不在裡面，所以系統不會先挑中它。對話裡和終端機裡的 `agy` 都一樣：
+
+- agy 沒有指令前綴，也不看 `SHELL`，每條指令都是 `bash -c`。所以由啟動小程式設 `BASH_ENV`：bash 跑指令以前先讀 `agy-shell`，那裡用 `systemd-run --scope` 把自己換進去，再跑原來那一條。程序編號、上層、終端機都不變，批准卡片和規則裡看到的也是原來的指令。使用者自己設的 `BASH_ENV` 照樣讀。
+- 沒有使用者的 systemd 時照原樣跑，不影響開對話。
+- 和 Claude 的差一點：多帶 `OOMPolicy=continue`。不帶的話，systemd 看到其中一個程式因為記憶體被結束，就把整條指令溫和地叫停，而 agy 對這種結束說的是「被取消了」，像是人按的；帶了就只結束吃記憶體的那個程式，指令自己說「Killed」（137）。
+- 實測（2026-12-31，真的 systemd 257，上限改成 300 MB，沒有開 agy）：要 1 GB 的程式不到一秒就被結束，旁邊的指令與比它們都大的上層程式照常；八個小程式合計超量時只結束其中幾個。挑的是當時占最多的那一個，不一定是剛開的那條指令的，和 Claude 的一樣。守程式的收尾照樣一個不留。每條指令多 25 到 80 ms。官方的 1.6.6 會讀這個檔，見試驗台的 `capped`。
+- 限不住的：不經 `bash -c` 的，例如 `run_workflow` 的腳本自己開的程式、MCP 伺服器。
 
 ## 判斷規則
 

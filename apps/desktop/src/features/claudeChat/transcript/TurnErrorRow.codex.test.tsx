@@ -107,6 +107,68 @@ describe('a turn of Codex’s that ended with its sign-in', () => {
     expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();
   });
 
+  const answered = (status: string, words = 'made up') =>
+    `unexpected status ${status}: ${words}, url: http://127.0.0.1:8123/v1/responses`;
+  const SERVICE =
+    '你設定的服務沒有接受金鑰，這一輪沒有做完。請檢查 ~/.codex 裡 config.toml 或 auth.json 寫的金鑰。';
+
+  it.each([
+    [`API Error: 401 · ${answered('401 Unauthorized')}`, SERVICE],
+    // In words Codex has for its own sign-in too.
+    [answered('401 Unauthorized', 'Not logged in'), SERVICE],
+    [`API Error: 401 · ${answered('401 Unauthorized', 'please sign in again')}`, SERVICE],
+    [
+      'Access blocked by Cloudflare. This usually happens when connecting from a restricted region (status 403 Forbidden)',
+      '請求被拒絕了，多半是網路所在的地區不受支援，這一輪沒有做完。請檢查這個帳號用的網路或代理。',
+    ],
+    [
+      answered('403 Forbidden'),
+      '服務拒絕了這次請求，這一輪沒有做完。請檢查 ~/.codex 裡 config.toml 或 auth.json 寫的金鑰，也看看那個服務的餘額、權限和支援的地區。',
+    ],
+  ])(
+    'says where to mend the key of a service of its own, and goes on: %s',
+    async (detail, words) => {
+      const { user } = open('ownService', { detail });
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(words));
+      expect(signIn()).toBeNull();
+      await user.click(screen.getByRole('button', { name: '繼續' }));
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith(tab, '繼續', []);
+    },
+  );
+
+  it('blames no service set since for a sign-in that ended', async () => {
+    open('ownService', {
+      detail:
+        'API Error: 401 · Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.',
+    });
+    expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(PAST);
+    expect(signIn()).toBeNull();
+  });
+
+  it.each(['signedIn', 'signedInKey'] as const)(
+    'shows a refusal of OpenAI’s as it came: %s',
+    async (codex) => {
+      const { queryClient } = open(codex, { detail: answered('403 Forbidden') });
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        '這一輪因錯誤結束：unexpected status 403 Forbidden',
+      );
+      expect(signIn()).toBeNull();
+    },
+  );
+
+  it('says where a variable goes that a conversation cannot read', async () => {
+    const { user } = open('ownService', { detail: 'Missing environment variable: `RELAY_KEY`.' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '對話讀不到環境變數 RELAY_KEY，這一輪沒有做完。它如果只寫在 ~/.bashrc，請也寫進 ~/.profile，再重新啟動這個帳號。',
+    );
+    expect(signIn()).toBeNull();
+    expect(goOn()).toBeNull();
+    await user.click(screen.getByRole('button', { name: '詳細資訊' }));
+    expect(screen.getByText('Missing environment variable: `RELAY_KEY`.')).toBeVisible();
+  });
+
   it('goes on at once where somebody signed in elsewhere', async () => {
     open('signedIn');
     expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();

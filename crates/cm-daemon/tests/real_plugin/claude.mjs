@@ -486,6 +486,10 @@ async function decide(call, suggestions) {
   if (decision?.behavior === 'deny') return deny(tool, decision.message ?? 'Denied.');
   if (asked.block !== undefined) return deny(tool, asked.block);
   outcome({ tool, dialog: true });
+  // Takes keys as soon as it shows: a test types once it reads the question.
+  const answered = new Promise((resolve) => {
+    dialog = resolve;
+  });
   drawDialog(tool, inputOf(call));
   await raise(
     'classic.Notification',
@@ -495,9 +499,7 @@ async function decide(call, suggestions) {
     }),
     () => ({}),
   );
-  const isAllowed = await new Promise((resolve) => {
-    dialog = resolve;
-  });
+  const isAllowed = await answered;
   draw();
   return isAllowed ? ran(tool, inputOf(call)) : deny(tool, 'The person said no in the terminal.');
 }

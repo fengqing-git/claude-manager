@@ -437,7 +437,9 @@ fn check_answer(
     // As its engine takes answers; whether this phone may give this one, [`check_card`] told.
     let is_taken = match state.provider {
         Provider::Claude => waiting.card.ask.is_answerable_away(),
-        Provider::Codex => waiting.card.ask.is_answerable_by(&[Capability::Codex]),
+        Provider::Codex | Provider::Antigravity => {
+            waiting.card.ask.is_answerable_by(&[Capability::Codex])
+        }
     };
     if !is_taken {
         return Err(unsupported("card"));
@@ -510,7 +512,7 @@ fn check_answer(
         // To the terminal, where Claude Code asks it again: any card it can answer there.
         (_, CardAnswer::Terminal) => match state.provider {
             Provider::Claude => Ok(()),
-            Provider::Codex => Err(unsupported(NOT_HOSTED)),
+            Provider::Codex | Provider::Antigravity => Err(unsupported(NOT_HOSTED)),
         },
         _ => Err(invalid("answer")),
     }

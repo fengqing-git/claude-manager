@@ -285,6 +285,20 @@ describe('a conversation Codex will not go on with', () => {
     expect(starts().map(({ resume }) => resume)).toEqual([TAKEN_UP]);
   });
 
+  it('is there to read once Antigravity has it no more', async () => {
+    fake.answer('chatHost.create', () => {
+      const provider = 'antigravity' as const;
+      const made: ChatHost = { ...freshHost(`h-${hosts.length}`, INSTANCE), provider };
+      hosts.push(made);
+      return made;
+    });
+    refuse('provider_conversation_missing');
+    open({ resume: SESSION, provider: 'antigravity' }, null);
+    await startTab(tab(), target(), { resume: SESSION });
+    expect(tab()).toMatchObject({ phase: 'exited', isPast: true, error: null, resume: SESSION });
+    expect(viewer()).toMatchObject({ status: { cannotResume: 'missing' } });
+  });
+
   it('comes back only once the person says so in its tab', async () => {
     refuse('codex_conversation_archived');
     open({ resume: SESSION, provider: 'codex' }, null);

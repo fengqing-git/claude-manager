@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatDesktop, DesktopTask, ItemBody } from '@/gen/proto';
-import { applyViewerInput } from './chatViewer';
+import { applyViewerInput, requestEarlier } from './chatViewer';
 import { projectDaemonChat } from './daemonProjection';
 import { createDaemonChat, type DaemonChatState } from './daemonState';
 import { chatRef, DaemonLog, iso, START_MS } from './fixtures/daemonLog';
@@ -10,13 +10,14 @@ import { activateView, INITIAL_VIEW } from './viewState';
 
 const REF = 'e2b1c0de-0000-4000-8000-000000000001';
 
-function opened(log: DaemonLog): DaemonChatState {
+function opened(log: DaemonLog, earlier?: string): DaemonChatState {
   const state = createDaemonChat(chatRef(), activateView(INITIAL_VIEW));
-  return {
-    ...state,
-    viewer: applyViewerInput(state.viewer, { kind: 'opened', opened: log.opened() }).viewer,
-  };
+  const input = { kind: 'opened', opened: log.opened(undefined, earlier) } as const;
+  return { ...state, viewer: applyViewerInput(state.viewer, input).viewer };
 }
+
+const rowsOf = (state: DaemonChatState) =>
+  projectDaemonChat(state, WORDS).items.map((item) => item.id);
 
 function framed(state: DaemonChatState, desktop: Partial<ChatDesktop>): DaemonChatState {
   const frame = { ...DESKTOP, ...desktop };
@@ -24,6 +25,25 @@ function framed(state: DaemonChatState, desktop: Partial<ChatDesktop>): DaemonCh
     ...state,
     viewer: applyViewerInput(state.viewer, { kind: 'desktop', desktop: frame }).viewer,
   };
+}
+
+/** With `log`'s events since. */
+function told(state: DaemonChatState, log: DaemonLog): DaemonChatState {
+  const input = { kind: 'events', batch: log.batch() } as const;
+  return { ...state, viewer: applyViewerInput(state.viewer, input).viewer };
+}
+
+/** With a page of its record above what is held, whose rows count by their place in the file. */
+function withRecord(state: DaemonChatState): DaemonChatState {
+  const asked = requestEarlier(state.viewer).viewer;
+  const items = [900, 2100].map((offset) => ({
+    id: `old-${offset}`,
+    order: offset * 1024,
+    at: iso(START_MS),
+    body: user(),
+  }));
+  const input = { kind: 'earlier', cursor: asked.loadingEarlier ?? '', page: { items } } as const;
+  return { ...state, viewer: applyViewerInput(asked, input).viewer };
 }
 
 function shown(log: DaemonLog, desktop?: Partial<ChatDesktop>) {
@@ -332,6 +352,63 @@ describe('what only the desktop’s frame says', () => {
     expect(projectDaemonChat(state, WORDS).items).toHaveLength(1);
     const clearing = projectDaemonChat(framed(state, { isClearing: true }), WORDS);
     expect(clearing).toMatchObject({ items: [], title: null, isRunning: false, suggestion: null });
+  });
+
+  it('shows what is the next conversation’s before that is named, and nothing cleared', () => {
+    const log = new DaemonLog();
+    log.add('user-1', user());
+    const nextFrom = log.next;
+    log.add('notice-7', { kind: 'notice', code: 'turn_not_started', params: {} });
+    const state = opened(log);
+    const rows = (desktop: Partial<ChatDesktop>) => rowsOf(framed(state, desktop));
+    expect(rows({ isClearing: true, nextFrom })).toEqual(['notice-7']);
+    // Cleared once more since.
+    expect(rows({ isClearing: true, nextFrom: log.next })).toEqual([]);
+    // It ended before it got a name: this conversation is the one that goes on.
+    expect(rows({ nextFrom })).toHaveLength(2);
+  });
+
+  it.each([
+    { what: 'taken up again, its past read from the record', held: 0 },
+    { what: 'whose older rows were scrolled up to', held: 3 },
+  ])('shows nothing cleared of a conversation $what', ({ held }) => {
+    const log = new DaemonLog();
+    for (let at = 0; at < held; at += 1) log.add(`user-${at}`, user());
+    const state = opened(log, 'h1');
+    const past = withRecord(state);
+    expect(rowsOf(past)).toHaveLength(held + 2);
+    const cleared = { isClearing: true, nextFrom: log.next };
+    expect(rowsOf(framed(past, cleared))).toEqual([]);
+    log.add('notice-7', { kind: 'notice', code: 'turn_not_started', params: {} });
+    expect(rowsOf(framed(told(past, log), cleared))).toEqual(['notice-7']);
+    // The page was still on its way as `/clear` ran.
+    const late = opened(log, 'h1');
+    expect(rowsOf(withRecord(framed(late, cleared)))).toEqual(['notice-7']);
+  });
+
+  it('shows a card that goes on through a second `/clear`, and nothing before it', () => {
+    const log = new DaemonLog();
+    log.add('user-1', user());
+    const past = withRecord(opened(log, 'h1'));
+    const first = { isClearing: true, nextFrom: log.next };
+    log.add('card-own', editCard);
+    log.add('notice-7', { kind: 'notice', code: 'turn_not_started', params: {} });
+    const once = framed(told(past, log), first);
+    expect(rowsOf(once)).toEqual(['card-own', 'notice-7']);
+    const second = { isClearing: true, nextFrom: log.next };
+    log.add('card-own', editCard);
+    expect(rowsOf(framed(told(once, log), second))).toEqual(['card-own']);
+  });
+
+  it('keeps the same rows while nothing of them changes after `/clear`', () => {
+    const log = new DaemonLog();
+    log.add('user-1', user());
+    const nextFrom = log.next;
+    log.add('notice-7', { kind: 'notice', code: 'turn_not_started', params: {} });
+    const state = opened(log);
+    const first = framed(state, { isClearing: true, nextFrom });
+    const again = framed(first, { isClearing: true, nextFrom, streamChars: 5 });
+    expect(projectDaemonChat(again, WORDS).items).toBe(projectDaemonChat(first, WORDS).items);
   });
 
   it('shows a stop asked elsewhere, and when a subagent’s calls ended', () => {

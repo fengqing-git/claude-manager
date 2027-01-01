@@ -19,11 +19,11 @@ use cm_proto::{
 };
 use jiff::Timestamp;
 
-use super::limits::nearly_full;
+use super::limits::{UNTIL_THE_PERSON, nearly_full};
 use super::next_account::NextAccounts;
 use super::pending::Left;
 use super::{Leads, Slot, account, share};
-use crate::crew::lead_port::LeadGoal;
+use crate::crew::lead_port::{LeadChoice, LeadGoal};
 use crate::daemon::Daemon;
 
 /// A lead card of an account.
@@ -67,6 +67,13 @@ impl Lead {
 
     pub(super) fn worker(&self) -> TeamMemberRef {
         TeamMemberRef::of(self.account, self.provider)
+    }
+
+    pub(super) fn choice(&self) -> LeadChoice<'_> {
+        LeadChoice {
+            engine: self.engine,
+            model: self.model.as_deref(),
+        }
     }
 
     pub(super) fn named(&self) -> TeamMemberName {
@@ -117,6 +124,15 @@ impl Order {
         }
     }
 
+    /// Whether the goal is `lead`'s, or was put to it.
+    fn is_for(&self, lead: &Lead) -> bool {
+        match self {
+            Self::First | Self::After(_) => false,
+            Self::Card(card) | Self::To(card, _) => *card == lead.card,
+            Self::From(worker) => *worker == lead.worker(),
+        }
+    }
+
     /// Where to go on once `lead`, which it came to, could not start.
     pub(super) fn past(self, lead: &Lead) -> Self {
         match self {
@@ -138,16 +154,16 @@ pub(super) struct Wanted<'a> {
 }
 
 /// Why one card cannot take it now, and until when if that is known.
-struct Blocked {
+pub(super) struct Blocked {
     reason: CrewGoalWaitReason,
     until: Option<Timestamp>,
-    detail: Option<String>,
+    pub(super) detail: Option<String>,
     why: Option<CrewGoalWaitWhy>,
     wider: Option<CrewWiderFolder>,
 }
 
 impl Blocked {
-    fn because(reason: CrewGoalWaitReason) -> Self {
+    pub(super) fn because(reason: CrewGoalWaitReason) -> Self {
         Self {
             reason,
             until: None,
@@ -161,13 +177,26 @@ impl Blocked {
     fn is_resting(&self) -> bool {
         self.reason == CrewGoalWaitReason::Resting
     }
+
+    /// As the goal says it, which waits for `lead`.
+    fn waiting(self, lead: &Lead, wider: Option<CrewWiderFolder>) -> CrewGoalWaiting {
+        CrewGoalWaiting {
+            reason: self.reason,
+            worker: Some(lead.named()),
+            until: self.until,
+            detail: self.detail,
+            why: self.why,
+            short: None,
+            wider,
+        }
+    }
 }
 
 /// Whether a goal goes on with `provider`'s agent when nobody asked for it, as at a limit.
 fn moves_by_itself_to(provider: Provider) -> bool {
     match provider {
         Provider::Claude => true,
-        Provider::Codex => false,
+        Provider::Codex | Provider::Antigravity => false,
     }
 }
 
@@ -268,6 +297,10 @@ impl Leads {
             if blocked.is_resting() && next.leaves(&lead) {
                 return Choice::Leave(lead);
             }
+            // Its place is free again soon: the goal waits for its own, as a task does.
+            if blocked.reason == CrewGoalWaitReason::Chats && order.is_for(&lead) {
+                return Choice::Wait(blocked.waiting(&lead, wider));
+            }
             wider = wider.or_else(|| blocked.wider.clone());
             // The goal waits for its own lead, not for one the person did not put it to.
             if !may_go {
@@ -283,15 +316,7 @@ impl Leads {
             }
         }
         Choice::Wait(match soonest {
-            Some((lead, blocked)) => CrewGoalWaiting {
-                reason: blocked.reason,
-                worker: Some(lead.named()),
-                until: blocked.until,
-                detail: blocked.detail,
-                why: blocked.why,
-                short: None,
-                wider,
-            },
+            Some((lead, blocked)) => blocked.waiting(&lead, wider),
             None => CrewGoalWaiting {
                 reason: CrewGoalWaitReason::NoLead,
                 worker: None,
@@ -346,7 +371,7 @@ impl Leads {
     }
 
     fn is_nearly_full(&self, lead: &Lead) -> bool {
-        nearly_full(&self.core.usage(&lead.worker(), lead.engine)).is_some()
+        nearly_full(&self.core.usage(&lead.worker(), lead.choice())).is_some()
     }
 
     /// Whether a goal that left another account for its usage finds the same here.
@@ -374,14 +399,17 @@ impl Leads {
         if lead.is_held {
             return Some(Blocked::because(CrewGoalWaitReason::Held));
         }
-        if let Some(problem) = account::trouble(daemon, lead) {
+        if let Some(blocked) = self.antigravity_blocked(daemon, lead) {
+            return Some(blocked);
+        }
+        if let Some(problem) = account::trouble(daemon, lead).await {
             return Some(Blocked::because(match problem {
                 CrewProblem::NeedsAuthorization => CrewGoalWaitReason::NeedsAuthorization,
                 _ => CrewGoalWaitReason::SignedOut,
             }));
         }
         let key = account::key(daemon, lead);
-        let resting = self.core.resting(&lead.worker(), lead.engine);
+        let resting = self.core.resting(&lead.worker(), lead.choice());
         // The core knows a limit that is over before its time: the person ended the rest.
         if resting.is_none() {
             self.book.forget_limit(key);
@@ -389,11 +417,12 @@ impl Leads {
         if let Some(away) = self.book.away(key, now) {
             return Some(Blocked {
                 reason: match away.cause {
+                    _ if away.is_full => CrewGoalWaitReason::Chats,
                     TeamHandoverCause::SignInEnded => CrewGoalWaitReason::SignedOut,
                     TeamHandoverCause::Unavailable => CrewGoalWaitReason::Unavailable,
                     _ => CrewGoalWaitReason::Resting,
                 },
-                until: Some(away.until),
+                until: (!away.is_full && away.until < UNTIL_THE_PERSON).then_some(away.until),
                 detail: away.detail,
                 why: None,
                 wider: None,

@@ -90,7 +90,11 @@ export function lineWords(t: TFunction, look: CardLook, clock: Clock, list: List
         tone: 'quiet',
       };
     case 'problem':
-      return { text: problemWords(t, line.problem), ...held, tone: problemTone(line.problem) };
+      return {
+        text: problemWords(t, line.problem, undefined, line.trouble),
+        ...held,
+        tone: problemTone(line.problem),
+      };
     case 'ready':
       return { text: t('crew.state.ready'), tone: 'quiet' };
     case 'unknown':

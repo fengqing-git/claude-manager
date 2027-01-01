@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use super::super::MOUNT;
 use super::super::account;
 use super::super::code_mode::{self, Refused};
-use super::super::limits::{self, Trouble};
+use super::super::limits::{self, Trouble, UNTIL_THE_PERSON};
 use super::super::pending::{Anew, Handover, Pending};
 use super::super::pick::Lead;
 use super::{Follow, LOOK_AGAIN, Next, SLOW_START};
@@ -101,7 +101,7 @@ impl Follow<'_> {
     pub(super) async fn leave_for_records(&mut self, daemon: &Daemon) -> Option<Next> {
         let account = match self.started.lead.provider {
             Provider::Claude => self.started.lead.account,
-            Provider::Codex => return None,
+            Provider::Codex | Provider::Antigravity => return None,
         };
         let timing = self.leads.timing();
         let patience = match records_in(daemon, account) {
@@ -131,6 +131,21 @@ impl Follow<'_> {
         self.carry_waiting().await;
         self.end().await;
         Next::Again(self.started.handover.take())
+    }
+
+    /// Its Claude Code asks whose the conversation is, with nobody there to answer, and took
+    /// nothing in: the same lead goes on in a new one, from a brief, with all that waits.
+    pub(super) async fn leave_others(&mut self) -> Next {
+        let lead = &self.started.lead;
+        tracing::info!(goal = self.slot.goal, instance = %lead.account, "Claude Code asks whose a goal's conversation is; the goal goes on in a new one");
+        self.slot.was_asked_whose(lead.account, &self.chat.session);
+        self.take_news_back(true).await;
+        if self.close_after_turn {
+            self.carry_waiting().await;
+            self.end().await;
+            return Next::Idle;
+        }
+        self.leave_start().await
     }
 
     /// The person stops the goal before its lead got going: a turn that one was to go on with is
@@ -181,7 +196,7 @@ impl Follow<'_> {
                 };
                 let until = match trouble {
                     Trouble::Limit(_) => limits::reset_of(&failure.words, now).or_else(read),
-                    Trouble::SignedOut => None,
+                    Trouble::SignedOut | Trouble::TurnedDown(_) => None,
                 };
                 Some((trouble, until))
             }
@@ -190,6 +205,7 @@ impl Follow<'_> {
                 let quota = daemon.and_then(|daemon| daemon.codex.quota(account));
                 limits::of_codex(failure, quota.as_ref())
             }
+            Provider::Antigravity => self.antigravity_trouble(failure),
         }
     }
 
@@ -197,10 +213,17 @@ impl Follow<'_> {
     /// goals pass it over meanwhile, and the workers say so.
     pub(super) fn pass_over(&self, trouble: Trouble, until: Option<Timestamp>) {
         let lead = &self.started.lead;
-        let problem = (trouble == Trouble::SignedOut).then_some(CrewProblem::SignedOut);
-        self.leads
-            .core
-            .observed(&lead.worker(), lead.engine, until, problem);
+        let (core, worker) = (&self.leads.core, lead.worker());
+        match trouble.problem() {
+            None => core.limited(&worker, lead.choice(), until, self.started.is_on_plan),
+            Some(problem) => core.observed(&worker, lead.choice(), until, Some(problem)),
+        }
+        // Nothing tries a limit of Google's by the clock: without an end the core alone tells when
+        // it is over, and the goal names no time.
+        let until = match (lead.provider, trouble) {
+            (Provider::Antigravity, Trouble::Limit(_)) => until.or(Some(UNTIL_THE_PERSON)),
+            _ => until,
+        };
         self.leads
             .book
             .ran_into(self.key(), trouble, until, Timestamp::now());
@@ -289,6 +312,7 @@ impl Follow<'_> {
         match self.started.lead.provider {
             Provider::Claude => self.claude_ended().await,
             Provider::Codex => self.codex_ended().await,
+            Provider::Antigravity => self.antigravity_ended().await,
         }
     }
 
@@ -330,11 +354,15 @@ impl Follow<'_> {
             .borrow()
             .refused
             .and_then(problem_of);
-        let engine = self.started.lead.engine;
-        if let Some(problem) = refused.or_else(|| account::trouble(&daemon, &self.started.lead)) {
+        let choice = self.started.lead.choice();
+        let problem = match refused {
+            Some(problem) => Some(problem),
+            None => account::trouble(&daemon, &self.started.lead).await,
+        };
+        if let Some(problem) = problem {
             self.leads
                 .core
-                .observed(&worker, engine, None, Some(problem));
+                .observed(&worker, choice, None, Some(problem));
             let handover = self.handover(TeamHandoverCause::SignInEnded, was_on);
             self.keep_note(&handover).await;
             return Next::Switch(handover);
@@ -350,7 +378,7 @@ impl Follow<'_> {
             // No conversation of the account gets going without them, nor does a task of its.
             if last_words.as_deref().is_some_and(is_org_settings) {
                 let problem = Some(CrewProblem::OrgSettings);
-                self.leads.core.observed(&worker, engine, None, problem);
+                self.leads.core.observed(&worker, choice, None, problem);
             }
             self.leads
                 .book
@@ -404,17 +432,23 @@ impl Follow<'_> {
             .find(|lead| lead.card == self.started.lead.card)
             .or_else(|| own.first());
         let judged = lead.unwrap_or(&self.started.lead);
-        let engine = judged.engine;
-        let problem = account::trouble(&daemon, judged);
+        let choice = judged.choice();
+        let problem = account::trouble(&daemon, judged).await;
         let is_out = account::is_lead_gone(&daemon, judged) || problem.is_some();
         let cause = match lead {
             None => TeamHandoverCause::MemberRemoved,
             Some(lead) if lead.is_held => TeamHandoverCause::MemberHeld,
             Some(lead) if is_out => match (lead.provider, problem) {
-                (Provider::Codex, Some(CrewProblem::ProgramMissing)) => {
+                (Provider::Codex | Provider::Antigravity, Some(CrewProblem::ProgramMissing)) => {
                     TeamHandoverCause::Unavailable
                 }
-                (Provider::Claude | Provider::Codex, _) => TeamHandoverCause::SignInEnded,
+                (Provider::Antigravity, Some(CrewProblem::CannotStart)) => {
+                    TeamHandoverCause::Unavailable
+                }
+                (Provider::Antigravity, _) if self.has_agy_key() => TeamHandoverCause::Unavailable,
+                (Provider::Claude | Provider::Codex | Provider::Antigravity, _) => {
+                    TeamHandoverCause::SignInEnded
+                }
             },
             Some(lead) => {
                 self.leave_after_turn = None;
@@ -438,7 +472,7 @@ impl Follow<'_> {
             let problem = problem.unwrap_or(CrewProblem::SignedOut);
             self.leads
                 .core
-                .observed(&worker, engine, None, Some(problem));
+                .observed(&worker, choice, None, Some(problem));
         }
         Some(self.hand_over(cause, self.is_turn_on).await)
     }

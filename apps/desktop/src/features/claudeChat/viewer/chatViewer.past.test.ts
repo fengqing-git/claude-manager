@@ -5,6 +5,7 @@ import type { ErrorCode } from '@/gen/proto';
 import {
   type ChatViewer,
   createViewer,
+  isSettled,
   type PastProblem,
   pastOf,
   requestEarlier,
@@ -60,6 +61,29 @@ describe('a conversation that runs nowhere', () => {
     const viewer = unopened(code);
     expect(viewer.isOpening).toBe(false);
     expect(pastOf(viewer)).toBe(problem);
+  });
+
+  it('with more in it than can be read is settled as that, and never asked for again', () => {
+    const refusal = { code: 'provider_failed', reason: 'tooLong' } as const;
+    const viewer = feed(
+      createViewer(chatRef()),
+      { kind: 'opening' },
+      { kind: 'unopened', ...refusal },
+    ).viewer;
+    expect(pastOf(viewer)).toBe('tooLong');
+    expect(isSettled('tooLong')).toBe(true);
+    // The agent failed at something else: that may pass.
+    expect(pastOf(unopened('provider_failed', unopened('provider_failed')))).toBe('unread');
+    const asked = requestEarlier(held()).viewer;
+    const cut = feed(asked, {
+      kind: 'earlierFailed',
+      cursor: asked.loadingEarlier ?? '',
+      isOver: true,
+      ...refusal,
+    }).viewer;
+    expect(ids(cut)).toEqual(['user-1']);
+    expect(pastOf(cut)).toBe('tooLong');
+    expect(requestEarlier(cut)).toEqual({ viewer: cut, actions: [] });
   });
 
   it('that could not be read is said to be so only the second time', () => {

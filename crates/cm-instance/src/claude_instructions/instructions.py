@@ -18,7 +18,11 @@ import sys
 
 MAX_BYTES = 256 * 1024
 # Whose instructions: their folder in the home folder, and the file in it.
-FILES = {"claude": (".claude", "CLAUDE.md"), "codex": (".codex", "AGENTS.md")}
+FILES = {
+    "claude": (".claude", "CLAUDE.md"),
+    "codex": (".codex", "AGENTS.md"),
+    "antigravity": (".gemini", "GEMINI.md"),
+}
 HEADER_LIMIT = 256
 REVISION = re.compile(r"[0-9a-f]{64}")
 

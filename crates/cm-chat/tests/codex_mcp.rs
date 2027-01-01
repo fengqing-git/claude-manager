@@ -343,6 +343,11 @@ fn each_server_says_itself_whether_it_is_connected_again() {
         again(Some(REFUSED), entry("notes", "failed")),
         failed(REFUSED)
     );
+    let named = format!("{REFUSED}, url: http://127.0.0.1:8123/SECRET/mcp");
+    assert_eq!(
+        again(Some(&named), entry("notes", "failed")),
+        failed(REFUSED)
+    );
 }
 
 #[test]

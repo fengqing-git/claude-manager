@@ -34,10 +34,17 @@ export const MOCK_CODEX_CASES = [
   'preparingBrowser',
   'browserSignIn',
   'codeSignIn',
+  /** What somebody signs in with goes to an address its settings give for OpenAI. */
+  'elsewhereSignIn',
   'signInFailed',
   'signInExpired',
   'signedIn',
+  /** On a plan with a long name. */
+  'signedInBusiness',
   'signedInKey',
+  /** With a service its settings name, as a gateway; and the same while that does not start. */
+  'ownService',
+  'ownServiceDown',
   'signedInNoPlan',
   'ended',
   /** In an account that came in a copy: not started here yet, and since. */
@@ -82,6 +89,14 @@ export const MOCK_REMOVAL_FAILURES: Readonly<Record<Provider, ApiError>> = {
   codex: apiError('codex_not_removed', "removing Codex from the account's Linux failed", {
     detail: 'rm: cannot remove /home/claude/.codex/packages: Input/output error',
   }),
+  antigravity: apiError(
+    'provider_not_removed',
+    "removing Antigravity from the account's Linux failed",
+    {
+      provider: 'Antigravity',
+      detail: 'dpkg was interrupted',
+    },
+  ),
 };
 
 export const CODEX_NOT_DOWNLOADED: ApiError = apiError(
@@ -134,6 +149,9 @@ export const SIGNED_IN: CodexSignIn = {
   plan: 'plus',
   isKey: false,
 };
+
+/** Whoever signs in or out, for its settings say what it works with. */
+const OWN_SERVICE: CodexSignIn = { kind: 'signedIn', isKey: true, isOwnService: true };
 
 const ready = (signIn: CodexSignIn, signingIn?: CodexSigningIn): CodexStatus => ({
   setup: READY,
@@ -192,14 +210,32 @@ export function codexCase(
         userCode: MOCK_CODEX_CODE,
         page: MOCK_CODEX_CODE_PAGE,
       });
+    case 'elsewhereSignIn':
+      return ready(OUT, {
+        way: 'browser',
+        step: { kind: 'waiting' },
+        startedAt: now,
+        goesElsewhere: true,
+      });
     case 'signInFailed':
       return signing('browser', { kind: 'failed', error: signInFailed(account) });
     case 'signInExpired':
       return signing('browser', { kind: 'failed', error: SIGN_IN_EXPIRED });
     case 'signedIn':
       return ready(SIGNED_IN);
+    case 'signedInBusiness':
+      return ready({
+        kind: 'signedIn',
+        email: MOCK_CODEX_EMAIL,
+        plan: 'business',
+        isKey: false,
+      });
     case 'signedInKey':
       return ready({ kind: 'signedIn', isKey: true });
+    case 'ownService':
+      return ready(OWN_SERVICE);
+    case 'ownServiceDown':
+      return down('serverFailed', ready(OWN_SERVICE));
     case 'signedInNoPlan':
       return ready({ kind: 'signedIn', isKey: false });
     case 'ended':

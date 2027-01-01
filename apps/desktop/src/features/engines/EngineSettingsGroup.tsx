@@ -21,10 +21,13 @@ import { EngineSteps, UNFOLD_MS } from './EngineSteps';
 import { ENGINE_GLYPHS } from './engineGlyphs';
 import {
   CLAUDE_ENGINES,
+  cliSignInKind,
   desktopSignInOf,
   ENGINE_SETTINGS,
   enginesOf,
+  isKeyDeclined,
   resolveEngine,
+  terminalSignInOf,
 } from './engineModel';
 import { engineStateText, engineWho, openDesktopText } from './engineText';
 import { useSignInPlace } from './offers/inPlace';
@@ -114,7 +117,7 @@ function EngineRow({
   const standing = engineStateText(t, engines, engine);
   const openDesktop = () => sides.beforeDesktop(desktop.open);
   const isDesktop = engine === 'desktop';
-  const known = isDesktop ? desktopSignInOf(engines) : undefined;
+  const known = isDesktop ? desktopSignInOf(engines) : knownOfCli(engines);
   const isOneSignIn = isDesktop && engines.isOneSignIn === true;
   const hasFailed =
     signIn.error !== null ||
@@ -192,6 +195,14 @@ function EngineRow({
       )}
     </SignInRow>
   );
+}
+
+/** What there is to say of the CLI's sign-in beside how it stands. */
+function knownOfCli(engines: ClaudeEngines) {
+  if (isKeyDeclined(engines)) return 'declinedKey';
+  if (terminalSignInOf(engines)) return 'terminal';
+  const kind = cliSignInKind(engines);
+  return kind && kind !== 'unsure' ? 'cli' : undefined;
 }
 
 const isWell = ({ kind }: { kind: string }) => kind === 'done' || kind === 'cancelled';

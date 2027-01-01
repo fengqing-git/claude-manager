@@ -12,6 +12,7 @@ import { chatHostOf, isHostUsable } from './chatHosts';
 import { attachWhenStarted, forgetDaemonTerminal } from './daemonTerminal';
 import { FlowControl } from './flowControl';
 import { attachHeld, startHeldSession } from './heldTerminal';
+import { takeAgreement } from './inTerminal/agreement';
 import { followPhoneFits, paneSizeOf, tellPaneSize } from './phoneFit';
 import { screenTail } from './screenTail';
 import { handleEvent, isChatTab, type TabPatch, updateAccountTab } from './sessionEvents';
@@ -290,7 +291,10 @@ export function connectTerminal(
           { server: program.server, tty: { cols: terminal.cols, rows: terminal.rows } },
           handlers,
         )
-      : target.client.attachTerminal(attachParams(target, program, entry, isSubSession), handlers);
+      : target.client.attachTerminal(
+          { ...attachParams(target, program, entry, isSubSession), ...takeAgreement(tabId) },
+          handlers,
+        );
   const flow = new FlowControl(
     (data, done) => terminal.write(data, done),
     (bytes) => session.ack(bytes),

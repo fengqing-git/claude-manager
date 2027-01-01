@@ -42,6 +42,7 @@ class Model:
     def __init__(self, port=PORT):
         self.port = port
         self.asked = []  # bodies of /responses, in order
+        self.headers = []  # of the same requests, by their names in lower case
         self.other = []  # everything else that was asked for
         self.unscripted = 0
         self.models = {"models": []}
@@ -68,9 +69,10 @@ class Model:
         with self._lock:
             return len(self._replies)
 
-    def _take(self, body):
+    def _take(self, body, headers):
         with self._lock:
             self.asked.append(body)
+            self.headers.append(headers)
             rid = f"resp-{len(self.asked)}"
             for at, (when, answer) in enumerate(self._replies):
                 if when is None or when(body):
@@ -104,11 +106,11 @@ class Model:
                 try:
                     body = json.loads(raw)
                 except ValueError:
-                    body = {"unreadable": len(raw), "encoding": self.headers.get("content-encoding")}
+                    body = {"unreadable": len(raw), "encoding": self.headers.get("content-encoding"), "input": []}
                 if not self.path.endswith("/responses"):
                     model.other.append(("POST", self.path, body))
                     return self.whole(200, {"output": []})
-                rid, answer = model._take(body)
+                rid, answer = model._take(body, {name.lower(): value for name, value in self.headers.items()})
                 if isinstance(answer, Refusal):
                     return self.whole(answer.status, answer.body, answer.headers)
                 self.stream(rid, answer)

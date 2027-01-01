@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use cm_proto::{ApiError, GiveCrewFolder, HostAgent, HostUsage, TeamMemberRef, UpdateHostAgent};
-use cm_remote::api::CrewChoices;
+use cm_remote::api::{CrewChoices, KnownProviders};
 use tokio::sync::broadcast;
 
 use self::view::{AccountModels, View};
@@ -69,7 +69,7 @@ pub(crate) trait Crews: Send + Sync {
             crew2: false,
             crew3: false,
             crew4: false,
-            codex: false,
+            known: KnownProviders::default(),
         })
     }
 }

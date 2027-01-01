@@ -27,6 +27,8 @@ pub(super) enum Owner {
     Account(InstanceId),
     /// An account's sign-in to Codex.
     AccountCodex(InstanceId),
+    /// How another of an account's agents stands with its provider.
+    AccountProvider(InstanceId, Provider),
     /// How the last move of an account's Linux disk ended.
     DiskMove(InstanceId),
     /// Whether a member of a project can work, by its key.
@@ -67,6 +69,8 @@ pub(super) struct Card {
     pub(super) after: Duration,
     /// As news it takes the place of what told of any of these. None: it stands beside the rest.
     pub(super) matters: Vec<Matter>,
+    /// The ids of cards that say it all: it does not come to show beside one of them.
+    pub(super) told_by: Vec<String>,
 }
 
 impl Card {
@@ -101,6 +105,7 @@ impl Card {
             lasts: Lasts::Standing,
             after: NEEDS_YOU_AFTER,
             matters: Vec::new(),
+            told_by: Vec::new(),
         }
     }
 
@@ -127,6 +132,11 @@ impl Card {
 
     pub(super) fn after(mut self, after: Duration) -> Self {
         self.after = after;
+        self
+    }
+
+    pub(super) fn unless_told_by(mut self, ids: Vec<String>) -> Self {
+        self.told_by = ids;
         self
     }
 

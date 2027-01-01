@@ -16,7 +16,7 @@ mod own;
 mod servers;
 mod spelling;
 #[cfg(all(test, unix))]
-mod tests;
+pub(super) mod tests;
 mod theirs;
 
 use std::path::Path;
@@ -27,7 +27,11 @@ use serde_json::{Map, Value};
 
 pub(crate) use self::conversations::{ConversationToken, Conversations};
 pub(crate) use self::own::OwnRun;
+pub(super) use self::own::{LEAD, SESSIONS, TASK};
 pub(crate) use self::servers::Servers;
+#[cfg(test)]
+pub(super) use self::spelling::approved_with_codex;
+pub(super) use self::spelling::is_ours;
 use crate::chat::runners::OwnServer;
 use crate::mcp::session::NoTools;
 

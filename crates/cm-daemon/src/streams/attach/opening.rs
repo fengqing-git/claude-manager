@@ -4,9 +4,10 @@
 use std::pin::pin;
 
 use bytes::Bytes;
+use cm_model::Provider;
 use cm_proto::{
     ApiError, BootPhase, CodexSetup, ErrorCode, Frame, FrameError, InstanceState, InstanceStatus,
-    SetupState, StreamCommand, StreamEvent,
+    ProviderSetup, SetupState, StreamCommand, StreamEvent,
 };
 use futures::StreamExt;
 use tokio::sync::oneshot;
@@ -134,6 +135,38 @@ pub(super) async fn await_codex(
         }
         waited => waited,
     }
+}
+
+/// Waits until the account's agy is installed for its own program, which the first time is reported
+/// as that phase. Who is signed in and what is wrong with its settings, the program says itself.
+pub(super) async fn await_agy(
+    ready: impl Future<Output = Result<(), ApiError>>,
+    handle: &InstanceHandle,
+    sink: &mut Sink,
+    frames: &mut Frames,
+    early: &mut EarlyInput,
+) -> Result<(), Interrupted> {
+    let is_setting_up = |status: &InstanceStatus| {
+        status.providers.iter().any(|status| {
+            status.provider == Provider::Antigravity
+                && matches!(
+                    status.setup,
+                    ProviderSetup::Waiting | ProviderSetup::Installing { .. }
+                )
+        })
+    };
+    until(ready, is_setting_up, handle, sink, frames, early).await
+}
+
+/// Waits until the app has let go of the conversation that the program goes on with.
+pub(super) async fn await_let_go(
+    let_go: impl Future<Output = Result<(), ApiError>>,
+    handle: &InstanceHandle,
+    sink: &mut Sink,
+    frames: &mut Frames,
+    early: &mut EarlyInput,
+) -> Result<(), Interrupted> {
+    until(let_go, |_| false, handle, sink, frames, early).await
 }
 
 /// Waits for `ready`, keeping what the client types; that the account `is_setting_up` for it is

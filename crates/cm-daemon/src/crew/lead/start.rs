@@ -2,6 +2,7 @@
 //! the conversation ([`super::plan`]) and start it through the chat engine with the lead's
 //! tools and instructions. What goes in first waits on disk until that program took it.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,6 +26,7 @@ use super::{Leads, Slot, account, lock, prompt, share};
 use crate::chat::runners::{LaunchChoice, OwnServer, OwnedLaunch, RunnerConfig};
 use crate::chat::{Live, TeamStart};
 use crate::chat_host::ChatViewerSeat;
+use crate::crew::engine::account_antigravity;
 use crate::crew::lead_port::{LeadGoal, LeadGrant, LeadUpdate};
 use crate::daemon::Daemon;
 use crate::team::SubSessionGuard;
@@ -35,6 +37,8 @@ pub(super) struct Started {
     /// When its take-up began.
     pub(super) began: Instant,
     pub(super) lead: Lead,
+    /// It began with its account's plan: a limit it meets is the plan's.
+    pub(super) is_on_plan: bool,
     pub(super) code_mode: CodeMode,
     /// Its hold on the lead's tools.
     pub(super) _grant: LeadGrant,
@@ -190,8 +194,9 @@ impl Leads {
                 }
                 Failed::Start(error) => {
                     tracing::warn!(goal = goal.id, instance = %lead.account, code = %error.code, "a lead could not start a goal's conversation");
+                    let words = account_antigravity::not_let_work(&error).unwrap_or(error.message);
                     self.book
-                        .unavailable(account::key(daemon, &lead), Some(error.message), now);
+                        .unavailable(account::key(daemon, &lead), Some(words), now);
                 }
             }
         }
@@ -212,7 +217,7 @@ impl Leads {
         share::give(daemon, lead.account, goal, wanted.folders)
             .await
             .map_err(Failed::Folder)?;
-        let mut plan = self.plan(daemon, goal, lead, handover).await;
+        let mut plan = self.plan(daemon, slot, goal, lead, handover).await;
         // A brief with the handover page holds them already.
         if !plan
             .pending
@@ -231,7 +236,7 @@ impl Leads {
         let grant = self.core.grant(&goal.id, lead.account, &session);
         let code_mode = match lead.provider {
             Provider::Claude => self.code_mode(daemon, slot, lead.account, &session).await,
-            Provider::Codex => CodeMode::of(None, false),
+            Provider::Codex | Provider::Antigravity => CodeMode::of(None, false),
         };
         let live = daemon
             .chat
@@ -304,6 +309,7 @@ impl Leads {
             live,
             began,
             lead: lead.clone(),
+            is_on_plan: account::is_on_plan(daemon, lead),
             code_mode,
             _grant: grant,
             _seat: seat,
@@ -364,6 +370,9 @@ impl Leads {
             ready_within: plan.ready_within,
             fallback_mode: mode.fallback,
         });
+        config.trusts_folder =
+            self.core
+                .is_let_work(&goal.project, &lead.worker(), Path::new(&goal.folder));
         config
     }
 
@@ -417,7 +426,7 @@ fn env(provider: Provider, code_mode: CodeMode) -> Vec<(String, String)> {
             let no_agent_view = (NO_AGENT_VIEW.to_owned(), "1".to_owned());
             code_mode.env().into_iter().chain([no_agent_view]).collect()
         }
-        Provider::Codex => Vec::new(),
+        Provider::Codex | Provider::Antigravity => Vec::new(),
     }
 }
 

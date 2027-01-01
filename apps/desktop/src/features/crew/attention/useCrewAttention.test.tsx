@@ -131,6 +131,24 @@ describe('reminders', () => {
     expect(await screen.findByText('Personal 的 Claude 要重新登入')).toBeInTheDocument();
   });
 
+  it('say there that a member’s key was refused, and where to change it', async () => {
+    const { crew, connection, queryClient } = open(ADA);
+    act(() => connection.scenarios.engines(2, 'cliApi'));
+    await waitFor(async () => expect(await count()).toHaveTextContent('1'));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    act(() =>
+      crew.changeWorker(`account:${ids.personal}`, {
+        state: 'unavailable',
+        problem: 'signed_out',
+        detail: 'Invalid API key · Fix external API key',
+      }),
+    );
+    expect(await screen.findByText('Personal 的 Claude 的金鑰沒有被接受')).toBeInTheDocument();
+    expect(
+      screen.getByText('請檢查 ~/.claude/settings.json 或環境變數裡的金鑰和閘道網址。'),
+    ).toBeInTheDocument();
+  });
+
   it('say quietly that 駕駛員 changed the handbook, and take it back', async () => {
     const { crew, connection, user } = open();
     await count();

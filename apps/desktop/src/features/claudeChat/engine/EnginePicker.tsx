@@ -144,7 +144,7 @@ function Picker({
     else if (hasSaid(tabId)) setAsks(engine);
     else void apply(engine);
   };
-  const asked = asks ? engineWho(t, engines[asks]) : null;
+  const asked = asks ? engines[asks].email : undefined;
   const label = isSwitching
     ? tightenPunctuation(t('engine.picker.switching', { engine: spacedName(name) }))
     : name;

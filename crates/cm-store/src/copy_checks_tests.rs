@@ -23,6 +23,7 @@ fn account(store: &mut Store, name: &str) -> Instance {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap()

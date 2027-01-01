@@ -118,6 +118,24 @@
             "other": "{name} の利用枠が残りわずかです"
           }
         },
+        "shared": {
+          "reached": {
+            "fiveHour": "{name} の 5 時間枠（{models}）を使い切りました",
+            "weekly": "{name} の週間枠（{models}）を使い切りました",
+            "other": "{name} の利用枠（{models}）を使い切りました"
+          },
+          "restored": {
+            "fiveHour": "{name} の 5 時間枠（{models}）がリセットされました",
+            "weekly": "{name} の週間枠（{models}）がリセットされました",
+            "other": "{name} の利用枠（{models}）がリセットされました"
+          },
+          "nearlyFull": {
+            "fiveHour": "{name} の 5 時間枠（{models}）が残りわずかです",
+            "weekly": "{name} の週間枠（{models}）が残りわずかです",
+            "other": "{name} の利用枠（{models}）が残りわずかです"
+          }
+        },
+        "otherModels": "ほかのモデル",
         "workspace": {
           "reached": "{name}：会社またはワークスペースの上限に達しました",
           "restored": "{name}：会社またはワークスペースの上限が解除されました"
@@ -140,6 +158,10 @@
           "org_settings": "{name} が組織の設定を読み込めません",
           "plain": "{name} は今は動けません"
         }
+      },
+      "stopped": {
+        "suspended": "{name} が提供元により利用停止になりました",
+        "keyRefused": "{name} のキーが使えません"
       },
       "hidden": {
         "needsYou": "あなたの対応が必要です",
@@ -205,6 +227,10 @@
         "goBack": "元のファイルは残っているので、元に戻せます"
       },
       "signIn": "サインインすると、止まった会話を続けられます",
+      "stopped": {
+        "suspended": "会話は止まっています。理由と次にできることは、アカウントの画面で確認できます",
+        "keyRefused": "アカウントの画面で別のキーに替えると、止まった会話を続けられます"
+      },
       "until": "{time} にリセット",
       "unsent": "{count, plural, other {# 件}}のメッセージはまだ送信していません",
       "used": "{percent}% 使用",
@@ -278,6 +304,10 @@
         "serverFailed": "開始できません：相手を起動できませんでした",
         "noWorktree": "開始できません：相手はまだ新しい worktree で開始できません",
         "nearLimit": "開始できません：相手の使用量が上限に近づいています",
+        "suspended": "開始できません：相手が提供元により利用停止になっています",
+        "keyRefused": "開始できません：相手のキーが使えません",
+        "providerLimit": "開始できません：相手が同時に進められる会話が上限です",
+        "folderNotTrusted": "開始できません：相手がこのフォルダで作業することをまだ許可していません",
         "unknown": "開始できませんでした。アプリで確認してください",
         "unsure": "開始したか確認できません。アプリで確認してください"
       },
@@ -287,7 +317,11 @@
         "signedOut": "開始できません：{agent} にまだサインインしていません",
         "serverFailed": "開始できません：{agent} を起動できませんでした",
         "noWorktree": "開始できません：{agent} はまだ新しい worktree で開始できません",
-        "nearLimit": "開始できません：{agent} の使用量が上限に近づいています"
+        "nearLimit": "開始できません：{agent} の使用量が上限に近づいています",
+        "suspended": "開始できません：{agent} が提供元により利用停止になっています",
+        "keyRefused": "開始できません：{agent} のキーが使えません",
+        "providerLimit": "開始できません：{agent} が同時に進められる会話が上限です",
+        "folderNotTrusted": "開始できません：{agent} がこのフォルダで作業することをまだ許可していません"
       },
       "paused": {
         "merge": "すべて一時停止中です。再開してからマージしてください",

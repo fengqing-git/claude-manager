@@ -20,7 +20,6 @@ use super::program::{self, RelayRole};
 use super::runner::{CodexRunner, Reached};
 use super::settings;
 use crate::chat::follow::LineFollower;
-use crate::chat::handle::RoleSpec;
 use crate::chat::recovery::Breakage;
 use crate::chat_host::{Owned, TapRole};
 use crate::mcp::codex::{self, Given};
@@ -172,10 +171,7 @@ impl CodexRunner {
         let own = owned.map(|owned| owned.server.clone());
         // Not after a break: whoever took it off the list again since meant it.
         let brings_back = self.config.brings_back && self.config.rebuild.is_none();
-        let role = RoleSpec {
-            sub_session: self.config.is_sub_session,
-            ..program::role()
-        };
+        let role = program::role();
         let archived = brings_back.then(|| self.config.start.session().to_owned());
         self.opening = Some(Box::pin(async move {
             let Some(cwd) = folder else {

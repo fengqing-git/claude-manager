@@ -18,6 +18,12 @@ const open = (resume?: string, options: { fork?: boolean; slot?: number } = {}) 
     ...(options.fork ? { fork: true } : {}),
   });
 
+/** The terminal in which the conversation goes on, in a worktree of the project. */
+const openTerminal = (session: string) =>
+  store().openTab(1, 'shell', APP, {
+    continues: { provider: 'codex', session, folder: `${APP}/tree` },
+  });
+
 /** What the tab's `claude` is on, and what the person said there. */
 function talk(tab: string, sessionId: string, said: readonly string[]): void {
   const chat: ChatState = {
@@ -75,6 +81,36 @@ describe('what counts as closed', () => {
     }
     closeTabs([a, b, c]);
     expect(closed()).toEqual(['a', 'c', 'b']);
+  });
+
+  it('is one that was left in its terminal alone too, in its project and as its agent’s', () => {
+    closeTabByPerson(openTerminal('a'));
+    const one = { session: 'a', cwd: APP, provider: 'codex' };
+    expect(useClosedConversations.getState()[1]).toEqual([one]);
+  });
+
+  it('counts the chat and the terminal of one once, by the side looked at last', () => {
+    vi.useFakeTimers();
+    const [chat, beside, other] = [open('a'), openTerminal('a'), open('b')];
+    for (const id of [chat, other, beside]) {
+      store().activateTab(1, id);
+      vi.advanceTimersByTime(1000);
+    }
+    closeTabs([chat, beside, other]);
+    expect(closed()).toEqual(['b', 'a']);
+  });
+
+  it('goes by what became of its chat, not of the terminal beside it', () => {
+    const away = { phase: 'failed', error: apiError('folder_missing', 'no') } as const;
+    closeTabByPerson(open('a'));
+    const [chat, beside] = [open('b'), openTerminal('b')];
+    store().updateTab(beside, away);
+    closeTabs([chat, beside]);
+    expect(closed()).toEqual(['a', 'b']);
+    const [gone, running] = [open('c'), openTerminal('c')];
+    store().updateTab(gone, away);
+    closeTabs([gone, running]);
+    expect(closed()).toEqual(['c', 'a', 'b']);
   });
 
   it('has a conversation once, where it was closed last', () => {

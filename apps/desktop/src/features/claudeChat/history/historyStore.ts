@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ApiError } from '@/ipc/types';
 import type { ChatItem } from '../chatModel';
 import { requestIdOf } from '../requestIds';
 import {
@@ -71,6 +72,9 @@ export interface CopiedSession {
   images: number;
 }
 
+/** The new session, or null if none was made: `refused` is what the daemon said then. */
+type CopyAnswer = (copied: CopiedSession | null, refused?: ApiError) => void;
+
 interface Pending {
   tabId: string;
   purpose: Purpose;
@@ -80,7 +84,7 @@ interface Pending {
   chunks: number;
   timer: number;
   image?: { parts: string[]; size: number; done: (blob: Blob | null) => void };
-  copy?: (copied: CopiedSession | null) => void;
+  copy?: CopyAnswer;
   /** Ends what is under way for it. */
   stop?: () => void;
 }
@@ -137,12 +141,14 @@ export function beginHistoryRequest(
   return addRequest(tabId, purpose, session);
 }
 
-/** Asks for a new session from part of this one; `done` gets it, or null if none was made. */
-export function beginCopyRequest(
-  tabId: string,
-  done: (copied: CopiedSession | null) => void,
-): string {
+/** Asks for a new session from part of this one. */
+export function beginCopyRequest(tabId: string, done: CopyAnswer): string {
   return addRequest(tabId, 'copy', '', undefined, done);
+}
+
+/** The daemon would not make the copy. */
+export function refuseCopy(requestId: string, refused: ApiError): void {
+  settle(requestId)?.copy?.(null, refused);
 }
 
 /** Asks for one image; `done` gets it, or null if it can't be had. */

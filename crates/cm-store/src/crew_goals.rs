@@ -56,7 +56,7 @@ pub struct CrewLineupRecord {
 /// A worker that rests at a usage limit or cannot work at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrewWorkerStateRecord {
-    /// `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>`, with what the daemon adds for a
+    /// As [`crate::TeamWorkerRecord::key`] names it, with what the daemon adds for a
     /// sign-in of its own.
     pub worker: String,
     /// `resting` or `unavailable`.

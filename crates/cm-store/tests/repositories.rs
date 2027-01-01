@@ -39,6 +39,7 @@ fn new_instance(name: &str, proxy_id: Option<ProxyId>) -> NewInstanceRecord {
         disk_location: None,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
         created_at: now(),
     }
 }
@@ -232,6 +233,13 @@ fn an_account_goes_by_what_it_has_and_its_claude_comes_back_as_it_was_set() {
         store.set_has_claude(account.id, true, later).unwrap(),
         chosen
     );
+
+    for has_antigravity in [true, false] {
+        let mut chosen = store.instance(account.id).unwrap().unwrap();
+        chosen.has_antigravity = has_antigravity;
+        store.update_instance(&chosen).unwrap();
+        assert_eq!(store.instance(account.id).unwrap(), Some(chosen));
+    }
 
     store.set_has_codex(account.id, false, later).unwrap();
     store

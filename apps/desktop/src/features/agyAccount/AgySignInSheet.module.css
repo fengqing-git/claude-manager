@@ -1,0 +1,38 @@
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 12px;
+  min-height: 118px;
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+.done svg:global(.lucide) {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--color-ok);
+}
+
+.doneTitle {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+}
+
+.doneWho {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

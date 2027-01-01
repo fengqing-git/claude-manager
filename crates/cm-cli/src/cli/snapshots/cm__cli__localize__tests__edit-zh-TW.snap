@@ -18,14 +18,14 @@ expression: "help(Language::ZhTw, path)"
           代理伺服器（名稱或 id）
 
       --add <PROVIDER>
-          為帳號加入 Claude 或 Codex
+          為帳號加入 Claude、Codex 或 Antigravity
           
-          [possible values: claude, codex]
+          [possible values: claude, codex, antigravity]
 
       --remove <PROVIDER>
-          從帳號移除 Claude 或 Codex，會先詢問。對話紀錄、登入資料、設定和技能會留在帳號裡；要一起刪掉，請到 App 裡移除
+          從帳號移除 Claude、Codex 或 Antigravity，會先詢問。對話紀錄、設定和技能會留在帳號裡，Claude 和 Codex 的登入資料也會；要一起刪掉，請到 App 裡移除
           
-          [possible values: claude, codex]
+          [possible values: claude, codex, antigravity]
 
       --confirm <COMMAND>
           和 --remove 一起用：跟著移除的那個指令（例如 claude2 或 codex2），用來略過確認提問

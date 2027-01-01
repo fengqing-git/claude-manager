@@ -1,6 +1,7 @@
 //! What a program's own words say went wrong: a sign-in that ended, a usage limit and until
 //! when, a conversation that is gone.
 
+use cm_chat::codex::without_address;
 use jiff::Timestamp;
 
 use super::stream;
@@ -68,12 +69,12 @@ pub(crate) fn is_conversation_missing(said: &str) -> bool {
         || (lowered.contains("signature") && lowered.contains("thinking"))
 }
 
-/// The first line worth showing, short.
+/// The first line worth showing, short and without the address of a service.
 pub(crate) fn reason(said: &str) -> Option<String> {
     said.lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
-        .map(|line| stream::clean(line, MAX_REASON_CHARS))
+        .map(|line| stream::clean(&without_address(line), MAX_REASON_CHARS))
 }
 
 /// How long a worker out of quota rests when its message does not say until when.
@@ -285,6 +286,13 @@ pub(crate) fn reset_time(said: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reason_is_the_first_line_without_the_address_of_a_service() {
+        let said = "\n  Error: no answer, url: http://127.0.0.1:8123/v1/responses\nand more";
+        assert_eq!(reason(said).as_deref(), Some("Error: no answer"));
+        assert_eq!(reason(" \n"), None);
+    }
 
     #[test]
     fn recognizes_a_sign_in_that_ended() {

@@ -1,4 +1,5 @@
-const HOME_PREFIX = /^\/Users\/[^/]+(?=\/|$)/;
+// `/Users/Shared` is everyone's folder, nobody's home.
+const HOME_PREFIX = /^\/Users\/(?!Shared(?:\/|$))[^/]+(?=\/|$)/;
 const WINDOWS_VERBATIM_PREFIX = /^\\\\\?\\(?=[A-Za-z]:\\)/;
 const WINDOWS_VERBATIM_DRIVE = /^\\\\\?\\(?=[A-Za-z]:[\\/])/;
 const WINDOWS_VERBATIM_SHARE = /^\\\\\?\\UNC\\/i;

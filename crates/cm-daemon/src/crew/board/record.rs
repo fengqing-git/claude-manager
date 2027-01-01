@@ -36,6 +36,7 @@ pub(in crate::crew) fn kept_worker(worker: TeamWorkerRecord) -> TeamMemberRef {
     match worker {
         TeamWorkerRecord::Account(id) => TeamMemberRef::Account(id),
         TeamWorkerRecord::Codex(id) => TeamMemberRef::Codex(id),
+        TeamWorkerRecord::Antigravity(id) => TeamMemberRef::Antigravity(id),
         TeamWorkerRecord::Agent(id) => TeamMemberRef::Agent(id),
     }
 }

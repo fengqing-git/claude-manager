@@ -10,7 +10,7 @@ import type {
   QueuedMessage,
 } from '@/gen/proto';
 import { withoutAttachmentNote } from '../attachmentNote';
-import type { ChatMode, ChatState, QueuedPrompt, ChatItem as ShownItem } from '../chatModel';
+import type { ChatMode, ChatState, QueuedPrompt } from '../chatModel';
 import { imageExtension } from '../composerFiles';
 import { modelRows } from '../modelCatalog';
 import type { ChatViewer } from './chatViewer';
@@ -24,9 +24,11 @@ import {
   type DesktopFields,
   desktopTasks,
   isClearingOf,
+  nextFromOf,
   toDesktopFields,
   toTask,
 } from './toDesktopState';
+import type { ViewerEntry } from './viewerItems';
 import type { ChatViewState, SentImage } from './viewState';
 
 export type { ProjectionWords } from './toCard';
@@ -36,7 +38,7 @@ const MODES: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'b
 const NO_FILE = new Blob([]);
 /** The ids the engine counts, as `chatModel` counts its own. */
 const COUNTED_ID = /^(?:user|notice|command|summary)-(\d+)$/;
-const NO_ITEMS: readonly ShownItem[] = [];
+const NO_ENTRIES: readonly ViewerEntry[] = [];
 
 interface Remembered<V> {
   deps: readonly unknown[];
@@ -92,6 +94,7 @@ interface DesktopParts {
   byId: ReadonlyMap<string, DesktopTask>;
   cards: ReadonlyMap<string, CardInput>;
   isClearing: boolean;
+  nextFrom: number | null;
 }
 
 const NO_DESKTOP = {};
@@ -112,10 +115,27 @@ function desktopParts(desktop: object | null): DesktopParts {
       byId,
       cards: cardInputsOf(frame),
       isClearing: isClearingOf(frame),
+      nextFrom: nextFromOf(frame),
     };
     partsByDesktop.set(frame, parts);
   }
   return parts;
+}
+
+const nextMade = new WeakMap<object, Remembered<readonly ViewerEntry[]>>();
+
+/**
+ * After `/clear`, until the conversation that goes on is named, the chat starts over at once: of
+ * the log that is still followed, only what is that conversation's is this tab's.
+ */
+function shownEntries(viewer: ChatViewer, desktop: DesktopParts): readonly ViewerEntry[] {
+  const { isClearing, nextFrom } = desktop;
+  if (!isClearing) return viewer.entries;
+  if (nextFrom === null) return NO_ENTRIES;
+  // Older pages lie below place 0; those of the record count `order` their own way.
+  return remember(nextMade, viewer.entries, [nextFrom], () =>
+    viewer.entries.filter(({ place, item }) => place >= 0 && item.order >= nextFrom),
+  );
 }
 
 function waitingOf(queue: readonly QueuedMessage[], view: ChatViewState): QueuedPrompt[] {
@@ -169,10 +189,8 @@ export function toChatState(
     provider: viewer.provider,
     imageUrl: imageUrlFor(view.sentImages),
   };
-  // After `/clear`, until the conversation that goes on is named, the chat starts over at once,
-  // as the app's own engine shows it: the old log's rows are no longer this tab's.
   const { isClearing } = desktop;
-  const items = isClearing ? NO_ITEMS : toChatItems(viewer.entries, context);
+  const items = toChatItems(shownEntries(viewer, desktop), context);
   const turnStartedAt = status.isLive ? millis(status.turnStartedAt) : null;
   const isRunning = turnStartedAt !== null;
   const { fields } = desktop;

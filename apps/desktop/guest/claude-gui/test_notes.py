@@ -211,6 +211,19 @@ class SweepTest(NotesCase):
         self.assertFalse(os.path.lexists(path))
         self.assertEqual(os.listdir(os.path.join(self.root, ".members")), [])
 
+    def test_keeps_the_notes_a_copy_goes_on_with_until_it_is_gone_too(self):
+        # As the app has a copy for another account join the notes of the conversation it was made of.
+        path = self.orphan("original", "child")
+        make("original", "copy")
+        self.session("copy")
+
+        self.assertIs(sweep(self.later), True)
+        self.assertTrue(os.path.isfile(os.path.join(path, "deep", "deeper", "notes.md")))
+
+        os.unlink(os.path.join(self.config, "projects", "-work-app", "copy.jsonl"))
+        self.assertIs(sweep(self.later + DAY), True)
+        self.assertFalse(os.path.lexists(path))
+
     def test_keeps_a_group_whose_root_or_a_member_has_its_session_file(self):
         for key in ("root-1", "child-1"):
             with self.subTest(session=key):
@@ -253,6 +266,138 @@ class SweepTest(NotesCase):
             self.assertIs(sweep(self.later), True)
 
         self.assertEqual([os.path.isdir(path) for path in paths], [True, True, False])
+
+    def conversation(self, key, *folder, ending=".db"):
+        """What Antigravity's `agy` has of a conversation in one of its folders."""
+        folder = os.path.join(self.home, ".gemini", *(folder or ("antigravity-cli", "conversations")))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, key + ending), "wb"):
+            pass
+
+    KEYS = [f"00000000-0000-4000-8000-00000000000{index}" for index in range(5)]
+
+    def are_kept(self, keys):
+        """Whether each group of one of `keys` is, all of them past the grace."""
+        paths = [self.orphan(key, key) for key in keys]
+        self.assertIs(sweep(self.later), True)
+        return [os.path.isdir(path) for path in paths]
+
+    def test_keeps_a_group_with_a_conversation_antigravity_has(self):
+        child = "1f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b"
+        self.conversation(self.KEYS[0])
+        # Of the second a sub-session is left.
+        self.conversation(child)
+        group = self.orphan(self.KEYS[1], child)
+
+        self.assertEqual(self.are_kept([self.KEYS[0], self.KEYS[2]]), [True, False])
+        self.assertTrue(os.path.isdir(group))
+
+    def test_one_deleted_in_a_terminal_counts_while_agy_has_what_was_said_in_it(self):
+        # `agy conversations clean` takes only the first of these.
+        os.makedirs(os.path.join(self.home, ".gemini", "antigravity-cli", "conversations"))
+        os.makedirs(os.path.join(self.home, ".gemini", "antigravity-cli", "brain", self.KEYS[0], ".system_generated"))
+
+        self.assertEqual(self.are_kept(self.KEYS[:2]), [True, False])
+
+    def test_finds_conversations_that_were_set_aside_as_agy_was_removed(self):
+        self.conversation(self.KEYS[0], "removed-antigravity-cli")
+        self.conversation(self.KEYS[1], "removed-antigravity-cli-2", "talks", ending=".sqlite")
+        # Deeper it is a file of the person's that happens to be called so.
+        self.conversation(self.KEYS[2], "removed-antigravity-cli", "mine", "deeper")
+        self.conversation(self.KEYS[3], "antigravity", "conversations")
+
+        self.assertEqual(self.are_kept(self.KEYS[:4]), [True, True, False, False])
+
+    def test_removes_nothing_where_antigravitys_conversations_cannot_be_listed(self):
+        cli = os.path.join(self.home, ".gemini", "antigravity-cli")
+        for where in (os.path.dirname(cli), cli, os.path.join(cli, "conversations")):
+            with self.subTest(link=where):
+                os.makedirs(os.path.dirname(where), exist_ok=True)
+                os.symlink(os.path.join(self.scratch, "away"), where)
+                self.assertEqual(self.are_kept(self.KEYS[:1]), [True])
+                os.unlink(where)
+                os.unlink(os.path.join(self.root, ".swept"))
+
+        os.makedirs(os.path.join(cli, "conversations"))
+        listing = os.scandir
+
+        def refused(folder):
+            if str(folder).startswith(cli):
+                raise PermissionError(13, "not allowed")
+            return listing(folder)
+
+        with mock.patch("os.scandir", refused):
+            self.assertEqual(self.are_kept(self.KEYS[:1]), [True])
+
+    def test_goes_through_a_link_to_where_antigravitys_conversations_are(self):
+        away = os.path.join(self.outside, "gemini")
+        os.makedirs(os.path.join(away, "antigravity-cli", "conversations"))
+        os.symlink(away, os.path.join(self.home, ".gemini"))
+        self.conversation(self.KEYS[0])
+
+        self.assertEqual(self.are_kept(self.KEYS[:2]), [True, False])
+
+    def test_opens_no_file_of_antigravitys(self):
+        self.conversation(self.KEYS[0])
+        self.conversation("antigravity-oauth-token", "antigravity-cli", ending="")
+        self.conversation("antigravity-oauth-token", "removed-antigravity-cli", ending="")
+        opened, real = [], os.open
+
+        def watched(path, *args, **more):
+            opened.append(str(path))
+            return real(path, *args, **more)
+
+        with mock.patch("os.open", watched), mock.patch("builtins.open", side_effect=AssertionError):
+            self.assertIs(sweep(self.later), False)
+            make("root-1")
+            self.assertIs(sweep(self.later), True)
+
+        self.assertEqual([path for path in opened if ".gemini" in path or "oauth" in path], [])
+
+    def test_removes_nothing_where_codexs_records_cannot_be_listed(self):
+        away, codex = os.path.join(self.scratch, "away"), os.path.join(self.home, ".codex")
+        for where in (codex, os.path.join(codex, "sessions"), os.path.join(codex, "archived_sessions", "2026")):
+            with self.subTest(link=where):
+                os.makedirs(os.path.dirname(where), exist_ok=True)
+                os.symlink(away, where)
+                self.assertEqual(self.are_kept(self.KEYS[:1]), [True])
+                os.unlink(where)
+                os.unlink(os.path.join(self.root, ".swept"))
+
+        os.symlink(away, os.path.join(self.outside, "codex"))
+        with mock.patch.dict(os.environ, {"CODEX_HOME": os.path.join(self.outside, "codex")}):
+            self.assertEqual(self.are_kept(self.KEYS[:1]), [True])
+
+    def test_a_link_to_a_folder_that_is_there_is_no_reason_to_keep_everything(self):
+        # Nobody has a folder for archived conversations before the first is archived.
+        for name, inside in ((".codex", "sessions"), (".gemini", "tmp")):
+            away = os.path.join(self.outside, name.strip("."))
+            os.makedirs(os.path.join(away, inside))
+            os.symlink(away, os.path.join(self.home, name))
+
+        self.assertEqual(self.are_kept(self.KEYS[:1]), [False])
+
+    def test_a_record_of_codexs_that_is_a_link_counts_by_its_name_wherever_it_leads(self):
+        folder = os.path.join(self.home, ".codex", "sessions")
+        os.makedirs(folder)
+        os.symlink(os.path.join(self.scratch, "away"), os.path.join(folder, f"rollout-2026-12-20T10-00-00-{self.KEYS[0]}.jsonl"))
+
+        self.assertEqual(self.are_kept(self.KEYS[:2]), [True, False])
+
+    def test_a_home_of_codexs_that_is_no_whole_path_ends_no_sweep(self):
+        with mock.patch.dict(os.environ, {"CODEX_HOME": "not-there"}):
+            self.assertEqual(self.are_kept(self.KEYS[:1]), [False])
+
+    def test_removes_nothing_where_a_projects_sessions_cannot_be_listed(self):
+        projects = os.path.join(self.config, "projects")
+        os.symlink(os.path.join(self.scratch, "away"), os.path.join(projects, "-work-app"))
+        self.assertEqual(self.are_kept(self.KEYS[:1]), [True])
+
+        # The link leads somewhere again.
+        os.unlink(os.path.join(self.root, ".swept"))
+        os.makedirs(os.path.join(self.scratch, "away"))
+        self.session(self.KEYS[0])
+        self.assertEqual(self.are_kept(self.KEYS[:2]), [True, False])
 
     def test_keeps_a_group_that_changed_lately(self):
         path = self.orphan()

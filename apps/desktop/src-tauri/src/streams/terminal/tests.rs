@@ -147,6 +147,7 @@ fn held(role: ChatHostRole) -> AttachTerminal {
             id: "h1".into(),
             role,
         }),
+        stops_work: false,
     }
 }
 

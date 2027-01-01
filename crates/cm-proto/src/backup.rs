@@ -68,6 +68,10 @@ pub struct BackupAccount {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_codex: bool,
+    /// Whether the account has Google's Antigravity.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_antigravity: bool,
 }
 
 fn has_it() -> bool {
@@ -104,6 +108,10 @@ pub struct RestoredAccount {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_codex: bool,
+    /// Whether the account has Google's Antigravity now.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_antigravity: bool,
     /// Created by the restore. It has no Linux disk yet, so its first start sets up Linux
     /// from scratch.
     pub is_new: bool,

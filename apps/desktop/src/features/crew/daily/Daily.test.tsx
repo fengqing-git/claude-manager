@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MockConnection } from '@/ipc/mock';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -13,9 +14,10 @@ function Live() {
   return project ? <DailyEntry project={project} /> : null;
 }
 
-async function open() {
+async function open(prepare?: (connection: MockConnection) => void) {
   const { connection, call } = crewMock();
   latestMockCrew()?.showOps();
+  prepare?.(connection);
   const view = renderWithProviders(<Live />, { connection, path: '/team', route: '/team' });
   await view.user.click(await screen.findByRole('button', { name: '今日摘要' }));
   const sheet = await screen.findByRole('dialog', { name: '每日摘要' });
@@ -48,6 +50,17 @@ describe('每日摘要', () => {
     await view.user.click(within(quota).getByRole('button', { name: /照樣開始新任務$/ }));
     await waitFor(() => expect(view.call).toHaveBeenCalledWith('crew.endRest', expect.any(Object)));
     await waitFor(() => expect(quota).not.toHaveTextContent('額度快滿'));
+    view.unmount();
+  });
+
+  it('has no reading of an account that is paid by use', async () => {
+    const view = await open((connection) => connection.scenarios.engines(2, 'cliApi'));
+    const quota = await within(view.sheet).findByRole('region', { name: '額度' });
+    const rows = within(quota).getAllByRole('listitem');
+    const personal = rows.find((row) => row.textContent?.startsWith('Personal'));
+    await waitFor(() => expect(personal).toHaveTextContent('用的是 API，沒有方案額度'));
+    expect(personal).not.toHaveTextContent('%');
+    expect(rows.some((row) => row.textContent?.includes('%'))).toBe(true);
     view.unmount();
   });
 

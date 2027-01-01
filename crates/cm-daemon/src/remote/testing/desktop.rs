@@ -140,6 +140,7 @@ pub(crate) fn desktop() -> ChatDesktop {
             can_remember: true,
         }],
         is_clearing: false,
+        next_from: None,
         compacting_since: None,
         usage_limit: None,
         engine: Some(DesktopEngine {

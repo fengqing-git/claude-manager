@@ -658,6 +658,28 @@ async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
     crew.stop().await;
 }
 
+/// Whether to work with the key that is set is the person's to say, and nobody is there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_about_a_key_waits_for_the_person_and_is_asked_again_once_opened() {
+    let crew = Crew::start(Setup::default()).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.stuck_on_key();
+    let waiting = why(&crew, GOAL).await;
+    assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+    assert_eq!(waiting.why, Some(cm_proto::CrewGoalWaitWhy::ApiKey));
+    assert_eq!(waiting.until, None, "nothing starts it by itself");
+    let detail = waiting.detail.unwrap();
+    assert!(detail.contains("whether to use the API key"), "{detail}");
+    // They answered it in another conversation of the account's.
+    crew.leads.open(GOAL).await.unwrap();
+    let again = crew
+        .until(GOAL, "on its lead again", |goal| goal.chat.is_some())
+        .await;
+    assert_eq!(again.lead, Some(crew.work));
+    crew.stop().await;
+}
+
 /// What holds its Claude Code in the terminal before it begins is no turn of it: the goal closes at
 /// once, as it does while its lead starts, and waits for no end of a turn.
 #[tokio::test(flavor = "multi_thread")]

@@ -1,0 +1,265 @@
+{
+  "agy": {
+    "account": {
+      "aboutLabel": "关于 Antigravity",
+      "notReported": "Claude Manager 不会上报 Antigravity 的会话和用量。",
+      "about": {
+        "what": "Antigravity 是 Google 的编程助手，在这个账号的沙箱里运行，用的是账号的共享文件夹。",
+        "signIn": "可以用 Gemini 的 API 密钥，按用量付费；也可以用 Google 账号，额度算在那个账号的方案上。",
+        "onComputer": "它和这台电脑上装的 Antigravity 是两回事：登录、设置和对话都不共用。"
+      },
+      "setup": {
+        "waiting": "还没安装",
+        "nextStart": "下次启动账号时会装好",
+        "thenSignIn": "启动账号后会装好，再在这里登录",
+        "startNow": "启动沙箱",
+        "preparing": "正在准备安装",
+        "installing": "正在从 Google 下载并安装",
+        "meanwhile": "{others} 照常使用",
+        "progress": "Antigravity 的安装进度",
+        "failed": "Antigravity 没有装好",
+        "again": "再装一次",
+        "installed": "已安装",
+        "notStarted": "Antigravity 没有启动成功",
+        "stillNotStarted": "Antigravity 还是没有启动成功",
+        "triesOnStart": "启动账号后会再试。"
+      },
+      "version": "版本 {version}",
+      "leftBehind": "登录没有跟着备份或账号副本过来",
+      "who": {
+        "unnamed": "用 Google 账号登录"
+      },
+      "later": "Antigravity 准备好以后就能登录",
+      "state": {
+        "signedOut": "未登录",
+        "signedIn": "已登录",
+        "ended": "需要重新登录",
+        "leftBehind": "需要重新登录 Antigravity",
+        "unsure": "不确定是否登录",
+        "signingIn": "正在登录",
+        "suspended": "被 Google 停用",
+        "suspendedByHost": "已被停用",
+        "keyRefused": "密钥不能用",
+        "settingsBroken": "配置文件有错"
+      },
+      "key": {
+        "name": "API 密钥",
+        "pays": "按用量付费",
+        "direct": "存了一把密钥 · 直连 Google",
+        "toHost": "存了一把密钥 · 发到 {host}",
+        "add": "粘贴密钥",
+        "replace": "更换密钥",
+        "use": "改用 API 密钥",
+        "before": {
+          "label": "粘贴之前",
+          "pays": "按用量付费，费用算在这把密钥上。",
+          "limit": "建议先给它设一个花费上限。",
+          "readable": "Antigravity 在沙箱里运行的命令读得到它。"
+        },
+        "label": "API 密钥",
+        "placeholder": "粘贴在这里",
+        "where": "在 Google AI Studio 里新建",
+        "address": "自定义网址（可以不填）",
+        "addressEmpty": "不填就直连 Google",
+        "addressTo": "密钥和对话会发到 {host}",
+        "save": "保存密钥",
+        "saving": "正在保存密钥…",
+        "startsFirst": "会先启动沙箱，再保存。",
+        "saved": "密钥已保存",
+        "notSaved": "密钥没有保存",
+        "problems": {
+          "empty": "先粘贴密钥",
+          "spaces": "中间有空格或换行，请重新复制",
+          "characters": "里面有密钥不该有的字符，请重新复制",
+          "tooLong": "太长了，密钥最多 512 个字符"
+        },
+        "addressProblems": {
+          "notAddress": "要填完整的网址，以 https:// 开头",
+          "notSecure": "请用 https://；http:// 只能用在 127.0.0.1 和 localhost",
+          "extra": "网址里不能有用户名、问号和井号",
+          "tooLong": "太长了，网址最多 2048 个字符"
+        },
+        "addressBefore": "现在这把发到 {host}；要沿用，请再填一次网址"
+      },
+      "google": {
+        "name": "Google 账号",
+        "draws": "用那个 Google 账号方案里的额度",
+        "signIn": "登录…",
+        "use": "改用 Google 账号…"
+      },
+      "risks": {
+        "title": "用 Google 账号登录之前",
+        "suspended": "违反 Google 的条款，Antigravity 可能会被停用；也有人说自己只用官方程序，仍被停用，而且没有得到说明。",
+        "thirdParty": "Google 的条款允许用第三方画面运行官方程序；但它的申诉表仍把通过第三方软件使用 Antigravity 列为违规，没有提到这个例外。",
+        "shared": "Google 的条款不许多人共用一个人的 Antigravity 使用资格。你接受别人的远程服务时，对方也能用你的 Antigravity。",
+        "appeal": "Google 官方论坛上的答复说，每个账号只能申诉一次。申诉表上写着，恢复以后再次违反，就会永久停用。",
+        "family": "论坛上的答复还说，家庭组管理员被停用，共用这个方案的人也都用不了，要等管理员恢复。",
+        "others": "Google 的条款写明，停用不影响你的整个 Google 账号。",
+        "region": "这个账号的代理出口，最好和你平常使用 Google 的地区一样。",
+        "advice": "建议先用 API 密钥。目前没有看到用密钥被停用的例子。",
+        "useKey": "改用 API 密钥",
+        "goOn": "知道了，继续登录",
+        "keepKey": "继续用 API 密钥"
+      },
+      "signIn": {
+        "title": "登录 {name} 的 Antigravity",
+        "button": "登录 Antigravity",
+        "again": "重新登录…",
+        "startOver": "再登录一次",
+        "steps": "登录进度",
+        "finish": "在这个账号的 Chrome 里登录 Google",
+        "byItself": "登录好了，这里会自动完成。十分钟没做完会自动取消。",
+        "enterCode": "登录后，把网页上的验证码粘贴回来",
+        "code": "验证码",
+        "codePlaceholder": "粘贴网页上的验证码",
+        "codeEmpty": "先粘贴验证码",
+        "submit": "提交",
+        "checking": "确认登录",
+        "useCode": "没有自动完成？改用验证码",
+        "useAutomatic": "不用验证码，自动完成",
+        "failed": "没能登录 Antigravity",
+        "stopped": "登录停了",
+        "why": {
+          "timedOut": "十分钟没有做完，已经取消。",
+          "code": "验证码和这次登录对不上，或已经过期。请关掉旧的登录页，再登录一次。",
+          "slow": "Google 太久没有回应，没有登成。请再试一次。",
+          "refused": "Google 没有同意这次登录。",
+          "browser": "这个账号的 Chrome 打不开登录页。"
+        }
+      },
+      "signOut": {
+        "button": "退出登录",
+        "title": "退出 Antigravity 的登录？",
+        "body": "退出的是 {who}。对话记录会留着，再用 Antigravity 时要重新登录。",
+        "bodyUnnamed": "对话记录会留着，再用 Antigravity 时要重新登录。",
+        "bodyKey": "沙箱里存的密钥会删掉，密钥本身仍然有效。对话记录会留着。"
+      },
+      "usage": {
+        "title": "额度",
+        "none": "没有额度可看",
+        "noneHint": "密钥按用量付费，用了多少，请到发放密钥的网站查看",
+        "unread": "还没有读到，聊完一轮就会有",
+        "gemini": "Gemini",
+        "other": "其他模型",
+        "others": "其他",
+        "all": "全部模型"
+      },
+      "chats": {
+        "title": "同时开着的对话",
+        "label": "最多几段",
+        "hint": "满了再开新的，会先收起闲着最久的那段",
+        "whyLabel": "为什么平常是 {count} 段",
+        "why": "没有证据说开得多会被 Google 停用，只是先保守一点。每段大约要占 180 MB 内存。",
+        "usual": "改回 {count} 段"
+      },
+      "problem": {
+        "suspended": "Google 停用了 {name} 的 Antigravity",
+        "suspendedByHost": "{host} 说这个账号已被停用",
+        "googleSays": "Google 的原话",
+        "hostSays": "{host} 的原话",
+        "serviceSays": "对方的原话",
+        "appealOnce": "Google 官方论坛上的答复说，每个账号只能申诉一次。恢复以前，这里不会再发送任何内容给 Google。",
+        "untilBack": "恢复以前，这里不会再发送任何内容过去。",
+        "appeal": "打开申诉网页",
+        "back": "已经恢复，再试一次",
+        "keyRefused": "Google 不接受这把密钥",
+        "keyRefusedBy": "{host} 不接受这把密钥",
+        "keyHint": "可能没有复制完整、已经停用，或还没开通付费。",
+        "settingsBroken": "Antigravity 的配置文件有错，读不出来",
+        "settingsHint": "请在终端里改好 {file}，再试一次。",
+        "openTerminal": "打开终端"
+      },
+      "notice": {
+        "ended": "{name} 的 Antigravity 需要重新登录。",
+        "suspended": "Google 停用了 {name} 的 Antigravity。",
+        "suspendedByHost": "{host} 说 {name} 的账号已被停用。",
+        "keyRefused": "{name} 的 Antigravity 密钥不能用了。",
+        "settingsBroken": "{name} 的 Antigravity 配置文件有错。",
+        "show": "查看",
+        "othersFine": "{others} 不受影响。"
+      },
+      "copy": {
+        "goes": "不带登录、API 密钥、对话、工作树，以及在 Antigravity 里加的 MCP 服务器和插件，导入后要重新登录 Antigravity。~/.gemini/config 里的工作流程（global_workflows/）、自动任务（sidecars/）和写在 config.json、projects/ 的规则也不带，包括“拒绝”的规则，导入后要重新加。在账号的 Chrome 里登录的 Google 会跟着 Chrome 的数据走。"
+      }
+    },
+    "chat": {
+      "folder": {
+        "title": "让 {name} 在“{folder}”里工作？",
+        "body": "第一次在这个文件夹里用它，先确认一下。文件夹里别人写好的 hook（会自动运行的命令）和 MCP 工具，它都会直接启动，不会再问。只在你信任里面的内容时允许。",
+        "allow": "允许",
+        "goBack": "换回 {name}",
+        "once": "允许以后，这个账号不再为这个文件夹询问。"
+      },
+      "card": {
+        "withoutLimits": "这条命令要跳出 Antigravity 自己的限制运行：能改这个账号能改的任何文件，也能联网。",
+        "subagent": "子代理“{agent}”要做这件事。",
+        "someSubagent": "子代理要做这件事。",
+        "overwrites": "会盖掉这个文件原来的内容。",
+        "appends": "会接在这个文件原来的内容后面。",
+        "keepsRunning": "会一直在后台运行。",
+        "sameCommand": "选“{always}”以后，一模一样的命令不再询问。",
+        "editsBelow": "选“{always}”以后，修改 {folder} 里的文件不再询问。",
+        "readsBelow": "选“{always}”以后，读取 {folder} 里的文件不再询问。",
+        "sameTool": "选“{always}”以后，使用 {tool} 不再询问。",
+        "forConversation": "这段对话都允许",
+        "keptUntil": "只在这段对话里有效",
+        "allowed": "这段对话里不再询问"
+      },
+      "denial": {
+        "note": "拒绝以后，这一轮会停下，这句话会当成下一条消息发送。",
+        "send": "拒绝并发送",
+        "stopped": "你拒绝了，这一轮就停在这里。要它接着做，再说一句就行。"
+      },
+      "notice": {
+        "questionSkipped": "{name} 问了一个问题。这里还不能回答，已经替你跳过。",
+        "pluginOff": "这里用不了 Claude Manager 的工具和“{mode}”，因为它的插件没有生效。如果是关掉了，在这个账号的终端里运行 agy plugin enable claude-manager；如果是项目的 .agents 文件夹挡住了它，改那里的设置；都不是的话，等这个账号手上的事做完，再重新启动它。开回来以后再发送一次，“{mode}”会自己回来。",
+        "pluginUnsure": "电脑太忙，没能确认“{mode}”有没有生效，所以这句没有发送。请再发送一次。",
+        "writtenBeside": "这段对话在别处（例如终端）接着说过，那边说的已经读进来了。"
+      },
+      "failed": {
+        "keyRefused": "Google 不接受这把密钥，这一轮没有做完。",
+        "keyRefusedBy": "{host} 不接受这把密钥，这一轮没有做完。",
+        "keyWasRefused": "因为密钥不能用，这一轮没有做完。",
+        "suspended": "Google 停用了 {account} 的 {name}，这一轮没有做完。",
+        "suspendedByHost": "{host} 说这个账号已被停用，这一轮没有做完。",
+        "wasSuspended": "当时 {account} 的 {name} 被停用，这一轮没有做完。",
+        "quotaOf": "{group} 的额度用完了",
+        "quotaOfOthers": "其他模型的额度用完了",
+        "quotaUnknown": "{used}，没有说什么时候恢复。",
+        "quotaBack": "{used}，现在应该恢复了。",
+        "unreadable": "服务回的内容格式不对，连着几次都没能读出来。已经停下来，免得白白消耗用量。",
+        "unreadableHint": "可以换一个模型再试。",
+        "unreadableHintAt": "先看看 {host} 那边的服务有没有问题，或换一个模型再试。"
+      },
+      "task": {
+        "outputAtEnd": "正在运行，结束后才看得到输出。",
+        "stopAll": "全部停止",
+        "stopAllHint": "后台任务会一起停下，不能只停一个。"
+      },
+      "mode": {
+        "planDetail": "只调研并提出计划，不修改文件；你允许的 MCP 工具除外",
+        "autoDetail": "改文件不询问，命令由 Antigravity 判断要不要询问",
+        "bypassBody": "Antigravity 可以不经确认就修改文件、运行任何命令，包括此账号可写入的共享文件夹。每个请求都会自动允许，删除文件的命令也一样。只影响此标签页，从下一条消息起生效。"
+      },
+      "usage": {
+        "afterFirst": "发送消息后显示"
+      },
+      "place": {
+        "waits": "正在等位子，有了就自动发送。",
+        "hint": "{limit, plural, =0 {这个账号能同时运行的 {name} 对话已经满了} other {这个账号同时只能运行 # 段 {name} 对话，现在都在忙}}（协作里的也算）。想快一点：回答在等你的那段、停掉后台任务，或关掉一段。",
+        "which": "看是哪几段",
+        "queue": "{count, plural, other {# 条等待中}} · 有位子后发送"
+      },
+      "branch": {
+        "inTerminal": "请先在那个终端里退出，再试一次。原对话没有任何改动。"
+      },
+      "past": {
+        "tooLong": "这段对话太长，这里显示不了",
+        "tooLongDetail": "内容还在 {name} 那边，可以在终端里接着用。"
+      }
+    },
+    "crew": {
+      "unattended": "没有人看着时，它也会接着做。第三方软件可不可以这样使用 Google 账号，Google 没有明说，建议改用 API 密钥。"
+    }
+  }
+}

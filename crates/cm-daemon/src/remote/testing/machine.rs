@@ -84,6 +84,7 @@ pub(crate) fn work() -> Account {
         chat_start_blocked: None,
         has_claude: true,
         codex: None,
+        providers: Vec::new(),
     }
 }
 
@@ -147,6 +148,7 @@ impl Machine for FakeMachine {
                 ["sonnet", "opus"]
             }
             Provider::Codex => ["gpt-5.5", "gpt-5.5-mini"],
+            Provider::Antigravity => ["gemini-pro", "gemini-flash"],
         };
         options.models = models
             .into_iter()

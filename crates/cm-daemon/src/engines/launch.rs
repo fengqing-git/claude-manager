@@ -2,11 +2,14 @@
 //! was read before may be old, and a sign-in that is not Claude Desktop's account is never used
 //! as its engine.
 
-use cm_instance::{InstanceError, InstanceRuntime, SignIns};
+use cm_instance::{InstanceError, InstanceRuntime};
 use cm_model::{ClaudeEngineSetting, Instance};
-use cm_proto::{ApiError, ClaudeEngine, ClaudeEngineStanding, ClaudeEngines, ErrorCode};
+use cm_proto::{
+    ApiError, ApiKeyAnswer, ClaudeEngine, ClaudeEngineStanding, ClaudeEngines, ErrorCode,
+};
 
-use super::choice::{SessionEngine, refusal, view};
+use super::choice::SessionEngine;
+use super::reading::Reading;
 
 /// What a session starts with.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -14,6 +17,9 @@ pub(crate) struct EngineLaunch {
     pub(crate) env: Vec<(String, String)>,
     /// Read from Linux just now, for whoever shows it.
     pub(crate) seen: Option<ClaudeEngines>,
+    /// A conversation, which nobody can take through Claude Code's first screens, with a sign-in
+    /// of Claude Code's own that works.
+    pub(crate) is_own_conversation: bool,
 }
 
 /// What a `claude` session asks for; `None` starts as ever, with nothing looked at.
@@ -47,11 +53,13 @@ impl Wanted {
     }
 }
 
-/// What was last read is enough for Claude Code's own sign-in, which needs nothing of its own.
+/// What was last read is enough for Claude Code's own sign-in, which needs nothing of its own. A
+/// key it has yet to ask about may have been turned down since.
 fn is_settled(wanted: Wanted, last: Option<&ClaudeEngines>) -> bool {
     !wanted.is_desktop()
         && last.is_some_and(|last| {
             last.cli.state == ClaudeEngineStanding::Ready
+                && last.api_key != Some(ApiKeyAnswer::Unasked)
                 && (wanted != Wanted::Auto || last.auto == Some(ClaudeEngine::Cli))
         })
 }
@@ -62,7 +70,7 @@ fn is_settled(wanted: Wanted, last: Option<&ClaudeEngines>) -> bool {
 #[expect(clippy::too_many_arguments, reason = "one place decides by all of it")]
 pub(crate) async fn decide(
     runtime: &InstanceRuntime,
-    read: impl Future<Output = Result<SignIns, InstanceError>>,
+    read: impl Future<Output = Result<Reading, InstanceError>>,
     instance: &Instance,
     engine: &SessionEngine,
     is_session: bool,
@@ -73,13 +81,17 @@ pub(crate) async fn decide(
     let Some(wanted) = wanted(engine, instance.engine) else {
         return Ok(EngineLaunch::default());
     };
+    let is_strict = is_session;
     if is_settled(wanted, last) {
         use_engine(engine, ClaudeEngine::Cli, false);
-        return Ok(EngineLaunch::default());
+        return Ok(EngineLaunch {
+            is_own_conversation: is_strict,
+            ..EngineLaunch::default()
+        });
     }
     let account = instance.command();
-    let sign_ins = match read.await {
-        Ok(sign_ins) => sign_ins,
+    let reading = match read.await {
+        Ok(reading) => reading,
         // Its own sign-in starts as ever; only another one has to be sure.
         Err(error) if !wanted.is_desktop() && !is_unverified => {
             tracing::warn!(instance = %instance.id, error = %crate::errors::Chain(&error), "could not read the account's sign-ins; Claude Code starts with its own");
@@ -88,47 +100,57 @@ pub(crate) async fn decide(
         }
         Err(error) => return Err(failed(&error)),
     };
-    let engines = view(&sign_ins);
-    let picked = match wanted {
-        Wanted::Cli => ClaudeEngine::Cli,
-        Wanted::Desktop => ClaudeEngine::Desktop,
-        Wanted::Auto => engines.auto.unwrap_or(ClaudeEngine::Cli),
-        Wanted::Last(last) => engines.goes_on_with(last),
-    };
-    let is_strict = is_session;
-    if let Some(error) = refusal(&engines, picked, &account) {
+    let picked = pick(wanted, &reading.engines);
+    if let Some(error) = reading.refusal(picked, &account) {
         return if is_strict {
             Err(error)
         } else {
             Ok(EngineLaunch {
-                env: Vec::new(),
-                seen: Some(engines),
+                seen: Some(reading.engines),
+                ..EngineLaunch::default()
             })
         };
     }
     let env = match picked {
         ClaudeEngine::Cli => Vec::new(),
-        ClaudeEngine::Desktop => desktop(runtime, &sign_ins, &engines, cwd, &account).await?,
+        ClaudeEngine::Desktop => desktop(runtime, &reading, cwd, &account).await?,
     };
-    use_engine(engine, picked, !env.is_empty());
+    let is_second = !env.is_empty();
+    use_engine(engine, picked, is_second);
     Ok(EngineLaunch {
+        is_own_conversation: is_strict && works_in_own_place(picked, is_second, &reading.engines),
         env,
-        seen: Some(engines),
+        seen: Some(reading.engines),
     })
+}
+
+fn pick(wanted: Wanted, engines: &ClaudeEngines) -> ClaudeEngine {
+    match wanted {
+        Wanted::Cli => ClaudeEngine::Cli,
+        Wanted::Desktop => ClaudeEngine::Desktop,
+        Wanted::Auto => engines.auto.unwrap_or(ClaudeEngine::Cli),
+        Wanted::Last(last) => engines.goes_on_with(last),
+    }
+}
+
+/// Claude Desktop's account may be the one Claude Code itself is signed in with. Where Claude Code
+/// did not say what it works with, its own may have ended.
+fn works_in_own_place(picked: ClaudeEngine, is_second: bool, engines: &ClaudeEngines) -> bool {
+    !is_second
+        && (picked == ClaudeEngine::Desktop || engines.cli.state == ClaudeEngineStanding::Ready)
 }
 
 /// Claude Code's own word that the place is signed in as Claude Desktop's account: a key or a
 /// token set for the whole Linux would come before it, and is not that account's.
 async fn desktop(
     runtime: &InstanceRuntime,
-    sign_ins: &SignIns,
-    engines: &ClaudeEngines,
+    reading: &Reading,
     cwd: Option<&str>,
     account: &str,
 ) -> Result<Vec<(String, String)>, ApiError> {
-    let place = sign_ins.engines().desktop_place;
+    let engines = &reading.engines;
     let ready = runtime
-        .prepare_engine_place(place, cwd, true)
+        .prepare_engine_place(reading.desktop_place, cwd, true)
         .await
         .map_err(|error| failed(&error))?;
     let signed_in = ready.signed_in.unwrap_or_default();
@@ -209,6 +231,7 @@ fn unmakeable(error: &InstanceError) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use cm_instance::{CliLogin, PlaceSignIn, SignIns};
     use cm_proto::ClaudeEngineState;
 
     use super::*;
@@ -219,6 +242,7 @@ mod tests {
             email: None,
             authorized_as: None,
             organization: None,
+            sign_in_kind: None,
         };
         ClaudeEngines {
             cli: state(cli),
@@ -227,6 +251,8 @@ mod tests {
             is_one_sign_in: false,
             second_email: None,
             desktop_sign_in: None,
+            terminal_sign_in: None,
+            api_key: None,
         }
     }
 
@@ -312,6 +338,60 @@ mod tests {
         for standing in [ClaudeEngineStanding::SignedOut, ClaudeEngineStanding::Ended] {
             let other = engines(standing, Some(ClaudeEngine::Cli));
             assert!(!is_settled(Wanted::Cli, Some(&other)), "{standing:?}");
+        }
+        // Claude Code asks about its key as it starts, and the person may say no.
+        let unasked = ClaudeEngines {
+            api_key: Some(ApiKeyAnswer::Unasked),
+            ..ready
+        };
+        for wanted in [Wanted::Cli, Wanted::Auto, Wanted::Last(ClaudeEngine::Cli)] {
+            assert!(!is_settled(wanted, Some(&unasked)), "{wanted:?}");
+        }
+    }
+
+    #[test]
+    fn a_sign_in_that_works_in_claude_codes_own_place_is_told_from_the_others() {
+        let ready = engines(ClaudeEngineStanding::Ready, Some(ClaudeEngine::Cli));
+        let ended = engines(ClaudeEngineStanding::Ended, Some(ClaudeEngine::Cli));
+        assert!(works_in_own_place(ClaudeEngine::Cli, false, &ready));
+        assert!(!works_in_own_place(ClaudeEngine::Cli, false, &ended));
+        for engines in [&ready, &ended] {
+            assert!(works_in_own_place(ClaudeEngine::Desktop, false, engines));
+            assert!(!works_in_own_place(ClaudeEngine::Desktop, true, engines));
+        }
+    }
+
+    /// Its Linux was too busy for Claude Code to say that it works with a key.
+    #[test]
+    fn a_late_answer_refuses_no_conversation_that_could_start() {
+        let sign_ins = SignIns {
+            cli: PlaceSignIn {
+                login: CliLogin::Stored,
+                has_ended: true,
+                ..PlaceSignIn::default()
+            },
+            is_unanswered: true,
+            ..SignIns::default()
+        };
+        let ready = engines(ClaudeEngineStanding::Ready, Some(ClaudeEngine::Cli));
+        let ended = engines(ClaudeEngineStanding::Ended, Some(ClaudeEngine::Cli));
+        let answered = SignIns {
+            is_unanswered: false,
+            ..sign_ins.clone()
+        };
+        for wanted in [Wanted::Cli, Wanted::Auto, Wanted::Last(ClaudeEngine::Cli)] {
+            for last in [None, Some(&ready), Some(&ended)] {
+                for (sign_ins, is_refused) in [(&sign_ins, false), (&answered, true)] {
+                    let reading = Reading::new(sign_ins, last);
+                    let picked = pick(wanted, &reading.engines);
+                    assert_eq!(picked, ClaudeEngine::Cli, "{wanted:?}");
+                    assert_eq!(
+                        reading.refusal(picked, "claude1").is_some(),
+                        is_refused,
+                        "{wanted:?} {last:?}"
+                    );
+                }
+            }
         }
     }
 }

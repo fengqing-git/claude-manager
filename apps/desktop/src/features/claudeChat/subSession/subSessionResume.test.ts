@@ -1,19 +1,33 @@
 // A conversation started again goes on as the same conversation: the same Claude Code session, at
 // the effort it ran at, and a sub-session under its parent, found by the id its parent was given.
 // Played on a stand-in for the daemon through the app's own flows: a tab taken up again from the
-// list, the app starting again, a rewind to a copy, `/clear`, an ended tab started again in place.
+// list, the app starting again, a rewind to a copy, `/clear`, a name its agent gives it at last, an
+// ended tab started again in place.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { resumeConversation } from '@/features/terminal/conversationActions';
+import type { Provider } from '@/ipc/types';
 import { branch } from '../branch/branchActions';
 import { forgetChat } from '../chatTabs';
 import { endedSession } from '../ownSession';
 import { rememberFolderPrefs, useFolderPrefs } from '../prefs/folderPrefs';
+import { saidProvider } from '../provider';
 import { INSTANCE } from '../viewer/fixtures/daemonLog';
 import { forgetStarts } from './subSessionAdopt';
-import { sessionTabOf, subSessionIdOf } from './subSessionIds';
+import { sessionTabOf } from './subSessionIds';
 import { startAskOf } from './subSessionModel';
-import { chat, childOf, pass, settle, startCard, terminal, userTexts } from './subSessionTestParts';
+import { followPlaces } from './subSessionPlaces';
+import {
+  chat,
+  childOf,
+  listed,
+  listIn,
+  pass,
+  settle,
+  startCard,
+  terminal,
+  userTexts,
+} from './subSessionTestParts';
 import { CWD, playSubSessions, SLOT } from './subSessionTestPlay';
 
 vi.mock('@/features/terminal/terminalRegistry', () => ({
@@ -41,6 +55,25 @@ async function end(tabId: string): Promise<void> {
   await pass(500);
 }
 
+/** The app quits: its tabs and what they held go; what it keeps across launches stays. */
+async function quit(): Promise<void> {
+  for (const tabId of Object.keys(terminal().tabs)) {
+    forgetChat(tabId);
+    releaseChatHost(tabId);
+  }
+  terminal().closeAll();
+  forgetStarts();
+  await pass(500);
+}
+
+/** The person opens a conversation from the list, as `useSidebarOpen` does. */
+async function takeUp(session: string, provider?: Provider): Promise<string> {
+  const options = { chat: true, resume: session, ...saidProvider(provider) };
+  const tabId = terminal().openTab(SLOT, 'claude', CWD, options);
+  await connect(tabId);
+  return tabId;
+}
+
 /** A parent with one sub-session that has done its task, and the id the parent was given. */
 async function startedChild(): Promise<{ parent: string; child: string; given: string }> {
   const parent = await openParent();
@@ -64,7 +97,6 @@ async function startedChild(): Promise<{ parent: string; child: string; given: s
 async function reachesChild(parent: string, given: string, child: string): Promise<void> {
   await play.idle(parent);
   expect(terminal().tabs[child]?.parent).toBe(parent);
-  expect(subSessionIdOf(child)).toBe(given);
   expect(sessionTabOf(SLOT, given)).toBe(child);
 }
 
@@ -91,20 +123,12 @@ describe('a sub-session started again', () => {
     const parentSession = chat(parent).sessionId ?? '';
     const childSession = chat(child).sessionId ?? '';
 
-    // The app quits: its tabs and what they held go; what it keeps across launches stays.
-    for (const tabId of Object.keys(terminal().tabs)) {
-      forgetChat(tabId);
-      releaseChatHost(tabId);
-    }
-    terminal().closeAll();
-    forgetStarts();
-    await pass(500);
-
-    // The person opens both from the list again, as `useSidebarOpen` does.
-    const again = terminal().openTab(SLOT, 'claude', CWD, { chat: true, resume: parentSession });
-    await connect(again);
-    const back = terminal().openTab(SLOT, 'claude', CWD, { chat: true, resume: childSession });
-    await connect(back);
+    await quit();
+    const again = await takeUp(parentSession);
+    const back = await takeUp(childSession);
+    // The list nests them, as the daemon has them.
+    const conversations = [listed(parentSession), listed(childSession, { parent: parentSession })];
+    followPlaces(listIn(SLOT, conversations));
     expect(terminal().tabs[back]?.parent).toBe(again);
 
     await reachesChild(again, given, back);
@@ -133,6 +157,53 @@ describe('a sub-session started again', () => {
     const cleared = await play.clear(child);
     expect(chat(child).sessionId).toBe(cleared);
     await reachesChild(parent, given, child);
+  });
+});
+
+describe('a sub-session whose start was answered before its agent named it', () => {
+  /** One the parent's card has by a stand-in: its tab, opened by that, has yet to start. */
+  async function startedLate(): Promise<{ parentSession: string; child: string; given: string }> {
+    const parent = await openParent();
+    await askStart(parent, { ...TASK, provider: 'codex' });
+    const child = childOf(parent);
+    const given = startAskOf(startCard(parent)?.input)?.session;
+    if (!child || !given) throw new Error('no sub-session opened');
+    return { parentSession: chat(parent).sessionId ?? '', child: child.id, given };
+  }
+
+  it('is found by the id on the card once it is named, and in the next launch', async () => {
+    const { parentSession, child, given } = await startedLate();
+    await connect(child);
+    const named = await play.name(given);
+    expect(chat(child).sessionId).toBe(named);
+    for (const session of [given, named]) expect(sessionTabOf(SLOT, session)).toBe(child);
+
+    await quit();
+    const again = await takeUp(parentSession);
+    const back = await takeUp(named, 'codex');
+    for (const session of [given, named]) expect(sessionTabOf(SLOT, session)).toBe(back);
+    expect(Object.keys(terminal().tabs)).toEqual([again, back]);
+  });
+
+  it('opens under its parent when it was named while the app was closed', async () => {
+    const { parentSession, given } = await startedLate();
+    await quit();
+    const named = await play.name(given);
+    const again = await takeUp(parentSession);
+    const child = childOf(again);
+    expect(child).toMatchObject({ provider: 'codex', resume: named, isBackground: true });
+    expect(sessionTabOf(SLOT, given)).toBe(child?.id);
+  });
+
+  it('opens in no second tab when it has one by its own name', async () => {
+    const { parentSession, given } = await startedLate();
+    await quit();
+    const named = await play.name(given);
+    const own = await takeUp(named, 'codex');
+    const again = await takeUp(parentSession);
+    await pass(3000);
+    expect(sessionTabOf(SLOT, given)).toBe(own);
+    expect(Object.keys(terminal().tabs)).toEqual([own, again]);
   });
 });
 

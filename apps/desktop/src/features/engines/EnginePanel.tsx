@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountDesktop } from '@/features/accounts/desktop/useAccountDesktop';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
+import { currentLanguage } from '@/i18n';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import type { ApiError, ClaudeEngine, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
@@ -18,10 +19,12 @@ import {
   desktopSignInOf,
   type EngineNeed,
   enginesOf,
+  isKeyDeclined,
   isSignedIn,
   needOf,
   otherEngine,
   resolveEngine,
+  terminalSignInOf,
 } from './engineModel';
 import { refusedBlock, refusedEngine, refusedNeed } from './engineRefusal';
 import { openDesktopText, signInTitle } from './engineText';
@@ -137,6 +140,21 @@ export function EnginePanel({
   };
   const known = desktopSignInOf(engines);
   const whatIsKnown = known && <p className={styles.detail}>{t(`engine.known.${known}`)}</p>;
+  const terminal = terminalSignInOf(engines);
+  const isDeclined = isKeyDeclined(engines);
+  const whyNoKeyWorks = (terminal || isDeclined) && (
+    <p className={styles.detail}>
+      {terminal ? (
+        <>
+          {t(`engine.terminal.${terminal}`)}
+          {currentLanguage() === 'en' ? '. ' : '。'}
+          {t('engine.known.terminal')}
+        </>
+      ) : (
+        t('engine.known.declinedKey')
+      )}
+    </p>
+  );
   // Signed out of the CLI, Claude Desktop's account comes first, whichever was refused.
   const appNeed = isCliOut && isSignedIn(engines.desktop) ? needOf(engines, 'desktop') : null;
 
@@ -234,8 +252,11 @@ export function EnginePanel({
         <span className={styles.icon} aria-hidden="true">
           <LogIn />
         </span>
-        <h2 className={styles.title}>{t(known ? 'engine.need.unusable' : 'engine.need.nobody')}</h2>
+        <h2 className={styles.title}>
+          {t(known || whyNoKeyWorks ? 'engine.need.unusable' : 'engine.need.nobody')}
+        </h2>
         {whatIsKnown}
+        {whyNoKeyWorks}
         <EngineWays ways={app.supported ? [appWay, cliWay] : [cliWay]} />
         {waitsForApp && (
           <p className={styles.waits} role="status">
@@ -288,6 +309,7 @@ export function EnginePanel({
           {t(isUnnamed ? 'engine.need.unusableDesktop' : titleOf(need))}
         </h2>
         {isUnnamed && whatIsKnown}
+        {engine === 'cli' && whyNoKeyWorks}
         {'email' in need && need.email && (
           <div className={styles.withTip}>
             <Whose engine={engine} email={need.email} />

@@ -3,6 +3,7 @@
 //! its first start, and `claude` sessions wait for that. Development and tests only; release
 //! builds leave this out.
 
+mod agy;
 mod attachments;
 mod boot;
 mod claude;
@@ -32,6 +33,7 @@ use cm_proto::{ApiError, DesktopApp, ErrorCode, Program, SetupState};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
+pub use self::agy::{AgyPerson, AgyTalk};
 pub use self::codex::{CodexPerson, CodexTroubles};
 pub use self::tools::ToolsStanding;
 use super::{
@@ -65,6 +67,7 @@ pub(crate) struct FakeRuntime {
     /// What ends each account's Claude Desktop stand-ins.
     claude_desktops: Mutex<HashMap<InstanceId, Vec<CancellationToken>>>,
     codex: Mutex<HashMap<InstanceId, codex::Held>>,
+    agy: Mutex<HashMap<InstanceId, agy::Held>>,
     /// The receiver plugins each account's Linux holds.
     plugins: Mutex<HashMap<InstanceId, Vec<cm_instance::InstalledPlugin>>>,
     /// The newest files attached to messages in each account's Linux, by path.
@@ -88,6 +91,9 @@ pub(crate) struct FakeRuntime {
     /// Each account's sign-ins of Claude Code, where a test says; signed in to Claude Code alone
     /// otherwise.
     sign_ins: Mutex<HashMap<InstanceId, cm_instance::SignIns>>,
+    next_sign_ins: Mutex<HashMap<InstanceId, cm_instance::SignIns>>,
+    /// What was last said of them.
+    last_engines: Mutex<HashMap<InstanceId, cm_proto::ClaudeEngines>>,
     places: Arc<crate::engines::Places>,
     unverified: Arc<crate::engines::Unverified>,
     /// How many Claude Desktop stand-ins each account has running.
@@ -121,6 +127,7 @@ pub(crate) struct FakeAccount {
     /// The account is to have Claude, by what this runtime was told.
     has_claude: watch::Sender<bool>,
     codex: codex::Now,
+    agy: agy::Now,
 }
 
 /// A running simulated account. Dropping it ends its setup, Codex's included.
@@ -148,6 +155,7 @@ impl FakeRuntime {
             claude_kept: Mutex::default(),
             claude_desktops: Mutex::default(),
             codex: Mutex::default(),
+            agy: Mutex::default(),
             plugins: Mutex::new(HashMap::new()),
             attachments: Mutex::default(),
             free_space: Mutex::default(),
@@ -159,6 +167,8 @@ impl FakeRuntime {
             mcp: None,
             scripted_claude: None,
             sign_ins: Mutex::new(HashMap::new()),
+            next_sign_ins: Mutex::new(HashMap::new()),
+            last_engines: Mutex::new(HashMap::new()),
             places: Arc::default(),
             unverified: Arc::default(),
             open_desktops: Mutex::new(HashMap::new()),
@@ -206,6 +216,7 @@ impl FakeRuntime {
             setup: watch::Sender::new(None),
             has_claude: watch::Sender::new(instance.has_claude),
             codex: codex::Now::new(instance.has_codex),
+            agy: agy::Now::new(instance.has_antigravity),
         }
     }
 
@@ -243,6 +254,7 @@ impl FakeAccount {
         self.take_timezone();
         let ended = CancellationToken::new();
         self.take_codex(&ended);
+        self.take_agy(&ended);
         let simulation = setup::Simulation {
             runtime: Arc::clone(runtime),
             id: self.id,

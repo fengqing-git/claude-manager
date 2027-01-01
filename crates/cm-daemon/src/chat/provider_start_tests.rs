@@ -13,7 +13,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use cm_model::Provider::{self, Claude, Codex};
+use cm_model::Provider::{self, Antigravity, Claude, Codex};
 use cm_model::{InstanceId, Preferences};
 use cm_proto::chat::{
     Capability, ChatEndReason, ChatImageChunk, ChatImageQuery, ChatListQuery, ChatOpened, ChatRef,
@@ -216,11 +216,21 @@ struct Lab {
     chat: Arc<ChatService>,
     claude: Side,
     codex: Side,
+    antigravity: Side,
     /// Every start has a key of its own.
     next_key: AtomicU32,
 }
 
 impl Lab {
+    /// Where conversations with `provider` run.
+    fn side(&self, provider: Provider) -> &Side {
+        match provider {
+            Claude => &self.claude,
+            Codex => &self.codex,
+            Provider::Antigravity => &self.antigravity,
+        }
+    }
+
     fn new(account: Account) -> Self {
         Self::on(tempfile::tempdir().unwrap(), Arc::new(account))
     }
@@ -242,10 +252,11 @@ impl Lab {
             archive: Arc::clone(&account) as Arc<dyn Archive>,
             engines: Arc::new(super::engines::testing::Memory::default()),
         });
-        let (claude, codex) = (Side::default(), Side::default());
+        let (claude, codex, antigravity) = (Side::default(), Side::default(), Side::default());
         chat.use_starter(Arc::new(ByProvider::new(
             Arc::new(claude.clone()),
             Arc::new(codex.clone()),
+            Arc::new(antigravity.clone()),
         )));
         Self {
             dir,
@@ -254,6 +265,7 @@ impl Lab {
             chat,
             claude,
             codex,
+            antigravity,
             next_key: AtomicU32::new(1),
         }
     }
@@ -546,10 +558,8 @@ async fn with_no_tab_it_is_claude_where_the_account_has_it_and_else_codex() {
     for (has, expected) in [(BOTH, Claude), (CLAUDE_ALONE, Claude), (CODEX_ALONE, Codex)] {
         let lab = Lab::new(Account::with(has));
         let started = lab.start(&phone(&[]), json!({})).await.unwrap();
-        let (own, other) = match expected {
-            Claude => (&lab.claude, &lab.codex),
-            Codex => (&lab.codex, &lab.claude),
-        };
+        let other = if expected == Claude { Codex } else { Claude };
+        let (own, other) = (lab.side(expected), lab.side(other));
         let handed = with(expected, begun(&started.chat.session));
         assert_eq!(own.handed(), [handed], "{has:?}");
         assert_eq!(other.handed(), [], "{has:?}");
@@ -721,6 +731,50 @@ async fn claude_desktop_is_asked_about_claudes_conversations_and_never_about_cod
     assert_eq!(*lab.account.asked.lock().unwrap(), about_claudes);
 }
 
+/// Whoever asks: a tab, or a phone. Nothing waits to be sent into it later.
+#[tokio::test(start_paused = true)]
+async fn what_goes_on_in_a_terminal_is_taken_up_nowhere_until_that_is_over() {
+    let lab = Lab::new(Account::with(&[Claude, Antigravity]));
+    lab.ended_tab(Antigravity, &[ONE]).await;
+    lab.ended_tab(Claude, &[TWO]).await;
+    let claims = async |session| lab.chat.claim_for_terminal(account(), session).await;
+    let claim = claims(ONE).await.unwrap();
+    let asked = || json!({"resume": {"session": ONE}});
+    let viewer = phone(&[]);
+    let by_phone = async || {
+        let request = PhoneTakeUp {
+            chat: chat(ONE),
+            key: "k9".to_owned(),
+            text: "Go on".to_owned(),
+            images: Vec::new(),
+        };
+        let default = Box::new(|_| PermissionModeId::Default);
+        let taken = lab.chat.take_up_for_phone(&viewer, request, default);
+        taken.await
+    };
+    let tab = lab.tab(Antigravity).await;
+    for refused in [
+        lab.start_in(&tab, asked()).await.map(drop),
+        by_phone().await.map(drop),
+        claims(ONE).await.map(drop),
+    ] {
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code, ErrorCode::ConversationInUse, "{refused:?}");
+        assert_eq!(refused.param("place"), Some("terminal"));
+        assert_eq!(refused.param("provider"), Some("Antigravity"));
+    }
+    lab.assert_nothing_started();
+    // Another conversation is none of that terminal's business.
+    let other = lab.tab(Claude).await;
+    let asked_other = json!({"resume": {"session": TWO}});
+    lab.start_in(&other, asked_other).await.unwrap();
+
+    drop(claim);
+    let again = lab.start_in(&tab, asked()).await;
+    let place = again.as_ref().err().and_then(|error| error.param("place"));
+    assert_eq!(place, None, "{again:?}");
+}
+
 /// The daemon reads Claude's record by itself, and Codex's not at all: its relay does.
 #[tokio::test]
 async fn an_old_image_is_looked_for_where_the_conversation_keeps_its_past() {
@@ -790,10 +844,7 @@ async fn a_tab_with_codex_lists_those_that_codex_listed_but_none_of_the_crews() 
 
 /// What a window hears of the worktrees that the bridge of a conversation with `provider` lists.
 async fn worktrees_told(lab: &Lab, provider: Provider, rows: Value) -> Vec<Value> {
-    let side = match provider {
-        Claude => &lab.claude,
-        Codex => &lab.codex,
-    };
+    let side = lab.side(provider);
     let tab = lab.tab(provider).await;
     let asking = lab.start_in(&tab, json!({})).await.unwrap().chat;
     let program = side.runners.find(&asking).unwrap();
@@ -1171,8 +1222,12 @@ async fn while_codex_is_not_installed_a_conversation_begins_and_ends_with_that()
     });
     let codex = CodexStarter::new(opener, Arc::new(NoCodex::default()), Arc::new(NoServers));
     let claude = Arc::new(lab.claude.clone());
-    lab.chat
-        .use_starter(Arc::new(ByProvider::new(claude, Arc::new(codex))));
+    let antigravity = Arc::new(lab.antigravity.clone());
+    lab.chat.use_starter(Arc::new(ByProvider::new(
+        claude,
+        Arc::new(codex),
+        antigravity,
+    )));
     let tab = lab.tab(Codex).await;
     for started in [
         lab.start(&phone(&[]), json!({})).await.unwrap(),

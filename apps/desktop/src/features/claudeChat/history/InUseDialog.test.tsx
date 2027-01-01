@@ -16,7 +16,7 @@ import { createMockConnection } from '@/ipc/mock';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { mockSessionId } from '@/ipc/mock/scripts/chatHistory';
 import { useInstanceById } from '@/ipc/queries';
-import type { OpenConversation } from '@/ipc/types';
+import type { OpenConversation, Provider } from '@/ipc/types';
 import { ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { forgetChat, noteFolder } from '../chatTabs';
@@ -54,9 +54,11 @@ const at = (instance: string, change: Partial<OpenPlace> = {}): OpenPlace => ({
 });
 
 describe('the question', () => {
-  async function ask(places: readonly OpenPlace[]) {
+  async function ask(places: readonly OpenPlace[], provider: Provider = 'claude') {
     const pressed = { onFork: vi.fn(), onTakeOver: vi.fn(), onDismiss: vi.fn() };
-    const { user } = renderWithProviders(<InUseDialog places={places} {...pressed} />);
+    const { user } = renderWithProviders(
+      <InUseDialog places={places} provider={provider} {...pressed} />,
+    );
     const dialog = await screen.findByRole('alertdialog');
     await waitFor(() => expect(dialog).toHaveAccessibleName(/\S/));
     const buttons = () => within(dialog).getAllByRole('button');
@@ -64,6 +66,14 @@ describe('the question', () => {
     const primary = () => buttons().filter((button) => button.dataset.variant === 'primary');
     return { ...pressed, user, dialog, names, primary };
   }
+
+  it.each([
+    ['claude', 'Claude'],
+    ['antigravity', 'Antigravity'],
+  ] as const)('says who is at work there, with %s', async (provider, name) => {
+    const { dialog } = await ask([at(ids.personal, { busy: true })], provider);
+    expect(dialog).toHaveAccessibleName(`${name} 正在 Personal 回覆這段對話`);
+  });
 
   it('leads to the account that has it, before it forks', async () => {
     const { dialog, names, primary } = await ask([at(ids.personal)]);
@@ -159,6 +169,7 @@ describe('the question', () => {
     renderWithProviders(
       <InUseDialog
         places={[at(ids.personal)]}
+        provider="claude"
         onFork={vi.fn()}
         onTakeOver={vi.fn()}
         onDismiss={vi.fn()}

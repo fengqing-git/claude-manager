@@ -305,9 +305,9 @@ fn ended(state: &TapState) -> Option<TerminalEndReason> {
     }
     match state.ended {
         Some(ChatHostEndedBy::InstanceStopping) => Some(TerminalEndReason::AccountStopped),
-        Some(ChatHostEndedBy::Exited | ChatHostEndedBy::ClaudeDesktop) => {
-            Some(TerminalEndReason::Exited)
-        }
+        Some(
+            ChatHostEndedBy::Exited | ChatHostEndedBy::ClaudeDesktop | ChatHostEndedBy::Terminal,
+        ) => Some(TerminalEndReason::Exited),
         Some(ChatHostEndedBy::Idle | ChatHostEndedBy::DaemonRestarted) => {
             Some(TerminalEndReason::HostGone)
         }

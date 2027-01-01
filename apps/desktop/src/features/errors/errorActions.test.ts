@@ -6,7 +6,7 @@ import {
   placeholderNames,
 } from '@/i18n/errorText';
 import { resources } from '@/i18n/resources';
-import { ERROR_CODES } from '@/ipc/types';
+import { ERROR_CODES, type ErrorCode } from '@/ipc/types';
 import {
   actionsFor,
   actionsForError,
@@ -52,12 +52,26 @@ describe('error actions', () => {
     expect(actionsFor('auth_required')).toEqual([]);
   });
 
+  it('has none for an error of a newer background service', () => {
+    expect(actionsFor('not_known_here_yet' as ErrorCode)).toEqual([]);
+  });
+
   it('put the proxy before another try only when nothing is stored for it', () => {
     const failed = (params?: Record<string, string>) =>
       actionsForError({ code: 'keychain_failed', message: 'private', ...(params && { params }) });
     expect(failed({ reason: 'not_stored', proxy: 'Tokyo' })).toEqual(['editProxy', 'retry']);
     expect(failed()).toEqual(['retry', 'editProxy']);
     expect(failed({ reason: 'phone_pairings' })).toEqual(['retry', 'editProxy']);
+  });
+
+  it('lead to the settings of the one agent that is full, and nowhere where all are', () => {
+    const full = (params: Record<string, string>) =>
+      actionsForError({ code: 'chat_limit_reached', message: 'private', params });
+    expect(full({ provider: 'Antigravity', limit: '2' })).toEqual([
+      'retry',
+      'openProviderSettings',
+    ]);
+    expect(full({ limit: '32' })).toEqual([]);
   });
 
   it('know what only a change of the proxy mends, unlike one that can’t be reached', () => {

@@ -116,6 +116,8 @@ export class MockQuotas {
 
   private quotaOf({ instance, status }: MockInstance): InstanceQuota {
     const now = this.runtime.now();
+    // Claude's stays here whatever the CLI works with, so that a page that shows it beside an API
+    // is caught. The daemon has none to give then.
     const claude =
       instance.hasClaude === false ? [] : (sampleWindows(`account:${instance.id}`, now) ?? []);
     const signIn = status.codex?.signIn;

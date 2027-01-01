@@ -1,6 +1,8 @@
+import type { TFunction } from 'i18next';
 import { ListVideo, ListX } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { joinNames } from '@/features/accounts/settings/useNames';
 import { useCantStart } from '@/features/accounts/useAccountStatus';
 import { usePlaceNames } from '@/features/claudeChat/history/InUseDialog';
 import { ProviderTag } from '@/features/claudeChat/ProviderTag';
@@ -53,6 +55,22 @@ function BulkList({ rows }: { rows: readonly Row[] }) {
       {more > 0 && <li className={styles.more}>{t('sidebar.bulk.more', { count: more })}</li>}
     </ul>
   );
+}
+
+/** What many of them take is said of those that run a program each, and of no others. */
+function eachText(t: TFunction, asked: readonly Provider[]): string {
+  const heavy = asked.filter(hasProgramEach);
+  const [only, ...others] = new Set(heavy);
+  if (!only) return t('sidebar.bulk.ask.inTurn');
+  const isAll = heavy.length === asked.length;
+  if (others.length > 0) {
+    const names = joinNames(t, [only, ...others].map(providerName));
+    return isAll ? t('sidebar.bulk.ask.eachOwn') : t('sidebar.bulk.ask.eachOwnWith', { names });
+  }
+  const program = programName(only);
+  return isAll
+    ? t('sidebar.bulk.ask.each', { program })
+    : t('sidebar.bulk.ask.eachWith', { name: providerName(only), program });
 }
 
 export interface BulkDialogsProps {
@@ -112,16 +130,8 @@ function OpenDialog({
     agent: namedInList(account, rowSaid(node)),
     note: placeNames(places),
   }));
-  // What many of them take is said of those that run a program each, and of no others.
   const asked = [...free, ...elsewhere].map(({ node }) => rowProvider(node));
-  const heavy = asked.filter(hasProgramEach);
-  const [agent] = heavy;
-  const each =
-    heavy.length === asked.length
-      ? t('sidebar.bulk.ask.each')
-      : agent
-        ? t('sidebar.bulk.ask.eachWith', { name: providerName(agent), program: programName(agent) })
-        : t('sidebar.bulk.ask.inTurn');
+  const each = eachText(t, asked);
   const confirm = isOnlyElsewhere
     ? t('chat.history.inUse.takeOver')
     : t(`sidebar.bulk.ask.${needsStart ? 'confirmStart' : 'confirm'}`, { count });

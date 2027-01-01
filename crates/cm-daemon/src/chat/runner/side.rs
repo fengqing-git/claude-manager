@@ -11,12 +11,11 @@ use cm_chat::wire::{
 use cm_proto::chat::desktop::{self, ChatAppRequest};
 
 use super::Runner;
-use super::account_switch::AccountSwitch;
 use super::config::LaunchStart;
 
 impl Runner {
     pub(super) async fn on_line(&mut self, number: u64, line: &[u8]) {
-        let Some(message) = std::str::from_utf8(line)
+        let Some(mut message) = std::str::from_utf8(line)
             .ok()
             .and_then(|text| parse_line(text).ok())
         else {
@@ -35,10 +34,13 @@ impl Runner {
             self.done();
             return;
         }
+        self.of_copy(&mut message);
         if self.is_anothers(&message) {
             tracing::info!(host = %self.host.id, "Claude Code started another session beside the conversation; it stays with its own");
             return;
         }
+        self.look_for_named_copy(&message).await;
+        let message = self.as_shown(message).await;
         self.questions.route(&message);
         self.notice(&message);
         // A team's conversation keeps no card for a sub-session it asks for: it starts none, and
@@ -60,17 +62,12 @@ impl Runner {
     /// to a new id and starts an empty one beside it, and each says `hello` with the plugin of
     /// the first. Neither has a record until something is said in it, which its turn tells: only
     /// then is the conversation that one. After a relaunch, or as a copy for another account
-    /// (`account_switch`), a `hello` names the conversation's own.
+    /// (`account_copy.rs`), a `hello` names the conversation's own.
     fn is_anothers(&self, message: &BridgeMessage) -> bool {
         let BridgeMessage::Hello(hello) = message else {
             return false;
         };
-        let may_name = !self.is_hello
-            || self.conversation.is_relaunching()
-            || self
-                .account_switch
-                .as_ref()
-                .is_some_and(AccountSwitch::has_appeared);
+        let may_name = !self.is_hello || self.conversation.is_relaunching() || self.may_name_copy();
         !may_name
             && hello.session.as_ref().is_some_and(|session| {
                 self.session_now()
@@ -82,9 +79,9 @@ impl Runner {
         match message {
             BridgeMessage::Hello(hello) => {
                 self.opener.runs_version(&self.host, &hello.cli);
+                self.key_question_over();
                 if let Some(session) = &hello.session {
                     self.reported(session);
-                    self.account_switch_session(&session.to_ascii_lowercase());
                 }
                 if !self.is_hello {
                     self.is_hello = true;
@@ -152,9 +149,13 @@ impl Runner {
                 );
             }
             BridgeMessage::History(HistoryMessage::SessionTitle {
-                request_id, title, ..
+                request_id,
+                title,
+                is_custom,
+                ..
             }) if request_id.starts_with(&format!("{}t-", self.request_prefix)) => {
                 self.cli_title = title.clone();
+                self.is_cli_title_custom = *is_custom;
                 self.retitle();
             }
             BridgeMessage::Worktree(WorktreeMessage::WorktreeStatus {
@@ -190,7 +191,8 @@ impl Runner {
             BridgeEvent::UserRef { .. } => self.said(),
             BridgeEvent::TurnEnd { .. } => {
                 if is_sign_in_failure(event) {
-                    self.opener.sign_in_failed(&self.host);
+                    self.opener
+                        .read_sign_ins(&self.host, "a chat's turn failed for its sign-in");
                 }
                 self.ask_title();
             }
@@ -314,7 +316,7 @@ impl Runner {
 
     /// Claude Code's own title for the session, which the bridge reads from its file; a fork
     /// whose own id is not known yet has none to read.
-    fn ask_title(&mut self) {
+    pub(super) fn ask_title(&mut self) {
         let Some(id) = self.session_now() else {
             return;
         };

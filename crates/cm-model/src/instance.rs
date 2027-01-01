@@ -70,8 +70,8 @@ pub struct Instance {
     /// Which sign-in conversations and 協作 work with when they choose none (docs/engines.md).
     #[serde(default)]
     pub engine: ClaudeEngineSetting,
-    /// Whether the account has Claude. It has Claude, Codex or both; one that does not say is
-    /// from before Codex, and has Claude alone.
+    /// Whether the account has Claude. It has that, Codex or Antigravity, or more of them; one that
+    /// does not say is from before Codex, and has Claude alone.
     #[serde(default = "has_it")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_claude: bool,
@@ -79,6 +79,10 @@ pub struct Instance {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_codex: bool,
+    /// Whether the account has Google's Antigravity.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_antigravity: bool,
     /// Version of the account's picture (`avatar.png` in its folder): a short hash of the
     /// file, so clients know when to fetch it again. `None` shows its initial on its color.
     #[serde(default)]
@@ -102,33 +106,35 @@ impl Instance {
         match provider {
             Provider::Claude => self.has_claude,
             Provider::Codex => self.has_codex,
+            Provider::Antigravity => self.has_antigravity,
         }
+    }
+
+    /// Those it has, in the order of [`Provider::ALL`].
+    pub fn providers(&self) -> impl Iterator<Item = Provider> + '_ {
+        let all = Provider::ALL.into_iter();
+        all.filter(|provider| self.has(*provider))
     }
 
     /// What the crew calls the account's `provider`, one of its workers.
     pub fn worker_name(&self, provider: Provider) -> String {
-        let mut others = Provider::ALL.into_iter().filter(|other| *other != provider);
-        let has_other = others.any(|other| self.has(other));
+        let has_other = self.providers().any(|other| other != provider);
         provider.worker_name(self.name.as_str(), has_other)
     }
 
-    /// Whom a new conversation is with that names nobody: Claude, where the account has it.
+    /// Whom a new conversation is with that names nobody: the first the account has.
     pub fn default_provider(&self) -> Provider {
-        if self.has_claude {
-            Provider::Claude
-        } else {
-            Provider::Codex
-        }
+        self.providers().next().unwrap_or_default()
     }
 
     /// Whether its conversations are in this computer's library while that is on: Claude's are,
-    /// Codex keeps its own.
+    /// the others keep their own.
     pub fn syncs_conversations(&self) -> bool {
         self.has_claude && self.sync_host_sessions
     }
 
-    /// The terminal command the account goes by, in messages and to confirm its removal: `claudeN`,
-    /// or `codexN` where it has Codex alone.
+    /// The terminal command the account goes by, in messages and to confirm its removal: that of
+    /// its [`Instance::default_provider`].
     pub fn command(&self) -> String {
         self.slot.command(self.default_provider())
     }
@@ -142,7 +148,7 @@ pub fn is_task_limit(limit: u32) -> bool {
     (1..=MAX_TASK_LIMIT).contains(&limit)
 }
 
-/// The `N` in `claudeN` and `codexN`, which are one account. Starts at 1 and is never reused.
+/// The `N` in `claudeN`, `codexN` and `agyN`, which are one account. Starts at 1 and is never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "number"))]
 #[serde(try_from = "u32", into = "u32")]
@@ -166,7 +172,7 @@ impl Slot {
     /// The command that opens `provider` in this slot's account, such as `claude2`. What the
     /// account itself goes by is [`Instance::command`].
     pub fn command(self, provider: Provider) -> String {
-        format!("{provider}{}", self.0)
+        format!("{}{}", provider.command(), self.0)
     }
 
     pub fn next(self) -> Option<Self> {
@@ -327,6 +333,7 @@ mod tests {
         assert_eq!(Slot::new(0), None);
         assert_eq!(Slot::FIRST.command(Provider::Claude), "claude1");
         assert_eq!(Slot::FIRST.command(Provider::Codex), "codex1");
+        assert_eq!(Slot::FIRST.command(Provider::Antigravity), "agy1");
         assert!(serde_json::from_str::<Slot>("0").is_err());
         assert_eq!(serde_json::from_str::<Slot>("3").unwrap().get(), 3);
     }
@@ -404,17 +411,31 @@ mod tests {
         let mut codex = both.clone();
         codex.has_claude = false;
         assert_eq!(codex.default_provider(), Provider::Codex);
-        let commands = [&earlier, &both, &codex].map(Instance::command);
-        assert_eq!(commands, ["claude1", "claude1", "codex1"]);
-        let named = |account: &Instance| Provider::ALL.map(|own| account.worker_name(own));
+        let mut agy = codex.clone();
+        (agy.has_codex, agy.has_antigravity) = (false, true);
+        assert_eq!(agy.default_provider(), Provider::Antigravity);
+        let mut every = both.clone();
+        every.has_antigravity = true;
+        assert_eq!(every.default_provider(), Provider::Claude);
+        assert!(every.providers().eq(Provider::ALL));
+
+        let commands = [&earlier, &both, &codex, &agy].map(Instance::command);
+        assert_eq!(commands, ["claude1", "claude1", "codex1", "agy1"]);
+        let named = |account: &Instance| {
+            let own = account.providers().map(|own| account.worker_name(own));
+            own.collect::<Vec<_>>()
+        };
         assert_eq!(named(&both), ["Work · Claude", "Work · Codex"]);
-        assert_eq!(named(&earlier)[0], "Work");
-        assert_eq!(named(&codex)[1], "Work");
-        for account in [earlier, both, codex] {
+        assert_eq!(named(&every)[2], "Work · Antigravity");
+        for alone in [&earlier, &codex, &agy] {
+            assert_eq!(named(alone), ["Work"]);
+        }
+        for account in [earlier, both, codex, agy, every] {
             let wire = serde_json::to_value(&account).unwrap();
-            // Both are always said, unlike a conversation's provider.
+            // Each is always said, unlike a conversation's provider.
             assert_eq!(wire["hasClaude"], account.has_claude);
             assert_eq!(wire["hasCodex"], account.has_codex);
+            assert_eq!(wire["hasAntigravity"], account.has_antigravity);
             assert_eq!(serde_json::from_value::<Instance>(wire).unwrap(), account);
         }
     }

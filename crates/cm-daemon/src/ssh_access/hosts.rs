@@ -92,9 +92,9 @@ fn host(sources: &Sources, account: &Instance) -> Result<SshHost, ApiError> {
     })
 }
 
-/// The name the account is shown by, then its other one, so that what people wrote still works
-/// after Claude or Codex came or went. The other one is left to the user's own settings when they
-/// name a host like it.
+/// The name the account is shown by, then its others, so that what people wrote still works after
+/// Claude or Codex came or went; Antigravity's only while the account has it. Those others are
+/// left to the user's own settings when they name a host like it.
 fn names(sources: &Sources, account: &Instance) -> Vec<String> {
     let shown = account.default_provider();
     let name = |provider| ssh_name(sources.profile, account.slot, provider);
@@ -102,7 +102,12 @@ fn names(sources: &Sources, account: &Instance) -> Vec<String> {
         let taken = sources.files.conflicting_aliases(&[name.as_str()]);
         taken.is_ok_and(|taken| taken.is_empty())
     };
+    let is_named = |other: &Provider| match other {
+        Provider::Claude | Provider::Codex => true,
+        Provider::Antigravity => account.has_antigravity,
+    };
     let others = Provider::ALL.into_iter().filter(|other| *other != shown);
+    let others = others.filter(is_named);
     std::iter::once(name(shown))
         .chain(others.map(name).filter(is_free))
         .collect()

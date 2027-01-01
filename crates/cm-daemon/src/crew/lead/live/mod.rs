@@ -1,4 +1,4 @@
-//! A goal's conversation while a lead runs it, with Claude Code or its account's Codex: whether
+//! A goal's conversation while a lead runs it, with Claude Code or its account's own agent: whether
 //! it got going, how each turn ended (a usage limit or a sign-in moves it to the next lead at
 //! once), its tasks' news, the idle rule, archiving, and its lead leaving the lead cards.
 //!
@@ -12,6 +12,7 @@
 
 mod again;
 mod anew;
+mod antigravity;
 mod broke_off;
 mod codex;
 mod deliver;
@@ -43,7 +44,7 @@ use super::start::Started;
 use super::{Leads, Slot, account, due, menu};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::{RunnerEvent, RunnerStatus};
-use crate::crew::engine::{self, Failure};
+use crate::crew::engine::{self, Failure, account_antigravity};
 use crate::crew::lead_port::LeadUpdate;
 use crate::daemon::Daemon;
 
@@ -88,6 +89,9 @@ struct Follow<'a> {
     failure: Option<Failure>,
     /// The turn under way was cut off, as its conversation said: nobody stopped it.
     is_cut_off: bool,
+    /// The person turned down what the lead asked for, which ends the whole turn: it is no stop
+    /// of theirs.
+    is_denied: bool,
     /// A turn began, as its conversation said, and it told no end of one since.
     has_open_turn: bool,
     /// A row of the conversation came with something on its way in while no turn ran, and none
@@ -199,6 +203,7 @@ pub(super) async fn follow(
         turns_ended: 0,
         failure: None,
         is_cut_off: false,
+        is_denied: false,
         has_open_turn: false,
         awaits_turn: false,
         away_since: None,
@@ -404,6 +409,9 @@ impl Follow<'_> {
         if now.ended.is_some() {
             return Some(self.ended_by_itself().await);
         }
+        if now.asks_whose {
+            return Some(self.leave_others().await);
+        }
         let need = now.status.need.as_ref();
         self.leads
             .follow_menu(&self.slot, &mut self.menu, need)
@@ -502,6 +510,16 @@ impl Follow<'_> {
         None
     }
 
+    /// Whether its turn failed on something that is over by itself, so that the lead is told to
+    /// go on with it.
+    fn passes(&self, failed: &Failure) -> bool {
+        match self.started.lead.provider {
+            Provider::Claude | Provider::Codex => engine::passes(&failed.words),
+            // Nothing Google turned down is sent again by itself.
+            Provider::Antigravity => account_antigravity::passes(failed),
+        }
+    }
+
     /// Keeps what the conversation was started with as to Code Mode, which Claude Code alone has.
     async fn keep_code_mode(&self) {
         match self.started.lead.provider {
@@ -510,7 +528,7 @@ impl Follow<'_> {
                 let is_on = self.started.code_mode.is_on;
                 self.leads.keep_code_mode(goal, session, is_on).await;
             }
-            Provider::Codex => {}
+            Provider::Codex | Provider::Antigravity => {}
         }
     }
 
@@ -538,14 +556,15 @@ impl Follow<'_> {
     }
 
     /// Something was said after a `/clear`, or in a session Claude Code moved on to: the goal goes
-    /// on as that one. Or Codex named a new conversation, which went by a stand-in until then.
+    /// on as that one. Or another agent named a new conversation, which went by a stand-in until
+    /// then.
     async fn renamed(&mut self, chat: ChatRef) {
         self.chat = chat.clone();
         if self.went_live {
             self.keep_code_mode().await;
             self.turns.owes_open_items |= match self.started.lead.provider {
                 Provider::Claude => true,
-                Provider::Codex => false,
+                Provider::Codex | Provider::Antigravity => false,
             };
         }
         if let Some(daemon) = self.daemon() {
@@ -645,8 +664,12 @@ impl Follow<'_> {
                 self.is_cut_off = match self.started.lead.provider {
                     // No end follows it.
                     Provider::Claude => false,
-                    Provider::Codex => true,
+                    Provider::Codex | Provider::Antigravity => true,
                 };
+                None
+            }
+            ItemBody::Notice { code, .. } if code == notice::TURN_STOPPED_BY_DENIAL => {
+                self.is_denied = true;
                 None
             }
             ItemBody::Notice { code, .. } if code == notice::IMAGE_FAILED => {
@@ -657,7 +680,8 @@ impl Follow<'_> {
                 self.has_open_turn = false;
                 let was_heard = std::mem::take(&mut self.is_person_heard) || self.again.owes_answer;
                 let is_cut_off = std::mem::take(&mut self.is_cut_off);
-                let is_stopped = *reason == TurnEndReason::Stopped && !is_cut_off;
+                let is_denied = std::mem::take(&mut self.is_denied);
+                let is_stopped = *reason == TurnEndReason::Stopped && !is_cut_off && !is_denied;
                 // The lead's note answers nobody.
                 let is_note = self.is_writing_note() && !is_stopped;
                 if was_heard && *reason == TurnEndReason::Done && !is_note {
@@ -671,8 +695,10 @@ impl Follow<'_> {
                 }
                 if is_note {
                     self.go_on_after_note(was_heard);
+                } else if is_denied && *reason == TurnEndReason::Stopped {
+                    self.plan_to_go_on_after_no(was_heard);
                 } else {
-                    let passes = failed.is_some_and(|failed| engine::passes(&failed.words));
+                    let passes = failed.is_some_and(|failed| self.passes(failed));
                     self.plan_to_go_on(passes || is_cut_off, was_heard);
                 }
                 if is_stopped {

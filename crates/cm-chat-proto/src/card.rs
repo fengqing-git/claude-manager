@@ -439,6 +439,14 @@ pub enum SubSessionRefusal {
     NoWorktree,
     /// That agent's limits are nearly used up; the card's `resetsAt` says until when.
     NearLimit,
+    /// The agent's provider switched it off for whoever is signed in.
+    Suspended,
+    /// The key kept for that agent in the account was refused.
+    KeyRefused,
+    /// As many of that agent's conversations work at once as may; the card's `limit` says how many.
+    ProviderLimit,
+    /// The person did not say yet that the agent may work in that folder.
+    FolderNotTrusted,
     #[serde(other)]
     Unknown,
 }

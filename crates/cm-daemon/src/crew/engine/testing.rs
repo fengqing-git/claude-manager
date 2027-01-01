@@ -173,6 +173,7 @@ impl Lab {
                 token: "k0123456789ab".into(),
             },
             env: vec![("GIT_AUTHOR_NAME".into(), "Fake".into())],
+            trusts_folder: false,
         }
     }
 }

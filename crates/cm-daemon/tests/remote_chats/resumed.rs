@@ -270,7 +270,11 @@ async fn a_phone_takes_up_its_own_conversation_once_it_ended_and_hears_the_reply
     .await;
     let carried = commands
         .iter()
-        .filter(|command| command["type"] == "fill_prompt" && command["text"] == "carry on ")
+        .filter(|command| {
+            command["type"] == "fill_prompt"
+                && command["over"].is_null()
+                && command["text"] == "carry on "
+        })
         .count();
     assert_eq!(carried, 1);
 

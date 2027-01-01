@@ -3,6 +3,7 @@
 // switches say (their outcomes in the frame), Ultracode turns on and off. Codex takes another speed
 // at once and what waits as it works, and its commands that go on can be stopped; there are no
 // other tasks, menus or requests of the app's to act on.
+import { hasTerminal } from '@/features/claudeChat/provider';
 import type {
   ApiError,
   ChatDesktop,
@@ -10,6 +11,7 @@ import type {
   ChatRef,
   ClaudeEngine,
   DesktopAction,
+  Provider,
 } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatSwitches } from '../chatSwitches';
@@ -19,6 +21,7 @@ import { cardEntries } from './codexCards';
 import { setTier, speedsOf } from './codexSpeeds';
 import { endTask, runningTask } from './codexTasks';
 import {
+  agyFrame,
   codexFrame,
   FAST_REFUSAL,
   noteOutcome,
@@ -30,7 +33,7 @@ import type { TabChat } from './tabChat';
 
 /** How long the CLI takes to answer a command the daemon typed. */
 const ANSWER_MS = 300;
-/** What a conversation with Codex has nothing of. */
+/** What only a conversation with Claude has. */
 const CLAUDE_ONLY: readonly DesktopAction['kind'][] = [
   'setFast',
   'setOutputStyle',
@@ -38,8 +41,11 @@ const CLAUDE_ONLY: readonly DesktopAction['kind'][] = [
   'setEngine',
   'answerAppRequest',
 ];
-/** And what only one with Codex has. */
-const CODEX_ONLY: readonly DesktopAction['kind'][] = ['setTier', 'tellNow'];
+const NOT_OFFERED: Record<Provider, readonly DesktopAction['kind'][]> = {
+  claude: ['setTier', 'tellNow'],
+  codex: CLAUDE_ONLY,
+  antigravity: [...CLAUDE_ONLY, 'setTier', 'stopTask', 'reconnectMcp'],
+};
 
 export class TabDesktop {
   constructor(
@@ -60,6 +66,10 @@ export class TabDesktop {
   /** The frame once its `claude` said hello; null before. */
   frame(tab: TabChat, chat: ChatRef = tab.chat): ChatDesktop | null {
     if (!tab.isReady) return null;
+    if (tab.provider === 'antigravity') {
+      const { cards, tasks, launch, turn } = tab;
+      return agyFrame(chat, launch.cwd, { cards: cardEntries(cards), tasks }, turn?.list);
+    }
     if (tab.provider === 'codex') {
       const frame = codexFrame(chat, tab.launch.cwd, speedsOf(tab), {
         cards: cardEntries(tab.cards),
@@ -93,9 +103,8 @@ export class TabDesktop {
         apiError('busy', 'the conversation is not ready', { reason: 'notReady' }),
       );
     }
-    const isCodex = tab.provider === 'codex';
-    if (isCodex && action.kind === 'closeMenu') return null;
-    if ((isCodex ? CLAUDE_ONLY : CODEX_ONLY).includes(action.kind)) {
+    if (!hasTerminal(tab.provider) && action.kind === 'closeMenu') return null;
+    if (NOT_OFFERED[tab.provider].includes(action.kind)) {
       throw new DaemonError(
         apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
       );

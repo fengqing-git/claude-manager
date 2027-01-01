@@ -3,13 +3,22 @@
 // `claude` again (`crates/cm-chat/src/conversation/relaunch.rs`): `switching` says where to while
 // the old one ends and the new one starts in the same host, and a new one that ends before its
 // hello sends the conversation back to the mode it had, with a `mode_switch_failed` notice.
-// With Codex each of them goes along with the next turn: `switching` holds them while one runs.
-import type { ChatCommandResult, ModelChoice, PermissionModeId, Switching } from '@/gen/proto';
+// With the other agents each of them goes along with the next turn: `switching` holds them while
+// one runs.
+import { switchesWithNextMessage } from '@/features/claudeChat/provider';
+import type {
+  ChatCommandResult,
+  ModelChoice,
+  PermissionModeId,
+  Provider,
+  Switching,
+} from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import { modelControls } from '../claudeModels';
 import type { MockRuntime } from '../runtime';
+import { agyModelControls } from './agyModels';
 import type { ChatLog } from './chatLog';
-import { codexModelControls, isCodexModel } from './codexModels';
+import { codexModelControls, isCodexModel, type ModelControls } from './codexModels';
 import { cliModeOf, type Relaunch, type TabChat } from './tabChat';
 
 /** What the new `claude` prints when the developer page made it fail. */
@@ -33,6 +42,23 @@ const notOffered = () =>
   new DaemonError(
     apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
   );
+
+interface Models {
+  has(model: string): boolean;
+  controls(model?: string, effort?: string): ModelControls;
+}
+
+/** Those of the agents that are only told of a choice. */
+const MODELS: Record<Exclude<Provider, 'claude'>, (offered: readonly ModelChoice[]) => Models> = {
+  codex: () => ({ has: isCodexModel, controls: codexModelControls }),
+  antigravity: (offered) => ({
+    has: (model) => offered.some(({ id }) => id === model),
+    controls: (model, effort) => agyModelControls(offered, model, effort),
+  }),
+};
+
+const modelsOf = ({ provider, controls }: TabChat) =>
+  provider === 'claude' ? null : MODELS[provider](controls.models);
 
 export class TabModes {
   private isFailureDue = false;
@@ -58,7 +84,7 @@ export class TabModes {
         apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
       );
     }
-    if (tab.provider === 'codex') return this.setNext(tab, { mode });
+    if (switchesWithNextMessage(tab.provider)) return this.setNext(tab, { mode });
     const from = tab.controls.mode ?? 'default';
     if (mode === from) return { outcome: 'done' };
     if (mode === 'bypass' || from === 'bypass') {
@@ -72,10 +98,11 @@ export class TabModes {
 
   setModel(tab: TabChat, model: string): ChatCommandResult {
     this.checkFree(tab);
-    if (tab.provider === 'codex') {
-      if (!isCodexModel(model)) throw notOffered();
+    const models = modelsOf(tab);
+    if (models) {
+      if (!models.has(model)) throw notOffered();
       const wanted = tab.controls.switching?.effort ?? tab.controls.effort;
-      const { effort } = codexModelControls(model, wanted);
+      const { effort } = models.controls(model, wanted);
       return this.setNext(tab, { model, ...(effort ? { effort } : {}) });
     }
     this.setControls(tab, { ...modelControls(tab.controls.models, model), pickedModel: model });
@@ -84,7 +111,7 @@ export class TabModes {
 
   /** Its account's Claude Code offers something else from now on. */
   offer(tab: TabChat, models: readonly ModelChoice[]): void {
-    if (tab.provider === 'codex') return;
+    if (modelsOf(tab)) return;
     this.setControls(tab, modelControls(models, tab.controls.model));
   }
 
@@ -95,14 +122,15 @@ export class TabModes {
         apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
       );
     }
-    if (tab.provider === 'codex') return this.setNext(tab, { effort: level });
+    if (switchesWithNextMessage(tab.provider)) return this.setNext(tab, { effort: level });
     this.setControls(tab, { effort: level });
     return { outcome: 'done' };
   }
 
   /** The turn is over: what was picked meanwhile is what the next one goes with. */
   turnEnded(tab: TabChat): void {
-    if (tab.provider === 'codex' && tab.controls.switching) this.setNext(tab, {});
+    const isLater = switchesWithNextMessage(tab.provider);
+    if (isLater && tab.controls.switching) this.setNext(tab, {});
   }
 
   /** `claude` starts again as it is, for another sign-in. */
@@ -121,11 +149,11 @@ export class TabModes {
     this.log.emit(tab, { kind: 'controlsChanged', controls: tab.controls });
   }
 
-  /** Codex goes with `change` from its next turn on, whatever it is doing now. */
+  /** The agent goes with `change` from its next turn on, whatever it is doing now. */
   private setNext(tab: TabChat, change: Switching): ChatCommandResult {
     const { switching, ...now } = tab.controls;
     const next: Switching = { ...switching, ...change };
-    const { efforts } = codexModelControls(next.model ?? now.model);
+    const { efforts } = modelsOf(tab)?.controls(next.model ?? now.model) ?? now;
     if (tab.turn) {
       const waits = Object.entries(next).filter(
         ([setting, value]) => now[setting as keyof Switching] !== value,

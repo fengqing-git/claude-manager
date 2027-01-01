@@ -6,16 +6,21 @@ through links: conversations, settings, instructions, agents. What Claude Code k
 `.claude.json` and cannot be linked (it names the account too) is carried over for the session's
 folder: that it is trusted, its MCP servers. No credential is ever read or copied.
 
+In Claude Code's own `.claude.json` only one thing is ever set: that its first screens are over.
+
 Run as the user with one JSON request as the argument; prints one JSON answer.
 """
 
+import contextlib
 import json
 import os
 import pwd
+import re
 import secrets
 import stat
 import subprocess
 import sys
+import time
 
 NAME = ".claude-desktop"
 MARK = ".claude-manager"
@@ -38,6 +43,9 @@ PREFERENCES = (
 )
 PROJECT_LISTS = ("enabledMcpjsonServers", "disabledMcpjsonServers")
 PROJECT_FLAGS = ("hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved")
+# Claude Code sets it once its first screens are over, and takes it back at `/logout`.
+FIRST_START = "hasCompletedOnboarding"
+BLANK = re.compile(r"[ \t\r\n]*")
 MAX_CONFIG = 32 << 20
 MAX_STATE = 1 << 20
 MAX_SKILLS = 512
@@ -45,6 +53,9 @@ MAX_STATUS = 65536
 STATUS_SECONDS = 8
 SIGN_OUT_SECONDS = 25
 RETRIES = 4
+LOCK_SECONDS = 2
+# Claude Code itself takes no notice of a lock that is older.
+STALE_SECONDS = 10
 
 
 class Refused(Exception):
@@ -142,21 +153,28 @@ def share_skills(own, second):
 
 def read(path, most):
     """The JSON object in a regular file of the user's and how the file stood."""
+    document, _, seen = read_text(path, most)
+    return document, seen
+
+
+def read_text(path, most):
+    """The JSON object in a regular file of the user's, its text and how the file stood."""
     try:
         descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
-        return {}, None
+        return {}, "{}\n", None
     with open(descriptor, "rb") as source:
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_size > most:
             raise Refused("config")
         try:
-            document = json.loads(source.read(most + 1).decode("utf-8"))
+            text = source.read(most + 1).decode("utf-8")
+            document = json.loads(text)
         except ValueError:
             raise Refused("config")
     if not isinstance(document, dict):
         raise Refused("config")
-    return document, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    return document, text, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
 def stands(path, seen):
@@ -168,13 +186,17 @@ def stands(path, seen):
 
 
 def write(path, document, seen):
+    return write_text(path, json.dumps(document, ensure_ascii=False, indent=2), seen)
+
+
+def write_text(path, text, seen):
     """Replaces the file unless somebody changed it since it was read; whether it did."""
     temporary = "%s.cm-%s.tmp" % (path, secrets.token_hex(8))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
     descriptor = os.open(temporary, flags, 0o600)
     try:
         with open(descriptor, "wb") as output:
-            output.write(json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8"))
+            output.write(text.encode("utf-8"))
             output.flush()
             os.fsync(descriptor)
         if not stands(path, seen):
@@ -217,7 +239,7 @@ def carried(own, second, cwd, state):
     """`second` with what it takes over from `own` for a session in `cwd`."""
     document = dict(second)
     # It is past its first start: the sign-in happens before one.
-    document["hasCompletedOnboarding"] = True
+    document[FIRST_START] = True
     for name in PREFERENCES:
         if name not in document and name in own:
             document[name] = own[name]
@@ -272,6 +294,70 @@ def carry(own_config, second, cwd):
         return
 
 
+@contextlib.contextmanager
+def locked(config):
+    """Claude Code's own lock on its `.claude.json`: a folder beside it."""
+    lock = config + ".lock"
+    until = time.monotonic() + LOCK_SECONDS
+    is_mine = False
+    while not is_mine:
+        try:
+            os.mkdir(lock)
+            is_mine = True
+        except FileExistsError:
+            try:
+                if time.time() - os.lstat(lock).st_mtime > STALE_SECONDS:
+                    break
+            except FileNotFoundError:
+                continue
+            if time.monotonic() > until:
+                raise Refused("busy")
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        if is_mine:
+            os.rmdir(lock)
+
+
+def past_first_start(text):
+    """The JSON object `text` with the first screens over, and otherwise as it is to the letter."""
+    value = json.JSONDecoder().raw_decode
+    start = at = text.index("{") + 1
+    while text[at := BLANK.match(text, at).end()] != "}":
+        if text[at] == ",":
+            at += 1
+            continue
+        name, at = value(text, at)
+        at = BLANK.match(text, text.index(":", at) + 1).end()
+        _, end = value(text, at)
+        if name == FIRST_START:
+            return text[:at] + "true" + text[end:]
+        at = end
+    rest = "\n" if at == BLANK.match(text, start).end() else ","
+    return '%s\n  "%s": true%s%s' % (text[:start], FIRST_START, rest, text[start:])
+
+
+def finish_first_start(config):
+    """Claude Code opens with its first screens (its colours, what to mind) where nobody ever went
+    through them in a terminal, or somebody signed out since, whatever it signs in with. None of
+    them asks what a person has to decide; the questions that come after them stay."""
+    try:
+        with locked(config):
+            for _ in range(RETRIES):
+                document, text, seen = read_text(config, MAX_CONFIG)
+                if document.get(FIRST_START) is True:
+                    return
+                after = past_first_start(text)
+                if json.loads(after) != {**document, FIRST_START: True}:
+                    raise Refused("config")
+                if write_text(config, after, seen):
+                    return
+    except OSError:
+        raise Refused("config")
+    raise Refused("busy")
+
+
 def auth(claude, environment, command, seconds):
     quiet = {"DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
     try:
@@ -309,6 +395,9 @@ def main():
     request = json.loads(sys.argv[1])
     home = pwd.getpwuid(os.getuid()).pw_dir
     claude = os.path.join(home, ".local", "bin", "claude")
+    if request["action"] == "finishFirstStart":
+        finish_first_start(own_place(home, os.environ)[1])
+        return {"env": {}}
     is_sign_out = request["action"] == "signOut"
     environment = {}
     if request["place"] == "second":

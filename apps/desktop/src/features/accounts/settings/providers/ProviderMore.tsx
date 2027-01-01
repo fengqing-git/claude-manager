@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
+import { agySignOut } from '@/features/agyAccount/agySignOut';
 import { providerName, providersOf } from '@/features/claudeChat/provider';
 import { codexSignOut } from '@/features/codexAccount/codexSignOut';
 import { enginesOf, resolveEngine } from '@/features/engines/engineModel';
@@ -23,6 +24,7 @@ const SIGN_OUTS: Record<Provider, (t: TFunction, view: InstanceView) => SignOut 
     return engines[engine].state === 'ready' ? engineSignOut(t, view, engine) : null;
   },
   codex: codexSignOut,
+  antigravity: agySignOut,
 };
 
 /** What else there is to do with one agent of an account: the same for each, in the same order. */

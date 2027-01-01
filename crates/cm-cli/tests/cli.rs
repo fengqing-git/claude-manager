@@ -357,6 +357,7 @@ async fn overlapping_folders_need_consent() {
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap();
@@ -478,6 +479,7 @@ async fn makes_an_account_only_read_a_shared_folder_and_back() {
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap();

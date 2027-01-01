@@ -6,7 +6,8 @@
 //! now: a conversation with a past never looks like a new one, and its page says what keeps it
 //! away. A record page is before one of the record's items (`hb.<item>`) or carries the record's
 //! own cursor (`h1.…`). Where memory began mid-turn, the record repeats the end of that turn once.
-//! Codex's own history (`codex/past.rs`) goes on by its items alone, for which its ids do.
+//! Codex's own history (`codex/past.rs`) goes on by its items alone, for which its ids do, and so
+//! does what is kept of one with Antigravity (`agy_past.rs`), which has them by memory's own ids.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -22,6 +23,7 @@ use cm_proto::chat::{
 use cm_proto::{ApiError, ErrorCode};
 use tokio::time::timeout;
 
+use super::agy_past::Place;
 use super::archive::from_history;
 use super::handlers::check;
 use super::runners::EndedChat;
@@ -73,9 +75,21 @@ impl Memory<'_> {
         match self.history_boundary().await? {
             HistoryBoundary::None => None,
             HistoryBoundary::Latest => Some(NEWEST.to_owned()),
-            HistoryBoundary::Before { reference, .. } => {
-                Some(format!("{BEFORE}{}", person(&reference)))
+            HistoryBoundary::Before { reference, item } => {
+                let place = match self.provider() {
+                    Provider::Claude | Provider::Codex => person(&reference),
+                    Provider::Antigravity => item,
+                };
+                Some(format!("{BEFORE}{place}"))
             }
+        }
+    }
+
+    fn provider(&self) -> Provider {
+        match self {
+            Self::Live(live) => live.host.provider,
+            // Only what `/clear` ended is kept so, which only Claude's know.
+            Self::Ended(_) => Provider::Claude,
         }
     }
 }
@@ -138,6 +152,15 @@ impl ChatService {
         if let Some(item) = cursor.strip_prefix(BEFORE) {
             return self.before(&chat, item.to_owned(), limit).await;
         }
+        if cursor == NEWEST
+            && let Found::Live(live) = self.find(&chat)
+            && live.host.provider == Provider::Antigravity
+        {
+            let oldest = oldest_message(&chat, &Memory::Live(&live)).await;
+            return self
+                .agy_page(&chat, Place::Behind(oldest), Some(limit))
+                .await;
+        }
         if cursor == NEWEST {
             let found = match self.find(&chat) {
                 Found::Live(live) => oldest_reference(&chat, &Memory::Live(&live)).await,
@@ -170,7 +193,8 @@ impl ChatService {
     ) -> Result<ChatItemsPage, ApiError> {
         match (self.whose(chat, &self.find(chat)).await, cursor) {
             (Provider::Codex, None) => self.codex_page(chat, None, Some(limit)).await,
-            (Provider::Codex, Some(_)) => Err(no_cursor()),
+            (Provider::Codex | Provider::Antigravity, Some(_)) => Err(no_cursor()),
+            (Provider::Antigravity, None) => self.agy_page(chat, Place::Newest, Some(limit)).await,
             (Provider::Claude, cursor) => {
                 self.with_history(chat, move |history| {
                     history
@@ -194,18 +218,26 @@ impl ChatService {
         let is_past_missed =
             !snapshot.status.is_live && snapshot.earlier.as_deref() == Some(NEWEST);
         match live.host.provider {
-            Provider::Codex if is_past_missed => self.give_past(snapshot).await,
-            Provider::Codex | Provider::Claude => {}
+            Provider::Codex | Provider::Antigravity if is_past_missed => {
+                self.give_past(snapshot).await;
+            }
+            Provider::Codex | Provider::Claude | Provider::Antigravity => {}
         }
     }
 
-    /// A conversation with Codex that ended before its past came, as while it was linked again,
+    /// One with another than Claude that ended before its past came, as while it was linked again,
     /// has the newest of it in its snapshot: a viewer whose conversation is over asks for no more
     /// of it, and what it showed until then would be gone. Without it the snapshot stays as it is.
     pub(super) async fn give_past(&self, snapshot: &mut ChatSnapshot) {
         let room = SNAPSHOT_ITEMS.saturating_sub(snapshot.items.len()).max(1);
         let limit = u32::try_from(room).ok();
-        let past = self.codex_last_page(&snapshot.chat, limit);
+        let past = async {
+            if snapshot.provider == cm_proto::chat::Provider::Antigravity {
+                self.agy_page(&snapshot.chat, Place::Newest, limit).await
+            } else {
+                self.codex_last_page(&snapshot.chat, limit).await
+            }
+        };
         let Ok(Ok(past)) = timeout(LAST_LOOK, past).await else {
             return;
         };
@@ -228,8 +260,13 @@ impl ChatService {
         id: String,
         limit: u32,
     ) -> Result<ChatItemsPage, ApiError> {
-        if self.whose(chat, &self.find(chat)).await == Provider::Codex {
-            return self.codex_page(chat, Some(id), Some(limit)).await;
+        match self.whose(chat, &self.find(chat)).await {
+            Provider::Claude => {}
+            Provider::Codex => return self.codex_page(chat, Some(id), Some(limit)).await,
+            Provider::Antigravity => {
+                let place = Place::Before(id);
+                return self.agy_page(chat, place, Some(limit)).await;
+            }
         }
         self.with_history(chat, move |history| {
             match history.page_before(&id, Some(limit)) {
@@ -259,6 +296,13 @@ fn person(reference: &str) -> String {
 
 /// The `uuid` of the oldest message of the person's that memory holds.
 async fn oldest_reference(chat: &ChatRef, memory: &Memory<'_>) -> Option<String> {
+    memory
+        .reference_of(&oldest_message(chat, memory).await?)
+        .await
+}
+
+/// The oldest message of the person's that memory holds.
+async fn oldest_message(chat: &ChatRef, memory: &Memory<'_>) -> Option<String> {
     let mut cursor = format!("o{}", u64::MAX);
     let mut oldest = None;
     for _ in 0..MAX_MEMORY_PAGES {
@@ -276,5 +320,5 @@ async fn oldest_reference(chat: &ChatRef, memory: &Memory<'_>) -> Option<String>
             _ => break,
         }
     }
-    memory.reference_of(&oldest?).await
+    oldest
 }

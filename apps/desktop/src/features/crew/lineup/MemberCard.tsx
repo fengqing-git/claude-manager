@@ -36,7 +36,7 @@ import { EngineMark } from './EngineMark';
 import styles from './MemberCard.module.css';
 import { type CardLook, canLead } from './model/cards';
 import { cardSentence, lineWords } from './model/words';
-import { CardQuota } from './quota/CardQuota';
+import { CardPaidByUse, CardQuota } from './quota/CardQuota';
 import { SeatsStepper } from './SeatsStepper';
 import { SpeedMark, useTierLabel } from './SpeedMark';
 
@@ -46,6 +46,8 @@ export interface MemberCardProps {
   member: CrewMember;
   look: CardLook;
   windows: CardWindows;
+  /** Its sign-in has no plan, and so no windows. */
+  isPaidByUse: boolean;
   /** Nearly full: it takes no new work until a window resets, unless told to start anyway. */
   isHolding: boolean;
   isStarting: boolean;
@@ -92,6 +94,7 @@ export function MemberCard({
   member,
   look,
   windows,
+  isPaidByUse,
   isHolding,
   isStarting,
   onStartAnyway,
@@ -121,7 +124,9 @@ export function MemberCard({
   const speedName = useTierLabel(member.worker, speed);
   const bars = [...windows.main, ...windows.extra];
   const relative = (at: number) => format.relative(at, now);
+  const paidByUse = isPaidByUse ? [t('quota.paidByUse')] : [];
   const quota = [
+    ...paidByUse,
     ...bars.map((bar) => meterSentence(t, bar, now, format.locale, relative)),
     ...(isHolding ? [t('crewPanels.quota.hold')] : []),
   ];
@@ -137,8 +142,9 @@ export function MemberCard({
       .filter(Boolean)
       .join(' · '),
   );
+  const usage = [...paidByUse, ...resets];
   const account = accountOf(member.worker);
-  const isCut = useIsCut(body, [member.name, member.workerName, line.text, ...resets].join('\n'));
+  const isCut = useIsCut(body, [member.name, member.workerName, line.text, ...usage].join('\n'));
   // A card named for what it does says so already.
   const marksVerifier =
     isVerifier(member) && member.name.trim() !== t('crew.verify.card.mark').trim();
@@ -161,7 +167,7 @@ export function MemberCard({
             <span className={styles.tipName}>{member.name}</span>
             <span>{member.workerName}</span>
             <span>{[line.text, line.extra].filter(Boolean).join(' ')}</span>
-            {resets.map((text) => (
+            {usage.map((text) => (
               <span key={text}>{text}</span>
             ))}
           </span>
@@ -240,7 +246,7 @@ export function MemberCard({
           {fixes !== null && <EngineFixButton worker={member.worker} engine={fixes} />}
           <span className={styles.seatsRoom} />
         </div>
-        <CardQuota windows={windows} now={now} />
+        {isPaidByUse ? <CardPaidByUse /> : <CardQuota windows={windows} now={now} />}
         {isHolding && (
           <div className={styles.hold} data-no-drag="">
             <span className={styles.holdText} aria-hidden="true">

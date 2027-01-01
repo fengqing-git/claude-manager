@@ -355,6 +355,18 @@
     "title": "This account can't be exported while Codex's sign-in is in the sandbox's keyring",
     "hint": "A sign-in kept there can't be left out, so it would go along with the copy. Start the account, sign out of Codex in the account's settings, stop the account, then export."
   },
+  "provider_worktrees_left_out": {
+    "title": "{provider} worktrees that stay behind: {count}",
+    "hint": "Changes in them that aren't committed are only on this computer, in the sandbox's {folder}. Take care of them first, or export anyway without them."
+  },
+  "provider_sign_in_in_keyring": {
+    "title": "This account can't be exported while {provider}'s sign-in is in the sandbox's keyring",
+    "hint": "A sign-in kept there can't be left out, so it would go along with the copy. It wasn't made in Claude Manager: start the account, sign out in the program in the sandbox where you signed in to {provider}, stop the account, then export."
+  },
+  "provider_sign_in_goes_along": {
+    "title": "This account has a sign-in to {provider}, which goes along with the copy",
+    "hint": "It wasn't made in Claude Manager, so it isn't left out on its own. If you don't want it in the copy, cancel, start the account, sign out in the program in the sandbox where you signed in to {provider}, then export again."
+  },
   "file_in_use": {
     "title": "Another program is using a file Claude Manager needs",
     "hint": "Wait a moment and close any program that may be using it, such as a backup tool or an antivirus scan, then try again."
@@ -697,6 +709,54 @@
   },
   "codex_conversation_missing": {
     "title": "Codex no longer has this conversation",
+    "hint": "It can't be continued. Any history kept here can still be read."
+  },
+  "provider_not_installed": {
+    "title": "{provider} isn't installed yet",
+    "hint": "Wait a moment and try again. If it stays like this, choose “Install again” in the account's settings."
+  },
+  "provider_signed_out": {
+    "title": "{provider} needs you to sign in",
+    "hint": "Sign in to {provider}, then try again."
+  },
+  "provider_key_refused": {
+    "title": "The API key for {provider} was refused",
+    "hint": "Paste a key that works in the account's settings, then try again."
+  },
+  "provider_suspended": {
+    "title": "{provider} has been switched off for the sign-in used here",
+    "hint": "Nothing more is sent until you choose to try again. The provider says: {detail}"
+  },
+  "provider_quota_reached": {
+    "title": "{provider}'s usage limit is used up",
+    "hint": "It works again once the limit resets."
+  },
+  "provider_settings_broken": {
+    "title": "There's a mistake in {provider}'s settings file",
+    "hint": "Fix {file} in this account, then try again."
+  },
+  "provider_failed": {
+    "title": "{provider} didn't start, or stopped answering",
+    "hint": "Try again. If it still doesn't work, restart the account once everything running in it is done."
+  },
+  "provider_sign_in_failed": {
+    "title": "Couldn't sign in to {provider}",
+    "hint": "Sign in again."
+  },
+  "provider_sign_in_timed_out": {
+    "title": "Signing in to {provider} took too long and was stopped",
+    "hint": "Try again."
+  },
+  "provider_not_removed": {
+    "title": "{provider} wasn't fully removed",
+    "hint": "Remove it again. The sandbox says: {detail}"
+  },
+  "provider_folder_not_trusted": {
+    "title": "{provider} may not work in this folder yet",
+    "hint": "Start a conversation with {provider} in this folder in Claude Manager and allow it there. It won't ask again for this folder in this account."
+  },
+  "provider_conversation_missing": {
+    "title": "{provider} no longer has this conversation",
     "hint": "It can't be continued. Any history kept here can still be read."
   },
   "worktree_failed": {

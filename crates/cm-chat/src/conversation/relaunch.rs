@@ -7,15 +7,16 @@
 //! says so and starts again in the mode it had, once. Only when that fails too does it end. Its
 //! time begins once its account's conversations are in place: it is not started before.
 
-use cm_chat_proto::{CardState, ChatEndReason, PermissionModeId, notice};
+use cm_chat_proto::{CardState, ChatEndReason, PermissionModeId, TerminalPrompt, notice};
 
 use super::switch::mode_word;
 use super::timers::Purpose;
 use super::{Conversation, Phase, Request};
 
-/// The new `claude` has this long to say `hello`. The account runs already: unlike a first
-/// start, nothing boots meanwhile.
-const RELAUNCH_WAIT_MS: u64 = 60_000;
+/// The new `claude` has this long to say `hello`: minutes on a computer that is very busy, and
+/// giving up ends a conversation that is well. One that cannot start or ends by itself is not
+/// waited for, its exit says so at once.
+const RELAUNCH_WAIT_MS: u64 = 300_000;
 /// Its account's conversations may still be moved to this computer, which has no bound of its
 /// own: they are waited for this long, then no longer.
 const RECORDS_WAIT_MS: u64 = 600_000;
@@ -140,6 +141,24 @@ impl Conversation {
             RELAUNCH_WAIT_MS
         };
         self.start_timer(Purpose::Relaunch, wait);
+    }
+
+    /// What holds `claude` in its terminal before it begins. A new one that a relaunch started may
+    /// ask there too, and has all its time again once that was answered.
+    pub(super) fn on_start_prompt(&mut self, prompt: Option<TerminalPrompt>) {
+        let is_relaunching = self
+            .relaunch
+            .as_ref()
+            .is_some_and(|relaunch| !relaunch.has_hello);
+        let prompt = prompt.filter(|_| is_relaunching || !self.has_hello);
+        if is_relaunching && prompt.is_some() != self.trust.is_some() {
+            if prompt.is_some() {
+                self.timers.cancel(Purpose::Relaunch);
+            } else {
+                self.start_timer(Purpose::Relaunch, RELAUNCH_WAIT_MS);
+            }
+        }
+        self.trust = prompt;
     }
 
     /// Whether this exit was the relaunch's: the old `claude`'s, which the relaunch ended, or

@@ -66,6 +66,7 @@ impl Served {
             claude_version: None,
             has_claude,
             has_codex: true,
+            has_antigravity: false,
         };
         let created = self.client.call::<method::InstanceCreate>(new).await;
         let instance = created.unwrap().instance;

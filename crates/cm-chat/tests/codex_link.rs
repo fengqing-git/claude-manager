@@ -367,6 +367,38 @@ fn a_turn_that_ended_while_nobody_heard_leaves_nothing_open() {
     assert_eq!(bed.state(), ConversationState::Idle);
 }
 
+#[test]
+fn a_retry_does_not_name_the_address_of_the_service() {
+    let mut bed = Bed::open();
+    bed.runs("go", TURN);
+    for (message, said) in [
+        (
+            "no answer, url: http://127.0.0.1:8123/v1/responses",
+            "no answer",
+        ),
+        (
+            "no answer for url (https://gateway.example/v1/responses)",
+            "no answer",
+        ),
+        ("Reconnecting... 3/5", "Reconnecting... 3/5"),
+    ] {
+        let error = json!({ "message": message, "codexErrorInfo": "other" });
+        bed.note(
+            "error",
+            json!({ "threadId": MAIN, "turnId": TURN, "error": error, "willRetry": true }),
+        );
+        let told = bed.items().into_iter().find_map(|item| match item.body {
+            ItemBody::Notice { code, params } if code == "codex_retrying" => {
+                Some((params["detail"].clone(), item.fallback.unwrap_or_default()))
+            }
+            _ => None,
+        });
+        let (detail, words) = told.expect("a word on it");
+        assert_eq!(detail, said);
+        assert!(!words.contains("://"), "{words}");
+    }
+}
+
 /// The history has 64 KiB of an output at most, and does not say that there was more.
 #[test]
 fn an_output_heard_whole_is_not_shortened_by_the_history() {

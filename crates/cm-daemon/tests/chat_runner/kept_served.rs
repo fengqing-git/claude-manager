@@ -216,7 +216,7 @@ async fn what_a_used_up_limit_keeps_stays_kept_after_a_restart() {
         .command(&again.chat, "r1", retry, None)
         .await
         .unwrap();
-    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let is_fill = |command: &Value| command["type"] == "fill_prompt" && command["over"].is_null();
     let commands = commands_until(&served.run.bridge(&second), is_fill).await;
     let fills: Vec<_> = commands.iter().filter(|command| is_fill(command)).collect();
     assert_eq!(fills.len(), 1);
@@ -237,7 +237,7 @@ async fn what_a_stop_left_unsent_stays_unsent_after_a_restart() {
     let resume = json!({"resume": {"session": SESSION, "isFork": false}});
     let (first, started) = served.start_chat(resume.clone()).await;
     served.hello(&first, 1, SESSION).await;
-    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let is_fill = |command: &Value| command["type"] == "fill_prompt" && command["over"].is_null();
     let send = json!({"kind": "send", "text": "not yet"});
     served
         .command(&started.chat, "k1", send, None)

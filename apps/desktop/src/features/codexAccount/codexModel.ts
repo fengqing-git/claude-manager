@@ -1,7 +1,7 @@
 // How an account's Codex stands: what its settings, its card, and a conversation that could not
 // open go by.
 import { providerName, providersOf } from '@/features/claudeChat/provider';
-import type { CodexStatus, InstanceView } from '@/ipc/types';
+import type { CodexSignIn, CodexStatus, InstanceView } from '@/ipc/types';
 
 type Providers = Pick<InstanceView, 'instance'>;
 
@@ -24,6 +24,14 @@ export function besideCodex({ instance }: Providers): readonly string[] {
 /** As last seen; an account that has it says nothing of it until it was first looked at. */
 export function codexStatusOf({ status }: Pick<InstanceView, 'status'>): CodexStatus {
   return status.codex ?? { setup: { kind: 'unknown' }, signIn: { kind: 'unread' } };
+}
+
+/**
+ * Codex works with a service its own settings name, as a gateway, and not with a sign-in: there is
+ * none to leave, and signing in changes nothing.
+ */
+export function isOwnService(signIn: CodexSignIn): boolean {
+  return signIn.kind === 'signedIn' && signIn.isOwnService === true;
 }
 
 /** Running, or on its way there: what waits for the account's next start is about to begin. */

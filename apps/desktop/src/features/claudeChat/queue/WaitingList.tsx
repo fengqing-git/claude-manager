@@ -16,6 +16,7 @@ import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { quotedIn, usePluginNames } from '@/features/plugins/pluginNames';
 import { pluginWords } from '@/features/plugins/pluginWords';
+import { useHostRecovery } from '@/features/terminal/hostRecovery';
 import type { PluginActor } from '@/ipc/types';
 import { shortcutLabel } from '@/lib/platform';
 import { announce } from '@/ui/LiveRegion';
@@ -78,7 +79,9 @@ export function WaitingList({
   const { t } = useTranslation();
   const provider = useTabProvider(tabId);
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting ?? NO_WAITING);
-  const after = useChatStore((state) => goesAfter(state.chats[tabId]));
+  const awaitsPlace = useHostRecovery(tabId)?.state === 'waitingForPlace';
+  const afterOwn = useChatStore((state) => goesAfter(state.chats[tabId]));
+  const after = awaitsPlace ? 'place' : afterOwn;
   const program = useProgramName(tabId);
   const canTell = useChatStore((state) => hasToTell(state.chats[tabId], provider));
   const limit = useChatStore((state) => limitKeeping(state.chats[tabId]));
@@ -88,9 +91,9 @@ export function WaitingList({
   const head = useRef<HTMLButtonElement>(null);
   const entries = useRef<HTMLUListElement>(null);
   const isFailed = hasUnsent(waiting) && !limit;
-  // Nothing goes in before the conversation begins, however soon it is asked to.
-  const hasBegun = after !== 'choice' && after !== 'start';
-  const canSendNow = hasBegun || isFailed || limit !== null;
+  // Nothing goes in before the conversation begins or runs again, however soon it is asked to.
+  const isOn = after !== 'choice' && after !== 'start' && after !== 'place';
+  const canSendNow = isOn || isFailed || limit !== null;
 
   /** The button that had the keyboard is gone: another takes it, or the box. */
   const keepKeyboard = () => {

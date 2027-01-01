@@ -11,8 +11,8 @@ import type { WorktreeStart } from "./WorktreeStart";
  * `chat.start`: a new conversation in `folder`, its first message `text`. The key is the
  * account's, not a conversation's.
  *
- * `host`, `resume`, `size`, `parent` and `worktreeStart` are the desktop's, for a tab (they
- * need `terminal`); with `host` the first message may be empty, and the tab waits for one.
+ * `host`, `resume`, `size`, `parent`, `worktreeStart` and `trustsFolder` are the desktop's, for a
+ * tab (they need `terminal`); with `host` the first message may be empty, and the tab waits for one.
  */
 export type StartChat = { instance: ChatInstanceId, folder: string, key: string, text: string, images: Array<string>, 
 /**
@@ -53,8 +53,13 @@ parent?: string,
  */
 engine?: ClaudeEngine, 
 /**
- * Whom a new conversation is with; without it, Claude where the account has it, else Codex.
- * One taken up stays with its own, and a tab's is with its host's: naming another refuses
- * it. Anything but Claude needs `codex`.
+ * Whom a new conversation is with; without it, the first the account has, Claude before
+ * Codex before Antigravity. One taken up stays with its own, and a tab's is with its host's:
+ * naming another refuses it. Anything but Claude needs its capability, which has its name.
  */
-provider?: ChatProvider, };
+provider?: ChatProvider, 
+/**
+ * The person said, after `provider_folder_not_trusted`, that this provider may work in this
+ * folder: from then on it may in every conversation of the account.
+ */
+trustsFolder?: boolean, };

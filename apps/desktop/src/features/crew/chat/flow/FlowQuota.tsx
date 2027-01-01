@@ -17,6 +17,7 @@ interface Row {
   name: string;
   /** Its week, or null while nothing was read of it. */
   bar: QuotaBar | null;
+  isPaidByUse: boolean;
 }
 
 /** The week of all usage, else the fullest week of one model. */
@@ -43,6 +44,7 @@ function useRows(project: CrewProject, now: number): Row[] {
         worker: member.worker,
         name: worker?.name ?? member.workerName,
         bar: worker ? weekOf(worker, now) : null,
+        isPaidByUse: worker?.isPaidByUse === true,
       });
     }
     return rows;
@@ -69,7 +71,7 @@ export function FlowQuota({ project, now }: { project: CrewProject; now: number 
         className={styles.list}
         data-told={rows.some((row) => plainName(row) !== row.name) || undefined}
       >
-        {rows.map(({ key, worker, name, bar }) => (
+        {rows.map(({ key, worker, name, bar, isPaidByUse }) => (
           <li key={key} className={styles.row} data-tone={bar?.tone}>
             <WorkerName worker={worker} name={name} className={styles.name} title={name} />
             {bar ? (
@@ -86,7 +88,9 @@ export function FlowQuota({ project, now }: { project: CrewProject; now: number 
                 </span>
               </>
             ) : (
-              <span className={styles.none}>{t('crewPanels.daily.noReading')}</span>
+              <span className={styles.none}>
+                {t(isPaidByUse ? 'quota.paidByUse' : 'crewPanels.daily.noReading')}
+              </span>
             )}
           </li>
         ))}

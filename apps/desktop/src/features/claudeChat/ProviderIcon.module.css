@@ -13,3 +13,10 @@
     color-mix(in srgb, var(--hue-teal) 88%, var(--color-text-secondary))
   );
 }
+
+.antigravity {
+  color: light-dark(
+    color-mix(in srgb, var(--hue-purple) 86%, black),
+    color-mix(in srgb, var(--hue-purple) 85%, var(--color-text-secondary))
+  );
+}

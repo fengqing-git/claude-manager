@@ -1,6 +1,6 @@
 //! `accounts.*`: what the install scripts of an account's packages printed, the organizations of
-//! its sign-ins and who uses its Codex are not a plugin's to read, plugins add accounts only up to
-//! a limit and without Codex, and some of an account's settings are the person's alone.
+//! its sign-ins and who uses its other agents are not a plugin's to read, plugins add accounts only
+//! up to a limit and with Claude alone, and some of an account's settings are the person's alone.
 
 use cm_plugin_channel::ApiError;
 use cm_proto::method::{
@@ -8,6 +8,7 @@ use cm_proto::method::{
 };
 use cm_proto::{
     CodexSetup, InstancePatch, InstanceQuota, InstanceStatus, InstanceTarget, InstanceView,
+    ProviderSetup,
 };
 use serde_json::Value;
 
@@ -28,6 +29,12 @@ pub(super) fn cut_status(status: &mut InstanceStatus) {
     if let Some(codex) = &mut status.codex {
         crate::codex::make_nameless(codex);
         if let CodexSetup::Failed { error } = &mut codex.setup {
+            error.params.remove("detail");
+        }
+    }
+    for agent in &mut status.providers {
+        crate::providers::make_nameless(agent);
+        if let ProviderSetup::Failed { error } = &mut agent.setup {
             error.params.remove("detail");
         }
     }
@@ -55,6 +62,9 @@ pub(super) async fn quota(call: &Call<'_>, params: Value) -> Result<Value, ApiEr
             codex.plan = None;
             codex.is_workspace_limit = false;
         }
+        for agent in &mut quota.providers {
+            agent.plan = None;
+        }
     })
 }
 
@@ -81,6 +91,9 @@ pub(super) async fn create(call: &Call<'_>, params: Value) -> Result<Value, ApiE
     }
     if new.has_codex {
         return Err(only_the_person("hasCodex"));
+    }
+    if new.has_antigravity {
+        return Err(only_the_person("hasAntigravity"));
     }
     let accounts = call.ask::<InstanceList>(&()).await?;
     if accounts.len() >= MAX_ACCOUNTS {

@@ -110,9 +110,12 @@ fn question(hold: &TerminalHold) -> (String, Vec<String>) {
         AttentionReason::Elicitation => "the answer to an MCP server's request",
         AttentionReason::Unknown => "an answer",
     };
-    let text = format!(
+    let mut text = format!(
         "Claude Code waits in its terminal for {what}, which only the person can give there."
     );
+    if let Some(asked) = hold.prompt.as_ref().filter(|asked| !asked.title.is_empty()) {
+        text.push_str(&format!("\nIt asks: {}", asked.title));
+    }
     (text, Vec::new())
 }
 
@@ -188,6 +191,17 @@ mod tests {
             text,
             "Claude Code waits in its terminal for a permission, which only the person can give \
              there."
+        );
+        assert!(options.is_empty());
+        let asked = TerminalPrompt {
+            title: "Do you want to use this API key?".to_owned(),
+            options: Vec::new(),
+        };
+        let (text, options) = question(&hold(AttentionReason::Dialog, Some(asked)));
+        assert_eq!(
+            text,
+            "Claude Code waits in its terminal for a confirmation of its own, which only the \
+             person can give there.\nIt asks: Do you want to use this API key?"
         );
         assert!(options.is_empty());
     }

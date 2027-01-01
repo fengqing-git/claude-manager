@@ -3,7 +3,8 @@
     "choose": {
       "signIn": {
         "claude": "Claude のアカウントでサインイン",
-        "codex": "ChatGPT のアカウントでサインイン"
+        "codex": "ChatGPT のアカウントでサインイン",
+        "antigravity": "API キーまたは Google アカウントでサインイン"
       },
       "several": "サインインは別々、サンドボックスは共用",
       "none": "1 つ以上選んでください"
@@ -15,26 +16,31 @@
       "endsOpen": "開いている {provider} の会話は先に終了します。",
       "stays": {
         "claude": "Claude Code とデスクトップ版をまとめて削除します。会話、サインイン情報、設定、スキルはアカウントに残り、もう一度追加すると元どおり使えます。",
-        "codex": "会話、サインイン情報、設定、スキルはアカウントに残り、もう一度追加すると元どおり使えます。"
+        "codex": "会話、サインイン情報、設定、スキルはアカウントに残り、もう一度追加すると元どおり使えます。",
+        "antigravity": "会話、設定、スキルはアカウントに残り、もう一度追加すると元どおり使えます。サインイン情報と API キーは消えるため、もう一度サインインが必要です。"
       },
       "gone": {
         "claude": "<code>~/.claude</code> とデスクトップ版にある会話、サインイン情報、自分で書いた設定、CLAUDE.md、スキル、プラグインをすべて削除します。元には戻せません。共有フォルダの会話は、ほかのアカウントも使うため残ります。",
-        "codex": "<code>~/.codex</code> にある会話、サインイン情報、自分で書いた設定、AGENTS.md、スキルをすべて削除します。元には戻せません。<code>codex --worktree</code> で開いた worktree は、中にファイルがあれば残ります。"
+        "codex": "<code>~/.codex</code> にある会話、サインイン情報、自分で書いた設定、AGENTS.md、スキルをすべて削除します。元には戻せません。<code>codex --worktree</code> で開いた worktree は、中にファイルがあれば残ります。",
+        "antigravity": "会話、サインイン情報、API キーをすべて削除します。元には戻せません。自分で書いた設定、GEMINI.md、スキルは、Google のほかのツールも使うため <code>~/.gemini</code> に残ります。Antigravity が開いた worktree は、中にファイルがあれば残ります。"
       },
       "alsoDelete": "{provider} の会話、サインイン情報、設定、スキルも削除する",
+      "alsoDeleteRecords": "{provider} の会話も削除する",
       "reported": "会社からこのアカウントの利用状況は見えなくなります。",
       "startsFirst": "先にアカウントを起動してから、削除します。",
       "mayClose": "このウインドウは閉じてもかまいません。終わったらお知らせします。",
       "confirm": "削除",
       "confirmDelete": "情報ごと削除",
       "done": "{name} から {provider} を削除しました",
+      "setAside": "だれのものか分からないファイルは削除せず、アカウント内の {folder} に移しました。",
       "failed": "{name} から {provider} を削除できませんでした",
       "refused": {
         "conversations_running": {
           "title": "{provider} の会話がまだ実行中です",
           "hint": {
             "claude": "このアカウントの Claude の会話を、ターミナルやデスクトップ版のものも含めて終了してから、削除してください。",
-            "codex": "このアカウントの Codex の会話を終了してから、削除してください。"
+            "codex": "このアカウントの Codex の会話を終了してから、削除してください。",
+            "antigravity": "このアカウントの Antigravity の会話を終了してから、削除してください。"
           }
         },
         "crew_member": {
@@ -50,6 +56,11 @@
           "hint": "不要になった場合は、アカウントごと削除してください。"
         }
       }
-    }
+    },
+    "copy": {
+      "exportHint": "元のアカウントは残ります。会話の履歴と {names} のサインイン情報は含まれません",
+      "imported": "アカウントを起動したら、{names} にサインインし直してください。"
+    },
+    "conversationsDeleted": "このコンピュータに残してある {names} の会話も一緒に削除します。"
   }
 }

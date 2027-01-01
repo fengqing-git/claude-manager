@@ -13,7 +13,6 @@ import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { resetChatHosts } from './chatHosts';
 import { TabContent } from './TabContent';
-import { closeTabByPerson as closeTab } from './tabActions';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 // Pressing it stands for the keyboard that comes to the tab, which TerminalView passes on.
@@ -32,10 +31,6 @@ vi.mock('./terminalRegistry', () => ({
   disposeTerminal: vi.fn(),
   readTerminalTail: vi.fn(() => ''),
   inputTerminal: vi.fn(),
-}));
-vi.mock('./tabActions', async (original) => ({
-  ...(await original<typeof import('./tabActions')>()),
-  closeTabByPerson: vi.fn(),
 }));
 vi.mock('@/features/claudeChat/chatStart', async (original) => ({
   ...(await original<typeof import('@/features/claudeChat/chatStart')>()),
@@ -86,7 +81,6 @@ afterEach(() => {
   resetChatHosts();
   useChatStore.setState({ chats: {}, viewers: {} });
   vi.mocked(restartTab).mockClear();
-  vi.mocked(closeTab).mockClear();
 });
 
 describe('a tab with Codex that starts', () => {
@@ -151,7 +145,7 @@ describe('a tab with Codex that is over', () => {
     await user.click(screen.getByRole('button', { name: '繼續' }));
     await vi.waitFor(() => expect(restartTab).toHaveBeenCalledOnce());
     await user.click(screen.getByRole('button', { name: '關閉' }));
-    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+    expect(useTerminalStore.getState().tabs[id]).toBeUndefined();
   });
 
   it('keeps the terminal it never had out of reach, and leaves one with Claude in it', async () => {

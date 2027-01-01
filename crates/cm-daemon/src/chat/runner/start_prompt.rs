@@ -12,11 +12,17 @@
 //!   screen standing still, says that it stays in its terminal, without a title for what it asks.
 //! - A team's member says nothing: its task does, once it did not get going.
 //! - A plugin's conversation ends at the question instead (`plugin_start.rs`).
+//!
+//! It also asks whether to work with an API key it was given and never asked about, wherever it
+//! ran before: every conversation says so, a member's too, and one whose `claude` is started
+//! again; a 駕駛員's goal does (`lead_start.rs`). Once that was answered, whichever way, the
+//! account reads its sign-ins again: after a No it may have none.
 
 use std::time::Duration;
 
 use cm_chat::conversation::{Input, Observation};
 use cm_chat_proto::{TerminalOption, TerminalPrompt};
+use cm_chat_screen::api_key_prompt;
 use cm_chat_screen::trust_prompt::{self, TrustPrompt};
 use tokio::time::Instant;
 
@@ -25,8 +31,9 @@ use super::config::{LaunchStart, OwnServer, RunnerConfig};
 
 /// How often the screen is looked at while `claude` gets going.
 const LOOK_EVERY: Duration = Duration::from_millis(150);
-/// The same once the person is asked: they may take their time.
-const LOOK_ASKED: Duration = Duration::from_secs(1);
+/// The same once the person is asked, as they may take their time, and where only the question
+/// about a key is looked for.
+pub(super) const LOOK_ASKED: Duration = Duration::from_secs(1);
 /// How long something unknown may be on its screen before that is said to hold it there.
 const STAYS: Duration = Duration::from_secs(30);
 /// The same of one that makes a worktree first: a large repository takes minutes.
@@ -43,6 +50,8 @@ pub(super) enum Shown {
     Nothing,
     /// The question whether to trust the folder.
     Question(TerminalPrompt),
+    /// The question whether to work with the API key that is set.
+    Key(TerminalPrompt),
     /// Something else.
     Other,
 }
@@ -53,6 +62,9 @@ impl Shown {
         let Some(tail) = tail else {
             return Self::Unreadable;
         };
+        if let Some(cursor) = api_key_prompt::api_key_prompt(tail) {
+            return Self::Key(key_question(cursor));
+        }
         match trust_question(tail) {
             Some(asked) => Self::Question(told(&asked)),
             None if tail.contains(char::is_alphanumeric) => Self::Other,
@@ -67,16 +79,35 @@ fn trust_question(tail: &str) -> Option<TrustPrompt> {
     trust_prompt::trust_prompt(tail).filter(|asked| !asked.options.is_empty())
 }
 
+/// Whether the bottom rows a `Screen::fresh_tail` holds are all of a question.
+pub(super) fn is_fresh_enough(fresh: &str) -> bool {
+    trust_prompt::is_fresh_enough(fresh) || api_key_prompt::is_shown(fresh)
+}
+
 /// The question as viewers show what the terminal waits for.
 fn told(asked: &TrustPrompt) -> TerminalPrompt {
-    let options = asked.options.iter().zip(1..).enumerate();
+    prompt(asked.question(), &asked.options, asked.cursor)
+}
+
+/// The same of the question about a key, always in these words: the end of the key, which stands
+/// above it, stays in the terminal.
+fn key_question(cursor: usize) -> TerminalPrompt {
+    prompt(
+        api_key_prompt::QUESTION,
+        &api_key_prompt::OPTIONS,
+        Some(cursor),
+    )
+}
+
+fn prompt(title: &str, options: &[impl AsRef<str>], cursor: Option<usize>) -> TerminalPrompt {
+    let options = options.iter().zip(1..).enumerate();
     TerminalPrompt {
-        title: asked.question().to_owned(),
+        title: title.to_owned(),
         options: options
             .map(|(at, (text, number))| TerminalOption {
                 number,
-                text: text.clone(),
-                is_selected: asked.cursor == Some(at),
+                text: text.as_ref().to_owned(),
+                is_selected: cursor == Some(at),
             })
             .collect(),
     }
@@ -98,6 +129,10 @@ pub(crate) struct StartPrompt {
     unknown_since: Option<Instant>,
     /// How long that may be before the person is told.
     patience: Duration,
+    /// It asks whether to work with the key that is set, as last seen.
+    asks_key: bool,
+    /// Its `claude` was ended at that question, as nobody is there to answer it.
+    pub(super) is_ended_at_key: bool,
 }
 
 impl StartPrompt {
@@ -116,7 +151,7 @@ impl StartPrompt {
                 self.unknown_since = None;
                 None
             }
-            Shown::Question(asked) => {
+            Shown::Question(asked) | Shown::Key(asked) => {
                 self.unknown_since = None;
                 Some(asked)
             }
@@ -159,32 +194,39 @@ fn patience(config: &RunnerConfig) -> Duration {
 }
 
 impl Runner {
-    /// `claude` started in a new terminal: its screen is looked at until `hello`, where anything
-    /// is made of it.
+    /// `claude` started in a new terminal: its screen is looked at until `hello`.
     pub(super) fn start_prompt_opened(&mut self) {
-        let is_looked_at = self.config.launch.plugin.is_some() || is_told(&self.config);
+        self.key_question_over();
         self.start_prompt = StartPrompt {
-            next_look: is_looked_at.then(|| Instant::now() + LOOK_EVERY),
+            next_look: Some(Instant::now() + LOOK_EVERY),
             unknown_since: None,
             patience: patience(&self.config),
+            asks_key: false,
+            is_ended_at_key: false,
         };
+    }
+
+    /// Whether it was started again under a conversation that goes on, and has not begun yet.
+    fn is_started_again(&self) -> bool {
+        self.is_hello && self.conversation.relaunch_awaits_records().is_some()
     }
 
     /// When one that has not begun is looked at next: never once its plugin said `hello`, its
     /// terminal ended or the conversation did. A 駕駛員's has its own time (`lead_start.rs`).
     pub(super) fn start_prompt_due(&self) -> Option<Instant> {
         let is_running = self.terminal.as_ref().is_some_and(|link| !link.is_over);
-        let is_beginning = !self.is_hello && is_running && !self.conversation.is_ended();
+        let has_begun = self.is_hello && !self.is_started_again();
+        let is_leads = !self.is_hello && self.lead_start.is_some();
         self.start_prompt
             .next_look
-            .filter(|_| is_beginning && self.lead_start.is_none())
+            .filter(|_| is_running && !has_begun && !is_leads && !self.conversation.is_ended())
     }
 
     /// Looks at the screen of one that has not begun.
     pub(super) async fn look_at_start_prompt(&mut self) {
         let tail = self
             .screen
-            .read_tail(trust_prompt::TAIL_ROWS, trust_prompt::is_fresh_enough);
+            .read_tail(trust_prompt::TAIL_ROWS, is_fresh_enough);
         let terminal = self.tap.borrow().terminal;
         let shown = if terminal.is_some_and(|role| role.awaits_records) {
             // Not started yet.
@@ -194,9 +236,9 @@ impl Runner {
         };
         if self.config.launch.plugin.is_none() {
             self.tell_start_prompt(shown).await;
-        } else if matches!(shown, Shown::Question(_)) {
+        } else if let Some(why) = Self::ends_plugins(&shown) {
             self.start_prompt.next_look = None;
-            self.end_untrusted().await;
+            self.end_unanswered(why).await;
         } else {
             self.start_prompt.next_look = Some(Instant::now() + LOOK_EVERY);
         }
@@ -204,14 +246,24 @@ impl Runner {
 
     /// The conversation needs the person in its terminal for as long as `shown` holds it there.
     pub(super) async fn tell_start_prompt(&mut self, shown: Shown) {
-        if !is_told(&self.config) {
-            return;
+        let is_all_told = is_told(&self.config) && !self.is_started_again();
+        let shown = match shown {
+            Shown::Question(_) | Shown::Other if !is_all_told => Shown::Nothing,
+            shown => shown,
+        };
+        match shown {
+            Shown::Key(_) => self.start_prompt.asks_key = true,
+            Shown::Unreadable => {}
+            _ => self.key_question_over(),
         }
         let now = Instant::now();
         let last_output = self.screen.last_output().map(Instant::from_std);
         let is_still = last_output.is_none_or(|at| now.saturating_duration_since(at) >= STILL);
         let before = self.conversation.trust_asked();
         let asked = self.start_prompt.next(shown, is_still, before, now);
+        if !is_all_told {
+            self.start_prompt.next_look = Some(now + LOOK_ASKED);
+        }
         if before == asked.as_ref() {
             return;
         }
@@ -220,6 +272,17 @@ impl Runner {
         }
         self.feed(Input::Screen(Observation::Trust(asked))).await;
         self.after_input();
+    }
+
+    /// The question about a key is no longer there, if it was: it was answered, or its `claude`
+    /// is gone.
+    pub(super) fn key_question_over(&mut self) {
+        if std::mem::take(&mut self.start_prompt.asks_key) {
+            self.opener.read_sign_ins(
+                &self.host,
+                "Claude Code asked whether to use an API key, and no longer does",
+            );
+        }
     }
 }
 

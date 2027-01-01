@@ -14,6 +14,7 @@ use cm_chat_proto::limits::cut_bytes;
 use cm_chat_proto::{ItemBody, Timestamp, ToolState, TurnEndReason};
 use serde_json::Value;
 
+use super::address::without_address;
 use super::ending::reason_of;
 use super::rows::{Place, Row, rows_of};
 use super::wire::{list, millis, seconds, text};
@@ -197,8 +198,8 @@ impl Subagents {
         let why = turn.get("error").and_then(|error| text(error, "message"));
         task.summary = why
             .filter(|_| reason == TurnEndReason::Error)
-            .unwrap_or_default()
-            .to_owned();
+            .map(without_address)
+            .unwrap_or_default();
         self.tasks.is_changed = true;
     }
 

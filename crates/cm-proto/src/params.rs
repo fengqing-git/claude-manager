@@ -80,7 +80,7 @@ pub struct NewInstance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub claude_version: Option<String>,
-    /// Whether the account has Claude; it does unless told otherwise. One of the two at least.
+    /// Whether the account has Claude; it does unless told otherwise. One of the three at least.
     #[serde(default = "is_on")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_claude: bool,
@@ -88,6 +88,10 @@ pub struct NewInstance {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub has_codex: bool,
+    /// Whether the account has Google's Antigravity, which its Linux then installs.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_antigravity: bool,
 }
 
 fn is_on() -> bool {

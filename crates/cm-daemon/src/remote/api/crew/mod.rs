@@ -100,14 +100,14 @@ impl Pages {
 }
 
 /// What of 協作 the phone asked for: as the second phone version shows it, the third and the
-/// fourth, and an account's Codex as a worker.
+/// fourth, and which agents of an account it knows as workers.
 pub(super) fn sight_of(given: &Given) -> Sight {
     let given = given_now(given);
     Sight {
         crew2: given.has_feature(PhoneFeature::Crew2),
         crew3: given.has_feature(PhoneFeature::Crew3),
         crew4: given.has_feature(PhoneFeature::Crew4),
-        codex: given.has_feature(PhoneFeature::Codex),
+        known: given.known(),
     }
 }
 

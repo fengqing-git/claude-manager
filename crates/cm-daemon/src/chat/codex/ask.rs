@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use cm_chat::codex::typed_in;
+use cm_chat::codex::{typed_in, without_address};
 use cm_chat::wire::{BridgeCommand, BridgeMessage, CopyMode, HistoryMessage, parse_line};
 use serde_json::{Map, Value, json};
 
@@ -373,7 +373,7 @@ fn server_of(server: &Value) -> Value {
         "status": status,
         "source": text(server, "pluginId").map(|_| "plugin"),
         "tools": server.get("tools").and_then(Value::as_object).map(Map::len),
-        "error": error,
+        "error": error.map(without_address),
     })
 }
 
@@ -608,7 +608,7 @@ mod tests {
             "pluginId": null,
             "serverInfo": null,
             "tools": {},
-            "toolsError": "MCP startup failed: No such file or directory (os error 2)",
+            "toolsError": "MCP startup failed: No such file or directory (os error 2), url: http://127.0.0.1:8123/SECRET/mcp",
             "authStatus": "unsupported",
         });
         let listed = json!({ "result": { "data": [gone, notes()], "nextCursor": null } });

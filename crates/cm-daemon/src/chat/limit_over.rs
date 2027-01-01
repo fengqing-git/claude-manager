@@ -8,7 +8,7 @@ use tokio::time::Instant;
 
 use super::handle::{KeptMessages, RunnerStatus};
 use super::list::entry;
-use super::service::Live;
+use super::service::{ChatService, Live};
 
 /// It is told this much after the limit's end, as the end of the account's own limits is.
 const AFTER_RESET: SignedDuration = SignedDuration::from_secs(1);
@@ -24,13 +24,13 @@ pub(crate) struct LimitOver {
 
 impl LimitOver {
     /// None once nothing is kept, and for a fork not named yet, which nothing opens.
-    pub(super) fn of(live: &Live, status: &RunnerStatus) -> Option<Self> {
+    pub(super) fn of(service: &ChatService, live: &Live, status: &RunnerStatus) -> Option<Self> {
         if live.is_stand_in(&status.chat) {
             return None;
         }
         let kept = status.kept.as_ref().filter(|kept| kept.count > 0)?;
         Some(Self {
-            entry: entry(live, status),
+            entry: entry(service, live, status),
             window: kept.window.clone()?,
             waiting: kept.count,
         })

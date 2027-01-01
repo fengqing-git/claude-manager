@@ -48,6 +48,7 @@ same! {
     }
     goal_wait_why: CrewGoalWaitWhy => CrewGoalWaitWhy {
         TrustPrompt CodeMode TimedOut Gone WiderFolder NotTheProjects NotShared;
+        ApiKey as Unknown
         RecordsNotMounted as Unknown
         RecordsAccountStopped as Unknown
         RecordNotFound as Unknown

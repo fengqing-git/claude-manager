@@ -8,7 +8,7 @@ use std::time::Duration;
 use cm_instance::testing::{FakeVm, disk_location};
 use cm_instance::{
     DiskLocation, FailureKind, InstanceError, InstanceEvent, InstanceState, Project, Rejection,
-    StopCause, StopMode,
+    StopCause, StopMode, WhoseAgy,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -151,7 +151,13 @@ async fn an_export_makes_nothing_while_the_disk_is_away() {
     let before = tree(&fixture.root);
     let result = fixture
         .runtime
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &|_| true)
+        .export_disk_without_sessions(
+            workspace,
+            &CancellationToken::new(),
+            None,
+            WhoseAgy::Ours,
+            &|_| true,
+        )
         .await;
     assert_missing(result, &location);
     assert_eq!(tree(&fixture.root), before);

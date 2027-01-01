@@ -4,6 +4,7 @@ import type {
   Appearance,
   AttachChatHost,
   AttachParams,
+  AttachTerminal,
   ChatAppRequest,
   ChatDesktop,
   ChatEventBatch,
@@ -45,6 +46,9 @@ export interface TerminalHandlers {
   /** Terminal output. Call `ack` once the bytes are rendered. */
   onData(data: Uint8Array): void;
 }
+
+/** A session of its own, held by no chat host. */
+export type OpenTerminal = Omit<AttachTerminal, 'host'>;
 
 export interface TerminalSession {
   write(data: string | Uint8Array): void;
@@ -136,7 +140,7 @@ export interface DaemonClient {
   subscribe(listener: (event: DaemonEvent) => void): Unsubscribe;
   onConnectionChange(listener: (state: ConnectionState) => void): Unsubscribe;
   connectionState(): ConnectionState;
-  attachTerminal(params: AttachParams, handlers: TerminalHandlers): TerminalSession;
+  attachTerminal(params: OpenTerminal, handlers: TerminalHandlers): TerminalSession;
   /** A login shell on a registered SSH server; images can't be pasted into it. */
   attachSshTerminal(params: OpenSshTerminal, handlers: TerminalHandlers): TerminalSession;
   /**

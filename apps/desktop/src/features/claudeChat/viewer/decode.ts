@@ -65,11 +65,14 @@ export function optional<K extends string, V>(key: K, value: V | undefined): { [
   return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
 }
 
-/** Milliseconds since the epoch of a timestamp; null for one that does not read as a time. */
+/**
+ * Milliseconds since the epoch of a timestamp; null for one that does not read as a time, and for
+ * the epoch itself, which stands for a time nobody knows.
+ */
 export function millis(value: unknown): number | null {
   if (typeof value !== 'string') return null;
   const at = Date.parse(value);
-  return Number.isFinite(at) ? at : null;
+  return at > 0 ? at : null;
 }
 
 export function readChatRef(value: unknown): ChatRef | null {

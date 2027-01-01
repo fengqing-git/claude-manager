@@ -16,13 +16,15 @@
 //!
 //! A phone that has an id from before the last one goes on finding the conversation by it, also
 //! once nothing runs it any more ([`FormerIds`]).
+//!
+//! A sub-session that is slow to come up is told of by its stand-in as well, on the card of its
+//! start (`sub_sessions/start.rs`), and so is named by it in the lists.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use cm_model::Provider;
 use cm_proto::chat::{ChatRef, ChatStarted, StartChat};
 use cm_proto::{ApiError, ErrorCode};
 use tokio::time::{Instant, timeout, timeout_at};
@@ -31,6 +33,7 @@ use super::handle::RunnerStatus;
 use super::runners::WorktreeLaunch;
 use super::service::{ChatService, Found, Live};
 use super::viewers::Viewer;
+use crate::providers::traits;
 
 /// How long an answer waits for the id, from when it was asked for: a phone waits for 30 seconds.
 const NAMED_WITHIN: Duration = Duration::from_secs(20);
@@ -105,18 +108,22 @@ impl Live {
         self.stands(until, |now| now.is_linked).await
     }
 
-    /// Where it stands by `until`, for a phone to be answered by the id it has then. Its own may
-    /// come at any time after that: lists have to know first that they are to name the other too.
-    async fn named_for_phone(&self, until: Instant) -> RunnerStatus {
-        let now = self.named(until).await;
-        if !self.is_stand_in(&now.chat) {
-            return now;
+    /// Where it stands now, for somebody to be answered by the id it has. Its own may come at any
+    /// time after that: lists have to know first that they are to name the other too.
+    pub(super) fn answered_by(&self) -> RunnerStatus {
+        if self.is_stand_in(&self.chat()) {
+            self.is_stand_in_told.store(true, Ordering::SeqCst);
         }
-        self.is_stand_in_told.store(true, Ordering::SeqCst);
         self.runner.status().borrow().clone()
     }
 
-    /// The stand-in, once a phone was answered by it.
+    /// The same by `until`, for a phone.
+    async fn named_for_phone(&self, until: Instant) -> RunnerStatus {
+        self.named(until).await;
+        self.answered_by()
+    }
+
+    /// The stand-in, once somebody was answered by it.
     pub(super) fn told_stand_in(&self) -> Option<&ChatRef> {
         let is_told = self.is_stand_in_told.load(Ordering::SeqCst);
         self.stand_in.as_ref().filter(|_| is_told)
@@ -172,19 +179,20 @@ impl ChatService {
     }
 
     /// The id a phone's copy `live` is answered with; `takes_place` where its original ends for
-    /// it. One with Codex is gone where there is none; one with Claude stays, however it stands.
+    /// it. One with Claude stays, however it stands; any other is gone where there is none.
     pub(super) async fn id_of_copy(
         self: &Arc<Self>,
         live: &Arc<Live>,
         until: Instant,
         takes_place: bool,
     ) -> Result<ChatRef, ApiError> {
-        let id = match live.host.provider {
-            Provider::Claude => Ok(live.named_for_phone(until).await.chat),
-            Provider::Codex => match live.id_by(until).await {
+        let id = if traits(live.host.provider).names_conversations {
+            match live.id_by(until).await {
                 Ok(chat) if takes_place && live.is_stand_in(&chat) => Err(never_named()),
                 id => id,
-            },
+            }
+        } else {
+            Ok(live.named_for_phone(until).await.chat)
         };
         match &id {
             // The phone asks for it by that at once, maybe before the monitor heard of it.

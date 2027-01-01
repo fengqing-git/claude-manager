@@ -133,8 +133,6 @@ interface TerminalState {
   /** Puts the account's tabs in `ids`' order; refused unless it names exactly its tabs. */
   arrange(slot: number, ids: readonly string[]): void;
   activateTab(slot: number, id: string): void;
-  /** Moves to the tab `offset` places away, wrapping around. */
-  cycleTab(slot: number, offset: number): void;
   updateTab(
     id: string,
     patch: Partial<
@@ -346,14 +344,6 @@ export const useTerminalStore = create<TerminalState>()(
             ...(shown ? { tabs: shown } : {}),
           };
         });
-      },
-      cycleTab(slot, offset) {
-        const { order, active } = get();
-        const ids = order[slot] ?? [];
-        if (ids.length === 0) return;
-        const current = Math.max(0, ids.indexOf(active[slot] ?? ''));
-        const next = ids[(current + offset + ids.length) % ids.length];
-        if (next) get().activateTab(slot, next);
       },
       updateTab(id, patch) {
         set((state) => {

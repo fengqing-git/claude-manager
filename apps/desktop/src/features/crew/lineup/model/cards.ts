@@ -10,8 +10,9 @@ import type {
   CrewWorker,
   PluginActor,
 } from '@/ipc/types';
+import type { ShownWorker, SignInTrouble } from '../../model/signIns';
 import { stillAhead } from '../../model/words';
-import { isAccount, workerKey } from '../../model/workers';
+import { isAccount, providerOfWorker, workerKey } from '../../model/workers';
 
 export type CardState = 'ready' | 'working' | 'resting' | 'unavailable' | 'held' | 'unknown';
 
@@ -33,7 +34,8 @@ export type CardLine =
   | { kind: 'resting'; until?: string; family?: { name: string; others: string[] } }
   /** Held by the person, or by the plugin `by` names. */
   | { kind: 'held'; running: number; by?: PluginActor }
-  | { kind: 'problem'; problem: CrewProblem | 'gone' };
+  /** `trouble`: what a `signed_out` comes to where no account has to sign in again. */
+  | { kind: 'problem'; problem: CrewProblem | 'gone'; trouble?: SignInTrouble };
 
 export interface CardLook {
   state: CardState;
@@ -95,7 +97,7 @@ export function lookOf({
 }: {
   member: CrewMember;
   /** `undefined` while not read, `null` once it is known to be gone. */
-  worker: CrewWorker | null | undefined;
+  worker: ShownWorker | null | undefined;
   tasks: readonly CrewTask[];
   goals: readonly CrewGoal[];
   now: number;
@@ -118,7 +120,8 @@ export function lookOf({
   }
   if (worker.state === 'unavailable') {
     const problem = worker.problem ?? 'cannot_start';
-    return { ...base, state: 'unavailable', line: { kind: 'problem', problem } };
+    const trouble = worker.trouble ? { trouble: worker.trouble } : {};
+    return { ...base, state: 'unavailable', line: { kind: 'problem', problem, ...trouble } };
   }
   if (worker.state === 'resting') {
     const until = stillAhead(worker.until, now);
@@ -176,13 +179,27 @@ export function canTryNow(worker: CrewWorker | null | undefined): boolean {
   return worker?.state === 'resting';
 }
 
-/** Who a new card starts with: someone free who has no card here yet, else the first lead. */
+const isFree = (worker: CrewWorker) => worker.state === 'ready' || worker.state === 'working';
+
+/**
+ * Who a new card starts with: someone free who has no card here yet, else the first lead. An
+ * account's Antigravity, which the person is told something of before, only where nobody else is
+ * free.
+ */
 export function firstWorker(
   workers: readonly CrewWorker[],
   members: readonly CrewMember[],
 ): CrewWorker | undefined {
+  const isOther = ({ worker }: CrewWorker) => providerOfWorker(worker) !== 'antigravity';
+  const other = firstOf(workers.filter(isOther), members);
+  return other && isFree(other) ? other : firstOf(workers, members);
+}
+
+function firstOf(
+  workers: readonly CrewWorker[],
+  members: readonly CrewMember[],
+): CrewWorker | undefined {
   const used = new Set(members.map((member) => workerKey(member.worker)));
-  const isFree = (worker: CrewWorker) => worker.state === 'ready' || worker.state === 'working';
   const lead = members.find((member) => member.isLead);
   return (
     workers.find((worker) => isFree(worker) && !used.has(workerKey(worker.worker))) ??

@@ -193,13 +193,15 @@ impl Account {
             deletes_records,
         };
         let removed = self.window.call::<method::InstanceRemoveProvider>(remove);
-        let view = removed.await.map_err(|error| {
+        let removed = removed.await.map_err(|error| {
             let reason = error.param("reason").unwrap_or("no reason");
             format!("instance.removeProvider: {} ({reason}) {error}", error.code)
         })?;
+        let view = removed.view;
         let is_there = match provider {
             Provider::Claude => view.instance.has_claude || view.status.engines.is_some(),
             Provider::Codex => view.instance.has_codex || view.status.codex.is_some(),
+            Provider::Antigravity => view.instance.has_antigravity,
         };
         match is_there {
             true => Err(format!(

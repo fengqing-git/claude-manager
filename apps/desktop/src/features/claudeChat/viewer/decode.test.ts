@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readKept, readMode, readQueue, readStatus } from './decode';
+import { millis, readKept, readMode, readQueue, readStatus } from './decode';
 import { readCard } from './decodeCard';
 import { toDesktopFields } from './toDesktopState';
 
@@ -7,6 +7,15 @@ describe('readMode', () => {
   it('reads the mode that does not ask, and one it does not know as unknown', () => {
     expect(readMode('dontAsk')).toBe('dontAsk');
     expect(readMode('somethingNewer')).toBe('unknown');
+  });
+});
+
+describe('millis', () => {
+  it('knows no time in what is none, and in the epoch, which says that nobody knows it', () => {
+    expect(millis('2026-11-21T08:00:00Z')).toBe(Date.UTC(2026, 10, 21, 8));
+    for (const value of ['1970-01-01T00:00:00Z', 'yesterday', '', 7, null, undefined]) {
+      expect(millis(value)).toBeNull();
+    }
   });
 });
 

@@ -5,11 +5,11 @@
 
 use std::sync::Arc;
 
-use cm_model::Provider;
 use cm_proto::chat::ChatRef;
 
 use super::service::{ChatService, Found};
 use crate::chat_host::Host;
+use crate::providers::traits;
 
 /// What a phone that asks for a conversation's terminal finds.
 pub(crate) enum TerminalHost {
@@ -26,9 +26,10 @@ impl ChatService {
     pub(crate) async fn terminal_host(&self, chat: &ChatRef) -> TerminalHost {
         let chat = self.resolve(chat);
         if let Found::Live(live) = self.find(&chat) {
-            return match live.host.provider {
-                Provider::Claude => TerminalHost::Hosted(Arc::clone(&live.host)),
-                Provider::Codex => TerminalHost::NotHosted,
+            return if traits(live.host.provider).runs_in_terminal {
+                TerminalHost::Hosted(Arc::clone(&live.host))
+            } else {
+                TerminalHost::NotHosted
             };
         }
         if self.runs_on_app(&chat) || self.held_elsewhere(&chat).await.is_some() {

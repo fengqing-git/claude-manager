@@ -1,0 +1,15 @@
+/* Quiet words by the choice they are about. */
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--crew-text-3, var(--color-text-secondary));
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  animation: var(--motion-fade-in);
+}
+
+.note p {
+  margin: 0;
+}

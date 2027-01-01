@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getUiPreferences, rememberNewAccountProviders } from '@/app/uiPreferences';
+import { useSupportedProviders } from '@/features/claudeChat/engine/useSupportedProviders';
 import { PROVIDERS, providersOf, saidProviders } from '@/features/claudeChat/provider';
-import { useCodexSupport } from '@/features/codexAccount/useCodexSupport';
 import { saidInTest } from '@/features/proxies/testedFor';
 import { toApiError } from '@/ipc/errors';
 import { useInstanceMutation } from '@/ipc/mutations';
@@ -86,8 +86,7 @@ export function useAccountDraft(
   const { data: preferences } = usePreferences();
   const format = useFormat();
   const queries = useQueryClient();
-  // Nothing is asked of a background service that has Claude alone to offer.
-  const isChoiceOffered = useCodexSupport();
+  const supported = useSupportedProviders();
   const [draft, setDraft] = useState<AccountDraft>(() => ({
     name: '',
     color: null,
@@ -102,6 +101,11 @@ export function useAccountDraft(
     claudeVersion: '',
     providers: lastPicked(),
   }));
+  // Whoever was picked for the last account, a background service from before may not have.
+  const providers = useMemo(() => {
+    const offered = draft.providers.filter((each) => supported.includes(each));
+    return draft.providers.length > 0 && offered.length === 0 ? UNSAID : offered;
+  }, [draft.providers, supported]);
   const [touched, setTouched] = useState(false);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
   const [versionTouched, setVersionTouched] = useState(false);
@@ -155,7 +159,7 @@ export function useAccountDraft(
 
   // Chosen by hand and not chosen yet: nothing else stands in for it.
   const needsTimezone = !draft.followRegion && timezone === null;
-  const asked = saidProviders(isChoiceOffered ? draft.providers : UNSAID);
+  const asked = saidProviders(providers);
   const takesVersion = asked.hasClaude !== false;
   const isPinned = takesVersion && draft.claudeVersionChoice === 'pinned';
 
@@ -207,7 +211,7 @@ export function useAccountDraft(
 
   const create = useInstanceMutation('instance.create', {
     onSuccess(view) {
-      if (isChoiceOffered) rememberNewAccountProviders(draft.providers);
+      if (supported.length > 1) rememberNewAccountProviders(providers);
       // The first one behind its proxy: what was found for it is what the proxy is known by now.
       const there = [...(instances ?? []), view];
       const through = view.instance.proxyId;
@@ -233,7 +237,7 @@ export function useAccountDraft(
     setTimezoneTouched(true);
     if (isPinned) setVersionTouched(true);
     if (instanceNameProblem(draft.name) || errors.name || needsTimezone) return;
-    if (draft.providers.length === 0) return;
+    if (providers.length === 0) return;
     if (isPinned && (claudeVersionProblem(draft.claudeVersion) || errors.claudeVersion)) return;
     if (isTestingExit) {
       setWaiting(true);
@@ -264,7 +268,7 @@ export function useAccountDraft(
   });
 
   return {
-    draft: { ...draft, color, proxyId, timezone, locale, ...resources },
+    draft: { ...draft, providers, color, proxyId, timezone, locale, ...resources },
     /** Claude Code is among what it gets, held to a release or not. */
     takesVersion,
     /** What is known of where the proxy comes out, for an account that follows it. */
@@ -279,7 +283,7 @@ export function useAccountDraft(
     // A version left empty is asked for on submit, where 「進階」 may be closed over it.
     canSubmit:
       draft.name.trim().length > 0 &&
-      draft.providers.length > 0 &&
+      providers.length > 0 &&
       !errors.name &&
       !errors.claudeVersion &&
       !create.isPending &&

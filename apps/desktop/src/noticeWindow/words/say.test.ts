@@ -207,6 +207,22 @@ describe('the app’s own titles', () => {
       expect(said(body)).toEqual({ title, lines });
     });
 
+    it.each([
+      ['gemini_five_hour', 'Antigravity 的 5 小時額度（Gemini）用完了'],
+      ['gemini_weekly', 'Antigravity 的每週額度（Gemini）用完了'],
+      ['other_five_hour', 'Antigravity 的 5 小時額度（其他模型）用完了'],
+      ['other_weekly', 'Antigravity 的每週額度（其他模型）用完了'],
+      ['some_new_ones_weekly', 'Antigravity 的每週額度（Some new ones）用完了'],
+      ['gemini_other', 'Antigravity 的額度（Gemini）用完了'],
+      ['five_hour', 'Antigravity 的 5 小時額度用完了'],
+      ['other', 'Antigravity 的額度用完了'],
+    ])('say which models share it: %s', (window, title) => {
+      expect(said({ kind: 'quotaReachedUndated', provider: 'antigravity', window })).toEqual({
+        title,
+        lines: [],
+      });
+    });
+
     it('call what a company allows no limit of the person’s own', () => {
       const limit = { provider: 'codex', window: 'workspace' } as const;
       expect(said({ kind: 'quotaReachedUndated', ...limit })).toEqual({
@@ -225,6 +241,11 @@ describe('the app’s own titles', () => {
         { kind: 'quotaRestored', provider: 'codex', window },
         { ...nearly, provider: 'codex', window },
       ]);
+      const shared = ['gemini_five_hour', 'other_weekly'].flatMap((window): DeskNoticeBody[] => [
+        { kind: 'quotaReached', provider: 'antigravity', window, until },
+        { kind: 'quotaRestored', provider: 'antigravity', window },
+        { ...nearly, provider: 'antigravity', window },
+      ]);
       const limit = { provider: 'codex', window: 'workspace' } as const;
       bodies.push({ kind: 'quotaReachedUndated', ...limit }, { kind: 'quotaRestored', ...limit });
       for (const language of LANGUAGES) {
@@ -232,6 +253,10 @@ describe('the app’s own titles', () => {
         const titles = bodies.map((body) => said(body).title);
         for (const title of titles) expect(title, language).toMatch(/^Codex\b/);
         expect(new Set(titles).size, language).toBe(titles.length);
+        const ofModels = shared.map((body) => said(body).title);
+        for (const title of ofModels)
+          expect(title, language).toMatch(/^Antigravity\b.*[（(].+[)）]/);
+        expect(new Set(ofModels).size, language).toBe(ofModels.length);
       }
     });
   });
@@ -245,6 +270,40 @@ describe('the app’s own titles', () => {
     expect(said({ kind: 'signInNeeded', provider: 'codex' })).toEqual(codex);
     const later = { kind: 'signInNeeded', provider: 'later' } as unknown as DeskNoticeBody;
     expect(said(later)).toEqual({ title: '要重新登入', lines });
+  });
+
+  describe('of an agent that its provider stopped', () => {
+    const stopped = (problem: string, provider = 'antigravity') =>
+      ({ kind: 'providerStopped', provider, problem }) as unknown as DeskNoticeBody;
+
+    it('say whose it is, what happened and what to do', () => {
+      expect(said(stopped('suspended'))).toEqual({
+        title: 'Antigravity 被服務商停用了',
+        lines: ['它的對話先停著，到帳號裡可以看原因和接下來能做什麼'],
+      });
+      expect(said(stopped('keyRefused'))).toEqual({
+        title: 'Antigravity 的金鑰不能用',
+        lines: ['到帳號裡換一把金鑰，停下來的對話就可以接著做'],
+      });
+    });
+
+    it('say it in every language, and whose service it is only by the agent’s name', async () => {
+      for (const language of LANGUAGES) {
+        await words.changeLanguage(language);
+        for (const problem of ['suspended', 'keyRefused']) {
+          const { title, lines } = said(stopped(problem));
+          expect(title.split('Antigravity'), language).toHaveLength(2);
+          expect(lines, language).toHaveLength(1);
+          expect([title, ...lines].join(' '), language).not.toMatch(/Google|\{/);
+        }
+      }
+    });
+
+    it('say no more than that it cannot work of what only a later version knows', () => {
+      const plain = { title: 'Antigravity 現在不能工作', lines: [] };
+      expect(said(stopped('later'))).toEqual(plain);
+      expect(said(stopped('suspended', 'later'))).toEqual({ title: '現在不能工作', lines: [] });
+    });
   });
 
   describe('of a member that cannot work', () => {

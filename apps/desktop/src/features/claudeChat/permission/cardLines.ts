@@ -1,11 +1,12 @@
-// What the daemon itself says on a card of Codex's (`cm-chat`'s `codex/approval/line.rs`), or on
-// one it puts up on its own (`ownLines.ts`): each line in Chinese, for whoever shows it as it is,
+// What the daemon itself says on a card of Codex's (`cm-chat`'s `codex/approval/line.rs`) or of
+// Antigravity's (`agyLines.ts`), or on one it puts up on its own (`ownLines.ts`): each line in Chinese, for whoever shows it as it is,
 // and by a code with its values, said here in the person's language. They are what a person goes by
 // before saying yes, so a code this version has no words for, or one without the values it needs,
 // is shown in the daemon's own words.
 import type { TFunction } from 'i18next';
 import { baseName } from '@/lib/paths';
 import { isRecord } from '../wireValues';
+import { AGY_RULES, AGY_TELLING, agyLine } from './agyLines';
 import { folderName } from './folderName';
 import { cardWords, isOwnLine } from './ownLines';
 
@@ -30,11 +31,13 @@ const TELLING: ReadonlySet<string> = new Set([
   'codex_card_deletes',
   'codex_card_moves',
   'codex_card_opens_folder',
+  ...AGY_TELLING,
 ]);
 /** What it means to allow it from now on: it belongs with the button that does so. */
 const OF_THE_RULE: ReadonlySet<string> = new Set([
   'codex_card_rule_same',
   'codex_card_rule_prefix',
+  ...AGY_RULES,
 ]);
 
 function readLine(value: unknown): CardLine | null {
@@ -144,7 +147,7 @@ function worded({ code, params }: CardLine, t: TFunction): string | null {
       return path && to && `${path}\n${t('codex.chat.card.fileMoved', { to })}`;
     }
     default:
-      return null;
+      return agyLine(code, params, t);
   }
 }
 

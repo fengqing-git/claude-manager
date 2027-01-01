@@ -210,7 +210,7 @@ impl Follow<'_> {
         let lead = self.started.lead.clone();
         let leads = self.leads;
         let core = &leads.core;
-        let Some(usage) = nearly_full(&core.usage(&lead.worker(), lead.engine)) else {
+        let Some(usage) = nearly_full(&core.usage(&lead.worker(), lead.choice())) else {
             self.looked_for_spare = None;
             // At its note it is let finish: what that turn puts off is its own to go on with then.
             if !self.is_at_note() {
@@ -239,7 +239,7 @@ impl Follow<'_> {
     fn call_off(&mut self) -> bool {
         let lead = &self.started.lead;
         let to = self.planned.as_ref().and_then(Planned::to);
-        let usage = self.leads.core.usage(&lead.worker(), lead.engine);
+        let usage = self.leads.core.usage(&lead.worker(), lead.choice());
         if to.is_none() || nearly_full(&usage).is_some() {
             return false;
         }

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Claude Manager lets one Mac or Windows PC use several AI coding accounts at the same time. Each account runs in its own Linux sandbox, with its own network exit, its own browser, and only the folders you share with it; it can run Claude Code, OpenAI Codex, or both. You can talk with them in the app, or type <code>claude1</code> or <code>codex1</code> in any terminal to work as that account.
+  Claude Manager lets one Mac or Windows PC use several AI coding accounts at the same time. Each account runs in its own Linux sandbox, with its own network exit, its own browser, and only the folders you share with it; it can run Claude Code, OpenAI Codex, Google Antigravity, or any combination of them. You can talk with them in the app, or type <code>claude1</code>, <code>codex1</code> or <code>agy1</code> in any terminal to work as that account.
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
   </picture>
 </p>
 
-> Claude Manager is an independent project. It isn't affiliated with or endorsed by Anthropic or OpenAI. Accounts run unmodified Claude Code and OpenAI Codex, which they install from Anthropic and OpenAI inside their sandboxes, and you sign in with your own Claude or ChatGPT account.
+> Claude Manager is an independent project. It isn't affiliated with or endorsed by Anthropic, OpenAI or Google. Accounts run unmodified Claude Code, OpenAI Codex and Google Antigravity, which they install from Anthropic, OpenAI and Google inside their sandboxes, and you sign in with your own account or API key.
 
 ## Features
 
@@ -55,7 +55,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/accounts-dark-en.png">
         <img src="docs/images/readme/accounts-light-en.png" width="100%" alt="Accounts overview">
       </picture>
-      <p><b>Accounts and sandboxes</b><br>Every account runs in its own Linux virtual machine, with Claude Code, OpenAI Codex or both in it. Its files, settings and sign-in are kept apart. Start, stop and manage them all from one list.</p>
+      <p><b>Accounts and sandboxes</b><br>Every account runs in its own Linux virtual machine, which can have Claude Code, OpenAI Codex, Google Antigravity, or any combination of them. Its files, settings and sign-in are kept apart. Start, stop and manage them all from one list.</p>
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -78,14 +78,14 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/terminal-dark-en.png">
         <img src="docs/images/readme/terminal-light-en.png" width="100%" alt="Claude Code running in an account’s terminal">
       </picture>
-      <p><b>Terminal commands</b><br><code>claude1</code> and <code>codex1</code> open that account's Claude Code or Codex in the current folder; <code>cm</code> manages accounts, folders and proxy servers.</p>
+      <p><b>Terminal commands</b><br><code>claude1</code>, <code>codex1</code> and <code>agy1</code> open that account's Claude Code, Codex or Antigravity in the current folder; <code>cm</code> manages accounts, folders and proxy servers.</p>
     </td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Conversations</b><br>Talk with each account's Claude Code and OpenAI Codex in the app. Tool progress, file changes and permission requests are easy to follow, and the terminal is one click away.</td>
+    <td width="50%" valign="top"><b>Conversations</b><br>Talk with each account's Claude Code, OpenAI Codex and Google Antigravity in the app. Tool progress, file changes and permission requests are easy to follow, and the terminal is one click away.</td>
     <td width="50%" valign="top"><b>Account browser</b><br>Each account has its own Google Chrome in its Linux, with its own cookies, sign-ins and history, connecting only through the account's network exit.</td>
   </tr>
   <tr>
@@ -97,7 +97,7 @@
     <td valign="top"><b>SSH servers</b><br>Add a server once and give accounts access; passwords and private keys stay in this computer's keychain.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Collaboration</b><br>You talk to the pilot, and it answers at once. Members are cards with a duty: accounts, or Codex, Claude Code and Gemini on this computer, each with its own model and effort; accounts also choose the CLI or Claude Desktop. The pilot names who does what, members work on their own branches, and the pilot merges onto yours, never pushing. Any task's conversation opens beside the pilot's, and you can pause or resume everything.</td>
+    <td valign="top"><b>Collaboration</b><br>You talk to the pilot, and it answers at once. Members are cards with a duty: accounts, or Codex, Claude Code, Gemini and Antigravity on this computer, each with its own model and effort; accounts also choose the CLI or Claude Desktop. The pilot names who does what, members work on their own branches, and the pilot merges onto yours, never pushing. Any task's conversation opens beside the pilot's, and you can pause or resume everything.</td>
     <td valign="top"><b>Conversation sync</b><br>Conversations with Claude in shared folders exist once, so any account, or Claude Code on this computer, can pick them up.</td>
   </tr>
   <tr>
@@ -105,7 +105,7 @@
     <td valign="top"><b>Updates</b><br>New versions come from this repository's GitHub Releases and install only after their signature checks out.</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><b>Phone remote</b><br>Follow and steer the conversations on this computer from the Agent Manager phone app, end-to-end encrypted. On Android, install it from the website's <a href="https://cmc.moe/en/download/">download page</a>; on iPhone, use the TestFlight link on the same page.</td>
+    <td colspan="2" valign="top"><b>Phone remote</b><br>Follow and steer the conversations on this computer from the Agent Manager phone app, end-to-end encrypted. On Android, install it from the website's <a href="https://cmc.moe/en/download/">download page</a>; on iPhone, use the TestFlight link on the same page. For now, the phone app doesn't show accounts that have only Antigravity, and can't send messages to Antigravity.</td>
   </tr>
 </table>
 
@@ -173,7 +173,7 @@ Intel Macs and Windows on Arm aren't supported. Each running account uses memory
 
 You also need:
 
-- **A Claude account for each account, or a ChatGPT account to sign in to Codex with.** Claude Manager runs Claude Code and OpenAI Codex; it doesn't replace them. The sandbox installs them from Anthropic and OpenAI, and you sign in to your own account there.
+- **At least one of these for each account: a Claude account; a ChatGPT account, for Codex; or a Gemini API key or Google account, for Antigravity.** Claude Manager runs Claude Code, OpenAI Codex and Google Antigravity; it doesn't replace them. The sandbox installs them from Anthropic, OpenAI and Google, and you sign in there with your own account or key. For Antigravity, we suggest an API key first. Google may turn off Antigravity if its terms are broken. Some people also say it was turned off for them though they only used the official program, and that they weren't told why.
 - **A Claude Manager sign-in.** Sign in with a code sent to your email, or with GitHub, Google or a passkey through `cmc.moe`. This account service is operated separately and isn't part of this repository.
 - **A proxy server** for each account. Several accounts can share one.
 - **An internet connection**, to sign in, download the Linux base image and get updates.
@@ -227,9 +227,9 @@ A background service, `cm-daemon`, owns all state: settings, accounts, their vir
 
 | Path | What it is |
 |---|---|
-| `apps/desktop` | The desktop app: React interface (`src/`) and Tauri shell (`src-tauri/`, crate `cm-desktop`); `guest/claude-gui` is the Claude Code plugin that connects a session to the app's conversation view, and `guest/codex` the relay to Codex's resident server. |
+| `apps/desktop` | The desktop app: React interface (`src/`) and Tauri shell (`src-tauri/`, crate `cm-desktop`); `guest/claude-gui` is the Claude Code plugin that connects a session to the app's conversation view, `guest/codex` the relay to Codex's resident server, and `guest/agy` the relay to Antigravity. |
 | `crates/cm-daemon` | The background service. |
-| `crates/cm-cli` | The `cm` command line tool, and the `claudeN` and `codexN` commands. |
+| `crates/cm-cli` | The `cm` command line tool, and the `claudeN`, `codexN` and `agyN` commands. |
 | `crates/cm-client` | Client side of the service's local connection: starts the service when needed, calls, events, streams. |
 | `crates/cm-proto` | The protocol between the service and its clients: framing, methods, events, error codes, TypeScript types. |
 | `crates/cm-model` | Domain types and validation, without I/O. |
@@ -264,7 +264,7 @@ The design documents are in [`docs/`](docs/), written in Traditional Chinese. [`
 - **Sent to sign you in**: the background service talks to the Claude Manager account service at `cmc.moe` to sign you in and keep you signed in: it sends your email and sign-in codes, the name and picture you set, a random ID for this computer, the app version, platform and interface language, and each account's ID and name.
 - **Only when you use them**: reports you send, pages published from an account as share links, and phone remote messages (which are end-to-end encrypted) go through it only when you use those features.
 - **Monitored seats**: if Claude in an account signs in with a Claude seat that the service has registered for monitoring, such as a Team seat from a provider, the app also reports that seat's status and usage, never its conversations or files, and shows a notice in the app ([`docs/monitoring.md`](docs/monitoring.md)).
-- **Never sent**: your conversations, prompts, files and code never go to the account service; each account reaches Anthropic and OpenAI through its own proxy server.
+- **Never sent**: your conversations, prompts, files and code never go to the account service; each account reaches Anthropic, OpenAI and Google through its own proxy server.
 - **From GitHub**: updates and the Linux base image.
 
 See [Privacy and data](https://cmc.moe/en/docs/help/privacy/).
@@ -275,7 +275,7 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Trademarks
 
-Claude Manager is an independent project and is not affiliated with, sponsored by or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic, PBC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Other product names and logos shown in the app belong to their owners.
+Claude Manager is an independent project and is not affiliated with, sponsored by or endorsed by Anthropic, OpenAI or Google. Claude and Claude Code are trademarks of Anthropic, PBC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Google and Gemini are trademarks of Google LLC. Antigravity and other product names and logos shown in the app belong to their owners.
 
 ## License
 

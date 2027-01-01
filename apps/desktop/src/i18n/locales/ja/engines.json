@@ -25,14 +25,29 @@
       "needsAuthorization": "一度の承認が必要",
       "ended": "サインインの期限切れ",
       "signedOut": "未サインイン",
-      "api": "API でサインイン",
       "unsure": "サインイン状況は不明"
+    },
+    "with": {
+      "api": "API でサインイン",
+      "token": "長期トークンでサインイン",
+      "unsure": "サインイン済み（方法は不明）"
+    },
+    "terminal": {
+      "api": "ターミナルでのみ API でサインイン",
+      "token": "ターミナルでのみ長期トークンでサインイン"
     },
     "authorizedAs": "{email} を承認済み",
     "noEmail": "サインイン中のアカウント",
     "known": {
       "api": "会話ではデスクトップ版の API サインインを使えません。別に Claude アカウントでサインインしてください。",
-      "unsure": "デスクトップ版の Code タブで会話を始めると、サインインしているか分かります。"
+      "unsure": "デスクトップ版の Code タブで会話を始めると、サインインしているか分かります。",
+      "cli": "Claude アカウントに切り替えるには、先に settings.json や環境変数のキーを外してください。",
+      "terminal": "会話では ~/.bashrc などのファイルの設定を読み取れません。同じ設定を ~/.claude/settings.json の env に書くと、会話でも使えます。",
+      "declinedKey": "このアカウントには API キー（ANTHROPIC_API_KEY）が設定されていますが、Claude Code での使用を許可していません。使うには、ターミナルで claude を開き、/config と入力して「Use custom API key」をオンにしてください。",
+      "still": {
+        "api": "それでもうまくいかない場合は、~/.claude/settings.json か環境変数にあるキーとゲートウェイの URL を確認してください。",
+        "token": "それでもうまくいかない場合は、~/.claude/settings.json か環境変数にある長期トークンを確認し、期限切れなら新しいものに替えてください。"
+      }
     },
     "action": {
       "authorize": "承認",
@@ -54,7 +69,9 @@
       "titleCli": "CLI の {email} からサインアウトしますか？",
       "bodyDesktop": "デスクトップ版を再び使うには、もう一度承認が必要です。デスクトップ版自体のサインインはそのままです。",
       "bodyCli": "CLI を再び使うには、サインインし直す必要があります。",
-      "needsRunning": "アカウントの実行中のみ可能"
+      "needsRunning": "アカウントの実行中のみ可能",
+      "titleCliKind": "CLI に保存されたサインインからサインアウトしますか？",
+      "bodyCliKind": "settings.json や環境変数のキーはそのまま残り、ある間は会話で引き続き使われます。"
     },
     "need": {
       "region": "会話エンジン",
@@ -179,8 +196,17 @@
         "both": "別々のアカウント、両方使える",
         "bothUnauthorized": "別々のアカウント、デスクトップ版は未承認",
         "changed": "デスクトップ版のアカウントが変わった",
+        "cliApi": "API のみ、アカウントのサインインなし",
+        "cliApiBefore": "API、以前のアカウントは期限切れ",
         "cliEnded": "CLI のサインインの期限切れ",
+        "cliEndedKeyDeclined": "CLI のサインインの期限切れ、API キーの使用は未許可",
+        "cliEndedTerminal": "CLI のサインインの期限切れ、キーは .bashrc のみ",
+        "cliKeyDeclined": "未サインイン、API キーの使用は未許可",
+        "cliKeyUnasked": "API キーあり、Claude Code は未確認",
         "cliOnly": "CLI のみ",
+        "cliTerminal": "キーは .bashrc のみ",
+        "cliToken": "長期トークン",
+        "cliUnsure": "サインイン済み、方法は不明",
         "desktopApi": "デスクトップ版のみ（API でサインイン）",
         "desktopEnded": "デスクトップ版の承認の期限切れ",
         "desktopOnly": "デスクトップ版のみ（未承認）",

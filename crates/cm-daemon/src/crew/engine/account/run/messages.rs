@@ -6,7 +6,7 @@ use cm_proto::chat::limits::MAX_OTHER_CHARS;
 use cm_proto::chat::{
     CardAnswer, ChatAction, ChatCommand, QuestionAnswer, QueuedMessage, SendWhen,
 };
-use cm_proto::{ApiError, ErrorCode};
+use cm_proto::{ApiError, CrewSpeaker, ErrorCode};
 use tokio::time::Instant;
 
 use super::super::super::{End, Message, Output, Start, ends, frame};
@@ -37,6 +37,9 @@ impl Run<'_> {
         if self.pause_at.is_some() {
             // Not read: it goes with the next start.
             return None;
+        }
+        if matches!(message.from, CrewSpeaker::You | CrewSpeaker::Lead) {
+            self.broken_off = 0;
         }
         self.held.push_back(Held::message(message, interrupt));
         if self.waits_for.as_deref() == Some(IN_TERMINAL) {

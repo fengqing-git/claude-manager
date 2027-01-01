@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useChatStore } from '@/features/claudeChat/chatStore';
-import { showChat } from '@/features/claudeChat/chatTestKit';
+import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { apiError } from '@/ipc/errors';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useHostRefusals } from './hostRefusal';
@@ -54,6 +54,28 @@ describe('the toggle of the hidden conversation list', () => {
     const { onScreen } = await open();
     refuse(onScreen);
     expect(dot()).toBeNull();
+  });
+
+  it('says nothing of the one whose terminal is on screen, for as long as it is that', async () => {
+    const { openTab, holdSession } = useTerminalStore.getState();
+    const session = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const chat = openTab(1, 'claude', '/work', { chat: true, provider: 'codex', resume: session });
+    showChat(chat, { sessionId: session, hasUnseenEnd: true });
+    const terminal = openTab(1, 'shell', '/work', {
+      continues: { provider: 'codex', session, folder: '/work' },
+    });
+    renderWithProviders(
+      <PanelToggle slot={1} active={terminal} controls="list" isShown={false} onPress={() => {}} />,
+    );
+    await screen.findByRole('button', { name: /對話列表/ });
+    expect(dot()).toBeNull();
+    act(() => patchChat(chat, { sessionId: 'another' }));
+    expect(dot()).toBe('unseen');
+    // Until its agent says which conversation it is, the tab does.
+    act(() => patchChat(chat, { sessionId: null }));
+    expect(dot()).toBeNull();
+    act(() => holdSession(chat, 'another'));
+    expect(dot()).toBe('unseen');
   });
 
   it('has none while the list is there to say it', async () => {

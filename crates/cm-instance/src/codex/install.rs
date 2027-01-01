@@ -1,5 +1,6 @@
-//! Getting OpenAI's package into Linux: what the script (`install.sh`) is told, one run of it,
-//! and what it says of how far it is.
+//! Getting OpenAI's package into Linux: what the script (`install.sh`, `pieces.sh` and
+//! `unpack.sh`, one after another) is told, one run of it, and what it says of how far it is.
+//! agy's installer goes the same way (`crate::agy`), with a script of its own around `pieces.sh`.
 //!
 //! A run that is cut off loses nothing: the next one goes on where it stopped. It has a scope of
 //! its own, as the desktop apps' installs do (`desktop::scope`), so that all of it can be ended
@@ -26,6 +27,12 @@ const EXIT_NO_ROOM: u32 = 20;
 const EXIT_NO_PACKAGE: u32 = 21;
 const EXIT_MOUNTED: u32 = 22;
 const TAIL_LINES: usize = 3;
+const SCRIPT: &str = concat!(
+    include_str!("common.sh"),
+    include_str!("install.sh"),
+    include_str!("pieces.sh"),
+    include_str!("unpack.sh"),
+);
 
 /// One of a release's packages.
 #[derive(Debug, Clone, Copy)]
@@ -88,21 +95,21 @@ pub(super) fn install_script(source: &Source<'_>) -> String {
             ("unpacked", unpacked.as_str()),
             ("packages", packages.as_str()),
         ],
-        concat!(include_str!("common.sh"), include_str!("install.sh")),
+        SCRIPT,
     )
 }
 
-/// `script` for `sh -c` as root, started in the scope; as it is where systemd cannot run it.
-fn in_scope(script: &str) -> String {
+/// `script` for `sh -c` as root, started in the scope `unit`; as it is where systemd cannot run it.
+fn in_scope(unit: &str, script: &str) -> String {
     let script = cm_guest::quote(script);
     format!(
-        "if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n    exec systemd-run --scope --quiet --collect --unit={UNIT} -p CPUWeight=20 -p IOWeight=20 -- sh -c {script}\nfi\nexec sh -c {script}\n"
+        "if command -v systemd-run >/dev/null 2>&1 && [ -d /run/systemd/system ]; then\n    exec systemd-run --scope --quiet --collect --unit={unit} -p CPUWeight=20 -p IOWeight=20 -- sh -c {script}\nfi\nexec sh -c {script}\n"
     )
 }
 
 /// Kills whatever runs in the scope, waits for it to be gone and for systemd to forget the unit,
 /// whose name the next run needs.
-const STOP: &str = r#"command -v systemctl >/dev/null 2>&1 || { echo stopped; exit 0; }
+pub(crate) const STOP: &str = r#"command -v systemctl >/dev/null 2>&1 || { echo stopped; exit 0; }
 waited=0
 wait_more() {
     if [ "$waited" -ge 30 ]; then
@@ -134,7 +141,7 @@ fn stop_script() -> String {
 
 /// How one run of the script ended.
 #[derive(Debug)]
-pub(super) enum Ended {
+pub(crate) enum Ended {
     Installed,
     /// Worth another attempt; whether this one brought anything in.
     Stopped {
@@ -154,6 +161,25 @@ pub(super) async fn attempt(
     deadline: Instant,
     progress: impl FnMut(u8) + Send + 'static,
 ) -> Ended {
+    run(
+        client,
+        UNIT,
+        &install_script(&Source::official()),
+        deadline,
+        progress,
+    )
+    .await
+}
+
+/// [`attempt`] with any maker's `script` that says and ends what `install.sh` does, in the scope
+/// `unit`.
+pub(crate) async fn run(
+    client: &GuestClient,
+    unit: &str,
+    script: &str,
+    deadline: Instant,
+    progress: impl FnMut(u8) + Send + 'static,
+) -> Ended {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let options = RunOpts {
         sudo: true,
@@ -161,7 +187,7 @@ pub(super) async fn attempt(
         max_output: 16 * 1024,
         on_line: Some(follow(Arc::clone(&heard), progress)),
     };
-    let script = in_scope(&install_script(&Source::official()));
+    let script = in_scope(unit, script);
     // Dropped before the script ends, it only kills its `sudo`.
     let output = client
         .run_with_input_ended_on_drop(&script, Bytes::new(), options)
@@ -172,23 +198,26 @@ pub(super) async fn attempt(
 
 /// Ends what an attempt that was cut off left running in Linux.
 pub(super) async fn stop(client: &GuestClient) -> Result<()> {
+    let action = "stopping an earlier installation of Codex";
+    end(client, &stop_script(), action).await
+}
+
+/// Runs [`STOP`], which `script` has with the name of its scope.
+pub(crate) async fn end(client: &GuestClient, script: &str, action: &'static str) -> Result<()> {
     let options = RunOpts {
         sudo: true,
         timeout: STOP_TIMEOUT,
         max_output: 4 * 1024,
         ..RunOpts::default()
     };
-    let output = client.run(&stop_script(), options).await?;
+    let output = client.run(script, options).await?;
     let answer = output.stdout_text();
     let detail = match (output.status.is_success(), answer.trim()) {
         (true, "stopped") => return Ok(()),
         (true, "running") => "it is still running".to_owned(),
         _ => format!("{:?}: {}", output.status, excerpt(&output.stderr_text())),
     };
-    Err(InstanceError::GuestCommand {
-        action: "stopping an earlier installation of Codex",
-        detail,
-    })
+    Err(InstanceError::GuestCommand { action, detail })
 }
 
 /// What the script said so far.
@@ -288,6 +317,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
+    use sha2::{Digest as _, Sha256};
+
     use super::*;
 
     /// `systemctl` says `active` and `loaded` as many times as the files of these names say;
@@ -346,12 +377,30 @@ esac
         let (_, piece) = install.split_once("\nfetch_piece='\n").unwrap();
         let (piece, _) = piece.split_once("\n'\n").unwrap();
         assert!(!piece.contains('\''), "the word would end there");
-        for script in [install.as_str(), piece, &in_scope(&install), &stop_script()] {
+        for script in [
+            install.as_str(),
+            piece,
+            &in_scope(UNIT, &install),
+            &stop_script(),
+        ] {
             let mut command = Command::new("/bin/sh");
             command.args(["-n", "-c", script]);
             let output = cm_platform::std_child_output(&mut command).unwrap();
             assert!(output.status.success(), "{output:?} {script}");
         }
+    }
+
+    /// agy's installer has a part of it too: whoever changes that changes what Codex runs.
+    #[test]
+    fn what_codex_runs_is_word_for_word_what_it_was() {
+        let digest: String = Sha256::digest(SCRIPT)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(
+            digest,
+            "0fde016469ae841219e8cf895129184755cbe4b23335e83cc6243331004ba945"
+        );
     }
 
     #[test]
@@ -375,7 +424,7 @@ esac
     fn it_runs_in_a_scope_of_its_own_behind_everything_else() {
         let script = "echo \"it's $0\"; printf '%s\\n' '# cm-codex: install'";
         // The scope only applies with systemd running, which this computer may not have.
-        let scoped = in_scope(script).replace("[ -d /run/systemd/system ]", "true");
+        let scoped = in_scope(UNIT, script).replace("[ -d /run/systemd/system ]", "true");
         let (said, log) = run(&scoped, 0, 0);
         assert_eq!(said, "it's sh\n# cm-codex: install\n");
         let options = "<--scope> <--quiet> <--collect> <--unit=cm-codex-install>";
@@ -383,7 +432,7 @@ esac
         let expected = format!("systemd-run {options} {weights} <--> <sh> <-c>");
         assert!(log.starts_with(&expected), "{log}");
 
-        let plain = in_scope(script).replace("[ -d /run/systemd/system ]", "false");
+        let plain = in_scope(UNIT, script).replace("[ -d /run/systemd/system ]", "false");
         assert_eq!(run(&plain, 0, 0), (said, String::new()));
     }
 

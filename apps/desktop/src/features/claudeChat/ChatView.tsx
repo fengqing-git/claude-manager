@@ -18,6 +18,7 @@ import { Composer, type ComposerHandle } from './Composer';
 import { showChatPane } from './chatActions';
 import { type ChatItem, isWaitedFor, openCards } from './chatModel';
 import { useChatStore } from './chatStore';
+import { asDraft, readDraft } from './draft/draftStore';
 import { EmptyChat } from './EmptyChat';
 import { useHistoryStore } from './history/historyStore';
 import { PastUnread } from './history/PastUnread';
@@ -157,7 +158,8 @@ export function ChatView({
     );
   }, [isActive, tabId, handoverSerial]);
 
-  const branching = useMemo(() => ({ readDraft: () => composer.current?.read() ?? null }), []);
+  // From where it is kept: by the time it is asked for, another tab may be in view.
+  const branching = useMemo(() => ({ readDraft: () => asDraft(readDraft(tabId)) }), [tabId]);
   const canBranch = canDo(useTabProvider(tabId), 'branch');
 
   // Typing anywhere in the view goes to the message box.
@@ -235,7 +237,7 @@ export function ChatView({
                     readDraft={branching.readDraft}
                     onClosed={returnFocus}
                   />
-                  <RecoveryNote tabId={tabId} />
+                  <RecoveryNote tabId={tabId} onFocusLost={returnFocus} />
                   <StartPromptNote tabId={tabId} />
                   <ToolsNote tabId={tabId} />
                   {preview && <PreviewBar tabId={tabId} preview={preview} />}

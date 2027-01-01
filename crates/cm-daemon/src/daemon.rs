@@ -48,6 +48,10 @@ pub(crate) struct Daemon {
     pub(crate) claude_models: crate::claude_models::ClaudeLists,
     /// Each account's Codex.
     pub(crate) codex: Arc<crate::codex::Accounts>,
+    /// Each account's Antigravity.
+    pub(crate) antigravity: Arc<dyn crate::providers::accounts::ProviderAccounts>,
+    /// The same, for what keeps it going.
+    pub(crate) agy: Arc<crate::agy::Accounts>,
     pub(crate) endpoints: Endpoints,
     /// The Claude Manager sign-in.
     pub(crate) auth: Arc<crate::auth::Auth>,
@@ -183,6 +187,7 @@ pub(crate) struct DaemonParts {
     pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
     pub(crate) regions: Arc<crate::region::Regions>,
     pub(crate) codex: Arc<crate::codex::Accounts>,
+    pub(crate) agy: Arc<crate::agy::Accounts>,
     pub(crate) recovered_from_crash: bool,
     /// The previous daemon stopped running accounts for an update.
     pub(crate) stopped_for_update: bool,
@@ -319,7 +324,10 @@ impl Daemon {
             team: Arc::clone(&team),
             linux: Arc::clone(&accounts) as Arc<dyn crate::team::Linux>,
             codex: Arc::clone(&parts.codex) as Arc<dyn crate::codex::CodexAccounts>,
+            antigravity: Arc::clone(&parts.agy)
+                as Arc<dyn crate::providers::accounts::ProviderAccounts>,
             data: parts.paths.data_dir().to_owned(),
+            home: parts.mcp.home().to_owned(),
             language: {
                 let preferences = parts.preferences.subscribe();
                 Box::new(move || {
@@ -447,6 +455,9 @@ impl Daemon {
             engine_offers: parts.engine_offers,
             claude_models: crate::claude_models::ClaudeLists::default(),
             codex: parts.codex,
+            antigravity: Arc::clone(&parts.agy)
+                as Arc<dyn crate::providers::accounts::ProviderAccounts>,
+            agy: parts.agy,
             logins: parts.logins,
             engine_places: parts.engine_places,
             endpoints: parts.endpoints,
@@ -483,6 +494,7 @@ impl Daemon {
         });
         daemon.regions.bind(&daemon);
         daemon.codex.bind(&daemon);
+        daemon.agy.bind(&daemon);
         daemon.chat_archive.bind(Arc::downgrade(&daemon));
         let opener = Arc::new(crate::chat::handle::DaemonOpener {
             daemon: Arc::downgrade(&daemon),
@@ -501,15 +513,35 @@ impl Daemon {
                     .mcp_bridge()
             }),
         );
-        let codex =
-            crate::chat::codex::CodexStarter::new(opener, daemon.codex.clone(), Arc::new(servers));
+        let codex = crate::chat::codex::CodexStarter::new(
+            opener.clone(),
+            daemon.codex.clone(),
+            Arc::new(servers),
+        );
+        let accounts_of = Arc::downgrade(&daemon);
+        let tools = crate::mcp::agy::opening::Tools::new(
+            Arc::clone(&daemon.mcp),
+            Box::new(move |id| Some(Arc::new(accounts_of.upgrade()?.instances.get(id)?))),
+        );
+        let paths = daemon.paths.clone();
+        let antigravity = crate::chat::agy::AgyStarter::new(
+            opener,
+            Arc::clone(&daemon.antigravity),
+            Arc::new(daemon.store.clone()),
+            Arc::new(move |account| paths.instance_dir(account)),
+            Arc::clone(&daemon.chat.in_terminal) as Arc<dyn crate::chat::agy::Elsewhere>,
+            Arc::new(tools),
+        );
         daemon
             .chat
             .use_starter(Arc::new(crate::chat::by_provider::ByProvider::new(
                 Arc::new(claude),
                 Arc::new(codex),
+                Arc::new(antigravity),
             )));
         accounts.bind(Arc::downgrade(&daemon));
+        let linux = Arc::new(Arc::downgrade(&daemon));
+        daemon.chat.in_terminal.look_with(linux);
         daemon.mcp.bind_crew(Arc::clone(&daemon.crew));
         daemon.mcp.bind_chats(&daemon.chat);
         daemon.mcp.bind_ssh(Arc::clone(&daemon.ssh_servers));
@@ -534,6 +566,7 @@ impl Daemon {
                 chat.recall_desktop_modes().await;
             }
         });
+        tokio::spawn(crate::chat::account_copy::finish(Arc::downgrade(&daemon)));
         daemon
     }
 

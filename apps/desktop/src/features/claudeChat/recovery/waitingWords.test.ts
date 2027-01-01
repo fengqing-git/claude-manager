@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { QueuedMessage } from '@/gen/proto';
 import { withAttachments } from '../attachmentNote';
+import { REPORT_HEAD } from '../subSession/subSessionModel';
 import { MAX_QUEUE_PREVIEW_CHARS } from '../viewer/limits';
 import { waitingWords } from './waitingWords';
 
@@ -35,6 +36,7 @@ it('gives none when one is not whole here, or is not the person’s', () => {
     queued('look', { images: [image as QueuedMessage['images'][number]] }),
     queued('長'.repeat(MAX_QUEUE_PREVIEW_CHARS)),
     queued(FROM_PLUGIN),
+    queued(`${REPORT_HEAD} “Tests” is done: all green.`),
   ];
   for (const other of others) expect(waitingWords([queued('first'), other])).toBeNull();
   expect(waitingWords([queued('長'.repeat(MAX_QUEUE_PREVIEW_CHARS - 1))])).toHaveLength(1);

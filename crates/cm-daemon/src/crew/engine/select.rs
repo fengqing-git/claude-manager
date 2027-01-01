@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use super::account::{self, Accounts, DaemonAccounts};
 use super::codex::{self, Fallbacks};
 use super::host::Host;
-use super::{End, Engine, Input, Output, RunSpec, program};
+use super::{End, Engine, Input, Output, Places, RunSpec, program};
 use crate::crew::workers::SignIn;
 use crate::daemon::Daemon;
 use crate::store_handle::StoreHandle;
@@ -69,7 +69,8 @@ impl Engines {
         match &sign_in.worker {
             TeamMemberRef::Account(account) => {
                 self.has_account(*account)?;
-                match self.accounts.trouble(*account, sign_in.engine()) {
+                let trouble = self.accounts.trouble(*account, sign_in.engine());
+                match trouble.await {
                     Some(problem) => Err(Unfit {
                         problem,
                         detail: account::words(Provider::Claude, problem).into(),
@@ -80,6 +81,10 @@ impl Engines {
             TeamMemberRef::Codex(account) => {
                 self.has_account(*account)?;
                 account::codex_fitness(&*self.accounts, *account).await
+            }
+            TeamMemberRef::Antigravity(account) => {
+                self.has_account(*account)?;
+                account::antigravity_fitness(&*self.accounts, *account).await
             }
             TeamMemberRef::Agent(id) => {
                 let agent = match self.host.agent(id).await {
@@ -125,8 +130,10 @@ impl Engines {
         output: mpsc::Sender<Output>,
     ) -> End {
         let id = match &spec.worker {
-            // `account::run` takes which of its two programs it is from the worker.
-            TeamMemberRef::Account(account) | TeamMemberRef::Codex(account) => {
+            // `account::run` takes which of its programs it is from the worker.
+            TeamMemberRef::Account(account)
+            | TeamMemberRef::Codex(account)
+            | TeamMemberRef::Antigravity(account) => {
                 let account = *account;
                 return account::run(&*self.accounts, account, spec, input, output).await;
             }
@@ -165,9 +172,23 @@ impl Engine for Engines {
             .map_or(usize::MAX, |chat| chat.member_chat_room())
     }
 
+    fn places(&self, worker: &TeamMemberRef) -> Option<Places> {
+        match worker {
+            TeamMemberRef::Antigravity(account) => {
+                account::antigravity_places(&*self.accounts, *account)
+            }
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Agent(_)
+            | TeamMemberRef::Unknown => None,
+        }
+    }
+
     fn is_live(&self, worker: &TeamMemberRef) -> bool {
         match worker {
-            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) => true,
+            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Antigravity(_) => {
+                true
+            }
             TeamMemberRef::Unknown => false,
             TeamMemberRef::Agent(id) => match self.host.kind(id) {
                 Some(HostAgentKind::ClaudeCode) => true,

@@ -287,6 +287,9 @@ pub(super) fn answer(
     if let Some(reply) = super::fake_codex::answer(os, script, is_root) {
         return reply;
     }
+    if let Some(reply) = super::fake_agy::answer(os, script, input, is_root) {
+        return reply;
+    }
     let Some(kind) = Script::recognise(script) else {
         return Reply {
             stderr: "fake guest: unknown script\n".into(),
@@ -508,6 +511,9 @@ pub(super) fn answer(
                     true => os.second_email = None,
                     false => os.signed_in_email = None,
                 }
+            }
+            if script.contains(r#""action":"finishFirstStart""#) {
+                os.is_before_first_start = false;
             }
             Reply::ok(engine_place(os, script))
         }
@@ -804,7 +810,7 @@ pub(super) fn archive_copier_mode(script: &str) -> Option<bool> {
 }
 
 /// Like the copier: identifying answers with the address `~/.claude.json` holds and how many
-/// worktrees Codex has; a copy fails, as the fake guest has no disks to copy.
+/// worktrees Codex and agy have; a copy fails, as the fake guest has no disks to copy.
 fn archive_copier(os: &GuestOs, script: &str) -> Reply {
     let failed = |error: &str| Reply {
         stdout: format!(
@@ -813,7 +819,9 @@ fn archive_copier(os: &GuestOs, script: &str) -> Reply {
         ),
         ..Reply::code(1)
     };
+    let is_agy_theirs = script.contains(r#""agyIsTheirs":true"#);
     match archive_copier_mode(script) {
+        Some(_) if os.is_agy_in_keyring && !is_agy_theirs => failed("agy_sign_in_in_keyring"),
         Some(true) => {
             let mut account = serde_json::Map::new();
             if let Some(email) = &os.signed_in_email {
@@ -822,7 +830,9 @@ fn archive_copier(os: &GuestOs, script: &str) -> Reply {
             Reply::ok(format!(
                 "{}\n",
                 serde_json::json!({"schema": 1, "complete": true, "account": account,
-                    "codexWorktrees": os.codex_worktrees})
+                    "codexWorktrees": os.codex_worktrees,
+                    "agyWorktrees": if is_agy_theirs { 0 } else { os.agy_worktrees },
+                    "agySignInGoesAlong": os.is_agy_in_keyring})
             ))
         }
         Some(false) => failed("archive_copy_failed"),
@@ -875,7 +885,7 @@ fn sign_ins(os: &GuestOs) -> String {
     if let Some(email) = &os.signed_in_email {
         own["email"] = email.clone().into();
     }
-    let mut found = serde_json::json!({"cli": own});
+    let mut found = serde_json::json!({"cli": own, "firstStart": os.is_before_first_start});
     if let Some(email) = &os.second_email {
         found["second"] = serde_json::json!({"login": "stored", "ended": false, "email": email});
     }

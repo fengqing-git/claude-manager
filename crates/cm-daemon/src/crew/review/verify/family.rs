@@ -21,6 +21,8 @@ impl State {
         let agent = match worker {
             TeamMemberRef::Account(_) => return Some(Family::Claude),
             TeamMemberRef::Codex(_) => return Some(Family::Gpt),
+            // Its own; it has others' models too, whose names say so.
+            TeamMemberRef::Antigravity(_) => return Some(Family::Gemini),
             TeamMemberRef::Agent(agent) => agent,
             TeamMemberRef::Unknown => return None,
         };

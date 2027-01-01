@@ -238,7 +238,10 @@ impl Live {
                 }
                 ApiResponse::OpenChatTerminal(opened)
             }
-            Err(error) => return Err(error.to_remote()),
+            Err(error) => {
+                let known = self.dispatcher.granted().known();
+                return Err(error.for_known(known).to_remote());
+            }
         };
         response.encode().map_err(|error| {
             match error {

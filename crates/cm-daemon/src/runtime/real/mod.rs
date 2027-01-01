@@ -1,6 +1,7 @@
 //! Accounts as real Linux VMs: one cm-instance runtime per account, sharing a hypervisor,
 //! the base image cache, and the sleep detector.
 
+mod agy;
 mod attachment_access;
 mod attachments;
 mod boot;
@@ -218,6 +219,7 @@ impl RealRuntime {
             report: Arc::clone(&report),
             signed_in: Mutex::new(None),
             engines: Mutex::new(None),
+            first_start: crate::engines::FirstStart::default(),
             mcp: crate::mcp::AccountBridge::new(instance.id),
             desktop: self.desktop.clone(),
             closing,
@@ -250,13 +252,20 @@ pub(crate) struct RealAccount {
     /// plan (for listed seats), nothing shows or logs it.
     signed_in: Mutex<Option<SignedInAccount>>,
     /// The account's sign-ins as last read from this boot or the one before.
-    engines: Mutex<Option<cm_proto::ClaudeEngines>>,
+    engines: Mutex<Option<LastRead>>,
+    first_start: crate::engines::FirstStart,
     /// The account's side of the MCP bridge, kept across hub restarts.
     mcp: Arc<crate::mcp::AccountBridge>,
     /// Claude Desktop's display program, as the app ships it.
     desktop: Option<DesktopAssets>,
     /// Ends the tasks that follow this account.
     closing: CancellationToken,
+}
+
+struct LastRead {
+    engines: cm_proto::ClaudeEngines,
+    /// By an earlier daemon: enough where Linux does not say, but no start relies on it.
+    is_earlier: bool,
 }
 
 impl Drop for RealAccount {
@@ -289,11 +298,12 @@ impl RealAccount {
         workspace: std::path::PathBuf,
         cancel: &CancellationToken,
         progress: Option<cm_instance::ExportProgress>,
+        agy: cm_instance::WhoseAgy,
         gate: cm_instance::ExportGate<'_>,
     ) -> Result<cm_instance::ExportedDisk, ApiError> {
         match self
             .runtime
-            .export_disk_without_sessions(workspace.clone(), cancel, progress, gate)
+            .export_disk_without_sessions(workspace.clone(), cancel, progress, agy, gate)
             .await
         {
             Ok(exported) => Ok(exported),
@@ -430,7 +440,8 @@ impl RealAccount {
     /// finishes a moment after its redirect). An ended sign-in, and Claude Desktop's where Claude
     /// Code has none, are told at once. Where nothing is stored each look asks Claude Code itself,
     /// so after a while they are fewer. Without Claude nothing is read or told: who was signed in
-    /// may still be on the disk.
+    /// may still be on the disk. Nor is anything told where Claude Code did not say what it works
+    /// with and somebody was named before: that stands until it does.
     pub(crate) fn refresh_signed_in(self: &Arc<Self>, attempts: u32) {
         if !self.runtime.has_claude() {
             return;
@@ -455,10 +466,17 @@ impl RealAccount {
                     let _ = account.read_engines().await;
                 }
                 match account.runtime.signed_in_account().await {
+                    Ok(Some(signed_in))
+                        if signed_in.is_unanswered && account.last_signed_in().is_some() =>
+                    {
+                        tracing::debug!(instance = %account.id, "Claude Code did not say what it works with; who was signed in before stands");
+                    }
                     Ok(Some(signed_in)) => {
                         let (is_from_desktop, has_ended) =
                             (signed_in.is_from_desktop, signed_in.has_login_ended);
+                        let is_sure = !signed_in.is_unanswered;
                         let found = match (is_from_desktop, has_ended) {
+                            _ if !is_sure => "Claude Code did not say what it works with",
                             (true, _) => "Claude Desktop is signed in, Claude Code is not",
                             (false, true) => "Claude Code's sign-in has ended",
                             (false, false) => "Claude Code is signed in",
@@ -476,7 +494,7 @@ impl RealAccount {
                             is_from_desktop,
                             has_ended,
                         });
-                        if !is_from_desktop && !has_ended {
+                        if !is_from_desktop && !has_ended && is_sure {
                             return;
                         }
                     }
@@ -498,16 +516,23 @@ impl RealAccount {
         });
     }
 
-    /// The account's sign-ins now, without one nobody has verified to be Claude Desktop's.
+    /// The account's sign-ins now, without one nobody has verified to be Claude Desktop's. Every
+    /// reading comes from here, so what Claude Code does not say in time is as it was everywhere.
     pub(super) async fn sign_ins(
         &self,
-    ) -> Result<cm_instance::SignIns, cm_instance::InstanceError> {
+    ) -> Result<crate::engines::Reading, cm_instance::InstanceError> {
         self.settle_unverified().await;
         let mut sign_ins = self.runtime.sign_ins().await?;
+        self.first_start.read(sign_ins.is_before_first_start);
         if let Some(expected) = self.services.unverified.expected(self.id) {
             sign_ins.withhold_own(&expected);
         }
-        Ok(sign_ins)
+        if sign_ins.is_unanswered {
+            tracing::info!(instance = %self.id, "Claude Code did not say what it works with; what was read before stands");
+        }
+        let last = self.last_read();
+        let last = last.as_ref().map(|last| &last.engines);
+        Ok(crate::engines::Reading::new(&sign_ins, last))
     }
 
     /// Verifies what an authorization left unverified: another account's sign-in than it was to
@@ -552,11 +577,17 @@ impl RealAccount {
     pub(crate) async fn read_engines(
         &self,
     ) -> Result<cm_proto::ClaudeEngines, cm_instance::InstanceError> {
+        self.reread_engines().await.map(|reading| reading.engines)
+    }
+
+    /// [`Self::read_engines`], for whoever says what they keep from starting.
+    pub(crate) async fn reread_engines(
+        &self,
+    ) -> Result<crate::engines::Reading, cm_instance::InstanceError> {
         match self.sign_ins().await {
-            Ok(sign_ins) => {
-                let engines = crate::engines::choice::view(&sign_ins);
-                self.saw_engines(engines.clone());
-                Ok(engines)
+            Ok(reading) => {
+                self.saw_engines(reading.engines.clone());
+                Ok(reading)
             }
             Err(error) => {
                 tracing::debug!(instance = %self.id, error = %Chain(&error), "cannot read the account's sign-ins");
@@ -566,8 +597,23 @@ impl RealAccount {
     }
 
     pub(super) fn saw_engines(&self, engines: cm_proto::ClaudeEngines) {
-        *self.engines.lock().unwrap_or_else(PoisonError::into_inner) = Some(engines.clone());
+        *self.last_read() = Some(LastRead {
+            engines: engines.clone(),
+            is_earlier: false,
+        });
         (self.report)(RuntimeUpdate::Engines(engines));
+    }
+
+    /// What an earlier daemon read of the account's sign-ins, where this one has not yet.
+    pub(crate) fn recall_engines(&self, engines: &cm_proto::ClaudeEngines) {
+        self.last_read().get_or_insert_with(|| LastRead {
+            engines: engines.clone(),
+            is_earlier: true,
+        });
+    }
+
+    fn last_read(&self) -> std::sync::MutexGuard<'_, Option<LastRead>> {
+        self.engines.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Nothing while Claude Code's own sign-in is to be verified.
@@ -575,10 +621,10 @@ impl RealAccount {
         if self.is_unverified() {
             return None;
         }
-        self.engines
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.last_read()
+            .as_ref()
+            .filter(|last| !last.is_earlier)
+            .map(|last| last.engines.clone())
     }
 
     pub(super) fn is_unverified(&self) -> bool {
@@ -591,18 +637,16 @@ impl RealAccount {
         &self,
         engine: cm_proto::ClaudeEngine,
     ) -> Result<(cm_instance::EnginePlace, cm_proto::ClaudeEngines), ApiError> {
-        let sign_ins = self
+        let reading = self
             .sign_ins()
             .await
             .map_err(|error| crate::engines::launch::failed(&error))?;
-        let engines = sign_ins.engines();
-        let view = crate::engines::choice::view(&sign_ins);
-        self.saw_engines(view.clone());
+        self.saw_engines(reading.engines.clone());
         let place = match engine {
             cm_proto::ClaudeEngine::Cli => cm_instance::EnginePlace::Own,
-            cm_proto::ClaudeEngine::Desktop => engines.desktop_place,
+            cm_proto::ClaudeEngine::Desktop => reading.desktop_place,
         };
-        Ok((place, view))
+        Ok((place, reading.engines))
     }
 
     /// Whom Claude Code says it is signed in as in `place`.
@@ -661,9 +705,9 @@ impl RealAccount {
             .map_err(|error| crate::engines::launch::failed(&error))
     }
 
-    /// The MCP connections the account's conversations hold open now.
+    /// How many of the account's places for MCP connections are taken.
     pub(crate) fn mcp_connections(&self) -> usize {
-        self.mcp.open_connections()
+        self.mcp.taken_places(&self.services.mcp)
     }
 
     pub(crate) fn mcp_bridge(&self) -> Arc<crate::mcp::AccountBridge> {

@@ -172,6 +172,7 @@ import type {
   FeedbackImageTarget,
   FeedbackReceipt,
   FeedbackTarget,
+  FillInLinks,
   FinishVoice,
   FolderCheck,
   FolderTarget,
@@ -263,6 +264,10 @@ import type {
   PreviewPlugin,
   PromptHistoryPage,
   PromptHistoryQuery,
+  ProviderModels,
+  ProviderRemoved,
+  ProviderStatus,
+  ProviderTarget,
   ProxyCheck,
   ProxyLink,
   ProxyLinkPreview,
@@ -285,6 +290,7 @@ import type {
   ResetParams,
   RestoreReport,
   RunningTasksQuery,
+  SaveProviderInstructions,
   SendAuthCode,
   SendBackCrewReview,
   SendCrewGoal,
@@ -310,6 +316,7 @@ import type {
   SetPluginAutoUpdate,
   SetPluginEnabled,
   SetPluginFolders,
+  SetProviderChatLimit,
   SetRemoteEnabled,
   SetSharePageEnabled,
   SetSharePageExpiry,
@@ -326,6 +333,7 @@ import type {
   SignIn,
   SignInOptions,
   SignInToCodex,
+  SignInToProvider,
   SignOutEngine,
   Snapshot,
   SshAccess,
@@ -363,6 +371,7 @@ import type {
   StoreStatus,
   SubmitEngineCode,
   SubmitFeedback,
+  SubmitProviderCode,
   SubSessionModels,
   SubSessionSwitches,
   SystemStatus,
@@ -663,8 +672,13 @@ export interface Methods {
   'conversations.index': { params: InstanceTarget; result: ConversationIndex };
   /** Puts the account's project folders in the person's order; an empty list undoes it. */
   'conversations.arrangeProjects': { params: ArrangeProjects; result: null };
-  /** Records which conversation a sub-session was started from, or forgets it. */
+  /** Puts a conversation under another as its sub-session, or takes it out; the latest counts. */
   'conversations.link': { params: LinkConversation; result: null };
+  /**
+   * Hands over links this window kept by itself: each counts only where the account never heard
+   * whose sub-session the conversation is.
+   */
+  'conversations.fillInLinks': { params: FillInLinks; result: null };
   'hardware.presets': { params: null; result: PresetSummary[] };
   /** The launch options an account can turn on for its `claude` sessions; fixed per daemon. */
   'claude.launchOptions': { params: null; result: ClaudeLaunchOption[] };
@@ -774,7 +788,7 @@ export interface Methods {
    * Refused with `reason`: `only_provider`, `conversations_running`, `crew_member` while its 協作
    * card has unfinished tasks, or `crew_lead` while it is at the goal called `goalTitle`.
    */
-  'instance.removeProvider': { params: RemoveProvider; result: InstanceView };
+  'instance.removeProvider': { params: RemoveProvider; result: ProviderRemoved };
   /** Starts Linux; `InstanceStatus.codex.signingIn` tells how it goes. */
   'codex.signIn': { params: SignInToCodex; result: CodexStatus };
   /** Opens the page of the sign-in under way in the account's browser again. */
@@ -790,6 +804,29 @@ export interface Methods {
   'codex.instructions': { params: InstanceTarget; result: ClaudeInstructions };
   /** Saves it, as `instructions.set` does Claude Code's. */
   'codex.saveInstructions': { params: SetClaudeInstructions; result: ClaudeInstructions };
+  /**
+   * Agents kept the general way: Antigravity. Starts Linux. A key is stored once this answers, and
+   * not tried first; how the other ways go is in `ProviderStatus.signingIn`.
+   */
+  'provider.signIn': { params: SignInToProvider; result: ProviderStatus };
+  /** Opens the page of the sign-in under way in the account's browser again. */
+  'provider.openSignInPage': { params: ProviderTarget; result: BrowserStatus };
+  /** Brings back the code that page showed. */
+  'provider.submitCode': { params: SubmitProviderCode; result: ProviderStatus };
+  'provider.cancelSignIn': { params: ProviderTarget; result: null };
+  /** Forgets the key or the account, whichever there is. */
+  'provider.signOut': { params: ProviderTarget; result: ProviderStatus };
+  /** Reads the sign-in, the models and the quota now; `instance_not_running` unless it runs. */
+  'provider.refresh': { params: ProviderTarget; result: ProviderStatus };
+  /** Puts `ProviderStatus.problem` aside, so that conversations open again; asks nobody. */
+  'provider.tryAgain': { params: ProviderTarget; result: ProviderStatus };
+  /** As last read; never starts Linux. */
+  'provider.models': { params: ProviderTarget; result: ProviderModels };
+  /** How many conversations have a program open at once; as usual without `limit`. */
+  'provider.setChatLimit': { params: SetProviderChatLimit; result: ProviderStatus };
+  /** `~/.gemini/GEMINI.md` in the account's Linux; as `instructions.get` in all else. */
+  'provider.instructions': { params: ProviderTarget; result: ClaudeInstructions };
+  'provider.saveInstructions': { params: SaveProviderInstructions; result: ClaudeInstructions };
   /** What the git guard took out of shared repositories, newest first. */
   'guard.list': { params: null; result: GuardItem[] };
   /** Puts a reverted change back; `guard_file_changed` when the file changed since. */
@@ -1211,6 +1248,7 @@ export const PROTOCOL_METHODS = [
   'conversations.index',
   'conversations.arrangeProjects',
   'conversations.link',
+  'conversations.fillInLinks',
   'hardware.presets',
   'claude.launchOptions',
   'claude.models',
@@ -1283,6 +1321,17 @@ export const PROTOCOL_METHODS = [
   'codex.models',
   'codex.instructions',
   'codex.saveInstructions',
+  'provider.signIn',
+  'provider.openSignInPage',
+  'provider.submitCode',
+  'provider.cancelSignIn',
+  'provider.signOut',
+  'provider.refresh',
+  'provider.tryAgain',
+  'provider.models',
+  'provider.setChatLimit',
+  'provider.instructions',
+  'provider.saveInstructions',
   'guard.list',
   'guard.restore',
   'port.list',

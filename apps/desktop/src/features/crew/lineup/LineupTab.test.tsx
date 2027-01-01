@@ -111,24 +111,27 @@ describe('陣容', () => {
     const view = open();
     const card = (await findCard('後端')).closest('li') as HTMLElement;
     const more = within(card).getByRole('button', { name: /增加一個/ });
-    await view.user.click(more);
-    await view.user.click(more);
+    const sent = () => view.call.mock.calls.filter(([method]) => method === 'crew.updateMember');
+    // The clock stands still between the steps, however long a busy machine takes for them.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    act(() => more.click());
+    await act(() => vi.advanceTimersByTimeAsync(REST_MS - 1));
+    act(() => more.click());
     expect(within(card).getByRole('textbox')).toHaveValue('6');
-    await waitFor(() =>
-      expect(view.call).toHaveBeenCalledWith('crew.updateMember', {
-        project: crewIds.app,
-        id: crewIds.backend,
-        member: expect.objectContaining({
-          name: '後端',
-          seats: 6,
-          tier: 'priority',
-          effort: 'high',
-        }),
-      }),
-    );
-    expect(view.call.mock.calls.filter(([method]) => method === 'crew.updateMember')).toHaveLength(
-      1,
-    );
+    await act(() => vi.advanceTimersByTimeAsync(REST_MS - 1));
+    expect(sent()).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    const member = { name: '後端', seats: 6, tier: 'priority', effort: 'high' };
+    expect(sent()).toEqual([
+      [
+        'crew.updateMember',
+        {
+          project: crewIds.app,
+          id: crewIds.backend,
+          member: expect.objectContaining(member),
+        },
+      ],
+    ]);
     view.unmount();
   });
 

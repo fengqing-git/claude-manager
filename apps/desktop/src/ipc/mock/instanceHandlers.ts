@@ -20,6 +20,7 @@ import {
   type ResourcesPatch,
   type TaskLimitChange,
 } from '../types';
+import { MOCK_AGY } from './agy/cases';
 import { chosenOptions } from './claudeOptions';
 import { newClaudeVersion, nextClaudeVersion } from './claudeVersion';
 import { copyRefusal } from './copyRestriction';
@@ -175,7 +176,10 @@ export function instanceHandlers(
         // As the daemon gives every new account: the fullscreen interface for `claudeN`.
         claudeOptions: ['fullscreen'],
         ...(claudeVersion ? { claudeVersion } : {}),
-        ...(params.hasCodex ? { hasClaude: params.hasClaude ?? true, hasCodex: true } : {}),
+        ...(params.hasCodex || params.hasAntigravity
+          ? { hasClaude: params.hasClaude ?? true, hasCodex: params.hasCodex ?? false }
+          : {}),
+        ...(params.hasAntigravity ? { hasAntigravity: true } : {}),
         avatar: null,
         ...place,
         sortOrder: Math.max(0, ...state.instances.map((other) => other.instance.sortOrder)) + 1,
@@ -191,6 +195,13 @@ export function instanceHandlers(
         lastError: null,
         ...(params.hasCodex
           ? { codex: { setup: { kind: 'waiting' }, signIn: { kind: 'unread' } } }
+          : {}),
+        ...(params.hasAntigravity
+          ? {
+              providers: [
+                { provider: MOCK_AGY, setup: { kind: 'waiting' }, signIn: { kind: 'unread' } },
+              ],
+            }
           : {}),
       },
       provisioned: false,

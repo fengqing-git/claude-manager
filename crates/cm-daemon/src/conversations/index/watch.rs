@@ -189,6 +189,7 @@ fn fingerprint(index: &ConversationIndex) -> Fingerprint {
 
 /// Keeps the watched lists current until the daemon stops.
 pub(crate) fn follow(daemon: &Arc<Daemon>) {
+    crate::agy::conversations::follow(daemon);
     let daemon = Arc::downgrade(daemon);
     tokio::spawn(async move {
         loop {

@@ -220,7 +220,10 @@ mod tests {
         let mut picked = typed;
         picked["providers"] = json!(["claude", "codex"]);
         let draft: DraftProxy = serde_json::from_value(picked).unwrap();
-        assert_eq!(draft.providers.as_deref(), Some(&Provider::ALL[..]));
+        assert_eq!(
+            draft.providers.as_deref(),
+            Some(&[Provider::Claude, Provider::Codex][..])
+        );
     }
 
     #[test]

@@ -1,7 +1,6 @@
 import { Archive, ArchiveRestore } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasCodex } from '@/features/codexAccount/codexModel';
 import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
@@ -10,6 +9,7 @@ import { isExportRestricted, useCopyRestrictionText } from '../copyRestriction';
 import { SandboxPlaceRows } from '../disk/SandboxPlaceRows';
 import { CreateAccountArchiveSheet } from '../transfer/CreateAccountArchiveSheet';
 import { ImportAccountArchiveSheet } from '../transfer/ImportAccountArchiveSheet';
+import { agentsToSignIn, namesInList } from '../transfer/leftBehind';
 import styles from './sections.module.css';
 
 const IDLE = ['stopped', 'failed'];
@@ -30,7 +30,10 @@ export function TransferSection({ view }: { view: InstanceView }) {
     if (missing) return t(`disks.missing.${missing.cause}.status`);
     if (state.kind === 'moving') return t('disks.account.exportLater');
     if (!ready) return t('accountTransfer.stopFirst');
-    return t(hasCodex(view) ? 'accountTransfer.codex.exportHint' : 'accountTransfer.exportHint');
+    const agents = agentsToSignIn(view.instance);
+    return agents.length > 0
+      ? t('providers.copy.exportHint', { names: namesInList(t, agents) })
+      : t('accountTransfer.exportHint');
   };
   return (
     <div className={styles.section}>

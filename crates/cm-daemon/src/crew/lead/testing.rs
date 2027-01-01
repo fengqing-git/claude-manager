@@ -20,7 +20,7 @@ use jiff::Timestamp;
 use super::{AWAY, BACKOFF, Leads, MENU, MOUNT, NOTE, RECORDS, Timing, goal_not_found, lock};
 use crate::crew::engine::{READY, ready_wait};
 use crate::crew::lead_port::{
-    CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate, LeadUsage,
+    CrewForLead, LeadChoice, LeadGoal, LeadGrant, LeadNews, LeadSteps, LeadUpdate, LeadUsage,
 };
 use crate::team::live::images::Image;
 
@@ -77,6 +77,7 @@ struct State {
     page: String,
     alone: Vec<(String, TeamMemberRef, LeadUsage)>,
     busy: HashMap<InstanceId, Busy>,
+    let_work: Vec<TeamMemberRef>,
 }
 
 /// An account whose Linux has, or had, more to do than it can.
@@ -157,6 +158,11 @@ impl FakeCore {
             is_archived: false,
         };
         lock(&self.0).goals.insert(id.into(), goal);
+    }
+
+    /// The person let `worker`'s program work in the project's folders.
+    pub fn let_work(&self, worker: TeamMemberRef) {
+        lock(&self.0).let_work.push(worker);
     }
 
     pub fn edit_goal(&self, id: &str, edit: impl FnOnce(&mut FakeGoal)) {
@@ -310,6 +316,13 @@ impl FakeCore {
         lock(&self.0).observed.clone()
     }
 
+    /// `worker` is at no limit any more, as its usage was read or the person said.
+    pub fn end_limits(&self, worker: &TeamMemberRef) {
+        lock(&self.0)
+            .observed
+            .retain(|(observed, is_trouble)| *is_trouble || observed != worker);
+    }
+
     fn with<T>(&self, goal: &str, look: impl FnOnce(&FakeGoal) -> T) -> Option<T> {
         lock(&self.0).goals.get(goal).map(look)
     }
@@ -318,7 +331,10 @@ impl FakeCore {
 fn claude_of(worker: &TeamMemberRef) -> Option<InstanceId> {
     match worker {
         TeamMemberRef::Account(account) => Some(*account),
-        TeamMemberRef::Codex(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => None,
+        TeamMemberRef::Codex(_)
+        | TeamMemberRef::Antigravity(_)
+        | TeamMemberRef::Agent(_)
+        | TeamMemberRef::Unknown => None,
     }
 }
 
@@ -445,6 +461,12 @@ impl CrewForLead for FakeCore {
         lock(&self.0).folders.clone()
     }
 
+    fn is_let_work(&self, _project: &str, worker: &TeamMemberRef, folder: &Path) -> bool {
+        let state = lock(&self.0);
+        let folder = folder.to_string_lossy();
+        state.let_work.contains(worker) && state.folders.iter().any(|own| *own == folder)
+    }
+
     fn handbook(&self, _project: &str) -> String {
         lock(&self.0).handbook.clone()
     }
@@ -502,11 +524,7 @@ impl CrewForLead for FakeCore {
         lock(&self.0).is_merging
     }
 
-    fn usage(
-        &self,
-        worker: &TeamMemberRef,
-        _choice: Option<cm_proto::ClaudeEngine>,
-    ) -> Vec<LeadUsage> {
+    fn usage(&self, worker: &TeamMemberRef, _choice: LeadChoice<'_>) -> Vec<LeadUsage> {
         let state = lock(&self.0);
         state.usage.get(worker).cloned().unwrap_or_default()
     }
@@ -542,7 +560,7 @@ impl CrewForLead for FakeCore {
     fn resting(
         &self,
         worker: &TeamMemberRef,
-        _choice: Option<cm_proto::ClaudeEngine>,
+        _choice: LeadChoice<'_>,
     ) -> Option<Option<Timestamp>> {
         let state = lock(&self.0);
         let is_limited = state
@@ -593,7 +611,7 @@ impl CrewForLead for FakeCore {
     fn observed(
         &self,
         worker: &TeamMemberRef,
-        _choice: Option<cm_proto::ClaudeEngine>,
+        _choice: LeadChoice<'_>,
         _until: Option<Timestamp>,
         problem: Option<cm_proto::CrewProblem>,
     ) {

@@ -8,6 +8,11 @@
 //! questions for the bridge, and a broadcast of what changed. It knows nothing of IPC:
 //! [`handlers`] and [`stream`] are the local protocol's side of it.
 
+pub(crate) mod account_copy;
+pub(crate) mod agy;
+mod agy_branch;
+mod agy_past;
+mod agy_recent;
 mod answered;
 mod archive;
 mod ask;
@@ -30,6 +35,7 @@ pub(crate) mod handlers;
 mod hidden;
 mod history;
 mod images;
+pub(crate) mod in_terminal;
 mod kept_messages;
 mod keys;
 pub(crate) mod known_controls;
@@ -84,6 +90,8 @@ mod worktree;
 mod worktree_paths;
 mod worktree_start;
 
+#[cfg(all(feature = "fake", unix))]
+pub(crate) use archive::sub_sessions_in;
 pub(crate) use archive::{Archive, DaemonArchive};
 #[cfg(all(test, feature = "fake", unix))]
 pub(crate) use archive::{Location, RecentPage, RecordPlace};
@@ -98,10 +106,11 @@ pub(crate) use phone_branch::{BranchWay, Branched, BranchedDraft, PhoneBranch};
 pub(crate) use queue::ChatPush as ViewerPush;
 pub use record_lookup::Records;
 pub(crate) use record_lookup::{
-    KeptRecord, Sight, has_record_here, records_in, records_of, says_gone, sight,
+    KeptRecord, Sight, has_record_here, records_in, records_of, says_gone, sees_which, sight,
 };
 pub(crate) use runners::WorktreeLaunch;
 pub(crate) use service::{ChatChange, ChatService, Live, Surroundings, Watch};
+pub(crate) use sub_sessions::{hear_others, runs_apart};
 pub(crate) use take_up::{ModeFor, PhoneTakeUp, TakenUp};
 pub(crate) use team_chats::{OwnedStart, TeamStart};
 pub(crate) use viewers::Viewer;

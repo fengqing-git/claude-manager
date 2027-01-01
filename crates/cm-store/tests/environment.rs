@@ -59,6 +59,7 @@ fn record(name: &str) -> NewInstanceRecord {
         disk_location: None,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
         created_at: Timestamp::UNIX_EPOCH,
     }
 }

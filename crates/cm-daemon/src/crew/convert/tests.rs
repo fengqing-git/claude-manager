@@ -51,7 +51,9 @@ fn job(id: &str, state: &str, worker: &TeamWorkerRecord, leader: InstanceId) -> 
     let (helper, agent) = match worker {
         TeamWorkerRecord::Account(id) => (Some(*id), None),
         TeamWorkerRecord::Agent(id) => (None, Some(id.clone())),
-        TeamWorkerRecord::Codex(_) => panic!("no old job ran on one"),
+        TeamWorkerRecord::Codex(_) | TeamWorkerRecord::Antigravity(_) => {
+            panic!("no old job ran on one")
+        }
     };
     TeamJobRecord {
         id: id.into(),
@@ -332,7 +334,10 @@ impl Account for cm_proto::CrewMember {
     fn worker_account(&self) -> InstanceId {
         match self.worker {
             TeamMemberRef::Account(account) => account,
-            TeamMemberRef::Codex(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {
+            TeamMemberRef::Codex(_)
+            | TeamMemberRef::Antigravity(_)
+            | TeamMemberRef::Agent(_)
+            | TeamMemberRef::Unknown => {
                 panic!("not an account's Claude")
             }
         }

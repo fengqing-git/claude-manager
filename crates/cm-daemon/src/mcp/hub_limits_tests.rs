@@ -5,20 +5,29 @@
 #![cfg(unix)]
 
 use std::io::Write;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
+use bytes::Bytes;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use super::limits::{MAX_CONNECTIONS, MAX_CONVERSATION_CONNECTIONS, Taken};
+use super::limits::{
+    MAX_ACCOUNT_PROGRAMS, MAX_CONNECTIONS, MAX_CONVERSATION_CONNECTIONS, MAX_PROGRAMS,
+    MAX_SERVER_CONNECTIONS, Taken,
+};
 use super::pipe::testing::{self, Program};
 use super::tests::{FakeLinux, NONCE, another_account, fixture, line, say};
 use super::*;
 use crate::events::EventBus;
 use crate::feedback::ClaudeReports;
+use crate::team::scheduler::health::{Connections, SESSION_ROOM};
 
 const CONVERSATION_FULL: &str = "this conversation has too many MCP connections open";
+const SERVER_FULL: &str = "this server has too many connections open from this account";
 const ACCOUNT_FULL: &str = "this account has too many MCP connections open";
+const ACCOUNT_PROGRAMS: &str = "this account has too many MCP programs running";
 const COMPUTER_FULL: &str = "this computer has too many MCP programs running";
 /// How long a busy computer may take to carry or refuse a connection.
 const WAIT: Duration = Duration::from_secs(60);
@@ -26,19 +35,19 @@ const WAIT: Duration = Duration::from_secs(60);
 /// ports again every 20 seconds, and gives up on a connection only half ended after 30.
 const SOON: Duration = Duration::from_secs(18);
 
-fn session(index: usize) -> String {
+pub(super) fn session(index: usize) -> String {
     format!("00000000-0000-4000-8000-{index:012}")
 }
 
 /// An account's ready hub, played by the test, and the programs the bridge starts in its Linux.
-struct Hub {
-    bridge: Arc<AccountBridge>,
+pub(super) struct Hub {
+    pub(super) bridge: Arc<AccountBridge>,
     hub: Program,
     started: mpsc::UnboundedReceiver<(Vec<String>, Program)>,
     /// Ends when the account goes away, as a real account's does.
     closing: CancellationToken,
     /// Ends when the account's Linux stops.
-    connections: CancellationToken,
+    pub(super) connections: CancellationToken,
     serving: tokio::task::JoinHandle<Ended>,
     cwd: String,
     conn: u64,
@@ -46,12 +55,22 @@ struct Hub {
 
 impl Hub {
     async fn start(host: &Arc<McpHost>, instance: InstanceId, cwd: &Path) -> Self {
+        Self::start_on(host, instance, cwd, |linux| Arc::new(linux)).await
+    }
+
+    /// The hub of a Linux that is what `linux` makes of the usual one.
+    pub(super) async fn start_on(
+        host: &Arc<McpHost>,
+        instance: InstanceId,
+        cwd: &Path,
+        linux: impl FnOnce(FakeLinux) -> Arc<dyn Launcher>,
+    ) -> Self {
         // Hundreds of programs at once take more pipes than a terminal allows by default.
         let _ = cm_platform::raise_open_file_limit();
         let bridge = AccountBridge::new(instance);
         let (pipe, hub) = testing::pipe();
         let (programs, started) = mpsc::unbounded_channel();
-        let launcher: Arc<dyn Launcher> = Arc::new(FakeLinux(programs));
+        let launcher = linux(FakeLinux(programs));
         let closing = CancellationToken::new();
         let connections = closing.child_token();
         let serving = tokio::spawn(serve(
@@ -134,14 +153,14 @@ impl Hub {
     }
 
     /// Asks for `cm-feedback`, which the daemon answers itself.
-    async fn ask_feedback(&mut self, session: &str) -> u64 {
+    pub(super) async fn ask_feedback(&mut self, session: &str) -> u64 {
         let cwd = self.cwd.clone();
         self.open(builtin_feedback::ID, Some(&cwd), Some(session))
             .await
     }
 
     /// The `attach` the bridge started for the connection just asked for.
-    async fn attached(&mut self) -> Program {
+    pub(super) async fn attached(&mut self) -> Program {
         tokio::time::timeout(WAIT, self.started.recv())
             .await
             .expect("the connection was not carried")
@@ -150,7 +169,7 @@ impl Hub {
     }
 
     /// Why the hub was told to refuse `conn`.
-    async fn refused(&mut self, conn: u64) -> String {
+    pub(super) async fn refused(&mut self, conn: u64) -> String {
         loop {
             let message = self.next_line(WAIT).await;
             if message["listen"].is_array() {
@@ -162,7 +181,7 @@ impl Hub {
         }
     }
 
-    async fn stop(self) {
+    pub(super) async fn stop(self) {
         drop(self.hub.writes);
         assert_eq!(self.serving.await.unwrap(), Ended::Exited);
     }
@@ -176,8 +195,13 @@ impl Hub {
     }
 }
 
+/// Has `host` answer `cm-feedback` itself, so that hundreds of connections start no program.
+pub(super) fn bind_feedback(host: &McpHost, folder: &Path) {
+    host.bind_feedback(ClaudeReports::new(folder.join("claude"), EventBus::new()));
+}
+
 /// Waits until no connection of the account's holds a place.
-async fn all_given_back(bridge: &AccountBridge) {
+pub(super) async fn all_given_back(bridge: &AccountBridge) {
     let deadline = tokio::time::Instant::now() + SOON;
     while bridge.taken().open > 0 {
         assert!(
@@ -215,10 +239,10 @@ async fn end(mut attach: Program, is_closed_by_claude: bool) {
 }
 
 #[derive(Clone, Default)]
-struct Captured(Arc<Mutex<Vec<u8>>>);
+pub(super) struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Captured {
-    fn text(&self) -> String {
+    pub(super) fn text(&self) -> String {
         String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner)).into_owned()
     }
 
@@ -249,7 +273,7 @@ impl Write for Captured {
 /// Captures this thread's log, where a test's tasks run. The subscriber is registered twice:
 /// with only one in the program, the first thread to reach a log line decides for all of them
 /// whether anyone wants it, and other tests' threads have no subscriber.
-fn capture() -> (
+pub(super) fn capture() -> (
     Captured,
     (tracing::subscriber::DefaultGuard, tracing::Dispatch),
 ) {
@@ -282,8 +306,7 @@ async fn every_connection_gives_its_place_back_however_it_ends() {
     let mut hub = Hub::start(&fixture.host, fixture.sharing, &fixture.repo).await;
     let conversations = 3;
     let per_round = conversations * MAX_CONVERSATION_CONNECTIONS;
-    let rounds = 3;
-    assert!(rounds * per_round > MAX_CONNECTIONS);
+    let rounds = MAX_CONNECTIONS / per_round + 1;
 
     // Conversations opened and closed one after another, more connections in all than the
     // account has places: each one's end as Claude Code ends them, or as Linux drops them.
@@ -310,8 +333,8 @@ async fn every_connection_gives_its_place_back_however_it_ends() {
         all_given_back(&hub.bridge).await;
         assert_eq!(hub.bridge.taken().callers, 0, "round {round}");
         programs_running(&fixture.host, 0).await;
-        if round + 1 < rounds {
-            // Past a burst, new connections come one per quarter second.
+        if round + 2 == rounds {
+            // Past a burst, new connections come ten a second.
             tokio::time::sleep(Duration::from_millis(2500)).await;
         }
     }
@@ -332,9 +355,41 @@ async fn every_connection_gives_its_place_back_however_it_ends() {
 }
 
 #[tokio::test]
+async fn every_one_of_a_crowd_that_is_refused_hears_so() {
+    let fixture = fixture().await;
+    let mut hub = Hub::start(&fixture.host, fixture.sharing, &fixture.repo).await;
+    let full = session(1);
+    let mut attached = Vec::new();
+    for _ in 0..MAX_CONVERSATION_CONNECTIONS {
+        hub.ask(&full).await;
+        attached.push(hub.attached().await);
+    }
+    // As many as may wait in Linux at once, in one breath.
+    let first = hub.conn + 1;
+    let last = hub.conn + u64::try_from(MAX_CONNECTIONS).unwrap();
+    let asks: String = (first..=last)
+        .map(|conn| {
+            let caller = json!({"pid": 100, "session": full});
+            let ask = json!({"open": conn, "nonce": NONCE, "server": "user:echo", "cwd": hub.cwd,
+                "caller": caller});
+            format!("{ask}\n")
+        })
+        .collect();
+    hub.hub.writes.send(Bytes::from(asks)).await.unwrap();
+    for conn in first..=last {
+        assert_eq!(hub.refused(conn).await, CONVERSATION_FULL);
+    }
+    drop(attached);
+    all_given_back(&hub.bridge).await;
+    hub.stop().await;
+}
+
+#[tokio::test]
 async fn refusals_say_which_limit_refused_them() {
     let (captured, _guard) = capture();
     let fixture = fixture().await;
+    let reports = tempfile::tempdir().unwrap();
+    bind_feedback(&fixture.host, reports.path());
     let mut hub = Hub::start(&fixture.host, fixture.sharing, &fixture.repo).await;
 
     let full = session(1);
@@ -345,21 +400,28 @@ async fn refusals_say_which_limit_refused_them() {
     }
     let conn = hub.ask(&full).await;
     assert_eq!(hub.refused(conn).await, CONVERSATION_FULL);
-    // Forwarded ports name no conversation: they count toward the account alone.
-    for _ in MAX_CONVERSATION_CONNECTIONS..MAX_CONNECTIONS {
+    // Forwarded ports name no conversation: they count for their server.
+    for _ in 0..MAX_SERVER_CONNECTIONS {
         hub.ask_forwarded().await;
+        attached.push(hub.attached().await);
+    }
+    let conn = hub.ask_forwarded().await;
+    assert_eq!(hub.refused(conn).await, SERVER_FULL);
+    // 23 more conversations take all that is left.
+    let left = MAX_CONNECTIONS - attached.len();
+    for index in 0..left {
+        let conversation = session(3 + index / MAX_CONVERSATION_CONNECTIONS);
+        hub.ask_feedback(&conversation).await;
         attached.push(hub.attached().await);
     }
     assert_eq!(
         hub.bridge.taken(),
         Taken {
             open: MAX_CONNECTIONS,
-            callers: 1
+            callers: 24
         }
     );
     let conn = hub.ask(&session(2)).await;
-    assert_eq!(hub.refused(conn).await, ACCOUNT_FULL);
-    let conn = hub.ask_forwarded().await;
     assert_eq!(hub.refused(conn).await, ACCOUNT_FULL);
 
     let refusals = captured.refusals();
@@ -378,18 +440,25 @@ async fn refusals_say_which_limit_refused_them() {
     assert_parts(
         &refusals[1],
         &[
-            "limit=\"account\"",
-            ACCOUNT_FULL,
-            "open=128 ",
-            "callers=1 ",
-            "conversation_open=0",
+            "limit=\"server\"",
+            SERVER_FULL,
+            "server=user:web",
+            "open=144 ",
+            "callers=1",
         ],
-        &[],
+        &["conversation_open"],
     );
     assert_parts(
         &refusals[2],
-        &["limit=\"account\"", "open=128 ", "callers=1"],
-        &["conversation_open"],
+        &[
+            "limit=\"account\"",
+            ACCOUNT_FULL,
+            "server=user:echo",
+            "open=512 ",
+            "callers=24 ",
+            "conversation_open=0",
+        ],
+        &[],
     );
 
     drop(attached);
@@ -482,26 +551,33 @@ async fn every_account_shares_this_computers_places_for_programs() {
     let (captured, _guard) = capture();
     let fixture = fixture().await;
     let reports = tempfile::tempdir().unwrap();
-    fixture.host.bind_feedback(ClaudeReports::new(
-        reports.path().join("claude"),
-        EventBus::new(),
-    ));
+    bind_feedback(&fixture.host, reports.path());
     let third = another_account(&fixture, "Third").await;
     let host = &fixture.host;
     let mut work = Hub::start(host, fixture.sharing, &fixture.repo).await;
     let mut spare = Hub::start(host, fixture.lonely, &fixture.repo).await;
     let mut other = Hub::start(host, third, &fixture.repo).await;
 
-    // Two accounts, each with all of its places, run every program this computer allows.
+    // Two accounts run every program this computer allows. One alone cannot: it has places for
+    // more connections, but not for more programs.
     let mut programs: [Vec<Program>; 2] = Default::default();
-    for (hub, attached) in [&mut spare, &mut other].into_iter().zip(&mut programs) {
-        for index in 0..MAX_CONNECTIONS {
+    let counts = [MAX_ACCOUNT_PROGRAMS, MAX_PROGRAMS - MAX_ACCOUNT_PROGRAMS];
+    for ((hub, attached), count) in [&mut spare, &mut other]
+        .into_iter()
+        .zip(&mut programs)
+        .zip(counts)
+    {
+        for index in 0..count {
             hub.ask(&session(index / MAX_CONVERSATION_CONNECTIONS))
                 .await;
             attached.push(hub.attached().await);
         }
+        if count == MAX_ACCOUNT_PROGRAMS {
+            let conn = hub.ask(&session(99)).await;
+            assert_eq!(hub.refused(conn).await, ACCOUNT_PROGRAMS);
+        }
     }
-    assert_eq!(host.programs().running(), 256);
+    assert_eq!(host.programs().running(), 384);
 
     // The third account has places of its own, but this computer has none for its program.
     let conn = work.ask(&session(1)).await;
@@ -512,20 +588,32 @@ async fn every_account_shares_this_computers_places_for_programs() {
     let forwarded = work.attached().await;
     work.ask_feedback(&session(1)).await;
     let feedback = work.attached().await;
-    assert_eq!(host.programs().running(), 256);
+    assert_eq!(host.programs().running(), 384);
     assert_eq!(work.bridge.taken().open, 2);
 
     let refusals = captured.refusals();
-    assert_eq!(refusals.len(), 1, "{}", captured.text());
+    assert_eq!(refusals.len(), 2, "{}", captured.text());
     assert_parts(
         &refusals[0],
+        &[
+            "limit=\"account_programs\"",
+            ACCOUNT_PROGRAMS,
+            "server=user:echo",
+            "open=257 ",
+            "callers=17 ",
+            "programs=256",
+        ],
+        &[],
+    );
+    assert_parts(
+        &refusals[1],
         &[
             "limit=\"computer\"",
             COMPUTER_FULL,
             "server=user:echo",
             "open=1 ",
             "callers=1 ",
-            "programs=256",
+            "programs=384",
         ],
         &[],
     );
@@ -535,10 +623,10 @@ async fn every_account_shares_this_computers_places_for_programs() {
     for (index, attach) in spare_programs.drain(..16).enumerate() {
         end(attach, index % 2 == 0).await;
     }
-    programs_running(host, 240).await;
+    programs_running(host, 368).await;
     work.ask(&session(1)).await;
     let program = work.attached().await;
-    assert_eq!(host.programs().running(), 241);
+    assert_eq!(host.programs().running(), 369);
 
     // An account's Linux stopping gives back the places of all of its programs.
     spare.connections.cancel();
@@ -559,4 +647,43 @@ async fn every_account_shares_this_computers_places_for_programs() {
     all_given_back(&work.bridge).await;
     work.stop().await;
     spare.stop().await;
+}
+
+/// The crew starts a session only where every server of its own could get a program too.
+#[tokio::test]
+async fn the_crew_waits_for_places_for_programs_as_well() {
+    let fixture = fixture().await;
+    let host = &fixture.host;
+    let mut busy = Hub::start(host, fixture.sharing, &fixture.repo).await;
+    let other = AccountBridge::new(fixture.lonely);
+    let is_full = |bridge: &AccountBridge, starting: usize| {
+        let open = bridge.taken_places(host);
+        let connecting = 0;
+        Connections { open, connecting }.is_full(starting)
+    };
+    // Room for sixteen sessions, if all of their servers are programs.
+    assert!(!is_full(&busy.bridge, 15));
+    assert!(is_full(&busy.bridge, 16));
+
+    let mut attached = Vec::new();
+    for index in 0..MAX_ACCOUNT_PROGRAMS - SESSION_ROOM {
+        busy.ask(&session(index / MAX_CONVERSATION_CONNECTIONS))
+            .await;
+        attached.push(busy.attached().await);
+    }
+    assert!(!is_full(&busy.bridge, 0));
+    busy.ask(&session(99)).await;
+    attached.push(busy.attached().await);
+    assert_eq!(busy.bridge.taken().open, 241);
+    assert!(is_full(&busy.bridge, 0), "it has 15 programs left");
+    // This computer has 143 left for the others.
+    assert!(!is_full(&other, 7));
+    assert!(is_full(&other, 8));
+
+    end(attached.pop().unwrap(), true).await;
+    programs_running(host, 240).await;
+    assert!(!is_full(&busy.bridge, 0));
+    drop(attached);
+    all_given_back(&busy.bridge).await;
+    busy.stop().await;
 }

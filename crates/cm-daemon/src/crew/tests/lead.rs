@@ -78,6 +78,7 @@ async fn start_says_which_tasks_wait_for_a_member_that_rests_and_until_when() {
             &TeamMemberRef::Agent("a0001".into()).into(),
             Some(until),
             "",
+            false,
         )
         .await;
     let items = json!({"tasks": [

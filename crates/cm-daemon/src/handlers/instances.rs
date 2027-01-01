@@ -46,9 +46,9 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
     apply_resources(&mut resources, params.resources);
     resources.validate().map_err(api)?;
     let claude_version = claude_version_choice(params.claude_version.as_deref().unwrap_or(""))?;
-    if !params.has_claude && !params.has_codex {
+    if !params.has_claude && !params.has_codex && !params.has_antigravity {
         return Err(ApiError::invalid_request(
-            "an account has Claude, Codex, or both",
+            "an account has at least one of Claude, Codex and Antigravity",
         ));
     }
     if claude_version.is_some() && !params.has_claude {
@@ -88,6 +88,7 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
                 disk_location,
                 has_claude: params.has_claude,
                 has_codex: params.has_codex,
+                has_antigravity: params.has_antigravity,
                 created_at: Timestamp::now(),
             };
             let created = store.create_instance(record).and_then(|created| {
@@ -489,6 +490,7 @@ async fn remove_account(
             .then_some(proxy),
         None => None,
     };
+    let heirs = conversations::heirs(daemon, id).await?;
     let aside = {
         let _reads = conversations::pause_host_reads(daemon, id).await;
         SetAside::take(daemon, std::slice::from_ref(instance)).await?
@@ -497,7 +499,7 @@ async fn remove_account(
     // A hidden proxy always goes with its account.
     let deleted = aside
         .delete_rows(daemon, move |store| {
-            store.delete_instance(id, delete_proxy || hidden_proxy.is_some())
+            store.delete_instance_leaving(id, delete_proxy || hidden_proxy.is_some(), &heirs)
         })
         .await;
     let deleted_proxy = match deleted {
@@ -618,9 +620,9 @@ pub(crate) async fn sessions(
     handle.sessions().await
 }
 
-/// The account's usage as Claude Code last reported it, and beside it its Codex's as last read.
-/// Asks nobody: every account's is shown at once, and each Codex that is asked keeps running for a
-/// while.
+/// The account's usage as Claude Code last reported it, and beside it that of its other agents as
+/// last read. Asks nobody: every account's is shown at once, and each Codex that is asked keeps
+/// running for a while.
 pub(crate) async fn quota(
     daemon: &Daemon,
     params: InstanceTarget,
@@ -633,6 +635,7 @@ pub(crate) async fn quota(
     };
     Ok(InstanceQuota {
         codex: daemon.codex.quota(account.id),
+        providers: daemon.antigravity.quota(account.id).into_iter().collect(),
         ..claude
     })
 }

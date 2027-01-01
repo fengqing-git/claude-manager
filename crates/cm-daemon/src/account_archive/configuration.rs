@@ -151,11 +151,9 @@ fn collect_with(
     // Older Apps would dial a proxy that runs in Xray as a plain SOCKS5 server, past its front
     // node if it has one: a schema of its own makes them refuse the copy.
     let node_schema = proxy.as_ref().and_then(ArchivedProxy::needed_schema);
-    let schema = if instance.has_claude {
-        node_schema.unwrap_or(if browser.is_some() { 3 } else { 2 })
-    } else {
-        format::CODEX_ALONE_SCHEMA
-    };
+    let schema = format::schema_without_claude(&instance)
+        .or(node_schema)
+        .unwrap_or(if browser.is_some() { 3 } else { 2 });
     Ok(Manifest {
         schema,
         platform: platform.into(),

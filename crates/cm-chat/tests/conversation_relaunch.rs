@@ -166,12 +166,62 @@ fn goes_back_to_the_mode_it_was_in_rather_than_the_one_it_started_in() {
     }
 }
 
+/// How long a new `claude` has to say `hello`.
+const HELLO_WAIT: i64 = 300_000;
+
+/// On a computer that is very busy, starting takes minutes: neither the switch nor the way back is
+/// given up for it.
+#[test]
+fn a_new_claude_that_is_slow_to_start_is_waited_for() {
+    let slow = 240_000;
+    for goes_back in [false, true] {
+        let mut full_access = Harness::started();
+        bypass(&mut full_access, "k1").ok();
+        let mut signs_in = Harness::started();
+        signs_in.input(Input::Restart);
+        for mut harness in [full_access, signs_in] {
+            harness.send("k2", "meanwhile").ok();
+            harness.fact(Fact::ProgramExited { is_failure: true });
+            if goes_back {
+                harness.fact(Fact::ProgramExited { is_failure: true });
+            }
+            let asked = relaunches(&harness);
+            let rows = harness.items().len();
+            harness.advance(slow);
+            assert!(!harness.conversation.is_ended());
+            assert!(harness.conversation.is_relaunching());
+            assert_eq!(relaunches(&harness), asked, "none is started in its place");
+            harness.line(support::hello());
+            assert_eq!(mode(&harness), asked.last().copied());
+            assert_eq!(harness.items().len(), rows, "nothing went wrong to tell of");
+            assert_eq!(harness.sent("fill_prompt").len(), 1, "what waited goes");
+            harness.advance(2 * HELLO_WAIT);
+            assert!(!harness.conversation.is_ended());
+            assert_eq!(relaunches(&harness), asked);
+        }
+    }
+}
+
+/// The long wait is only for one that runs: an exit is taken at once, on the way back too.
+#[test]
+fn a_new_claude_that_ends_costs_no_wait() {
+    let mut harness = Harness::started();
+    bypass(&mut harness, "k1").ok();
+    let began = harness.now;
+    for _ in 0..3 {
+        assert!(!harness.conversation.is_ended());
+        harness.fact(Fact::ProgramExited { is_failure: true });
+    }
+    assert!(harness.conversation.is_ended());
+    assert_eq!(harness.now, began);
+}
+
 #[test]
 fn a_new_claude_that_never_says_hello_is_ended_and_the_mode_before_comes_back() {
     let mut harness = Harness::started();
     bypass(&mut harness, "k1").ok();
     harness.fact(Fact::ProgramExited { is_failure: true });
-    harness.advance(60_000);
+    harness.advance(HELLO_WAIT);
     assert!(!harness.conversation.is_ended());
     assert_eq!(
         relaunches(&harness),
@@ -198,7 +248,7 @@ fn ends_the_conversation_only_when_going_back_fails_too() {
     harness.fact(Fact::ProgramExited { is_failure: true });
     harness.fact(Fact::ProgramExited { is_failure: true });
     assert!(!harness.conversation.is_ended());
-    harness.advance(60_000);
+    harness.advance(HELLO_WAIT);
     assert!(harness.conversation.is_ended());
     assert!(matches!(
         harness.viewer().end,
@@ -218,7 +268,7 @@ fn awaits_records(harness: &mut Harness, is_waiting: bool) {
 }
 
 #[test]
-fn the_new_claudes_minute_begins_once_the_records_are_in_place() {
+fn the_new_claudes_time_begins_once_the_records_are_in_place() {
     let mut full_access = Harness::started();
     assert_eq!(full_access.conversation.relaunch_awaits_records(), None);
     bypass(&mut full_access, "k1").ok();
@@ -233,8 +283,8 @@ fn the_new_claudes_minute_begins_once_the_records_are_in_place() {
         assert_eq!(waits(&harness), Some(true));
         harness.advance(90_000);
         awaits_records(&mut harness, false);
-        harness.advance(59_999);
-        assert_eq!(relaunches(&harness), asked, "its minute is not over");
+        harness.advance(HELLO_WAIT - 1);
+        assert_eq!(relaunches(&harness), asked, "its time is not over");
         harness.line(support::hello());
         assert_eq!(waits(&harness), None);
         assert_eq!(mode(&harness), asked.first().copied());
@@ -249,7 +299,7 @@ fn the_new_claudes_minute_begins_once_the_records_are_in_place() {
 }
 
 #[test]
-fn a_minute_without_hello_fails_it_whether_or_not_it_waited_before() {
+fn no_hello_in_its_time_fails_it_whether_or_not_it_waited_before() {
     for has_waited in [false, true] {
         let mut harness = Harness::started();
         bypass(&mut harness, "k1").ok();
@@ -259,7 +309,7 @@ fn a_minute_without_hello_fails_it_whether_or_not_it_waited_before() {
             harness.advance(90_000);
             awaits_records(&mut harness, false);
         }
-        harness.advance(59_999);
+        harness.advance(HELLO_WAIT - 1);
         let failed = notices(&harness, "mode_switch_failed");
         assert!(failed.is_empty(), "{has_waited}");
         harness.advance(1);
@@ -292,9 +342,9 @@ fn going_back_waits_for_the_records_as_well() {
     harness.line(support::hello());
     assert_eq!(mode(&harness), Some(PermissionModeId::Default));
 
-    // Whatever the failed one waited for, it has a minute where it does not wait.
+    // Whatever the failed one waited for, it has only its time where it does not wait.
     let mut stuck = failed_as_it_waited();
-    stuck.advance(60_000);
+    stuck.advance(HELLO_WAIT);
     assert!(stuck.conversation.is_ended());
 }
 
@@ -395,9 +445,9 @@ fn right_after_clear_the_new_claude_names_the_conversation_that_goes_on() {
 fn right_after_clear_the_conversation_ends_once_no_claude_starts_again() {
     let mut harness = cleared();
     harness.send("k2", "still here").ok();
-    harness.advance(60_000);
+    harness.advance(HELLO_WAIT);
     assert!(!harness.conversation.is_ended(), "it goes back first");
-    harness.advance(60_000);
+    harness.advance(HELLO_WAIT);
     assert!(harness.conversation.is_ended());
     assert!(!harness.conversation.is_clearing());
     assert_eq!(harness.conversation.chat(), &chat_ref(SESSION));

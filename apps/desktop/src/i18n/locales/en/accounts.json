@@ -256,6 +256,14 @@
         "changedOutside": "AGENTS.md changed in the sandbox while you were editing.",
         "inProjects": "In a project without an AGENTS.md, Codex reads the CLAUDE.md there, so you don’t need to write a second file."
       },
+      "antigravity": {
+        "title": "Instructions for Antigravity",
+        "description": "This account’s Antigravity follows these instructions in every project and conversation, such as which language to reply in or how to write code. They’re saved in ~/.gemini/GEMINI.md in the account’s sandbox.",
+        "editorLabel": "GEMINI.md contents",
+        "stoppedDescription": "GEMINI.md lives in this account’s sandbox. Start it to read and edit the file.",
+        "changedOutside": "GEMINI.md changed in the sandbox while you were editing.",
+        "inProjects": "In a project, Antigravity reads AGENTS.md and GEMINI.md, but not CLAUDE.md."
+      },
       "placeholder": "For example:\n- Always reply in English\n- Write code comments in English\n- Explain the plan before changing code, then list how it was verified",
       "notCreated": "Not created yet; saving creates it",
       "unsaved": "Not saved",
@@ -296,7 +304,8 @@
       "more": "More for {name}",
       "about": {
         "claude": "Anthropic’s coding agent",
-        "codex": "OpenAI’s coding agent"
+        "codex": "OpenAI’s coding agent",
+        "antigravity": "Google’s coding agent"
       },
       "state": {
         "waiting": "Not installed yet",
@@ -310,7 +319,8 @@
         "needsAuthorization": "Not authorized yet",
         "ended": "Needs to sign in again",
         "leftBehind": "Needs to sign in again",
-        "unsure": "Sign-in unknown"
+        "unsure": "Sign-in unknown",
+        "unusable": "Conversations can’t use it yet"
       },
       "add": {
         "title": "Add another agent",
@@ -322,7 +332,6 @@
   "deleteAccount": {
     "title": "Delete “{name}”?",
     "body": "This deletes {name}’s sandbox with everything in it, including its sign-ins. Folders on your Mac stay as they are.",
-    "codexConversations": "Codex conversations kept on this computer are deleted too.",
     "alsoDeleteProxy": "Also delete the proxy “{proxy}”",
     "confirmLabel": "Type {command} to confirm",
     "confirm": "Delete account",
@@ -382,14 +391,12 @@
       "compatibility": "Imports only into Windows x64 computers whose app version is within 10 releases of this one."
     },
     "codex": {
-      "exportHint": "Keeps the original account; leaves out conversations and the Codex sign-in",
       "excludesList": "All conversations, old project links and what’s in shared folders",
       "goes": "Takes along the settings, instructions, skills and subagents you wrote, with any keys in those settings. Leaves out the sign-in, conversations, images and worktrees, so sign in to Codex again after importing.",
       "exportAnyway": "Export anyway",
       "signInAgain": "Sign in again after importing",
       "historyExcluded": "No conversation history",
-      "projectLinksExcluded": "Keeps the sandbox’s software and settings. Old project links, open conversations and shared folder contents stay behind.",
-      "imported": "Start the account, then sign in to Codex again."
+      "projectLinksExcluded": "Keeps the sandbox’s software and settings. Old project links, open conversations and shared folder contents stay behind."
     },
     "progress": {
       "stage": {
@@ -492,7 +499,7 @@
     "desktopOnly": {
       "badge": "Desktop managed",
       "title": "Only Claude Desktop’s conversations are reported",
-      "managedBy": "Claude Desktop on this account is signed in to a team seat. Claude Code is signed in to another account, which the provider does not manage.",
+      "managedBy": "Claude Desktop on this account is signed in to a team seat. Claude Code is not signed in to that seat, so the provider does not manage it.",
       "reported": "For conversations in Claude Desktop’s Code tab only, the following is reported in real time to Claude Manager and the seat’s provider:",
       "presence": "When Claude sessions start and end (only their IDs, not what is in them), and whether the app is online while one is open",
       "versions": "The version of Claude Manager, and whether the computer runs macOS or Windows",

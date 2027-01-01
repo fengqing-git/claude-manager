@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
+import type { MockEngineCase } from '@/ipc/mock/engines';
 import type { InstanceView } from '@/ipc/types';
 import { idleAccount } from '@/test/disks';
 import { sampleInstance } from '@/test/fixtures';
@@ -85,6 +86,69 @@ describe('an account whose Claude Code sign-in ended', () => {
     const { unmount } = renderWithProviders(<AccountRow view={view} />, { connection });
     await waitFor(() => expect(screen.getByText(view.instance.name)).toBeVisible());
     expect(screen.queryByRole('button', { name: '登入 CLI' })).toBeNull();
+    unmount();
+  });
+});
+
+/** Personal in a case, as `change` leaves it. */
+async function personal(which: MockEngineCase, change?: (view: InstanceView) => void) {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  connection.scenarios.engines(2, which);
+  const views = await connection.client.call('instance.list', null);
+  const view = views.find((each) => each.instance.slot === 2);
+  if (!view) throw new Error('no Personal');
+  change?.(view);
+  return renderWithProviders(<AccountRow view={view} />, { connection });
+}
+
+describe('an account whose sign-in ended, with a key set besides', () => {
+  const ENDED = 'Personal 的 Claude CLI 登入已結束。重新登入之前，不會派協作任務給 Claude。';
+
+  it.each<[MockEngineCase, boolean]>([
+    ['cliEnded', false],
+    ['cliEndedKeyDeclined', true],
+  ])('says how to use one they declined: %s, %s', async (which, isDeclined) => {
+    const { unmount } = await personal(which);
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveTextContent(ENDED);
+    if (isDeclined) {
+      expect(notice).toHaveTextContent(`${ENDED}這個帳號設了 API 金鑰（ANTHROPIC_API_KEY）`);
+    } else expect(notice).not.toHaveTextContent('金鑰');
+    expect(within(notice).getByRole('button', { name: '登入 CLI' })).toBeVisible();
+    unmount();
+  });
+});
+
+describe('an account that works with an API', () => {
+  it.each<[MockEngineCase, string]>([
+    ['cliApi', '用 API 登入'],
+    ['cliApiBefore', '用 API 登入'],
+    ['cliUnsure', '已登入，看不出是哪一種'],
+    ['cliTerminal', '只在終端機裡用 API 登入'],
+    ['desktopApi', '桌面版：用 API 登入'],
+  ])('says so, and never that nobody is signed in (%s)', async (which, said) => {
+    const { container, unmount } = await personal(which);
+    expect(await screen.findByText(said)).toBeVisible();
+    expect(container).not.toHaveTextContent(/未登入|沒登入|hello@example\.net/);
+    expect(screen.queryByRole('status')).toBeNull();
+    unmount();
+  });
+
+  it('asks nobody to sign in again for the account before', async () => {
+    const { container, unmount } = await personal('cliApiBefore', (view) => {
+      // Set to 桌面版, whose sign-in has yet to be authorized.
+      view.instance.engine = 'desktop';
+      view.status.signInEnded = true;
+      view.status.engines = {
+        cli: { state: 'ready', signInKind: 'api' },
+        desktop: { state: 'needs_authorization', email: 'studio@example.com' },
+        auto: 'cli',
+      };
+    });
+    expect(await screen.findByText('CLI：用 API 登入')).toBeInTheDocument();
+    expect(screen.queryByText(/登入已結束/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '登入 CLI' })).toBeNull();
+    expect(container).not.toHaveTextContent('hello@example.net');
     unmount();
   });
 });

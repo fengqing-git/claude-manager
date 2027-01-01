@@ -11,6 +11,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Button, Menu, MenuSection, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
+import type { Provider } from '@/ipc/types';
 import { shortcutLabel } from '@/lib/platform';
 import { Spinner } from '@/ui/Spinner';
 import { showToast } from '@/ui/Toast';
@@ -28,6 +29,12 @@ import { hasTabTerminal, tabProvider, useTabProvider } from './tabProvider';
 import { modeAhead, nextModeOf } from './viewer/daemonControls';
 
 const ORDER: readonly ChatMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
+/** What each may do once nothing is asked any more. */
+const BYPASS_BODY = {
+  claude: 'chat.mode.bypassBody',
+  codex: 'codex.chat.mode.bypassBody',
+  antigravity: 'agy.chat.mode.bypassBody',
+} as const satisfies Record<Provider, string>;
 const GLYPH = { size: 15, strokeWidth: 1.75, 'aria-hidden': true } as const;
 const ICONS: Record<ChatMode, ReactNode> = {
   default: <ShieldCheck {...GLYPH} />,
@@ -247,11 +254,9 @@ export function ModePicker({
         isOpen={confirmsBypass}
         title={t('chat.mode.bypassTitle')}
         body={
-          isAnytime
-            ? t('codex.chat.mode.bypassBody')
-            : running > 0
-              ? t('chat.mode.bypassBodyTasks', { count: running })
-              : t('chat.mode.bypassBody')
+          !isAnytime && running > 0
+            ? t('chat.mode.bypassBodyTasks', { count: running })
+            : t(BYPASS_BODY[provider])
         }
         confirmLabel={t('chat.mode.bypassConfirm')}
         isDanger

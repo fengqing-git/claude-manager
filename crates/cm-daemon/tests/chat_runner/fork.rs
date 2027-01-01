@@ -103,7 +103,7 @@ async fn a_fork_and_its_original_run_side_by_side_apart() {
     let filled = |commands: &[Value]| -> Vec<String> {
         commands
             .iter()
-            .filter(|command| command["type"] == "fill_prompt")
+            .filter(|command| command["type"] == "fill_prompt" && command["over"].is_null())
             .map(|command| command["text"].as_str().unwrap_or_default().to_owned())
             .collect()
     };

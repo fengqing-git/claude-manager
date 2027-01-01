@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use cm_chat_proto::limits::{cut_chars, encoded_len};
 use cm_remote::api::{
-    ApiError, ApiResponse, BranchChat, BranchDraft, BranchKind, ChatBranched, Method, limits,
-    resume_mode,
+    ApiError, ApiResponse, BranchChat, BranchDraft, BranchKind, ChatBranched, KnownProviders,
+    Method, limits, resume_mode,
 };
 
 use super::acts::open_or_phone;
@@ -16,7 +16,6 @@ use super::deferred::{audited, starting};
 use super::gate::{self, Action};
 use super::session::{Session, allowed_now, given_now};
 use super::shown;
-use super::whose::knows_codex;
 use super::work::Job;
 use crate::remote::service::Answer;
 
@@ -94,7 +93,7 @@ impl Session {
                 }
                 // A phone whose words may not go there could say nothing in what it went on to.
                 let given = given_now(&given);
-                if !knows_codex(&given) {
+                if given.known() != KnownProviders::ALL {
                     gate::check_reader(&given, chats.provider_of(&chat).await)?;
                 }
                 let confirmed = branch.confirm_dangerous;

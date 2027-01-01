@@ -6,6 +6,7 @@ import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { CopyButton } from '@/ui/CopyButton';
 import { classNames } from '@/ui/classNames';
+import { InlineError } from '@/ui/InlineError';
 import styles from './CodexSteps.module.css';
 import type { CodexSignInFlow } from './useCodexSignIn';
 
@@ -94,6 +95,15 @@ export function CodexSteps({
       : (preparing ?? labels[current]);
   return (
     <div className={styles.steps}>
+      {signIn.goesElsewhere && (
+        <div role="alert">
+          <InlineError
+            tone="warn"
+            title={t('codex.account.signIn.elsewhere')}
+            hint={t('codex.account.signIn.elsewhereHint')}
+          />
+        </div>
+      )}
       <StartupSteps steps={steps} label={t('codex.account.signIn.steps')} />
       <div className={styles.actions}>
         {isWaiting && !isCode && (

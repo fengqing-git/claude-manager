@@ -10,14 +10,14 @@ import { INSTRUCTION_FILES } from './instructionFiles';
 const encoder = new TextEncoder();
 
 /**
- * An account's `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md`, read from its Linux while it runs,
+ * What an account's agent is told, as in `~/.claude/CLAUDE.md`, read from its Linux while it runs,
  * with the person's unsaved edits on top. A save names the version the edits started from; when
  * the file changed in Linux meanwhile, `isOutdated` asks the person what to keep.
  */
 export function useInstructions(instance: InstanceId, of: Provider, isRunning: boolean) {
   const client = useDaemon();
   const queries = useQueryClient();
-  const { place, read, save: saveMethod } = INSTRUCTION_FILES[of];
+  const { place, read, save: saveTo } = INSTRUCTION_FILES[of];
   const key = queryKeys.instructions(instance, of);
   const edited = draftKey(instance, of);
   const draft = useInstructionDrafts((store) => store.drafts[edited]);
@@ -26,9 +26,9 @@ export function useInstructions(instance: InstanceId, of: Provider, isRunning: b
   const file = useQuery({
     queryKey: key,
     queryFn: async () => {
-      const found = await client.call(read, { instance });
+      const found = await read(client, instance);
       if (typeof found.content !== 'string' || !found.path.endsWith(place)) {
-        throw new Error(`Unexpected answer to ${read}`);
+        throw new Error(`Unexpected answer for ${place}`);
       }
       return found;
     },
@@ -46,7 +46,7 @@ export function useInstructions(instance: InstanceId, of: Provider, isRunning: b
 
   const save = useMutation({
     mutationFn: ({ content, revision }: { content: string; revision: string | null }) =>
-      client.call(saveMethod, { instance, content, revision }),
+      saveTo(client, { instance, content, revision }),
     onSuccess: (saved, { content }) => {
       queries.setQueryData<ClaudeInstructions>(key, saved);
       // Typing may have gone on while the save was under way; keep that on the new version.

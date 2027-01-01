@@ -309,6 +309,40 @@ out({'type': 'result', 'status': 'success'})
 }
 
 #[tokio::test]
+async fn a_gemini_out_of_quota_is_at_its_limit_until_the_reset_it_names() {
+    let lab = Lab::new();
+    let gemini = lab.python(
+        "gemini",
+        r#"
+text = sys.stdin.read()
+def out(value):
+    print(json.dumps(value), flush=True)
+out({'type': 'init', 'session_id': '01a1d6aa-a4c0-72a2-b06f-ce07465de3e5', 'model': 'gemini-pro'})
+sys.stderr.write('Attempt 1 failed: You have exhausted your capacity on this model.\n')
+said = 'You have exhausted your daily quota on this model.' if 'DAILY' in text else 'You have exhausted your capacity on this model. Your quota will reset after 7h38m7s.'
+out({'type': 'result', 'status': 'error', 'error': {'type': 'TerminalQuotaError', 'message': '[API Error: ' + said + ']\nPossible quota limitations in place or slow response times detected.'}})
+sys.exit(1)
+"#,
+    );
+    let run = started(&lab, HostAgentKind::Gemini, &gemini, fresh("Do it")).await;
+    let (end, _) = run.ended().await;
+    let End::Limit {
+        until: Some(until), ..
+    } = end
+    else {
+        panic!("{end:?}");
+    };
+    // The minute added, and the seconds the run itself took.
+    let left = until.duration_since(jiff::Timestamp::now()).as_secs();
+    let named = 7 * 3600 + 38 * 60 + 7 + 60;
+    assert!((named - 60..=named).contains(&left), "{left} s");
+
+    let run = started(&lab, HostAgentKind::Gemini, &gemini, fresh("DAILY")).await;
+    let (end, _) = run.ended().await;
+    assert!(matches!(end, End::Limit { until: None, .. }), "{end:?}");
+}
+
+#[tokio::test]
 async fn a_custom_program_runs_its_task_again_with_what_it_answered() {
     let lab = Lab::new();
     let program = lab.shell(

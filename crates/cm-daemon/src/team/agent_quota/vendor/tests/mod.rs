@@ -18,8 +18,6 @@ use server::Server;
 const TOKEN: &str = "tok-SECRET-4f1c9e7a";
 const DATE: &str = "Tue, 10 Nov 2026 08:00:00 GMT";
 const KIMI_BODY: &str = r#"{"usages":{"limit_5h":{"used_ratio":0.25,"reset_time":"2026-11-10T22:00:00Z"},"limit_7d":{"used_ratio":0.5}}}"#;
-const LOAD_BODY: &str = r#"{"cloudaicompanionProject":{"id":"proj-123"}}"#;
-const GEMINI_BODY: &str = r#"{"buckets":[{"modelId":"gemini-3-flash","remainingFraction":0.75},{"modelId":"gemini-3-pro","remainingFraction":0.5}]}"#;
 const DROID_BODY: &str = r#"{"limits":{"standard":{"fiveHour":{"usedPercent":20,"secondsRemaining":3600},"weekly":{"usedPercent":55}}}}"#;
 const QODER_BODY: &str = r#"{"totalQuota":{"quotaSummary":{"usedValue":30,"limitValue":100}}}"#;
 
@@ -47,16 +45,6 @@ fn kimi_credential(home: &Path, token: &str, expires_at: i64) {
         ".kimi-code/credentials/kimi-code.json",
         &format!(
             r#"{{"access_token":"{token}","refresh_token":"refresh-never","expires_at":{expires_at}}}"#
-        ),
-    );
-}
-
-fn gemini_credential(home: &Path, token: &str, expiry_date_ms: i64) {
-    write(
-        home,
-        ".gemini/oauth_creds.json",
-        &format!(
-            r#"{{"access_token":"{token}","refresh_token":"refresh-never","expiry_date":{expiry_date_ms}}}"#
         ),
     );
 }

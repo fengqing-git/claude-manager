@@ -8,8 +8,8 @@ use cm_chat::conversation::{CommandOutcome, Config, Conversation, Effects, Input
 use cm_chat::wire::{BridgeMessage, parse_line};
 use cm_proto::ApiError;
 use cm_proto::chat::{
-    ChatAppRequest, ChatEndReason, ChatEventBody, ChatOpened, ChatRef, InstanceId, OpenChat,
-    PermissionModeId, Timestamp,
+    ChatAppRequest, ChatEndReason, ChatEvent, ChatEventBody, ChatItem, ChatOpened, ChatRef,
+    InstanceId, ItemBody, OpenChat, PermissionModeId, Timestamp,
 };
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
@@ -43,6 +43,8 @@ pub(super) struct Engine {
     pub(super) desktop_keys: Remembered<()>,
     /// A 駕駛員's `claude` a test says could not get going.
     pub(super) stuck: Option<crate::chat::handle::ClaudeStuck>,
+    /// Its `claude` asks whose the conversation is, as a test says.
+    pub(super) asks_whose: bool,
     /// What its terminal showed as it ended before `hello`, as a test says.
     pub(super) last_words: Option<String>,
     /// Why its `claude` was refused, as a test says.
@@ -80,6 +82,7 @@ pub(super) struct Scripted {
     pub(super) engine: Mutex<Engine>,
     pub(super) status: watch::Sender<RunnerStatus>,
     pub(super) events: Mutex<broadcast::Sender<RunnerEvent>>,
+    told: Mutex<Told>,
     pub(super) closed: CancellationToken,
     pub(super) is_closing: std::sync::atomic::AtomicBool,
     /// How long it takes to close, as a test says.
@@ -96,8 +99,46 @@ pub(super) struct Scripted {
     pub(super) at_next_read: Mutex<Vec<Value>>,
     /// The next lines are told as D's runner tells them, as a test says.
     pub(super) is_status_first: std::sync::atomic::AtomicBool,
+    /// What is told now is told as the past, as a test says.
+    pub(super) is_past: std::sync::atomic::AtomicBool,
     /// Events not given out yet: where the conversation stands was told first.
     held: Mutex<Option<Vec<RunnerEvent>>>,
+}
+
+/// What a test had told besides what the engine tells.
+#[derive(Default)]
+struct Told {
+    /// The number of the last event given out.
+    last: u64,
+    /// How many of them no engine told, less those of the engine's that were left out.
+    more: u64,
+    /// The notices it told, each in place of the engine's next one of that code.
+    instead: Vec<String>,
+}
+
+impl Told {
+    /// The engine's own, as they are given out.
+    fn number(&mut self, events: &mut Vec<ChatEvent>) {
+        events.retain_mut(|event| {
+            let at = match &event.body {
+                ChatEventBody::ItemAdded { item } => match &item.body {
+                    ItemBody::Notice { code, .. } => {
+                        self.instead.iter().position(|told| told == code)
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(at) = at {
+                self.instead.remove(at);
+                self.more -= 1;
+                return false;
+            }
+            event.seq += self.more;
+            self.last = event.seq;
+            true
+        });
+    }
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -150,15 +191,22 @@ impl Scripted {
         let (conversation, effects) =
             conversation(&host, &config, chat.clone(), &config.start, "s".to_owned());
         let stand_in = is_fork.then(|| chat.clone());
+        let earlier = config.chain.iter().map(|session| ChatRef {
+            instance: chat.instance,
+            session: session.clone(),
+        });
+        let chain: Vec<ChatRef> = earlier.collect();
         let status = RunnerStatus {
             host: host.id.clone(),
             is_linked: false,
             stuck: None,
+            asks_whose: false,
             last_words: None,
             is_compacting: false,
+            is_relaunching: false,
             is_cleared: false,
             chat,
-            chain: Vec::new(),
+            chain: chain.clone(),
             epoch: conversation.log().epoch().to_owned(),
             status: conversation.snapshot().status,
             but_for_own_card: None,
@@ -191,18 +239,20 @@ impl Scripted {
                 on_record: None,
                 line: 0,
                 asked: Vec::new(),
-                chain: Vec::new(),
+                chain,
                 stand_in,
                 named: Vec::new(),
                 ended: None,
                 desktop_keys: Remembered::default(),
                 stuck: None,
+                asks_whose: false,
                 last_words: None,
                 refused: None,
                 runs_with: LaunchChoice::default(),
             }),
             status: watch::channel(status).0,
             events: Mutex::new(broadcast::channel(SUBSCRIBERS_BEHIND).0),
+            told: Mutex::default(),
             closed: CancellationToken::new(),
             is_closing: std::sync::atomic::AtomicBool::new(false),
             closes_after: Mutex::default(),
@@ -214,6 +264,7 @@ impl Scripted {
             is_taken_over: std::sync::atomic::AtomicBool::new(false),
             at_next_read: Mutex::default(),
             is_status_first: std::sync::atomic::AtomicBool::new(false),
+            is_past: std::sync::atomic::AtomicBool::new(false),
             held: Mutex::default(),
         });
         scripted.take(&mut lock(&scripted.engine), effects, true);
@@ -287,6 +338,7 @@ impl Scripted {
         engine.stand_in = None;
         engine.ended = None;
         engine.stuck = None;
+        engine.asks_whose = false;
         engine.last_words = None;
         self.take(&mut engine, effects, true);
         let now = Timestamp::now();
@@ -368,6 +420,38 @@ impl Scripted {
         }
     }
 
+    /// Tells the notice `item` of `code` between what its engine tells, and in place of the one
+    /// it would tell itself.
+    pub(super) fn tell_notice(&self, code: &str, item: ChatItem) {
+        let event = {
+            let told = &mut *lock(&self.told);
+            told.last += 1;
+            told.more += 1;
+            told.instead.push(code.to_owned());
+            ChatEvent {
+                seq: told.last,
+                at: Timestamp::now(),
+                body: self.told_as(ChatEventBody::ItemAdded { item }),
+            }
+        };
+        let chat = self.status.borrow().chat.clone();
+        self.give(RunnerEvent::Events {
+            chat,
+            events: vec![event].into(),
+        });
+    }
+
+    fn told_as(&self, body: ChatEventBody) -> ChatEventBody {
+        match body {
+            ChatEventBody::ItemAdded { item }
+                if self.is_past.load(std::sync::atomic::Ordering::SeqCst) =>
+            {
+                ChatEventBody::ItemChanged { item }
+            }
+            body => body,
+        }
+    }
+
     /// Plays what a test said comes in as the next page of items is read.
     pub(super) fn lines_at_read(&self) {
         let due = std::mem::take(&mut *lock(&self.at_next_read));
@@ -405,7 +489,13 @@ impl Scripted {
         }
         if !effects.events.is_empty() {
             let chat = engine.chat();
-            let events = effects.events.into();
+            let mut events = effects.events;
+            lock(&self.told).number(&mut events);
+            let events = events.into_iter().map(|event| ChatEvent {
+                body: self.told_as(event.body),
+                ..event
+            });
+            let events = events.collect();
             self.give(RunnerEvent::Events { chat, events });
         }
         for request in effects.requests {
@@ -469,8 +559,10 @@ impl Scripted {
             host: self.host.id.clone(),
             is_linked: engine.conversation.has_hello(),
             stuck: engine.stuck,
+            asks_whose: engine.asks_whose,
             last_words: engine.last_words.clone(),
             is_compacting: engine.conversation.is_compacting(),
+            is_relaunching: engine.conversation.is_relaunching(),
             is_cleared: engine.conversation.is_cleared(),
             chat: engine.chat(),
             chain: engine.chain.clone(),

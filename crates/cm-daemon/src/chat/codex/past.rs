@@ -136,6 +136,7 @@ impl ChatService {
                 engine_block: None,
                 cannot_start: None,
                 codex_block: None,
+                provider_block: None,
             },
             controls: ChatControls::default(),
             queue: Vec::new(),
@@ -293,7 +294,7 @@ impl ChatService {
         };
         let mut held = match self.history.take(&known_as) {
             Some(Read::Codex(held)) => Some(*held),
-            Some(Read::Claude(_)) | None => None,
+            Some(Read::Claude(_) | Read::Antigravity(_)) | None => None,
         };
         let (held, answer) = off_the_threads(move || {
             let answer = reader.read(&mut held, read);

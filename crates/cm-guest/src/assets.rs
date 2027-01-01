@@ -33,7 +33,9 @@ use crate::run::RunOpts;
 /// v26: MCP connections say which of Codex's conversations asked (`caller.conversation`).
 /// v27: the account's MCP scan can look at what one session gets alone.
 /// v28: v26 and v27 together, which were each made without the other.
-pub const ASSETS_VERSION: u32 = 28;
+/// v29: the MCP bridge takes all of an account's connections at once, and the programs that
+///      carry them load only what they use.
+pub const ASSETS_VERSION: u32 = 29;
 const VERSION_FILE: &str = "/etc/cm/assets-version";
 const DELIMITER: &str = "CM_ASSET_END_OF_FILE";
 

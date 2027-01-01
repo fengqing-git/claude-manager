@@ -20,19 +20,6 @@ async fn refusals_are_denied_and_other_answers_failed() {
         let result = Vendor::Kimi.read(&place(home.path(), &server, &[])).await;
         assert_eq!(result.err(), Some(expected));
     }
-    gemini_credential(home.path(), TOKEN, later() * 1000);
-    let server = Server::start(vec![
-        Reply::Json(403, "{}", None),
-        Reply::Json(200, GEMINI_BODY, None),
-    ])
-    .await;
-    let result = Vendor::Gemini.read(&place(home.path(), &server, &[])).await;
-    assert_eq!(result.err(), Some(Failure::Denied));
-    assert_eq!(
-        server.connections(),
-        1,
-        "a refused project lookup asks nothing more"
-    );
 }
 
 #[tokio::test]
@@ -105,14 +92,6 @@ async fn an_expired_token_is_never_sent() {
             .err(),
         Some(Failure::Expired)
     );
-    gemini_credential(home.path(), TOKEN, past * 1000);
-    assert_eq!(
-        Vendor::Gemini
-            .read(&place(home.path(), &server, &[]))
-            .await
-            .err(),
-        Some(Failure::Expired)
-    );
     assert_eq!(server.connections(), 0);
 }
 
@@ -120,13 +99,13 @@ async fn an_expired_token_is_never_sent() {
 async fn no_credential_is_missing_without_a_request() {
     let home = tempfile::tempdir().unwrap();
     let server = Server::start(vec![Reply::Json(200, KIMI_BODY, None)]).await;
-    for vendor in [Vendor::Gemini, Vendor::Kimi, Vendor::Droid, Vendor::Qoder] {
+    for vendor in [Vendor::Kimi, Vendor::Droid, Vendor::Qoder] {
         let result = vendor.read(&place(home.path(), &server, &[])).await;
         assert_eq!(result.err(), Some(Failure::Missing), "{vendor:?}");
     }
     write(
         home.path(),
-        ".gemini/oauth_creds.json",
+        ".kimi-code/credentials/kimi-code.json",
         r#"{"api_key":"not an oauth sign-in"}"#,
     );
     write(home.path(), ".factory/.env", "OTHER=1\n");
@@ -135,7 +114,7 @@ async fn no_credential_is_missing_without_a_request() {
         ".factory/settings.json",
         r#"{"FACTORY_API_KEY":"never-read"}"#,
     );
-    for vendor in [Vendor::Gemini, Vendor::Droid] {
+    for vendor in [Vendor::Kimi, Vendor::Droid] {
         let result = vendor.read(&place(home.path(), &server, &[])).await;
         assert_eq!(result.err(), Some(Failure::Missing), "{vendor:?}");
     }

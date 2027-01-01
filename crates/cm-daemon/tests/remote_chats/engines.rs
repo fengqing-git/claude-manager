@@ -15,6 +15,8 @@ const ADDRESSES: [&str; 2] = ["cli.person", "desk.person"];
 fn place(email: &str) -> PlaceSignIn {
     PlaceSignIn {
         login: CliLogin::Stored,
+        kind: None,
+        key: None,
         email: Some(email.to_owned()),
         has_ended: false,
         organization: None,

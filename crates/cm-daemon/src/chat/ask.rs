@@ -44,10 +44,15 @@ impl ChatService {
             ChatQuestion::ListSessions {} => match live.host.provider {
                 Provider::Claude => None,
                 Provider::Codex => Some(self.codex_sessions(&live).await?),
+                Provider::Antigravity => Some(self.agy_sessions(&live).await?),
             },
             ChatQuestion::ListWorktrees { .. } => {
                 Some(self.ask_live(&live, ask.question.clone()).await?)
             }
+            ChatQuestion::CopySession { .. } => match live.host.provider {
+                Provider::Claude | Provider::Codex => None,
+                Provider::Antigravity => Some(self.ask_live(&live, ask.question.clone()).await?),
+            },
             _ => None,
         };
         let Some(list) = list else {
@@ -68,7 +73,7 @@ impl ChatService {
         let task = match self.whose(&chat, &found).await {
             Provider::Codex => self.codex_subagent(&chat, item).await?,
             // Claude Code's are in its record, which has no tasks.
-            Provider::Claude => return Err(super::unsupported()),
+            Provider::Claude | Provider::Antigravity => return Err(super::unsupported()),
         };
         Ok(ChatAskAnswer {
             replies: vec![json!({ "type": "subagent", "task": task })],

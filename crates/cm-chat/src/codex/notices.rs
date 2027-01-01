@@ -7,6 +7,7 @@ use cm_chat_proto::limits::cut_chars;
 use cm_chat_proto::{ItemBody, notice};
 use serde_json::Value;
 
+use super::address::without_address;
 use super::wire::text;
 use super::{plan, words};
 
@@ -32,10 +33,10 @@ pub(super) fn is_mark(body: &ItemBody) -> bool {
 }
 
 /// The words of `warning` for the person; none where there is nothing they could do about it.
-pub(super) fn warning_in(params: &Value) -> Option<&str> {
-    let said = text(params, "message")?.trim();
+pub(super) fn warning_in(params: &Value) -> Option<String> {
+    let said = without_address(text(params, "message")?.trim());
     let is_wanted = !said.is_empty() && !said.starts_with(OF_THE_APP);
-    is_wanted.then(|| cut_chars(said, MAX_WARNING_CHARS))
+    is_wanted.then(|| cut_chars(&said, MAX_WARNING_CHARS).to_owned())
 }
 
 pub(super) fn fallback_of(body: &ItemBody) -> Option<String> {
@@ -60,7 +61,7 @@ mod tests {
     fn a_warning_is_told_in_the_servers_words() {
         let ignored = "Codex is ignoring 1 unrecognized configuration setting.\n  user: `x`";
         let given = json!({ "threadId": "t", "message": format!(" {ignored}\n") });
-        assert_eq!(warning_in(&given), Some(ignored));
+        assert_eq!(warning_in(&given).as_deref(), Some(ignored));
         let long = json!({ "message": "字".repeat(5000) });
         let told = warning_in(&long).map(|told| told.chars().count());
         assert_eq!(told, Some(MAX_WARNING_CHARS));
@@ -72,6 +73,19 @@ mod tests {
         ] {
             assert_eq!(warning_in(&nothing), None, "{nothing}");
         }
+    }
+
+    #[test]
+    fn a_warning_does_not_name_the_address_of_the_service() {
+        let said =
+            "Falling back from WebSockets to HTTPS transport. unexpected status 404 Not Found: no";
+        let asked = "ws://127.0.0.1:8123/v1/responses";
+        let given = json!({ "message": format!("{said}, url: {asked}") });
+        assert_eq!(warning_in(&given).as_deref(), Some(said));
+        // Nor a part of it, where the warning is cut.
+        let room = "字".repeat(MAX_WARNING_CHARS - 10);
+        let given = json!({ "message": format!("{room}, url: {asked}") });
+        assert_eq!(warning_in(&given), Some(room));
     }
 
     #[test]

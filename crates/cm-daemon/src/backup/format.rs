@@ -36,7 +36,9 @@ use super::error::{BackupError, Damage};
 
 pub(super) const FORMAT: &str = "cm-backup";
 /// The newest version this App reads and writes.
-pub(super) const VERSION: u32 = CODEX_ALONE_VERSION;
+pub(super) const VERSION: u32 = NEITHER_VERSION;
+/// The first version with accounts that have neither Claude nor Codex.
+const NEITHER_VERSION: u32 = 6;
 /// The first version with accounts that have Codex alone.
 const CODEX_ALONE_VERSION: u32 = 5;
 /// The first version with proxies that go through another one first.
@@ -130,6 +132,9 @@ pub(super) struct BackupInstance {
     /// Whether the account has OpenAI's Codex; left out when it does not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) has_codex: bool,
+    /// Whether the account has Google's Antigravity; left out when it does not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) has_antigravity: bool,
     /// The account's picture, base64 of its PNG; left out when it has none or it did not fit
     /// (`avatars::BUDGET`). Older Apps read past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -180,10 +185,10 @@ impl BackupProxy {
 impl BackupInstance {
     /// The first version that can hold this account.
     pub(super) fn needed_version(&self) -> u32 {
-        if self.has_claude {
-            SOCKS_VERSION
-        } else {
-            CODEX_ALONE_VERSION
+        match (self.has_claude, self.has_codex) {
+            (true, _) => SOCKS_VERSION,
+            (false, true) => CODEX_ALONE_VERSION,
+            (false, false) => NEITHER_VERSION,
         }
     }
 }
@@ -372,6 +377,7 @@ impl Payload {
                     .map(|proxy| proxy.name.clone()),
                 has_claude: instance.has_claude,
                 has_codex: instance.has_codex,
+                has_antigravity: instance.has_antigravity,
             })
             .collect();
         accounts.sort_by_key(|account| account.slot);
@@ -435,6 +441,7 @@ impl From<Instance> for BackupInstance {
             engine: instance.engine,
             has_claude: instance.has_claude,
             has_codex: instance.has_codex,
+            has_antigravity: instance.has_antigravity,
             avatar_image: None,
             sort_order: instance.sort_order,
             created_at: instance.created_at,
@@ -691,10 +698,10 @@ mod tests {
     #[test]
     fn other_formats_and_newer_versions_are_unsupported() {
         let mut json = json_of(&payload());
-        json["version"] = json!(6);
+        json["version"] = json!(7);
         assert!(matches!(
             decode_value(&json),
-            Err(BackupError::Unsupported { version: 6, .. })
+            Err(BackupError::Unsupported { version: 7, .. })
         ));
         json["version"] = json!(1);
         json["format"] = json!("something-else");

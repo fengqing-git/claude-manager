@@ -434,6 +434,7 @@ async fn validation_errors_carry_specific_codes() {
         claude_version: None,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
     };
     let cases = [
         (attempt("claude7", "UTC"), ErrorCode::InvalidName),

@@ -3,6 +3,7 @@ import { Dialog, Popover } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import type { CrewMember, CrewProject } from '@/ipc/types';
 import type { CrewEdits } from '../edits/useCrewEdits';
+import { useGapToCard } from './gapToCard';
 import { LookPanel } from './LookPanel';
 import { MainPanel } from './MainPanel';
 import styles from './MemberEditor.module.css';
@@ -42,6 +43,7 @@ export function MemberEditor({
   /** The panel just left for the first one: a step back goes the other way than a step in. */
   const [cameFrom, setCameFrom] = useState<EditorPanel | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const gap = useGapToCard(triggerRef);
   const show = (next: EditorPanel) => {
     setCameFrom(next === 'main' ? panel : null);
     setPanel(next);
@@ -79,7 +81,7 @@ export function MemberEditor({
       }}
       triggerRef={triggerRef}
       placement="right top"
-      offset={10}
+      offset={gap}
       crossOffset={-6}
       containerPadding={12}
       className={styles.popover}

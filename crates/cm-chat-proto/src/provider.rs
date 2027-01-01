@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Claude Code or OpenAI's Codex: a conversation keeps its own for good. Where it is left out it
+/// Claude Code, OpenAI's Codex or Google's Antigravity: a conversation keeps its own for good. Where it is left out it
 /// is Claude, which is never written, so that what is said of Claude's conversations reads as it
 /// always did. In TypeScript it is `ChatProvider`, beside the model's `Provider` in the same
 /// bindings.
@@ -16,6 +16,7 @@ pub enum Provider {
     #[default]
     Claude,
     Codex,
+    Antigravity,
     /// One a newer computer added.
     #[serde(other)]
     Unknown,
@@ -36,6 +37,7 @@ mod tests {
         for (provider, word) in [
             (Provider::Claude, "\"claude\""),
             (Provider::Codex, "\"codex\""),
+            (Provider::Antigravity, "\"antigravity\""),
         ] {
             assert_eq!(serde_json::to_string(&provider).unwrap(), word);
             assert_eq!(serde_json::from_str::<Provider>(word).unwrap(), provider);

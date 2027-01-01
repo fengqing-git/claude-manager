@@ -57,7 +57,7 @@ impl Project {
     /// do (`lead::pick`), and its tasks never.
     pub(super) fn switches_accounts(&self, provider: Provider) -> bool {
         match provider {
-            Provider::Claude => false,
+            Provider::Claude | Provider::Antigravity => false,
             Provider::Codex => self.view.switch_codex_accounts,
         }
     }
@@ -78,6 +78,8 @@ impl Project {
         let is_left = match own {
             Provider::Claude => false,
             Provider::Codex => !self.switches_accounts(own),
+            // Nothing turns it on for Google's.
+            Provider::Antigravity => true,
         };
         (is_left && self.has_next_account(worker)).then_some(own)
     }
@@ -142,7 +144,7 @@ impl Crew {
             .into_iter()
             .map(|(record, handbook)| convert::project(record, handbook))
             .collect();
-        let changed: Vec<CrewProject> = {
+        let (changed, before): (Vec<CrewProject>, _) = {
             let mut state = self.state();
             let changed = projects
                 .iter()
@@ -153,9 +155,9 @@ impl Crew {
                 })
                 .map(|project| project.view.clone())
                 .collect();
-            state.projects = projects;
-            changed
+            (changed, std::mem::replace(&mut state.projects, projects))
         };
+        self.follow_consents(&before).await;
         for project in changed {
             self.events.publish(Event::CrewProject(Box::new(project)));
         }

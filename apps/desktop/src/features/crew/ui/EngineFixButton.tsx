@@ -4,7 +4,7 @@ import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeEngine, InstanceView, Provider, TeamMemberRef } from '@/ipc/types';
 import { classNames } from '@/ui/classNames';
 import { accountOf, providerOfWorker } from '../model/workers';
-import { type EngineFix, useCodexFix, useEngineFix } from '../useEngineFix';
+import { type EngineFix, useAgyFix, useCodexFix, useEngineFix } from '../useEngineFix';
 import styles from './EngineFixButton.module.css';
 import { TalkButton } from './TalkButton';
 
@@ -17,7 +17,7 @@ interface LookProps {
 }
 
 interface FixProps extends LookProps {
-  /** The sign-in an account's Claude works with; its Codex has only one. */
+  /** The sign-in an account's Claude works with; the others have only one. */
   engine: ClaudeEngine;
   onDone?: () => void;
 }
@@ -41,7 +41,15 @@ function CodexFix({ view, engine: _engine, onDone, ...look }: ViewProps) {
   return <FixButton {...look} fix={useCodexFix(view, onDone)} />;
 }
 
-const FIXES: Record<Provider, ComponentType<ViewProps>> = { claude: ClaudeFix, codex: CodexFix };
+function AgyFix({ view, engine: _engine, onDone, ...look }: ViewProps) {
+  return <FixButton {...look} fix={useAgyFix(view, onDone)} />;
+}
+
+const FIXES: Record<Provider, ComponentType<ViewProps>> = {
+  claude: ClaudeFix,
+  codex: CodexFix,
+  antigravity: AgyFix,
+};
 
 function FixButton({
   fix,

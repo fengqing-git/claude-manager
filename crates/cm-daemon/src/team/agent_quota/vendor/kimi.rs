@@ -8,7 +8,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION};
 use serde_json::Value;
 
 use super::super::window::{Failure, Snapshot, Window, number_of, time_of};
-use super::credential::{self, Expiry, Token};
+use super::credential::{self, Token};
 use super::http::{self, JSON, Request};
 use super::{Place, Vendor, pick};
 
@@ -49,7 +49,7 @@ pub(super) async fn read(place: &Place) -> Result<Snapshot, Failure> {
         .await
         .map_err(|_| Failure::Failed)?
         .ok_or(Failure::Missing)?;
-    let token = Token::read(path, Expiry::ExpiresAt).await?;
+    let token = Token::read(path).await?;
     let headers = http::headers([
         (ACCEPT, JSON),
         (AUTHORIZATION, http::bearer(&token.access)?),

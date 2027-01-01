@@ -352,9 +352,29 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('continueInDesktop.openThere.hint'),
     };
   }
+  // An agent that has a conversation open in one place at a time names itself (docs/agy.md).
+  const agent = error.params?.provider;
+  if (error.code === 'conversation_in_use' && agent) {
+    return error.params?.place === 'terminal'
+      ? {
+          title: t('errorReason.goesOnInTerminal.title'),
+          hint: t('errorReason.goesOnInTerminal.hint'),
+        }
+      : {
+          title: t('errorReason.notLetGo.title', { provider: agent }),
+          hint: t('errorReason.notLetGo.hint'),
+        };
+  }
   // It has no window there that could be closed: it ends once what was asked of it is done.
   if (error.code === 'conversation_in_use' && error.params?.place === 'terminal') {
     return { title: t('errorReason.inTerminal.title'), hint: t('errorReason.inTerminal.hint') };
+  }
+  // Somebody went on from an earlier message elsewhere: a copy would be of what is not there.
+  if (error.code === 'conflict' && raw === 'conversationChanged') {
+    return {
+      title: t('errorReason.conversationChanged.title'),
+      hint: t('errorReason.conversationChanged.hint'),
+    };
   }
   // Not a layout or version mismatch, which is what the catalog's text is about.
   if (error.code === 'account_archive_unsupported' && raw === 'linux_disk_damaged') {
@@ -417,6 +437,21 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
     return {
       title: catalogEntry('claude_not_removed', language)?.title ?? '',
       hint: t('errorReason.claudeLinked'),
+    };
+  }
+  const provider = error.params?.provider;
+  if (error.code === 'provider_not_removed' && raw === 'linked' && provider) {
+    return {
+      title: fillPlaceholders(catalogEntry(error.code, language)?.title ?? '', { provider }),
+      hint: t('errorReason.providerLinked', { provider }),
+    };
+  }
+  // One agent of the account's is full, by the number its settings have.
+  const limit = error.params?.limit;
+  if (error.code === 'chat_limit_reached' && provider && limit) {
+    return {
+      title: t('errorReason.agentChatLimit.title', { provider }),
+      hint: t('errorReason.agentChatLimit.hint', { provider, limit }),
     };
   }
   // No file is wrong by itself: two of them reach a server of one name in different ways.

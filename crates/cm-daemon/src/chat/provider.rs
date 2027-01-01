@@ -1,6 +1,7 @@
-//! Whom a conversation is with, Claude or Codex: settled once, as it starts, and never changed.
+//! Which of an account's agents a conversation is with: settled once, as it starts, and never changed.
 //! One taken up or forked stays with its own, a tab's is with whom its host was made for, and
-//! any other with whom its start names, else with Claude where the account has it.
+//! any other with whom its start names, else with the first the account has, Claude before the
+//! others.
 
 use cm_model::{InstanceId, Provider};
 use cm_proto::chat::ChatRef;
@@ -85,7 +86,7 @@ impl ChatService {
     }
 
     /// Whom `instance`'s saved conversation `session` is with: Codex where the account's Codex
-    /// made or listed it or a host here ran it with Codex, else Claude.
+    /// made or listed it, whoever it was noted for, whom a host here ran it with, else Claude.
     pub(crate) async fn provider_of(&self, instance: InstanceId, session: &str) -> Provider {
         let session = session.to_ascii_lowercase();
         if let Some(live) = self.live_session(instance, &session) {
@@ -94,6 +95,9 @@ impl ChatService {
         let archive = &self.surroundings.archive;
         if archive.is_codex_thread(instance, &session).await {
             return Provider::Codex;
+        }
+        if let Some(noted) = archive.noted_provider(instance, &session).await {
+            return noted;
         }
         let accounts = |account| (self.surroundings.accounts)(account);
         let hosts = &self.surroundings.hosts;

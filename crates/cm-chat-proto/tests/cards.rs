@@ -502,6 +502,10 @@ fn a_start_says_whose_agent_it_is_with_where_that_is_another_one() {
         (SubSessionRefusal::SignedOut, "signedOut"),
         (SubSessionRefusal::ServerFailed, "serverFailed"),
         (SubSessionRefusal::NoWorktree, "noWorktree"),
+        (SubSessionRefusal::Suspended, "suspended"),
+        (SubSessionRefusal::KeyRefused, "keyRefused"),
+        (SubSessionRefusal::ProviderLimit, "providerLimit"),
+        (SubSessionRefusal::FolderNotTrusted, "folderNotTrusted"),
     ] {
         pins(&refusal, json!(word));
     }

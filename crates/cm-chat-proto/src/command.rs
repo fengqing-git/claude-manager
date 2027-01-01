@@ -91,8 +91,8 @@ pub enum SendWhen {
 /// `chat.start`: a new conversation in `folder`, its first message `text`. The key is the
 /// account's, not a conversation's.
 ///
-/// `host`, `resume`, `size`, `parent` and `worktreeStart` are the desktop's, for a tab (they
-/// need `terminal`); with `host` the first message may be empty, and the tab waits for one.
+/// `host`, `resume`, `size`, `parent`, `worktreeStart` and `trustsFolder` are the desktop's, for a
+/// tab (they need `terminal`); with `host` the first message may be empty, and the tab waits for one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -150,12 +150,17 @@ pub struct StartChat {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub engine: Option<ClaudeEngine>,
-    /// Whom a new conversation is with; without it, Claude where the account has it, else Codex.
-    /// One taken up stays with its own, and a tab's is with its host's: naming another refuses
-    /// it. Anything but Claude needs `codex`.
+    /// Whom a new conversation is with; without it, the first the account has, Claude before
+    /// Codex before Antigravity. One taken up stays with its own, and a tab's is with its host's:
+    /// naming another refuses it. Anything but Claude needs its capability, which has its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub provider: Option<Provider>,
+    /// The person said, after `provider_folder_not_trusted`, that this provider may work in this
+    /// folder: from then on it may in every conversation of the account.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub trusts_folder: bool,
 }
 
 /// The worktree a desktop tab's `claude` starts in (`--worktree`).

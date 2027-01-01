@@ -12,11 +12,12 @@ use std::sync::Arc;
 
 use cm_platform::ipc::Stream as IpcStream;
 use cm_proto::method::StreamCall;
-use cm_proto::{ClientKind, Frame, FrameCodec, FrameError, Request, Response};
+use cm_proto::{Frame, FrameCodec, FrameError, Hello, Request, Response};
 use futures::{Sink, SinkExt};
 use serde::Serialize;
 use tokio_util::codec::Framed;
 
+use crate::client_knows::ClientKnows;
 use crate::daemon::Daemon;
 use crate::dispatch::decode_error;
 use crate::errors::Chain;
@@ -27,9 +28,11 @@ pub(crate) async fn serve(
     daemon: Arc<Daemon>,
     mut framed: Framed<IpcStream, FrameCodec>,
     request: Request,
-    client: ClientKind,
+    hello: &Hello,
     origin: &Origin,
 ) {
+    let client = hello.client;
+    let knows = ClientKnows::of(hello);
     match origin.passage(&request) {
         Passage::Open => {}
         Passage::Refused(error) => {
@@ -44,10 +47,11 @@ pub(crate) async fn serve(
     }
     match StreamCall::decode(&request.method, request.params) {
         Ok(StreamCall::TerminalAttach(params)) => {
-            attach::serve(daemon, framed, request.id, params, client).await;
+            attach::serve(daemon, framed, request.id, params, client, knows).await;
         }
         Ok(StreamCall::ChatHostAttach(params)) => {
-            crate::chat_host::attach::serve(daemon, framed, request.id, params, client).await;
+            crate::chat_host::attach::serve(daemon, framed, request.id, params, client, knows)
+                .await;
         }
         Ok(StreamCall::LogsTail(params)) => logs::serve(daemon, framed, request.id, params).await,
         Ok(StreamCall::SshConnect(params)) => ssh::serve(daemon, framed, request.id, params).await,
@@ -58,7 +62,7 @@ pub(crate) async fn serve(
             team_task::serve(daemon, framed, request.id, params).await;
         }
         Ok(StreamCall::ChatWatch(params)) => {
-            crate::chat::stream::serve(daemon, framed, request.id, params, client).await;
+            crate::chat::stream::serve(daemon, framed, request.id, params, client, knows).await;
         }
         Ok(StreamCall::SshServerTerminal(params)) => {
             crate::ssh_servers::serve_terminal(

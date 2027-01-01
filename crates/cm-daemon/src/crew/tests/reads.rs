@@ -20,6 +20,8 @@ async fn read_takes_up_to_ten_tasks_in_short() {
     fixture.member(&done, "report", report).await.unwrap();
     reported.turn_ended("All set.").await;
     fixture.until(&done, CrewTaskState::Done).await;
+    // Its report made it done; what it said last may still be on its way.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
 
     let read = fixture
         .lead("read", json!({"tasks": [asking, done, "tzzzzz"]}))

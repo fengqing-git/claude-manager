@@ -1,10 +1,13 @@
-//! The conversations with Codex this daemon opened, by the tokens their MCP programs show.
+//! The conversations with Codex and with Antigravity this daemon opened, by the tokens their MCP
+//! programs show.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use cm_chat::agy::AgyCaller;
 use cm_model::InstanceId;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::chat::runners::OwnServer;
@@ -47,6 +50,8 @@ struct Known {
     own: Option<OwnServer>,
     /// It has none of this computer's servers for as long as Codex's keeps it open.
     lacks_tools: bool,
+    /// It is one with Antigravity.
+    is_with_agy: bool,
 }
 
 impl Known {
@@ -83,12 +88,78 @@ impl Conversations {
             sessions: vec![session],
             own: None,
             lacks_tools: false,
+            is_with_agy: false,
         };
         known.insert(token.clone(), conversation);
         token
     }
 
-    /// Codex's server named the conversation that went by `stand_in`.
+    /// A program of agy's is about to start for `account`'s conversation `session`, by agy's id
+    /// for it or the daemon's stand-in. `host` is the id of the chat host it runs in, with which
+    /// the program is started, as it says itself: `agy-mcp` shows it in the form of a token.
+    /// `own`: as [`Self::runs_for`]. An earlier program of the conversation's has no say after
+    /// it. False where `host` is no such id.
+    pub(crate) fn begins(
+        &self,
+        account: InstanceId,
+        host: &str,
+        session: &str,
+        own: Option<&OwnServer>,
+    ) -> bool {
+        let Some(token) = Uuid::try_parse(host).ok().and_then(|host| {
+            let host = host.hyphenated().to_string();
+            ConversationToken::parse(&host)
+        }) else {
+            return false;
+        };
+        let session = session.to_ascii_lowercase();
+        let mut known = self.lock();
+        known
+            .retain(|other, one| *other == token || !one.is_with_agy || !one.is(account, &session));
+        let conversation = known.entry(token).or_insert_with(|| Known {
+            account,
+            sessions: Vec::new(),
+            own: None,
+            lacks_tools: false,
+            is_with_agy: true,
+        });
+        // Another account's or one of Codex's is never taken over.
+        if conversation.account != account || !conversation.is_with_agy {
+            return false;
+        }
+        if !conversation.sessions.contains(&session) {
+            conversation.sessions.push(session);
+        }
+        conversation.own = own.cloned();
+        true
+    }
+
+    pub(super) fn is_with_agy(&self, account: InstanceId, token: &ConversationToken) -> bool {
+        let known = self.lock();
+        let conversation = known.get(token).filter(|known| known.account == account);
+        conversation.is_some_and(|known| known.is_with_agy)
+    }
+
+    /// Whether a call that comes with `meta` beside its arguments is `token`'s conversation's.
+    /// With Codex the token alone says so. agy says it with each call: a subagent's is another
+    /// conversation, which names the one it works for.
+    pub(super) fn makes(
+        &self,
+        account: InstanceId,
+        token: &ConversationToken,
+        meta: &Value,
+    ) -> bool {
+        let known = self.lock();
+        let Some(known) = known.get(token).filter(|known| known.account == account) else {
+            return false;
+        };
+        if !known.is_with_agy {
+            return true;
+        }
+        AgyCaller::of(meta).is_some_and(|caller| known.is(account, &caller.conversation))
+    }
+
+    /// Its agent named the conversation that went by `stand_in`.
     pub(crate) fn named(&self, account: InstanceId, stand_in: &str, session: &str) {
         let (stand_in, session) = (stand_in.to_ascii_lowercase(), session.to_ascii_lowercase());
         let mut known = self.lock();
@@ -265,6 +336,65 @@ mod tests {
             };
             assert_eq!(caller, expected);
         }
+    }
+
+    /// The id of a chat host, and how `agy-mcp` shows it.
+    const HOST: &str = "aa4e2c1a7b3d4e5f8a9b1c2d3e4f5a6b";
+    const SHOWN: &str = "aa4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+
+    fn meta(conversation: &str, root: &str) -> Value {
+        serde_json::json!({
+            "antigravity.google/conversation_id": conversation,
+            "antigravity.google/root_conversation_id": root,
+            "progressToken": "any:1",
+        })
+    }
+
+    #[test]
+    fn agy_says_with_each_call_whose_it_is() {
+        let (known, account) = (Conversations::default(), InstanceId::generate());
+        let shown = ConversationToken::parse(SHOWN).unwrap();
+        let run = OwnServer::Member("builtin:task/1/2".to_owned());
+        assert!(known.begins(account, HOST, STAND_IN, Some(&run)));
+        assert_eq!(known.own(account, &shown), Some(run));
+        assert!(!known.makes(account, &shown, &meta(NAMED, NAMED)));
+        known.named(account, STAND_IN, NAMED);
+        assert!(known.makes(account, &shown, &meta(NAMED, NAMED)));
+        assert!(known.makes(account, &shown, &meta(OTHER, NAMED)));
+        for strange in [
+            meta(OTHER, OTHER),
+            meta(NAMED, OTHER),
+            meta("", ""),
+            serde_json::json!({ "progressToken": "any:1" }),
+            Value::Null,
+        ] {
+            assert!(!known.makes(account, &shown, &strange), "{strange}");
+        }
+        let stranger = InstanceId::generate();
+        assert!(!known.makes(stranger, &shown, &meta(NAMED, NAMED)));
+        assert!(!known.begins(stranger, HOST, NAMED, None));
+        assert!(!known.begins(account, "no host", NAMED, None));
+
+        // Codex says something else beside its calls, which nobody here asks about.
+        let token = known.token(account, OTHER, None);
+        assert!(known.makes(account, &token, &Value::Null));
+    }
+
+    #[test]
+    fn a_program_that_another_one_followed_has_no_say() {
+        let (known, account) = (Conversations::default(), InstanceId::generate());
+        let shown = ConversationToken::parse(SHOWN).unwrap();
+        let run = OwnServer::Lead("builtin:crew/1/2".to_owned());
+        assert!(known.begins(account, HOST, NAMED, Some(&run)));
+        let next = "bb4e2c1a7b3d4e5f8a9b1c2d3e4f5a6b";
+        assert!(known.begins(account, next, NAMED, None));
+        assert_eq!(known.name(account, &shown), None);
+        assert!(!known.makes(account, &shown, &meta(NAMED, NAMED)));
+        // The same host starts another program, now without a run.
+        assert!(known.begins(account, HOST, NAMED, Some(&run)));
+        assert!(known.begins(account, HOST, NAMED, None));
+        assert_eq!(known.own(account, &shown), None);
+        assert_eq!(known.sessions(account, &shown), [NAMED]);
     }
 
     #[test]

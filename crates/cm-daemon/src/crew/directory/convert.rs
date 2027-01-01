@@ -105,6 +105,7 @@ pub(in crate::crew) fn member_record(member: &CrewMember) -> CrewMemberRecord {
         worker: match &member.worker {
             TeamMemberRef::Account(id) => TeamWorkerRecord::Account(*id),
             TeamMemberRef::Codex(id) => TeamWorkerRecord::Codex(*id),
+            TeamMemberRef::Antigravity(id) => TeamWorkerRecord::Antigravity(*id),
             TeamMemberRef::Agent(id) => TeamWorkerRecord::Agent(id.clone()),
             // No card is of one (`check_worker`), and the store has no such agent.
             TeamMemberRef::Unknown => TeamWorkerRecord::Agent(String::new()),

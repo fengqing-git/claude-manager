@@ -261,7 +261,8 @@ describe('the name of a conversation with Codex', () => {
     else opens(NAMED, 'hello');
     expect(tab().resume).toBe(NAMED.session);
     expect(tab().standIn).toBeUndefined();
-    expect(useSubSessionStore.getState().links).toEqual({ [NAMED.session]: link });
+    const kept = { ...link, at: expect.any(Number) };
+    expect(useSubSessionStore.getState().links).toEqual({ [NAMED.session]: kept });
   });
 
   it('is there from the start in one taken up again', async () => {

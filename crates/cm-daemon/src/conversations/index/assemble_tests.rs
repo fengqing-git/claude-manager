@@ -1,5 +1,6 @@
 use cm_conversations::Folder;
 use cm_model::Provider;
+use cm_store::ConversationPlace;
 
 use super::*;
 
@@ -28,6 +29,15 @@ fn found(session: &str, cwd: &str, seconds: i64, is_library: bool) -> Found {
     }
 }
 
+fn under(parent: &str, title: &str) -> ConversationPlace {
+    ConversationPlace {
+        parent: Some(parent.into()),
+        title: Some(title.into()),
+        told_at: Some(at(1)),
+        left_at: None,
+    }
+}
+
 fn project(path: &str, seconds: i64, conversations: u32, is_linux_only: bool) -> IndexedProject {
     IndexedProject {
         path: path.into(),
@@ -40,7 +50,7 @@ fn project(path: &str, seconds: i64, conversations: u32, is_linux_only: bool) ->
 struct Given {
     instance: InstanceId,
     rules: Rules,
-    links: Vec<ConversationLinkRecord>,
+    links: Links,
     order: Vec<String>,
     open: HashSet<String>,
     started: HashMap<String, InstanceId>,
@@ -51,7 +61,7 @@ impl Given {
         Self {
             instance: InstanceId::generate(),
             rules,
-            links: Vec::new(),
+            links: Links::new(),
             order: Vec::new(),
             open: HashSet::new(),
             started: HashMap::new(),
@@ -228,12 +238,7 @@ fn links_origins_and_open_ones_are_told() {
     given.started.insert(FIRST.into(), other);
     given.started.insert(SECOND.into(), given.instance);
     given.open.insert(THIRD.into());
-    given.links.push(ConversationLinkRecord {
-        session: THIRD.into(),
-        parent: FIRST.into(),
-        title: Some("Review".into()),
-        linked_at: at(1),
-    });
+    given.links = Links::of([(given.instance, THIRD, under(FIRST, "Review"))]);
     let index = given.assemble(vec![
         found(FIRST, "/Users/me/app", 400, true),
         found(SECOND, "/Users/me/app", 300, true),
@@ -260,6 +265,44 @@ fn links_origins_and_open_ones_are_told() {
     assert_eq!(linked.parent.as_deref(), Some(FIRST));
     assert_eq!(linked.given_title.as_deref(), Some("Review"));
     assert!(!by_session(FIRST).is_open);
+}
+
+/// Another account that shares the folder was told; this one never was.
+#[test]
+fn anothers_word_counts_among_what_the_account_lists_itself() {
+    let mut given = Given::new(Rules::default());
+    let other = InstanceId::generate();
+    let nobodys = ConversationPlace {
+        parent: None,
+        ..under(FIRST, "Mine")
+    };
+    given.links = Links::of([
+        (other, SECOND, under(FIRST, "Review")),
+        (other, THIRD, under(FOURTH, "Elsewhere")),
+        (given.instance, THIRD, nobodys),
+    ]);
+    let places = |given: &Given, sessions: &[&str]| {
+        let found = sessions.iter().map(|session| found(session, "/a", 1, true));
+        let index = given.assemble(found.collect());
+        let listed = index.conversations.into_iter();
+        listed
+            .map(|listed| (listed.parent, listed.given_title))
+            .collect::<Vec<_>>()
+    };
+    let nowhere = (None, None);
+    let review = (Some(FIRST.to_owned()), Some("Review".to_owned()));
+    let seen = places(&given, &[FIRST, SECOND, THIRD, FOURTH]);
+    assert_eq!(
+        seen,
+        [nowhere.clone(), review, nowhere.clone(), nowhere.clone()],
+        "what this one was told itself counts first"
+    );
+    let seen = places(&given, &[SECOND, THIRD]);
+    assert_eq!(
+        seen,
+        [nowhere.clone(), nowhere],
+        "nor is one it can't see named"
+    );
 }
 
 #[test]

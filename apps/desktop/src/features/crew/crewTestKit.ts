@@ -1,9 +1,10 @@
 // What the 協作 page's tests share: a quiet mock with the sample project.
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
 import type { Provider } from '@/ipc/types';
+import { ids } from '@/test/fixtures';
 import { resetTrayNews } from './chat/trayNews';
 
 /** The app as it starts, with the sample project. */
@@ -13,6 +14,11 @@ export function crewMock(): { connection: MockConnection; crew: MockCrew } {
   const crew = latestMockCrew();
   if (!crew) throw new Error('the mock made no crew');
   return { connection, crew };
+}
+
+/** Personal's Linux starts or stops. */
+export function turnPersonal({ runtime }: MockCrew, kind: 'running' | 'stopped') {
+  act(() => runtime.setStatus(runtime.findInstance(ids.personal), { state: { kind } }));
 }
 
 /** The task list. */

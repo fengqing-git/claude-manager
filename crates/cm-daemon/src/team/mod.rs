@@ -27,6 +27,7 @@ pub(crate) mod quota;
 pub(crate) mod recovery;
 pub(crate) mod report;
 pub(crate) mod scheduler;
+mod sign_ins;
 pub(crate) mod stream;
 mod sub_sessions;
 #[cfg(test)]
@@ -54,6 +55,7 @@ pub(crate) use self::handlers::{
 };
 pub(crate) use self::linux::{Accounts, Linux};
 pub(crate) use self::quota::{SessionLimit, UsageWindow};
+pub(crate) use self::sign_ins::sign_in_trouble;
 pub(crate) use self::sub_sessions::SubSessionGuard;
 use self::sub_sessions::SubSessions;
 use crate::events::EventBus;
@@ -84,6 +86,8 @@ pub(crate) struct Team {
     probes: Mutex<quota::Probes>,
     /// The windows' recent readings, for when each runs out.
     trends: Mutex<quota::Trends>,
+    /// When the sign-ins of accounts whose Claude Code cannot work are read again.
+    sign_in_looks: sign_ins::Looks,
     /// What each agent on this computer has left of its usage, and when its sources are read.
     agent_quota: agent_quota::AgentQuota,
     /// Who wants to hear that a usage reading changed.
@@ -126,6 +130,7 @@ impl Team {
             quota: Mutex::default(),
             probes: Mutex::default(),
             trends: Mutex::default(),
+            sign_in_looks: sign_ins::Looks::default(),
             agent_quota: agent_quota::AgentQuota::default(),
             usage: quota::UsageChanges::default(),
             cpu: host_usage::CpuReading::default(),

@@ -2,7 +2,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasCodex } from '@/features/codexAccount/codexModel';
+import { isReadAnytime, providerName, providersOf } from '@/features/claudeChat/provider';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { directlyBehind } from '@/features/proxies/proxyRoute';
 import { toApiError } from '@/ipc/errors';
@@ -19,6 +19,7 @@ import { showToast } from '@/ui/Toast';
 import { commandOf } from './accountStatus';
 import styles from './DeleteAccountDialog.module.css';
 import { DeleteLater } from './disk/DeleteLater';
+import { useNames } from './settings/useNames';
 
 export interface DeleteAccountDialogProps extends ModalProps {
   instanceId: InstanceId;
@@ -30,6 +31,7 @@ export interface DeleteAccountDialogProps extends ModalProps {
  */
 export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialogProps) {
   const { t } = useTranslation();
+  const names = useNames();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const view = useInstanceById(instanceId);
@@ -48,6 +50,8 @@ export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialo
   const shown = view ?? snapshot;
   if (!shown) return null;
   const name = shown.instance.name;
+  // Their conversations are read from what this app keeps of them, outside the sandbox.
+  const kept = providersOf(shown.instance).filter(isReadAnytime).map(providerName);
   const command = commandOf(shown);
   const proxyShared = instances?.some(
     (other) =>
@@ -94,7 +98,7 @@ export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialo
       )}
     >
       <p>{t(isWindows() ? 'deleteAccount.windows.body' : 'deleteAccount.body', { name })}</p>
-      {hasCodex(shown) && <p>{t('deleteAccount.codexConversations')}</p>}
+      {kept.length > 0 && <p>{t('providers.conversationsDeleted', { names: names(kept) })}</p>}
       <DeleteLater view={shown} />
       {offerProxy && (
         <Checkbox isSelected={deleteProxy} onChange={setDeleteProxy}>

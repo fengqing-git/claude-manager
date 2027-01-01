@@ -11,4 +11,9 @@ plan?: string,
 /**
  * With an API key, which names nobody.
  */
-isKey: boolean, } | { "kind": "leftBehind" } | { "kind": "ended", email?: string, } | { "kind": "unknown" };
+isKey: boolean, 
+/**
+ * Beside `isKey`: Codex works with a service its own settings name (`config.toml`), and
+ * not with a sign-in. There is nothing to sign out of, and signing in changes nothing.
+ */
+isOwnService?: boolean, } | { "kind": "leftBehind" } | { "kind": "ended", email?: string, } | { "kind": "unknown" };

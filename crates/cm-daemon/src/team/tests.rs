@@ -46,6 +46,7 @@ fn account(store: &mut Store, name: &str) -> InstanceId {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -195,6 +196,33 @@ async fn readings_of_an_account_without_claude_are_kept_but_count_for_nothing() 
     assert_eq!(limits().await, [false, true]);
     has_claude(true).await.unwrap();
     assert_eq!(limits().await, [true, true]);
+}
+
+/// The account signed in there before may be at its limit for days yet.
+#[tokio::test]
+async fn an_account_that_works_with_an_api_has_no_limits_until_it_goes_back() {
+    let fixture = fixture().await;
+    let account = fixture.lucky;
+    let cards = vec![TeamWorkerRecord::Account(account)];
+    fixture.cards(cards).await;
+    let now = Timestamp::now();
+    let until = now + SignedDuration::from_hours(48);
+    let reading = vec![("seven_day".to_owned(), limited(until))];
+    fixture.team.observe_quota(account, reading).await;
+    let is_limited = || {
+        let has_window = !fixture.team.usage_of(account, now).is_empty();
+        (fixture.team.standing(account).limited.is_some(), has_window)
+    };
+    assert_eq!(is_limited(), (true, true));
+
+    fixture.linux.paid_by_use.lock().unwrap().push(account);
+    assert_eq!(is_limited(), (false, false));
+    let later = now + SignedDuration::from_hours(1);
+    assert!(fixture.team.accounts_to_ask(later).await.is_empty());
+
+    fixture.linux.paid_by_use.lock().unwrap().clear();
+    assert_eq!(is_limited(), (true, true));
+    assert_eq!(fixture.team.accounts_to_ask(later).await, [account]);
 }
 
 #[tokio::test]

@@ -15,7 +15,7 @@ use super::package::{MACHINE, PACKAGE, UNPACKED_BYTES, VERSION, package_name, pl
 use super::server::Server;
 use crate::codex::install::{Package, Source, install_script};
 
-const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+pub(crate) const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 /// Far more than anything here takes.
 const LIMIT: Duration = Duration::from_secs(60);
 
@@ -34,7 +34,7 @@ exec shasum -a 256 "$@"
 
 /// `mv` with the `-T` of GNU's, which takes the target for what it is, even a folder or a link
 /// to one.
-pub(in crate::codex) const MV: &str = r#"/bin/mv --version >/dev/null 2>&1 && exec /bin/mv "$@"
+pub(crate) const MV: &str = r#"/bin/mv --version >/dev/null 2>&1 && exec /bin/mv "$@"
 is_exact=
 while :; do
     case "$1" in
@@ -223,27 +223,7 @@ impl Guest {
 
     /// Runs the script with `downloads` for the address of the packages.
     pub(super) fn start_from(&self, downloads: &str) -> Running {
-        let (stdout, stderr) = (self.path("stdout"), self.path("stderr"));
-        let path = format!("{}:{SYSTEM_PATH}", self.path("bin").display());
-        let mut command = Command::new("/bin/sh");
-        command
-            .arg("-c")
-            .arg(self.script(downloads))
-            .env_clear()
-            .env("PATH", path)
-            .env("HOME", self.path("home"))
-            .env("TMPDIR", self.path("tmp"))
-            .stdin(Stdio::null())
-            .stdout(File::create(&stdout).unwrap())
-            .stderr(File::create(&stderr).unwrap())
-            .process_group(0);
-        let child = cm_platform::spawn_std_child(&mut command).unwrap();
-        Running {
-            tree: ProcessTree::of(child.id()),
-            child,
-            stdout,
-            stderr,
-        }
+        Running::start(self.directory.path(), &self.script(downloads))
     }
 
     fn script(&self, downloads: &str) -> String {
@@ -284,7 +264,7 @@ impl Guest {
 }
 
 /// The script while it runs. Dropped, it ends with everything it started.
-pub(super) struct Running {
+pub(crate) struct Running {
     child: Child,
     tree: ProcessTree,
     stdout: PathBuf,
@@ -292,14 +272,39 @@ pub(super) struct Running {
 }
 
 impl Running {
+    /// `script` with the folders `bin`, `home` and `tmp` of `folder`, which are there.
+    pub(crate) fn start(folder: &Path, script: &str) -> Self {
+        let (stdout, stderr) = (folder.join("stdout"), folder.join("stderr"));
+        let path = format!("{}:{SYSTEM_PATH}", folder.join("bin").display());
+        let mut command = Command::new("/bin/sh");
+        command
+            .arg("-c")
+            .arg(script)
+            .env_clear()
+            .env("PATH", path)
+            .env("HOME", folder.join("home"))
+            .env("TMPDIR", folder.join("tmp"))
+            .stdin(Stdio::null())
+            .stdout(File::create(&stdout).unwrap())
+            .stderr(File::create(&stderr).unwrap())
+            .process_group(0);
+        let child = cm_platform::spawn_std_child(&mut command).unwrap();
+        Self {
+            tree: ProcessTree::of(child.id()),
+            child,
+            stdout,
+            stderr,
+        }
+    }
+
     /// As when the computer loses its power: all of it is gone at once.
-    pub(super) fn cut_off(mut self) {
+    pub(crate) fn cut_off(mut self) {
         self.tree.kill();
         self.child.wait().unwrap();
         assert!(wait_until(|| self.is_all_over()), "something goes on");
     }
 
-    pub(super) fn finish(mut self) -> Run {
+    pub(crate) fn finish(mut self) -> Run {
         let mut status = None;
         let has_ended = wait_until(|| {
             status = self.child.try_wait().unwrap();
@@ -333,7 +338,7 @@ impl Drop for Running {
 
 /// How a run ended, and what it said.
 #[derive(Debug)]
-pub(super) struct Run {
+pub(crate) struct Run {
     pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
@@ -341,18 +346,18 @@ pub(super) struct Run {
 
 impl Run {
     /// The last it said about why it failed.
-    pub(super) fn reason(&self) -> &str {
+    pub(crate) fn reason(&self) -> &str {
         self.stderr.lines().next_back().unwrap_or_default()
     }
 
     /// It failed, and another attempt may not.
-    pub(super) fn is_worth_another(&self) -> bool {
+    pub(crate) fn is_worth_another(&self) -> bool {
         !matches!(self.code, None | Some(0 | 20..=22))
     }
 }
 
 /// Whether `condition` was met before it took too long.
-pub(super) fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
+pub(crate) fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + LIMIT;
     while !condition() {
         if Instant::now() > deadline {
@@ -364,7 +369,7 @@ pub(super) fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
 }
 
 /// Every file and link below `folder`, by its path from there.
-fn names_in(folder: &Path) -> Vec<String> {
+pub(crate) fn names_in(folder: &Path) -> Vec<String> {
     let mut names = Vec::new();
     let mut folders = vec![folder.to_owned()];
     while let Some(next) = folders.pop() {

@@ -13,6 +13,12 @@ describe('tildePath', () => {
     expect(tildePath('/Users')).toBe('/Users');
   });
 
+  it('keeps the shared folder of a Mac, which is no home', () => {
+    expect(tildePath('/Users/Shared')).toBe('/Users/Shared');
+    expect(tildePath('/Users/Shared/x')).toBe('/Users/Shared/x');
+    expect(tildePath('/Users/Shared-x')).toBe('~');
+  });
+
   it('leaves Windows paths as they are', () => {
     expect(tildePath(String.raw`C:\Users\me\.local\bin`)).toBe(String.raw`C:\Users\me\.local\bin`);
     expect(tildePath(String.raw`D:\Users\me`)).toBe(String.raw`D:\Users\me`);

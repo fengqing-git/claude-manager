@@ -1,5 +1,5 @@
 //! The accounts as cards name them, and those that have to sign in to Claude again. Their
-//! sign-ins to Codex are followed beside it ([`codex`]).
+//! sign-ins to Codex are followed beside it ([`codex`]), and to the others in [`providers`].
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use cm_model::{Instance, InstanceId, Provider};
 use cm_proto::{DeskNoticeAccount, DeskNoticeEnd, Event, InstanceStatus, InstanceView};
 use jiff::Timestamp;
 
-use super::codex;
+use super::{codex, providers};
 use crate::desk_notices::card::Owner;
 use crate::desk_notices::chats::{sign_in, sign_in_id};
 use crate::desk_notices::{NoticeWindow, text};
@@ -25,12 +25,14 @@ pub(super) struct Follower {
     named: HashMap<InstanceId, DeskNoticeAccount>,
     signed_in: HashMap<InstanceId, SignedIn>,
     codex: codex::Follower,
+    providers: providers::Follower,
 }
 
 impl Follower {
     pub(super) fn new(window: Arc<NoticeWindow>) -> Self {
         Self {
             codex: codex::Follower::new(Arc::clone(&window)),
+            providers: providers::Follower::new(Arc::clone(&window)),
             window,
             named: HashMap::new(),
             signed_in: HashMap::new(),
@@ -82,6 +84,7 @@ impl Follower {
 
     fn removed(&mut self, id: InstanceId) {
         self.codex.status(id, None);
+        self.providers.status(id, &[]);
         self.signed_in.remove(&id);
         self.over(id);
     }
@@ -94,6 +97,7 @@ impl Follower {
 
     fn status(&mut self, id: InstanceId, status: &InstanceStatus) {
         self.codex.status(id, status.codex.as_ref());
+        self.providers.status(id, &status.providers);
         let now = SignedIn {
             name: status.signed_in_as.clone(),
             has_ended: status.sign_in_ended,

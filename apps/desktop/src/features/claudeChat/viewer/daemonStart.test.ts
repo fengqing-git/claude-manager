@@ -6,9 +6,12 @@ import {
   releaseChatHost,
 } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { apiError } from '@/ipc/errors';
+import type { StartChat } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { readDraft } from '../draft/draftStore';
+import { allowFolder, folderConsent } from '../folderTrust/folderConsent';
 import { linkOf } from './daemonLink';
 import { startDaemonTab, watchDaemonHost } from './daemonStart';
 import { isDaemonTab } from './daemonTabs';
@@ -57,6 +60,28 @@ afterEach(() => {
 });
 
 describe('starting a tab', () => {
+  it('says that its agent may work in the folder once the person did, until it started', async () => {
+    const refusal = apiError('provider_folder_not_trusted', 'nobody said so');
+    let isRefused = true;
+    const fake = client().answer('chat.start', () => {
+      if (isRefused) throw refusal;
+      return { chat: chatRef(), host: 'h1' };
+    });
+    const tabId = openTab({ provider: 'antigravity' });
+    const host = { ...freshHost('h1', INSTANCE), provider: 'antigravity' as const };
+    const start = () => startDaemonTab(tabId, fake as never, host, {});
+    expect(await start()).toEqual({ error: expect.objectContaining({ code: refusal.code }) });
+    expect(fake.sent('chat.start')[0]).not.toHaveProperty('trustsFolder');
+
+    allowFolder(tabId);
+    expect(await start()).toHaveProperty('error');
+    isRefused = false;
+    expect(await start()).toBe(true);
+    const said = fake.sent('chat.start').map((sent) => (sent as StartChat).trustsFolder);
+    expect(said).toEqual([undefined, true, true]);
+    expect(folderConsent(tabId)).toEqual({});
+  });
+
   it('asks `chat.start` for the tab’s host, at the terminal’s size, in the tab’s mode', async () => {
     const fake = client();
     const tabId = openTab({ mode: 'acceptEdits' });

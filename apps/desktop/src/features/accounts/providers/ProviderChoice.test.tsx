@@ -32,7 +32,8 @@ const EXIT: ProxyCheck = {
 /** Where the same proxy comes out for sites it sends another way than Claude's. */
 const OTHER_EXIT: ProxyCheck = { ...EXIT, exitIp: '198.51.100.7', country: 'JP', location: null };
 
-async function openSheet({ canCodex = true } = {}) {
+/** `runs`: the agents beside Claude that the background service has. */
+async function openSheet({ runs = ['codex', 'antigravity'] } = {}) {
   const connection = createMockConnection({ live: false, latency: 0 });
   const real = connection.client.call.bind(connection.client);
   connection.client.call = (async (method: string, params: never) => {
@@ -42,9 +43,11 @@ async function openSheet({ canCodex = true } = {}) {
       return providers && !providers.includes('claude') ? OTHER_EXIT : EXIT;
     }
     const answer = await real(method as 'chat.hello', params);
-    if (method !== 'chat.hello' || canCodex) return answer;
+    if (method !== 'chat.hello') return answer;
     const { capabilities, ...rest } = answer as ChatHelloReply;
-    return { ...rest, capabilities: capabilities.filter((each) => each !== 'codex') };
+    const isThere = (each: string) =>
+      !['codex', 'antigravity'].includes(each) || runs.includes(each);
+    return { ...rest, capabilities: capabilities.filter(isThere) };
   }) as typeof connection.client.call;
   const call = vi.spyOn(connection.client, 'call');
   const { user, queryClient, unmount } = renderWithProviders(
@@ -68,12 +71,13 @@ async function openSheet({ canCodex = true } = {}) {
   return { sheet, user, create, call, made, button, reports };
 }
 
-/** The two, once they can be chosen. */
+/** Each, once they can be chosen. */
 async function choicesOf(sheet: Awaited<ReturnType<typeof openSheet>>['sheet']) {
   const group = await sheet.findByRole('group', { name: '程式助手' });
   const claude = within(group).getByRole('checkbox', { name: 'Claude' });
   const codex = within(group).getByRole('checkbox', { name: 'Codex' });
-  return { group, claude, codex };
+  const antigravity = within(group).queryByRole('checkbox', { name: 'Antigravity' });
+  return { group, claude, codex, antigravity };
 }
 
 describe('the agents of a new account', () => {
@@ -206,15 +210,50 @@ describe('the agents of a new account', () => {
     expect(codex).not.toBeChecked();
   });
 
-  it('are not asked for before the background service can run Codex', async () => {
-    const { sheet, call } = await openSheet({ canCodex: false });
+  it('can be Antigravity alone, opened with a command of its own', async () => {
+    const { sheet, user, create, made } = await openSheet();
+    const { group, claude, antigravity } = await choicesOf(sheet);
+    await user.click(antigravity as HTMLElement);
+    await user.click(claude);
+    expect(group).toHaveAccessibleDescription('用 API 金鑰或 Google 帳號登入');
+    const asked = await create();
+    expect(asked).toMatchObject({ hasClaude: false, hasAntigravity: true });
+    expect(asked).not.toHaveProperty('hasCodex');
+    const { instance, status } = (await made()) ?? {};
+    expect(instance).toMatchObject({ hasClaude: false, hasAntigravity: true });
+    expect(status?.providers?.[0]?.setup).toEqual({ kind: 'waiting' });
+    expect(await screen.findByText(new RegExp(`終端機指令是 agy${instance?.slot}$`))).toBeVisible();
+  });
+
+  it('can be all there are, always in the same order', async () => {
+    const { sheet, user, create } = await openSheet();
+    const { group, antigravity, codex } = await choicesOf(sheet);
+    const names = within(group).getAllByRole('checkbox');
+    expect(names.map((each) => each.closest('label')?.textContent)).toEqual([
+      'Claude',
+      'Codex',
+      'Antigravity',
+    ]);
+    await user.click(antigravity as HTMLElement);
+    await user.click(codex);
+    expect(await create()).toMatchObject({ hasCodex: true, hasAntigravity: true });
+    expect(await screen.findByText(/claude\d+、codex\d+、agy\d+$/)).toBeVisible();
+  });
+
+  it('do not name Antigravity where the background service does not run it', async () => {
+    const { sheet } = await openSheet({ runs: ['codex'] });
+    expect((await choicesOf(sheet)).antigravity).toBeNull();
+  });
+
+  it('are not asked for before the background service can run another', async () => {
+    const { sheet, call } = await openSheet({ runs: [] });
     await waitFor(() => expect(call).toHaveBeenCalledWith('chat.hello', expect.anything()));
     expect(sheet.queryByRole('group', { name: '程式助手' })).toBeNull();
   });
 
   it('are Claude alone there, whatever was picked for the last one', async () => {
     setUiPreferences({ newAccountProviders: ['codex'] });
-    const { create } = await openSheet({ canCodex: false });
+    const { create } = await openSheet({ runs: [] });
     const asked = await create();
     expect(asked).not.toHaveProperty('hasClaude');
     expect(asked).not.toHaveProperty('hasCodex');

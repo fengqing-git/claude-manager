@@ -10,10 +10,10 @@ use cm_proto::{
     ConversationIndex, ConversationIndexSource, ConversationStart, IndexedConversation,
     IndexedProject, MAX_INDEXED_CONVERSATIONS,
 };
-use cm_store::ConversationLinkRecord;
 use jiff::Timestamp;
 
 use super::found::Found;
+use crate::conversations::{Links, Seen};
 
 /// What an account's list is made of.
 pub(super) struct Parts<'a> {
@@ -21,7 +21,7 @@ pub(super) struct Parts<'a> {
     pub(super) source: ConversationIndexSource,
     pub(super) found: Vec<Found>,
     pub(super) rules: &'a Rules,
-    pub(super) links: &'a [ConversationLinkRecord],
+    pub(super) links: &'a Links,
     /// The person's order of project folders.
     pub(super) order: &'a [String],
     /// Sessions Claude Code has open in the account's Linux, or this computer's own.
@@ -55,10 +55,7 @@ pub(super) fn assemble(parts: Parts<'_>) -> ConversationIndex {
         found.truncate(MAX_INDEXED_CONVERSATIONS);
         is_partial = true;
     }
-    let links: HashMap<&str, &ConversationLinkRecord> = links
-        .iter()
-        .map(|link| (link.session.as_str(), link))
-        .collect();
+    let listed: HashSet<String> = found.iter().map(|found| found.session.clone()).collect();
     let mut projects: HashMap<String, IndexedProject> = HashMap::new();
     let conversations: Vec<IndexedConversation> = found
         .into_iter()
@@ -74,7 +71,14 @@ pub(super) fn assemble(parts: Parts<'_>) -> ConversationIndex {
                 });
             project.updated_at = project.updated_at.max(found.updated_at);
             project.conversations = project.conversations.saturating_add(1);
-            let link = links.get(found.session.as_str());
+            let (parent, given_title) = match links.seen_from(instance, &found.session) {
+                Some(Seen {
+                    parent: Some(parent),
+                    title,
+                    is_anothers,
+                }) if !is_anothers || listed.contains(&parent) => (Some(parent), title),
+                _ => (None, None),
+            };
             let origin = found
                 .is_library
                 .then(|| match started.get(&found.session) {
@@ -85,8 +89,8 @@ pub(super) fn assemble(parts: Parts<'_>) -> ConversationIndex {
                 .flatten();
             IndexedConversation {
                 is_open: open.contains(&found.session),
-                parent: link.map(|link| link.parent.clone()),
-                given_title: link.and_then(|link| link.title.clone()),
+                parent,
+                given_title,
                 session: found.session,
                 provider: found.provider,
                 project: place.project,

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use cm_proto::{CrewProject, CrewTaskState, CrewWaitReason};
+use cm_proto::{CrewProject, CrewTaskState, CrewWaitReason, TeamMemberRef};
 use serde_json::{Map, Value, json};
 
 use super::lead_answers::local;
@@ -13,6 +13,8 @@ use crate::crew::workers::{Recovers, trouble};
 use crate::team::stream::clean;
 
 const MAX_DETAIL_CHARS: usize = 300;
+const KEY_HAS_NO_USAGE: &str = "it works with an API key: nobody can say how much is left, only a turn that is turned down for \
+     it. At a limit without a time it rests until the user presses “Try now” on its card";
 
 /// By card, what more `members` says of what holds its worker.
 pub(super) fn held(
@@ -52,6 +54,11 @@ pub(super) fn held(
                 .count();
             if waiting > 0 {
                 fields.insert("tasks_waiting_here".into(), json!(waiting));
+            }
+            if let TeamMemberRef::Antigravity(account) = member.worker
+                && crew.antigravity.has_key(account)
+            {
+                fields.insert("usage_unknown".into(), json!(KEY_HAS_NO_USAGE));
             }
             (!fields.is_empty()).then(|| (member.id.clone(), fields))
         })

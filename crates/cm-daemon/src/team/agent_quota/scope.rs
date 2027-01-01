@@ -1,12 +1,11 @@
-//! Which of an agent's named windows limit its runs: a window of one model or family (Gemini
-//! CLI's Flash Lite, Antigravity's Claude/GPT, Claude Code's Opus) only rests the agent when
-//! that is the model it runs, the one the user set or else its own default when known. Without
-//! a model, only its unnamed windows limit it. Every window is still shown.
+//! Which of an agent's named windows limit its runs: a window of one model or family
+//! (Antigravity's Claude/GPT, Claude Code's Opus) only rests the agent when that is the model it
+//! runs, the one the user set or else its own default when known. Without a model, only its
+//! unnamed windows limit it. Every window is still shown.
 
 use cm_proto::HostAgentKind;
 
 use super::agy::group_name;
-use super::vendor::gemini_family;
 
 /// The family of models whose own usage `model` counts against, for a kind of agent whose
 /// families each have their own (Antigravity's Gemini and Claude/GPT); `None` for any other.
@@ -45,7 +44,6 @@ impl Scope {
         let model = model.to_lowercase();
         let name = name.to_lowercase();
         match self.kind {
-            HostAgentKind::Gemini => gemini_family(&model).to_lowercase() == name,
             HostAgentKind::Antigravity => {
                 group_name(Some(&model)).is_some_and(|group| group.to_lowercase() == name)
             }
@@ -69,14 +67,6 @@ mod tests {
 
     #[test]
     fn a_family_window_limits_only_its_own_models() {
-        let pro = scope(HostAgentKind::Gemini, Some("gemini-2.5-pro"));
-        assert!(pro.limits("Pro"));
-        assert!(!pro.limits("Flash Lite"));
-        assert!(!pro.limits("imagen-4.0-generate"));
-        let lite = scope(HostAgentKind::Gemini, Some("gemini-2.5-flash-lite"));
-        assert!(lite.limits("Flash Lite"));
-        assert!(!lite.limits("Flash"));
-
         let agy = scope(HostAgentKind::Antigravity, Some("gemini-3-pro-high"));
         assert!(agy.limits("Gemini"));
         assert!(!agy.limits("Claude/GPT"));
@@ -108,11 +98,7 @@ mod tests {
 
     #[test]
     fn without_a_model_no_named_window_limits() {
-        for kind in [
-            HostAgentKind::Gemini,
-            HostAgentKind::Antigravity,
-            HostAgentKind::ClaudeCode,
-        ] {
+        for kind in [HostAgentKind::Antigravity, HostAgentKind::ClaudeCode] {
             assert!(!scope(kind, None).limits("Pro"));
             assert!(!scope(kind, Some(" ")).limits("Gemini"));
         }

@@ -6,7 +6,7 @@
 //! sub-session either, and two conversations with the same agent know none of this. What is
 //! kept of it (`pairs.rs`) outlasts a restart, whose cards go up again as they were.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cm_chat::conversation::{CommandRefused, OwnCard};
@@ -58,6 +58,23 @@ pub(super) enum Fate {
     Stopped,
     /// Too much waits there already.
     NoRoom,
+}
+
+/// How a conversation may know one of its sub-sessions, besides its id.
+#[derive(Clone, Copy)]
+pub(super) struct Known<'a> {
+    pub(super) agent: Provider,
+    /// The id it was told to have started under, till its server gave it one.
+    pub(super) stand_in: Option<&'a str>,
+}
+
+impl<'a> Known<'a> {
+    pub(super) fn of(live: &'a Live) -> Self {
+        Self {
+            agent: live.host.provider,
+            stand_in: live.stand_in.as_ref().map(|chat| &*chat.session),
+        }
+    }
 }
 
 /// Whether the two are with different agents: only between those is anything counted.
@@ -200,10 +217,13 @@ async fn put_in_turn(live: Arc<Live>, mut told: mpsc::UnboundedReceiver<Put>) {
 
 /// What is kept of a conversation and `child`, which it may have known by a stand-in's id.
 fn pair_of<'a>(pairs: &'a mut Pairs, child: &Live, status: &RunnerStatus) -> &'a mut Pair {
-    let id = family::sub_session_id(status);
-    if let Some(stand_in) = &child.stand_in
-        && stand_in.session != id
-        && let Some(pair) = pairs.remove(&stand_in.session)
+    pair_known(pairs, family::sub_session_id(status), Known::of(child))
+}
+
+fn pair_known<'a>(pairs: &'a mut Pairs, id: String, known: Known<'_>) -> &'a mut Pair {
+    if let Some(stand_in) = known.stand_in
+        && stand_in != id
+        && let Some(pair) = pairs.remove(stand_in)
     {
         pairs.entry(id.clone()).or_insert(pair);
     }
@@ -221,26 +241,37 @@ fn ask(pair: &mut Pair, title: &str, agent: Provider) {
     }
 }
 
-/// Hands on what `pair` holds, to whom it is for; what cannot go yet stays held.
+/// Hands on what `pair` holds, to whom it is for; what cannot go yet stays held. Gives back the
+/// sub-session while it is open, also where it was put under another since: not what it went on
+/// from, which goes by its id too.
 fn let_go(
     rules: &SubSessions,
     turn: &Turn<'_>,
     parent: &Live,
     children: &[(Arc<Live>, RunnerStatus)],
     (id, pair): (&String, &mut Pair),
-) {
-    let child = family::find(children, id).map(|(child, _)| &**child);
+) -> Option<(Arc<Live>, RunnerStatus)> {
+    let child = family::find(children, id).cloned().or_else(|| {
+        let (service, instance) = (rules.service()?, parent.host.instance);
+        let session = family::session_now(&service, instance, id);
+        let child = family::running(&service, instance, &session)?;
+        let status = child.runner.status().borrow().clone();
+        let above = parent.chat().session;
+        let is_of_another = family::has_another_under(&service, &child, &status, &above);
+        (!is_of_another).then_some((child, status))
+    });
     let held = std::mem::take(&mut pair.held);
     pair.held = held
         .into_iter()
         .filter(|parcel| {
             let to = match parcel {
                 Parcel::Report { .. } => Some(parent),
-                Parcel::Message { .. } => child,
+                Parcel::Message { .. } => child.as_ref().map(|(child, _)| &**child),
             };
             !to.is_some_and(|to| delivery::put(rules, turn, to, parcel.clone()))
         })
         .collect();
+    child
 }
 
 /// The two go on, from what was held: it is all that counts. Where the person was asked and the
@@ -254,16 +285,15 @@ fn go_on(
 ) {
     let is_message = |parcel: &Parcel| matches!(parcel, Parcel::Message { .. });
     let has_message = pair.held.iter().any(is_message);
-    let is_closed = family::find(children, id).is_none_or(|(_, status)| status.ended.is_some());
     let was = std::mem::take(&mut pair.standing);
     pair.count = 0;
     for _ in 0..pair.held.len() {
         pair.went();
     }
-    let_go(rules, turn, parent, children, (id, pair));
+    let child = let_go(rules, turn, parent, children, (id, pair));
     if let Standing::Asking(asked) = was
         && has_message
-        && is_closed
+        && child.is_none_or(|(_, status)| status.ended.is_some())
     {
         let report = Report {
             id: id.clone(),
@@ -272,6 +302,7 @@ fn go_on(
             reply: String::new(),
             switch: None,
             agent: Some(asked.agent),
+            at: None,
         };
         // Apart from its last report, whose place it would take.
         let text = report_message(&[report]);
@@ -325,27 +356,30 @@ pub(super) fn send(
 /// Whether `outcome` is news of a sub-session's end, or of the person's own hand, or that it waits
 /// for them: nothing the two could go on for by themselves.
 fn is_news(outcome: TurnOutcome) -> bool {
-    use TurnOutcome::{Aborted, ByPerson, Closed, Cut, Stuck, Unstarted, Waiting};
+    use TurnOutcome::{Aborted, AsksKey, ByPerson, Closed, Cut, Stuck, Unstarted, Waiting};
     let is_theirs = matches!(outcome, Aborted | ByPerson | Closed | Cut);
-    is_theirs || outcome.is_broken() || matches!(outcome, Stuck | Unstarted | Waiting)
+    is_theirs || outcome.is_broken() || matches!(outcome, AsksKey | Stuck | Unstarted | Waiting)
 }
 
-/// `report` of `child`, for the conversation it was started from; false when too much waits
-/// there already.
+/// `report` of one of `parent`'s sub-sessions; false when too much waits there already.
 pub(super) fn report(
     rules: &SubSessions,
+    turn: &Turn<'_>,
     parent: &Arc<Live>,
-    child: &Live,
-    status: &RunnerStatus,
+    known: Known<'_>,
     mut report: Report,
 ) -> bool {
-    let turn = rules.keep_in_turn();
+    if parent.host.provider == known.agent {
+        report.agent = None;
+        return delivery::put(rules, turn, parent, Parcel::Report { report });
+    }
+    report.agent = Some(known.agent);
     // It takes the place of one the conversation has not heard yet.
     let is_instead = delivery::has_report_of(rules, parent, &report.id);
-    change(rules, &turn, parent, &CardState::Cancelled, |pairs| {
-        let pair = pair_of(pairs, child, status);
+    change(rules, turn, parent, &CardState::Cancelled, |pairs| {
+        let pair = pair_known(pairs, report.id.clone(), known);
         if !is_instead && !is_news(report.outcome) && !pair.may_go() {
-            ask(pair, &report.title, child.host.provider);
+            ask(pair, &report.title, known.agent);
             return pair.hold(Parcel::Report { report });
         }
         if let Some(older) = pair.take_report() {
@@ -354,17 +388,88 @@ pub(super) fn report(
         if !is_instead {
             pair.went();
         }
-        delivery::put(rules, &turn, parent, Parcel::Report { report })
+        delivery::put(rules, turn, parent, Parcel::Report { report })
     })
 }
 
-/// Whether `live` was started from a conversation with another agent, which runs.
-pub(super) fn is_of_another(rules: &SubSessions, live: &Live) -> bool {
-    let status = live.runner.status().borrow().clone();
-    let parent = rules
-        .service()
-        .and_then(|service| parent_of(&service, live, &status));
-    parent.is_some()
+/// The same of a report that waited at another conversation until now. Where `parent` has yet to
+/// hear one of the same sub-session, that of the later turn counts, and tells what the other alone
+/// would have of a switch; of two that cannot be told apart, this one.
+pub(super) fn report_late(
+    rules: &SubSessions,
+    turn: &Turn<'_>,
+    parent: &Arc<Live>,
+    known: Known<'_>,
+    late: Report,
+) -> bool {
+    let outdoes = |parcels: &mut Vec<Parcel>| {
+        let mut waiting = parcels.iter_mut();
+        waiting.any(|parcel| match parcel {
+            // None is before any.
+            Parcel::Report { report } if report.id == late.id && report.at > late.at => {
+                report.switch = report.switch.take().or_else(|| late.switch.clone());
+                true
+            }
+            Parcel::Report { .. } | Parcel::Message { .. } => false,
+        })
+    };
+    let is_held = |pairs: &mut Pairs| {
+        let pair = pairs.get_mut(&late.id);
+        pair.is_some_and(|pair| outdoes(&mut pair.held))
+    };
+    delivery::change_in(rules, turn, parent, outdoes)
+        || change(rules, turn, parent, &CardState::Cancelled, is_held)
+        || report(rules, turn, parent, known, late.clone())
+}
+
+/// What was held between a conversation and a sub-session that is its own no more.
+#[derive(Default)]
+pub(super) struct Held {
+    pub(super) report: Option<Report>,
+    /// For the sub-session.
+    pub(super) messages: Vec<Parcel>,
+}
+
+/// `child` is `parent`'s sub-session no more: nothing is counted between the two, nobody is asked
+/// whether they go on, and what was held is handed back.
+pub(super) fn parted(
+    rules: &SubSessions,
+    turn: &Turn<'_>,
+    parent: &Arc<Live>,
+    child: &Live,
+    status: &RunnerStatus,
+) -> Held {
+    if !is_between(parent, child) {
+        return Held::default();
+    }
+    change(rules, turn, parent, &CardState::Cancelled, |pairs| {
+        let mut pair = std::mem::take(pair_of(pairs, child, status));
+        Held {
+            report: pair.take_report(),
+            messages: pair.held,
+        }
+    })
+}
+
+/// The same of the conversation `former`, which nothing runs, as `folder` keeps it.
+pub(super) fn parted_from_closed(
+    folder: &Path,
+    former: &str,
+    child: &Live,
+    status: &RunnerStatus,
+) -> Held {
+    let folder = folder.join(KEPT_FOLDER);
+    let mut pairs = pairs::load(&folder, former);
+    let had = pairs.len();
+    let mut pair = std::mem::take(pair_of(&mut pairs, child, status));
+    pairs.retain(|_, pair| *pair != Pair::default());
+    if pairs.len() < had {
+        pairs::save(&folder, former, &pairs);
+    }
+    Held {
+        report: pair.take_report(),
+        messages: pair.held,
+    }
 }
 
 /// The conversation `live` was started from, where that is with another agent.
@@ -373,7 +478,8 @@ fn parent_of(service: &ChatService, live: &Live, status: &RunnerStatus) -> Optio
 }
 
 /// `live` is followed from now on: what is kept of it and its sub-sessions is read back, what
-/// was let go already goes to whoever is there now, and the cards go up.
+/// was let go already goes to whoever is there now, also what one holds that it was under before,
+/// and the cards go up.
 pub(super) fn opened(rules: &SubSessions, live: &Arc<Live>) {
     let Some(service) = rules.service() else {
         return;
@@ -382,7 +488,11 @@ pub(super) fn opened(rules: &SubSessions, live: &Arc<Live>) {
     let turn = rules.keep_in_turn();
     read_back(rules, &turn, live);
     let parent = parent_of(&service, live, &status);
-    for parent in parent.iter().chain([live]) {
+    let lives = service.lives();
+    let others = lives
+        .iter()
+        .filter(|it| it.host.instance == live.host.instance && !it.is_teams());
+    for parent in parent.iter().chain([live]).chain(others) {
         read_back(rules, &turn, parent);
         let is_due = |pair: &Pair| pair.standing == Standing::Going && !pair.held.is_empty();
         let has_due = {
@@ -447,6 +557,65 @@ pub(super) fn changed(rules: &SubSessions, live: &Arc<Live>, now: &RunnerStatus)
         }
     }
     show(rules, live, now);
+}
+
+/// How `former` stood with its sub-sessions, as `folder` keeps it, is how `session` does from now
+/// on, which `live` runs if anything does.
+pub(super) fn carry(
+    rules: &SubSessions,
+    turn: &Turn<'_>,
+    live: Option<&Arc<Live>>,
+    folder: &Path,
+    (former, session): (&str, &str),
+) {
+    let folder = folder.join(KEPT_FOLDER);
+    let left = pairs::load(&folder, former);
+    if left.is_empty() {
+        return;
+    }
+    change_kept(rules, turn, live, (&folder, session), |pairs| {
+        for (id, pair) in left {
+            pairs.entry(id).or_insert(pair);
+        }
+    });
+    pairs::save(&folder, former, &Pairs::new());
+}
+
+/// The sub-session that `parent` knew as `former` is known to it as `session` from now on.
+pub(super) fn rename(
+    rules: &SubSessions,
+    turn: &Turn<'_>,
+    running: Option<&Arc<Live>>,
+    (folder, parent): (&Path, &str),
+    (former, session): (&str, &str),
+) {
+    let kept = (&*folder.join(KEPT_FOLDER), parent);
+    change_kept(rules, turn, running, kept, |pairs| {
+        if let Some(pair) = pairs.remove(former) {
+            pairs.entry(session.to_owned()).or_insert(pair);
+        }
+    });
+}
+
+/// Changes the pairs of conversation `session`: those `live` has, or while nothing runs it, the
+/// ones `folder` keeps.
+fn change_kept(
+    rules: &SubSessions,
+    turn: &Turn<'_>,
+    live: Option<&Arc<Live>>,
+    (folder, session): (&Path, &str),
+    apply: impl FnOnce(&mut Pairs),
+) {
+    if let Some(live) = live {
+        change(rules, turn, live, &CardState::Cancelled, apply);
+        return;
+    }
+    let before = pairs::load(folder, session);
+    let mut pairs = before.clone();
+    apply(&mut pairs);
+    if pairs != before {
+        pairs::save(folder, session, &pairs);
+    }
 }
 
 /// The person said something in `live`: it and its sub-sessions with other agents go on, and

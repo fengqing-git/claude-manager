@@ -1,4 +1,5 @@
 // One mock chat host as the background service keeps it, and how `chatHost.list` shows it.
+import { hasTerminal } from '@/features/claudeChat/provider';
 import type { ChatEngine } from '@/gen/proto';
 import type {
   ApiError,
@@ -19,9 +20,9 @@ import type { HeldRole } from './heldRole';
 export interface MockHost {
   id: string;
   instance: string;
-  /** Whom its conversation is with: one with Codex never has a terminal, only `bridge`. */
+  /** Whom its conversation is with: Claude alone has a terminal, the others only `bridge`. */
   provider: Provider;
-  /** The link with Codex, null until Codex is there to link with; always null for Claude. */
+  /** The link with the agent, null until that is there to link with; always null for Claude. */
   bridge: ChatHostRoleState | null;
   cwd: string;
   record: ChatRecord;
@@ -104,7 +105,7 @@ export function hostView(host: MockHost): ChatHost {
       size: null,
       hasViewer: false,
     },
-    ...codexFields(host),
+    ...linkedFields(host),
     engine: host.engine,
     chat: host.chat,
     ...(host.recovery ? { recovery: host.recovery } : {}),
@@ -113,12 +114,13 @@ export function hostView(host: MockHost): ChatHost {
   });
 }
 
-/** What a host says of a conversation with Codex: whom it is with, and how its link stands. */
-function codexFields(host: MockHost): Partial<Pick<ChatHost, 'provider' | 'bridge'>> {
-  if (host.provider !== 'codex') return {};
-  if (!host.bridge || host.bridgeFailure) return { provider: 'codex' };
+/** What a host without a terminal says: whom its conversation is with, and how the link stands. */
+function linkedFields(host: MockHost): Partial<Pick<ChatHost, 'provider' | 'bridge'>> {
+  const { provider } = host;
+  if (hasTerminal(provider)) return {};
+  if (!host.bridge || host.bridgeFailure) return { provider };
   const bridge = { state: host.bridge, first: 1, next: 1, size: null, hasViewer: false };
-  return { provider: 'codex', bridge };
+  return { provider, bridge };
 }
 
 function terminalFit(host: MockHost): Pick<ChatHost, 'terminalFit'> {

@@ -7,10 +7,11 @@ import type {
   ClaudeEngine,
   ClaudeEngineState,
   ClaudeEngines,
+  ClaudeSignInKind,
   InstanceView,
 } from '@/ipc/types';
 import type { StatusTone } from '@/ui/StatusDot';
-import { desktopSignInOf } from './engineModel';
+import { desktopSignInOf, terminalSignInOf } from './engineModel';
 import { refusedBlock } from './engineRefusal';
 
 export interface EngineStateText {
@@ -36,10 +37,28 @@ export function engineStateText(
     case 'ended':
       return { text: t('engine.state.ended'), tone: 'warn' };
     case 'signed_out': {
-      const known = engine === 'desktop' ? desktopSignInOf(engines) : undefined;
+      if (engine === 'cli') {
+        const kind = terminalSignInOf(engines);
+        return {
+          text: t(kind ? `engine.terminal.${kind}` : 'engine.state.signedOut'),
+          tone: 'off',
+        };
+      }
+      const known = desktopSignInOf(engines);
+      if (known === 'api') return { text: signInKindText(t, 'api'), tone: 'off' };
       return { text: t(`engine.state.${known ?? 'signedOut'}`), tone: 'off' };
     }
   }
+}
+
+/** What works instead of an account, in the same words for every provider and on every screen. */
+export function signInKindText(t: TFunction, kind: ClaudeSignInKind): string {
+  return t(`engine.with.${kind}`);
+}
+
+/** `sentence`, and after it that there is a key the person declined, and how to use it after all. */
+export function withDeclinedKey(t: TFunction, sentence: string): string {
+  return `${sentence}${currentLanguage() === 'en' ? ' ' : ''}${t('engine.known.declinedKey')}`;
 }
 
 /** Opening Claude Desktop to sign in there; only opening it where somebody may be signed in. */
@@ -89,8 +108,12 @@ export function wrongAccountText(
     : t('engine.auth.wrongBodyUnknown', { expected });
 }
 
-/** Whose sign-in it is; a key or a token names nobody. */
-export function engineWho(t: TFunction, { state, email }: ClaudeEngineState): string | null {
+/** Whose sign-in it is; what it is with where that names nobody, as a key or a token. */
+export function engineWho(
+  t: TFunction,
+  { state, email, signInKind }: ClaudeEngineState,
+): string | null {
   if (state === 'signed_out') return null;
+  if (signInKind) return signInKindText(t, signInKind);
   return email ?? t('engine.noEmail');
 }

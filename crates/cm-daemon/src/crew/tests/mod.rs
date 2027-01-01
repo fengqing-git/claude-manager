@@ -3,12 +3,14 @@
 #![cfg(unix)]
 
 mod agents;
+mod antigravity;
 mod base;
 mod board;
 mod capacity;
 mod choices;
 mod claims;
 mod codex;
+mod consent;
 mod cut;
 mod directory;
 mod dispatch;
@@ -25,6 +27,7 @@ mod looks;
 mod memory;
 mod merges;
 mod next_account;
+mod paid_by_use;
 pub(in crate::crew) mod play;
 mod plugins;
 mod reads;
@@ -99,6 +102,7 @@ pub(super) fn account(store: &mut Store, name: &str) -> InstanceId {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -159,7 +163,9 @@ pub(super) fn setup(
         team,
         linux,
         codex: Arc::new(crate::codex::NoCodex::default()),
+        antigravity: crate::crew::fake_agy::Agys::new(),
         data: root.to_owned(),
+        home: root.join("home"),
         language: Box::new(|| Language::En),
     }
 }
@@ -436,12 +442,18 @@ pub(super) fn card(name: &str, worker: TeamMemberRef, seats: u32) -> NewCrewMemb
 impl Fixture {
     /// The worker's rest ends as its reset passes, or as its hour does when none was known.
     pub(super) fn end_rest_by_time(&self, worker: &TeamMemberRef, is_known: bool) {
+        self.end_rest_of(&worker.into(), is_known);
+    }
+
+    /// The same of one family of its models.
+    pub(super) fn end_rest_of(&self, sign_in: &super::workers::SignIn, is_known: bool) {
         let mut state = self.crew.state();
-        if let Some(found) = state.workers.get_mut(&worker.into()) {
+        if let Some(found) = state.workers.get_mut(sign_in) {
             found.kind = super::workers::Kind::Resting {
                 until: Timestamp::UNIX_EPOCH,
                 shown: is_known.then_some(Timestamp::UNIX_EPOCH),
                 since: Timestamp::UNIX_EPOCH,
+                is_of_plan: false,
             };
         }
     }

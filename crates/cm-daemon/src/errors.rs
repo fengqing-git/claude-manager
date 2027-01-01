@@ -82,6 +82,10 @@ impl IntoApiError for StoreError {
                 "an account keeps at most 2000 conversation titles and pins",
             )
             .with_param("reason", "too_many_labels"),
+            Self::ConversationCircle => {
+                ApiError::invalid_request("the conversation is below the one it would go under")
+                    .with_param("parent", "loop")
+            }
             Self::ProxyInUse { commands, .. } => ApiError::new(
                 ErrorCode::ProxyInUse,
                 format!("the proxy is used by {} account(s)", commands.len()),

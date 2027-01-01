@@ -1,6 +1,8 @@
 //! A member's conversation on the scripted chat engine: the engine's own logic on the bridge's
 //! lines a test writes, without an account behind it.
 
+mod anew;
+mod antigravity;
 mod asks;
 mod cut;
 mod held;
@@ -30,7 +32,9 @@ use super::{Accounts, run};
 use crate::chat::{Archive, ChatService, Surroundings, Viewer};
 use crate::chat_host::ChatHosts;
 use crate::codex::{CodexAccounts, NoCodex, unseen};
+use crate::crew::fake_agy::{Agys, signed_in};
 use crate::events::EventBus;
+use crate::providers::accounts::ProviderAccounts;
 use crate::testing::{ScriptedConversation, ScriptedRunners, ready_and_hello};
 
 /// Longer than anything here takes, also on a busy computer.
@@ -38,6 +42,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 
 struct World {
     chat: Arc<ChatService>,
+    agys: Arc<Agys>,
     is_signed_out: AtomicBool,
     prepare: Mutex<Result<(), String>>,
     ready_wait: Mutex<Duration>,
@@ -58,6 +63,9 @@ impl Accounts for World {
     }
     fn codex(&self) -> Option<Arc<dyn CodexAccounts>> {
         Some(Arc::new(SignedIn(NoCodex::default())))
+    }
+    fn antigravity(&self) -> Option<Arc<dyn ProviderAccounts>> {
+        Some(Arc::clone(&self.agys) as Arc<dyn ProviderAccounts>)
     }
     fn is_there(&self, _: InstanceId) -> bool {
         true
@@ -115,6 +123,7 @@ impl CodexAccounts for SignedIn {
                 email: None,
                 plan: None,
                 is_key: true,
+                is_own_service: false,
             },
             ..unseen()
         })
@@ -205,10 +214,14 @@ impl Member {
         });
         let runners = ScriptedRunners::default();
         chat.use_starter(Arc::new(runners.clone()));
+        let account = InstanceId::generate();
+        let agys = Agys::new();
+        agys.sign(account, signed_in());
         Self {
             lab,
             world: Arc::new(World {
                 chat,
+                agys,
                 is_signed_out: AtomicBool::new(false),
                 prepare: Mutex::new(Ok(())),
                 ready_wait: Mutex::new(super::launch::READY),
@@ -221,7 +234,7 @@ impl Member {
                 _preferences: preferences,
             }),
             runners,
-            account: InstanceId::generate(),
+            account,
         }
     }
 

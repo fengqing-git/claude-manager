@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::provider_account::ProviderQuota;
+
 /// Which account to read, and whether Linux's own view is wanted too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -119,6 +121,14 @@ pub struct InstanceQuota {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub codex: Option<crate::codex::CodexQuota>,
+    /// The same of the account's other agents, each only where it was read.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::lenient::known"
+    )]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ProviderQuota>>", optional))]
+    pub providers: Vec<ProviderQuota>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +158,7 @@ mod tests {
             weekly: None,
             read_at: None,
             codex: None,
+            providers: Vec::new(),
         };
         let value = serde_json::to_value(&quota).unwrap();
         assert_eq!(
@@ -179,6 +190,7 @@ mod tests {
                 plan: None,
                 read_at: None,
             }),
+            providers: Vec::new(),
         };
         let value = serde_json::to_value(&quota).unwrap();
         assert_eq!(

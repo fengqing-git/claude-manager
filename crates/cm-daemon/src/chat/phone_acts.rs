@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use cm_chat::conversation::ViewerDesktopCommand;
 use cm_chat::wire::BridgeMessage;
+use cm_model::Provider;
 use cm_proto::chat::desktop::{ChatDesktopCommand, DesktopAction};
 use cm_proto::chat::{Capability, ChatRef, ViewerRequest};
 use cm_proto::chat_desktop::ChatQuestion;
@@ -178,12 +179,18 @@ impl ChatService {
         folders
     }
 
-    /// The line that ends the answer of `live`'s bridge to `question`.
+    /// The line that ends the answer of `live`'s bridge to `question`. A copy of a conversation
+    /// with Antigravity is not its bridge's to make.
     pub(crate) async fn ask_live(
         &self,
         live: &Live,
         question: ChatQuestion,
     ) -> Result<BridgeMessage, ApiError> {
+        if let (Provider::Antigravity, ChatQuestion::CopySession { id, at, mode }) =
+            (live.host.provider, &question)
+        {
+            return self.agy_copied(live, id, at.as_deref(), *mode).await;
+        }
         let line = last_line(live, question).await?;
         Ok(self.with_codex_in_worktrees(live, line).await)
     }

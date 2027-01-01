@@ -57,6 +57,17 @@ them.
   `https://downloads.claude.ai/claude-code-releases`.
 - **License**: proprietary, under Anthropic's terms for Claude Code.
 
+### Google Antigravity CLI (`agy`)
+
+- **What**: the official Antigravity CLI 1.6.6, Google's own package for Linux, from
+  `https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.6-5246849309868032`. The
+  Linux of an account downloads it from Google when Antigravity is added to that account, and a
+  later release after an update of the app. `crates/cm-instance/src/agy/release.rs` pins the
+  release and the SHA-512 of its packages. The program runs unmodified, and it is neither in this
+  repository nor in the app.
+- **License**: proprietary, under Google's terms for Antigravity
+  (<https://antigravity.google/terms>).
+
 ### OpenAI Codex
 
 - **What**: the official Codex CLI 0.180.0, OpenAI's complete package for Linux, from

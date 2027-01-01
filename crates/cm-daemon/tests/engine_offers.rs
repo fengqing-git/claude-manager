@@ -47,6 +47,8 @@ const FROM_AN_ORGANIZATION: &str = "claude://claude.ai/sso-callback?code=one-tim
 fn stored(email: &str) -> PlaceSignIn {
     PlaceSignIn {
         login: CliLogin::Stored,
+        kind: None,
+        key: None,
         email: Some(email.to_owned()),
         has_ended: false,
         organization: None,

@@ -204,7 +204,7 @@ impl FakeAccount {
         .await
     }
 
-    async fn while_up<T>(
+    pub(super) async fn while_up<T>(
         &self,
         work: impl Future<Output = Result<T, InstanceError>>,
     ) -> Result<T, ApiError> {
@@ -221,8 +221,12 @@ impl FakeAccount {
         mapping::instance_error(error, &self.command())
     }
 
-    fn is_codex_stopped(&self) -> bool {
+    pub(super) fn is_codex_stopped(&self) -> bool {
         lock(&self.codex.stopped).is_cancelled()
+    }
+
+    pub(super) fn linux_stopped(&self) -> CancellationToken {
+        lock(&self.codex.stopped).clone()
     }
 
     fn with_codex<T>(&self, use_it: impl FnOnce(&mut Held) -> T) -> T {

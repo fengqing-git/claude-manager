@@ -38,7 +38,11 @@ export function ProviderTabs({
 }) {
   const providers = providersOf(view.instance);
   return (
-    <Tabs selectedKey={shown} onSelectionChange={(key) => onShow(key as Provider)}>
+    <Tabs
+      selectedKey={shown}
+      onSelectionChange={(key) => onShow(key as Provider)}
+      className={styles.root}
+    >
       <SettingsGroup>
         <TabList aria-label={label} className={styles.tabs}>
           {providers.map((provider, index) => (

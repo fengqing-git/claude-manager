@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 
 use super::{backend_token, errors};
 use crate::chat::handlers::ChatConnection;
+use crate::client_knows::ClientKnows;
 use crate::connection::ConnectionId;
 use crate::crew::asker::{Asker, asking};
 use crate::daemon::Daemon;
@@ -130,6 +131,7 @@ impl Host for DaemonHost {
                     client: ClientKind::Plugin,
                     connection: caller.connection,
                     is_local: true,
+                    knows: ClientKnows::ALL,
                 },
                 cm_proto::VERSION,
                 &caller.chat,

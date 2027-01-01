@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use cm_model::{Language, LoginSession, Profile};
+use cm_model::{Language, LoginSession, Profile, Provider};
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any incompatible protocol change; clients and daemons must match exactly.
@@ -34,10 +34,35 @@ pub enum ClientHello {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
 pub struct Hello {
     pub protocol: u32,
     pub client: ClientKind,
     pub version: String,
+    /// Whose agents it can name. It is told of no other's where it could then read nothing of
+    /// the whole answer. One that does not say is from before Antigravity.
+    #[serde(
+        default = "before_antigravity",
+        deserialize_with = "crate::lenient::known"
+    )]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<Provider>>", optional))]
+    pub knows_providers: Vec<Provider>,
+}
+
+impl Hello {
+    /// What a client of this version says.
+    pub fn new(client: ClientKind) -> Self {
+        Self {
+            protocol: PROTOCOL_VERSION,
+            client,
+            version: crate::VERSION.to_owned(),
+            knows_providers: Provider::ALL.to_vec(),
+        }
+    }
+}
+
+fn before_antigravity() -> Vec<Provider> {
+    vec![Provider::Claude, Provider::Codex]
 }
 
 /// The daemon's answer to a hello.
@@ -86,7 +111,7 @@ pub struct Mismatch {
 #[cfg(test)]
 mod tests {
     use pretty_assertions::assert_eq;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -96,11 +121,51 @@ mod tests {
             protocol: 1,
             client: ClientKind::Cli,
             version: "0.1.0".into(),
+            ..Hello::new(ClientKind::Cli)
         });
         assert_eq!(
             serde_json::to_value(&hello).unwrap(),
-            json!({"hello": {"protocol": 1, "client": "cli", "version": "0.1.0"}})
+            json!({"hello": {"protocol": 1, "client": "cli", "version": "0.1.0",
+                             "knowsProviders": ["claude", "codex", "antigravity"]}})
         );
+    }
+
+    /// As daemons from before it was said read a hello, word for word.
+    #[test]
+    fn an_older_daemon_reads_a_hello_that_says_whose_agents_it_knows() {
+        #[derive(Debug, PartialEq, Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        enum OldClientHello {
+            Hello(OldHello),
+        }
+        #[derive(Debug, PartialEq, Deserialize)]
+        struct OldHello {
+            protocol: u32,
+            client: ClientKind,
+            version: String,
+        }
+        for client in [ClientKind::Cli, ClientKind::Gui] {
+            let now = serde_json::to_value(ClientHello::Hello(Hello::new(client))).unwrap();
+            let read: OldClientHello = serde_json::from_value(now).unwrap();
+            let expected = OldHello {
+                protocol: PROTOCOL_VERSION,
+                client,
+                version: crate::VERSION.to_owned(),
+            };
+            assert_eq!(read, OldClientHello::Hello(expected));
+        }
+    }
+
+    #[test]
+    fn a_hello_that_does_not_say_whose_agents_it_knows_is_from_before_antigravity() {
+        let known = |hello: Value| {
+            let ClientHello::Hello(hello) = serde_json::from_value(hello).unwrap();
+            hello.knows_providers
+        };
+        let mut hello = json!({"hello": {"protocol": 1, "client": "gui", "version": "0.1.0"}});
+        assert_eq!(known(hello.clone()), [Provider::Claude, Provider::Codex]);
+        hello["hello"]["knowsProviders"] = json!(["claude", "antigravity", "later"]);
+        assert_eq!(known(hello), [Provider::Claude, Provider::Antigravity]);
     }
 
     #[test]

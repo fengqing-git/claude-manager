@@ -201,6 +201,20 @@ impl Linux for LocalLinux {
         false
     }
 
+    fn is_paid_by_use(&self, account: InstanceId) -> bool {
+        let engines = self.engines.lock().unwrap();
+        engines
+            .get(&account)
+            .is_some_and(|(_, engines)| engines.cli.is_api())
+    }
+
+    fn is_on_plan(&self, account: InstanceId) -> bool {
+        let engines = self.engines.lock().unwrap();
+        engines
+            .get(&account)
+            .is_some_and(|(_, engines)| crate::team::linux::works_with_plan(engines))
+    }
+
     fn is_monitored(&self, account: InstanceId) -> bool {
         self.monitored.lock().unwrap().contains(&account)
     }

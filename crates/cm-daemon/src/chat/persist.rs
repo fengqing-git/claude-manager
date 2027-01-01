@@ -11,17 +11,18 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cm_chat::conversation::{SwitchReport, WithdrawnKey};
-use cm_model::Provider;
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatEndReason, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use super::account_copy::AccountCopy;
 use super::runner::config::{LaunchChoice, LaunchStart, RunnerConfig, SavedMessage};
 use crate::chat_host::Host;
 use crate::chat_host::files::replace_file;
 use crate::mcp::codex::ConversationToken;
+use crate::providers::traits;
 
 pub(crate) const FILE: &str = "conversation.json";
 const FORMAT: u32 = 1;
@@ -80,6 +81,14 @@ pub(crate) struct SavedConversation {
     /// The messages taken back out of the queue within the hour, by their keys.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) withdrawn: Vec<WithdrawnKey>,
+    /// The copies for another account it went on in that have yet to take over what is kept of
+    /// the conversations they go on from: a restart goes on with it.
+    #[serde(
+        default,
+        deserialize_with = "known_copies",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub(crate) copied: Vec<AccountCopy>,
     #[serde(default)]
     pub(crate) is_unseen: bool,
     /// Its last turn did not finish: it ran as this was written, or was cut off before.
@@ -100,6 +109,14 @@ pub(crate) struct SavedConversation {
 fn known_switch<'de, D: Deserializer<'de>>(from: D) -> Result<Option<SwitchReport>, D::Error> {
     let kept = serde_json::Value::deserialize(from)?;
     Ok(serde_json::from_value(kept).unwrap_or_default())
+}
+
+/// As [`known_switch`]; one that names no session is none either.
+fn known_copies<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<AccountCopy>, D::Error> {
+    let kept = serde_json::Value::deserialize(from)?;
+    let mut copies: Vec<AccountCopy> = serde_json::from_value(kept).unwrap_or_default();
+    copies.retain(AccountCopy::is_sound);
+    Ok(copies)
 }
 
 impl SavedConversation {
@@ -130,6 +147,7 @@ impl SavedConversation {
             mcp_token: config.mcp_token.clone(),
             switch: config.switch.clone(),
             withdrawn: config.withdrawn.clone(),
+            copied: config.copied.clone(),
             is_unseen: config.is_unseen,
             is_turn_unfinished: config.is_turn_unfinished,
             title: config.title.clone(),
@@ -169,13 +187,13 @@ impl SavedConversation {
         last.or(self.launch.tier.as_ref()).cloned()
     }
 
-    /// The id Codex's server gave a new conversation, while no turn of it was heard.
+    /// The id its agent gave a new conversation, while no turn of it was heard.
     fn named_unheard(&self) -> Option<&String> {
         let is_new = matches!(self.start, LaunchStart::New { .. }) && self.resume.is_none();
         let last = self.chats.last();
         last.filter(|last| {
             is_new
-                && self.launch.provider == Provider::Codex
+                && traits(self.launch.provider).names_conversations
                 && last.as_str() != self.start.session()
         })
     }
@@ -221,6 +239,7 @@ impl SavedConversation {
         config.mcp_token = self.mcp_token.clone();
         config.switch = self.switch.clone();
         config.withdrawn = self.withdrawn.clone();
+        config.copied = self.copied.clone();
         config.is_unseen = self.is_unseen;
         // Started as it first was, or forked again, it has no turn behind it.
         config.is_turn_unfinished =
@@ -255,36 +274,86 @@ pub(crate) fn load(folder: &Path) -> Option<SavedConversation> {
     is_sound.then_some(saved)
 }
 
+/// What is to be written, and how many came before it.
+#[derive(Default)]
+struct Latest {
+    number: u64,
+    saved: Option<SavedConversation>,
+}
+
 /// Writes the newest state off the runner's task, in order, the last one always.
 pub(crate) struct Persister {
     host: Arc<Host>,
-    latest: watch::Sender<Option<SavedConversation>>,
+    latest: watch::Sender<Latest>,
+    /// The number of the last one that is on disk, or could not be put there.
+    written: watch::Receiver<u64>,
+}
+
+/// Says when what a conversation last kept is written.
+pub(crate) struct Kept {
+    number: u64,
+    written: watch::Receiver<u64>,
+}
+
+impl Kept {
+    /// Also returns once it cannot be written any more.
+    pub(crate) async fn wait(mut self) {
+        let number = self.number;
+        let _ = self.written.wait_for(|written| *written >= number).await;
+    }
 }
 
 impl Persister {
     /// Also gives what is cancelled once the persister is dropped and the last state written,
     /// for whoever starts the conversation again from what was kept.
     pub(crate) fn start(host: Arc<Host>) -> (Self, CancellationToken) {
-        let (latest, receiver) = watch::channel(None);
+        let (latest, receiver) = watch::channel(Latest::default());
+        let (done, written) = watch::channel(0);
         let flushed = CancellationToken::new();
-        tokio::spawn(write_all(Arc::clone(&host), receiver, flushed.clone()));
-        (Self { host, latest }, flushed)
+        tokio::spawn(write_all(
+            Arc::clone(&host),
+            receiver,
+            done,
+            flushed.clone(),
+        ));
+        let persister = Self {
+            host,
+            latest,
+            written,
+        };
+        (persister, flushed)
     }
 
     pub(crate) fn save(&self, saved: SavedConversation) {
         self.host.lock().is_blank = saved.is_blank;
-        self.latest.send_replace(Some(saved));
+        self.latest.send_modify(|latest| {
+            latest.number += 1;
+            latest.saved = Some(saved);
+        });
+    }
+
+    /// Of what was saved last.
+    pub(crate) fn kept(&self) -> Kept {
+        Kept {
+            number: self.latest.borrow().number,
+            written: self.written.clone(),
+        }
     }
 }
 
 async fn write_all(
     host: Arc<Host>,
-    mut latest: watch::Receiver<Option<SavedConversation>>,
+    mut latest: watch::Receiver<Latest>,
+    done: watch::Sender<u64>,
     flushed: CancellationToken,
 ) {
     let _flushed = flushed.drop_guard();
     while latest.changed().await.is_ok() {
-        let Some(saved) = latest.borrow_and_update().clone() else {
+        let (number, saved) = {
+            let latest = latest.borrow_and_update();
+            (latest.number, latest.saved.clone())
+        };
+        let Some(saved) = saved else {
             continue;
         };
         // A removal waits for this before it deletes the folder.
@@ -297,6 +366,7 @@ async fn write_all(
         if !matches!(written, Ok(Ok(()))) {
             tracing::warn!(host = %host.id, "could not keep a conversation's state");
         }
+        done.send_replace(number);
     }
 }
 

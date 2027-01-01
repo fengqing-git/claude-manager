@@ -2,14 +2,7 @@
 // stopped on, in plain words, and whose move it is in its tone. Other tasks are named by their
 // titles, never by their ids.
 import type { TFunction } from 'i18next';
-import type {
-  CrewClosedHow,
-  CrewMember,
-  CrewTask,
-  CrewWait,
-  CrewWorker,
-  PluginActor,
-} from '@/ipc/types';
+import type { CrewClosedHow, CrewMember, CrewTask, CrewWait, PluginActor } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { answerWait } from '../board/boardModel';
 import { answerWords } from '../board/boardWords';
@@ -18,6 +11,7 @@ import { isForPerson } from './approval';
 import { handInWords, takeInProblem } from './handIn';
 import { pluginName } from './plugins';
 import { isTrouble } from './rail';
+import { type ShownWorker, troubleBy } from './signIns';
 import { stepWords } from './stepWords';
 import { conditionWords, holderWords, queueParts } from './waitDetails';
 import { fullName, heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
@@ -30,7 +24,7 @@ export interface WordContext {
   memberNameOf?: (task: string) => string | undefined;
   memberOf: (member: string | undefined) => CrewMember | undefined;
   /** The task's worker, by its card's engine. */
-  workerOf: (task: Pick<CrewTask, 'worker' | 'member'>) => CrewWorker | null | undefined;
+  workerOf: (task: Pick<CrewTask, 'worker' | 'member'>) => ShownWorker | null | undefined;
   clock: (at: string) => string;
   isPaused: boolean;
   /** The plugin that paused all work; none where the person did. */
@@ -124,7 +118,7 @@ export function waitWords(
     case 'resting': {
       const worker = context.workerOf(task);
       if (worker?.state === 'unavailable') {
-        return problemWords(t, worker.problem, troubled(task, context, t));
+        return problemWords(t, worker.problem, troubled(task, context, t), worker.trouble);
       }
       return restWords(t, wait.until ?? worker?.until, context.clock, named(task.workerName));
     }
@@ -180,7 +174,8 @@ function stopWords(task: CrewTask, context: WordContext, t: TFunction): string {
   const { stop } = task;
   if (!stop) return t('crew.line.stopped.plain');
   if (stop.cause === 'signed_out') {
-    return problemWords(t, stop.cause, troubled(task, context, t));
+    const trouble = troubleBy(context.workerOf(task)?.trouble, stop.detail);
+    return problemWords(t, stop.cause, troubled(task, context, t), trouble);
   }
   if (stop.cause) return t(`crewRail.stop.cause.${stop.cause}`);
   if (stop.reason === 'by_plugin') {

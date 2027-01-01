@@ -43,6 +43,7 @@ fn view(state: InstanceState) -> InstanceView {
             engine: Default::default(),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -62,6 +63,7 @@ fn facts<'a>(view: &'a InstanceView, windows: &'a [UsageWindow]) -> Facts<'a> {
         proxy_name: Some("Tokyo".to_owned()),
         windows,
         codex_quota: None,
+        quotas: Vec::new(),
         work: HostWork {
             conversations: 2,
             working: 1,
@@ -318,6 +320,24 @@ fn an_account_with_two_sign_ins_says_each_with_its_address_masked() {
     assert_eq!(sign_ins_of(&view), [], "one sign-in is the summary's own");
 }
 
+/// Phones show the address as whom the account is signed in as.
+#[test]
+fn an_account_that_works_with_an_api_does_not_name_whom_it_was_signed_in_as() {
+    let mut view = view(InstanceState::Running);
+    view.status.signed_in_as = Some(EMAIL.to_owned());
+    let mut said = |cli: serde_json::Value| {
+        let engines = serde_json::json!({"cli": cli, "desktop": {"state": "signed_out"}});
+        view.status.engines = Some(Box::new(serde_json::from_value(engines).unwrap()));
+        summary_of(&facts(&view, &[])).identity.is_some()
+    };
+    assert!(said(serde_json::json!({"state": "ready", "email": EMAIL})));
+    for kind in ["api", "token", "unsure"] {
+        let cli = serde_json::json!({"state": "ready", "signInKind": kind});
+        assert!(!said(cli), "{kind}");
+    }
+    assert!(said(serde_json::json!({"state": "ended", "email": EMAIL})));
+}
+
 /// What an account of both has: Claude's window at 40 %, Codex's week at 97 %.
 fn with_codex(view: &mut InstanceView) -> ([UsageWindow; 1], CodexQuota) {
     view.instance.has_codex = true;
@@ -329,6 +349,7 @@ fn with_codex(view: &mut InstanceView) -> ([UsageWindow; 1], CodexQuota) {
             email: Some("second.login@example.com".to_owned()),
             plan: Some("plus".to_owned()),
             is_key: false,
+            is_own_service: false,
         },
         signing_in: None,
     });

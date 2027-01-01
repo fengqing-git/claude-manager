@@ -13,7 +13,6 @@ use url::Url;
 pub(super) struct Recorded {
     pub(super) line: String,
     pub(super) headers: Vec<(String, String)>,
-    pub(super) body: Vec<u8>,
 }
 
 impl Recorded {
@@ -170,22 +169,5 @@ async fn read_request(stream: &mut TcpStream) -> Option<Recorded> {
         .filter_map(|line| line.split_once(':'))
         .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim().to_owned()))
         .collect();
-    let length = headers
-        .iter()
-        .find(|(name, _)| name == "content-length")
-        .and_then(|(_, value)| value.parse::<usize>().ok())
-        .unwrap_or(0);
-    let mut body = buffer[end + 4..].to_vec();
-    while body.len() < length {
-        let read = stream.read(&mut chunk).await.ok()?;
-        if read == 0 {
-            break;
-        }
-        body.extend_from_slice(&chunk[..read]);
-    }
-    Some(Recorded {
-        line,
-        headers,
-        body,
-    })
+    Some(Recorded { line, headers })
 }

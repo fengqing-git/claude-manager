@@ -36,7 +36,6 @@ impl Runner {
             tty: None,
             env: cm_proto::TerminalEnv::default(),
             clipboard: false,
-            sub_session: false,
             server: None,
             own_env: Vec::new(),
             engine: SessionEngine::default(),
@@ -199,7 +198,9 @@ impl Runner {
         if let Some(link) = &mut self.terminal {
             link.is_over = true;
         }
+        self.copy_watch.ends();
         self.note_last_words();
+        self.key_question_over();
         let is_failure = match state {
             // Its window ended it: that is no failure.
             _ if self.host.is_closed() => false,
@@ -234,7 +235,8 @@ impl Runner {
     }
 
     /// Its `claude` ended before its plugin said `hello`: what its terminal shows is why, such as
-    /// an organization that does not allow its version, or no record of the conversation.
+    /// an organization that does not allow its version, or no record of the conversation. The end
+    /// of a key that it asked about is never among them.
     fn note_last_words(&mut self) {
         if self.is_hello {
             return;
@@ -243,6 +245,9 @@ impl Runner {
             .screen
             .read_tail(LAST_WORDS_ROWS, |_| true)
             .unwrap_or_default();
+        if cm_chat_screen::api_key_prompt::names_key(&shown) {
+            return;
+        }
         // Without the rules and frames the CLI draws.
         let lines: Vec<&str> = shown
             .lines()
@@ -273,6 +278,7 @@ impl Runner {
             self.own_session = Some(session.clone());
         }
         self.ready = Some(ready);
+        self.looks_for_copy(&self.taken.clone());
         self.open_terminal(args).await;
     }
 
@@ -327,7 +333,6 @@ impl Runner {
             tty: Some(size),
             env: launch::claude_env(&self.host.app_version),
             clipboard: true,
-            sub_session: self.config.is_sub_session,
             server: self.config.owned.as_ref().map(|owned| owned.server.clone()),
             own_env: self
                 .config
@@ -413,6 +418,7 @@ impl Runner {
             ..ready
         };
         let args = launch::claude_args(&ready, &start, &choice, self.owned_fallback());
+        self.looks_for_copy(&start);
         self.open_terminal(args).await;
     }
 

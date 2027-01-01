@@ -129,12 +129,17 @@ async fn sessions_that_ended_before_the_stop_are_not_waited_for() {
 
 #[tokio::test]
 async fn a_session_that_finishes_opening_after_a_stop_began_is_refused() {
-    let fixture = with_desktop(|os| os.desktop_open_delay = Duration::from_secs(2)).await;
+    let fixture = Fixture::new();
+    // Linux takes its time, so the stop is still under way when the session has opened.
+    fixture.hypervisor.behavior.lock().unwrap().is_stuck = true;
+    let fixture = fixture.ready().await;
+    let delay = Duration::from_secs(2);
+    fixture.hypervisor.os.lock().unwrap().desktop_open_delay = delay;
     tokio::time::pause();
     let opening = fixture.runtime.open_desktop_session(DesktopButtons::Hidden);
     let stopping = async {
         tokio::time::sleep(Duration::from_millis(500)).await;
-        fixture.runtime.stop(StopMode::Force).await
+        fixture.runtime.stop(StopMode::Graceful).await
     };
     let (opened, stopped) = tokio::join!(opening, stopping);
     stopped.unwrap();

@@ -268,7 +268,7 @@ async fn whoever_takes_over_goes_on_with_it_and_hears_the_news_once() {
         // Another agent has none of the conversation, and is asked again.
         let words = match provider {
             Provider::Claude => CONTINUE,
-            Provider::Codex => ASKED,
+            Provider::Codex | Provider::Antigravity => ASKED,
         };
         if provider == Provider::Claude {
             crew.record(goal.session.as_deref().unwrap());
@@ -280,7 +280,7 @@ async fn whoever_takes_over_goes_on_with_it_and_hears_the_news_once() {
         let next = next_lead(&crew, crew.personal).await;
         let asked = match provider {
             Provider::Claude => entered(&next, words).await,
-            Provider::Codex => told_again(&next, words).await,
+            Provider::Codex | Provider::Antigravity => told_again(&next, words).await,
         };
         next.lines(answered("t3", &asked, "Half way."));
         let update = entered(&next, DONE).await;

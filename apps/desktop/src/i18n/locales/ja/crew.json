@@ -137,6 +137,7 @@
       "why": {
         "trust_prompt": "Claude Code がこのフォルダを信頼するか尋ねていますが、Claude Manager は代わりに答えられませんでした。",
         "code_mode": "Claude Code が Code Mode をオンにするか尋ねています。{name}のチャットで一度答えてから、もう一度試してください。",
+        "api_key": "Claude Code が設定済みの API キーを使うか尋ねています。{name}のチャットで一度 Yes と答えてから、もう一度試してください。",
         "timed_out": "{program} は起動後、時間内に準備ができませんでした。",
         "gone": "{name}はもうありません。",
         "wider_folder": "プロジェクトはより広い共有フォルダの中にあるため、許可がなければ渡しません。",
@@ -765,6 +766,12 @@
       "restingUntilNamed": "{name}は {time} まで休憩",
       "problem": {
         "signed_out": "再サインインが必要です",
+        "desktop_api": "API はデスクトップ版のみ",
+        "terminal_api": "API はターミナルのみ",
+        "terminal_token": "長期トークンはターミナルのみ",
+        "refused": "サインインが拒否されました",
+        "refused_key": "キーが受け付けられませんでした",
+        "refused_token": "長期トークンが受け付けられませんでした",
         "needs_authorization": "一度の承認が必要です",
         "program_missing": "プログラムが見つかりません",
         "version_not_allowed": "組織がこのバージョンを許可していません",
@@ -774,11 +781,24 @@
       },
       "problemNamed": {
         "signed_out": "{name}は再サインインが必要です",
+        "desktop_api": "{name}はデスクトップ版に API でサインイン中のため、コラボレーションでは使えません",
+        "terminal_api": "{name}はターミナルでのみ API でサインイン中のため、コラボレーションでは読み取れません",
+        "terminal_token": "{name}はターミナルでのみ長期トークンでサインイン中のため、コラボレーションでは読み取れません",
+        "refused": "{name}のサインインが拒否されました",
+        "refused_key": "{name}のキーが受け付けられませんでした",
+        "refused_token": "{name}の長期トークンが受け付けられませんでした",
         "needs_authorization": "{name}は一度の承認が必要です",
         "program_missing": "{name}のプログラムが見つかりません",
         "version_not_allowed": "組織が{name}のこのバージョンを許可していません",
         "cannot_start": "{name}を起動できません",
         "plain": "{name}は今は使えません"
+      },
+      "startFirst": "settings.json にキーを設定済みの場合は、先にこのアカウントを起動すると、もう一度読み取られます。",
+      "mend": {
+        "api": "~/.claude/settings.json か環境変数にあるキーとゲートウェイの URL を確認してください。",
+        "token": "~/.claude/settings.json か環境変数にあるトークンを確認し、期限切れなら新しいものに替えてください。",
+        "service": "~/.codex の config.toml か auth.json にあるキーを確認してください。",
+        "signedInKey": "アカウントの設定で Codex からサインアウトし、ChatGPT か新しいキーでサインインし直してください。"
       },
       "whose": "{name}の {provider}"
     },

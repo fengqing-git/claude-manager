@@ -110,6 +110,31 @@ describe('a task that an account’s Codex does', () => {
     expect(await screen.findByRole('dialog', { name: '登入 Personal 的 Codex' })).toBeVisible();
   });
 
+  it.each([
+    ['signedInKey', '請在帳號設定裡登出 Codex，再用 ChatGPT 帳號或新的金鑰登入。'],
+    ['ownService', '請檢查 ~/.codex 裡 config.toml 或 auth.json 寫的金鑰。'],
+  ] as const)(
+    'says that its key was refused where that stopped it, and where to change it: %s',
+    async (which, helps) => {
+      const detail = 'unexpected status 401 Unauthorized: not logged in';
+      const stop = { reason: 'error', cause: 'signed_out', detail } as const;
+      open({
+        prepare: (connection, crew) => {
+          connection.scenarios.codex.play(2, which);
+          crew.changeTask(codexIds.task, { state: 'stopped', next: 'you', stop });
+        },
+      });
+      const view = await findTask(TITLE);
+      const note = await within(view).findByRole('region', {
+        name: 'Personal 的 Codex 的金鑰沒有被接受。處理好後按「繼續」。',
+      });
+      expect(note).toHaveTextContent(helps);
+      expect(note).toHaveTextContent(detail);
+      expect(within(note).queryByRole('button', { name: '登入 Codex' })).toBeNull();
+      expect(within(note).getByRole('button', { name: '繼續' })).toBeInTheDocument();
+    },
+  );
+
   it('is given pictures as Claude is', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:preview');
     URL.revokeObjectURL = vi.fn();

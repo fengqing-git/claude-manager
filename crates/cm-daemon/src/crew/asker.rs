@@ -16,11 +16,24 @@ pub(crate) enum Asker {
 
 tokio::task_local! {
     static ASKER: Asker;
+    static IN_WINDOW: ();
 }
 
 /// Runs `work` as asked by `asker`; what it starts in tasks of its own is not.
 pub(crate) async fn asking<F: Future>(asker: Asker, work: F) -> F::Output {
     ASKER.scope(asker, work).await
+}
+
+/// Runs `work` as asked by the person in the App's own window, one that knows of every agent and
+/// so says of each what there is to know before a press.
+pub(crate) async fn asking_in_window<F: Future>(work: F) -> F::Output {
+    IN_WINDOW.scope((), asking(Asker::Person, work)).await
+}
+
+/// Whether what is under way was asked for there, and not on a phone, with `cm` or in the window
+/// of an older version.
+pub(crate) fn is_in_window() -> bool {
+    IN_WINDOW.try_with(|()| ()).is_ok()
 }
 
 /// Who asks for what is under way.
@@ -66,6 +79,15 @@ mod tests {
         })
         .await;
         assert!(spawned.is_err(), "a task of its own does not carry it");
+    }
+
+    #[tokio::test]
+    async fn a_press_in_the_window_is_the_persons_and_told_from_the_others() {
+        let asked = asking_in_window(async { (asker().unwrap(), is_in_window()) });
+        assert_eq!(asked.await, (Asker::Person, true));
+        for asker in [Asker::Person, Asker::Plugin(tidy())] {
+            assert!(!asking(asker, async { is_in_window() }).await);
+        }
     }
 
     #[tokio::test]

@@ -30,7 +30,7 @@ use cm_proto::{CrewHandoverNote, TeamMemberRef};
 
 use super::pending::{Anew, Handover, Pending, Queued};
 use super::pick::Lead;
-use super::{Leads, account, prompt, record};
+use super::{Leads, Slot, account, prompt, record};
 use crate::chat::runners::LaunchStart;
 use crate::crew::engine::READY;
 use crate::crew::lead_port::LeadGoal;
@@ -77,13 +77,14 @@ fn new_session() -> String {
 }
 
 /// The id `goal`'s conversation was given, where one that nothing went into starts again under it
-/// with `lead`: Claude Code takes the id it is given. Codex names each new one itself, so that
-/// there is none to give again.
+/// with `lead`: Claude Code takes the id it is given. The others name each new one themselves, so
+/// that there is none to give again.
 fn given_id(goal: &LeadGoal, lead: &Lead) -> Option<String> {
     let before = goal.lead.as_ref().and_then(TeamMemberRef::provider);
     match (before, lead.provider) {
         (None | Some(Provider::Claude), Provider::Claude) => goal.session.clone(),
-        (Some(Provider::Codex), _) | (_, Provider::Codex) => None,
+        (Some(Provider::Codex | Provider::Antigravity), _)
+        | (_, Provider::Codex | Provider::Antigravity) => None,
     }
 }
 
@@ -91,6 +92,7 @@ impl Leads {
     pub(super) async fn plan(
         &self,
         daemon: &Daemon,
+        slot: &Slot,
         goal: &LeadGoal,
         lead: &Lead,
         handover: Option<&Handover>,
@@ -155,11 +157,12 @@ impl Leads {
             if bytes.is_some_and(record::is_too_large) {
                 tracing::info!(goal = goal.id, instance = %lead.account, ?bytes, "a goal's conversation is too large to take up again; it goes on in a new one");
                 anew = Some(Anew::TooLarge);
-            } else if account::crossing(daemon, &session, goal, lead)
-                .await
-                .is_anew()
+            } else if slot.is_asked_whose(lead.account, &session)
+                || account::crossing(daemon, &session, goal, lead)
+                    .await
+                    .is_anew()
             {
-                tracing::info!(goal = goal.id, instance = %lead.account, "a goal's conversation is another Claude sign-in's, which Claude Code would ask about; it starts over from a brief");
+                tracing::info!(goal = goal.id, instance = %lead.account, "a goal's conversation is another Claude sign-in's, which Claude Code asks about; it starts over from a brief");
             } else {
                 // What a lead that never got going was to begin with waits still.
                 let is_told = from.is_none() && pending.line.is_some();

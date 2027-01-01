@@ -122,8 +122,8 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
     if (isGone) setEditing(null);
   }, [isGone]);
 
+  const first = firstWorker(workers ?? [], project.members);
   const add = async (preset: PresetId) => {
-    const first = firstWorker(workers ?? [], project.members);
     if (!first) return;
     const name = freeName(
       t(`crewLineup.preset.${preset}.name`),
@@ -189,6 +189,7 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
         member={member}
         look={look}
         windows={cardWindows(barsOf(worker, now))}
+        isPaidByUse={worker?.isPaidByUse === true}
         isHolding={isHolding}
         isStarting={startAnyway.isStarting(member.worker)}
         onStartAnyway={() => startAnyway.start(member.worker)}
@@ -245,6 +246,7 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
                 <li className={styles.addItem}>
                   <AddMember
                     className={styles.addTile}
+                    worker={first?.worker}
                     isDisabled={!canAdd}
                     onPick={(preset) => void add(preset)}
                   />
@@ -254,6 +256,7 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
               <div className={styles.empty}>
                 <AddMember
                   className={styles.addBig}
+                  worker={first?.worker}
                   isDisabled={!canAdd}
                   onPick={(preset) => void add(preset)}
                 >

@@ -155,6 +155,7 @@ async fn the_whole_flow_against_the_local_server() {
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap();

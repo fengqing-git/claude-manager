@@ -5,7 +5,7 @@ import type { ChatImage, ChatItem, DesktopTask, ItemBody, ToolDetail } from '@/g
 import { withoutAttachmentNote } from '../attachmentNote';
 import type { NoticeCode, ChatItem as ShownItem, ToolItem, ToolState } from '../chatModel';
 import { readLimit } from '../limit/limitModel';
-import { readsImagesOnSight, type SaidProvider } from '../provider';
+import { namesFailures, readsImagesOnSight, type SaidProvider } from '../provider';
 import type { TaskKind } from '../tasks/taskModel';
 import { taskKindOf } from '../tasks/taskModel';
 import type { ToolDetail as ShownDetail } from '../toolDetail';
@@ -50,6 +50,11 @@ const NOTICE_CODES: readonly NoticeCode[] = [
   'codex_plan_go_ahead',
   'codex_compacted',
   'codex_warning',
+  'turn_stopped_by_denial',
+  'agy_question_declined',
+  'agy_plugin_off',
+  'agy_plugin_unsure',
+  'agy_written_beside',
 ];
 
 /** A `turn_error`'s `kind`, when a used-up limit ended the turn. */
@@ -185,13 +190,14 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
     case 'assistant':
       return { kind: 'assistant', id, text: body.text };
     case 'thinking': {
-      const startedAt = millis(item.at) ?? 0;
+      const endedAt = millis(body.endedAt) ?? entry.endedAt;
+      const startedAt = millis(item.at) ?? endedAt ?? 0;
       return {
         kind: 'thinking',
         id,
         text: body.text,
         startedAt,
-        endedAt: millis(body.endedAt) ?? entry.endedAt ?? startedAt,
+        endedAt: endedAt ?? startedAt,
       };
     }
     case 'tool':
@@ -208,7 +214,9 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
       if (code === 'codex_retrying' && state === 'over' && halfSaid !== 'true') return null;
       const limit = body.params.kind === USAGE_LIMIT ? readLimit(body.params) : null;
       const isToldByParams =
-        code.startsWith('codex_') || (code === 'image_failed' && 'reason' in body.params);
+        code.startsWith('codex_') ||
+        (code === 'image_failed' && 'reason' in body.params) ||
+        (code === 'turn_error' && namesFailures(context.provider));
       return {
         kind: 'notice',
         id,

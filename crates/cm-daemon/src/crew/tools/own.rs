@@ -1,6 +1,8 @@
-//! The crew's tools in a conversation with Codex. Its one server keeps the program of an MCP
+//! The crew's tools in a conversation with Codex, or with Antigravity. Codex's one server keeps the program of an MCP
 //! server for as long as it has the conversation open, over several runs of it: so which run the
-//! conversation is in is looked up at every call, and between two its tools are closed.
+//! conversation is in is looked up at every call, and between two its tools are closed. agy says
+//! with every call which conversation makes it, and keeps what it knows of the tools for the whole
+//! account: there they are described alike in every run.
 
 use std::sync::Arc;
 
@@ -81,7 +83,8 @@ impl OwnTools {
 #[async_trait]
 impl Tools for OwnTools {
     fn definitions(&self) -> Value {
-        match self.now() {
+        let now = self.now().filter(|_| !self.run.shares_its_tools());
+        match now {
             Some(Now::Lead(tools)) => tools.definitions(),
             Some(Now::Member(tools)) => tools.definitions(),
             None if self.is_lead => lead_schema::definitions_for(true),
@@ -95,6 +98,19 @@ impl Tools for OwnTools {
             Some(Now::Member(tools)) => tools.call(name, arguments, progress).await,
             None => builtin_rpc::answer(Err(CLOSED.to_owned())),
         }
+    }
+
+    async fn call_with(
+        &self,
+        name: String,
+        arguments: Value,
+        meta: Value,
+        progress: Progress,
+    ) -> Value {
+        if !self.run.makes(&meta) {
+            return builtin_rpc::answer(Err(CLOSED.to_owned()));
+        }
+        self.call(name, arguments, progress).await
     }
 }
 
@@ -206,6 +222,42 @@ mod tests {
             assert!(!are_open(&tools).await);
         }
         assert!(!are_open(&conversation.tools(&fixture.crew, false)).await);
+    }
+
+    /// agy has one file for each tool, for all conversations of an account.
+    #[tokio::test(start_paused = true)]
+    async fn with_agy_the_tools_are_alike_in_every_run_and_go_by_who_calls() {
+        const HOST: &str = "aa4e2c1a7b3d4e5f8a9b1c2d3e4f5a6b";
+        const SHOWN: &str = "aa4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+        let fixture = fixture().await;
+        let (task, _run) = fixture.playing("Front").await;
+        let worker = TeamMemberRef::Account(fixture.other);
+        let grant = fixture.crew.grants.grant_task(&task, &worker).unwrap();
+        let server = OwnServer::Member(format!("{TASK_SERVER_PREFIX}{task}/{grant}"));
+        let known = Arc::<Conversations>::default();
+        assert!(known.begins(fixture.other, HOST, SESSION, Some(&server)));
+        let token = ConversationToken::parse(SHOWN).unwrap();
+        let run = OwnRun::new(known, fixture.other, token);
+        let tools = OwnTools::new(Arc::clone(&fixture.crew), run, false);
+        let expected = member_schema::definitions_for(false, true);
+        assert_eq!(tools.definitions(), expected);
+
+        let is_answered = async |meta: Value| {
+            let given = json!({ "op": "peers" });
+            let answer = tools.call_with("board".to_owned(), given, meta, Progress::none());
+            answer.await["isError"] == false
+        };
+        let own = json!({ "antigravity.google/conversation_id": SESSION });
+        assert!(is_answered(own).await);
+        let other = "1f4e2c1a-7b3d-7e5f-8a9b-1c2d3e4f5a6b";
+        let subagent = json!({
+            "antigravity.google/conversation_id": other,
+            "antigravity.google/root_conversation_id": SESSION,
+        });
+        assert!(is_answered(subagent).await);
+        let strange = json!({ "antigravity.google/conversation_id": other });
+        assert!(!is_answered(strange).await);
+        assert!(!is_answered(Value::Null).await);
     }
 
     /// Nobody gets at a run's tools from another account, whatever its conversation is said to

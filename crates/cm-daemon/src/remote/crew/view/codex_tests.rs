@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use cm_chat_proto::ChatRef;
-use cm_remote::api::{CrewQuotaSource, CrewWorkerKind, CrewWorkerRef};
+use cm_remote::api::{
+    CrewQuotaSource, CrewWorkerKind, CrewWorkerRef, KnownProviders, PhoneFeature,
+};
 use pretty_assertions::assert_eq;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -26,7 +28,11 @@ fn viewing(fixture: &Fixture, codex: bool) -> View {
         crew2: true,
         crew3: true,
         crew4: true,
-        codex,
+        known: if codex {
+            KnownProviders::of(&[PhoneFeature::Codex])
+        } else {
+            KnownProviders::default()
+        },
     }
 }
 

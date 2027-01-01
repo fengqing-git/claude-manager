@@ -2,6 +2,8 @@ use cm_proto::{
     DeskNoticeAccount, DeskNoticeMember, DeskNoticePlace, DeskNoticePlugin, DeskNoticeQuestion,
 };
 
+use jiff::SignedDuration;
+
 use super::super::card::{Card, account};
 use super::super::samples::instance;
 use super::*;
@@ -100,6 +102,10 @@ fn sign_in_to(provider: Provider) -> DeskNoticeBody {
     }
 }
 
+fn stopped_by(provider: Provider, problem: ProviderTrouble) -> DeskNoticeBody {
+    DeskNoticeBody::ProviderStopped { provider, problem }
+}
+
 fn nearly_full(sign_in: &str) -> DeskNoticeBody {
     DeskNoticeBody::QuotaNearlyFull {
         provider: None,
@@ -112,10 +118,14 @@ fn nearly_full(sign_in: &str) -> DeskNoticeBody {
 }
 
 fn reached(window: &str) -> DeskNoticeBody {
+    reached_until(window, at())
+}
+
+fn reached_until(window: &str, until: Timestamp) -> DeskNoticeBody {
     DeskNoticeBody::QuotaReached {
         provider: None,
         window: window.to_owned(),
-        until: at(),
+        until,
     }
 }
 
@@ -179,6 +189,9 @@ fn every_body() -> Vec<DeskNoticeBody> {
         DeskNoticeBody::DiskNotStarted,
         sign_in_to(Provider::Claude),
         sign_in_to(Provider::Codex),
+        stopped_by(Provider::Antigravity, ProviderTrouble::Suspended),
+        stopped_by(Provider::Antigravity, ProviderTrouble::KeyRefused),
+        stopped_by(Provider::Antigravity, ProviderTrouble::Unknown),
         DeskNoticeBody::QuotaReached {
             provider: None,
             window: "five_hour".to_owned(),
@@ -203,10 +216,20 @@ fn every_body() -> Vec<DeskNoticeBody> {
         DeskNoticeBody::Hidden,
     ];
     for provider in Provider::ALL {
-        for window in ["five_hour", "seven_day", "other", "workspace"] {
+        let windows: &[&str] = match provider {
+            Provider::Claude | Provider::Codex => &["five_hour", "seven_day", "other", "workspace"],
+            Provider::Antigravity => &[
+                "gemini_five_hour",
+                "gemini_weekly",
+                "other_five_hour",
+                "other_weekly",
+            ],
+        };
+        for window in windows {
             all.extend(
                 [
                     reached(window),
+                    reached_until(window, Timestamp::now() + SignedDuration::from_hours(72)),
                     reached_undated(window),
                     restored(window, None, false),
                     restored(window, Some(20), false),
@@ -286,6 +309,37 @@ fn a_sign_in_says_whose_it_is() {
             said(down(Some(provider), Some(CrewProblem::SignedOut))),
             words
         );
+    }
+}
+
+/// Also where the content is hidden: they are the app's own words.
+#[test]
+fn an_agent_its_provider_stopped_says_whose_it_is_and_why() {
+    for (problem, words) in [
+        (
+            ProviderTrouble::Suspended,
+            [
+                "Antigravity 被服務商停用了",
+                "Antigravity 被服务商停用了",
+                "Antigravity が提供元により利用停止になりました",
+                "had Antigravity turned off by its provider",
+            ],
+        ),
+        (
+            ProviderTrouble::KeyRefused,
+            [
+                "Antigravity 的金鑰不能用",
+                "Antigravity 的密钥不能用",
+                "Antigravity のキーが使えません",
+                "needs another key for Antigravity",
+            ],
+        ),
+    ] {
+        let body = stopped_by(Provider::Antigravity, problem);
+        assert_eq!(said(body.clone()), words);
+        let notice = notice(DeskNoticeGroup::Failed, body);
+        let hidden = LANGUAGES.map(|language| brief(&notice, language, false).what);
+        assert_eq!(hidden, words);
     }
 }
 

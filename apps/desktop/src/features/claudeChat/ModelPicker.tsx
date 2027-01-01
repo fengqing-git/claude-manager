@@ -58,7 +58,7 @@ import {
 } from './sessionModes';
 import { useTabProvider } from './tabProvider';
 import { switchUltracode } from './ultracodeControl';
-import { usageAtLimit } from './usageLimits';
+import { useAtLimit } from './useAtLimit';
 import { useUltracodeFlash } from './useUltracodeFlash';
 
 // No model is called so: what stands beside them in the menu is told apart.
@@ -109,7 +109,7 @@ export function ModelPicker({
   const switchingModel = useChatStore((state) => state.chats[tabId]?.switchingModel ?? null);
   const switchingEffort = useChatStore((state) => state.chats[tabId]?.switchingEffort ?? null);
   const ownEfforts = useChatStore((state) => state.chats[tabId]?.efforts ?? null);
-  const isAtLimit = useChatStore((state) => usageAtLimit(state.chats[tabId]?.usage ?? null));
+  const isAtLimit = useAtLimit(tabId);
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning ?? false);
   const isUltracode = useChatStore((state) => state.chats[tabId]?.isUltracode ?? false);
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));

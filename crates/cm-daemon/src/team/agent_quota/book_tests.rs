@@ -69,17 +69,14 @@ fn a_full_window_limits_the_agent_until_its_reset() {
     let mut book = AgentBook::default();
     book.set_scope(
         "g1",
-        super::super::scope::Scope::new(
-            cm_proto::HostAgentKind::Gemini,
-            Some("gemini-2.5-pro".into()),
-        ),
+        super::super::scope::Scope::new(cm_proto::HostAgentKind::Cli, Some("core-mini".into())),
     );
     book.observe(
         "g1",
         &snapshot(
             TeamQuotaSource::Vendor,
             0,
-            vec![window(1440, Some("Pro"), 100.0, 6 * HOUR)],
+            vec![window(1440, Some("Core"), 100.0, 6 * HOUR)],
         ),
     );
     let daily = book.standing("g1", at(1));
@@ -349,27 +346,27 @@ fn a_named_window_rests_the_agent_only_for_the_model_it_runs() {
     assert_eq!(book.standing("agy", at(1)).state(), TeamQuotaState::Limited);
 
     book.observe(
-        "gemini",
+        "droid",
         &snapshot(
             TeamQuotaSource::Vendor,
             0,
             vec![
-                window(1440, Some("Pro"), 20.0, 5 * HOUR),
-                window(1440, Some("Flash Lite"), 100.0, 5 * HOUR),
+                window(1440, Some("Core"), 20.0, 5 * HOUR),
+                window(1440, Some("Standard"), 100.0, 5 * HOUR),
                 window(300, None, 10.0, HOUR),
             ],
         ),
     );
     book.set_scope(
-        "gemini",
-        Scope::new(HostAgentKind::Gemini, Some("gemini-2.5-pro".into())),
+        "droid",
+        Scope::new(HostAgentKind::Cli, Some("core-mini".into())),
     );
     assert_eq!(
-        book.standing("gemini", at(1)).state(),
+        book.standing("droid", at(1)).state(),
         TeamQuotaState::Available
     );
     book.observe(
-        "gemini",
+        "droid",
         &snapshot(
             TeamQuotaSource::Vendor,
             60,
@@ -377,7 +374,7 @@ fn a_named_window_rests_the_agent_only_for_the_model_it_runs() {
         ),
     );
     assert_eq!(
-        book.standing("gemini", at(61)).state(),
+        book.standing("droid", at(61)).state(),
         TeamQuotaState::Limited,
         "an unnamed window limits it whatever it runs"
     );

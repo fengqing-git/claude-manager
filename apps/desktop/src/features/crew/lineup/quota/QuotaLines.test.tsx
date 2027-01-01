@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CrewWorker, TeamQuotaReading } from '@/ipc/types';
+import type { CrewWorker, HostAgent, TeamQuotaReading } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { QuotaLines } from './QuotaLines';
 
@@ -53,6 +53,16 @@ describe('a member’s usage lines', () => {
     view.unmount();
   });
 
+  it('is one line where it is paid by use', async () => {
+    const { windows: _windows, ...rest } = worker;
+    const paid = { ...rest, isPaidByUse: true };
+    const view = renderWithProviders(<QuotaLines worker={paid} />);
+    expect(await screen.findByText('用的是 API，沒有方案額度')).toBeVisible();
+    expect(screen.queryByRole('meter')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    view.unmount();
+  });
+
   it('says under a line about when it runs out at this rate, and so does its meter', async () => {
     const five: TeamQuotaReading = {
       window: 'five_hour',
@@ -90,5 +100,34 @@ describe('a member’s usage lines', () => {
       expect.stringMatching(/^Claude 每週額度已用 97%，快用完了，.+恢復，這是 20 小時前的讀數$/),
     );
     view.unmount();
+  });
+
+  it('shows nothing for a Gemini CLI, as for an agent whose usage is never read', async () => {
+    const agent = (kind: HostAgent['kind'], cli?: string): HostAgent => ({
+      id: 'a5gm',
+      name: 'Gemini',
+      kind,
+      ...(cli ? { cli: { id: cli, name: cli } } : {}),
+      program: '/opt/homebrew/bin/gemini',
+      args: [],
+      concurrency: 1,
+    });
+    const unread: CrewWorker = { ...worker, kind: 'gemini', windows: [] };
+    const show = async (of: HostAgent) => {
+      const view = renderWithProviders(
+        <section aria-label="card">
+          <QuotaLines worker={unread} agent={of} />
+        </section>,
+      );
+      return { view, card: await screen.findByRole('region', { name: 'card' }) };
+    };
+    const kimi = await show(agent('cli', 'kimi'));
+    expect(kimi.card).toHaveTextContent('還沒有額度讀數');
+    kimi.view.unmount();
+    for (const of of [agent('gemini'), agent('custom'), agent('cli', 'opencode')]) {
+      const { view, card } = await show(of);
+      expect(card).toBeEmptyDOMElement();
+      view.unmount();
+    }
   });
 });

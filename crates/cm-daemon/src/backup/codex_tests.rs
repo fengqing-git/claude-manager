@@ -4,9 +4,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use cm_model::{Instance, InstanceId, InstanceName};
+use cm_model::{Instance, InstanceId, InstanceName, Provider};
 use cm_platform::MemoryStore;
-use cm_store::Store;
+use cm_store::{ProviderSeen, Store};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -21,6 +21,7 @@ type Has = (bool, bool);
 const CLAUDE: Has = (true, false);
 const CODEX: Has = (false, true);
 const BOTH: Has = (true, true);
+const LEFT_BEHIND: &str = r#"{"kind":"leftBehind"}"#;
 
 fn saved(settings: Settings) -> Value {
     let backup = Payload::new(
@@ -48,8 +49,16 @@ fn restore(store: &mut Store, json: &Value) -> (Instance, Has) {
     let applied = apply(store, &secrets, &backup, &scans, Timestamp::UNIX_EPOCH).unwrap();
     let mut applied = applied.unwrap();
     let told = &applied.report.accounts[0];
-    let told = (told.has_claude, told.has_codex);
-    (applied.instances.remove(0), told)
+    let account = applied.instances.remove(0);
+    assert_eq!(told.has_antigravity, account.has_antigravity);
+    (account, (told.has_claude, told.has_codex))
+}
+
+/// What the only account's sign-in to Antigravity is kept as.
+fn antigravity_sign_in(store: &Store) -> Option<String> {
+    let mut kept = store.provider_accounts(Provider::Antigravity).unwrap();
+    assert!(kept.len() <= 1);
+    kept.pop()?.sign_in
 }
 
 fn has(instance: &Instance) -> Has {
@@ -87,6 +96,49 @@ fn one_among_others_is_enough_for_that() {
     let json = saved(settings);
     assert_eq!(json["version"], 5);
     decode_value(&json).unwrap();
+}
+
+/// The newer version is only for one that has neither, which an older app would call damage; of any
+/// other an older app reads what it knows.
+#[test]
+fn antigravity_comes_back_and_only_one_with_it_alone_needs_the_newest_app() {
+    for (accounts, version) in [((false, false), 6), (CLAUDE, 1), (CODEX, 5), (BOTH, 1)] {
+        let mut settings = settings();
+        let account = &mut settings.instances[0];
+        (account.has_claude, account.has_codex) = accounts;
+        account.has_antigravity = true;
+        let json = saved(settings);
+        assert_eq!(json["version"], version, "{accounts:?}");
+        assert_eq!(json["instances"][0]["hasAntigravity"], json!(true));
+
+        let mut store = Store::open_in_memory().unwrap();
+        let (account, _) = restore(&mut store, &json);
+        assert_eq!((has(&account), account.has_antigravity), (accounts, true));
+        assert_eq!(antigravity_sign_in(&store).as_deref(), Some(LEFT_BEHIND));
+        let mut later = backup_of(CLAUDE);
+        later["instances"][0]["id"] = json!(account.id);
+        later["folders"] = json!([]);
+        let signed_out = Some(r#"{"kind":"signedOut"}"#);
+        store
+            .save_provider_seen(
+                account.id,
+                Provider::Antigravity,
+                ProviderSeen::SignIn,
+                signed_out,
+            )
+            .unwrap();
+        let (account, _) = restore(&mut store, &later);
+        assert!(
+            account.has_claude && account.has_antigravity,
+            "{accounts:?}"
+        );
+        assert_eq!(
+            antigravity_sign_in(&store).as_deref(),
+            signed_out,
+            "it was here all along"
+        );
+    }
+    assert!(!backup_of(BOTH).to_string().contains("hasAntigravity"));
 }
 
 #[test]

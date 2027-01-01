@@ -47,7 +47,7 @@
         {"api":"conversations.pin","wit":"conversations-pin","method":"conversations.pin","scope":"chat.send","access":"write","rate":"chat.send","params":{"ref":"pin-conversation"},"result":{"ref":"conversation-labels"},"docs":"Pins a conversation to the top of the account's list, after those pinned before it."},
         {"api":"conversations.index","wit":"conversations-index","method":"conversations.index","scope":"chat.read","access":"read","rate":"read","params":{"ref":"account-target"},"result":{"ref":"conversation-index"},"docs":"Every conversation the account has: on this computer while conversation sync is on (also\nwhile its Linux is stopped), else from its Linux, or the last list Linux gave while it\ndoes not run. Grouped by project folder in the person's order, with sub-session links."},
         {"api":"conversations.arrangeProjects","wit":"conversations-arrange-projects","method":"conversations.arrangeProjects","scope":"chat.send","access":"write","rate":"chat.send","params":{"ref":"arrange-projects"},"result":null,"docs":"Puts the account's project folders in the person's order; `invalid_request` past\n500, for a path longer than 4096 or named twice."},
-        {"api":"conversations.link","wit":"conversations-link","method":"conversations.link","scope":"chat.send","access":"write","rate":"chat.send","params":{"ref":"link-conversation"},"result":null,"docs":"Records which conversation a sub-session was started from, or forgets it.\n`invalid_request` for ids that are not Claude Code session ids, or a link to itself."},
+        {"api":"conversations.link","wit":"conversations-link","method":"conversations.link","scope":"chat.send","access":"write","rate":"chat.send","params":{"ref":"link-conversation"},"result":null,"docs":"Puts a conversation under another as its sub-session, or takes it out from under any.\nThe latest counts, for conversations that run too. `invalid_request` for ids that are not\nClaude Code session ids, a link to itself or one that closes a circle (`parent: loop`),\nand for a conversation a plugin runs, which stands by itself (`reason`)."},
         {"api":"chats.list","wit":"list","method":"chat.list","scope":"chat.read","access":"read","rate":"read","params":{"ref":"chat-list-query"},"result":{"ref":"chat-list-page"},"docs":"Every open conversation, and a page of the recent ones."},
         {"api":"chats.items","wit":"items","method":"chat.items","scope":"chat.read","access":"read","rate":"read","params":{"ref":"chat-items-query"},"result":{"ref":"chat-items-page"},"docs":"Older items, from memory and then from Claude Code's record."},
         {"api":"chats.itemText","wit":"item-text","method":"chat.itemText","scope":"chat.read","access":"read","rate":"read","params":{"ref":"item-text-query"},"result":{"ref":"item-text-page"},"docs":"More of an item's text than the item holds, in pages of at most 256 KiB from `offset`."},
@@ -208,8 +208,9 @@
         {"name":"build-place","wire":"buildPlace","type":{"ref":"build-place"},"docs":"Where its agents' builds, test suites and package installs run (docs/host-builds.md)."},
         {"name":"claude-version","wire":"claudeVersion","type":{"option":{"ref":"claude-version"}},"optional":true,"docs":"The Claude Code release this account is held to, with Claude Code's own updates off;\n`null` follows the latest release and lets Claude Code update itself."},
         {"name":"engine","wire":"engine","type":{"ref":"claude-engine-setting"},"docs":"Which sign-in conversations and 協作 work with when they choose none (docs/engines.md)."},
-        {"name":"has-claude","wire":"hasClaude","type":{"option":"bool"},"optional":true,"docs":"Whether the account has Claude. It has Claude, Codex or both; one that does not say is\nfrom before Codex, and has Claude alone."},
+        {"name":"has-claude","wire":"hasClaude","type":{"option":"bool"},"optional":true,"docs":"Whether the account has Claude. It has that, Codex or Antigravity, or more of them; one that\ndoes not say is from before Codex, and has Claude alone."},
         {"name":"has-codex","wire":"hasCodex","type":{"option":"bool"},"optional":true,"docs":"Whether the account has OpenAI's Codex."},
+        {"name":"has-antigravity","wire":"hasAntigravity","type":{"option":"bool"},"optional":true,"docs":"Whether the account has Google's Antigravity."},
         {"name":"avatar","wire":"avatar","type":{"option":"string"},"docs":"Version of the account's picture (`avatar.png` in its folder): a short hash of the\nfile, so clients know when to fetch it again. `null` shows its initial on its color."},
         {"name":"disk-location","wire":"diskLocation","type":{"option":{"ref":"disk-location-id"}},"optional":true,"docs":"Which folder holds the account's Linux disk (docs/data-model.md); `null` is Claude\nManager's data folder."},
         {"name":"sort-order","wire":"sortOrder","type":"u32"},
@@ -232,7 +233,7 @@
       ]
     },
     "account-id": {"alias":"string","docs":"Identifies an account."},
-    "account-name": {"alias":"string","docs":"An account's display name.\n\nNames are never all digits, never look like a command such as `claudeN` or `codexN`, and never\nparse as a UUID, so an `InstanceRef` always resolves unambiguously. One\ngiven before `codexN` was a command stays (`InstanceName::kept`). Uniqueness\n(case-insensitive) is enforced by the store."},
+    "account-name": {"alias":"string","docs":"An account's display name.\n\nNames are never all digits, never look like a command such as `claudeN` or `agyN`, and never\nparse as a UUID, so an `InstanceRef` always resolves unambiguously. One\ngiven before `codexN` or `agyN` was a command stays (`InstanceName::kept`). Uniqueness\n(case-insensitive) is enforced by the store."},
     "account-patch": {
       "record": [
         {"name":"name","wire":"name","type":{"option":"string"}},
@@ -261,7 +262,8 @@
         {"name":"five-hour","wire":"fiveHour","type":{"option":{"ref":"quota-window"}}},
         {"name":"weekly","wire":"weekly","type":{"option":{"ref":"quota-window"}},"docs":"The weekly window of every model; windows of one model are left out."},
         {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"docs":"When the newest of these readings was taken."},
-        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-quota"}},"optional":true,"docs":"What OpenAI last said of the account Codex is signed in with, apart from the above, which\nare Claude's alone; only where the account has Codex and it was read."}
+        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-quota"}},"optional":true,"docs":"What OpenAI last said of the account Codex is signed in with, apart from the above, which\nare Claude's alone; only where the account has Codex and it was read."},
+        {"name":"providers","wire":"providers","type":{"option":{"list":{"ref":"provider-quota"}}},"optional":true,"docs":"The same of the account's other agents, each only where it was read."}
       ],
       "docs": "An account's 5-hour and weekly usage windows as Claude Code last reported them while the\naccount worked (`accounts.quota`); a window not read since it last reset is `null`."
     },
@@ -317,7 +319,8 @@
         {"name":"old-disk","wire":"oldDisk","type":{"option":{"ref":"old-disk"}},"optional":true,"docs":"What the last move of its disk left where the disk was, until the account has started\nfrom where it is now."},
         {"name":"claude-code","wire":"claudeCode","type":{"option":{"ref":"claude-code-status"}},"optional":true,"docs":"Claude Code in Linux as this start left it; only while Linux runs, from the time it was\nchecked."},
         {"name":"engines","wire":"engines","type":{"option":{"ref":"claude-engines"}},"optional":true,"docs":"The account's two sign-ins as last read, Linux stopped or not; absent until first read."},
-        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-status"}},"optional":true,"docs":"The account's Codex as last seen, Linux stopped or not; only where it has Codex.\n`signed_in_as` and `engines` are Claude's alone."}
+        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-status"}},"optional":true,"docs":"The account's Codex as last seen, Linux stopped or not; only where it has Codex.\n`signed_in_as` and `engines` are Claude's alone."},
+        {"name":"providers","wire":"providers","type":{"option":{"list":{"ref":"provider-status"}}},"optional":true,"docs":"The account's other agents as last seen, Linux stopped or not: one for each it has beside\nClaude and Codex."}
       ]
     },
     "account-target": {
@@ -396,6 +399,14 @@
         {"name":"question","wire":"question","type":"string"},
         {"name":"answer","wire":"answer","type":"string"}
       ]
+    },
+    "api-key-answer": {
+      "enum": [
+        {"name":"unasked","wire":"unasked","docs":"Nothing yet. `cli` is `ready` with it: Claude Code asks as its next conversation starts."},
+        {"name":"refused","wire":"refused","docs":"No. `cli` is not `ready`: Claude Code has nothing else to work with."},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "docs": "What the person answered when Claude Code asked whether to work with the key that is set."
     },
     "appearance": {
       "enum": [
@@ -893,9 +904,10 @@
       "enum": [
         {"name":"claude","wire":"claude"},
         {"name":"codex","wire":"codex"},
+        {"name":"antigravity","wire":"antigravity"},
         {"name":"unknown","wire":"unknown"}
       ],
-      "docs": "Claude Code or OpenAI's Codex: a conversation keeps its own for good. Where it is left out it\nis Claude, which is never written, so that what is said of Claude's conversations reads as it\nalways did. In TypeScript it is `chat-provider`, beside the model's `provider` in the same\nbindings."
+      "docs": "Claude Code, OpenAI's Codex or Google's Antigravity: a conversation keeps its own for good. Where it is left out it\nis Claude, which is never written, so that what is said of Claude's conversations reads as it\nalways did. In TypeScript it is `chat-provider`, beside the model's `provider` in the same\nbindings."
     },
     "chat-ref": {
       "record": [
@@ -1019,7 +1031,8 @@
         {"name":"state","wire":"state","type":{"ref":"claude-engine-standing"}},
         {"name":"email","wire":"email","type":{"option":"string"},"optional":true,"docs":"Whose sign-in it is; for `desktop`, whom Claude Desktop is signed in as. Absent when\nnobody is, or Claude Code works with a key or a token that names nobody."},
         {"name":"authorized-as","wire":"authorizedAs","type":{"option":"string"},"optional":true,"docs":"`desktop`, `needs_authorization`: whom Claude Code is authorized for instead, as when\nClaude Desktop signed in to another account since."},
-        {"name":"organization","wire":"organization","type":{"option":{"ref":"claude-organization"}},"optional":true,"docs":"The organization of the account it is signed in as, as Claude Code recorded it; absent\nwhen it recorded none (`docs/cross-account.md`). Never shown to plugins."}
+        {"name":"organization","wire":"organization","type":{"option":{"ref":"claude-organization"}},"optional":true,"docs":"The organization of the account it is signed in as, as Claude Code recorded it; absent\nwhen it recorded none (`docs/cross-account.md`). Never shown to plugins."},
+        {"name":"sign-in-kind","wire":"signInKind","type":{"option":{"ref":"claude-sign-in-kind"}},"optional":true,"docs":"`cli`, `ready`: what it works with instead of an account. Absent with an account, and as\nread by a version that did not tell."}
       ]
     },
     "claude-engines": {
@@ -1029,7 +1042,9 @@
         {"name":"auto","wire":"auto","type":{"option":{"ref":"claude-engine"}},"optional":true,"docs":"What 自動 comes to; absent when nobody is signed in to either."},
         {"name":"is-one-sign-in","wire":"isOneSignIn","type":{"option":"bool"},"optional":true,"docs":"Both are one sign-in of Claude Code's: choosing makes no difference, and there is nothing\nto authorize."},
         {"name":"second-email","wire":"secondEmail","type":{"option":"string"},"optional":true,"docs":"Whom the second place holds a sign-in as, whether or not that counts for anything."},
-        {"name":"desktop-sign-in","wire":"desktopSignIn","type":{"option":{"ref":"desktop-sign-in"}},"optional":true,"docs":"With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.\nAbsent when nobody is signed in to it."}
+        {"name":"desktop-sign-in","wire":"desktopSignIn","type":{"option":{"ref":"desktop-sign-in"}},"optional":true,"docs":"With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.\nAbsent when nobody is signed in to it."},
+        {"name":"terminal-sign-in","wire":"terminalSignIn","type":{"option":{"ref":"claude-sign-in-kind"}},"optional":true,"docs":"With `cli` not `ready`: what only a `claude` typed in a terminal works with, because it is\nset where a terminal's shell alone reads it. No conversation can start with it."},
+        {"name":"api-key","wire":"apiKey","type":{"option":{"ref":"api-key-answer"}},"optional":true,"docs":"The `ANTHROPIC_API_KEY` set for Claude Code is not one the person agreed to: it asks before\nit works with one."}
       ],
       "docs": "An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped."
     },
@@ -1075,6 +1090,15 @@
         {"name":"name","wire":"name","type":{"option":"string"},"optional":true,"docs":"`organizationName`; absent when Claude Code recorded none."}
       ],
       "docs": "An organization of Claude accounts, as Claude Code records the one it is signed in to."
+    },
+    "claude-sign-in-kind": {
+      "enum": [
+        {"name":"api","wire":"api","docs":"An API, paid for by use: Anthropic's own, a gateway's or a cloud's."},
+        {"name":"token","wire":"token","docs":"The long-lived token of a subscription."},
+        {"name":"unsure","wire":"unsure","docs":"Something, though not what; a kind newer than this program reads as this too."},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "What Claude Code works with where that is not an account it is signed in to."
     },
     "claude-version": {"alias":"string","docs":"A Claude Code release an account is held to (`docs/instance.md`〈Claude Code 的版本〉):\n`major.minor.patch` in plain digits. A new choice must be at least `ClaudeVersion::MINIMUM`,\nthe oldest the in-app chat runs with (`ClaudeVersion::parse`); one already stored or sent\nis read by its format alone (`ClaudeVersion::read`, and deserializing), so a later, higher\nminimum never turns an existing pin into the latest. An account without one follows the\nlatest release."},
     "claude-version-change": {
@@ -1160,7 +1184,8 @@
       "record": [
         {"name":"email","wire":"email","type":{"option":"string"},"optional":true},
         {"name":"plan","wire":"plan","type":{"option":"string"},"optional":true,"docs":"The plan in OpenAI's own word, such as `plus`."},
-        {"name":"is-key","wire":"isKey","type":"bool","docs":"With an API key, which names nobody."}
+        {"name":"is-key","wire":"isKey","type":"bool","docs":"With an API key, which names nobody."},
+        {"name":"is-own-service","wire":"isOwnService","type":{"option":"bool"},"optional":true,"docs":"Beside `isKey`: Codex works with a service its own settings name (`config.toml`), and\nnot with a sign-in. There is nothing to sign out of, and signing in changes nothing."}
       ]
     },
     "codex-sign-in-step": {
@@ -1199,7 +1224,8 @@
       "record": [
         {"name":"way","wire":"way","type":{"ref":"codex-sign-in-way"}},
         {"name":"step","wire":"step","type":{"ref":"codex-sign-in-step"}},
-        {"name":"started-at","wire":"startedAt","type":{"ref":"timestamp"}}
+        {"name":"started-at","wire":"startedAt","type":{"ref":"timestamp"}},
+        {"name":"goes-elsewhere","wire":"goesElsewhere","type":{"option":"bool"},"optional":true,"docs":"Codex's own settings (`openai_base_url` in `config.toml`) name another address for\nOpenAI's service: what it is signed in with goes there."}
       ],
       "docs": "A sign-in to Codex under way."
     },
@@ -2010,6 +2036,7 @@
       "enum": [
         {"name":"trust-prompt","wire":"trust_prompt","docs":"`claude_not_ready`: it asks whether to trust the folder, which could not be answered."},
         {"name":"code-mode","wire":"code_mode","docs":"`claude_not_ready`: it asks whether to turn on Code Mode."},
+        {"name":"api-key","wire":"api_key","docs":"`claude_not_ready`: it asks whether to work with the API key that is set."},
         {"name":"timed-out","wire":"timed_out","docs":"`claude_not_ready`: it took too long."},
         {"name":"gone","wire":"gone","docs":"`unavailable`: the account is gone."},
         {"name":"wider-folder","wire":"wider_folder","docs":"`folder_not_shared`: what the lead would need is wider than the project (`wider`)."},
@@ -3186,6 +3213,9 @@
         {"name":"account-copy-restricted","wire":"account_copy_restricted"},
         {"name":"codex-worktrees-left-out","wire":"codex_worktrees_left_out"},
         {"name":"codex-sign-in-in-keyring","wire":"codex_sign_in_in_keyring"},
+        {"name":"provider-worktrees-left-out","wire":"provider_worktrees_left_out"},
+        {"name":"provider-sign-in-in-keyring","wire":"provider_sign_in_in_keyring"},
+        {"name":"provider-sign-in-goes-along","wire":"provider_sign_in_goes_along"},
         {"name":"file-in-use","wire":"file_in_use"},
         {"name":"file-name-invalid","wire":"file_name_invalid"},
         {"name":"file-too-large","wire":"file_too_large"},
@@ -3279,6 +3309,18 @@
         {"name":"claude-not-removed","wire":"claude_not_removed"},
         {"name":"codex-conversation-archived","wire":"codex_conversation_archived"},
         {"name":"codex-conversation-missing","wire":"codex_conversation_missing"},
+        {"name":"provider-not-installed","wire":"provider_not_installed"},
+        {"name":"provider-signed-out","wire":"provider_signed_out"},
+        {"name":"provider-key-refused","wire":"provider_key_refused"},
+        {"name":"provider-suspended","wire":"provider_suspended"},
+        {"name":"provider-quota-reached","wire":"provider_quota_reached"},
+        {"name":"provider-settings-broken","wire":"provider_settings_broken"},
+        {"name":"provider-failed","wire":"provider_failed"},
+        {"name":"provider-sign-in-failed","wire":"provider_sign_in_failed"},
+        {"name":"provider-sign-in-timed-out","wire":"provider_sign_in_timed_out"},
+        {"name":"provider-not-removed","wire":"provider_not_removed"},
+        {"name":"provider-folder-not-trusted","wire":"provider_folder_not_trusted"},
+        {"name":"provider-conversation-missing","wire":"provider_conversation_missing"},
         {"name":"worktree-failed","wire":"worktree_failed"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
@@ -3675,9 +3717,9 @@
         {"name":"account","wire":"instance","type":"string"},
         {"name":"session","wire":"session","type":"string"},
         {"name":"parent","wire":"parent","type":{"option":"string"}},
-        {"name":"title","wire":"title","type":{"option":"string"},"docs":"The title it was started with."}
+        {"name":"title","wire":"title","type":{"option":"string"},"docs":"The title it was started with; without one it keeps the title it has."}
       ],
-      "docs": "Records that a conversation was started from another as a sub-session, or with no `parent`\nforgets it."
+      "docs": "Puts a conversation under another as its sub-session, or with no `parent` takes it out: the\nlatest counts, in lists and for what the two may ask of each other."
     },
     "link-state": {
       "enum": [
@@ -3768,8 +3810,9 @@
         {"name":"share-sessions","wire":"shareSessions","type":"bool","docs":"Retired account conversation pool; kept for older clients and always ignored."},
         {"name":"sync-host-sessions","wire":"syncHostSessions","type":"bool","docs":"Conversation sync (`docs/conversation-sync.md`): on unless asked otherwise."},
         {"name":"claude-version","wire":"claudeVersion","type":{"option":"string"},"optional":true,"docs":"The Claude Code release to hold the account to, such as `2.1.325` (at least\n`cm_model::ClaudeVersion::MINIMUM`); absent or `latest` follows the latest release."},
-        {"name":"has-claude","wire":"hasClaude","type":{"option":"bool"},"optional":true,"docs":"Whether the account has Claude; it does unless told otherwise. One of the two at least."},
-        {"name":"has-codex","wire":"hasCodex","type":{"option":"bool"},"optional":true,"docs":"Whether the account has OpenAI's Codex, which its Linux then installs."}
+        {"name":"has-claude","wire":"hasClaude","type":{"option":"bool"},"optional":true,"docs":"Whether the account has Claude; it does unless told otherwise. One of the three at least."},
+        {"name":"has-codex","wire":"hasCodex","type":{"option":"bool"},"optional":true,"docs":"Whether the account has OpenAI's Codex, which its Linux then installs."},
+        {"name":"has-antigravity","wire":"hasAntigravity","type":{"option":"bool"},"optional":true,"docs":"Whether the account has Google's Antigravity, which its Linux then installs."}
       ]
     },
     "new-crew-member": {
@@ -4110,9 +4153,170 @@
       "enum": [
         {"name":"claude","wire":"claude"},
         {"name":"codex","wire":"codex"},
+        {"name":"antigravity","wire":"antigravity"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
-      "docs": "Whose agent a conversation is with: Claude Code, or OpenAI's Codex. A conversation keeps its\nown for good. An account has one of the two or both (`account.hasClaude`,\n`account.hasCodex`)."
+      "docs": "Whose agent a conversation is with: Claude Code, OpenAI's Codex, or Google's Antigravity. A\nconversation keeps its own for good. An account has at least one of them."
+    },
+    "provider-chat-limit": {
+      "record": [
+        {"name":"limit","wire":"limit","type":"u32"},
+        {"name":"usual","wire":"usual","type":"u32","docs":"Where nobody chose."}
+      ]
+    },
+    "provider-problem": {
+      "variant": [
+        {"name":"suspended","wire":"suspended","type":{"ref":"provider-problem-suspended"},"docs":"The provider switched it off for whoever is signed in. Nothing goes to it until the person\nsays so."},
+        {"name":"key-refused","wire":"keyRefused","type":{"ref":"provider-problem-key-refused"},"docs":"Over with another key, or once a turn goes through."},
+        {"name":"settings-broken","wire":"settingsBroken","type":{"ref":"provider-problem-settings-broken"},"docs":"Its own settings file cannot be read."},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "tag": "kind",
+      "docs": "What keeps everybody from working with it until the person does something. `words` are the\nprovider's own, without any key."
+    },
+    "provider-problem-key-refused": {
+      "record": [
+        {"name":"words","wire":"words","type":"string"},
+        {"name":"at","wire":"at","type":{"ref":"timestamp"}}
+      ]
+    },
+    "provider-problem-settings-broken": {
+      "record": [
+        {"name":"file","wire":"file","type":"string"},
+        {"name":"words","wire":"words","type":{"option":"string"},"optional":true}
+      ]
+    },
+    "provider-problem-suspended": {
+      "record": [
+        {"name":"words","wire":"words","type":"string"},
+        {"name":"appeal-page","wire":"appealPage","type":{"option":"string"},"optional":true},
+        {"name":"at","wire":"at","type":{"ref":"timestamp"}}
+      ]
+    },
+    "provider-quota": {
+      "record": [
+        {"name":"provider","wire":"provider","type":{"ref":"provider"}},
+        {"name":"groups","wire":"groups","type":{"list":{"ref":"provider-quota-group"}}},
+        {"name":"plan","wire":"plan","type":{"option":"string"},"optional":true,"docs":"The plan in the provider's own word."},
+        {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"optional":true}
+      ],
+      "docs": "The usage limits of whoever is signed in, as the provider last said; part of `account-quota`."
+    },
+    "provider-quota-group": {
+      "record": [
+        {"name":"id","wire":"id","type":"string","docs":"Such as `gemini`; empty where the provider has one set of limits for all its models."},
+        {"name":"name","wire":"name","type":{"option":"string"},"optional":true,"docs":"The provider's own name for it."},
+        {"name":"windows","wire":"windows","type":{"list":{"ref":"provider-quota-window"}}},
+        {"name":"is-reached","wire":"isReached","type":"bool","docs":"Nothing more goes to these models until a window starts afresh."}
+      ],
+      "docs": "Models that share their limits."
+    },
+    "provider-quota-window": {
+      "record": [
+        {"name":"kind","wire":"kind","type":{"ref":"quota-window-kind"}},
+        {"name":"percent","wire":"percent","type":"u8","docs":"Share used, 0–100; a reached limit reads as 100."},
+        {"name":"resets-at","wire":"resetsAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"When the window starts afresh, if the reading said."},
+        {"name":"minutes","wire":"minutes","type":{"option":"u32"},"optional":true,"docs":"How long the window is, if the reading said."}
+      ]
+    },
+    "provider-setup": {
+      "variant": [
+        {"name":"waiting","wire":"waiting","docs":"It is installed at the next start of Linux, or once what comes before it is done."},
+        {"name":"installing","wire":"installing","type":{"ref":"provider-setup-installing"}},
+        {"name":"ready","wire":"ready"},
+        {"name":"failed","wire":"failed","type":{"ref":"provider-setup-failed"}},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "tag": "kind",
+      "docs": "How far it is in the account's Linux."
+    },
+    "provider-setup-failed": {
+      "record": [
+        {"name":"error","wire":"error","type":{"ref":"failure"}}
+      ]
+    },
+    "provider-setup-installing": {
+      "record": [
+        {"name":"percent","wire":"percent","type":{"option":"u8"},"optional":true,"docs":"Of the download; absent while it is not known."}
+      ]
+    },
+    "provider-sign-in": {
+      "variant": [
+        {"name":"unread","wire":"unread","docs":"Not read yet."},
+        {"name":"signed-out","wire":"signedOut"},
+        {"name":"api-key","wire":"apiKey","type":{"ref":"provider-sign-in-api-key"},"docs":"A key is kept in the account's Linux. That says nothing of whether the service takes it."},
+        {"name":"account","wire":"account","type":{"ref":"provider-sign-in-account"}},
+        {"name":"left-behind","wire":"leftBehind","docs":"The account came from a copy, which no sign-in is ever part of. The daemon notes it when it\ntakes the copy in: Linux cannot tell."},
+        {"name":"ended","wire":"ended","type":{"ref":"provider-sign-in-ended"},"docs":"The account's sign-in is over: somebody has to sign in again."},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "tag": "kind",
+      "docs": "Who is signed in to it."
+    },
+    "provider-sign-in-account": {
+      "record": [
+        {"name":"email","wire":"email","type":{"option":"string"},"optional":true},
+        {"name":"plan","wire":"plan","type":{"option":"string"},"optional":true,"docs":"The plan in the provider's own word."}
+      ]
+    },
+    "provider-sign-in-api-key": {
+      "record": [
+        {"name":"host","wire":"host","type":{"option":"string"},"optional":true,"docs":"Whose address it goes to, where that is not the provider's own: the host alone, and\nits port where it names one."}
+      ]
+    },
+    "provider-sign-in-ended": {
+      "record": [
+        {"name":"email","wire":"email","type":{"option":"string"},"optional":true}
+      ]
+    },
+    "provider-sign-in-kind": {
+      "enum": [
+        {"name":"api-key","wire":"apiKey"},
+        {"name":"browser","wire":"browser"},
+        {"name":"code","wire":"code"},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "docs": "`provider-sign-in-way` without what it carries."
+    },
+    "provider-sign-in-step": {
+      "variant": [
+        {"name":"starting","wire":"starting","type":{"ref":"provider-sign-in-step-starting"},"docs":"Linux starts, the program starts, or the account's browser is installed first."},
+        {"name":"waiting","wire":"waiting","docs":"The page is open in the account's own browser; with `provider-sign-in-kind.code` it shows\na code, which the person hands in here."},
+        {"name":"checking","wire":"checking","docs":"The code is on its way to the provider."},
+        {"name":"failed","wire":"failed","type":{"ref":"provider-sign-in-step-failed"}},
+        {"name":"unknown","wire":"unknown"}
+      ],
+      "tag": "kind"
+    },
+    "provider-sign-in-step-failed": {
+      "record": [
+        {"name":"error","wire":"error","type":{"ref":"failure"}}
+      ]
+    },
+    "provider-sign-in-step-starting": {
+      "record": [
+        {"name":"is-preparing-browser","wire":"isPreparingBrowser","type":"bool"}
+      ]
+    },
+    "provider-signing-in": {
+      "record": [
+        {"name":"way","wire":"way","type":{"ref":"provider-sign-in-kind"}},
+        {"name":"step","wire":"step","type":{"ref":"provider-sign-in-step"}},
+        {"name":"started-at","wire":"startedAt","type":{"ref":"timestamp"}}
+      ],
+      "docs": "A sign-in under way."
+    },
+    "provider-status": {
+      "record": [
+        {"name":"provider","wire":"provider","type":{"ref":"provider"}},
+        {"name":"setup","wire":"setup","type":{"ref":"provider-setup"}},
+        {"name":"version","wire":"version","type":{"option":"string"},"optional":true,"docs":"The release in the account's Linux; absent until it was first read."},
+        {"name":"sign-in","wire":"signIn","type":{"ref":"provider-sign-in"}},
+        {"name":"signing-in","wire":"signingIn","type":{"option":{"ref":"provider-signing-in"}},"optional":true,"docs":"A sign-in under way, or the last one that failed."},
+        {"name":"problem","wire":"problem","type":{"option":{"ref":"provider-problem"}},"optional":true,"docs":"Why nobody can work with it now, though it is installed and somebody is signed in."},
+        {"name":"chat-limit","wire":"chatLimit","type":{"option":{"ref":"provider-chat-limit"}},"optional":true,"docs":"How many of its conversations run at once, where that is limited apart from the others'."}
+      ],
+      "docs": "One of an account's agents as last seen; part of `account-status`, and kept while Linux is\nstopped. Claude's and Codex's are not among them (`InstanceStatus.engines`,\n`InstanceStatus.codex`)."
     },
     "proxy": {
       "record": [
@@ -4263,6 +4467,14 @@
       "record": [
         {"name":"percent","wire":"percent","type":"u8","docs":"Share used, 0–100; a reached limit reads as 100."},
         {"name":"resets-at","wire":"resetsAt","type":{"option":{"ref":"timestamp"}},"docs":"When the window starts afresh, if the reading said."}
+      ]
+    },
+    "quota-window-kind": {
+      "enum": [
+        {"name":"five-hour","wire":"fiveHour"},
+        {"name":"weekly","wire":"weekly"},
+        {"name":"other","wire":"other"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ]
     },
     "receiver-plugin-state": {
@@ -4629,7 +4841,7 @@
       ],
       "docs": "What the terminal commands look like now. Result of every `shortcuts.*` method."
     },
-    "slot": {"alias":"u32","docs":"The `N` in `claudeN` and `codexN`, which are one account. Starts at 1 and is never reused."},
+    "slot": {"alias":"u32","docs":"The `N` in `claudeN`, `codexN` and `agyN`, which are one account. Starts at 1 and is never reused."},
     "source": {
       "record": [
         {"name":"title","wire":"title","type":"string"},
@@ -4826,9 +5038,10 @@
         {"name":"size","wire":"size","type":{"option":{"ref":"terminal-size"}},"optional":true,"docs":"The terminal's size to start `claude` at; the daemon's own choice without it. Sizes\nbeyond 400 by 200 are\nmade those."},
         {"name":"parent","wire":"parent","type":{"option":"string"},"optional":true,"docs":"The session of the conversation that started this one as its sub-session."},
         {"name":"engine","wire":"engine","type":{"option":{"ref":"claude-engine"}},"optional":true,"docs":"Whose sign-in it works with; the account's own choice without it. A conversation taken up\nin its tab again, and one Claude opens itself, keep what they had."},
-        {"name":"provider","wire":"provider","type":{"option":{"ref":"chat-provider"}},"optional":true,"docs":"Whom a new conversation is with; without it, Claude where the account has it, else Codex.\nOne taken up stays with its own, and a tab's is with its host's: naming another refuses\nit. Anything but Claude needs `codex`."}
+        {"name":"provider","wire":"provider","type":{"option":{"ref":"chat-provider"}},"optional":true,"docs":"Whom a new conversation is with; without it, the first the account has, Claude before\nCodex before Antigravity. One taken up stays with its own, and a tab's is with its host's:\nnaming another refuses it. Anything but Claude needs its capability, which has its name."},
+        {"name":"trusts-folder","wire":"trustsFolder","type":{"option":"bool"},"optional":true,"docs":"The person said, after `provider_folder_not_trusted`, that this provider may work in this\nfolder: from then on it may in every conversation of the account."}
       ],
-      "docs": "`chats.start`: a new conversation in `folder`, its first message `text`. The key is the\naccount's, not a conversation's.\n\n`host`, `resume`, `size`, `parent` and `worktreeStart` are the desktop's, for a tab (they\nneed `terminal`); with `host` the first message may be empty, and the tab waits for one."
+      "docs": "`chats.start`: a new conversation in `folder`, its first message `text`. The key is the\naccount's, not a conversation's.\n\n`host`, `resume`, `size`, `parent`, `worktreeStart` and `trustsFolder` are the desktop's, for a\ntab (they need `terminal`); with `host` the first message may be empty, and the tab waits for one."
     },
     "status-changed": {
       "record": [
@@ -4865,6 +5078,10 @@
         {"name":"server-failed","wire":"serverFailed","docs":"That agent's program does not start in the account."},
         {"name":"no-worktree","wire":"noWorktree","docs":"That agent cannot work in a new worktree yet."},
         {"name":"near-limit","wire":"nearLimit","docs":"That agent's limits are nearly used up; the card's `resetsAt` says until when."},
+        {"name":"suspended","wire":"suspended","docs":"The agent's provider switched it off for whoever is signed in."},
+        {"name":"key-refused","wire":"keyRefused","docs":"The key kept for that agent in the account was refused."},
+        {"name":"provider-limit","wire":"providerLimit","docs":"As many of that agent's conversations work at once as may; the card's `limit` says how many."},
+        {"name":"folder-not-trusted","wire":"folderNotTrusted","docs":"The person did not say yet that the agent may work in that folder."},
         {"name":"unknown","wire":"unknown"}
       ],
       "docs": "Why a sub-session did not start. A word each, never with fields: a side that does not know\none reads it as `Unknown`."
@@ -5028,10 +5245,11 @@
       "variant": [
         {"name":"account","wire":"account","type":{"ref":"account-id"},"docs":"The account's Claude."},
         {"name":"codex","wire":"codex","type":{"ref":"account-id"},"docs":"The account's Codex."},
+        {"name":"antigravity","wire":"antigravity","type":{"ref":"account-id"},"docs":"The account's Antigravity."},
         {"name":"agent","wire":"agent","type":"string"},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
-      "docs": "One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in\nthe same Linux) or an agent on this computer (`host-agent.id`). On the wire\n`{\"account\": \"<uuid>\"}`, `{\"codex\": \"<uuid>\"}` or `{\"agent\": \"a7k2\"}`. An account with both is\ntwo workers, each with tasks and usage of its own."
+      "docs": "One worker: an account's Claude (Claude Code in its Linux), its Codex (OpenAI's) or its\nAntigravity (Google's), both in the same Linux, or an agent on this computer\n(`host-agent.id`). On the wire `{\"account\": \"<uuid>\"}`, `{\"codex\": \"<uuid>\"}`,\n`{\"antigravity\": \"<uuid>\"}` or `{\"agent\": \"a7k2\"}`. An account with several is as many workers,\neach with tasks and usage of its own."
     },
     "team-quota-reading": {
       "record": [
@@ -5126,16 +5344,16 @@
     },
     "team-worker-kind": {
       "enum": [
-        {"name":"account","wire":"account","docs":"A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex there."},
+        {"name":"account","wire":"account","docs":"A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex or Google's\nAntigravity there."},
         {"name":"codex","wire":"codex","docs":"This computer's own Codex."},
         {"name":"claude-code","wire":"claude_code"},
         {"name":"gemini","wire":"gemini"},
-        {"name":"antigravity","wire":"antigravity"},
+        {"name":"antigravity","wire":"antigravity","docs":"This computer's own Antigravity."},
         {"name":"custom","wire":"custom"},
         {"name":"cli","wire":"cli","docs":"Any agent CLI from the catalog (`host-agent-kind.cli`)."},
         {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
       ],
-      "docs": "A kind of worker a task may go to. Which of an account's two it is, `worker` says."
+      "docs": "A kind of worker a task may go to. Which of an account's it is, `worker` says."
     },
     "teams-pause-state": {
       "record": [

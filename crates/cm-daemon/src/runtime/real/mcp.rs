@@ -5,7 +5,7 @@
 use std::sync::{Arc, Weak};
 
 use cm_instance::{
-    InstanceState, MCP_ACCOUNT, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION, SessionCommand,
+    AgyTools, InstanceState, MCP_ACCOUNT, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION, SessionCommand,
 };
 use cm_model::SessionId;
 use cm_proto::ApiError;
@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use super::RealAccount;
 use crate::errors::Chain;
 use crate::mcp::session::{NoTools, tools_late};
-use crate::mcp::{self, GuestPipe, GuestProcess, Launcher, SessionTools, codex};
+use crate::mcp::{self, GuestPipe, GuestProcess, Launcher, SessionTools, agy, codex};
 
 /// Starts bridge programs in the account's Linux, as long as the account exists.
 struct AccountLauncher(Weak<RealAccount>);
@@ -33,11 +33,11 @@ impl Launcher for AccountLauncher {
                 _ if argv.get(1).map(String::as_str) == Some("attach") => "attach",
                 _ => "write-config",
             };
-            let handle = account
-                .runtime
-                .open_service(argv)
-                .await
-                .map_err(|error| Chain(&error).to_string())?;
+            let opened = match label {
+                "attach" => account.runtime.open_mcp_connection(argv).await,
+                _ => account.runtime.open_service(argv).await,
+            };
+            let handle = opened.map_err(|error| Chain(&error).to_string())?;
             Ok(mcp::from_session(handle, label))
         })
     }
@@ -79,6 +79,7 @@ async fn follow(
         let is_open = tokio::select! {
             () = run_hubs(account.clone(), connections.clone()) => false,
             () = keep_codex(account.clone()) => false,
+            () = keep_agy(account.clone()) => false,
             is_open = wait_until(&mut states, &closing, false) => is_open,
         };
         connections.cancel();
@@ -142,6 +143,26 @@ async fn keep_codex(account: Weak<RealAccount>) {
         }
     };
     codex::account::keep(&host, &bridge, install, write).await;
+}
+
+/// Keeps our own plugin of its agy, with the account's servers; returns only when the account is
+/// gone.
+async fn keep_agy(account: Weak<RealAccount>) {
+    let Some(current) = account.upgrade() else {
+        return;
+    };
+    let (host, bridge) = (Arc::clone(&current.services.mcp), Arc::clone(&current.mcp));
+    let install = current.runtime.agy();
+    drop(current);
+    let write = |tools: AgyTools| {
+        let account = account.clone();
+        async move {
+            let account = account.upgrade().ok_or("the account is gone")?;
+            let written = account.runtime.set_agy_tools(tools).await;
+            written.map_err(|error| Chain(&error).to_string())
+        }
+    };
+    agy::account::keep(&host, &bridge, install, write).await;
 }
 
 impl RealAccount {

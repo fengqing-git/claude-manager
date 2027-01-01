@@ -14,9 +14,9 @@ use cm_remote::api::{
     Account, AccountCodex, AccountIdentity, AccountOptionsQuery, AccountQuota, AccountSummary,
     AddCrewMember, ApiError, ApiRequest, CODEX_FIVE_HOUR, CODEX_OTHER, CODEX_WEEKLY,
     CODEX_WORKSPACE, ChangeChatSetting, ChatSettingAction, CodexStanding, CreateCrewProject,
-    CrewQuotaSource, CrewWorkerKind, CrewWorkerRef, Dispatcher, EndCrewRest, Granted, Method,
-    PanelModes, PanelTier, PhoneCapabilities, PhoneFeature, QuotaSpan, QuotaState, QuotaWindow,
-    RateLimits, StartConversation,
+    CrewQuotaSource, CrewWorkerKind, CrewWorkerRef, Dispatcher, EndCrewRest, Granted,
+    KnownProviders, Method, PanelModes, PanelTier, PhoneCapabilities, PhoneFeature, QuotaSpan,
+    QuotaState, QuotaWindow, RateLimits, StartConversation,
 };
 use cm_remote::{ErrorCode, RemoteError, Request, RequestId};
 use pretty_assertions::assert_eq;
@@ -57,10 +57,11 @@ fn the_feature_goes_by_its_name_and_brings_no_other() {
     pins(&PhoneFeature::Codex, json!("codex"));
     assert!(PhoneFeature::ALL.contains(&PhoneFeature::Codex));
     assert_eq!(with_codex().features(), [PhoneFeature::Codex]);
+    // Antigravity comes only along with it.
     let all: Vec<PhoneFeature> = PhoneFeature::ALL
         .iter()
         .copied()
-        .filter(|feature| *feature != PhoneFeature::Codex)
+        .filter(|feature| !matches!(feature, PhoneFeature::Codex | PhoneFeature::Antigravity))
         .collect();
     let without = Granted::new(&[], &[], &all, PhoneFeature::ALL);
     assert_eq!(without.features(), all, "nor does any other bring it");
@@ -160,12 +161,13 @@ fn a_phone_without_it_is_told_the_accounts_as_before() {
         codex: Some(codex()),
         ..summary()
     };
-    assert_eq!(both.clone().without_codex(), Some(summary()));
+    let before = KnownProviders::default();
+    assert_eq!(both.clone().told_to(before), Some(summary()));
     let alone = AccountSummary {
         has_claude: false,
         ..both
     };
-    assert_eq!(alone.without_codex(), None);
+    assert_eq!(alone.told_to(before), None);
 }
 
 fn refused(method: Method, body: &Value, granted: &Granted) -> Option<ApiError> {

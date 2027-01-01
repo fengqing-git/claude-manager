@@ -1,4 +1,4 @@
-// One account's Claude or Codex, or one agent, whatever cards it has.
+// One of an account's agents, or one on this computer, whatever cards it has.
 import {
   hasDesktopApp,
   hasTerminal,
@@ -15,19 +15,21 @@ import type {
 } from '@/ipc/types';
 
 /**
- * `account:<uuid>` for an account's Claude, `account:<uuid>#codex` for its Codex, or `agent:<id>`,
- * as the daemon keys them; one and the same for whatever a newer daemon names.
+ * `account:<uuid>` for an account's Claude, `account:<uuid>#codex` for its Codex and so on, or
+ * `agent:<id>`, as the daemon keys them; one and the same for whatever a newer daemon names.
  */
 export function workerKey(worker: TeamMemberRef): string {
   if ('account' in worker) return `account:${worker.account}`;
-  if ('codex' in worker) return `account:${worker.codex}#codex`;
+  const provider = providerOfWorker(worker);
+  if (provider) return `account:${accountOf(worker)}#${provider}`;
   return 'agent' in worker ? `agent:${worker.agent}` : 'unknown';
 }
 
-/** The account it works in, be it the Claude or the Codex there; none for one on this computer. */
+/** The account it works in, whichever of its agents it is; none for one on this computer. */
 export function accountOf(worker: TeamMemberRef): InstanceId | undefined {
   if ('account' in worker) return worker.account;
-  return 'codex' in worker ? worker.codex : undefined;
+  if ('codex' in worker) return worker.codex;
+  return 'antigravity' in worker ? worker.antigravity : undefined;
 }
 
 /**
@@ -36,7 +38,8 @@ export function accountOf(worker: TeamMemberRef): InstanceId | undefined {
  */
 export function providerOfWorker(worker: TeamMemberRef): Provider | null {
   if ('account' in worker) return 'claude';
-  return 'codex' in worker ? 'codex' : null;
+  if ('codex' in worker) return 'codex';
+  return 'antigravity' in worker ? 'antigravity' : null;
 }
 
 /**
@@ -72,7 +75,7 @@ export function untoldProvider(
   return hasSeveralProviders(them) && !hasSeveralProviders(own) ? providerOfWorker(worker) : null;
 }
 
-/** Whether it works in an account, as its Claude or its Codex; else a program on this computer. */
+/** Whether it is one of an account's agents; else a program on this computer. */
 export function isAccount(worker: TeamMemberRef): boolean {
   return accountOf(worker) !== undefined;
 }

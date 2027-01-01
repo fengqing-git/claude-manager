@@ -63,6 +63,7 @@ pub async fn create_with(client: &Client, name: &str, has: &[Provider]) -> Insta
         "name": name, "timezone": "UTC", "proxyId": proxy,
         "hasClaude": has.contains(&Provider::Claude),
         "hasCodex": has.contains(&Provider::Codex),
+        "hasAntigravity": has.contains(&Provider::Antigravity),
     });
     client.call::<Create>(new).await.unwrap().instance.id
 }
@@ -150,6 +151,7 @@ pub fn signed_in(email: &str) -> CodexSignIn {
         email: Some(email.into()),
         plan: Some("plus".into()),
         is_key: false,
+        is_own_service: false,
     }
 }
 
@@ -252,9 +254,8 @@ impl Work {
             provider,
             deletes_records,
         };
-        self.window
-            .call::<method::InstanceRemoveProvider>(asked)
-            .await
+        let removed = self.window.call::<method::InstanceRemoveProvider>(asked);
+        removed.await.map(|removed| removed.view)
     }
 
     pub async fn remove_codex(&self, deletes_records: bool) -> Result<InstanceView, ApiError> {
@@ -331,6 +332,7 @@ pub fn turn_of(provider: Provider) -> [&'static str; 2] {
             r#"{"method":"turn/started","params":{"threadId":"t1"}}"#,
             r#"{"method":"turn/completed","params":{"threadId":"t1"}}"#,
         ],
+        Provider::Antigravity => panic!("no conversation is with it yet"),
     }
 }
 

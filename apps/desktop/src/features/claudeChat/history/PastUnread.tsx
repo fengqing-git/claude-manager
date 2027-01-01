@@ -4,6 +4,7 @@ import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/EmptyState';
 import { useChatStore } from '../chatStore';
 import { usePastBlock } from '../stopped/usePastBlock';
+import { useAgentName } from '../tabProvider';
 import { isSettled } from '../viewer/chatViewer';
 import { showEarlier } from '../viewer/daemonWatch';
 import styles from './PastUnread.module.css';
@@ -16,6 +17,7 @@ const WORDS = {
   nothing: { title: 'chat.history.past.nothing', detail: 'chat.history.past.nothingDetail' },
   asleep: { title: 'chat.history.past.asleep', detail: 'chat.history.past.asleepDetail' },
   gone: { title: 'chat.history.past.gone', detail: 'chat.history.past.missingDetail' },
+  tooLong: { title: 'agy.chat.past.tooLong', detail: 'agy.chat.past.tooLongDetail' },
 } as const satisfies Record<AwaitedProblem, { title: string; detail: string }>;
 
 /** Where there is no terminal to read it in. */
@@ -25,6 +27,7 @@ const HERE_ALONE = {
   nothing: 'codex.chat.past.nothingDetail',
   asleep: WORDS.asleep.detail,
   gone: WORDS.gone.detail,
+  tooLong: WORDS.tooLong.detail,
 } as const satisfies Record<AwaitedProblem, string>;
 
 /**
@@ -45,6 +48,7 @@ export function PastUnread({
   const { t } = useTranslation();
   const isLoading = useChatStore((state) => state.chats[tabId]?.isLoadingHistory === true);
   const { isPending, retry } = useRetry(isLoading, () => showEarlier(tabId));
+  const name = useAgentName(tabId);
   const { title, detail } = WORDS[problem];
   const canRetry = !isSettled(problem);
   const isPutAway = usePastBlock(tabId) === 'archived' && problem === 'gone';
@@ -55,7 +59,7 @@ export function PastUnread({
         headingLevel={3}
         icon={<History />}
         title={<span role="status">{t(title)}</span>}
-        description={t(isPutAway ? 'chat.history.past.archivedDetail' : words)}
+        description={t(isPutAway ? 'chat.history.past.archivedDetail' : words, { name })}
         actions={
           (canRetry || onShowTerminal) && (
             <>

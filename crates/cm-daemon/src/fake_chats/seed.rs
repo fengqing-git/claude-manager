@@ -105,6 +105,7 @@ async fn ensure(daemon: &Daemon, folder: &Path, is_recorded: bool) -> Result<(),
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         },
     )
     .await?;

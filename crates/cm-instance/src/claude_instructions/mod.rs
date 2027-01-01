@@ -113,7 +113,7 @@ pub(crate) async fn write(
 fn machine(inner: &Inner, of: Provider) -> Result<Arc<Machine>> {
     match of {
         Provider::Claude => inner.claude_machine(),
-        Provider::Codex => inner.ready_machine(),
+        Provider::Codex | Provider::Antigravity => inner.ready_machine(),
     }
 }
 
@@ -122,6 +122,7 @@ fn file(of: Provider) -> &'static str {
     match of {
         Provider::Claude => ".claude/CLAUDE.md",
         Provider::Codex => ".codex/AGENTS.md",
+        Provider::Antigravity => ".gemini/GEMINI.md",
     }
 }
 

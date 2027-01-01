@@ -5,6 +5,8 @@ import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { ChatView } from '@/features/claudeChat/ChatView';
 import { reopenAfterFailure } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { FolderQuestion } from '@/features/claudeChat/folderTrust/FolderQuestion';
+import { asksAboutFolder } from '@/features/claudeChat/folderTrust/folderConsent';
 import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { hostEndedOf } from '@/features/claudeChat/hostSeam';
 import { endedSession } from '@/features/claudeChat/ownSession';
@@ -18,6 +20,7 @@ import { useReadPast } from '@/features/claudeChat/stopped/useReadPast';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
 import { useMarkSeen } from '@/features/claudeChat/useMarkSeen';
+import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import { useGoneToDesktop } from '@/features/continueInDesktop/goneToDesktop';
 import { HandedOverState } from '@/features/continueInDesktop/HandedOverState';
 import { moveKey, useMoves } from '@/features/continueInDesktop/moves';
@@ -34,13 +37,14 @@ import { inOneLine } from '@/i18n/errorText';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { ChatHostWait, ClaudeEngine, InstanceStatus, InstanceView } from '@/ipc/types';
 import { installingWords, waitsForSetup } from './agentInstall';
-import { programOf, useChatBeside } from './besideChat';
+import { closeTerminal, programOf, useChatBeside } from './besideChat';
 import { ChatOnlyEnd } from './ChatOnlyEnd';
 import { ConnectingLine } from './ConnectingLine';
 import { reopenChatTab } from './chatTabReopen';
 import { useIsClaudeComing } from './claudeComing';
 import { useHostRecovery } from './hostRecovery';
 import { useEngineRefusal } from './hostRefusal';
+import { ConversationEnd } from './inTerminal/ConversationEnd';
 import { isBrowsingConversations } from './listFocus';
 import { useShownChat } from './shownChat';
 import { useStartWait } from './startWait';
@@ -48,7 +52,7 @@ import styles from './TabContent.module.css';
 import { TabFailure } from './TabFailure';
 import { TabStatusBar } from './TabStatusBar';
 import { TerminalView } from './TerminalView';
-import { closeTabByPerson as closeTab, openTerminalTab } from './tabActions';
+import { openTerminalTab } from './tabActions';
 import { useTerminalCover } from './terminalCover';
 import { fitTerminal, focusTerminal, reconnectTerminal } from './terminalRegistry';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
@@ -145,6 +149,8 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     else reconnectTerminal(tab.id, target, program);
   };
   const back = useTakeBack(view, tab, reopen);
+  // A conversation's terminal that is over goes alone; its chat takes the terminal along.
+  const onClose = () => (tab.continues ? closeTerminal(tab.id) : requestCloseTab(tab.id));
   // Another engine is the tab's once it starts with it: until then the person may be asked.
   const engineBefore = useRef<Pick<TerminalTab, 'engine'> | null>(null);
   const startWith = (engine: ClaudeEngine) => {
@@ -168,6 +174,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const inUse = (
     <InUseDialog
       places={back.places}
+      provider={tab.provider}
       onFork={() => {
         back.fork(engineBefore.current ? tab.engine : undefined);
         keepEngine();
@@ -189,7 +196,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           isHanding={isHanding}
           isChecking={back.isBusy}
           onContinue={back.request}
-          onClose={() => closeTab(tab.id)}
+          onClose={onClose}
         />
         {inUse}
       </>
@@ -215,11 +222,21 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     const Panel = recordRefusal === 'gone' ? RecordGone : RecordAway;
     return (
       <>
-        <Panel
-          tabId={tab.id}
-          isRetrying={back.isBusy}
-          onRetry={back.request}
-          onClose={() => closeTab(tab.id)}
+        <Panel tabId={tab.id} isRetrying={back.isBusy} onRetry={back.request} onClose={onClose} />
+        {inUse}
+      </>
+    );
+  }
+
+  if (asksAboutFolder(tab)) {
+    return (
+      <>
+        <FolderQuestion
+          tab={tab}
+          instance={view.instance.id}
+          isStarting={back.isBusy}
+          onStart={back.request}
+          onClose={onClose}
         />
         {inUse}
       </>
@@ -234,7 +251,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
           error={tab.error}
           isRetrying={back.isBusy}
           onRetry={back.request}
-          onClose={() => closeTab(tab.id)}
+          onClose={onClose}
         />
         {inUse}
       </>
@@ -247,8 +264,9 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     recovery: tab.chat ? recovery : null,
     failure: tab.error ? inOneLine(describeAccountError(tab.error, view, currentLanguage())) : null,
     isChecking: back.isBusy,
+    isRunning: view.status.state.kind === 'running',
     onReopen: back.request,
-    onClose: () => closeTab(tab.id),
+    onClose,
   };
   const waiting = waitingFor(tab, view.status, view.instance);
   // The conversation goes on in a new `claude`: the old one's screen is covered until it shows.
@@ -282,7 +300,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
         <ChatView
           tabId={tab.id}
           folder={tab.title}
-          stopped={isOver ? <StoppedBar {...end} /> : null}
+          stopped={isOver ? <ConversationEnd otherwise={StoppedBar} {...end} /> : null}
         />
       )}
       {isChatComing && !waiting && (
@@ -310,7 +328,12 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
         </div>
       )}
       {tab.phase === 'exited' && !showsChat && (
-        <End {...end} note={isUnread ? <EndedPast tabId={tab.id} /> : null} />
+        <ConversationEnd
+          otherwise={End}
+          isAlone
+          {...end}
+          note={isUnread ? <EndedPast tabId={tab.id} /> : null}
+        />
       )}
       {inUse}
     </div>

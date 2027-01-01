@@ -25,6 +25,7 @@ fn signed_in(is_key: bool) -> CodexSignIn {
         email: (!is_key).then(|| "work.account@example.com".to_owned()),
         plan: (!is_key).then(|| "plus".to_owned()),
         is_key,
+        is_own_service: false,
     }
 }
 

@@ -16,7 +16,8 @@
       "phone": "スマートフォン",
       "pluginOpened": "プラグイン「{name}」が開いた会話",
       "atTerminal": "ターミナルで応答待ち",
-      "movedToTerminal": "コンピュータのターミナルに移りました"
+      "movedToTerminal": "コンピュータのターミナルに移りました",
+      "terminalFailed": "ターミナルを開けませんでした"
     },
     "chatTask": {
       "label": "{kind}「{title}」",
@@ -132,8 +133,10 @@
         "title": "{count, plural, other {# 件の会話}}を開きますか？",
         "titleWith": "{count, plural, other {# 件の {name} 会話}}を開きますか？",
         "titleElsewhere": "{count, plural, other {# 件の会話}}がほかで開いています",
-        "each": "会話ごとに Claude Code が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
+        "each": "会話ごとに {program} が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
         "eachWith": "{name} との会話ごとに {program} が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
+        "eachOwn": "会話ごとに専用のプログラムが 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
+        "eachOwnWith": "{names} との会話は、それぞれ専用のプログラムが 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
         "inTurn": "順番に開いていき、途中で止められます。",
         "start": "「{name}」のサンドボックスは実行されていません。先に起動するため、少し時間がかかることがあります。",
         "takeOver": "ほかで開いている {count, plural, other {# 件}}を、ここでも続ける",

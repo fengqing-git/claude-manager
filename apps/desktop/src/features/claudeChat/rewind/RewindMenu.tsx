@@ -3,7 +3,8 @@ import { useId, useState } from 'react';
 import { Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { showToast } from '@/ui/Toast';
-import type { Draft } from '../branch/branchActions';
+import type { ReadDraft } from '../branch/branchActions';
+import { tellNotBranched } from '../branch/notBranched';
 import { ChatIconButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatMenuSeparator, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
@@ -44,7 +45,7 @@ export function RewindMenu({
   canCopySession: boolean;
   placement: 'bottom start' | 'bottom end';
   isDisabled: boolean;
-  readDraft: () => Draft | null;
+  readDraft: ReadDraft;
   onWorking: (isWorking: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -59,15 +60,9 @@ export function RewindMenu({
   const run = async (kind: RewindKind) => {
     onWorking(true);
     try {
-      const result = await rewind(tabId, point, kind, kind === 'conversation' ? readDraft() : null);
-      if (result !== 'failed') return;
-      if (kind === 'conversation') {
-        showToast({
-          title: t('chat.branch.failed'),
-          description: t('chat.branch.failedLead'),
-          tone: 'warn',
-        });
-      } else {
+      const result = await rewind(tabId, point, kind, readDraft);
+      if (kind === 'conversation') tellNotBranched(result, t);
+      else if (result === 'failed') {
         showToast({ title: t('chat.rewind.handoverFailed'), tone: 'warn' });
       }
     } finally {

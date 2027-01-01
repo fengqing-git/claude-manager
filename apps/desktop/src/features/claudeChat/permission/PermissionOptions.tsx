@@ -3,12 +3,13 @@ import { ChevronDown } from 'lucide-react';
 import { useMemo } from 'react';
 import { Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import { answerWithOption } from '../chatActions';
+import { answerRequest, answerWithOption } from '../chatActions';
 import type { ChatItem } from '../chatModel';
 import { ChatButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_XS } from '../kit/icons';
+import { allowsForConversation } from '../provider';
 import { useTabProvider } from '../tabProvider';
 import { toolLabel } from '../toolSummary';
 import { ruleWords } from './cardLines';
@@ -84,6 +85,40 @@ export function RuleNote({ tabId, item }: { tabId: string; item: RequestItem }) 
   );
 }
 
+function OneOption({
+  label,
+  detail,
+  onPress,
+}: {
+  label: string;
+  detail: string;
+  onPress: () => void;
+}) {
+  return (
+    <span className={styles.single}>
+      <ChatTooltip content={<GivenText text={label} />} description={detail}>
+        <ChatButton onPress={onPress}>
+          <span className={styles.label}>
+            <GivenText text={label} />
+          </span>
+        </ChatButton>
+      </ChatTooltip>
+    </span>
+  );
+}
+
+/** A yes for the rest of the conversation: how far it goes stands over it (`RuleNote`). */
+function ForConversation({ tabId, item }: { tabId: string; item: RequestItem }) {
+  const { t } = useTranslation();
+  return (
+    <OneOption
+      label={t('agy.chat.card.forConversation')}
+      detail={t('agy.chat.card.keptUntil')}
+      onPress={() => answerRequest(tabId, item.id, 'allow_session', t('agy.chat.card.allowed'))}
+    />
+  );
+}
+
 /**
  * The CLI's own ways to stop asking, each offered only when it can be said exactly what it does:
  * one is a button, several are a menu.
@@ -99,20 +134,14 @@ export function PermissionOptions({ tabId, item }: { tabId: string; item: Reques
     answerWithOption(tabId, item.id, option, optionLabel(option, t));
 
   const [only] = options;
-  if (!only) return null;
+  if (!only) {
+    const isOffered = item.canRemember && allowsForConversation(provider);
+    return isOffered ? <ForConversation tabId={tabId} item={item} /> : null;
+  }
   if (options.length === 1) {
     const label = optionLabel(only, t);
-    return (
-      <span className={styles.single}>
-        <ChatTooltip content={<GivenText text={label} />} description={optionDetail(only, t)}>
-          <ChatButton onPress={() => choose(only)}>
-            <span className={styles.label}>
-              <GivenText text={label} />
-            </span>
-          </ChatButton>
-        </ChatTooltip>
-      </span>
-    );
+    const detail = optionDetail(only, t);
+    return <OneOption label={label} detail={detail} onPress={() => choose(only)} />;
   }
   return (
     <MenuTrigger>

@@ -1,9 +1,12 @@
 //! Words for states and phases in the user's language.
 
+use cm_model::Provider;
 use cm_proto::catalog::describe;
 use cm_proto::{
-    BootPhase, CodexSetup, CodexSignIn, CodexStatus, ComponentId, ComponentState, FolderState,
-    InstanceState, Notice, NoticeCode, RestoredFolderState, SshAccess, SshAccessState,
+    ApiKeyAnswer, BootPhase, ClaudeEngineStanding, ClaudeSignInKind, CodexSetup, CodexSignIn,
+    CodexStatus, ComponentId, ComponentState, DesktopSignIn, FolderState, InstanceState,
+    InstanceStatus, InstanceView, Notice, NoticeCode, ProviderProblem, ProviderSetup,
+    ProviderSignIn, RestoredFolderState, SshAccess, SshAccessState,
 };
 
 use crate::i18n::Texts;
@@ -37,6 +40,36 @@ pub(crate) fn phase_label(texts: Texts, phase: BootPhase) -> &'static str {
     texts.get(key)
 }
 
+/// Who is signed in to an account's Claude, or what it works with instead of an account; `None`
+/// for nobody.
+pub(crate) fn claude(texts: Texts, status: &InstanceStatus) -> Option<String> {
+    let engines = status.engines.as_deref();
+    let is_ready = engines.is_none_or(|engines| engines.cli.state == ClaudeEngineStanding::Ready);
+    let key = match (
+        engines.and_then(|engines| engines.cli.sign_in_kind),
+        &status.signed_in_as,
+    ) {
+        (Some(ClaudeSignInKind::Api), _) => "sign_in.api",
+        (Some(ClaudeSignInKind::Token), _) => "sign_in.token",
+        (Some(ClaudeSignInKind::Unsure), _) => "sign_in.unsure",
+        (None, Some(email)) => return Some(email.clone()),
+        (None, None) if !is_ready => {
+            let engines = engines?;
+            // In the app's order; a key the person declined says more than what terminals read.
+            let is_declined = engines.api_key == Some(ApiKeyAnswer::Refused);
+            let terminal = engines.terminal_sign_in.filter(|_| !is_declined);
+            match (terminal, engines.desktop_sign_in) {
+                (Some(ClaudeSignInKind::Api), _) => "sign_in.terminal_api",
+                (Some(ClaudeSignInKind::Token), _) => "sign_in.terminal_token",
+                (_, Some(DesktopSignIn::Api)) => "sign_in.desktop_api",
+                (_, Some(DesktopSignIn::Unsure) | None) => return None,
+            }
+        }
+        (None, None) => return None,
+    };
+    Some(texts.get(key).to_owned())
+}
+
 /// Who is signed in to an account's Codex, or why nobody is.
 pub(crate) fn codex(texts: Texts, codex: &CodexStatus) -> String {
     let key = match (&codex.sign_in, &codex.setup) {
@@ -46,7 +79,7 @@ pub(crate) fn codex(texts: Texts, codex: &CodexStatus) -> String {
             },
             _,
         ) => return email.clone(),
-        (CodexSignIn::SignedIn { is_key: true, .. }, _) => "codex.key",
+        (CodexSignIn::SignedIn { is_key: true, .. }, _) => "sign_in.api",
         (CodexSignIn::SignedIn { .. }, _) => "codex.signed_in",
         (CodexSignIn::SignedOut, _) => "codex.signed_out",
         (CodexSignIn::Ended { .. } | CodexSignIn::LeftBehind, _) => "codex.ended",
@@ -56,6 +89,43 @@ pub(crate) fn codex(texts: Texts, codex: &CodexStatus) -> String {
         (_, CodexSetup::Ready | CodexSetup::Unknown) => "codex.unsure",
     };
     texts.get(key).to_owned()
+}
+
+/// Who is signed in to an account's Antigravity, or why nobody can work with it; none where the
+/// account does not have it.
+pub(crate) fn antigravity(texts: Texts, view: &InstanceView) -> Option<String> {
+    if !view.instance.has_antigravity {
+        return None;
+    }
+    let status = view
+        .status
+        .providers
+        .iter()
+        .find(|status| status.provider == Provider::Antigravity);
+    let key = match status {
+        None => "codex.unsure",
+        Some(status) => match (&status.problem, &status.sign_in, &status.setup) {
+            (Some(ProviderProblem::Suspended { .. }), ..) => "antigravity.suspended",
+            (Some(ProviderProblem::KeyRefused { .. }), ..) => "antigravity.key_refused",
+            (Some(ProviderProblem::SettingsBroken { .. }), ..) => "antigravity.settings_broken",
+            (
+                _,
+                ProviderSignIn::Account {
+                    email: Some(email), ..
+                },
+                _,
+            ) => return Some(email.clone()),
+            (_, ProviderSignIn::Account { .. }, _) => "codex.signed_in",
+            (_, ProviderSignIn::ApiKey { .. }, _) => "sign_in.api",
+            (_, ProviderSignIn::SignedOut, _) => "codex.signed_out",
+            (_, ProviderSignIn::Ended { .. } | ProviderSignIn::LeftBehind, _) => "codex.ended",
+            (_, _, ProviderSetup::Waiting) => "codex.waiting",
+            (_, _, ProviderSetup::Installing { .. }) => "codex.installing",
+            (_, _, ProviderSetup::Failed { .. }) => "codex.failed",
+            (_, _, ProviderSetup::Ready | ProviderSetup::Unknown) => "codex.unsure",
+        },
+    };
+    Some(texts.get(key).to_owned())
 }
 
 pub(crate) fn folder_state(texts: Texts, state: FolderState) -> &'static str {

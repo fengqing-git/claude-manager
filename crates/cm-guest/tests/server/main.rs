@@ -556,6 +556,26 @@ async fn a_session_we_close_ends_for_its_reader() {
     assert_eq!(status, ExitStatus::Lost);
 }
 
+#[tokio::test]
+async fn a_session_the_guest_refuses_is_closed() {
+    let fixture = connected().await;
+    for (index, pty) in [false, true].into_iter().enumerate() {
+        let refused = fixture.client.session(request(&["refuse"], pty)).await;
+        let refused = refused.map(|_| ()).unwrap_err();
+        assert!(
+            matches!(refused, GuestError::Refused("exec")),
+            "{refused:?}"
+        );
+        // One left open would take one of the connection's few sessions until it ends.
+        let closed = || fixture.recorded.lock().unwrap().closed;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while closed() <= index {
+            assert!(tokio::time::Instant::now() < deadline, "it stays open");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn output_waiting_to_be_read_survives_the_connection_ending() {
     const TOTAL: usize = 1 << 20;

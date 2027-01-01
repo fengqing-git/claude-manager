@@ -8,6 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ApiError;
+use crate::view::InstanceView;
 
 /// An account's Codex as last seen; part of `InstanceStatus`, and kept while Linux is stopped.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +70,11 @@ pub enum CodexSignIn {
         plan: Option<String>,
         /// With an API key, which names nobody.
         is_key: bool,
+        /// Beside `isKey`: Codex works with a service its own settings name (`config.toml`), and
+        /// not with a sign-in. There is nothing to sign out of, and signing in changes nothing.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_own_service: bool,
     },
     /// The account came from a copy, which the sign-in is never part of: somebody has to sign in
     /// once more. Codex itself only says that nobody is signed in.
@@ -91,6 +97,11 @@ pub struct CodexSigningIn {
     pub way: CodexSignInWay,
     pub step: CodexSignInStep,
     pub started_at: Timestamp,
+    /// Codex's own settings (`openai_base_url` in `config.toml`) name another address for
+    /// OpenAI's service: what it is signed in with goes there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub goes_elsewhere: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -239,6 +250,21 @@ pub struct RemoveProvider {
     pub deletes_records: bool,
 }
 
+/// What `instance.removeProvider` came to: the account as it is now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderRemoved {
+    #[serde(flatten)]
+    pub view: InstanceView,
+    /// The folder in the account's Linux, such as `~/.gemini/removed-antigravity-cli`, that now
+    /// has what was among the agent's own files and nobody knows. It may be the person's, so it
+    /// was not deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub set_aside: Option<String>,
+}
+
 /// `codex.signIn`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -278,6 +304,7 @@ mod tests {
                         page: Some("https://auth.example.com/device".into()),
                     },
                     started_at: Timestamp::UNIX_EPOCH,
+                    goes_elsewhere: true,
                 }),
             },
             json!({
@@ -292,6 +319,7 @@ mod tests {
                         "page": "https://auth.example.com/device",
                     },
                     "startedAt": "1970-01-01T00:00:00Z",
+                    "goesElsewhere": true,
                 },
             }),
         );
@@ -299,6 +327,21 @@ mod tests {
 
     #[test]
     fn what_was_not_said_is_left_out() {
+        pins(
+            &CodexSigningIn {
+                way: CodexSignInWay::Browser,
+                step: CodexSignInStep::Starting {
+                    is_preparing_browser: false,
+                },
+                started_at: Timestamp::UNIX_EPOCH,
+                goes_elsewhere: false,
+            },
+            json!({
+                "way": "browser",
+                "step": {"kind": "starting", "isPreparingBrowser": false},
+                "startedAt": "1970-01-01T00:00:00Z",
+            }),
+        );
         pins(
             &CodexStatus {
                 setup: CodexSetup::Installing { percent: None },
@@ -313,6 +356,7 @@ mod tests {
                 email: Some("zoe@example.com".into()),
                 plan: Some("plus".into()),
                 is_key: false,
+                is_own_service: false,
             },
             json!({
                 "kind": "signedIn", "email": "zoe@example.com", "plan": "plus", "isKey": false,
@@ -323,8 +367,18 @@ mod tests {
                 email: None,
                 plan: None,
                 is_key: true,
+                is_own_service: false,
             },
             json!({"kind": "signedIn", "isKey": true}),
+        );
+        pins(
+            &CodexSignIn::SignedIn {
+                email: None,
+                plan: None,
+                is_key: true,
+                is_own_service: true,
+            },
+            json!({"kind": "signedIn", "isKey": true, "isOwnService": true}),
         );
         pins(
             &CodexSignIn::Ended { email: None },

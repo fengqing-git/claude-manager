@@ -1,4 +1,4 @@
-import { saidProvider } from '@/features/claudeChat/provider';
+import { providersOf, saidProvider } from '@/features/claudeChat/provider';
 import type { Methods } from '../methods';
 import type {
   ConversationIndex,
@@ -6,6 +6,7 @@ import type {
   IndexedConversation,
   IndexedProject,
   InstanceId,
+  Provider,
 } from '../types';
 import { HOME, ids } from './fixtures';
 import type { MockRuntime } from './runtime';
@@ -15,10 +16,14 @@ import { mockSessionId, rememberMockCopy } from './scripts/chatHistory';
 // sub-sessions a few levels deep, worktrees, conversations other accounts and this computer
 // started, a project that lives only in Linux, and two folders with the same name.
 
+type Handled =
+  | 'conversations.index'
+  | 'conversations.arrangeProjects'
+  | 'conversations.link'
+  | 'conversations.fillInLinks';
+
 type Handlers = {
-  [M in 'conversations.index' | 'conversations.arrangeProjects' | 'conversations.link']: (
-    params: Methods[M]['params'],
-  ) => Methods[M]['result'];
+  [M in Handled]: (params: Methods[M]['params']) => Methods[M]['result'];
 };
 
 const MINUTE = 60_000;
@@ -26,6 +31,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ARRANGED = 500;
+const MAX_FILLED_IN = 300;
 
 interface Sample {
   session: string;
@@ -42,8 +48,8 @@ interface Sample {
   isPasteOnly?: boolean;
   /** Ran with `claude -p` only, as a script or a task another account handed out. */
   isHeadless?: boolean;
-  /** With the account's Codex: listed only while it has one. */
-  provider?: 'codex';
+  /** With another of the account's agents than Claude: listed only while it has that one. */
+  provider?: Exclude<Provider, 'claude'>;
   /** Copied from this one, which Codex keeps for as long as the copy is there. */
   forkedFrom?: string;
 }
@@ -53,7 +59,7 @@ const sampleId = (account: number, index: number) =>
 
 /** One of Work's sample conversations, by its number in the list below. */
 export const workConversation = (index: number) => sampleId(1, index);
-/** One of Personal's; 10 and 11 are with Codex. */
+/** One of Personal's; 10 and 11 are with Codex, 12 with Antigravity. */
 export const personalConversation = (index: number) => sampleId(2, index);
 
 const APP = `${HOME}/Developer/app`;
@@ -378,6 +384,14 @@ function personalSamples(): Sample[] {
       provider: 'codex',
       ago: 3 * DAY,
     },
+    {
+      session: p(12),
+      project: APP,
+      title: '登入頁的深色樣式',
+      prompt: '把登入頁的深色樣式補齊',
+      provider: 'antigravity',
+      ago: 2 * HOUR,
+    },
   ];
 }
 
@@ -421,10 +435,16 @@ export const SAMPLE_PINS: Readonly<Record<string, readonly string[]>> = {
   [ids.work]: [sampleId(1, 10), sampleId(1, 30)],
 };
 
+/** Whose sub-session a conversation was made; nobody's, when it was taken out. */
+interface Link {
+  parent: string | null;
+  title: string | null;
+}
+
 interface IndexState {
   conversations: Map<InstanceId, Sample[]>;
   order: Map<InstanceId, string[]>;
-  links: Map<InstanceId, Map<string, { parent: string; title: string | null }>>;
+  links: Map<InstanceId, Map<string, Link>>;
   /** Deleted: what a tab still says of one does not bring it back. */
   deleted: Set<string>;
   /** When the sample was made: ages count from here, so the list does not drift. */
@@ -480,6 +500,31 @@ export function hasForks(runtime: MockRuntime, instance: InstanceId, session: st
   return list.some(({ forkedFrom }) => forkedFrom === session);
 }
 
+function linksOf(state: IndexState, instance: InstanceId): Map<string, Link> {
+  const links = state.links.get(instance) ?? new Map<string, Link>();
+  state.links.set(instance, links);
+  return links;
+}
+
+/** What the account has written down of whose sub-session `session` is; null where nothing. */
+function linkOf(state: IndexState, instance: InstanceId, session: string): Link | null {
+  const link = linksOf(state, instance).get(session);
+  if (link) return link;
+  const sample = state.conversations.get(instance)?.find((each) => each.session === session);
+  return sample?.parent ? { parent: sample.parent, title: sample.givenTitle ?? null } : null;
+}
+
+/** Whether `session` is `from`, or one of those `from` is under. */
+function leadsTo(state: IndexState, instance: InstanceId, from: string, session: string): boolean {
+  const seen = new Set<string>();
+  for (let at: string | null = from; at && !seen.has(at); ) {
+    if (at === session) return true;
+    seen.add(at);
+    at = linkOf(state, instance, at)?.parent ?? null;
+  }
+  return false;
+}
+
 /** Forgets a deleted conversation and every link to or from it. */
 export function forgetIndexed(runtime: MockRuntime, instance: InstanceId, session: string): void {
   const state = stateOf(runtime);
@@ -491,12 +536,11 @@ export function forgetIndexed(runtime: MockRuntime, instance: InstanceId, sessio
       list.filter((sample) => sample.session !== session),
     );
   }
-  const links = state.links.get(instance);
-  if (links) {
-    for (const [child, link] of [...links]) {
-      if (child === session || link.parent === session) links.delete(child);
-    }
+  const links = linksOf(state, instance);
+  for (const [child, link] of [...links]) {
+    if (link.parent === session) links.set(child, { ...link, parent: null });
   }
+  links.delete(session);
   runtime.emit({ event: 'conversations.indexChanged', data: { instance } });
 }
 
@@ -544,15 +588,17 @@ export function indexOf(runtime: MockRuntime, instance: InstanceId): Conversatio
       readAt: new Date(now).toISOString(),
     };
   }
-  const links = state.links.get(id) ?? new Map();
-  const { hasClaude, hasCodex } = entry.instance;
+  const agents = providersOf(entry.instance);
   const conversations = samples
-    .filter(({ provider }) => (provider ? hasCodex === true : hasClaude !== false))
+    .filter(({ provider }) => agents.includes(provider ?? 'claude'))
     .map((sample) => {
-      const link = links.get(sample.session);
-      const linked: Sample = link
-        ? { ...sample, parent: link.parent, ...(link.title ? { givenTitle: link.title } : {}) }
-        : sample;
+      const { parent: _of, givenTitle: _title, ...own } = sample;
+      const link = linkOf(state, id, sample.session);
+      const linked: Sample = {
+        ...own,
+        ...(link?.parent ? { parent: link.parent } : {}),
+        ...(link?.title ? { givenTitle: link.title } : {}),
+      };
       return toIndexed(linked, now, state.start, isRunning);
     })
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
@@ -602,16 +648,30 @@ export function conversationIndexHandlers(runtime: MockRuntime): Handlers {
         runtime.fail('invalid_request', 'not a conversation id', { session: 'invalid' });
       }
       const state = stateOf(runtime);
-      const links = state.links.get(id) ?? new Map();
-      state.links.set(id, links);
-      const known = links.get(session);
-      if (!parent) {
-        if (!known) return null;
-        links.delete(session);
-      } else {
-        if (known?.parent === parent && known.title === (title ?? null)) return null;
-        links.set(session, { parent, title: title ?? null });
+      if (parent && leadsTo(state, id, parent, session)) {
+        runtime.fail('invalid_request', 'a link closes a circle', { parent: 'loop' });
       }
+      const known = linkOf(state, id, session);
+      const next = { parent, title: title ?? known?.title ?? null };
+      if (known?.parent === next.parent && known.title === next.title) return null;
+      linksOf(state, id).set(session, next);
+      runtime.emit({ event: 'conversations.indexChanged', data: { instance: id } });
+      return null;
+    },
+    'conversations.fillInLinks': ({ instance, links }) => {
+      const id = runtime.findInstance(instance).instance.id;
+      if (links.length > MAX_FILLED_IN) {
+        runtime.fail('invalid_request', 'too many links', { links: 'tooMany' });
+      }
+      const state = stateOf(runtime);
+      const news = links.filter(({ session, parent, title }) => {
+        if (!SESSION_ID.test(session) || !SESSION_ID.test(parent)) return false;
+        const isHeard = linksOf(state, id).has(session) || linkOf(state, id, session) !== null;
+        if (isHeard || leadsTo(state, id, parent, session)) return false;
+        linksOf(state, id).set(session, { parent, title });
+        return true;
+      });
+      if (news.length === 0) return null;
       runtime.emit({ event: 'conversations.indexChanged', data: { instance: id } });
       return null;
     },

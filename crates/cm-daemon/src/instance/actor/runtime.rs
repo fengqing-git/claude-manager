@@ -5,7 +5,8 @@
 //! actor already settled it, and is ignored then.
 
 use cm_proto::{
-    ApiError, Event, InstanceState, Notice, NoticeCode, ProxyHealth, ProxyHealthChanged, SetupState,
+    ApiError, ClaudeEngineStanding, ClaudeSignInKind, Event, InstanceState, Notice, NoticeCode,
+    ProxyHealth, ProxyHealthChanged, SetupState,
 };
 
 use super::Actor;
@@ -77,10 +78,30 @@ impl Actor {
                     .auth
                     .copies()
                     .observe_second(self.instance.id, engines.second_email.as_deref());
-                let is_same = self.status.borrow().engines.as_deref() == Some(&engines);
+                // With a key or a token it no longer matters that an account's sign-in ended.
+                let has_key = matches!(
+                    engines.cli.sign_in_kind,
+                    Some(ClaudeSignInKind::Api | ClaudeSignInKind::Token)
+                );
+                let is_same = {
+                    let status = self.status.borrow();
+                    status.engines.as_deref() == Some(&engines)
+                        && !(has_key && status.sign_in_ended)
+                };
                 if !is_same {
-                    self.status
-                        .send_modify(|status| status.engines = Some(Box::new(engines)));
+                    self.status.send_modify(|status| {
+                        let had_key = status
+                            .engines
+                            .as_deref()
+                            .is_some_and(|before| before.cli.sign_in_kind.is_some());
+                        // Once the key is gone, the sign-in that it stood before is what is left.
+                        let is_left_with_ended = had_key
+                            && status.signed_in_as.is_some()
+                            && engines.cli.state == ClaudeEngineStanding::Ended;
+                        status.engines = Some(Box::new(engines));
+                        status.sign_in_ended =
+                            !has_key && (status.sign_in_ended || is_left_with_ended);
+                    });
                     self.publish_status();
                 }
             }
@@ -127,7 +148,7 @@ impl Actor {
     /// Takes over what the runtime knows right after a boot: a crash that may have happened
     /// in between, and the proxy's health if it did not change during the boot. Setup is
     /// always reported in order by the runtime, so it is not read here. Also reads who is
-    /// signed in.
+    /// signed in; where Linux does not say, what the status had of it stands.
     pub(super) fn adopt_runtime_now(&mut self) {
         let Some(Account::Real(account)) = self.account.clone() else {
             return;
@@ -139,6 +160,9 @@ impl Actor {
         }
         if self.status.borrow().proxy_health.is_none() && self.lost_proxy.is_none() {
             self.health_changed(health);
+        }
+        if let Some(engines) = self.status.borrow().engines.as_deref() {
+            account.recall_engines(engines);
         }
         account.refresh_signed_in(1);
     }
@@ -264,7 +288,7 @@ mod tests {
         Color, Environment, Instance, InstanceId, InstanceName, Locale, Preferences, ProxyId,
         Resources, Slot, Timezone,
     };
-    use cm_proto::{InstanceState, InstanceStatus};
+    use cm_proto::{ClaudeEngineStanding, ClaudeSignInKind, InstanceState, InstanceStatus};
     use jiff::Timestamp;
     use tokio::sync::{mpsc, watch};
 
@@ -311,6 +335,7 @@ mod tests {
             engine: Default::default(),
             has_claude,
             has_codex: !has_claude,
+            has_antigravity: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -417,5 +442,60 @@ mod tests {
             (None, false),
             "nobody signed in has no sign-in to end"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ended_sign_in_is_not_told_any_more_once_there_is_a_key() {
+        let mut actor = running();
+        let seat = Some("seat@example.com");
+        assert!(signed_in(&mut actor, seat, true).await.1);
+        let mut engines = engines::choice::view(&Default::default());
+        engines.cli.state = ClaudeEngineStanding::Ready;
+        engines.cli.sign_in_kind = Some(ClaudeSignInKind::Api);
+        // Read once before the sign-in ended, and once after.
+        for _ in 0..2 {
+            actor
+                .commands
+                .send(Command::Runtime(RuntimeUpdate::Engines(engines.clone())))
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(5), actor.status.changed())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(!actor.status.borrow_and_update().sign_in_ended);
+            assert!(signed_in(&mut actor, seat, true).await.1);
+        }
+    }
+
+    /// The person took the key out of the settings, and only the engines were read since.
+    #[tokio::test(start_paused = true)]
+    async fn an_ended_sign_in_is_told_again_once_the_key_before_it_is_gone() {
+        let mut actor = running();
+        assert!(
+            !signed_in(&mut actor, Some("seat@example.com"), false)
+                .await
+                .1
+        );
+        let mut engines = engines::choice::view(&Default::default());
+        for (state, sign_in_kind, has_ended) in [
+            (
+                ClaudeEngineStanding::Ready,
+                Some(ClaudeSignInKind::Api),
+                false,
+            ),
+            (ClaudeEngineStanding::Ended, None, true),
+        ] {
+            engines.cli.state = state;
+            engines.cli.sign_in_kind = sign_in_kind;
+            actor
+                .commands
+                .send(Command::Runtime(RuntimeUpdate::Engines(engines.clone())))
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(5), actor.status.changed())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(actor.status.borrow_and_update().sign_in_ended, has_ended);
+        }
     }
 }

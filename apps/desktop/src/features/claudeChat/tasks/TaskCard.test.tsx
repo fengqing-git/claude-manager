@@ -4,6 +4,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { INITIAL_CHAT, type ToolItem } from '../chatModel';
+import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { addItems } from '../chatTestKit';
 import { ReadOnlyContext } from '../stopped/readOnly';
@@ -52,12 +53,12 @@ function task(over: Partial<BackgroundTask> = {}): BackgroundTask {
   };
 }
 
-function card(shown: BackgroundTask, isExpanded: boolean, isReadOnly = false) {
+function card(shown: BackgroundTask, isExpanded: boolean, isReadOnly = false, tabId = TAB) {
   return renderWithProviders(
     <ReadOnlyContext.Provider value={isReadOnly}>
       <ul>
         <TaskCard
-          tabId={TAB}
+          tabId={tabId}
           task={shown}
           now={13_000}
           isExpanded={isExpanded}
@@ -76,6 +77,7 @@ beforeEach(() => {
 afterEach(() => {
   toastQueue.clear();
   useTerminalStore.setState({ tabs: {} });
+  vi.mocked(send).mockClear();
   vi.mocked(stopTask).mockReset();
   vi.mocked(openTasksInTerminal).mockClear();
 });
@@ -189,6 +191,18 @@ describe('stopping a background task', () => {
     const head = await screen.findByRole('button', { name: /^進行中npm test/ });
     expect(screen.queryByRole('button', { name: /^停止/ })).toBeNull();
     expect(head.parentElement).not.toHaveAttribute('data-stoppable');
+  });
+
+  it('offers none where its agent stops nothing but a whole turn, and says when output comes', async () => {
+    const { openTab } = useTerminalStore.getState();
+    const id = openTab(1, 'claude', '/work', { chat: true, provider: 'antigravity' });
+    useChatStore.setState({ chats: { [id]: { ...INITIAL_CHAT, phase: 'active' } } });
+    const shown = task({ ...RUNNING, kind: 'shell', title: 'npm test', command: 'npm test' });
+    card(shown, true, false, id);
+    await screen.findByRole('button', { name: /^進行中npm test/ });
+    expect(screen.queryByRole('button', { name: /^停止/ })).toBeNull();
+    expect(screen.getByText('正在執行，結束後才看得到輸出。')).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('asks the CLI at once, waits with a spinner, and goes when the task has stopped', async () => {

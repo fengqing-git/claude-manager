@@ -2,6 +2,7 @@
 //! they go, what each says to a phone that shows detail and one that does not, what its need
 //! offers, and the server's refusals.
 
+mod antigravity;
 mod codex_allow;
 #[cfg(unix)]
 mod older;

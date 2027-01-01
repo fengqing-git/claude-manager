@@ -34,7 +34,7 @@ export interface RowTitleWords {
   thisComputer: string;
   newConversation: string;
   shell: string;
-  /** Of a tab in which a conversation goes on as a terminal; its row stands under that one's. */
+  /** Of a tab in which a conversation goes on as a terminal, in the rare row of its own. */
   terminal: string;
 }
 

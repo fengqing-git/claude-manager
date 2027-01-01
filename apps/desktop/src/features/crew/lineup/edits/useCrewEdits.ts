@@ -26,7 +26,16 @@ export interface CrewEdits {
   /** Takes the card out, with a moment to take that back. */
   remove(member: CrewMember): void;
   setImage(params: Omit<SetCrewMemberImage, 'project'>): Promise<CrewProject | null>;
-  update(patch: Omit<UpdateCrewProject, 'project'>, refuse?: Refuse): Promise<CrewProject | null>;
+  update(
+    patch: Omit<UpdateCrewProject, 'project' | 'toldOf'>,
+    refuse?: Refuse,
+  ): Promise<CrewProject | null>;
+  /**
+   * Gives the project one more folder, whatever it has by then. `isTold`: the person had before
+   * them what an account's Antigravity starts there as they went to pick it, which makes this
+   * their word that it may.
+   */
+  addFolder(folder: string, isTold: boolean, refuse?: Refuse): Promise<CrewProject | null>;
 }
 
 /** Changes to one project, shown at once and sent in turn. */
@@ -100,6 +109,23 @@ export function useCrewEdits(project: string): CrewEdits {
           (current) => ({ project: current.id, ...patch }),
           own ?? refuse,
         ),
+      addFolder(folder, isTold, own) {
+        const withIt = ({ folders }: CrewProject) =>
+          folders.includes(folder) ? folders : [...folders, folder];
+        return edits.sendShown(
+          'crew.updateProject',
+          (current) => ({ ...current, folders: withIt(current) }),
+          (current) =>
+            current.folders.includes(folder)
+              ? null
+              : {
+                  project: current.id,
+                  folders: withIt(current),
+                  ...(isTold ? { toldOf: [folder] } : {}),
+                },
+          own ?? refuse,
+        );
+      },
     };
   }, [daemon, queryClient, project]);
 }

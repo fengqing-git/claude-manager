@@ -90,7 +90,8 @@
 }
 
 /* The name says as much, and leaves its room to the email; one that warns stays. */
-.signIn > p > svg:global(.lucide-circle-user) {
+.signIn > p > svg:global(.lucide-circle-user),
+.signIn > p > svg:global(.lucide-key-round) {
   display: none;
 }
 

@@ -133,7 +133,7 @@ describe('under a prompt', () => {
       TAB,
       { promptId: 'p1', ref: REF, text: 'fix the login' },
       'conversation',
-      DRAFT,
+      expect.any(Function),
       'edit',
     );
     useChatStore.setState({ viewers: {} });
@@ -167,7 +167,7 @@ describe('under a prompt', () => {
       TAB,
       { promptId: 'p1', ref: REF, text: 'fix the login' },
       'conversation',
-      DRAFT,
+      expect.any(Function),
       'edit',
     );
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -189,7 +189,7 @@ describe('under a prompt', () => {
       TAB,
       expect.objectContaining({ promptId: 'p1' }),
       'conversation',
-      DRAFT,
+      expect.any(Function),
       'edit',
     );
   });
@@ -222,8 +222,10 @@ describe('under a turn', () => {
       TAB,
       { promptId: 'p2', ref: 'r2', text: 'now the tests' },
       'conversation',
-      DRAFT,
+      expect.any(Function),
     );
+    // What is in the box is read when it is needed, not as the button is pressed.
+    expect(vi.mocked(rewind).mock.lastCall?.[3]?.()).toBe(DRAFT);
     unmount();
 
     actions({ kind: 'reply', itemId: 'a2' });

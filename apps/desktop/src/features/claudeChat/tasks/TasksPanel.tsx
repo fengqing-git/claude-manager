@@ -8,6 +8,7 @@ import { ICON_SM } from '../kit/icons';
 import { SidePanel } from '../kit/SidePanel';
 import { useNow } from '../useNow';
 import { panelTasks } from './panelTasks';
+import { StopAll } from './StopAll';
 import { Caret, TaskCard } from './TaskCard';
 import styles from './TasksPanel.module.css';
 import type { BackgroundTask } from './taskModel';
@@ -139,12 +140,18 @@ export function TasksPanel({ tabId, onClosed }: { tabId: string; onClosed: () =>
           )}
           {running.length > 0 && (
             <section className={styles.section}>
-              <h4 className={styles.sectionHeading}>
-                <span className={styles.sectionLabel}>
-                  {t('chat.tasks.running')}
-                  <span className={styles.count}>{running.length}</span>
-                </span>
-              </h4>
+              <div className={styles.sectionBar}>
+                <h4 className={styles.sectionHeading}>
+                  <span className={styles.sectionLabel}>
+                    {t('chat.tasks.running')}
+                    <span className={styles.count}>{running.length}</span>
+                  </span>
+                </h4>
+                <StopAll
+                  tabId={tabId}
+                  onFocusLost={() => heading.current?.focus({ preventScroll: true })}
+                />
+              </div>
               <ul className={styles.list}>{shownRunning.map(row)}</ul>
               {shownRunning.length < running.length && (
                 <button

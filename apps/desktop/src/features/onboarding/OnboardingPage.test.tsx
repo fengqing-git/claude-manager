@@ -1,22 +1,42 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { createMockConnection } from '@/ipc/mock';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { OnboardingPage } from './OnboardingPage';
 import { isOnboardingDeferred, storedStep } from './onboardingSession';
 
+const WELCOME = '同時使用多個 Claude、Codex 和 Antigravity 帳號';
+
 describe('OnboardingPage', () => {
-  it('goes from the welcome to the terminal commands, and remembers where it is', async () => {
-    const { user, router, unmount } = renderWithProviders(<OnboardingPage />, {
+  it('speaks of Claude and Codex until it is known whose agents there are', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const real = connection.client.call.bind(connection.client);
+    connection.client.call = ((method: 'system.status', params: never) =>
+      (method as string) === 'chat.hello'
+        ? new Promise(() => {})
+        : real(method, params)) as typeof connection.client.call;
+    const { unmount } = renderWithProviders(<OnboardingPage />, {
       path: '/welcome?step=welcome',
+      connection,
     });
     expect(
       await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 和 Codex 帳號' }),
     ).toBeInTheDocument();
+    unmount();
+  });
+
+  it('goes from the welcome to the terminal commands, and remembers where it is', async () => {
+    const { user, router, unmount } = renderWithProviders(<OnboardingPage />, {
+      path: '/welcome?step=welcome',
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: WELCOME })).toBeInTheDocument();
     expect(screen.getByText('第 1 步，共 3 步：歡迎')).toBeInTheDocument();
-    const commands = ['claude1', 'codex1'].map((name) =>
+    const commands = ['claude1', 'codex1', 'agy1'].map((name) =>
       screen.getByText(name, { selector: 'code' }),
     );
-    expect(commands[0]?.parentElement).toHaveTextContent('在任何終端機用 claude1 或 codex1 開啟');
+    expect(commands[0]?.parentElement).toHaveTextContent(
+      '在任何終端機用 claude1、codex1 或 agy1 開啟',
+    );
 
     await user.click(screen.getByRole('button', { name: '開始' }));
     expect(
@@ -60,9 +80,7 @@ describe('OnboardingPage', () => {
     const { user, router, unmount } = renderWithProviders(<OnboardingPage />, {
       path: '/welcome?step=account',
     });
-    expect(
-      await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 和 Codex 帳號' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: WELCOME })).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: '稍後再說' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(isOnboardingDeferred()).toBe(true);

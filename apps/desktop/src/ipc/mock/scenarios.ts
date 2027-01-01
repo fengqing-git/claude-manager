@@ -2,8 +2,9 @@ import type { ModelChoice } from '@/gen/proto';
 import type { DroppedFile } from '../client';
 import { apiError, DaemonError } from '../errors';
 import type { BrowserStatus, ConversationSyncProblem, ErrorCode, PluginGrantEnd } from '../types';
-import type { MockArchives, MockCodexStays } from './accountArchives';
+import type { MockAgyStays, MockArchives, MockCodexStays } from './accountArchives';
 import type { MockQuotas } from './accountQuota';
+import type { MockAgy } from './agy/mockAgy';
 import type { MockAuth, MockAuthScenario } from './auth/mockAuth';
 import type { MockChatHosts } from './chatHosts';
 import type {
@@ -178,6 +179,8 @@ export interface MockScenarios {
   seatArchive(at: MockSeatArchive): void;
   /** What of an account's Codex an export runs into from now on; `null`: nothing. */
   codexStays(what: MockCodexStays | null): void;
+  /** The same of its Antigravity. */
+  agyStays(what: MockAgyStays | null): void;
   /** Starts over as a first launch: onboarding, no Linux image, no commands. */
   resetToFirstLaunch(): void;
   /** As after upgrading: the one-time word that conversations now follow the person. */
@@ -317,6 +320,8 @@ export interface MockScenarios {
   >;
   /** What accounts have used of their quotas. */
   quotas: Pick<MockQuotas, 'codex'>;
+  /** The accounts' Antigravity: what it stands at, and how what it does next goes. */
+  agy: Pick<MockAgy, 'play' | 'signInEnds' | 'failNextInstall' | 'chatRefusal' | 'hasStrangeFiles'>;
 }
 
 export function createScenarios(
@@ -342,6 +347,7 @@ export function createScenarios(
   disks: MockDisks,
   codex: MockCodex,
   quotas: MockQuotas,
+  agy: MockAgy,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -660,6 +666,9 @@ export function createScenarios(
     codexStays(what) {
       archives.codexStays = what;
     },
+    agyStays(what) {
+      archives.agyStays = what;
+    },
     resetToFirstLaunch() {
       const { state } = runtime;
       state.preferences = {
@@ -848,5 +857,6 @@ export function createScenarios(
     },
     codex,
     quotas,
+    agy,
   };
 }

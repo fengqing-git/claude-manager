@@ -4,18 +4,20 @@
 //! copier), the Claude Code installer, our MCP programs and a few session
 //! commands. Nothing is ever executed on the host.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use russh::keys::PublicKey;
 use russh::server::{self, Auth, ChannelOpenHandle, Msg, Session};
-use russh::{Channel, ChannelId, Disconnect, Sig};
+use russh::{Channel, ChannelId, ChannelOpenFailure, Disconnect, Sig};
 use tokio::io::DuplexStream;
 use uuid::Uuid;
 
+use super::fake_agy::FakeAgy;
 use super::fake_codex::FakeCodex;
 use super::fake_query_helper::FakeHelper;
 use super::fake_vm::FakeVm;
@@ -26,6 +28,14 @@ use crate::InstalledPlugin;
 /// Claude Desktop's session launcher, as `DesktopSession::argv` runs it.
 const DESKTOP_SESSION: &str = "/usr/local/libexec/cm/cm-desktop-session";
 const CHROME_SESSION: &str = "/usr/local/libexec/cm/cm-chrome-session";
+/// Sessions one connection holds: the `MaxSessions` of every Linux of ours.
+const MAX_SESSIONS: usize = 256;
+/// In what `python3` runs as a conversation's bridge (`BRIDGE_LOADER` of cm-daemon's `chat`).
+const BRIDGE: &str = r#""bridge""#;
+/// The lines it hears before it is ready: its own program, and what the conversation is.
+const BRIDGE_IS_TOLD: usize = 2;
+const BRIDGE_READY: &str =
+    r#"{"type":"ready","pluginDir":"/fake/plugin","rendezvous":"/fake/s.json","cli":"2.1.330"}"#;
 
 /// What lives on the fake disk and what the guest was asked to do.
 #[derive(Debug, Default)]
@@ -85,6 +95,10 @@ pub struct GuestOs {
     pub signed_in_email: Option<String>,
     /// Folders of `codex --worktree` with files in them, as the export worker counts them.
     pub codex_worktrees: u32,
+    /// Those of agy's subagents, counted alike.
+    pub agy_worktrees: u32,
+    /// A keyring there has a sign-in to agy.
+    pub is_agy_in_keyring: bool,
     /// That address is only Claude Code's copy of Claude Desktop's: it has no sign-in of its own.
     pub is_sign_in_copied: bool,
     /// The account Claude Desktop's Code tab last recorded.
@@ -95,6 +109,10 @@ pub struct GuestOs {
     pub sign_ins_wait: bool,
     /// `claude` stays open, as in a terminal, until it is told to end.
     pub claudes_stay: bool,
+    /// `claude` would open with its first screens.
+    pub is_before_first_start: bool,
+    /// Each `claude` that opened, a sign-in's aside: whether it did so with those.
+    pub claudes_opened: Vec<bool>,
     /// What the watcher last told of those; `None` until it looked.
     pub desktop_account_told: Option<(Option<String>, Option<String>)>,
     /// The version `claude --version` prints (`2.1.327`); the latest the fake knows, 2.1.999,
@@ -169,6 +187,10 @@ pub struct GuestOs {
     pub desktops_ignore_eof: bool,
     /// How long Claude Desktop's sessions take to open.
     pub desktop_open_delay: Duration,
+    /// What the MCP hub asks the host for as soon as it is ready: `{"open": …}`, one each.
+    pub mcp_asks: Vec<serde_json::Value>,
+    /// How long `cm-mcp attach` takes to start.
+    pub mcp_attach_delay: Duration,
     /// The guest browser's wiring is in place.
     pub is_browser_wired: bool,
     /// Google Chrome is installed.
@@ -209,6 +231,7 @@ pub struct GuestOs {
     /// `~/.claude` is a link to another folder.
     pub is_claude_folder_linked: bool,
     pub codex: FakeCodex,
+    pub agy: FakeAgy,
 }
 
 impl GuestOs {
@@ -254,7 +277,8 @@ impl GuestOs {
     }
 }
 
-pub async fn serve(vm: Arc<FakeVm>, io: DuplexStream) {
+/// Serves one SSH connection; `attached` says how many `cm-mcp attach` run on it.
+pub async fn serve(vm: Arc<FakeVm>, io: DuplexStream, attached: Arc<AtomicUsize>) {
     let config = Arc::new(server::Config {
         keys: vec![vm.host_key.clone()],
         auth_rejection_time: Duration::ZERO,
@@ -265,11 +289,14 @@ pub async fn serve(vm: Arc<FakeVm>, io: DuplexStream) {
     let handler = FakeGuest {
         client_key: vm.client_key.clone(),
         vm,
+        opening: HashSet::new(),
         scripts: HashMap::new(),
         waiting: HashMap::new(),
         copying: HashMap::new(),
         helpers: HashMap::new(),
         mcp: HashMap::new(),
+        attached,
+        bridges: HashMap::new(),
         desktops: HashMap::new(),
     };
     if let Ok(session) = server::run_stream(config, io, handler).await {
@@ -287,6 +314,8 @@ struct Script {
 struct FakeGuest {
     vm: Arc<FakeVm>,
     client_key: PublicKey,
+    /// Sessions that are open and run nothing yet.
+    opening: HashSet<ChannelId>,
     /// Script channels: the script (`sh -c`) or the input so far (`sh -s`), and whether it
     /// runs under sudo.
     scripts: HashMap<ChannelId, Script>,
@@ -298,12 +327,31 @@ struct FakeGuest {
     helpers: HashMap<ChannelId, FakeHelper>,
     /// Sessions running one of our MCP programs, until their input ends.
     mcp: HashMap<ChannelId, McpProgram>,
+    attached: Arc<AtomicUsize>,
+    /// Sessions running a conversation's bridge, and how many lines each was told.
+    bridges: HashMap<ChannelId, usize>,
     /// Desktop sessions, which end some time after their input does, and whether each is
     /// Google Chrome's.
     desktops: HashMap<ChannelId, bool>,
 }
 
 impl FakeGuest {
+    /// The sessions sshd would count.
+    fn sessions(&self) -> usize {
+        self.opening.len()
+            + self.scripts.len()
+            + self.waiting.len()
+            + self.helpers.len()
+            + self.mcp.len()
+            + self.bridges.len()
+            + self.desktops.len()
+    }
+
+    fn count_attached(&self) {
+        let attached = self.mcp.values().filter(|program| program.is_attach());
+        self.attached.store(attached.count(), Ordering::SeqCst);
+    }
+
     fn launch_session(
         &mut self,
         channel: ChannelId,
@@ -320,12 +368,20 @@ impl FakeGuest {
         if crate::guest_queries::is_helper(argv) {
             return self.start_helper(channel, session);
         }
-        if let Some(program) = McpProgram::start(argv, &self.vm.user) {
+        let asks = self.vm.os.lock().unwrap().mcp_asks.clone();
+        if let Some(program) = McpProgram::start(argv, &self.vm.user, &asks) {
             let greeting = program.greeting();
             self.mcp.insert(channel, program);
+            self.count_attached();
             if !greeting.is_empty() {
-                session.data(channel, greeting.to_vec())?;
+                session.data(channel, greeting.into_bytes())?;
             }
+            return Ok(());
+        }
+        if argv.first().is_some_and(|word| word == "python3")
+            && argv.last().is_some_and(|word| word.contains(BRIDGE))
+        {
+            self.bridges.insert(channel, 0);
             return Ok(());
         }
         let is_installer =
@@ -339,6 +395,13 @@ impl FakeGuest {
             self.vm.os.lock().unwrap().download_watchers += 1;
             session.data(channel, b"download-none\ndownload 200 1000\n".to_vec())?;
             return Ok(());
+        }
+        if argv.first().is_some_and(|word| word == "claude")
+            && argv.get(1).is_none_or(|word| word != "auth")
+        {
+            let mut os = self.vm.os.lock().unwrap();
+            let is_before = os.is_before_first_start;
+            os.claudes_opened.push(is_before);
         }
         match argv.first().map(String::as_str) {
             None => finish(session, channel, b"login shell\n", Some(0)),
@@ -542,11 +605,16 @@ impl server::Handler for FakeGuest {
 
     async fn channel_open_session(
         &mut self,
-        _channel: Channel<Msg>,
+        channel: Channel<Msg>,
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
-        reply.accept().await;
+        if self.sessions() < MAX_SESSIONS {
+            self.opening.insert(channel.id());
+            reply.accept().await;
+        } else {
+            reply.reject(ChannelOpenFailure::ConnectFailed).await;
+        }
         Ok(())
     }
 
@@ -571,12 +639,19 @@ impl server::Handler for FakeGuest {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        self.opening.remove(&channel);
         let command = String::from_utf8_lossy(data).into_owned();
         let open_delay = {
             let mut os = self.vm.os.lock().unwrap();
             os.commands.push(command.clone());
-            Some(os.desktop_open_delay)
-                .filter(|delay| !delay.is_zero() && command.contains(DESKTOP_SESSION))
+            let delay = if command.contains(DESKTOP_SESSION) {
+                os.desktop_open_delay
+            } else if command.contains("'attach'") {
+                os.mcp_attach_delay
+            } else {
+                Duration::ZERO
+            };
+            Some(delay).filter(|delay| !delay.is_zero())
         };
         match open_delay {
             Some(delay) => {
@@ -633,6 +708,12 @@ impl server::Handler for FakeGuest {
             if !written.is_empty() {
                 session.data(channel, written)?;
             }
+        } else if let Some(lines) = self.bridges.get_mut(&channel) {
+            let was_told = *lines >= BRIDGE_IS_TOLD;
+            *lines += data.iter().filter(|byte| **byte == b'\n').count();
+            if !was_told && *lines >= BRIDGE_IS_TOLD {
+                session.data(channel, format!("{BRIDGE_READY}\n").into_bytes())?;
+            }
         } else if let Some(script) = self.scripts.get_mut(&channel) {
             script.input.extend_from_slice(data);
         } else if self.waiting.contains_key(&channel) && data.contains(&0x03) {
@@ -653,11 +734,12 @@ impl server::Handler for FakeGuest {
         channel: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        // The query helper ends when its stdin does.
-        if self.end_helper(channel) {
+        // The query helper and a bridge end when their stdin does.
+        if self.end_helper(channel) || self.bridges.remove(&channel).is_some() {
             return finish(session, channel, b"", Some(0));
         }
         if let Some(program) = self.mcp.remove(&channel) {
+            self.count_attached();
             return finish(session, channel, program.end().as_bytes(), Some(0));
         }
         if self.desktops.contains_key(&channel) {
@@ -730,7 +812,12 @@ impl server::Handler for FakeGuest {
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
         self.end_helper(channel);
+        self.opening.remove(&channel);
+        self.waiting.remove(&channel);
+        self.copying.remove(&channel);
+        self.bridges.remove(&channel);
         self.mcp.remove(&channel);
+        self.count_attached();
         if let Some(is_chrome) = self.desktops.remove(&channel) {
             self.vm.os.lock().unwrap().end_desktop(is_chrome);
         }
@@ -752,12 +839,14 @@ impl server::Handler for FakeGuest {
         self.copying.remove(&channel);
         if self.waiting.remove(&channel).is_some()
             || self.mcp.remove(&channel).is_some()
+            || self.bridges.remove(&channel).is_some()
             || self.end_helper(channel)
         {
             session.exit_signal_request(channel, signal, false, "", "")?;
             session.eof(channel)?;
             session.close(channel)?;
         }
+        self.count_attached();
         Ok(())
     }
 }

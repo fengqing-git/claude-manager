@@ -10,6 +10,8 @@ mod codex;
 mod daemon;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod fake;
+mod provider_quota;
+mod providers;
 mod quota;
 mod resources;
 mod stop;
@@ -21,9 +23,10 @@ use cm_proto::ApiError;
 use cm_remote::api::{AccountDetail, AccountStop, AccountsOverview, StopSeen};
 use tokio::sync::broadcast;
 
-pub(crate) use alerts::{AlertEvent, QuotaAlert, WORKSPACE, whose};
+pub(crate) use alerts::{AlertEvent, QuotaAlert, WORKSPACE, shared_window, whose};
 pub(crate) use codex::standing_of as codex_standing;
 pub(crate) use daemon::{DaemonAccounts, follow};
+pub(crate) use providers::account_providers;
 
 #[async_trait]
 pub(crate) trait Accounts: Send + Sync {

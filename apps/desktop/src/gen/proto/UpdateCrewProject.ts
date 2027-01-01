@@ -30,4 +30,9 @@ boardIgnored?: Array<string>,
 /**
  * A verifier card's id; empty: none.
  */
-defaultVerifier?: string, newsMinutes?: number, maxWatches?: number, switchCodexAccounts?: boolean, };
+defaultVerifier?: string, newsMinutes?: number, maxWatches?: number, switchCodexAccounts?: boolean, 
+/**
+ * Those of `folders` the person picked in the app while it told them what an account's
+ * Antigravity starts there by itself: picking one says that it may. Nothing else sends it.
+ */
+toldOf?: Array<string>, };

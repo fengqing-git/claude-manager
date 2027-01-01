@@ -124,6 +124,14 @@ export function useErrorActionResolver() {
               field: 'codex',
             })
         : null;
+      const openAgySettings = (field: 'antigravity' | 'antigravityVersion') =>
+        instanceId
+          ? () => dialogs.open({ kind: 'accountSettings', instanceId, section: 'general', field })
+          : null;
+      const signInToAgy = (way?: 'key') =>
+        instanceId
+          ? () => dialogs.open({ kind: 'agySignIn', instanceId, way, onDone: context.retry })
+          : null;
       const handlers: Record<ErrorActionId, (() => void) | null> = {
         retry: context.retry ?? null,
         startAgain: goOn ?? startAgain,
@@ -168,6 +176,10 @@ export function useErrorActionResolver() {
         signInToCodex: instanceId
           ? () => dialogs.open({ kind: 'codexSignIn', instanceId, onDone: context.retry })
           : null,
+        showProviderSetup: openAgySettings('antigravityVersion'),
+        openProviderSettings: openAgySettings('antigravity'),
+        signInToProvider: signInToAgy(),
+        replaceProviderKey: signInToAgy('key'),
         openShell: settingsOf
           ? () => {
               const { id, slot } = settingsOf.instance;
@@ -242,7 +254,8 @@ export function useErrorActionResolver() {
         const isRetry = onPress === context.retry;
         // Started meanwhile some other way, the account is not started again.
         const name = isRetry && isUp ? 'retry' : id;
-        return [{ id, label: t(`errorAction.${name}`), onPress, isRetry }];
+        const label = t(`errorAction.${name}`, { provider: params.provider });
+        return [{ id, label, onPress, isRetry }];
       });
     },
     [t, navigate, dialogs, client, host, instances, proxies, folders, starter],

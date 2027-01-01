@@ -75,19 +75,19 @@ pub(super) fn package_name(machine: &str, kind: &str) -> String {
     format!("codex-package-{machine}-unknown-linux-musl.{kind}")
 }
 
-pub(super) fn program(body: &str) -> Vec<u8> {
+pub(crate) fn program(body: &str) -> Vec<u8> {
     format!("#!/bin/sh\n{body}").into_bytes()
 }
 
 /// Writes a file that may be run, and the folders it is in.
-pub(super) fn place(path: &Path, content: &[u8]) {
+pub(crate) fn place(path: &Path, content: &[u8]) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, content).unwrap();
     fs::set_permissions(path, Permissions::from_mode(0o755)).unwrap();
 }
 
 /// Bytes that take as much room packed as they do now.
-fn noise(length: usize) -> Vec<u8> {
+pub(crate) fn noise(length: usize) -> Vec<u8> {
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
     let mut bytes = Vec::with_capacity(length + 8);
     while bytes.len() < length {

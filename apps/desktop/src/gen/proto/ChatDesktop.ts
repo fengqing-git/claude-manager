@@ -83,6 +83,11 @@ cards?: Array<DesktopCardInput>,
  */
 isClearing?: boolean, 
 /**
+ * While `isClearing`: this log's items from this `order` on are the conversation's that goes
+ * on, such as the notice of a message no turn came of; those before it were cleared.
+ */
+nextFrom?: number, 
+/**
  * Since when the CLI compacts the conversation, by itself during a turn or for a `/compact`,
  * which is no turn: `replying` with no `turnStartedAt`.
  */

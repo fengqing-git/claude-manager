@@ -16,6 +16,10 @@ const OF_THE_AGENT = [
   'serverFailed',
   'noWorktree',
   'nearLimit',
+  'suspended',
+  'keyRefused',
+  'providerLimit',
+  'folderNotTrusted',
 ] as const satisfies readonly SubSessionRefusal[];
 
 /** Why a sub-session did not start, by its agent's name where the notice says whose it is. */

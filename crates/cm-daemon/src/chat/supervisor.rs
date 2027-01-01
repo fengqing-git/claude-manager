@@ -381,8 +381,10 @@ mod tests {
             host: "h".into(),
             is_linked: false,
             stuck: None,
+            asks_whose: false,
             last_words: None,
             is_compacting: false,
+            is_relaunching: false,
             is_cleared: false,
             chat: cm_proto::chat::ChatRef {
                 instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
@@ -402,6 +404,7 @@ mod tests {
                 engine_block: None,
                 cannot_start: None,
                 codex_block: None,
+                provider_block: None,
             },
             but_for_own_card: None,
             title: String::new(),

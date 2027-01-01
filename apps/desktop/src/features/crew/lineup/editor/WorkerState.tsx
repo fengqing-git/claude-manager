@@ -5,7 +5,8 @@ import { useCrewWorkers } from '@/ipc/crewQueries';
 import { useInstances } from '@/ipc/queries';
 import type { ClaudeEngine, CrewWorker, TeamMemberRef } from '@/ipc/types';
 import { useNow } from '@/lib/useFormat';
-import { problemWords, workerWords } from '../../model/words';
+import type { ShownWorker } from '../../model/signIns';
+import { problemWords, signInLines, workerWords } from '../../model/words';
 import { accountOf, workerOf } from '../../model/workers';
 import { EngineFixButton } from '../../ui/EngineFixButton';
 import { useWhen } from '../../useWhen';
@@ -19,7 +20,8 @@ const isSignIn = ({ problem }: CrewWorker) =>
 /**
  * Why a worker takes nothing now, and the one thing to do about it: a usage limit may be over
  * sooner than it said, so it can be tried now; one nearly full can start anyway; an account
- * signs in or is authorized right here.
+ * signs in or is authorized right here. A sign-in out of reach, or a refused key, is told with
+ * what helps.
  */
 export function WorkerState({
   worker,
@@ -27,7 +29,7 @@ export function WorkerState({
   engine,
 }: {
   /** `null` once it is known to be gone. */
-  worker: CrewWorker | null;
+  worker: ShownWorker | null;
   reference: TeamMemberRef;
   /** Whose sign-in an account works with here. */
   engine: ClaudeEngine;
@@ -60,6 +62,8 @@ export function WorkerState({
   const words = worker
     ? workerWords(t, worker, now, clock)
     : { text: problemWords(t, 'gone'), tone: 'danger' as const };
+  const signIn = worker?.problem === 'signed_out' ? worker : {};
+  const details = worker?.state === 'unavailable' ? signInLines(t, signIn, worker.detail) : [];
   const account = accountOf(reference);
   const view = account ? instances?.find((each) => each.instance.id === account) : undefined;
   const openAccount = view && (
@@ -79,9 +83,11 @@ export function WorkerState({
     <div className={styles.state} data-tone={words.tone} role="status">
       <div className={styles.text}>
         <span className={styles.main}>{words.text}</span>
-        {worker?.detail && worker.state === 'unavailable' && (
-          <span className={styles.detail}>{worker.detail}</span>
-        )}
+        {details.map((line) => (
+          <span key={line} className={styles.detail}>
+            {line}
+          </span>
+        ))}
       </div>
       {canTryNow(worker) ? (
         <Button

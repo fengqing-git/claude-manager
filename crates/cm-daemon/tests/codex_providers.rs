@@ -18,7 +18,7 @@ use cm_proto::{
 };
 use common::codex::{Work, hear, signed_in, start, status, stop, until_installed, view, window};
 use common::real::{RealDaemon, exit_ip_service};
-use common::{canonical, eventually, membership, next_event, project_dir, share};
+use common::{canonical, eventually, membership, next_event, patience, project_dir, share};
 
 const ZOE: &str = "zoe@example.com";
 
@@ -150,6 +150,32 @@ async fn a_removal_that_fails_leaves_it_in_use_and_is_done_by_asking_again() {
     assert_eq!(work.codex().await.sign_in, signed_in(ZOE));
 
     work.guest().trouble(CodexTroubles::default());
+    let left = work.remove_codex(true).await.unwrap();
+    assert!(!left.instance.has_codex);
+    assert_eq!(left.status.codex, None);
+    work.daemon.stop().await;
+}
+
+/// They are gone from Linux by then, and Codex with them.
+#[tokio::test]
+async fn records_here_that_cannot_be_deleted_leave_a_codex_that_works() {
+    let work = Work::signed_in(ZOE).await;
+    let data = work.daemon.paths.data_dir().to_path_buf();
+    let account = work.daemon.paths.instance_dir(work.id);
+    let copies = account.join("codex-conversations");
+    let _ = std::fs::remove_dir_all(&copies);
+    // Not a folder: deleting it as one fails, whoever runs this.
+    std::fs::write(&copies, "").unwrap();
+    work.remove_codex(true).await.unwrap_err();
+    assert!(view(&work.window, work.id).await.instance.has_codex);
+    let ready = tokio::time::timeout(patience(), testing::codex_ready(&data, work.id));
+    let ready = ready.await.expect("Codex comes back").unwrap();
+    ready.unwrap();
+    // Its sign-in went with `~/.codex`, and that shows.
+    work.until(|codex| codex.sign_in == CodexSignIn::SignedOut)
+        .await;
+
+    std::fs::remove_file(&copies).unwrap();
     let left = work.remove_codex(true).await.unwrap();
     assert!(!left.instance.has_codex);
     assert_eq!(left.status.codex, None);

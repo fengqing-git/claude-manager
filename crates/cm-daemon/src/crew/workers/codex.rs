@@ -96,7 +96,10 @@ impl State {
     fn codex_at_work(&self) -> HashSet<InstanceId> {
         let of = |worker: &TeamMemberRef| match worker {
             TeamMemberRef::Codex(account) => Some(*account),
-            TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => None,
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Antigravity(_)
+            | TeamMemberRef::Agent(_)
+            | TeamMemberRef::Unknown => None,
         };
         let tasks = self.tasks.values().filter(|task| match task.state {
             CrewTaskState::Working => true,
@@ -341,6 +344,7 @@ mod tests {
             email: None,
             plan: None,
             is_key: false,
+            is_own_service: false,
         };
         assert_eq!(problem(None), Some(CrewProblem::ProgramMissing));
         for (known, expected) in [

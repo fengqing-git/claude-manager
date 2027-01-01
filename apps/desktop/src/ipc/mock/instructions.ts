@@ -16,7 +16,9 @@ type Handlers = {
     | 'instructions.get'
     | 'instructions.set'
     | 'codex.instructions'
-    | 'codex.saveInstructions']: (params: Methods[M]['params']) => Methods[M]['result'];
+    | 'codex.saveInstructions'
+    | 'provider.instructions'
+    | 'provider.saveInstructions']: (params: Methods[M]['params']) => Methods[M]['result'];
 };
 
 const MAX_BYTES = 256 * 1024;
@@ -34,17 +36,20 @@ interface Stored {
   revision: string;
 }
 
-/** What each account's Claude Code and Codex are told, as the daemon reads and saves it. */
+/** What the agents of each account are told, as the daemon reads and saves it. */
 export function instructionHandlers(runtime: MockRuntime): Handlers {
   const claude = fileOf(runtime, 'claude', '.claude/CLAUDE.md', [
     [ids.personal, { content: SAMPLE, revision: crypto.randomUUID() }],
   ]);
   const codex = fileOf(runtime, 'codex', '.codex/AGENTS.md');
+  const agy = fileOf(runtime, 'antigravity', '.gemini/GEMINI.md');
   return {
     'instructions.get': claude.read,
     'instructions.set': claude.save,
     'codex.instructions': codex.read,
     'codex.saveInstructions': codex.save,
+    'provider.instructions': agy.read,
+    'provider.saveInstructions': agy.save,
   };
 }
 

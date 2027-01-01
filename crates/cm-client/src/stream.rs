@@ -8,9 +8,8 @@ use cm_proto::method::{
     LogsTail, SshConnect, SshServerTerminal, TeamTaskToolsStream, TerminalAttach,
 };
 use cm_proto::{
-    ApiError, AttachParams, AttachTerminal, BootPhase, ConnectSsh, ErrorCode, ExitStatus, Frame,
-    Notice, OpenSshTerminal, Signal, StreamCommand, StreamEvent, TailLogs, TeamTaskTools, TtySize,
-    Welcome,
+    ApiError, AttachTerminal, BootPhase, ConnectSsh, ErrorCode, ExitStatus, Frame, Notice,
+    OpenSshTerminal, Signal, StreamCommand, StreamEvent, TailLogs, TeamTaskTools, TtySize, Welcome,
 };
 use tokio::sync::mpsc;
 
@@ -200,9 +199,12 @@ impl Session {
 
 /// Opens a terminal session. Checks that fail before the session starts, such as
 /// `folder_not_shared`, are returned here so the caller can fix the problem and retry.
-pub async fn attach(options: &ConnectOptions, params: AttachParams) -> Result<Session, ApiError> {
+pub async fn attach(
+    options: &ConnectOptions,
+    params: impl Into<AttachTerminal>,
+) -> Result<Session, ApiError> {
     let (accepted, welcome, control, events) =
-        open::<TerminalAttach, _>(options, AttachTerminal::from(params)).await?;
+        open::<TerminalAttach, _>(options, params.into()).await?;
     Ok(Session {
         id: Some(accepted.session_id),
         welcome,

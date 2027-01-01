@@ -20,6 +20,8 @@ export interface CodexSignInFlow {
   way: CodexSignInWay;
   /** Where it stands while it runs; null while none does. */
   step: CodexSignInStep | null;
+  /** Its settings send what somebody signs in with to another address than OpenAI's. */
+  goesElsewhere: boolean;
   /** Why the last one came to nothing, until it is put aside or tried again. */
   error: ApiError | null;
   /**
@@ -83,6 +85,7 @@ export function useCodexSignIn(view: InstanceView): CodexSignInFlow {
   const step = asked ? STARTING : signingIn && !failed ? signingIn.step : null;
   const error = asked ? null : (refused ?? failed);
   const way = asked ?? signingIn?.way ?? lastWay;
+  const goesElsewhere = !asked && signingIn?.goesElsewhere === true;
   /** When the last one the service spoke of had started. */
   const seen = useRef<string | null>(null);
   if (asked) seen.current = null;
@@ -143,7 +146,7 @@ export function useCodexSignIn(view: InstanceView): CodexSignInFlow {
   }, [startedAt, callOff]);
 
   return useMemo(
-    () => ({ way, step, error, isStopped, start, openPage, cancel }),
-    [way, step, error, isStopped, start, openPage, cancel],
+    () => ({ way, step, goesElsewhere, error, isStopped, start, openPage, cancel }),
+    [way, step, goesElsewhere, error, isStopped, start, openPage, cancel],
   );
 }

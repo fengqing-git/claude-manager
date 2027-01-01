@@ -148,6 +148,7 @@ mod tests {
                 reply: format!("from {id}"),
                 switch: None,
                 agent: None,
+                at: None,
             },
         }
     }
@@ -195,6 +196,7 @@ mod tests {
             reply: reply.to_owned(),
             switch: switch.map(str::to_owned),
             agent: None,
+            at: None,
         };
         let put_all = |reports: Vec<Report>| {
             let mut parcels = Vec::new();
@@ -234,6 +236,7 @@ mod tests {
                 reply: "x".repeat(5000),
                 switch: None,
                 agent: None,
+                at: None,
             },
         };
         let session = "0b0e4d7c-5c55-4e07-9a43-8d2c0f1e2b3a";

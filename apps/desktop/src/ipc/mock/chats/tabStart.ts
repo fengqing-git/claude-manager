@@ -3,7 +3,7 @@
 // host's terminal in the mode asked for, in the worktree asked for, taking up the conversation
 // asked for. It says hello a moment later; a `claude` the CLI would not start ends before that.
 import { commandOf } from '@/features/accounts/accountStatus';
-import { namesConversations } from '@/features/claudeChat/provider';
+import { hasTerminal, namesConversations } from '@/features/claudeChat/provider';
 import type { ApiError, ChatRef, PermissionModeId, Provider, StartChat } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatHosts } from '../chatHosts';
@@ -16,7 +16,7 @@ import type { MockInstance } from '../fixtures';
 import type { MockRuntime } from '../runtime';
 import type { MockWorktrees } from '../worktrees';
 import { ClaudeOpener, refusedClaude } from './claudeTerminal';
-import { checkProvider, startCodex } from './codexStart';
+import { checkProvider, startLinked } from './linkedStart';
 import { cliModeOf, madeTabChat, type TabChat } from './tabChat';
 import { NEWEST_PAGE } from './tabPast';
 
@@ -37,8 +37,10 @@ export interface StartDeps {
   isUnspoken(session: string): boolean;
   /** Whom a saved conversation is with; null for one nothing here knows. */
   savedProvider(session: string): Provider | null;
-  /** Why no conversation with the account's Codex opens now; null: it does. */
-  codexRefusal?(instance: string): ApiError | null;
+  /** Why no conversation with the account's `provider` opens now; null: it does. */
+  agentRefusal?(provider: Provider, instance: string): ApiError | null;
+  /** Why it does not work in the start's folder yet; null: it does. */
+  folderRefusal?(provider: Provider, start: StartChat): ApiError | null;
   /** Codex goes on with the conversation `start` takes up: why it does not, null when it does. */
   openCodex(start: StartChat): ApiError | null;
   /** Its `claude` started in the tab's host. */
@@ -90,6 +92,8 @@ function check(deps: StartDeps, start: StartChat): void {
   const refusal = deps.hosts.refusalToAdopt(start.host);
   if (refusal) throw new DaemonError(refusal);
   checkProvider(deps, start);
+  const untrusted = deps.folderRefusal?.(deps.hosts.providerOf(start.host), start);
+  if (untrusted) throw new DaemonError(untrusted);
   const resumed = start.resume && !start.resume.isFork ? start.resume.session : null;
   if (resumed && deps.running(resumed)) {
     throw new DaemonError(
@@ -169,8 +173,8 @@ export function startTab(
     tab.queue = [{ ...tabQueued(tab, start.key, text), images: [] }];
   }
   deps.hosts.adopt(host, chat);
-  if (provider === 'codex') {
-    startCodex(deps, tab, start, ready);
+  if (!hasTerminal(provider)) {
+    startLinked(deps, tab, start, ready);
     return tab;
   }
   const size = start.size ?? { cols: COLUMNS, rows: ROWS };

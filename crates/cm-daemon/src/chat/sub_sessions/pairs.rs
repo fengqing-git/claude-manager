@@ -155,6 +155,7 @@ mod tests {
                 reply: reply.to_owned(),
                 switch: None,
                 agent: Some(Provider::Codex),
+                at: None,
             },
         }
     }

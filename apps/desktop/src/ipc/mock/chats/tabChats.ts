@@ -2,6 +2,7 @@
 // (docs/daemon-chat/stage2.md): `chat.start` takes a tab's host and starts `claude` in it, the tab
 // watches the conversation (`chat.watch`) and talks to it (`chat.command`), and its terminal pane
 // watches the host's `claude` (`chatHost.attach`). The 駕駛員 conversations wrap these handlers.
+import { hasProgramEach, hasTerminal, namesConversations } from '@/features/claudeChat/provider';
 import type {
   ApiError,
   ChatCommand,
@@ -27,12 +28,13 @@ import type { MockCodexPast } from '../codex/cases';
 import type { MockEngines } from '../engines';
 import type { MockRuntime } from '../runtime';
 import type { MockWorktrees } from '../worktrees';
+import { AgyPlaces } from './agyPlaces';
 import { ChatLog, ENDED } from './chatLog';
 import { openedFor, openWatch, type WatchView } from './chatWatch';
 import { CodexRecords } from './codexRecords';
-import { sayingProvider } from './codexStart';
+import { sayingProvider } from './linkedStart';
 import { TabAsk } from './tabAsk';
-import { listEntryOf, type TabChat } from './tabChat';
+import { listEntryOf, runningTasksOf, type TabChat } from './tabChat';
 import { TabDesktop } from './tabDesktop';
 import { TabFiles } from './tabFiles';
 import { TabImages } from './tabImages';
@@ -55,8 +57,14 @@ export interface TabChatDeps {
   models: MockClaudeModels;
   /** Starts the account unless it runs: why it did not come up, null when it did. */
   startAccount(instance: string): Promise<ApiError | null>;
-  /** Why no conversation with the account's Codex opens now; null: it does. */
-  codexRefusal?(instance: string): ApiError | null;
+  /** Why no conversation with the account's `provider` opens now; null: it does. */
+  agentRefusal?(provider: Provider, instance: string): ApiError | null;
+  /** Why its agent does not work in the start's folder yet; null: it does. */
+  folderRefusal?(provider: Provider, start: StartChat): ApiError | null;
+  /** How many conversations with its agent the account runs at once; null: that is not counted. */
+  chatLimit?(provider: Provider, instance: string): number | null;
+  /** Hears what a turn with its agent failed for: the account may be stuck on the same. */
+  turnFailed?(provider: Provider, instance: string, cause: Record<string, string>): void;
   /** What is left of the conversations with Codex that nobody has open; all of it without this. */
   codexPast?(): MockCodexPast;
   /** Hears of the account's sessions ending as it stops. */
@@ -68,8 +76,11 @@ function isUnspoken(tab: TabChat): boolean {
   return tab.earlier === null && !tab.items.some(({ body }) => body.kind === 'user');
 }
 
-/** Codex did not name it yet: no list has it. */
-const isUnlisted = (tab: TabChat) => tab.provider === 'codex' && tab.isUnnamedFork;
+/** The account counts those that run something: only of an agent with so many places. */
+const tellsTasks = (tab: TabChat) => hasProgramEach(tab.provider) && !hasTerminal(tab.provider);
+
+/** Its agent did not name it yet: no list has it. */
+const isUnlisted = (tab: TabChat) => namesConversations(tab.provider) && tab.isUnnamedFork;
 
 export class MockTabChats {
   readonly past: TabPast;
@@ -90,6 +101,7 @@ export class MockTabChats {
   private readonly prompts = new TabPrompts();
   private readonly sessions: TabSessions;
   private readonly subSessions: TabSubSessions;
+  private readonly places: AgyPlaces;
 
   constructor(private readonly deps: TabChatDeps) {
     const { runtime, hosts } = deps;
@@ -110,15 +122,26 @@ export class MockTabChats {
     this.asks = new TabAsk(runtime, deps.worktrees, deps.switches, this.records);
     this.sessions = new TabSessions(runtime, deps.onSessionEnd);
     this.subSessions = new TabSubSessions(runtime);
+    this.places = new AgyPlaces({
+      limitOf: (tab) => deps.chatLimit?.(tab.provider, tab.chat.instance) ?? null,
+      all: () => this.all(),
+      waits: (tab, isWaiting) => hosts.awaitPlace(tab.host, isWaiting),
+      sendNext: (tab) => this.turns.sendNext(tab),
+    });
     this.turns = new TabTurns(runtime, this.log, {
       listChanged: (tab) => this.listChanged(tab),
       turnEnded: (tab) => this.turnEnded(tab),
+      turnFailed: (tab, cause) => deps.turnFailed?.(tab.provider, tab.chat.instance, cause),
       images: (ids) => this.images.take(ids),
       type: (tab, text) => {
         tab.claude?.type(text);
         tab.claude?.type('\r');
       },
-      frameChanged: (tab) => this.desktop.show(tab),
+      frameChanged: (tab) => {
+        this.desktop.show(tab);
+        this.tasksChanged(tab);
+      },
+      hasPlace: (tab) => this.places.hasPlace(tab),
       setMode: (tab, mode) => void this.modes.setMode(tab, mode, false),
     });
     this.modes = new TabModes(runtime, this.log, {
@@ -152,7 +175,7 @@ export class MockTabChats {
       'chat.items': (params) => {
         const { chat, cursor } = params as { chat: ChatRef; cursor: string };
         const tab = this.chats.get(chat.session) ?? null;
-        if (tab?.provider !== 'claude') return this.records.page(chat, cursor, tab);
+        if (!tab || tab.provider === 'codex') return this.records.page(chat, cursor, tab);
         if (tab.earlier === null) {
           throw new DaemonError(apiError('invalid_request', 'the cursor is no longer good'));
         }
@@ -208,7 +231,11 @@ export class MockTabChats {
         this.subSessions.models(this.own((params as ChatDesktopQuery).chat)),
       'chat.switchSubSessions': (params) =>
         this.subSessions.switchAll(this.own((params as ChatDesktopQuery).chat)),
-      'chat.runningTasks': () => [],
+      'chat.runningTasks': (params) => {
+        const { instance } = params as { instance: string };
+        const tabs = this.all().filter((tab) => tab.chat.instance === instance && tellsTasks(tab));
+        return tabs.map(runningTasksOf).filter(({ tasks }) => tasks.length > 0);
+      },
       'chat.promptHistory': (params) => this.prompts.page(params as PromptHistoryQuery),
     };
   }
@@ -290,6 +317,7 @@ export class MockTabChats {
       );
     }
     const result = this.act(tab, action, key, viewer);
+    this.places.settle(tab);
     this.results.set(`${chat.session}:${key}`, result);
     return result;
   }
@@ -323,7 +351,7 @@ export class MockTabChats {
         return this.modes.setMode(tab, action.mode, action.confirmDangerous);
       case 'setModel': {
         const result = this.modes.setModel(tab, action.model);
-        if (tab.provider === 'codex') this.desktop.show(tab);
+        if (!hasTerminal(tab.provider)) this.desktop.show(tab);
         return result;
       }
       case 'setEffort':
@@ -341,7 +369,7 @@ export class MockTabChats {
     return { live, recent: [] };
   }
 
-  /** Its `claude` said hello: a fork, and any new one of Codex, is named; what waited goes in. */
+  /** Its agent said hello: a fork, and any new one an agent names, is named; what waited goes in. */
   private ready(tab: TabChat): void {
     tab.isReady = true;
     if (tab.isUnnamedFork) this.nameFork(tab);
@@ -376,7 +404,7 @@ export class MockTabChats {
   private turnEnded(tab: TabChat): void {
     this.modes.turnEnded(tab);
     this.records.keep(tab);
-    if (tab.provider === 'codex') this.desktop.show(tab);
+    if (!hasTerminal(tab.provider)) this.desktop.show(tab);
     const worktree = tab.worktree === null ? null : this.deps.worktrees.at(tab.launch.cwd);
     if (worktree) this.deps.worktrees.touch(worktree, tab.chat.session);
     if (tab.watchers.size === 0) this.log.setStatus(tab, { ...tab.status, isUnseen: true });
@@ -386,7 +414,7 @@ export class MockTabChats {
   private hostEnded(host: string, end: 'exited' | 'gone'): void {
     const tab = this.all().find((one) => one.host === host);
     if (!tab) return;
-    const isNew = !tab.standIn || tab.provider === 'codex';
+    const isNew = !tab.standIn || namesConversations(tab.provider);
     if (isUnspoken(tab) && isNew && tab.queue.length === 0) this.deps.hosts.endedBlank(host);
     if (end === 'exited') {
       this.ended(tab, tab.isReady ? 'exited' : 'failed');
@@ -425,8 +453,15 @@ export class MockTabChats {
     }
   }
 
+  private tasksChanged(tab: TabChat): void {
+    if (!tellsTasks(tab)) return;
+    this.runtime.emit({ event: 'chat.tasks', data: runningTasksOf(tab) });
+    this.places.settle(tab);
+  }
+
   private listChanged(tab: TabChat): void {
     tab.updatedAt = this.runtime.timestamp();
+    this.places.settle(tab);
     if (isUnlisted(tab)) return;
     this.runtime.emit({ event: 'chat.listChanged', data: { entry: listEntryOf(tab) } });
   }

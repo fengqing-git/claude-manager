@@ -118,6 +118,24 @@
             "other": "{name} 的額度快用完了"
           }
         },
+        "shared": {
+          "reached": {
+            "fiveHour": "{name} 的 5 小時額度（{models}）用完了",
+            "weekly": "{name} 的每週額度（{models}）用完了",
+            "other": "{name} 的額度（{models}）用完了"
+          },
+          "restored": {
+            "fiveHour": "{name} 的 5 小時額度（{models}）恢復了",
+            "weekly": "{name} 的每週額度（{models}）恢復了",
+            "other": "{name} 的額度（{models}）恢復了"
+          },
+          "nearlyFull": {
+            "fiveHour": "{name} 的 5 小時額度（{models}）快用完了",
+            "weekly": "{name} 的每週額度（{models}）快用完了",
+            "other": "{name} 的額度（{models}）快用完了"
+          }
+        },
+        "otherModels": "其他模型",
         "workspace": {
           "reached": "{name}：公司或工作區的上限到了",
           "restored": "{name}：公司或工作區的上限解除了"
@@ -140,6 +158,10 @@
           "org_settings": "{name} 載入不了組織要求的設定",
           "plain": "{name} 現在不能工作"
         }
+      },
+      "stopped": {
+        "suspended": "{name} 被服務商停用了",
+        "keyRefused": "{name} 的金鑰不能用"
       },
       "hidden": {
         "needsYou": "需要你",
@@ -205,6 +227,10 @@
         "goBack": "原來的檔案還在，可以搬回去"
       },
       "signIn": "登入以後，停下來的對話可以接著做",
+      "stopped": {
+        "suspended": "它的對話先停著，到帳號裡可以看原因和接下來能做什麼",
+        "keyRefused": "到帳號裡換一把金鑰，停下來的對話就可以接著做"
+      },
       "until": "{time} 恢復",
       "unsent": "有 {count, plural, other {# 則}}訊息先留著，還沒送出",
       "used": "已用 {percent}%",
@@ -278,6 +304,10 @@
         "serverFailed": "沒能開始：對方沒能啟動",
         "noWorktree": "沒能開始：對方還不能在新的 worktree 中開始",
         "nearLimit": "沒能開始：對方的用量快到上限了",
+        "suspended": "沒能開始：對方被服務商停用了",
+        "keyRefused": "沒能開始：對方的金鑰不能用了",
+        "providerLimit": "沒能開始：對方同時進行的對話已達上限",
+        "folderNotTrusted": "沒能開始：你還沒有允許對方在這個資料夾裡工作",
         "unknown": "沒能開始，請到 App 裡看看",
         "unsure": "不確定有沒有開始，請到 App 裡看看"
       },
@@ -287,7 +317,11 @@
         "signedOut": "沒能開始：{agent} 還沒登入",
         "serverFailed": "沒能開始：{agent} 沒能啟動",
         "noWorktree": "沒能開始：{agent} 還不能在新的 worktree 中開始",
-        "nearLimit": "沒能開始：{agent} 的用量快到上限了"
+        "nearLimit": "沒能開始：{agent} 的用量快到上限了",
+        "suspended": "沒能開始：{agent} 被服務商停用了",
+        "keyRefused": "沒能開始：{agent} 的金鑰不能用了",
+        "providerLimit": "沒能開始：{agent} 同時進行的對話已達上限",
+        "folderNotTrusted": "沒能開始：你還沒有允許 {agent} 在這個資料夾裡工作"
       },
       "paused": {
         "merge": "全部工作暫停中，先恢復再合併",

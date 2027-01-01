@@ -1,4 +1,4 @@
-import { hasCommand, PROVIDERS, providersOf } from '@/features/claudeChat/provider';
+import { commandIn, hasCommand, providersOf } from '@/features/claudeChat/provider';
 import type { InstanceView, Provider } from '@/ipc/types';
 import type { Format } from '@/lib/useFormat';
 
@@ -9,17 +9,13 @@ export interface AccountCommand {
   command: string;
 }
 
-function commandOf(provider: Provider, slot: number): string {
-  return `${provider}${slot}`;
-}
-
 /** The commands an account has, in the order its agents are always listed in. */
 export function commandsOf({
   instance,
 }: Pick<InstanceView, 'instance'>): readonly AccountCommand[] {
   return providersOf(instance)
     .filter(hasCommand)
-    .map((provider) => ({ provider, command: commandOf(provider, instance.slot) }));
+    .map((provider) => ({ provider, command: commandIn(provider, instance.slot) }));
 }
 
 /** What fills a sentence that names them all. */
@@ -28,7 +24,7 @@ export function commandWords(view: Pick<InstanceView, 'instance'>, list: Format[
   return { count: commands.length, commands: list(commands) };
 }
 
-/** Those of a first account that has every agent, for a sentence that gives an example. */
-export function exampleCommands(): readonly string[] {
-  return PROVIDERS.filter(hasCommand).map((provider) => commandOf(provider, 1));
+/** Those of a first account that has all of `providers`, for a sentence that gives an example. */
+export function exampleCommands(providers: readonly Provider[]): readonly string[] {
+  return providers.filter(hasCommand).map((provider) => commandIn(provider, 1));
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { CodexQuota, CodexQuotaWindow, InstanceQuota } from '@/ipc/types';
+import type {
+  ClaudeEngines,
+  CodexQuota,
+  CodexQuotaWindow,
+  CodexSignIn,
+  InstanceQuota,
+  InstanceView,
+} from '@/ipc/types';
+import { codexAlone, codexBeside, sampleInstance } from '@/test/fixtures';
 import { quotaGroups } from './quotaGroups';
 
 const NOW = Date.parse('2026-10-14T10:00:00Z');
@@ -7,9 +15,9 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const at = (fromNow: number) => new Date(NOW + fromNow).toISOString();
 
-const BOTH = { hasClaude: true, hasCodex: true };
-const CLAUDE_ALONE = {};
-const CODEX_ALONE = { hasClaude: false, hasCodex: true };
+const CLAUDE_ALONE = sampleInstance('personal');
+const BOTH = codexBeside(CLAUDE_ALONE);
+const CODEX_ALONE = codexAlone(CLAUDE_ALONE);
 
 const claude = (patch: Partial<InstanceQuota> = {}): InstanceQuota => ({
   fiveHour: { percent: 62, resetsAt: at(2 * HOUR) },
@@ -35,12 +43,12 @@ const codex = (windows: CodexQuotaWindow[], patch: Partial<CodexQuota> = {}): In
   claude({ codex: { windows, isReached: false, readAt: at(-4 * MINUTE), ...patch } });
 
 /** Each group in short: whose it is, its windows and shares, and what else is used up. */
-const said = (account: Parameters<typeof quotaGroups>[0], quota: InstanceQuota | undefined) =>
-  quotaGroups(account, quota, NOW).map(
-    ({ provider, bars, limit }) =>
+const said = (view: InstanceView, quota: InstanceQuota | undefined) =>
+  quotaGroups(view, quota, NOW).map(
+    ({ provider, bars, limit, isPaidByUse }) =>
       `${provider}: ${bars
         .map(({ key, percent, tone }) => `${key} ${percent ?? '-'} ${tone}`)
-        .join(', ')}${limit ? ` (${limit})` : ''}`,
+        .join(', ')}${limit ? ` (${limit})` : ''}${isPaidByUse ? 'by use' : ''}`,
   );
 
 describe('what an account’s card says of its quotas', () => {
@@ -79,7 +87,7 @@ describe('what an account’s card says of its quotas', () => {
     const unread = claude({ fiveHour: null, weekly: null, readAt: null });
     expect(said(BOTH, unread)).toEqual([]);
     expect(said(BOTH, undefined)).toEqual([]);
-    // Signed in with a key: it was read and says nothing of any window.
+    // It was read and says nothing of any window.
     expect(said(CODEX_ALONE, codex([]))).toEqual([]);
     expect(said(BOTH, codex([]))).toEqual(['claude: five_hour 62 ok, week 41 ok']);
   });
@@ -112,5 +120,86 @@ describe('what an account’s card says of its quotas', () => {
     const [ofClaude, ofCodex] = quotaGroups(BOTH, codex([WEEK]), NOW);
     expect(ofClaude?.readAt).toBe(NOW - 3 * MINUTE);
     expect(ofCodex?.readAt).toBe(NOW - 4 * MINUTE);
+  });
+});
+
+describe('an agent that works with an API', () => {
+  const API: ClaudeEngines = {
+    cli: { state: 'ready', signInKind: 'api' },
+    desktop: { state: 'signed_out' },
+    auto: 'cli',
+  };
+  const DESKTOP = { state: 'ready', email: 'studio@example.com' } as const;
+  const KEY: CodexSignIn = { kind: 'signedIn', isKey: true };
+
+  const claudeWith = (
+    engines: ClaudeEngines,
+    { of = CLAUDE_ALONE, engine = 'auto' }: { of?: InstanceView; engine?: 'auto' | 'desktop' } = {},
+  ): InstanceView => ({
+    ...of,
+    instance: { ...of.instance, engine },
+    status: { ...of.status, engines },
+  });
+  const codexWith = (signIn: CodexSignIn, of: InstanceView): InstanceView => ({
+    ...of,
+    status: { ...of.status, codex: { setup: { kind: 'ready' }, signIn } },
+  });
+
+  it('is paid by use, whatever was read of the account before', () => {
+    expect(said(claudeWith(API), claude())).toEqual(['claude: by use']);
+    const [group] = quotaGroups(claudeWith(API), claude(), NOW);
+    expect(group?.readAt).toBeNull();
+  });
+
+  it('says so before anything was read, or where reading fails', () => {
+    expect(said(claudeWith(API), undefined)).toEqual(['claude: by use']);
+    expect(said(codexWith(KEY, CODEX_ALONE), undefined)).toEqual(['codex: by use']);
+  });
+
+  it('leaves the other one’s quota as it is', () => {
+    expect(said(claudeWith(API, { of: BOTH }), codex([WEEK]))).toEqual([
+      'claude: by use',
+      'codex: week 64 ok',
+    ]);
+    expect(said(codexWith(KEY, BOTH), claude())).toEqual([
+      'claude: five_hour 62 ok, week 41 ok',
+      'codex: by use',
+    ]);
+  });
+
+  it('is either of the two, or both', () => {
+    const own: CodexSignIn = { ...KEY, isOwnService: true };
+    for (const signIn of [KEY, own]) {
+      expect(said(claudeWith(API, { of: codexWith(signIn, BOTH) }), claude())).toEqual([
+        'claude: by use',
+        'codex: by use',
+      ]);
+    }
+  });
+
+  it('is not Claude where its conversations work with the account of 桌面版', () => {
+    const both = { ...API, desktop: DESKTOP };
+    expect(said(claudeWith(both, { engine: 'desktop' }), claude())).toEqual([
+      'claude: five_hour 62 ok, week 41 ok',
+    ]);
+    // One sign-in for both is the CLI's.
+    const one = { ...both, isOneSignIn: true };
+    expect(said(claudeWith(one, { engine: 'desktop' }), claude())).toEqual(['claude: by use']);
+  });
+
+  it.each<[string, ClaudeEngines]>([
+    ['a token, which is a plan’s', { ...API, cli: { state: 'ready', signInKind: 'token' } }],
+    ['what there is no telling of', { ...API, cli: { state: 'ready', signInKind: 'unsure' } }],
+    [
+      'an API that only its terminals read',
+      { cli: { state: 'signed_out' }, desktop: { state: 'signed_out' }, terminalSignIn: 'api' },
+    ],
+    [
+      'an API that only Claude Desktop works with',
+      { cli: { state: 'signed_out' }, desktop: { state: 'signed_out' }, desktopSignIn: 'api' },
+    ],
+  ])('is not one with %s', (_, engines) => {
+    expect(said(claudeWith(engines), claude())).toEqual(['claude: five_hour 62 ok, week 41 ok']);
+    expect(said(claudeWith(engines), undefined)).toEqual([]);
   });
 });

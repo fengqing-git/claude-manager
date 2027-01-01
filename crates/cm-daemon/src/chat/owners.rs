@@ -19,13 +19,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cm_conversations::history::ListSource;
-use cm_model::Provider;
 use cm_proto::chat::{ChatRef, InstanceId};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use tokio::time::Instant;
 
 use super::service::ChatService;
+use crate::providers::traits;
 
 /// How long it holds that nobody has a conversation open: the person may open it any time.
 const HOLDS_FOR: Duration = Duration::from_secs(3);
@@ -215,10 +215,12 @@ impl ChatService {
     /// runner or tab on the app's engine, on its way to an account's Claude Desktop, or in a
     /// Claude Code of an account that sees it and whose Claude Desktop runs, or whose tab on the
     /// app's engine has not said yet which session it runs (both asked of that account's Linux).
-    /// One that cannot be told counts as in use. Codex's own server keeps the peace among those
-    /// that have a conversation open, so one with Codex is never in use.
+    /// One that cannot be told counts as in use. One whose records stay in its account is never in
+    /// use so: Codex's own server keeps the peace among those that have it open, and whether a
+    /// terminal has one with Antigravity open is asked apart.
     pub(crate) async fn held_elsewhere(&self, chat: &ChatRef) -> Option<HeldElsewhere> {
-        if self.whose(chat, &self.find(chat)).await == Provider::Codex {
+        let provider = self.whose(chat, &self.find(chat)).await;
+        if !traits(provider).syncs_conversations {
             return None;
         }
         if let Some(held) = self.held_as_known(&chat.session) {

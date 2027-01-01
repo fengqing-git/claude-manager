@@ -16,6 +16,7 @@ import { endView } from '../viewer/viewState';
 const REFUSALS: readonly ErrorCode[] = [
   'codex_conversation_archived',
   'codex_conversation_missing',
+  'provider_conversation_missing',
 ];
 
 /** Has the tab show its conversation as one to read; false where that is not what `error` says. */

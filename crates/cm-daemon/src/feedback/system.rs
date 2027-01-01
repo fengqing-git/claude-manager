@@ -131,6 +131,8 @@ pub(super) fn describe(daemon: &Daemon, instances: &[Instance], disks: &[Disk], 
                     if let Some(codex) = &mut status.codex {
                         crate::codex::make_nameless(codex);
                     }
+                    let agents = &mut status.providers;
+                    agents.iter_mut().for_each(crate::providers::make_nameless);
                     serde_json::to_value(status).unwrap_or(Value::Null)
                 })
                 .unwrap_or(Value::Null);

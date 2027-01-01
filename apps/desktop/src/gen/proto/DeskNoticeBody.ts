@@ -8,6 +8,7 @@ import type { DeskNoticeWords } from "./DeskNoticeWords";
 import type { DiskMoveFailure } from "./DiskMoveFailure";
 import type { PermissionModeId } from "./PermissionModeId";
 import type { Provider } from "./Provider";
+import type { ProviderTrouble } from "./ProviderTrouble";
 
 /**
  * What a card says, as data; the window words what is not given as text.
@@ -83,7 +84,7 @@ provider?: Provider,
 /**
  * The conversation that stopped for it.
  */
-chat?: ChatRef, } | { "kind": "memberDown", 
+chat?: ChatRef, } | { "kind": "providerStopped", provider: Provider, problem: ProviderTrouble, } | { "kind": "memberDown", 
 /**
  * Whose agent it is in its account; absent for a program of this computer.
  */

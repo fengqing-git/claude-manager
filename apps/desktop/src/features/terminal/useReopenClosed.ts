@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { SHORTCUTS, useShortcuts } from '@/app/shortcuts';
 import { projectKey } from '@/features/sidebar/projectPaths';
-import { type ConversationNode, isTaskRow, type SidebarTree } from '@/features/sidebar/sidebarTree';
+import {
+  type ConversationNode,
+  isTaskRow,
+  type SidebarTree,
+  tabsOf,
+} from '@/features/sidebar/sidebarTree';
 import type { SidebarData } from '@/features/sidebar/useSidebarData';
 import type { SidebarOpen } from '@/features/sidebar/useSidebarOpen';
 import { useHost } from '@/ipc/DaemonProvider';
@@ -33,7 +38,7 @@ function lastClosed(
     const node = tree.byKey.get(session);
     if (node === undefined || isTaskRow(node)) return true;
     if (isToldLinuxOnly && node.kind === 'conversation' && node.isLinuxOnly) return false;
-    return node.tab === null;
+    return tabsOf(node).length === 0;
   });
 }
 

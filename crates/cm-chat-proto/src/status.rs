@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::codex::CodexBlock;
 use crate::engine::EngineBlock;
 use crate::item::ChatImage;
+use crate::provider_block::ProviderBlock;
 
 /// Where a conversation stands, for its header and the list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +60,14 @@ pub struct ChatStatus {
     )]
     #[cfg_attr(feature = "ts", ts(skip))]
     pub codex_block: Option<Box<CodexBlock>>,
+    /// The same of another agent of its account; only to phones that know its provider.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_unknown"
+    )]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub provider_block: Option<Box<ProviderBlock>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

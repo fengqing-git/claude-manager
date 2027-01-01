@@ -18,6 +18,7 @@
 //! it from `Screen::rows` and `Screen::cursor`.
 
 pub mod account_dialog;
+pub mod api_key_prompt;
 pub mod code_mode_prompt;
 pub mod confirm_dialog;
 pub mod fast_mode;

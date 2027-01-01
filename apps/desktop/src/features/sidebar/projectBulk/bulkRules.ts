@@ -1,18 +1,17 @@
 // Which conversations 「開啟全部對話」, 「關閉全部對話」 and 「關閉其他分頁」 are about, and when opening
 // them asks first. Pure: what the stores and the background service know comes with the call.
 import type { OpenPlace } from '@/features/claudeChat/history/InUseDialog';
-import type { TerminalTab } from '@/features/terminal/terminalStore';
 import type { Provider } from '@/ipc/types';
 import { rowProvider } from '../rowProvider';
 import {
   type ConversationNode,
   descendants,
   isLiveTab,
-  isTaskRow,
   type ProjectGroup,
   type ShellNode,
   type SidebarNode,
   type SidebarTree,
+  tabsOf,
 } from '../sidebarTree';
 
 /** Opening more than this many is asked about first. */
@@ -34,7 +33,7 @@ export function conversationsIn(
 
 /** Those of them that a tab holds. */
 export const openIn = (project: Pick<ProjectGroup, 'roots'>, agent?: Provider): OpenRow[] =>
-  conversationsIn(project, agent).flatMap((node) => (isOpenRow(node) ? [node] : []));
+  conversationsIn(project, agent).filter(isOpenRow);
 
 export interface OpenFacts {
   /** The session that taking the row up goes on in; null when it never held one. */
@@ -57,7 +56,7 @@ export function candidatesIn(
 ): Candidate[] {
   const seen = new Set<string>();
   return conversations.flatMap((node) => {
-    if (node.isLinuxOnly || (node.tab && isLiveTab(node.tab))) return [];
+    if (node.isLinuxOnly || tabsOf(node).some(isLiveTab)) return [];
     const session = facts.sessionOf(node);
     if (!session || seen.has(session)) return [];
     if (facts.isHeld(session) || facts.isOutOfReach(node, session)) return [];
@@ -68,7 +67,7 @@ export function candidatesIn(
 
 /** The list shows it as running, though no tab holds it: a phone's, or one open elsewhere. */
 export const runsWithoutTab = (node: ConversationNode): boolean =>
-  node.tab === null && node.indexed?.isOpen === true;
+  tabsOf(node).length === 0 && node.indexed?.isOpen === true;
 
 export interface BulkCounts {
   /** What 「開啟全部對話」 opens. */
@@ -88,9 +87,8 @@ export function countBulk(
   return {
     openable: candidatesIn(conversations, facts).filter(({ node }) => !runsWithoutTab(node)).length,
     closable: conversations.filter(isOpenRow).length,
-    running: conversations.filter(
-      (node) => runsWithoutTab(node) || (node.tab !== null && isLiveTab(node.tab)),
-    ).length,
+    running: conversations.filter((node) => runsWithoutTab(node) || tabsOf(node).some(isLiveTab))
+      .length,
   };
 }
 
@@ -131,10 +129,12 @@ export function chosenFrom(
     .map((candidate) => ({ ...candidate, takesOver: elsewhere.has(candidate.session) }));
 }
 
-/** A row that a tab holds. */
-export type OpenRow = (ConversationNode | ShellNode) & { tab: TerminalTab };
+/** A row with a tab open: a conversation's may be its terminal alone, or both its sides. */
+export type OpenRow = ConversationNode | ShellNode;
 
-const isOpenRow = (node: SidebarNode): node is OpenRow => !isTaskRow(node) && node.tab !== null;
+export const isOpenRow = (node: SidebarNode): node is OpenRow => tabsOf(node).length > 0;
+
+const tabIdsOf = (row: OpenRow): string[] => tabsOf(row).map(({ id }) => id);
 
 /**
  * The account's rows with a tab in the list's order, but `keep`'s and those under it. None when
@@ -146,7 +146,7 @@ export function othersOpen(
 ): OpenRow[] {
   const roots: SidebarNode[] = [...tree.pinned, ...tree.projects.flatMap(({ roots }) => roots)];
   const rows = roots.flatMap((node) => [node, ...descendants(node)]).filter(isOpenRow);
-  const kept = rows.find((row) => row.tab.id === keep);
+  const kept = rows.find((row) => tabIdsOf(row).includes(keep));
   if (!kept) return [];
   const staying = new Set<SidebarNode>([kept, ...descendants(kept)]);
   return rows.filter((row) => !staying.has(row));
@@ -158,8 +158,8 @@ export function othersOpen(
  * another tab by its session.
  */
 export function stillAmong(rows: readonly OpenRow[], counted: readonly OpenRow[]): OpenRow[] {
-  const known = new Set(counted.flatMap((row) => [row.key, row.tab.id]));
-  return rows.filter((row) => known.has(row.key) || known.has(row.tab.id));
+  const known = new Set(counted.flatMap((row) => [row.key, ...tabIdsOf(row)]));
+  return rows.filter((row) => [row.key, ...tabIdsOf(row)].some((id) => known.has(id)));
 }
 
 /**
@@ -172,6 +172,12 @@ export function closingOrder(rows: readonly OpenRow[]): string[] {
     [row, ...descendants(row)]
       .reverse()
       .filter((node): node is OpenRow => left.delete(node))
-      .map(({ tab }) => tab.id),
+      .flatMap(tabIdsOf),
   );
 }
+
+/** How many of the rows are closed: one stays open with either of a conversation's two sides. */
+export const countClosed = (
+  rows: readonly OpenRow[],
+  tabs: Readonly<Record<string, unknown>>,
+): number => rows.filter((row) => tabIdsOf(row).every((id) => !tabs[id])).length;

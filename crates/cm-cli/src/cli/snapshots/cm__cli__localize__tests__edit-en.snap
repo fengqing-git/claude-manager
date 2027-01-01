@@ -18,14 +18,14 @@ Options:
           Proxy server (name or id)
 
       --add <PROVIDER>
-          Add Claude or Codex to the account
+          Add Claude, Codex, or Antigravity to the account
           
-          [possible values: claude, codex]
+          [possible values: claude, codex, antigravity]
 
       --remove <PROVIDER>
-          Remove Claude or Codex from the account, after asking. Its conversations, sign-in, settings, and skills stay in the account; to delete them too, remove it in the app
+          Remove Claude, Codex, or Antigravity from the account, after asking. Its conversations, settings, and skills stay in the account, and so does a sign-in to Claude or Codex; to delete them too, remove it in the app
           
-          [possible values: claude, codex]
+          [possible values: claude, codex, antigravity]
 
       --confirm <COMMAND>
           With --remove: the command that goes with it, such as claude2 or codex2, to skip the prompt

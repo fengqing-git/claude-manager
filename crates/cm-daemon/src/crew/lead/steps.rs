@@ -228,6 +228,8 @@ impl LeadSteps for Leads {
                 return Ok(());
             }
             self.let_news(&goal.id).await;
+            self.book
+                .forget_failed(cards.iter().map(|card| &card.worker));
             let is_run = self
                 .slot(&goal.id)
                 .is_some_and(|slot| slot.running().is_some());
@@ -296,6 +298,10 @@ impl LeadSteps for Leads {
     fn recheck(&self) {
         self.recheck_all();
         self.look.notify_one();
+    }
+
+    fn look_in_line(&self) {
+        self.wake_line();
     }
 
     fn try_again(&self, worker: &TeamMemberRef) {

@@ -11,8 +11,8 @@ use cm_model::Provider;
 use cm_proto::method::{self, Unary};
 use cm_proto::{
     AddProvider, ApiError, ChatHostQuery, ChatRecord, CodexModels, CodexSignInWay, ErrorCode,
-    InstanceTarget, InstanceView, NewChatHost, RemoveProvider, SetClaudeInstructions,
-    SignInToCodex,
+    InstanceTarget, InstanceView, NewChatHost, ProviderTarget, RemoveProvider,
+    SetClaudeInstructions, SignInToCodex,
 };
 use common::TestDaemon;
 use common::codex::{self, Create, window};
@@ -106,6 +106,67 @@ async fn an_account_has_claude_unless_told_otherwise_and_never_neither() {
     daemon.stop().await;
 }
 
+/// It has methods of its own, which are not for Claude and Codex.
+#[tokio::test]
+async fn any_account_can_have_antigravity_alone_or_beside_the_others() {
+    let daemon = TestDaemon::start().await;
+    let window = window(&daemon).await;
+    with_both(&window).await;
+    let named = |(name, error): (&'static str, ApiError)| {
+        let provider = error.param("provider").map(str::to_owned);
+        (name, error.code, provider.unwrap_or_default())
+    };
+    let removed = removing(Provider::Antigravity);
+    let removed = refused::<method::InstanceRemoveProvider>(&window, removed).await;
+    let (_, found, provider) = named(removed);
+    assert_eq!(
+        (found, provider.as_str()),
+        (ErrorCode::ProviderMissing, "Antigravity")
+    );
+    // Claude and Codex have methods of their own.
+    for (provider, code) in [
+        (Provider::Claude, ErrorCode::Unavailable),
+        (Provider::Codex, ErrorCode::Unavailable),
+        (Provider::Antigravity, ErrorCode::ProviderMissing),
+    ] {
+        let target = ProviderTarget {
+            instance: "Work".into(),
+            provider,
+        };
+        let (_, found, name) = named(refused::<method::ProviderRefresh>(&window, target).await);
+        assert_eq!((found, name.as_str()), (code, provider.name()));
+    }
+    let adding = adding(Provider::Antigravity);
+    let added = window.call::<method::InstanceAddProvider>(adding).await;
+    let alone = json!({
+        "name": "Alone", "timezone": "UTC", "hasClaude": false, "hasAntigravity": true,
+    });
+    let all = json!({
+        "name": "All", "timezone": "UTC", "hasCodex": true, "hasAntigravity": true,
+    });
+    let has = |view: InstanceView| {
+        let account = view.instance;
+        let has = (
+            account.has_claude,
+            account.has_codex,
+            account.has_antigravity,
+        );
+        (account.name.to_string(), has)
+    };
+    assert_eq!(has(added.unwrap()), ("Work".to_owned(), (true, true, true)));
+    window.call::<Create>(alone).await.unwrap();
+    window.call::<Create>(all).await.unwrap();
+    let accounts = window.call::<method::InstanceList>(()).await.unwrap();
+    let kept: Vec<_> = accounts.into_iter().map(has).collect();
+    let expected = [
+        ("Work".to_owned(), (true, true, true)),
+        ("Alone".to_owned(), (false, false, true)),
+        ("All".to_owned(), (true, true, true)),
+    ];
+    assert_eq!(kept, expected);
+    daemon.stop().await;
+}
+
 #[tokio::test]
 async fn a_tabs_host_is_for_whom_it_names_and_else_for_whom_the_account_has() {
     let daemon = TestDaemon::start().await;
@@ -185,11 +246,14 @@ async fn the_command_line_too_takes_either_out_and_adds_it_again() {
     let daemon = TestDaemon::start().await;
     let command_line = daemon.client().await;
     codex::create(&command_line, "Work", true).await;
-    for provider in Provider::ALL {
+    for provider in [Provider::Claude, Provider::Codex] {
         let taken = command_line.call::<method::InstanceRemoveProvider>(removing(provider));
-        let left = taken.await.unwrap().instance;
-        let has = Provider::ALL.map(|each| left.has(each));
-        assert_eq!(has, Provider::ALL.map(|each| each != provider));
+        let left = taken.await.unwrap().view.instance;
+        let has = [Provider::Claude, Provider::Codex].map(|each| left.has(each));
+        assert_eq!(
+            has,
+            [provider != Provider::Claude, provider != Provider::Codex]
+        );
         let added = command_line.call::<method::InstanceAddProvider>(adding(provider));
         let now = added.await.unwrap().instance;
         assert!(now.has_claude && now.has_codex, "{provider}");

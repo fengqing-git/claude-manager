@@ -132,11 +132,11 @@ describe('branch', () => {
     const tabId = openChat();
     const order = terminal().order[1] ?? [];
     const files = [{ id: 'f-1', name: 'notes.pdf', file: new Blob(['pdf']) }];
-    const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', {
+    const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', () => ({
       text: 'half written',
       images: [],
       files,
-    });
+    }));
     expect(vi.mocked(send).mock.calls.at(-1)?.[1]).toMatchObject({
       type: 'copy_session',
       id: SESSION,
@@ -374,7 +374,7 @@ describe('with an agent that copies conversations itself', () => {
     }
     expect(useSubSessionStore.getState().links).toEqual({
       [SESSION]: link,
-      [NAMED]: { ...link, at: expect.any(Number), id: SESSION },
+      [NAMED]: { ...link, at: expect.any(Number) },
     });
   });
 

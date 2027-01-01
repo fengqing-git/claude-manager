@@ -16,14 +16,14 @@ impl CodexConversation {
         let Some(said) = warning_in(params) else {
             return;
         };
-        if self.warned.iter().any(|known| known == said) {
+        if self.warned.contains(&said) {
             return;
         }
-        self.warned.push(said.to_owned());
+        let params = with_detail(&said);
+        self.warned.push(said);
         if self.warned.len() > KEPT {
             self.warned.remove(0);
         }
-        let params = with_detail(said);
         let fallback = fallback_of(&ItemBody::Notice {
             code: WARNING.to_owned(),
             params: params.clone(),

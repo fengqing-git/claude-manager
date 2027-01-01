@@ -38,6 +38,7 @@
 
 - 同一個工作階段裡同名時：local > project（越接近 cwd 越優先）> user > 手動。被關閉或有問題的伺服器讓給下一個。
 - 和 Codex 的對話也照這個順序，但使用者自己在 `~/.codex/config.toml` 或專案的 `.codex/config.toml` 設過同名的，就用他的，我們的不給（`docs/codex.md`〈對話用得到的工具〉）。他自己在終端機裡打的 `codex` 不分資料夾用同一份設定：信任的專案，或最近開過對話的資料夾，只要有一個寫了同名的，帳號的這個伺服器在每個資料夾的終端機裡都不見（〈終端機裡的 `codex`〉）；App 裡的對話只看自己的資料夾。
+- 和 Antigravity 的對話也照這個順序。我們的寫在自己的外掛裡，名字前面帶外掛的名字，所以使用者自己在它的 `mcp_config.json` 設過同名的，兩個都在；只有專案才有的隨那段對話給，同名時用他的（`docs/agy.md`〈工具〉）。
 - 共用資料夾在 Linux 裡路徑與主機相同（Windows 是 `/mnt/cm-host/<磁碟>/…`，雙向對應在 `cm_instance::{guest_path, host_path}`），所以 cwd 可以直接和這些資料夾比對。
 - `.mcp.json` 只讀和某個共用資料夾有關（互相包含）的專案資料夾，避免碰到從沒共用過的資料夾（例如觸發 macOS 的隱私權提示）。
 - 條目格式：`{type?: "stdio", command, args?, env?}`（沒有 type 但有 command 就是 stdio）、`{type: "http" | "sse", url, headers?}`。其他（`ws`、`sdk` 等）、缺欄位、格式不對的條目照樣列出，附上 `problem`（英文，給 log 與介面），不會提供。
@@ -62,12 +63,12 @@
 
 ## Linux 裡的 `cm-mcp`
 
-VM 內輔助腳本隨 assets 版本安裝（`cm_guest::assets::ASSETS_VERSION`，v19 起登記與掃描回報 `files`，另有只印出它的 `cm-mcp-files`；以下 v6、v7 的驗收是當時的版本），包含 `/usr/local/libexec/cm/cm-mcp`、`cm-mcp-sync`、`cm-mcp-account`（`cm_instance::MCP_ACCOUNT`）與 `cm-mcp-files`（`cm_instance::MCP_FILES`），Python 3（`#!/usr/bin/python3 -I`；`cm-mcp-files` 是 `-IS`，不載入 site。Linux 把 `#!` 後面整串當成一個參數，所以選項要寫在一起）。v7 修正 SSH EOF 傳遞，已在下方 Windows v3 實測；本輪 Mac 已安裝 App 的驗收仍是 v6。Debian 雲端映像都有 python3（cloud-init 需要它）；2026-10-20 在 Test1 確認是 3.13.5。
+VM 內輔助腳本隨 assets 版本安裝（`cm_guest::assets::ASSETS_VERSION`，v19 起登記與掃描回報 `files`，另有只印出它的 `cm-mcp-files`；v29 起 hub 收得下 512 條等待中的連線；以下 v6、v7 的驗收是當時的版本），包含 `/usr/local/libexec/cm/cm-mcp`、`cm-mcp-sync`、`cm-mcp-account`（`cm_instance::MCP_ACCOUNT`）與 `cm-mcp-files`（`cm_instance::MCP_FILES`），Python 3（`#!/usr/bin/python3 -I`；`cm-mcp-files` 是 `-IS`，不載入 site。Linux 把 `#!` 後面整串當成一個參數，所以選項要寫在一起）。v7 修正 SSH EOF 傳遞，已在下方 Windows v3 實測；本輪 Mac 已安裝 App 的驗收仍是 v6。Debian 雲端映像都有 python3（cloud-init 需要它）；2026-10-20 在 Test1 確認是 3.13.5。
 
 | 角色 | 誰執行 | 做什麼 |
 |---|---|---|
 | `hub` | daemon，Linux 就緒後以 exec 工作階段啟動 | 在 `~/.cache/cm-mcp/hub.sock`（資料夾 0700、socket 0600，啟動時取代舊的）等本機連線；為每個 forwarded 伺服器在 Linux 的 `127.0.0.1` 與 `::1` 聽一個 port（優先用網址的 port，被占用或小於 1024 時改用空的 port）。每條連線以 stdout 問 daemon；stdin 讀到 EOF 就清掉 socket 結束 |
-| `connect <id>` | Linux 裡的 Claude Code，或 Codex | 連上 hub（hub 剛啟動時最多等 20 秒），送出 `{connect, cwd, caller}`（`caller`：父程序 pid 與 `CLAUDE_CODE_SESSION_ID`；Codex 的對話都來自同一個程式，另外帶 `CM_CONVERSATION` 裡的令牌，見 `docs/codex.md`〈對話用得到的工具〉；那裡是 `any` 時不說是誰。它是每段對話連線上限的依據），等到 `{"ok":true}` 才開始在 stdin／stdout 與 socket 之間搬資料；被拒絕時把原因寫到 stderr，以 1 結束 |
+| `connect <id>` | Linux 裡的 Claude Code、Codex，或替 agy 啟動伺服器的 `agy-mcp` | 連上 hub（hub 剛啟動時最多等 20 秒），送出 `{connect, cwd, caller}`（`caller`：父程序 pid 與 `CLAUDE_CODE_SESSION_ID`；Codex 的對話都來自同一個程式，另外帶 `CM_CONVERSATION` 裡的令牌，見 `docs/codex.md`〈對話用得到的工具〉；那裡是 `any` 時不說是誰。Antigravity 的對話也帶令牌，終端機裡的 `agy` 只有 pid，見 `docs/agy.md`〈工具〉。它是每段對話連線上限的依據），等到 `{"ok":true}` 才開始在 stdin／stdout 與 socket 之間搬資料；被拒絕時把原因寫到 stderr，以 1 結束 |
 | `attach <conn> <nonce>` | daemon，每條連線開一個新的 exec 工作階段 | 向 hub 認領連線：nonce（16 bytes 隨機）以固定時間比較，hub 用 `SCM_RIGHTS` 把連線的 fd 交給它，它回一個 byte 確認後 hub 才關掉自己那份（macOS 上傳送中的 socket 被關掉會斷線）。之後 hub 不在資料路徑上 |
 | `write-config <名稱>` | daemon，每個 `claude` 工作階段開始前 | 把 stdin 的 JSON 寫成 `~/.cache/cm-mcp/configs/<名稱>.json`（0600，`O_EXCL|O_NOFOLLOW` 寫暫存檔再改名），印出路徑；順便刪掉超過 2 天的舊檔 |
 
@@ -75,22 +76,26 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 
 | 方向 | 訊息 |
 |---|---|
-| hub → daemon | `{"ready":1}`、`{"open":n,"nonce":"<32 hex>","server":"<id>","cwd":"<路徑>" 或 null,"caller":{"pid":n,"session":"<uuid>","conversation":"<uuid>"}}`（`caller` 自 assets v18，`conversation` 自 v26、只有 Codex 的對話有；格式不對時當成沒有，不拒絕連線）、`{"listening":{"<id>":port}}` |
+| hub → daemon | `{"ready":1}`、`{"open":n,"nonce":"<32 hex>","server":"<id>","cwd":"<路徑>" 或 null,"caller":{"pid":n,"session":"<uuid>","conversation":"<uuid>"}}`（`caller` 自 assets v18，`conversation` 自 v26、只有 Codex 與 Antigravity 的對話有；格式不對時當成沒有，不拒絕連線）、`{"listening":{"<id>":port}}` |
 | daemon → hub | `{"listen":[{"server":"<id>","port":p}]}`（整份取代）、`{"reject":n,"reason":"…"}` |
 
 - 每條 MCP 連線是一個獨立的 SSH channel，流量控制由 SSH window 負責。guest 主動開 channel 仍然一律拒絕（`docs/security.md` #8）。
-- hub 的上限：等待中的連線 64 條、沒人認領的連線 30 秒後關閉、本機連線的第一行 8 KiB 與 10 秒、控制行 64 KiB、forwarded 伺服器 64 個。
+- `attach` 不走終端機共用的那條 SSH 連線，另用帳號自己的最多 3 條，每條最多 192 個（`cm-instance` 的 `mcp_connections.rs`，見 `docs/instance.md`〈工作階段〉）：sshd 一條連線最多 256 個工作階段（`MaxSessions`），而且每個程式佔它 3 個檔案，軟上限 1,024 讓一條連線最多帶約 336 個。多開連線不必改 Linux 裡的設定，已經建好的 Linux 不用重開 sshd、不會斷線。
+- hub 的上限：等待中的連線 512 條（`MAX_PENDING`，和一個帳號的上限一樣多，所有對話可以同時回來），其中同一段對話 32 條（`MAX_PENDING_OF_ONE`，它能開的兩倍，所以平常由 daemon 說原因），沒說是哪段對話的，同一個伺服器 128 條（`MAX_PENDING_OF_SERVER`）；沒人認領的連線 30 秒後關閉；還沒說要什麼的本機連線 64 條，再多時關掉最久沒出聲的那一條，不擋後來的；本機連線的第一行 8 KiB 與 10 秒、控制行 64 KiB、forwarded 伺服器 64 個。門口可以排 1,024 條，排滿時 `connect`、`attach` 每 0.1 秒再試（最多 20 秒、10 秒）；還沒有 hub 時 `connect` 每 0.25 秒再試，最多 20 秒，`attach` 不等，因為別的 hub 不認得它那條連線。hub 把自己的開檔軟上限從 sshd 給的 1,024 調到 2,048：512 條等待中的，加上同時來領它們的 `attach`。
+- `connect` 與 `attach` 每條連線各一個程式，連線多久就留多久，所以只載入自己用得到的模組；`asyncio` 等只有 hub 載入（assets v29）。
 
 ## 主機端（`crates/cm-daemon/src/mcp/`）
 
 | 檔案 | 責任 |
 |---|---|
 | `discovery.rs`、`spec.rs`、`expand.rs` | 讀檔、解析條目、展開變數 |
+| `readings.rs` | 每條連線都看當下的設定，一次只讀一份：讀之前就在等的共用那一次，幾百條一起來也只讀一兩次 |
 | `route.rs` | route 判斷與 forwarded 的連線目標 |
 | `catalog.rs` | 每個伺服器的檢查結果、計畫（展開後的設定）、對某帳號某 cwd 提供哪些 |
-| `offer.rs` | 一段對話拿到哪些伺服器、哪些工具不用問；Claude Code 與 Codex 用同一份 |
+| `offer.rs` | 一段對話拿到哪些伺服器、哪些工具不用問；哪一家都用同一份 |
 | `config.rs` | 寫成 Claude Code 的寫法：`--mcp-config` 的內容 |
 | `codex/` | 寫成 Codex 的寫法，每段對話的令牌，協作的伺服器，給整個帳號的那一份（`docs/codex.md`〈對話用得到的工具〉） |
+| `agy/` | 寫成 agy 的寫法：整個帳號的放進我們自己的外掛，只有專案才有的隨對話給（`docs/agy.md`〈工具〉）；令牌與 `codex/` 共用 |
 | `manual.rs` | 手動加入的伺服器：檢查、資料庫與鑰匙圈 |
 | `vm.rs`、`vm_protocol.rs` | VM 原生清單快取、來源帳號管理、有限大小的 metadata 與設定變更協定 |
 | `hub.rs`、`protocol.rs`、`limits.rs` | 每個帳號的 hub 對話、訊息檢查、連線上限 |
@@ -98,32 +103,32 @@ hub 與 daemon 之間是一行一個 JSON（`mcp/protocol.rs`）：
 | `session.rs` | `claude` 工作階段開始前準備它的設定（給哪些由 `offer.rs` 算）：每一步、等多久、重試 |
 | `connection.rs`、`pipe.rs` | 一條連線兩個方向的搬運 |
 | `host_process.rs`、`command.rs`、`login_env.rs` | 在主機上啟動伺服器程式 |
-| `runtime/real/mcp.rs` | 跟著 Linux 的狀態啟動、重啟 hub，把清單交給帳號的 Codex；`claude` 工作階段加上 `--mcp-config` |
+| `runtime/real/mcp.rs` | 跟著 Linux 的狀態啟動、重啟 hub，把清單交給帳號的 Codex 與 Antigravity；`claude` 工作階段加上 `--mcp-config` |
 | `crates/cm-daemon/src/crew/tools/` | 內建的 `crew`（駕駛員）與 `task`（成員）伺服器，由 daemon 自己回答，見下方〈內建的 `crew` 與 `task`〉 |
 
 ### hub 的生命週期
 
 - Linux 進入 `Ready` 就以 `InstanceRuntime::open_service` 啟動 hub。這種工作階段不經過 daemon 的工作階段清單、不算活動（不會讓閒置的帳號一直開著）、不會開機、不等佈建。
 - hub 在 Linux 執行中結束時，2 秒後重啟，連續失敗時間隔加倍到最多 5 分鐘；跑超過 2 分鐘就算正常，間隔回到 2 秒。
-- 有對話停在「等 hub 起來」那一步時（Claude Code 與 Codex 都算）不等到那時候：馬上再試，一直不行就每 2 秒試一次，不會更密。沒有對話在等了，間隔再從 2 秒加倍。
+- 有對話停在「等 hub 起來」那一步時（哪一家的都算）不等到那時候：馬上再試，一直不行就每 2 秒試一次，不會更密。沒有對話在等了，間隔再從 2 秒加倍。
 - Linux 離開 `Ready`（停止、當機）或帳號被丟掉時，這段期間所有連線一起結束，主機上的程式一併停止。
 
 ### 檢查每一個請求
 
 `open` 送來的東西全部不可信：
 
-1. 上限（2026-11-23 使用者決定，`mcp/limits.rs`）：每段對話同時最多 16 條（`MAX_CONVERSATION_CONNECTIONS`），整個帳號同時最多 128 條（`MAX_CONNECTIONS`）；新連線一次最多 128 條，之後每 250 ms 1 條。「一段對話」是 hub 說的 Claude Code 工作階段（`caller.session`，沒有時依 `caller.pid`）；和 Codex 的對話依它的令牌（`caller.conversation`）認，daemon 認得的才算。依序檢查對話、帳號、速度；被兩種上限擋下的不花速度的額度，所以一段到頂的對話一直重試，也不會害別的對話被當成太快。
-   - 沒有 `caller` 的連線只算帳號的上限：forwarded port 的 TCP 連線（hub 分不出是哪段對話，一段對話對同一個 HTTP 伺服器也可能開好幾條）、比 assets v18 舊的 hub、終端機裡的 `codex`、格式不對的 `caller`。全部算成同一段會擋到正常使用；帳號上限與速度照樣管著它們。
-   - 拒絕的原因（英文，Claude Code 的 MCP log 看得到）：對話到頂 `this conversation has too many MCP connections open`、帳號到頂 `this account has too many MCP connections open`、太快 `this account opens MCP connections too quickly; try again`。daemon 的 log（`refused an MCP connection`）記下是哪個上限（`limit`：`conversation`／`account`／`rate`）、當時帳號開著幾條（`open`）、由幾個 Claude Code 工作階段佔著（`callers`），以及這段對話已開幾條（`conversation_open`；沒有 `caller` 時不記）。
-   - 每個 `claude` 對每個經 hub 的伺服器各開一條（內建的 `host`、`cm-feedback`、`cm-pages`，加上這台電腦 Claude Code 設定裡的 stdio／本機 HTTP 伺服器）。以 6 個伺服器算，一個帳號同時可以開 21 段對話；一段對話要有超過 16 個伺服器才會碰到它自己的上限。分頁關掉、`claude` 結束、連線中斷或 Linux 停止時，兩層的名額都歸還（`mcp/hub_limits_tests.rs`）。背景保管的對話（手機開的、交還給背景服務的、沒人看但還沒閒置結束的）與做協作任務的 Claude Code 工作階段一樣佔著。
-   - 突發 128 條是為了同時開始的對話（例如 20 段 × 6 個伺服器）都連得上：被拒的伺服器在那段對話裡就是連線失敗。之後每秒 4 條，限制反覆開關造成的程式啟動；全部用完後約 30 秒恢復。
-   - 協作排程在開始任務前看帳號開著幾條：再開一段工作階段（以 16 條計）就會超過 128 條時，任務等到有連線關閉（`docs/delegation.md`〈帳號暫不接單〉）。
+1. 上限（`mcp/limits.rs`）：每段對話同時最多 16 條（`MAX_CONVERSATION_CONNECTIONS`，2026-11-23 使用者決定），沒說是哪段對話的連線依伺服器算，一個伺服器同時最多 128 條（`MAX_SERVER_CONNECTIONS`），整個帳號同時最多 512 條（`MAX_CONNECTIONS`；2026-12-31 使用者決定放寬到夠 64 段對話用，原本 128 條）；新連線整個帳號一次最多 512 條，之後每 100 ms 1 條，其中一段對話（或依伺服器算的一個伺服器）一次最多 128 條，之後每 250 ms 1 條。「一段對話」是 hub 說的 Claude Code 工作階段（`caller.session`，沒有時依 `caller.pid`）；和 Codex、Antigravity 的對話依它的令牌（`caller.conversation`）認，daemon 認得的才算。依序檢查對話或伺服器、帳號、對話或伺服器的速度、帳號的速度；被擋下的都不花速度的額度，所以一段到頂或太快的對話一直重試，也不會害別的對話被當成太快。
+   - 依伺服器算的是沒有 `caller` 的連線：forwarded port 的 TCP 連線（hub 分不出是哪段對話，一段對話對同一個 HTTP 伺服器也可能開好幾條）、比 assets v18 舊的 hub、終端機裡的 `codex`、格式不對的 `caller`。算成同一段對話會擋到正常使用。128 條是 2026-12-31 以前整個帳號能開的數目，所以以前開得了的都照樣開得了；一個伺服器佔滿了，或被人反覆開關，帳號還剩 384 條，正好是 64 段對話各 6 條。
+   - 拒絕的原因（英文，Claude Code 的 MCP log 看得到）：對話到頂 `this conversation has too many MCP connections open`、帳號到頂 `this account has too many MCP connections open`、對話太快 `this conversation opens MCP connections too quickly; try again`、帳號太快 `this account opens MCP connections too quickly; try again`、伺服器到頂 `this server has too many connections open from this account`、伺服器太快 `this account opens connections to this server too quickly; try again`（forwarded 的 TCP 連線只會被關掉，原因只在 log）。daemon 的 log（`refused an MCP connection`）記下要的是哪個伺服器（`server`）、是哪個上限（`limit`：`conversation`／`server`／`account`／`conversation_rate`／`server_rate`／`rate`）、當時帳號開著幾條（`open`）、由幾個 Claude Code 工作階段佔著（`callers`），以及這段對話已開幾條（`conversation_open`；沒有 `caller` 時不記）。
+   - 每個 `claude` 對每個經 hub 的伺服器各開一條：Claude Manager 自己給的 6 條（`host`、`ssh`、`cm-feedback`、`cm-pages`、`cm-plugins`，協作時加上 `crew` 或 `task`），加上這台電腦 Claude Code 設定裡的 stdio／本機 HTTP 伺服器。512 是 64 段對話每段 8 條：自己給的 6 條，加上使用者自己的 2 條；只有 6 條時 64 段是 384 條，協作要先空出來的 16 條也放得下，開到第 83 段才開始等；每段都有 8 條時，協作開到第 63 段就先等，App 裡自己開的對話不等，64 段剛好放得下。一段對話要有超過 16 個伺服器才會碰到它自己的上限。分頁關掉、`claude` 結束、連線中斷或 Linux 停止時，兩層的名額都歸還（`mcp/hub_limits_tests.rs`）。背景保管的對話（手機開的、交還給背景服務的、沒人看但還沒閒置結束的）與做協作任務的 Claude Code 工作階段一樣佔著。
+   - 一次 512 條是為了同時開始的對話都連得上：被拒的伺服器在那段對話裡就是連線失敗。之後每秒 10 條，限制反覆開關造成的程式啟動：64 段 × 6 條全部關掉再開，約 26 秒後又整批連得上；全部用完後約 51 秒恢復。一段對話的速度和以前整個帳號的一樣，所以以前連得上的都照樣連得上，一段出錯、反覆重連的對話也不會比以前更花電腦，每秒還留 6 條給別的對話；依伺服器算的一個伺服器也一樣。
+   - 協作排程在開始任務前看還有沒有再開一段工作階段的名額（以 16 條計）：連線會超過 512 條，或這 16 條都要在電腦上啟動程式時，帳號或整台電腦的程式會超過下面的上限，任務就等到有連線關閉（`AccountBridge::taken_places`，`docs/delegation.md`〈帳號暫不接單〉）。
    - `caller` 是 Linux 說的，可以造假：對話上限只是讓出錯的對話佔不滿帳號，不是安全邊界。保護這台電腦的是帳號上限、速度與下面的整台電腦上限。
-   - 整台電腦（所有帳號合計）同時最多 256 個 MCP 程式（`MAX_PROGRAMS`，2026-11-23 使用者決定）：只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`、`plugin-<slug>`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running` 拒絕，log 的 `limit` 是 `computer`，另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
+   - 整台電腦（所有帳號合計）同時最多 384 個 MCP 程式（`MAX_PROGRAMS`），其中一個帳號最多 256 個（`MAX_ACCOUNT_PROGRAMS`）。整台電腦的上限是 2026-11-23 使用者決定加的，原本 256 個；2026-12-31 隨帳號的連線上限一起調整：以前一個帳號到頂是 128 條，佔不滿整台電腦，放寬到 512 條以後，不另設帳號的上限就會有一個帳號佔走全部。64 段對話各 3 個（內建的 `host` 和使用者自己的 2 個）是 192 個，協作要先空出來的 16 個也放得下；使用者自己加的不到 4 個時，先到的都是連線的上限。不論一個帳號開多少，都留 128 個給別的帳號。只算在這台電腦上啟動程式的連線（stdio 伺服器，包括內建的 `host`）；forwarded 的 TCP 與 daemon 自己回答的內建伺服器（`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`、`plugin-<slug>`）不算（`Target::starts_program`）。計數放在所有帳號共用的 `McpHost`。要等連線準備好、知道會啟動程式時才能檢查（下面第 2 步之後、啟動程式之前），所以排在對話、帳號、速度之後，已經花掉的速度額度也不退：準備本身有成本，退回去會讓 Linux 在電腦滿載時不停觸發準備。超過時以 `this computer has too many MCP programs running`（整台電腦，log 的 `limit` 是 `computer`）或 `this account has too many MCP programs running`（這個帳號，`account_programs`）拒絕，log 另帶整台電腦目前的程式數（`programs`）與帳號的 `open`、`callers`。名額在程式結束後才歸還，連線不論怎麼結束都一樣：Claude Code 關閉、Linux 那端斷線、Linux 停止、帳號被刪除（`mcp/hub_limits_tests.rs`）。
 2. 重新讀設定，伺服器 id 必須存在、沒有問題、對這個帳號開著。
 3. 有 `cwd`（stdio）：必須是乾淨的絕對 Linux 路徑（沒有 `.`、`..`、空的段落、控制字元）。user／手動伺服器可以從 VM 的家目錄等位置使用；local／project 伺服器另須對應回主機路徑、位於該帳號的共用資料夾，且符合該專案範圍。route 必須是 `thisComputer`。
 4. 沒有 `cwd`（forwarded port）：伺服器必須適用於這個帳號的某個共用資料夾，route 是 `forwarded`。連線目標只來自主機的設定，Linux 選不了。
-5. 通過後才啟動主機上的程式或連 TCP（10 秒逾時），再開 `attach`；失敗時以 `reject` 回原因（例如 `npx is not installed on the host`），原因會出現在 Linux 裡 Claude Code 的 MCP log。
+5. 通過後才啟動主機上的程式或連 TCP（10 秒逾時），再開 `attach`；失敗時以 `reject` 回原因（例如 `npx is not installed on the host`），原因會出現在 Linux 裡 Claude Code 的 MCP log。`attach` 開不起來時（例如它的 SSH 連線剛斷）每秒再試一次，到這條連線被要求後 28 秒為止，仍然不行就回 `Claude Manager could not reach this account's Linux; try again`；已經接上的連線不受影響。
 
 一次卡住的讀取不能拖住整個帳號的 MCP：
 
@@ -159,7 +164,7 @@ daemon 開 `claude` 工作階段前（`runtime/real/session.rs` → `RealAccount
 - **協作的對話**（拿到 `crew` 或 `task` 的）最多等 90 秒，還不行就不開（`busy`，`reason: tools_not_ready`）：沒有工具它什麼都做不了。要送的話留著，照沙箱太忙那樣自己再試（`docs/crew.md`〈失敗〉）。
 - **使用者的對話**最多等 30 秒（連三次馬上失敗就不再等），之後照開，但不悄悄少了工具。對話頁面在輸入框上方寫明沒接上、關掉再打開就會接上（`ChatDesktop.lacksTools`，`claudeChat/recovery/ToolsNote`）：關掉會結束它的 `claude`，再打開是重新啟動，這幾步從頭做一次。不替使用者重開：電腦還忙時重開的那個可能起不來，正在跑的背景任務也會停掉。終端機與 `cm` 開的沒有頁面，`claude` 啟動前印一行同樣的話。
 
-和 Codex 的對話照同樣的時間與次數（`docs/codex.md`〈對話用得到的工具〉）。
+和 Codex、Antigravity 的對話照同樣的時間與次數（`docs/codex.md`〈對話用得到的工具〉、`docs/agy.md`〈工具〉）。
 
 Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實測）：可以是檔案或 JSON 字串；以 Linux 的環境再展開一次 `${…}`；這些伺服器屬於 `dynamic` scope，不需要像 `.mcp.json` 那樣先核准；Linux 自己的 user／project 設定仍然有效。
 
@@ -167,7 +172,7 @@ Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實�
 
 設計與工具見 `docs/crew.md`，安全取捨見 `docs/security.md`〈協作（crew）〉。
 
-- **只給 daemon 自己開的對話**：駕駛員對話拿到 `crew`（`builtin:crew/lead/<目標>/<token>`，工具為 `mcp__crew__*`），帳號成員的任務拿到 `task`（`builtin:task/<任務>/<token>`，`mcp__task__*`）。`SessionRequest.lead_tools`／`task_tools` 帶著 id 時 `--mcp-config` 才加上，`--allowedTools` 加 `mcp__crew` 或 `mcp__task`。使用者自己開的對話、桌面版、一般 shell 都沒有；不寫進 Linux 的持久設定（`.claude.json`）。
+- **只給 daemon 自己開的對話**：駕駛員對話拿到 `crew`（`builtin:crew/lead/<目標>/<token>`，工具為 `mcp__crew__*`），帳號成員的任務拿到 `task`（`builtin:task/<任務>/<token>`，`mcp__task__*`）。`SessionRequest.lead_tools`／`task_tools` 帶著 id 時 `--mcp-config` 才加上，`--allowedTools` 加 `mcp__crew` 或 `mcp__task`。使用者自己開的對話、桌面版、一般 shell 都沒有；不寫進 Linux 的持久設定（`.claude.json`）。Antigravity 的清單整個帳號共用一份，所以它們在每段對話的清單裡都有，不是那次執行的一律拒絕（`docs/agy.md`〈工具〉）。
 - 不在目錄裡：不出現在 `mcp.list`，`mcp.add` 不接受 `crew` 這個名稱；主機上同名（`crew`、`task`）的伺服器在這些工作階段裡被取代。
 - **每個請求都檢查**：hub 要求它們時，token 必須仍有效、連線的帳號（hub 所屬的，Linux 無法冒充）必須就是那次執行的帳號；執行結束 token 即失效，任務的回答是 `this task is over, so its tools are closed`。通過後不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（`mcp/builtin_rpc.rs`）。
 - 這台電腦上的 agent 以 `cm team-task <任務> <token>`（`team.taskTools` 串流）連同一個 `task`。
@@ -203,7 +208,7 @@ Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實�
 
 ## 持久設定同步
 
-Linux 就緒後，daemon 會透過獨立的 `cm-mcp-sync` 輔助程式，把主機 MCP 登記到 Linux 自己的 `.claude.json`；一般 shell 裡的 `claude mcp list` 也能列出。user／手動設定放在 `mcpServers`，local／project 設定依 Linux 的路徑放在 `projects.<路徑>.mcpServers`，不會寫入共用資料夾的 `.mcp.json`。帳號的 Codex 另外有它自己的一份，帶標頭的網址不在裡面，見 `docs/codex.md`〈終端機裡的 `codex`〉。
+Linux 就緒後，daemon 會透過獨立的 `cm-mcp-sync` 輔助程式，把主機 MCP 登記到 Linux 自己的 `.claude.json`；一般 shell 裡的 `claude mcp list` 也能列出。user／手動設定放在 `mcpServers`，local／project 設定依 Linux 的路徑放在 `projects.<路徑>.mcpServers`，不會寫入共用資料夾的 `.mcp.json`。帳號的 Codex 另外有它自己的一份，帶標頭的網址不在裡面，見 `docs/codex.md`〈終端機裡的 `codex`〉。帳號的 Antigravity 也另有一份，在我們自己的外掛裡，帶標頭的網址也在（檔案 0600），舊式的 `sse` 沒有，見 `docs/agy.md`〈我們的工具、hook 與說明〉。
 
 - 每個帳號各自同步，沿用它的開關與轉接 port；即使清單變成空的，也會移除先前管理的條目。
 - 新增、移除與切換開關會喚醒同步，那一輪先登記、再掃描；主機外部設定每 20 秒重新檢查。VM 或 hub 重新啟動後也會重做，同步本身不算帳號活動。
@@ -241,22 +246,25 @@ project 的私有停用方式依據 [Claude Code 官方文件](https://code.clau
 - 主機的登入環境最多每 5 分鐘更新一次；剛安裝的工具可能要等一下才找得到。
 - `.mcp.json` 若在共用資料夾改成全部唯讀之前就被 Linux 改過，之後仍會被當成可信（只看目前有沒有帳號可寫）。
 - daemon 被強制結束（SIGKILL）時來不及停掉主機上的伺服器程式；下一個 daemon 啟動時會依 `run/pids/` 清掉。
-- 這台電腦的負擔（2026-11-23 依程式碼估算，沒有實測）：每條連線在 daemon 佔 0～3 個檔案描述元（主機程式的 stdin／stdout／stderr 3 個，forwarded 的 TCP 1 個，daemon 自己回答的內建伺服器 0 個；`attach` 是帳號既有 SSH 連線上的 channel，不另佔），主機程式每條 1 個（`npx`、`uvx` 這類會再帶 1～2 個子程序）。整台電腦最多 256 個 MCP 程式，所以程式這部分最多約 770 個檔案描述元、256 個程式（各自帶的子程序另計）；forwarded 的 TCP 不受這個上限，7 個帳號都到 128 條時最多另有約 900 個。daemon 啟動時把開檔的軟上限調到 10,240（macOS 的 `OPEN_MAX`；硬上限較低就到硬上限，`cm_platform::raise_open_file_limit`），和網路層、工作階段共用。macOS 收得下更高的值，連高過 `kern.maxfilesperproc` 的也收，是我們只要這麼多；系統不接受 10,240 時改用它接受的最高值。App 的聊天分頁全機同時最多 32 個在進行（`MAX_CHAT_HOSTS`，已結束的不算），一般用量遠低於這些數字。
-- Linux 這一側：sshd 的 `MaxSessions 256` 由 128 條 `attach` 與分頁自己的工作階段共用；hub 同時等待認領的連線最多 64 條（`MAX_PENDING`），一瞬間湧進更多時，多的由 hub 以 `too many connections are waiting` 拒絕，不經過 daemon 的上限。
+- 這台電腦的檔案描述元（2026-12-31 依程式碼估算，沒有實測）：每條連線在 daemon 佔 0～3 個（主機程式的 stdin／stdout／stderr 3 個，forwarded 的 TCP 1 個，daemon 自己回答的內建伺服器 0 個；`attach` 是帳號自己那幾條 SSH 連線上的 channel，不另佔）；在這台電腦上啟動程式的，每條另有 1 個程式（`npx`、`uvx` 這類會再帶 1～2 個子程序）。整台電腦最多 384 個 MCP 程式，所以程式這部分最多約 1,150 個檔案描述元、384 個程式（各自帶的子程序另計）；forwarded 的 TCP 不受這個上限。7 個帳號都到 512 條時，MCP 合計最多約 4,350 個。daemon 啟動時把開檔的軟上限調到 10,240（macOS 的 `OPEN_MAX`；硬上限較低就到硬上限，`cm_platform::raise_open_file_limit`），和網路層、工作階段共用；網路層每個帳號最多另有約 1,340 個（TCP 1,024 條，見 `cm_netstack::Limits`，加上區域網路的 UDP 256 個與 ping 64 個）。一個帳號把 MCP 和網路都用到頂約 2,370 個；五個帳號同時到頂約 10,050 個，已經貼著 10,240，六個就會超過（連線上限還是 128 條時要七個）。macOS 收得下更高的值，連高過 `kern.maxfilesperproc` 的也收，是我們只要這麼多；系統不接受 10,240 時改用它接受的最高值。App 的聊天分頁全機同時最多 32 個在進行（`MAX_CHAT_HOSTS`，已結束的不算），一般用量遠低於這些數字。
+- Linux 這一側的記憶體（2026-12-31，在隔開的環境用真的 sshd 與 `cm-mcp`，量 PSS：和別的程式共用的部分只算一份）：每條連線是 `connect`、`attach` 兩個 Python 程式，v28 共約 24 MiB（48 條同時開著），v29 約 12 MiB（48 條與 384 條都一樣）。每段對話以 6 條計，約 142 MiB 減為 72 MiB；64 段各 6 條真的一起開著是 4.5 GiB，v28 照每條推算約 8.9 GiB（它一次只收得下 64 條）。這是 Claude Code 自己以外多出來的，記憶體小的帳號會先不夠記憶體，才輪到連線上限。
+- hub 同時等待認領的連線最多 512 條（`MAX_PENDING`）、同一段對話 32 條（`MAX_PENDING_OF_ONE`）、沒說是哪段對話的同一個伺服器 128 條（`MAX_PENDING_OF_SERVER`），超過時由 hub 以 `too many connections are waiting`、`too many connections of this conversation are waiting`、`too many connections to this server are waiting` 拒絕，不經過 daemon 的上限，daemon 的 log 也沒有。
 
 ## 測試
 
 | 種類 | 位置 | 內容 |
 |---|---|---|
-| 單元測試 | `crates/cm-daemon/src/mcp/*` | 解析每種寫法與錯誤、`${…}` 展開、route 判斷、Windows 與 Unix 的指令搜尋、hub 訊息與行長上限、連線上限、每個工作階段的伺服器（優先順序、關閉後讓給下一個、和共用資料夾的關係）、產生的設定、手動加入的檢查、程式的環境與整個 group 的結束、連線兩個方向的搬運與逾時 |
-| 整合（daemon 內） | `crates/cm-daemon/src/mcp/tests.rs`、`crates/cm-daemon/src/mcp/hub_limits_tests.rs` | 暫存家目錄＋記憶體資料庫＋假的 Linux：每種不合格的請求都被拒絕（id、帳號、cwd、route、關閉的）；hub 的 port、stdio（主機上的 `cat`）與 forwarded（主機上的 TCP echo）連線真的通；工作階段的設定內容；手動加入的值留在鑰匙圈；經 hub 連開連關超過 128 條，兩層的名額每次都歸還，對話與帳號到頂時給 Claude Code 的原因與 log 的 `limit` 分得出來；三個帳號共用整台電腦 256 個程式的名額，forwarded 與 daemon 自己回答的不算，程式在 Claude Code 關閉、斷線、Linux 停止與帳號被刪除時都歸還 |
+| 單元測試 | `crates/cm-daemon/src/mcp/*` | 解析每種寫法與錯誤、`${…}` 展開、route 判斷、Windows 與 Unix 的指令搜尋、hub 訊息與行長上限、連線上限、一群連線同時要看設定時共用一次讀取、每個工作階段的伺服器（優先順序、關閉後讓給下一個、和共用資料夾的關係）、產生的設定、手動加入的檢查、程式的環境與整個 group 的結束、連線兩個方向的搬運與逾時 |
+| 整合（daemon 內） | `crates/cm-daemon/src/mcp/tests.rs`、`crates/cm-daemon/src/mcp/hub_limits_tests.rs` | 暫存家目錄＋記憶體資料庫＋假的 Linux：每種不合格的請求都被拒絕（id、帳號、cwd、route、關閉的）；hub 的 port、stdio（主機上的 `cat`）與 forwarded（主機上的 TCP echo）連線真的通；工作階段的設定內容；手動加入的值留在鑰匙圈；經 hub 連開連關超過 512 條，兩層的名額每次都歸還，對話、伺服器與帳號到頂時給 Claude Code 的原因與 log 的 `limit` 分得出來；同時湧進 512 條被拒的，每一條都聽得到原因；幾個帳號共用整台電腦 384 個程式的名額，一個帳號最多 256 個，forwarded 與 daemon 自己回答的不算，程式在 Claude Code 關閉、斷線、Linux 停止與帳號被刪除時都歸還；程式的名額不夠再開一段時，協作看到的也是滿的 |
 | 開對話時 Linux 很慢 | `crates/cm-daemon/src/mcp/session_tests.rs`、`crates/cm-daemon/src/mcp/vm_tests.rs`、`crates/cm-guest/tests/python/mcp_account.py` | 登記或掃描慢 20 秒，開對話最多多等 5 秒；剛關掉的伺服器，對話開好時 Linux 的登記裡已經沒有它，登記寫不進去時由同名的一條擋住；寫設定慢 20 秒，等到為止；一直不行，協作的不開、使用者的照開並說一句；一次開十段都有；帳號剛啟動、還沒登記過就開的也齊；開對話時的詢問不影響設定頁的完整清單 |
 | hub 一直起不來 | `crates/cm-daemon/src/mcp/hub_restarts_tests.rs`、`crates/cm-daemon/src/mcp/codex/tests.rs` | 暫停的時鐘：沒有對話在等時，間隔照樣加倍到 5 分鐘；連續失敗五分鐘以後才好，Claude Code 與 Codex 的對話都在兩三秒內拿到工具；一直不行時每次至少隔 2 秒；對話不等了，間隔再加倍；Linux 停掉時馬上結束，不留下在等的 |
+| 給 Antigravity 的清單 | `crates/cm-daemon/src/mcp/agy/tests.rs`、`crates/cm-daemon/src/mcp/agy/spelling.rs` | 每一種伺服器照 agy 收的寫法寫；清單變了才再寫，寫不進去就再試；不等 hub，hub 起來後補上經它的；`crew`、`task`、`cm` 拒絕不該有它們的對話與終端機；只有專案才有的隨那段對話給 |
 | 內建回報（`cm-feedback`） | `crates/cm-daemon/src/mcp/feedback_tests.rs`、`crates/cm-daemon/src/feedback/claude/*`、`crates/cm-daemon/tests/feedback_claude.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，截圖由真的讀檔程式讀取（連結、資料夾、管線、太大、不是圖片都被拒絕）、文字遮蔽、重複與次數、關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/feedback.md` |
 | 內建分享頁（`cm-pages`） | `crates/cm-daemon/src/mcp/pages_tests.rs`、`crates/cm-daemon/src/share_pages/*`、`crates/cm-daemon/tests/share_pages.rs` | 預設開啟與逐帳號關閉、列在清單、名稱保留、工作階段設定與 `--allowedTools`；經 hub 的 `initialize`／`tools/list`／`tools/call`，頁面由真的讀檔程式讀取（連結、不允許的類型、不存在都在上傳前被拒絕）、發布、更新、停用、列出、刪除，登出與關閉後既有連線與新連線都被拒絕；對假伺服器的整個流程見 `docs/share-pages.md` |
 | 協作（`crew`、`task`） | `crates/cm-daemon/src/mcp/crew_tests.rs`、`crates/cm-daemon/src/crew/`、`crates/cm-daemon/tests/crew*.rs` | 每個 token 與帳號的檢查、結束後關閉、只有駕駛員與成員自己的工作階段拿到、名稱保留；其餘見 `docs/crew.md` |
 | 整合（協定） | `crates/cm-daemon/tests/mcp.rs` | 模擬執行環境：`mcp.list`／`setEnabled`／`add`／`remove`、刪除帳號與 `system.reset` 的清除 |
-| 腳本 | `crates/cm-guest/tests/mcp_bridge.rs` | 用這台電腦的 python3 跑 `cm-mcp`：stdio 雙向（含 300 KB）、拒絕與錯的 nonce、forwarded port 不會漏掉認領前送出的位元組、設定檔權限 |
+| `attach` 自己的 SSH 連線 | `crates/cm-instance/tests/lifecycle/mcp_connections.rs`、`crates/cm-daemon/src/mcp/hub_attach_tests.rs`、`crates/cm-daemon/tests/mcp_connections.rs` | 假的 Linux 每條 SSH 連線最多 256 個工作階段：512 條分在三條上，終端機那條一個都不佔；斷掉一條，別條的照常，新的換一條；開不起來時一起回報、之後再試就好；停止、當機、重新開機、呼叫者不等了，都不留下程式；`attach` 一時開不起來會再試，一直不行就說原因並放回名額；經整個 daemon，64 段對話各 8 條同時要，全部接上，停掉再開又接得上。sshd 不肯啟動程式時，那個工作階段會關掉，不佔著它的名額（`crates/cm-guest/tests/server/`） |
+| 腳本 | `crates/cm-guest/tests/mcp_bridge.rs`、`crates/cm-guest/tests/mcp_bridge/*` | 用這台電腦的 python3 跑 `cm-mcp`：stdio 雙向（含 300 KB）、拒絕與錯的 nonce、forwarded port 不會漏掉認領前送出的位元組、設定檔權限；在軟上限 1,024 個檔案下，512 條同時湧進都問得到 daemon、都領得走，領到的是自己那條；一段對話反覆連、一個 forwarded 伺服器被反覆連，都只被自己的上限擋住；不出聲的連線擋不住後來的；門口排滿時等到有位子，一直沒有就說忙；v28 與 v29 的 hub、`connect`、`attach` 怎麼搭配都通，換掉腳本不會斷掉正在用的連線 |
 | 持久登記 | `crates/cm-guest/tests/mcp_registration.rs` | 用真的 Python 子程序驗證更新與撤銷、保留 VM 設定、同名與手動修改、權限、拒絕特殊檔案、原子提交中斷恢復、並行修改與鎖定逾時；相同設定不重寫檔案 |
 | VM 原生清單與管理 | `crates/cm-daemon/src/mcp/vm_tests.rs`、`crates/cm-store/src/vm_mcp_tests.rs`、`crates/cm-guest/tests/mcp_account.rs` | metadata 遮蔽、來源帳號隔離、離線拒絕、快取重建與完整／不完整掃描、設定指紋衝突、帳號刪除清理、Python 原生設定讀寫與復原；屬自動測試，不能取代已安裝 App 的實機驗證 |
 | VM 原生 project 停用語意 | 2026-10-20，Test1，Claude Code 2.1.300；`target/vm-mcp-acceptance-20261020/native-project-override.json` | `passed: true`：私有 `disabledMcpServers` 阻止 project MCP 程序啟動，共用 `.mcp.json` 未改。這是原生設定語意驗證，與下方 App 回同步、共享檔案驗收分開記錄 |

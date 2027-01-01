@@ -1,16 +1,25 @@
 //! A sub-session's start card on a paired phone, the whole way: a phone that declared
 //! `subSessions` sees the card and skips it with 回答 alone, while Start needs all four switches;
-//! one that did not declare it hears none of the new fields and cannot answer it.
+//! one that did not declare it hears none of the new fields and cannot answer it. And a saved
+//! conversation a phone takes up is the sub-session of whom the list has it under.
 
 use std::time::Duration;
 
-use cm_proto::{RemoteAction, RemoteActivityQuery, RemoteOutcome, method};
+use cm_proto::{
+    ChatRecord, LinkConversation, NewChatHost, RemoteAction, RemoteActivityQuery, RemoteOutcome,
+    method,
+};
 use cm_remote::api::{ApiError, PhoneCapability};
 use serde_json::{Value, json};
 
+use crate::accounts::{account, record, synced};
+use crate::common::{canonical, ready_instance, share};
 use crate::real_plugin::allow_full_access;
+use crate::resumed::{host_of, resume};
 use crate::setup::{Computer, PhoneLink};
-use crate::support::{SESSION, commands_until, event};
+use crate::support::{SESSION, commands_until, contains, event, file_until};
+
+const CHILD: &str = "8a4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 
 fn start_request(id: &str) -> Value {
     json!({"type": "permission", "id": id, "kind": "session", "tool": "mcp__cm__start_session",
@@ -176,4 +185,82 @@ async fn a_phone_that_did_not_declare_sub_sessions_hears_none_of_it_and_cannot_a
         .await;
     assert!(refused.is_err(), "{refused:?}");
     computer.served.stop().await;
+}
+
+/// The phone says nothing of whose it is: the links do. The account it goes on in was never told,
+/// and goes by what the other one was that lists it too, whichever of them the phone names.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_a_phone_takes_up_is_the_sub_session_of_whom_the_list_has_it_under() {
+    for names_its_own in [true, false] {
+        let mut computer = Computer::start().await;
+        let mut phone = computer.pair().await;
+        let run = &computer.served.run;
+        let told = account(&run.client, "Work").await;
+        let own = ready_instance(&run.client, "Work2").await.instance.id;
+        share(&run.client, run.project.path(), own).await;
+        for id in [told, own] {
+            synced(&run.client, id).await;
+        }
+        let folder = canonical(run.project.path()).to_str().unwrap().to_owned();
+        let library = run.daemon.home().join(".claude").join("projects");
+        for session in [SESSION, CHILD] {
+            record(&library, &folder, session, "cli");
+        }
+        let origin = cm_conversations::Origin {
+            session: CHILD.into(),
+            project: cm_conversations::project_key(&folder),
+            account: own.to_string(),
+            at: 1,
+        };
+        let origins = computer.data().join("instances").join(own.to_string());
+        std::fs::create_dir_all(&origins).unwrap();
+        std::fs::write(origins.join("conversation-origins.jsonl"), origin.line()).unwrap();
+        let link = LinkConversation {
+            instance: "Work".into(),
+            session: CHILD.into(),
+            parent: Some(SESSION.into()),
+            title: None,
+        };
+        run.client
+            .call::<method::ConversationsLink>(link)
+            .await
+            .unwrap();
+
+        let tab = NewChatHost {
+            instance: "Work2".into(),
+            cwd: folder,
+            record: ChatRecord(json!({"v": 2})),
+            provider: None,
+        };
+        let tab = computer.served.app.call::<method::ChatHostCreate>(tab);
+        let host = tab.await.unwrap().id;
+        let saved = json!({"resume": {"session": SESSION, "isFork": false}});
+        computer.served.start_in(&host, saved).await.unwrap();
+        computer.served.hello(&host, 1, SESSION).await;
+
+        let named = if names_its_own { own } else { told };
+        let asked = json!({"instance": named.to_string(), "session": CHILD});
+        phone
+            .call("chat.resume", resume(&asked, "p-child", "go on"))
+            .await
+            .unwrap();
+        let child = host_of(&computer, CHILD).await;
+        assert_eq!(child.instance, own);
+        // It is so from its start on.
+        let kept = computer.data().join("chats").join(&child.id);
+        let under = format!("\"parent\":\"{SESSION}\"");
+        file_until(&kept.join("conversation.json"), |bytes| {
+            contains(bytes, under.as_bytes())
+        })
+        .await;
+        computer.served.hello(&child.id, 2, CHILD).await;
+        let list = json!({"type": "permission", "id": "l-1", "kind": "sessions",
+            "tool": "mcp__cm__list_sessions", "input": {}});
+        computer.served.run.say(&host, &[list]);
+        let listed = answered(&computer, &host, "l-1").await;
+        let sessions = listed["answers"]["sessions"].as_array().unwrap();
+        assert_eq!(sessions.len(), 1, "{listed}");
+        assert_eq!(sessions[0]["id"], CHILD, "{listed}");
+        computer.served.stop().await;
+    }
 }

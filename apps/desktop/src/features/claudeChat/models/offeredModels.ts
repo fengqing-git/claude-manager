@@ -3,7 +3,7 @@ import type { ModelChoice } from '@/gen/proto';
 import type { DaemonClient } from '@/ipc/client';
 import type { ClaudeEngine } from '@/ipc/types';
 import { modelRows, rowOf } from '../modelCatalog';
-import { modelsMethod, type SaidProvider } from '../provider';
+import { modelsMethod, providerOf, type SaidProvider } from '../provider';
 
 export interface OfferedModels {
   models: ModelChoice[];
@@ -21,6 +21,9 @@ export function askModels(
 ): Promise<OfferedModels> {
   const method = modelsMethod(provider);
   if (method === 'codex.models') return client.call(method, { instance });
+  if (method === 'provider.models') {
+    return client.call(method, { instance, provider: providerOf(provider) });
+  }
   return client.call(method, { instance, ...(engine ? { engine } : {}) });
 }
 

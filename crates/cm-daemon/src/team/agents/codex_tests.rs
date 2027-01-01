@@ -113,6 +113,29 @@ fn a_failed_turn_is_an_error_with_what_codex_said() {
 }
 
 #[test]
+fn what_codex_said_does_not_name_the_address_of_the_service() {
+    let mut reader = Reader::default();
+    let retrying = "Reconnecting... 2/5 (unexpected status 401 Unauthorized: no, url: http://127.0.0.1:8123/v1/responses)";
+    reader.push(&lines(&[json!({"type": "error", "message": retrying})]));
+    assert_eq!(
+        reader.complaint(),
+        Some("Reconnecting... 2/5 (unexpected status 401 Unauthorized: no)")
+    );
+    let failed = "error sending request for url (https://gateway.example/v1/responses)";
+    let said = reader.push(&lines(&[
+        json!({"type": "turn.failed", "error": {"message": failed}}),
+    ]));
+    assert_eq!(
+        said,
+        [Said::Finished {
+            text: "error sending request".into(),
+            is_error: true
+        }]
+    );
+    assert_eq!(reader.complaint(), Some("error sending request"));
+}
+
+#[test]
 fn a_last_message_cut_off_by_a_dropped_connection_is_the_report() {
     let mut reader = Reader::default();
     let said = reader.push(&lines(&[

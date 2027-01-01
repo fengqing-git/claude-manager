@@ -4,7 +4,7 @@
 
 ## 帳號環境搬移與對話保留
 
-Mac 與 Windows x64 的帳號副本都使用 schema 3（代理不是 SOCKS5 時用 schema 4，SOCKS5 經前置節點時用 schema 5，舊版 App 會明確拒絕，不會誤當成 SOCKS5 直連；代理先經過別的代理時，寫進去的是接好的整條路線，所以那些代理的位址與密碼也在副本裡，匯出畫面會寫明；見 `docs/proxies.md`），舊版的 schema 1、2 封存仍可匯入：保留 Linux 環境與帳號設定，但不攜帶 Manager 管理的 Linux Claude Code 對話。共用對話與本機同步開關保留，匯入後只套用到目標電腦可提供的對話；來源電腦的歷史與同步暫存區不會被刪除或封存。
+Mac 與 Windows x64 的帳號副本都使用 schema 3（代理不是 SOCKS5 時用 schema 4，SOCKS5 經前置節點時用 schema 5，舊版 App 會明確拒絕，不會誤當成 SOCKS5 直連；代理先經過別的代理時，寫進去的是接好的整條路線，所以那些代理的位址與密碼也在副本裡，匯出畫面會寫明；見 `docs/proxies.md`），沒有 Claude 的帳號不看代理，有 Codex 的用 schema 6，連 Codex 也沒有的用 schema 7（舊版 App 會當成有 Claude 的帳號，所以也要它明確拒絕），舊版的 schema 1、2 封存仍可匯入：保留 Linux 環境與帳號設定，但不攜帶 Manager 管理的 Linux Claude Code 對話。共用對話與本機同步開關保留，匯入後只套用到目標電腦可提供的對話；來源電腦的歷史與同步暫存區不會被刪除或封存。
 
 每次匯入產生新的 CM 帳號 UUID，另外占一個會員帳號名額，避免副本的改名或刪除影響來源的雲端登錄。Windows 的 Linux 管理程式每次開機都向主機出示帳號 UUID，所以匯入時把 seed `user-data` 裡的來源 UUID 換成新 UUID；`meta-data` 的 instance-id 不變，cloud-init 不會重新佈建 Linux，seed 不屬於來源帳號時拒絕匯入。匯入交易拒絕覆寫任何既有 UUID。共用資料夾內容不隨副本授權。
 
@@ -174,6 +174,7 @@ Mac 與 Windows x64 的帳號副本都使用 schema 3（代理不是 SOCKS5 時�
 | `proxy.update`、`sshServer.update`、`sshServer.test` | 換了位址仍能沿用已存的密碼，等於把這台電腦鑰匙圈裡的密碼送到對方指定的地方，結束之後他仍然知道它。這比「能執行程式」多出一截：終端機裡的程式讀不到 App 的鑰匙圈。等「改了位址就不能沿用舊密碼、測試只准測已存的伺服器」的檢查做好，再一起放行 |
 | `voice.setKey`、`voice.models` | 同樣的道理：語音服務的金鑰會送到設定裡的網址 |
 | `prefs.update` 裡的 `voice` | 方法本身放行，但 `voice` 裡有語音服務的位址與經過的代理。改了它，再呼叫 `voice.test`、`voice.polish` 或 `voice.start`，這台電腦就把鑰匙圈裡的金鑰送過去；改過的位址還會留著，使用者之後說的話也送到那裡。所以名單也看參數，帶著 `voice` 就整個拒絕 |
+| `provider.signIn` 裡的 `baseUrl` | 方法本身放行（和 `codex.signIn` 一樣），但自訂網址決定帳號的 agent 把說的話、讀的檔案送到哪裡，連線結束後還留著；帶著它就整個拒絕 |
 | `deskNotice.*`、`prefs.update` 裡的 `notices` | 通知小窗是給這台電腦前的人看的。對方不能替他收走通知，也不能關掉通知讓他不知道發生了什麼；事件 `deskNotice.changed` 也不送給對方 |
 | `diskLocation.check`、`diskLocation.relocate`、`diskLocation.setDefault`，和 `instance.moveDisk` 的 `to` 是資料夾時 | 收的是這台電腦上的路徑：檢查會說出那裡有什麼，搬移會在那裡建資料夾、把帳號的整個沙箱寫過去，結束之後還在。搬到使用者以前選過的位置照常放行；App 顯示另一台電腦時，自己擋下的也是帶路徑的這幾種 |
 | `ssh.enable`、`port.add`、`port.update`、`shortcuts.install` 等 | 留下的入口或痕跡在結束之後還在 |
@@ -235,7 +236,7 @@ App 可以把一段對話交給帳號的 Claude Desktop 接著聊（`docs/claude
 | 項目 | 做法 |
 |---|---|
 | 從哪裡出去 | 每一個查詢都從這台電腦的 daemon 經帳號的代理送出，名稱交給代理解析（`claude.ai` 照帳號的方式：經代理問 resolver，再連 IPv4 位址），沒有任何直連；代理不通就是查不到。只信任內建的 Mozilla 根憑證，不跟隨轉址，回應有大小上限 |
-| 送出什麼 | 問出口位址的四個（`claude.ai`、Cloudflare、ipify、Amazon）只看得到連線從出口來；問位置的兩個（`ipwho.is`、GeoJS）只收到出口位址。請求只有 `GET`、`host` 與 `accept: */*`：沒有 User-Agent 與 cookie，帳號、email、這台電腦的位址與時區都不送；對方給的 cookie 也不存。查不到而要分辨代理通不通時，另外經代理連一次 `api.anthropic.com:443`（帳號只有 Codex 時是 `chatgpt.com:443`），不送任何資料 |
+| 送出什麼 | 問出口位址的四個（`claude.ai`、Cloudflare、ipify、Amazon）只看得到連線從出口來；問位置的兩個（`ipwho.is`、GeoJS）只收到出口位址。請求只有 `GET`、`host` 與 `accept: */*`：沒有 User-Agent 與 cookie，帳號、email、這台電腦的位址與時區都不送；對方給的 cookie 也不存。查不到而要分辨代理通不通時，另外經代理連一次 `api.anthropic.com:443`（帳號沒有 Claude 時，有 Codex 的是 `chatgpt.com:443`，只有 Antigravity 的是 `generativelanguage.googleapis.com:443`），不送任何資料 |
 | 不說是誰，也不冒充 | 請求看不出是 Claude Manager，也不裝成瀏覽器或別的程式。TLS 握手就是常見的 Rust 函式庫（rustls）的樣子 |
 | 少問 `claude.ai` | 走這個代理的帳號都沒有 Claude 時不問；其他時候只在下面〈什麼時候會問誰〉列的情況問，同一個代理一小時最多 6 次；使用者自己按的測試不受限，但算在次數裡 |
 | 這台電腦的時區 | 從不交給 Linux，也不拿 UTC 頂替：還沒由現在的代理確認的帳號不啟動，查不到就回 `proxy_location_unknown` |
@@ -261,7 +262,7 @@ App 可以把一段對話交給帳號的 Claude Desktop 接著聊（`docs/claude
 | 使用者按［測試］、`cm proxy test`、測還沒儲存的設定 | 一律問 | 問 | 一律問 |
 | 路線不通，找是哪一段 | 不問 | 每一段各問一次 | 不問 |
 
-- `claude.ai` 那一欄只說有帳號經這個代理用 Claude 的時候。都只有 Codex 的代理一律不問；還沒有帳號走的代理，要全部帳號都沒有 Claude 才不問。帳號加回 Claude 時立刻查一次，照「該問」。新增帳號與替帳號新增代理時，視窗說出選了哪幾家（`providers`），就照選了的：沒選 Claude 不問。
+- `claude.ai` 那一欄只說有帳號經這個代理用 Claude 的時候。走這個代理的帳號都沒有 Claude 就一律不問；還沒有帳號走的代理，要全部帳號都沒有 Claude 才不問。帳號加回 Claude 時立刻查一次，照「該問」。新增帳號與替帳號新增代理時，視窗說出選了哪幾家（`providers`），就照選了的：沒選 Claude 不問。
 - `claude.ai` 沒有回應時，接下來的查詢再試，連第一次共三次，之後一小時一次。回了別的（錯誤、轉址、不是那種頁面）也算問過，一小時後再問。
 - `claude.ai` 和平常的三個都沒有回應時，那一次不算在一小時 6 次裡：是代理不通，問題沒有送到。
 - 插件叫的 `proxy.test` 照 App 自己的檢查算。問過什麼只記在 daemon 的記憶體裡。
@@ -282,6 +283,34 @@ App 可以把一段對話交給帳號的 Claude Desktop 接著聊（`docs/claude
 | 留在這台電腦上的對話 | 明文，0600，和 Claude 的對話庫一樣；在 App 裡刪掉對話、帳號就一起刪 |
 
 殘留風險：同一個 Linux 使用者的程式讀得到 `~/.codex`（和 `~/.claude` 相同），也連得上那個 socket，等於能用這個帳號的 Codex。官方另外附的簽章（sigstore）不驗：信的是換版本那天官方公布的 SHA-256，之後下載到的不會和那天的不同。
+
+## 2026-12-31 帳號裡的 Antigravity
+
+設計見 `docs/agy.md`。
+
+| 項目 | 做法 |
+|---|---|
+| 程式 | Google 官方的程式，一個字不改，也不由我們轉發。帳號的 Linux 經自己的代理伺服器從 Google 下載，只走 https，轉址也是。版本、大小與 SHA-512 寫死在 App 裡（`agy/release.rs`），對不上就整個刪掉，不解開。裝在 root 的資料夾，帳號的使用者改不了 |
+| 換版本 | 只跟著 App 更新；官方程式自己的更新由啟動小程式關掉 |
+| API 金鑰 | 經標準輸入送進 Linux，只存在那裡的 `/var/lib/cm/agy/key`（0600）；不進資料庫、設定備份、帳號副本、log、錯誤與命令列參數。存好以後 App 只問得到有沒有，和自訂網址的主機名。自訂網址要是 `https://`，`http://` 只能指向 Linux 自己 |
+| Google 帳號 | 官方的程式自己登入、自己存在 `~/.gemini/antigravity-cli`。我們不讀、不搬、不印，只看在不在；是誰、什麼方案由官方程式自己說，離開 Linux 的登入資料只有這兩樣。登入頁只在帳號自己的瀏覽器開，它的網址與代碼不進 log、資料庫與錯誤 |
+| 換了人 | 登出、改用金鑰、換另一個人登入時，刪掉 agy 替上一個人記住的 Google 專案代號，下一個人才不會用到。漏得掉的兩種窄情形見 `docs/agy.md`〈登入〉 |
+| 問 Google 什麼 | 只經官方的程式（`login --status`、`models`、`usage --json`），不叫 Google 沒公開的介面。有人打開畫面、說完一輪或要開始對話時才問，不照時間問 |
+| 被 Google 停用 | 認出來就結束這個帳號和 Antigravity 的對話，之後什麼都不送給 Google，直到使用者按「再試一次」、換一種登入或登出 |
+| 它說的話 | 只放在給畫面看的參數裡，錯誤的 `message` 不帶；登入沒成的原因裡，網址從 `?` 起剪掉。插件與問題回報只看得到有沒有人登入：email、方案、金鑰送去的主機、它的原話都拿掉（`providers/nameless.rs`） |
+| 誰准許 | agy 要問的一律問使用者；什麼要問，看它自己的模式和使用者寫在它設定裡的規則。agy 只認得「這一次可以」，「這段對話都允許」由 App 記，範圍很窄：一字不差的同一個指令、同一個資料夾裡的讀或改、同一個工具，對話關掉就忘（`cm-chat/src/agy/allowed.rs`）。「完整訪問權限」是 App 每一次都替使用者答應，和另外兩家一樣要先確認過 |
+| 沒見過的資料夾 | `agy acp` 不問就跑資料夾裡的 hooks 與 MCP 伺服器，所以開程式以前由 App 問；沒答應就不開。答應的只有那一個資料夾，記在 agy 自己的設定裡，上一層答應過不算，App 在專案裡建的 worktree 才跟著專案（`docs/agy.md`〈信任的資料夾〉） |
+| 協作替人答應的資料夾 | 只算使用者在 App 視窗裡按下去的，按鈕旁邊先寫明會直接啟動什麼；手機、外掛、命令列與駕駛員都不能替他答應。只答應那時專案有的資料夾，卡片或資料夾移走就忘掉；會把整個家目錄算進去的不答應（`docs/crew.md`〈替人答應資料夾〉） |
+| 我們的外掛 | `~/.gemini/config/plugins/claude-manager/`：MCP 伺服器、工具執行前的檢查、一份說明。只有使用者自己讀得到，整份一次換好；同名而不是我們放的，或中間有連到別處的資料夾，就不寫。清單上遠端 MCP 伺服器的金鑰也寫在裡面（0600），所以帳號副本不帶它 |
+| 計畫模式 | agy 自己的只是一句提示，擋住改檔的是我們外掛的檢查：不認得的命令與工具都擋，檢查壞了也擋。選了計畫模式，每一句送出以前先看外掛有沒有在用，沒有就不送；擋不住的列在 `docs/agy.md`〈擋編譯、擋改檔〉 |
+| 工具是誰叫的 | 我們的工具由 `agy-mcp` 啟動，先拿掉環境裡的金鑰，再說是哪一段對話；認不出是哪一段的，只給某段對話的工具一律拒絕 |
+| 金鑰與對話 | agy 說的每一行先在 Linux 裡把金鑰遮掉才送到 App，所以 agy 與模型說的裡面沒有它；遮不到的見下面 |
+| 留在這台電腦上的對話 | 明文，0600，和 Claude 的對話庫一樣（`instances/<uuid>/agy-conversations/`）；沒有誰登入。刪掉帳號，或移除 Antigravity 又選了連紀錄一起刪，就一起刪 |
+| 刪一段對話 | 先由官方的 `agy conversations clean` 刪，它留在打字紀錄、記錄檔、快取與清單裡的話再由我們清掉，最後刪這台電腦上的那一份。有終端機或別的程式開著時不刪。子代理的工作樹留著，裡面可能有沒提交的變更（`docs/agy.md`〈刪一段對話清掉哪些地方〉） |
+| 帳號副本 | 照名單帶，不在名單上的都不帶，所以 agy 的登入、我們存的金鑰、對話、使用者自己的 `mcp_config.json` 與別的外掛都不在副本裡；登入在鑰匙圈裡時整份不做。判斷時不打開登入檔，只看在不在、是不是空的（`docs/agy.md`〈帳號副本〉） |
+| 移除 | 刪掉程式、金鑰與登入；使用者寫的留著，認不出是誰的搬到旁邊，不刪。`~/.gemini` 或 `antigravity-cli` 連到別的資料夾時不進去，那裡的登入也就留著 |
+
+殘留風險：同一個 Linux 使用者的程式讀得到 `~/.gemini` 裡的登入與存著的金鑰（和 `~/.claude`、`~/.codex` 相同）。agy 又把自己的環境變數交給它跑的每個指令，模型跑一次 `env` 就看得到金鑰，agy 自己留在 Linux 裡的對話紀錄也會有；貼上金鑰以前畫面就這樣說，並建議先設花費上限。模型分幾次零碎講出的金鑰，或早就換掉、又不是 Google 樣子的舊金鑰，送到 App 時認不出來（`guest/agy/masks.py`）。使用者自己打的話，和 hook 塞進對話的話，原樣留著不遮，那是認得出同一句話的唯一辦法：裡面有金鑰的，送到 App 與留在這台電腦上的對話都有。下載信的是換版本那天 Google 自己的清單寫的 SHA-512。用 Google 帳號登入可能被 Google 停用，登入以前先看過說明才能繼續（`AgyRisks.tsx`）。
 
 ## 2026-12-02 桌面版登入的帳號
 
@@ -640,7 +669,7 @@ daemon 只在啟動請求裡說位置在哪裡（`storage`）。服務不採信 
 
 ## 2026-11-17 Claude 自己送出回報（內建的 `cm-feedback`）
 
-帳號 Linux 裡的 Claude 與 Codex 都可以用內建 MCP 伺服器 `cm-feedback` 直接送出 Claude Manager 的 Bug 回報或功能建議，**不經使用者確認**（使用者的決定）。等於讓不可信的 Linux 決定何時把這台電腦的清理後記錄送出去，所以預設把範圍與次數收緊（[feedback.md](feedback.md)〈Claude 自己送出的回報〉）：
+帳號 Linux 裡的 Claude、Codex 與 Antigravity 都可以用內建 MCP 伺服器 `cm-feedback` 直接送出 Claude Manager 的 Bug 回報或功能建議，**不經使用者確認**（使用者的決定）。等於讓不可信的 Linux 決定何時把這台電腦的清理後記錄送出去，所以預設把範圍與次數收緊（[feedback.md](feedback.md)〈Claude 自己送出的回報〉）：
 
 | 做法 | 說明 |
 |---|---|
@@ -750,9 +779,9 @@ daemon 只在啟動請求裡說位置在哪裡（`storage`）。服務不採信 
 - **點名的跨帳號內容**：受組織監控的帳號只擋了自動送的（依路徑的路由與系統提醒）；被點名、全體與串裡的決定照樣把別的帳號的字與路徑帶進它的對話。
 - **共用儲存庫本身**：成員能寫入的檔案（hook 會執行的腳本、npm scripts）別的帳號之後可能執行，與既有的「可寫共用資料夾」風險相同（〈2026-10-14 審查結果〉#2）。使用者設定的交件、狀態與機器狀態指令是在這台電腦上執行，讀到這些檔案時後果是主機上的程式碼執行：選用不依賴可寫檔案的指令。
 
-## 2026-11-13 這台電腦上的 agent（派工給 Codex、Claude Code、Gemini CLI 與自訂程式）
+## 2026-11-13 這台電腦上的 agent（派工給 Codex、Claude Code、Gemini CLI、Antigravity CLI 與自訂程式）
 
-使用者決定（`docs/delegation.md`〈這台電腦上的 agent〉）：駕駛員除了派工給其他帳號，也能派工給使用者在這台電腦上登記的 agent；agent 以使用者的身分、不詢問、不沙盒地執行（Codex 的 `--dangerously-bypass-approvals-and-sandbox`、Claude Code 的 `--permission-mode bypassPermissions`、Gemini CLI 的 `--yolo`）。**這是刻意的信任邊界：駕駛員的 VM 可以要求 daemon 在這台電腦上，以使用者的身分、不設限地執行使用者登記的 agent。** 這等同使用者對那個 agent 的全部權限：使用者的檔案、鑰匙圈裡它拿得到的東西、它自己的登入與雲端帳號與用量，以及這台電腦上的 `cm`（daemon 的 socket 屬於使用者，agent 能用它操作任何帳號）。駕駛員被攻破或被誘導時，能經由任務文字讓 agent 做這些事中的任何一件。
+使用者決定（`docs/delegation.md`〈這台電腦上的 agent〉）：駕駛員除了派工給其他帳號，也能派工給使用者在這台電腦上登記的 agent；agent 以使用者的身分、不詢問、不沙盒地執行（Codex 的 `--dangerously-bypass-approvals-and-sandbox`、Claude Code 的 `--permission-mode bypassPermissions`、Gemini CLI 的 `--yolo`、Antigravity CLI 的 `--dangerously-skip-permissions`）。**這是刻意的信任邊界：駕駛員的 VM 可以要求 daemon 在這台電腦上，以使用者的身分、不設限地執行使用者登記的 agent。** 這等同使用者對那個 agent 的全部權限：使用者的檔案、鑰匙圈裡它拿得到的東西、它自己的登入與雲端帳號與用量，以及這台電腦上的 `cm`（daemon 的 socket 屬於使用者，agent 能用它操作任何帳號）。駕駛員被攻破或被誘導時，能經由任務文字讓 agent 做這些事中的任何一件。
 
 | 防線 | 說明 |
 |---|---|
@@ -768,7 +797,7 @@ daemon 只在啟動請求裡說位置在哪裡（`storage`）。服務不採信 
 | 上限 | 同時的任務數由使用者在成員卡設定（席位）。輸出每行 4 MiB、追蹤中的步驟 256 個、報告候選 1 MiB、自訂程式只留最後 64 KiB、stderr 只讀前 4 KiB；登記最多 32 個 agent |
 | 紀錄 | daemon 的 log 只記任務編號、agent id 與種類，不記任務文字、輸出、環境或 `--version` 的內容。檢查登入時 `claude auth status --json` 只讀 `loggedIn`，其餘（含 email）不保留 |
 | 讀帳號的模型清單 | daemon 在帳號的 Linux 裡問 Claude Code 同一個 `initialize`（`docs/engines.md`〈模型與思考強度〉），只在它執行中，不為此啟動 Linux。引數是固定的，不含任何人的文字；不送訊息、不留對話紀錄、不啟動使用者的 MCP 伺服器與 hook，組織的託管設定照樣生效。回答也帶帳號資料：只讀 `models`，其餘不讀、不記、不存；輸出最多 4 MiB、15 秒，在 Linux 裡也會結束它。清單的 id、名稱、強度照下一列的規則驗證，資料庫裡只有這份清單 |
-| 讀模型清單 | `team.agentOptions` 直接問 agent：Codex 的 `app-server`（`initialize`、`model/list`），Claude Code 的 stream-json `initialize`（`--strict-mcp-config`，不啟動使用者的 MCP 伺服器；不送任何訊息，不消耗用量）。Claude Code 的回應也帶帳號資料：只讀 `models`，其餘不讀、不記、不存。最多 15 秒、輸出最多 16 MiB，結束後整個程序樹一起結束；在新的暫存資料夾執行。清單內容不可信：模型 id 依模型名稱的字元限制驗證、強度只接受小寫字母開頭的一個詞（小寫英數字、`-`、`_`，20 字元內）、名稱與說明有長度上限並去掉控制字元，最多 64 個模型。駕駛員選的模型與強度必須在清單裡，所以 VM 仍只能從 agent 自己提供的值裡選，不能把任意文字變成引數。目錄裡的 CLI 執行它列出模型的固定指令，同樣在新的暫存資料夾、最多 15 秒，輸出最多 8 MiB、最多 3000 個模型；清單只幫忙選，手填的名稱照上面〈目錄裡的 agent CLI〉那一列檢查。輸出不寫進 log；會連密鑰一起印出來的（Kimi Code 的 `kimi provider list --json`）不執行。Claude Code 的設定裡若有在工作階段開始時執行的 hook，這次詢問可能觸發它；沒有使用 `--bare`，因為它改變登入方式 |
+| 讀模型清單 | `team.agentOptions` 直接問 agent：Codex 的 `app-server`（`initialize`、`model/list`），Claude Code 的 stream-json `initialize`（`--strict-mcp-config`，不啟動使用者的 MCP 伺服器；不送任何訊息，不消耗用量）。Claude Code 的回應也帶帳號資料：只讀 `models`，其餘不讀、不記、不存。最多 15 秒、輸出最多 16 MiB，結束後整個程序樹一起結束；在新的暫存資料夾執行。Antigravity CLI 執行 `agy models` 與 `agy --help`（在使用者的家目錄，各最多 15 秒，輸出只留 16 KiB）；Gemini CLI 沒有清單。清單內容不可信：模型 id 依模型名稱的字元限制驗證、強度只接受小寫字母開頭的一個詞（小寫英數字、`-`、`_`，20 字元內）、名稱與說明有長度上限並去掉控制字元，最多 64 個模型。駕駛員選的模型與強度必須在清單裡，所以 VM 仍只能從 agent 自己提供的值裡選，不能把任意文字變成引數。目錄裡的 CLI 執行它列出模型的固定指令，同樣在新的暫存資料夾、最多 15 秒，輸出最多 8 MiB、最多 3000 個模型；清單只幫忙選，手填的名稱照上面〈目錄裡的 agent CLI〉那一列檢查。輸出不寫進 log；會連密鑰一起印出來的（Kimi Code 的 `kimi provider list --json`）不執行。Claude Code 的設定裡若有在工作階段開始時執行的 hook，這次詢問可能觸發它；沒有使用 `--bare`，因為它改變登入方式 |
 
 已接受的殘留風險：
 
@@ -846,9 +875,9 @@ daemon 只在啟動請求裡說位置在哪裡（`storage`）。服務不採信 
 | 不能選擇執行什麼 | 要求只帶伺服器 id 與 cwd；指令、參數、環境、連線目標全部來自主機的設定。id 必須存在、沒有問題、對該帳號開著 |
 | Linux 能改的設定不用 | `.mcp.json` 的原始路徑或解開 symlink 後的路徑只要在任何帳號可寫的共用資料夾裡，就整個不提供（否則 Linux 能寫入任意指令、任意區網目的地，或用 `${…}` 把主機的環境變數夾帶出去）。user 與 local scope 的 `.claude.json` 也檢查是否可寫，包含自訂 `CLAUDE_CONFIG_DIR`；家目錄（2026-11-16 起可以共用）被可寫地共用時，`~/.claude.json` 裡的伺服器同樣整個不提供 |
 | 資料夾規則 | stdio 的 cwd 必須是乾淨的絕對 Linux 路徑；local／project scope 另須在該帳號的共用資料夾且適用於該專案，user／手動設定可從 VM 的家目錄使用；主機程式的工作目錄仍由主機設定決定 |
-| 上限 | 每段對話同時 16 條、每個帳號同時 128 條連線，每 250 ms 1 條新連線（可突發 128 條，被上限擋下的不算）；「對話」是 Linux 說的 `caller`，可以造假，沒有 `caller` 的連線只算帳號，所以保護這台電腦的是帳號上限、速度，以及整台電腦所有帳號合計最多 256 個 MCP 程式（只算在這台電腦上啟動程式的連線，forwarded 的 TCP 與 daemon 自己回答的不算）（2026-11-23）；hub 的控制行 64 KiB，無法解析的行超過 64 行就停掉 hub；連線一端結束後另一端最多 30 秒 |
+| 上限 | 每段對話同時 16 條，每 250 ms 1 條新連線（可突發 128 條）；沒有 `caller` 的連線，一個伺服器同時 128 條，速度和一段對話一樣；每個帳號同時 512 條連線，每 100 ms 1 條新連線（可突發 512 條）；被這幾個上限或速度擋下的，不花速度的額度。「對話」是 Linux 說的 `caller`，可以造假，所以保護這台電腦的是帳號上限、速度，以及 MCP 程式的數目：一個帳號最多 256 個，整台電腦所有帳號合計最多 384 個（只算在這台電腦上啟動程式的連線，forwarded 的 TCP 與 daemon 自己回答的不算）（2026-11-23；2026-12-31 使用者決定把帳號的連線從 128 條放寬到夠 64 段對話用，程式的兩個數隨之調整，讓一個帳號佔不走整台電腦的）；hub 的控制行 64 KiB，無法解析的行超過 64 行就停掉 hub；連線一端結束後另一端最多 30 秒 |
 | 環境不外流 | Linux 的環境變數不會帶到主機上的程式；stdio 伺服器的 env 值只留在主機。Windows 啟動 daemon 的環境白名單不分大小寫，保留 `Path`／`PATH`、`PATHEXT`，不放行其他秘密。主機程式與 VM 輔助程序的 stderr 只在 debug 等級記錄有上限的長度統計，不寫入內容 |
-| 機密 | 手動加入的值存在鑰匙圈（`mcp:<uuid>`），`mcp.list` 只回名稱；`Debug` 不印值；資料庫與 log 不含 env／header 的值；遠端連線需要的 header 值會寫入 VM 的 0600 設定檔；Codex 的不寫進檔案，只在 App 開始對話時交給它的服務，而且專案或使用者自己有同名的伺服器時整個不給：Codex 把幾層設定逐項合起來，否則值會送到那個網址去（`docs/codex.md`） |
+| 機密 | 手動加入的值存在鑰匙圈（`mcp:<uuid>`），`mcp.list` 只回名稱；`Debug` 不印值；資料庫與 log 不含 env／header 的值；遠端連線需要的 header 值會寫入 VM 的 0600 設定檔；Codex 的不寫進檔案，只在 App 開始對話時交給它的服務，而且專案或使用者自己有同名的伺服器時整個不給：Codex 把幾層設定逐項合起來，否則值會送到那個網址去（`docs/codex.md`）；Antigravity 的寫進我們外掛的 `mcp_config.json`（VM 的 0600 檔案），只有某個專案才有的伺服器隨對話交給它，不寫檔 |
 | SSH 方向不變 | hub 由 daemon 以 exec 工作階段啟動，每條連線由 daemon 開新的 exec channel；guest 主動開的 channel 仍一律拒絕 |
 | 子程序 | 經 `cm_platform::spawn_child`；macOS 上自己一個 process group，結束時整組停止並記在 `run/pids/`；Windows 由 job 停止整棵樹。客戶端 EOF 經 `attach` 的 stdout／stderr 關閉與 SSH `SessionEvent::Eof` 傳遞，先關主機 stdin，保留最後回應與有上限的結束等待，不依賴整條 SSH channel 先退出 |
 | 不算活動 | hub、連線與持久設定同步不會讓閒置的帳號一直開著；Linux 停止時所有連線與主機程式一起結束 |

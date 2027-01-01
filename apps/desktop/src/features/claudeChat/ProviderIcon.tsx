@@ -1,10 +1,14 @@
-import { CodeXml, type LucideIcon, type LucideProps, Sparkle } from 'lucide-react';
+import { CodeXml, type LucideIcon, type LucideProps, Orbit, Sparkle } from 'lucide-react';
 import type { Provider } from '@/ipc/types';
 import { classNames } from '@/ui/classNames';
 import styles from './ProviderIcon.module.css';
 
-/** The app's own marks, never the companies' logos. */
-const ICONS: Record<Provider, LucideIcon> = { claude: Sparkle, codex: CodeXml };
+/** Marks of the app's own, never the companies' logos (`THIRD-PARTY-NOTICES.md`). */
+const ICONS: Record<Provider, LucideIcon> = {
+  claude: Sparkle,
+  codex: CodeXml,
+  antigravity: Orbit,
+};
 
 interface ProviderIconProps extends LucideProps {
   provider: Provider;

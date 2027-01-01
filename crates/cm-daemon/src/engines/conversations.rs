@@ -109,17 +109,20 @@ impl Engines for DaemonEngines {
         let (record, handle) = crate::resolve::handle(&daemon, &instance.to_string()).await?;
         let is_running =
             handle.with_status(|status| matches!(status.state, InstanceState::Running));
-        let seen = match handle.account() {
-            Some(account) if is_running => account.read_engines().await.ok(),
-            _ => handle.with_status(|status| status.engines.as_deref().cloned()),
+        let command = record.command();
+        let refused = match handle.account() {
+            Some(account) if is_running => {
+                let read = account.reread_engines().await.ok();
+                read.and_then(|reading| {
+                    let engine = reading.engines.resolve(engine, record.engine);
+                    reading.refusal(engine, &command)
+                })
+            }
+            _ => {
+                let seen = handle.with_status(|status| status.engines.as_deref().cloned());
+                seen.and_then(|seen| refusal(&seen, seen.resolve(engine, record.engine), &command))
+            }
         };
-        let Some(seen) = seen else {
-            return Ok(());
-        };
-        let engine = seen.resolve(engine, record.engine);
-        match refusal(&seen, engine, &record.command()) {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        refused.map_or(Ok(()), Err)
     }
 }

@@ -143,6 +143,7 @@ pub async fn start_held(
     let params = AttachTerminal {
         session: params,
         host: Some(host),
+        stops_work: false,
     };
     let (accepted, welcome, control, events) = open::<TerminalAttach, _>(options, params).await?;
     Ok(HeldSession {

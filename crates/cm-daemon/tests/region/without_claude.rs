@@ -36,6 +36,7 @@ async fn running_with(
     let new = NewInstance {
         has_claude: providers.contains(&Provider::Claude),
         has_codex: providers.contains(&Provider::Codex),
+        has_antigravity: providers.contains(&Provider::Antigravity),
         ..new_account(name, Some(proxy))
     };
     let created = client.call::<method::InstanceCreate>(new).await.unwrap();
@@ -146,7 +147,10 @@ async fn a_look_for_the_agents_somebody_picks_asks_for_nobody_else() {
             assert_eq!(seen, TOKYO.ip, "{others:?}");
         }
         assert_eq!(asks(&socks), before);
-        for with_claude in [vec![Provider::Claude], Provider::ALL.to_vec()] {
+        for with_claude in [
+            vec![Provider::Claude],
+            vec![Provider::Claude, Provider::Codex],
+        ] {
             let seen = seen_by(&client, &socks, saved, &with_claude).await;
             assert_eq!(seen, BERLIN.ip, "{with_claude:?}");
         }
@@ -165,7 +169,7 @@ async fn the_exit_is_looked_at_again_once_claude_goes_and_once_it_is_back() {
     let client = window(&daemon).await;
     let socks = by_site().await;
     let proxy = proxy(&client, "By site", socks.address()).await;
-    let account = running_with(&client, "Work", proxy, &Provider::ALL).await;
+    let account = running_with(&client, "Work", proxy, &[Provider::Claude, Provider::Codex]).await;
     assert_eq!(account.environment, BERLIN.environment());
 
     let instance = account.id.to_string();

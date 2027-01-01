@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { saidProvider } from '@/features/claudeChat/provider';
-import type { TerminalTab } from '@/features/terminal/terminalStore';
+import type { ContinuedConversation, TerminalTab } from '@/features/terminal/terminalStore';
 import type { IndexedConversation, IndexedProject } from '@/ipc/types';
 import { rowProvider } from './rowProvider';
 import { filterTree, firstFound, firstPage, moreKey, nextPage, pageOf } from './sidebarFilter';
@@ -13,6 +13,7 @@ import {
   type SidebarTree,
   type TreeInputs,
   tabsInOrder,
+  tabsOf,
 } from './sidebarTree';
 import { visibleConversations } from './useSidebarData';
 
@@ -67,6 +68,15 @@ function tab(name: string, patch: Partial<TerminalTab> = {}): TerminalTab {
   };
 }
 
+/** A tab in which conversation `n` goes on as a terminal too. */
+function terminal(
+  name: string,
+  { n = 1, provider = 'codex', ...patch }: Partial<TerminalTab> & { n?: number } = {},
+) {
+  const continues: ContinuedConversation = { provider, session: id(n), folder: APP };
+  return { tab: tab(name, { kind: 'shell', chat: false, continues, ...patch }), session: null };
+}
+
 function build(patch: Partial<TreeInputs>): SidebarTree {
   return buildSidebarTree({
     tabs: [],
@@ -79,6 +89,19 @@ function build(patch: Partial<TreeInputs>): SidebarTree {
 }
 
 const keys = (nodes: readonly SidebarNode[]) => nodes.map((node) => node.key);
+/** Every row, each with those under it after it. */
+const rows = (tree: SidebarTree) =>
+  keys(
+    [...tree.pinned, ...tree.projects.flatMap(({ roots }) => roots)].flatMap((node) => [
+      node,
+      ...descendants(node),
+    ]),
+  );
+/** The tabs the row stands for; null where there is no such row. */
+const tabsAt = (tree: SidebarTree, key: string) => {
+  const node = tree.byKey.get(key);
+  return node ? tabsOf(node).map((each) => each.id) : null;
+};
 
 describe('the sidebar tree', () => {
   it('groups conversations by project in the daemon’s order, newest first in each', () => {
@@ -161,25 +184,54 @@ describe('the sidebar tree', () => {
     expect(tabsInOrder(inOrder(['a', 'other', 'b']))).toEqual(first);
   });
 
-  it('nests sub-sessions by the app’s links, its own winning over the daemon’s, at any depth', () => {
+  it('nests what the daemon lists as it says, not as the app’s links do, at any depth', () => {
     const tree = build({
       conversations: [
         conversation(1),
-        conversation(2, { parent: id(9) }),
+        conversation(2, { parent: id(1) }),
         conversation(3, { parent: id(2) }),
-        conversation(4, { project: SITE, cwd: SITE }),
+        conversation(4, { project: SITE, cwd: SITE, parent: id(3) }),
+        conversation(5),
+        conversation(6, { parent: id(9) }),
       ],
       projects: [project(APP, 1), project(SITE, 4)],
+      // One moved since, one taken out since, and one whose parent is gone.
       links: new Map([
-        [id(2), id(1)],
-        [id(4), id(3)],
+        [id(2), id(5)],
+        [id(5), id(1)],
+        [id(6), id(1)],
       ]),
     });
-    expect(keys(tree.projects[0]?.roots ?? [])).toEqual([id(1)]);
+    expect(keys(tree.projects[0]?.roots ?? [])).toEqual([id(1), id(5), id(6)]);
     const root = tree.byKey.get(id(1));
     expect(root && keys(descendants(root))).toEqual([id(2), id(3), id(4)]);
     // Its folder has nothing left at the top, so it is not listed.
     expect(tree.projects.map((group) => group.path)).toEqual([APP]);
+  });
+
+  it('has every tab of a listed conversation where the daemon does, whatever the tab says', () => {
+    const tree = build({
+      tabs: [
+        { tab: tab('other'), session: id(1) },
+        { tab: tab('a', { parent: 'other' }), session: id(3) },
+        { tab: tab('b', { parent: 'other' }), session: id(3) },
+        { tab: tab('c', { parent: 'other' }), session: id(4) },
+        { tab: tab('d', { parent: 'other' }), session: id(4) },
+      ],
+      conversations: [
+        conversation(1),
+        conversation(2),
+        conversation(3, { parent: id(2) }),
+        conversation(4),
+      ],
+      projects: [project(APP, 1)],
+      links: new Map([
+        [id(3), id(1)],
+        [id(4), id(1)],
+      ]),
+    });
+    expect(keys(tree.byKey.get(id(2))?.children ?? []).sort()).toEqual([id(3), 'tab:b']);
+    expect(keys(tree.projects[0]?.roots ?? [])).toEqual(['tab:d', id(1), id(2), id(4)]);
   });
 
   it('nests a tab under the tab it was started from', () => {
@@ -204,13 +256,9 @@ describe('the sidebar tree', () => {
       tabs: [
         { tab: tab('parent', own), session: id(1) },
         { tab: tab('child', { ...other, parent: 'parent' }), session: id(2) },
+        { tab: tab('linked', other), session: id(4) },
       ],
-      conversations: [
-        conversation(1, own),
-        conversation(2, other),
-        conversation(3, { ...other, parent: id(1) }),
-        conversation(4, other),
-      ],
+      conversations: [conversation(1, own), conversation(3, { ...other, parent: id(1) })],
       projects: [project(APP, 1)],
       links: new Map([[id(4), id(1)]]),
     });
@@ -218,24 +266,6 @@ describe('the sidebar tree', () => {
     expect(keys(under).sort()).toEqual([id(2), id(3), id(4)]);
     const whose = under.map((node) => (node.kind === 'conversation' ? rowProvider(node) : null));
     expect(whose).toEqual([to, to, to]);
-  });
-
-  it('puts a terminal under the conversation that goes on in it, its chat open or not', () => {
-    const continues = { provider: 'codex', session: id(1), folder: APP } as const;
-    const terminal = {
-      tab: tab('terminal', { kind: 'shell', chat: false, continues }),
-      session: null,
-    };
-    const listed = { conversations: [conversation(1)], projects: [project(APP, 1)] };
-    const open = build({ ...listed, tabs: [{ tab: tab('chat'), session: id(1) }, terminal] });
-    expect(keys(open.projects[0]?.roots ?? [])).toEqual([id(1)]);
-    expect(open.parentOf.get('tab:terminal')).toBe(id(1));
-    expect(tabsInOrder(open)).toEqual(['chat', 'terminal']);
-    const closed = build({ ...listed, tabs: [terminal] });
-    expect(closed.parentOf.get('tab:terminal')).toBe(id(1));
-    // A conversation the list does not have yet: a row of its own.
-    const unknown = build({ tabs: [terminal] });
-    expect(keys(unknown.projects[0]?.roots ?? [])).toEqual(['tab:terminal']);
   });
 
   it('keeps a sub-session under the conversation it came from once that one’s tab is closed', () => {
@@ -257,10 +287,23 @@ describe('the sidebar tree', () => {
     });
     expect(tree.parentOf.get(id(3))).toBe(id(2));
     expect(tree.parentOf.get(id(2))).toBe(id(1));
+    // One the daemon has yet to list too, by the app's link.
+    const unlisted = {
+      conversations: [conversation(1), conversation(2, { parent: id(1) }), conversation(4)],
+      projects: [project(APP, 1)],
+      links: new Map([[id(3), id(2)]]),
+    };
+    const movedUp = build({
+      ...unlisted,
+      tabs: [
+        { tab: tab('first'), session: id(1) },
+        { tab: tab('last', { parent: 'first' }), session: id(3) },
+      ],
+    });
+    expect(movedUp.parentOf.get(id(3))).toBe(id(2));
     // A tab under another conversation than the one its session came from stays where it is.
     const moved = build({
-      ...nested,
-      conversations: [...nested.conversations, conversation(4)],
+      ...unlisted,
       tabs: [
         { tab: tab('other'), session: id(4) },
         { tab: tab('last', { parent: 'other' }), session: id(3) },
@@ -269,18 +312,47 @@ describe('the sidebar tree', () => {
     expect(moved.parentOf.get(id(3))).toBe(id(4));
   });
 
-  it('never makes a loop of links', () => {
-    const tree = build({
-      conversations: [conversation(1), conversation(2)],
+  it('keeps open sub-sessions with a tab that went on in a new session till the list does', () => {
+    const child = { tab: tab('child', { parent: 'parent' }), session: id(2) };
+    const behind = {
+      tabs: [{ tab: tab('parent'), session: id(4) }, child],
+      conversations: [
+        conversation(1),
+        conversation(2, { parent: id(1) }),
+        conversation(3, { parent: id(1) }),
+      ],
       projects: [project(APP, 1)],
+    };
+    const wentOn = new Map([[id(1), 'parent']]);
+    const tree = build({ ...behind, wentOn });
+    expect(tree.parentOf.get(id(2))).toBe(id(4));
+    // One that is not open stays with the session it was started in.
+    expect(tree.parentOf.get(id(3))).toBe(id(1));
+    // Later the list means that session itself, as it does once the tab is closed.
+    expect(build(behind).parentOf.get(id(2))).toBe(id(1));
+    expect(build({ ...behind, tabs: [child], wentOn }).parentOf.get(id(2))).toBe(id(1));
+  });
+
+  it('never makes a loop, of what the daemon says or of the app’s links', () => {
+    const listed = build({
+      conversations: [conversation(1, { parent: id(2) }), conversation(2, { parent: id(1) })],
+      projects: [project(APP, 1)],
+    });
+    const unlisted = build({
+      tabs: [
+        { tab: tab('a'), session: id(1) },
+        { tab: tab('b'), session: id(2) },
+      ],
       links: new Map([
         [id(1), id(2)],
         [id(2), id(1)],
       ]),
     });
-    const all = [...tree.byKey.values()];
-    expect(all.every((node) => !descendants(node).includes(node))).toBe(true);
-    expect(tree.projects[0]?.roots).toHaveLength(1);
+    for (const tree of [listed, unlisted]) {
+      const all = [...tree.byKey.values()];
+      expect(all.every((node) => !descendants(node).includes(node))).toBe(true);
+      expect(tree.projects[0]?.roots).toHaveLength(1);
+    }
   });
 
   it('takes pinned conversations from every project to the top, in the order they were pinned', () => {
@@ -321,6 +393,96 @@ describe('the sidebar tree', () => {
     const node = tree.byKey.get(id(1));
     expect(node?.kind === 'conversation' && node.isLinuxOnly).toBe(true);
     expect(tree.projects[0]?.isLinuxOnly).toBe(true);
+  });
+});
+
+describe('a conversation that goes on in a terminal too', () => {
+  const listed = { conversations: [conversation(1)], projects: [project(APP, 1)] };
+  const chat = { tab: tab('chat'), session: id(1) };
+
+  it.each(['codex', 'claude'] as const)(
+    'is one row of both tabs, its chat open or not, whoever it is with: %s',
+    (provider) => {
+      const beside = terminal('terminal', { provider });
+      const open = build({ ...listed, tabs: [beside, chat] });
+      expect(rows(open)).toEqual([id(1)]);
+      expect(tabsAt(open, id(1))).toEqual(['chat', 'terminal']);
+      expect(open.byKey.has('tab:terminal')).toBe(false);
+      expect(tabsInOrder(open)).toEqual(['chat', 'terminal']);
+
+      const closed = build({ ...listed, tabs: [beside] });
+      expect(rows(closed)).toEqual([id(1)]);
+      expect(tabsAt(closed, id(1))).toEqual(['terminal']);
+      expect(tabsInOrder(closed)).toEqual(['terminal']);
+    },
+  );
+
+  it('is one row too before the list has read of it, by its open chat', () => {
+    const tree = build({ tabs: [chat, terminal('terminal')] });
+    expect(rows(tree)).toEqual([id(1)]);
+    expect(tabsAt(tree, id(1))).toEqual(['chat', 'terminal']);
+  });
+
+  it('leaves a terminal its own row where the conversation is not listed, as once deleted', () => {
+    const tree = build({ ...listed, tabs: [terminal('terminal', { n: 2 })] });
+    expect(rows(tree)).toEqual(['tab:terminal', id(1)]);
+    expect(tabsAt(tree, id(1))).toEqual([]);
+    expect(tabsInOrder(tree)).toEqual(['terminal']);
+  });
+
+  it('has the terminal that runs beside it, and a second one under it', () => {
+    const ended = terminal('ended', { phase: 'exited' });
+    for (const tabs of [
+      [chat, ended, terminal('running')],
+      [terminal('running'), ended, chat],
+    ]) {
+      const tree = build({ ...listed, tabs });
+      expect(tabsAt(tree, id(1))).toEqual(['chat', 'running']);
+      expect(rows(tree)).toEqual([id(1), 'tab:ended']);
+      expect(tree.parentOf.get('tab:ended')).toBe(id(1));
+      // Every tab, or the order would not be taken over.
+      expect(tabsInOrder(tree)).toEqual(['chat', 'running', 'ended']);
+    }
+  });
+
+  it('keeps the same of two that ended, whatever order they stand in', () => {
+    const [a, b] = [terminal('a', { phase: 'exited' }), terminal('b', { phase: 'failed' })];
+    for (const tabs of [
+      [chat, a, b],
+      [chat, b, a],
+    ]) {
+      const tree = build({ ...listed, tabs });
+      expect(tabsAt(tree, id(1))).toEqual(['chat', 'a']);
+      expect(tabsInOrder(tree)).toEqual(['chat', 'a', 'b']);
+    }
+  });
+
+  it('has shells beside it and under it as ever, one under its terminal too', () => {
+    const shell = (name: string, parent?: string) => ({
+      tab: tab(name, { kind: 'shell', chat: false, ...(parent ? { parent } : {}) }),
+      session: null,
+    });
+    const tree = build({
+      ...listed,
+      tabs: [
+        chat,
+        terminal('terminal'),
+        shell('nested', 'chat'),
+        shell('low', 'terminal'),
+        shell('own'),
+      ],
+    });
+    expect(rows(tree)).toEqual(['tab:own', id(1), 'tab:nested', 'tab:low']);
+    expect(tabsAt(tree, 'tab:own')).toEqual(['own']);
+    expect(tabsAt(tree, id(1))).toEqual(['chat', 'terminal']);
+  });
+
+  it('stays among the pinned, with no row in its project', () => {
+    const tree = build({ ...listed, tabs: [terminal('terminal')], pins: new Map([[id(1), 0]]) });
+    expect(keys(tree.pinned)).toEqual([id(1)]);
+    expect(rows(tree)).toEqual([id(1)]);
+    expect(tree.projects).toEqual([]);
+    expect(tabsInOrder(tree)).toEqual(['terminal']);
   });
 });
 
@@ -420,12 +582,20 @@ describe('conversations that ran headless', () => {
     conversation(3, { isHeadless: true }),
   ];
 
+  const sessions = (list: readonly { session: string }[]) => list.map((item) => item.session);
+
   it('are left out unless asked for, or held by a tab', () => {
-    const sessions = (list: readonly { session: string }[]) => list.map((item) => item.session);
     expect(sessions(visibleConversations(all, [], false))).toEqual([id(1)]);
     expect(sessions(visibleConversations(all, [{ tab: tab('t'), session: id(3) }], false))).toEqual(
       [id(1), id(3)],
     );
     expect(visibleConversations(all, [], true)).toBe(all);
+  });
+
+  it('stay while they go on in a terminal, whose row they are', () => {
+    const open = [terminal('terminal', { n: 3 })];
+    const conversations = visibleConversations(all, open, false);
+    expect(sessions(conversations)).toEqual([id(1), id(3)]);
+    expect(rows(build({ tabs: open, conversations }))).toEqual([id(1), id(3)]);
   });
 });

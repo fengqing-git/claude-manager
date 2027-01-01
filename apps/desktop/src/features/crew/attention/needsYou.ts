@@ -34,7 +34,7 @@ export class WorkersWatch {
   private before: Map<string, CrewWorker['state']> | null = null;
 
   /** Workers that just became unavailable; the first list says only how things are. */
-  changed(workers: readonly CrewWorker[]): CrewWorker[] {
+  changed<Worker extends CrewWorker>(workers: readonly Worker[]): Worker[] {
     const before = this.before;
     this.before = new Map(workers.map((worker) => [workerKey(worker.worker), worker.state]));
     if (!before) return [];

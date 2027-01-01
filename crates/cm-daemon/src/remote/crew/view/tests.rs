@@ -23,7 +23,7 @@ async fn viewing() -> (Fixture, View) {
         crew2: true,
         crew3: false,
         crew4: false,
-        codex: false,
+        known: cm_remote::api::KnownProviders::default(),
     };
     (fixture, view)
 }

@@ -34,6 +34,9 @@ fn fields(error: &InstanceError) -> (&'static str, Option<&'static str>, Option<
         InstanceError::CopyRestricted => ("copy_restricted", None, None),
         InstanceError::CodexWorktreesLeftOut(_) => ("codex_worktrees_left_out", None, None),
         InstanceError::CodexSignInInKeyring => ("codex_sign_in_in_keyring", None, None),
+        InstanceError::AgyWorktreesLeftOut(_) => ("agy_worktrees_left_out", None, None),
+        InstanceError::AgySignInInKeyring => ("agy_sign_in_in_keyring", None, None),
+        InstanceError::AgySignInGoesAlong => ("agy_sign_in_goes_along", None, None),
         InstanceError::NotEnoughHostDisk { .. } => ("not_enough_host_disk", None, None),
         InstanceError::NotCreated => ("not_created", None, None),
         InstanceError::DiskLocationMissing { source, .. } => {

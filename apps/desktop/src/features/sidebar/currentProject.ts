@@ -6,7 +6,7 @@ import {
   useOpenedTab,
 } from '@/features/workspace/currentFolder';
 import { projectKey } from './projectPaths';
-import { descendants, isTaskRow, type SidebarTree } from './sidebarTree';
+import { descendants, isTaskRow, type SidebarTree, tabsOf } from './sidebarTree';
 import type { SidebarExpansion } from './useSidebarExpansion';
 
 /**
@@ -29,8 +29,7 @@ export function currentProjectKey(
   const isOnScreen =
     onScreen !== undefined &&
     !isTaskRow(onScreen) &&
-    onScreen.tab !== null &&
-    projectKey(onScreen.tab.cwd) === key;
+    tabsOf(onScreen).some((tab) => projectKey(tab.cwd) === key);
   return isOnScreen ? onScreen.project : key;
 }
 

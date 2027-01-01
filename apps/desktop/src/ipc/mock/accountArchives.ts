@@ -1,3 +1,4 @@
+import { providersOf } from '@/features/claudeChat/provider';
 import { apiError, DaemonError } from '../errors';
 import type { MethodName } from '../methods';
 import type {
@@ -10,15 +11,19 @@ import type {
   OpenAccountArchive,
 } from '../types';
 import { copyRestricted, isExportRestricted, type MockSeatArchive } from './copyRestriction';
+import type { MockInstance } from './fixtures';
 import { fromUrl } from './fromUrl';
 import type { MockRuntime } from './runtime';
 
 /**
- * What of its Codex keeps an account from being exported just so: `worktrees` that would stay
+ * What of an agent keeps an account from being exported just so: `worktrees` that would stay
  * behind, until the person agrees, or a sign-in in its Linux's `keyring`.
  */
 export const MOCK_CODEX_STAYS = ['worktrees', 'keyring'] as const;
 export type MockCodexStays = (typeof MOCK_CODEX_STAYS)[number];
+/** `ownSignIn`: the person's, to an agy that the app never put there. */
+export const MOCK_AGY_STAYS = [...MOCK_CODEX_STAYS, 'ownSignIn'] as const;
+export type MockAgyStays = (typeof MOCK_AGY_STAYS)[number];
 
 const GB = 1024 ** 3;
 /** The daemon reports at most four times a second. */
@@ -58,9 +63,12 @@ export class MockArchives {
   seatArchive: MockSeatArchive = null;
   /** `?codexStays=worktrees` in the preview. */
   codexStays: MockCodexStays | null;
+  /** `?agyStays=worktrees`: the same of its Antigravity. */
+  agyStays: MockAgyStays | null;
 
   constructor(private readonly runtime: MockRuntime) {
     this.codexStays = fromUrl('codexStays', MOCK_CODEX_STAYS);
+    this.agyStays = fromUrl('agyStays', MOCK_AGY_STAYS);
   }
 
   handlers(): Partial<Record<MethodName, (params: never) => unknown>> {
@@ -95,6 +103,7 @@ export class MockArchives {
         apiError('codex_worktrees_left_out', 'a copy leaves 3 worktrees of Codex behind', count),
       );
     }
+    this.refuseAgy(params);
     await this.run(params.operation, rest, EXPORT);
     // The worker reads the seat off the disk too; what it packed is thrown away.
     refusal();
@@ -103,6 +112,35 @@ export class MockArchives {
       summary: this.summary(params.path),
       leftOut: { kinds: [], sites: [] },
     };
+  }
+
+  private refuseAgy(params: CreateAccountArchive): void {
+    const { withoutAntigravityWorktrees, withAntigravitySignIn } = params;
+    const provider = 'Antigravity';
+    if (this.agyStays === 'ownSignIn' && !withAntigravitySignIn) {
+      throw new DaemonError(
+        apiError('provider_sign_in_goes_along', 'a copy takes a sign-in to agy along', {
+          provider,
+        }),
+      );
+    }
+    if (this.agyStays === 'keyring') {
+      throw new DaemonError(
+        apiError('provider_sign_in_in_keyring', "agy keeps its sign-in in the account's keyring", {
+          provider,
+        }),
+      );
+    }
+    if (this.agyStays === 'worktrees' && !withoutAntigravityWorktrees) {
+      const folder = '~/.gemini/antigravity-cli/worktrees';
+      throw new DaemonError(
+        apiError('provider_worktrees_left_out', "a copy leaves 2 of agy's worktrees behind", {
+          provider,
+          count: '2',
+          folder,
+        }),
+      );
+    }
   }
 
   private async inspect(params: OpenAccountArchive): Promise<AccountArchiveSummary> {
@@ -129,8 +167,9 @@ export class MockArchives {
 
   private summary(path: string): AccountArchiveSummary {
     const { instances } = this.runtime.state;
-    // One with Codex, where there is any: such a copy says more.
-    const instance = (instances.find((each) => each.instance.hasCodex) ?? instances[0])?.instance;
+    // One with several agents, where there is any: such a copy says more.
+    const most = (each: MockInstance) => providersOf(each.instance).length;
+    const instance = instances.toSorted((one, other) => most(other) - most(one))[0]?.instance;
     return {
       schema: 3,
       platform: 'macos',
@@ -149,6 +188,7 @@ export class MockArchives {
       externalFolders: [],
       hasClaude: instance?.hasClaude ?? true,
       hasCodex: instance?.hasCodex ?? false,
+      hasAntigravity: instance?.hasAntigravity ?? false,
     };
   }
 

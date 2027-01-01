@@ -15,6 +15,7 @@ export type ConversationAction =
   | 'copyPath'
   | 'copySession'
   | 'close'
+  | 'closeTerminal'
   | 'closeWithSubSessions'
   | 'closeOthers'
   | 'delete';
@@ -28,10 +29,13 @@ export interface ConversationFacts {
   /** Something was said, so Claude Code keeps a record of it. */
   hasTranscript: boolean;
   isPinned: boolean;
-  /** The tab holding it: its session runs, ended, or there is none. */
+  /** The tab holding it, else its terminal's: its session runs, ended, or there is no tab. */
   tab: 'live' | 'ended' | null;
+  /** It goes on in a terminal beside its chat, which can close alone. */
+  hasTerminalBeside: boolean;
   /** Open tabs nested under it. */
   hasOpenSubSessions: boolean;
+  /** The rows with a tab open, but those under it; a conversation's two sides are one. */
   tabCount: number;
   isAccountRunning: boolean;
   /** Kept only in Linux: nothing on this computer to show in Finder. */
@@ -80,6 +84,7 @@ export function conversationGroups(facts: ConversationFacts): MenuEntry<Conversa
   }
   if (facts.tab !== null) {
     tabs.push(entry('close'));
+    if (facts.hasTerminalBeside) tabs.push(entry('closeTerminal'));
     if (facts.hasOpenSubSessions) tabs.push(entry('closeWithSubSessions'));
     tabs.push(entry('closeOthers', facts.tabCount < 2));
   }

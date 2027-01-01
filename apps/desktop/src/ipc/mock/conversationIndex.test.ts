@@ -76,4 +76,43 @@ describe('the mock conversation index', () => {
     expect(after.conversations.find((item) => item.session === child)?.parent).toBeUndefined();
     dispose();
   });
+
+  it('fills in only what the account never heard, and never what was taken out', async () => {
+    const { client, dispose } = sample();
+    const [child, first, second] = [mockSessionId(7), mockSessionId(4), mockSessionId(1)] as const;
+    const link = (parent: string | null) =>
+      client.call('conversations.link', {
+        instance: ids.work,
+        session: child,
+        parent,
+        title: null,
+      });
+    const fillIn = (parent: string, title: string | null) =>
+      client.call('conversations.fillInLinks', {
+        instance: ids.work,
+        links: [{ session: child, parent, title }],
+      });
+    const indexed = async () => {
+      const { conversations } = await client.call('conversations.index', { instance: ids.work });
+      return conversations.find((item) => item.session === child);
+    };
+    await fillIn(first, '升級');
+    expect(await indexed()).toMatchObject({ parent: first, givenTitle: '升級' });
+    await link(second);
+    await fillIn(first, null);
+    // The title it was started with stays where none is given.
+    expect(await indexed()).toMatchObject({ parent: second, givenTitle: '升級' });
+    await expect(
+      client.call('conversations.link', {
+        instance: ids.work,
+        session: second,
+        parent: child,
+        title: null,
+      }),
+    ).rejects.toMatchObject({ apiError: { code: 'invalid_request' } });
+    await link(null);
+    await fillIn(first, null);
+    expect((await indexed())?.parent).toBeUndefined();
+    dispose();
+  });
 });

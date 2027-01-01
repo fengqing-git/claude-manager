@@ -66,7 +66,6 @@ pub(crate) fn role() -> RoleSpec {
         tty: None,
         env: TerminalEnv::default(),
         clipboard: false,
-        sub_session: false,
         server: None,
         own_env: Vec::new(),
         engine: SessionEngine::default(),

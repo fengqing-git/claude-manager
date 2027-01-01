@@ -13,14 +13,15 @@ import { RewindQuestion, useRunningTasks } from '../rewind/RewindQuestion';
 import { type RewindPoint, rewind, rewindPointAfter, rewindPointAt } from '../rewind/rewindActions';
 import { useTabProvider } from '../tabProvider';
 import { useIsBranchingUnsupported } from '../viewer/useEngineLimits';
-import { type BranchPoint, branch, type Draft, pointAfter } from './branchActions';
+import { type BranchPoint, branch, pointAfter, type ReadDraft } from './branchActions';
 import { ForkQuestion, takesTurnAlong } from './ForkQuestion';
+import { tellNotBranched } from './notBranched';
 
 const COPIED_MS = 1600;
 const NO_ITEMS: readonly ChatItem[] = [];
 
 /** A running conversation can be gone back in; one being read from the history cannot. */
-export const BranchContext = createContext<{ readDraft: () => Draft | null } | null>(null);
+export const BranchContext = createContext<{ readDraft: ReadDraft } | null>(null);
 
 export type ActionTarget =
   | { kind: 'prompt'; id: string; ref: string | undefined }
@@ -85,7 +86,7 @@ function EditButton({
   tabId: string;
   point: RewindPoint;
   isDisabled: boolean;
-  readDraft: () => Draft | null;
+  readDraft: ReadDraft;
   onWorking: (isWorking: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -96,13 +97,7 @@ function EditButton({
   const run = async () => {
     onWorking(true);
     try {
-      if ((await rewind(tabId, point, 'conversation', readDraft(), 'edit')) === 'failed') {
-        showToast({
-          title: t('chat.branch.failed'),
-          description: t('chat.branch.failedLead'),
-          tone: 'warn',
-        });
-      }
+      tellNotBranched(await rewind(tabId, point, 'conversation', readDraft, 'edit'), t);
     } finally {
       onWorking(false);
     }
@@ -158,13 +153,7 @@ function ForkButton({
   const run = async (at: BranchPoint) => {
     onWorking(true);
     try {
-      if ((await branch(tabId, at, 'fork', target.kind, null)) === 'failed') {
-        showToast({
-          title: t('chat.branch.failed'),
-          description: t('chat.branch.failedLead'),
-          tone: 'warn',
-        });
-      }
+      tellNotBranched(await branch(tabId, at, 'fork', target.kind, null), t);
     } finally {
       onWorking(false);
     }

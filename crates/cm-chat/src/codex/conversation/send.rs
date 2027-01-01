@@ -15,6 +15,7 @@ use super::plan::Yes;
 use super::steer::Steered;
 use super::timers::Purpose;
 use super::{CodexConversation, Phase};
+use crate::codex::address::without_address;
 use crate::codex::rows::mark_relayed;
 use crate::codex::slash::{self, Order};
 use crate::codex::wire::{list, seconds, text};
@@ -376,7 +377,7 @@ impl CodexConversation {
 
     /// The server refused what is on its way.
     pub(super) fn not_taken(&mut self, error: &Value) {
-        let detail = text(error, "message").unwrap_or_default().to_owned();
+        let detail = without_address(text(error, "message").unwrap_or_default());
         self.send_failed(notice::SUBMIT_FAILED, with_detail(&detail));
     }
 

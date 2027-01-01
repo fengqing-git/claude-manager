@@ -171,6 +171,39 @@ fn what_of_codex_stops_a_copy_is_named_and_never_blamed_on_space() {
 }
 
 #[test]
+fn what_of_antigravity_stops_a_copy_names_it_and_is_never_blamed_on_space() {
+    use crate::runtime::real::mapping::export_error;
+    use cm_instance::InstanceError;
+    use cm_proto::ErrorCode;
+
+    let worktrees = InstanceError::AgyWorktreesLeftOut(3);
+    let keyring = InstanceError::AgySignInInKeyring;
+    let goes_along = InstanceError::AgySignInGoesAlong;
+    for available in [None, Some(0), Some(u64::MAX)] {
+        let error = export_error(&worktrees, false, available);
+        assert_eq!(error.code, ErrorCode::ProviderWorktreesLeftOut);
+        assert_eq!(error.param("provider"), Some("Antigravity"));
+        assert_eq!(error.param("count"), Some("3"));
+        assert_eq!(
+            error.param("folder"),
+            Some("~/.gemini/antigravity-cli/worktrees")
+        );
+        for (found, code) in [
+            (&keyring, ErrorCode::ProviderSignInInKeyring),
+            (&goes_along, ErrorCode::ProviderSignInGoesAlong),
+        ] {
+            let error = export_error(found, false, available);
+            assert_eq!(error.code, code);
+            assert_eq!(error.param("provider"), Some("Antigravity"));
+        }
+    }
+    for error in [worktrees, keyring, goes_along] {
+        let cancelled = export_error(&error, true, None).code;
+        assert_eq!(cancelled, ErrorCode::Cancelled);
+    }
+}
+
+#[test]
 fn a_damaged_linux_file_system_is_named_as_such_and_never_blamed_on_space() {
     use crate::runtime::real::mapping::export_error;
     use cm_instance::InstanceError;

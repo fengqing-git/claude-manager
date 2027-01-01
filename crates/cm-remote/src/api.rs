@@ -49,6 +49,7 @@ mod error;
 mod event;
 mod followed;
 mod granted;
+mod known;
 mod lenient;
 pub mod limits;
 mod list;
@@ -57,6 +58,7 @@ mod method;
 mod needs;
 mod notification;
 mod options;
+mod providers;
 mod quota;
 mod rate;
 mod seen;
@@ -168,9 +170,9 @@ pub use needs::{
 pub use notification::{NotificationKind, NotificationPrefs};
 pub use options::{AccountOptions, AccountOptionsQuery, ModeChoice};
 pub use quota::{
-    AccountQuota, CODEX_FIVE_HOUR, CODEX_OTHER, CODEX_WEEKLY, CODEX_WORKSPACE, MAX_QUOTA_KIND_LEN,
-    MAX_QUOTA_WINDOWS, NEARLY_FULL_FIVE_HOUR_PERCENT, NEARLY_FULL_WEEKLY_PERCENT, QuotaSpan,
-    QuotaState, QuotaWindow, is_quota_kind, quota_model,
+    ANTIGRAVITY_WINDOW, AccountQuota, CODEX_FIVE_HOUR, CODEX_OTHER, CODEX_WEEKLY, CODEX_WORKSPACE,
+    MAX_QUOTA_KIND_LEN, MAX_QUOTA_WINDOWS, NEARLY_FULL_FIVE_HOUR_PERCENT,
+    NEARLY_FULL_WEEKLY_PERCENT, QuotaSpan, QuotaState, QuotaWindow, is_quota_kind, quota_model,
 };
 pub use rate::{RateClass, RateLimits};
 pub use seen::SeenDigest;
@@ -201,6 +203,8 @@ pub use chat::{
 };
 pub use dispatch::NOT_YET;
 pub use granted::Granted;
+pub use known::KnownProviders;
+pub use providers::{AccountProvider, ProviderStanding, ProviderSummary};
 
 /// The version of this contract, which the channel's version agreement settles.
 pub const API_VERSION: u16 = 1;

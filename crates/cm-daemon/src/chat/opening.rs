@@ -13,15 +13,16 @@ use super::queue::{self, ChatPush};
 use super::runners::{EndedChat, Opened, RunnerGone};
 use super::service::{ChatService, Found, Live, Watch, gone};
 use super::viewers::{Viewer, Watching};
+use crate::providers::traits;
 
-/// `live` as a viewer is shown it: one with Codex that is taken up, with its past where that comes
-/// within `patience`.
+/// `live` as a viewer is shown it: one whose agent tells the past as it is taken up, with that
+/// where it comes within `patience`.
 pub(super) async fn opened(
     live: &Live,
     request: &OpenChat,
     patience: Duration,
 ) -> Result<Opened, RunnerGone> {
-    if live.host.provider.is_claude() {
+    if !traits(live.host.provider).tells_past_on_opening {
         return live.runner.open(request.clone()).await;
     }
     codex::opened(&*live.runner, request, patience).await

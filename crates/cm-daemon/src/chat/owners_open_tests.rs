@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cm_model::{InstanceId, Preferences};
+use cm_model::{InstanceId, Preferences, Provider};
 use cm_proto::chat::{ChatRef, PermissionModeId, StartChat};
 use cm_proto::{ApiError, ChatRecord, ClientKind, ErrorCode};
 use pretty_assertions::assert_eq;
@@ -76,6 +76,8 @@ struct Accounts {
     disks: Mutex<Vec<InstanceId>>,
     /// Whose the conversation is, each time that is looked up; the last one stays.
     owners: Mutex<Vec<InstanceId>>,
+    /// Whom the conversation was noted to be with.
+    noted: Mutex<Option<Provider>>,
 }
 
 impl Accounts {
@@ -152,6 +154,9 @@ impl Archive for Accounts {
     async fn is_open_in_desktop(&self, id: InstanceId, _: &str) -> Result<bool, ApiError> {
         self.ask(id, &[Linux::ClaudeDesktopHasIt]).await
     }
+    async fn noted_provider(&self, _: InstanceId, _: &str) -> Option<Provider> {
+        *self.noted.lock().unwrap()
+    }
     fn with_claude_desktop(&self) -> Vec<InstanceId> {
         self.all.iter().map(|account| account.id).collect()
     }
@@ -179,6 +184,7 @@ impl Lab {
             asked: Mutex::default(),
             disks: Mutex::default(),
             owners: Mutex::default(),
+            noted: Mutex::default(),
         });
         let chat = ChatService::new(Surroundings {
             hosts,
@@ -304,6 +310,24 @@ async fn one_that_sees_it_and_says_nothing_counts_as_having_it() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn one_whose_records_stay_in_its_account_is_looked_for_nowhere_else() {
+    let own = account(Some(true), Linux::HasNothing);
+    let slow = account(None, Linux::SaysNothing);
+    let lab = Lab::new(&[slow, own]);
+    for provider in Provider::ALL {
+        *lab.accounts.noted.lock().unwrap() = Some(provider);
+        let held = lab.held(own).await;
+        let asked = std::mem::take(&mut *lab.accounts.asked.lock().unwrap());
+        match provider {
+            Provider::Claude => assert_eq!(held, Some(HeldElsewhere { account: None })),
+            Provider::Codex | Provider::Antigravity => {
+                assert_eq!((held, asked), (None, Vec::new()), "{provider:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_account_it_is_asked_for_under_is_asked_whatever_its_records_say() {
     let own = account(Some(false), Linux::ClaudeDesktopHasIt);
     let lab = Lab::new(&[own]);
@@ -367,7 +391,7 @@ async fn nor_does_a_disk_that_sleeps() {
     let host = hosts
         .create(
             slow.id,
-            cm_model::Provider::Claude,
+            Provider::Claude,
             FOLDER.to_owned(),
             record,
             "0.1.0".to_owned(),

@@ -56,6 +56,7 @@
       "vendor": "vendor lookup"
     },
     "of": "{provider} usage",
+    "paidByUse": "Uses an API, with no plan limits",
     "limit": {
       "workspace": "Company or workspace limit reached",
       "unnamed": "Usage limit reached"

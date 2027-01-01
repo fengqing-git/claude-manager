@@ -5,7 +5,8 @@ import type { ChatMode } from './chatModel';
 
 type DetailKey =
   | `chat.mode.${ChatMode}Detail`
-  | `codex.chat.mode.${'default' | 'acceptEdits' | 'plan'}Detail`;
+  | `codex.chat.mode.${'default' | 'acceptEdits' | 'plan'}Detail`
+  | `agy.chat.mode.${'plan' | 'auto'}Detail`;
 
 /** Where an agent does something else in a mode than the sentence all share says. */
 const OWN_DETAILS: Record<Provider, Partial<Record<ChatMode, DetailKey>>> = {
@@ -15,6 +16,7 @@ const OWN_DETAILS: Record<Provider, Partial<Record<ChatMode, DetailKey>>> = {
     acceptEdits: 'codex.chat.mode.acceptEditsDetail',
     plan: 'codex.chat.mode.planDetail',
   },
+  antigravity: { plan: 'agy.chat.mode.planDetail', auto: 'agy.chat.mode.autoDetail' },
 };
 
 export function modeDetail(provider: Provider, mode: ChatMode): DetailKey {

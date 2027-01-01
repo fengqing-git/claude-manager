@@ -206,11 +206,13 @@ impl CodexRunner {
             // A window that waits for the link finds the past there.
             is_linked: self.is_linked && !self.awaits_past(),
             stuck: None,
+            asks_whose: false,
             last_words: self.conversation.refusal().and_then(words_of),
             is_compacting: match &of_desktop {
                 Some((_, is_compacting)) => *is_compacting,
                 None => self.status.borrow().is_compacting,
             },
+            is_relaunching: false,
             is_cleared: false,
             chat: self.known_as.clone(),
             chain: self.chain.clone(),
@@ -295,6 +297,7 @@ impl CodexRunner {
             text: message.text,
             is_held: message.is_held,
             is_handed,
+            in_vain: 0,
         };
         saved
             .queue

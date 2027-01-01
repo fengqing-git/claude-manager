@@ -20,7 +20,7 @@ import { toastQueue } from '@/ui/Toast';
 import { forgetAllClosed } from './closedConversations';
 import { forgetDeletedSession } from './conversationActions';
 import { TerminalArea } from './TerminalArea';
-import { closeTab } from './tabActions';
+import { closeTab, closeTabByPerson } from './tabActions';
 import { requestTerminalFocus } from './terminalFocus';
 import { useTerminalStore } from './terminalStore';
 
@@ -168,6 +168,22 @@ describe('⇧⌘T', () => {
     await press('⇧⌘T');
     await waitFor(() => expect(onScreen()).toBe(SPEED));
     expect(openNow()).toHaveLength(2);
+    unmount();
+  });
+
+  it('passes over one that still goes on in its terminal', async () => {
+    const [login, speed] = [openTab(LOGIN), openTab(SPEED)];
+    const terminal = store().openTab(1, 'shell', APP, {
+      continues: { provider: 'codex', session: SPEED, folder: APP },
+    });
+    store().updateTab(terminal, { phase: 'ready' });
+    const { told, unmount } = await show();
+    act(() => closeTabByPerson(login));
+    act(() => closeTabByPerson(speed));
+    await press('⇧⌘T');
+    await waitFor(() => expect(onScreen()).toBe(LOGIN));
+    expect(store().order[1]).toHaveLength(2);
+    await waitFor(() => expect(told.mock.lastCall).toEqual([false]));
     unmount();
   });
 

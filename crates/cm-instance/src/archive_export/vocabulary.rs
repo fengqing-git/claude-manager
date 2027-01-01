@@ -6,6 +6,7 @@
 pub(super) const OTHER: &str = "other";
 
 const CODES: &[&str] = &[
+    "agy_sign_in_in_keyring",
     "archive_copy_failed",
     "cleanup_failed",
     "codex_sign_in_in_keyring",

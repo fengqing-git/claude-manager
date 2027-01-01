@@ -698,6 +698,10 @@ def stale_asides(folder, clock=time.time):
     return found
 
 
+# The processes that delete what was set aside. Whoever ends all else spares them.
+clearing = set()
+
+
 def clear_away(paths):
     """Deletes folders set aside, in a process of its own that outlives the bridge."""
     quiet = subprocess.DEVNULL
@@ -707,7 +711,13 @@ def clear_away(paths):
         )
     except OSError:
         return
-    threading.Thread(target=process.wait, daemon=True).start()
+    clearing.add(process.pid)
+
+    def wait():
+        process.wait()
+        clearing.discard(process.pid)
+
+    threading.Thread(target=wait, daemon=True).start()
 
 
 def release_worktree(folder, path, has_wait, is_plugin_alive, plugin_process, proc="/proc"):

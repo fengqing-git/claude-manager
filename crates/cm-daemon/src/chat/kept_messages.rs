@@ -16,6 +16,7 @@ use super::runner::config::LaunchChoice;
 use super::service::{ChatService, Live};
 use crate::chat_host::team_owned::is_teams;
 use crate::chat_host::{ChatHosts, Host};
+use crate::providers::traits;
 use crate::remote::accounts::whose;
 
 /// The files are small: a disk that takes longer than this does not answer.
@@ -195,11 +196,8 @@ fn count_in(saved: &SavedConversation, limit: Limit<'_>) -> Option<u32> {
         .plugin
         .as_ref()
         .is_some_and(|plugin| !plugin.is_taken_over);
-    let is_own_sign_ins = match limit.provider {
-        Provider::Claude => ran_on_own_sign_in(launch, limit.is_desktop_second),
-        // Its only one.
-        Provider::Codex => true,
-    };
+    let is_own_sign_ins = !traits(limit.provider).has_two_sign_ins
+        || ran_on_own_sign_in(launch, limit.is_desktop_second);
     let is_of_it =
         is_for(reached.window.as_deref(), limit.window) && is_own_sign_ins && !is_still_a_plugins;
     let count = u32::try_from(saved.queue.len()).unwrap_or(u32::MAX);

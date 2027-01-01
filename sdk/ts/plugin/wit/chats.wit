@@ -82,8 +82,10 @@ interface chats {
   /// Needs `chat.send`.
   conversations-arrange-projects: async func(params: arrange-projects) -> result<_, api-error>;
 
-  /// Records which conversation a sub-session was started from, or forgets it.
-  /// `invalid_request` for ids that are not Claude Code session ids, or a link to itself.
+  /// Puts a conversation under another as its sub-session, or takes it out from under any.
+  /// The latest counts, for conversations that run too. `invalid_request` for ids that are not
+  /// Claude Code session ids, a link to itself or one that closes a circle (`parent: loop`),
+  /// and for a conversation a plugin runs, which stands by itself (`reason`).
   ///
   /// Needs `chat.send`.
   conversations-link: async func(params: link-conversation) -> result<_, api-error>;

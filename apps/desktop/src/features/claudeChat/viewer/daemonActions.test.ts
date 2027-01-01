@@ -798,7 +798,7 @@ describe('switches', () => {
       log.setControls({ switching: { mode: 'default' } });
       push();
       // The account's conversations are still being moved to this computer.
-      await vi.advanceTimersByTimeAsync(600_000);
+      await vi.advanceTimersByTimeAsync(1_200_000);
       expect(told).toBe('nothing yet');
       expect(chat()?.switchingMode).toBe('default');
       log.setControls({ mode: 'default', switching: undefined });

@@ -3,11 +3,12 @@ import { useEffect, useMemo } from 'react';
 import { enginesOf, resolveEngine } from '@/features/engines/engineModel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon } from '@/ipc/DaemonProvider';
-import { useClaudeModels, useInstanceById, useInstances } from '@/ipc/queries';
+import { useClaudeModels, useInstanceById } from '@/ipc/queries';
 import type { ClaudeEngine, InstanceId, InstanceView } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { type ModelChoice, modelRows, NO_ROWS } from '../modelCatalog';
 import { modelsMethod, type SaidProvider } from '../provider';
+import { useTabAccount } from '../tabAccount';
 import { useTabProvider } from '../tabProvider';
 import { askModels } from './offeredModels';
 
@@ -51,19 +52,6 @@ export function useAccountModels(
   return { rows, defaultModel: data?.defaultModel, isPending, refetch };
 }
 
-/** The account whose conversation a tab shows. */
-function useTabAccount(tabId: string): InstanceId | undefined {
-  const watched = useChatStore((state) => state.viewers[tabId]?.viewer.chat.instance);
-  const slot = useTerminalStore((state) => state.tabs[tabId]?.slot);
-  const { data: instances } = useInstances();
-  return (
-    watched ??
-    (slot === undefined
-      ? undefined
-      : instances?.find((view) => view.instance.slot === slot)?.instance.id)
-  );
-}
-
 /**
  * The models a conversation offers: as its own controls list them, else as its account's Claude
  * Code does with the engine it works with, or the agent it is with. While `isOpen`, its menu is on
@@ -73,7 +61,7 @@ export function useTabModels(tabId: string, isOpen = false): readonly ModelChoic
   const own = useChatStore((state) => state.chats[tabId]?.modelChoices ?? NO_ROWS);
   const running = useChatStore((state) => state.chats[tabId]?.engine?.inUse);
   const chosen = useTerminalStore((state) => state.tabs[tabId]?.engine);
-  const account = useTabAccount(tabId);
+  const account = useTabAccount(tabId)?.instance.id;
   const { rows, refetch } = useAccountModels(account, running ?? chosen, {
     isEnabled: isOpen || own.length === 0,
     provider: useTabProvider(tabId),

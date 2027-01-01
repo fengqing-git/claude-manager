@@ -14,7 +14,7 @@ use cm_proto::chat::{
 use serde_json::json;
 
 use crate::support::{
-    NEXT, Run, SESSION, commands_until, contains, event, file_until, hello, open, send,
+    NEXT, Run, SESSION, Viewer, commands_until, contains, event, file_until, hello, open, send,
 };
 
 fn full_access(chat: &cm_proto::chat::ChatRef) -> ChatCommand {
@@ -76,7 +76,7 @@ async fn watch_again(run: &Run, host: &str) -> HeldSession {
 
 /// Takes the viewer's events until the mode is `mode` with no switch on its way, after `from`.
 async fn settled_in(
-    viewer: &mut crate::support::Viewer,
+    viewer: &mut Viewer,
     probe: &mut cm_daemon::testing::ChatProbe,
     from: usize,
     mode: PermissionModeId,
@@ -396,7 +396,6 @@ async fn a_relaunch_that_fails_goes_back_to_the_mode_it_had() {
     // The `claude` full access starts ends at once, before its plugin says anything.
     std::fs::write(run.ctl_file("claude-2.exit"), "1").unwrap();
 
-    let from = viewer.events.len();
     let switched = probe.command(full_access(&chat), Vec::new()).await;
     assert!(switched.is_ok(), "{switched:?}");
     let heard = pane_until(&mut pane, is_final).await;
@@ -413,13 +412,20 @@ async fn a_relaunch_that_fails_goes_back_to_the_mode_it_had() {
     assert!(has_args(&args, &["--resume", SESSION]));
     let _pane = watch_again(&run, &host.id).await;
     run.say(&host.id, &[hello(SESSION)]);
+    // Settled again after that failure: how it was settled before it may still be unread.
+    let failed_at = |viewer: &Viewer| {
+        viewer.events.iter().position(|event| {
+            matches!(&event.body, ChatEventBody::ItemAdded { item }
+                if matches!(&item.body, ItemBody::Notice { code, params }
+                    if code == "mode_switch_failed"
+                        && params.get("detail").map(String::as_str) == Some("bypass")))
+        })
+    };
+    viewer
+        .until(&mut probe, |viewer| failed_at(viewer).is_some())
+        .await;
+    let from = failed_at(&viewer).unwrap();
     settled_in(&mut viewer, &mut probe, from, PermissionModeId::Default).await;
-    assert!(
-        viewer.has(|body| matches!(body, ChatEventBody::ItemAdded { item }
-        if matches!(&item.body, ItemBody::Notice { code, params }
-            if code == "mode_switch_failed"
-                && params.get("detail").map(String::as_str) == Some("bypass"))))
-    );
     assert_eq!(probe.status().ended, None, "the conversation goes on");
     assert!(
         !run.ctl_file("claude-4.args").exists(),

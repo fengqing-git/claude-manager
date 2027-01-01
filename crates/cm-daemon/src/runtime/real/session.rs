@@ -4,12 +4,13 @@
 //! installed, which can take minutes the first time. The session counts as activity from the
 //! start, so Linux cannot idle out under it.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_instance::{Pty, SessionCommand, SessionEvent, SessionHandle};
-use cm_model::{Instance, InstanceId, SessionId};
+use cm_instance::{AGY_LAUNCHER, Pty, SessionCommand, SessionEvent, SessionHandle};
+use cm_model::{Instance, InstanceId, Provider, SessionId};
 use cm_proto::{ApiError, ErrorCode, ExitStatus, Program, Signal};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -58,7 +59,7 @@ pub(super) fn spawn(
         account: Arc::clone(account),
         // Holds Linux up until the session counts as activity by itself.
         hold: account.hold(),
-        request: guest_request(request, options),
+        request: guest_request(&started_by_us(instance, request), options),
         is_restricted,
         instance: instance.id,
         command: instance.command(),
@@ -156,6 +157,8 @@ async fn run(
                         return Err(error);
                     }
                 };
+                let finish = account.runtime.finish_first_start();
+                account.first_start.settle(&launch, finish).await;
                 if let Some(seen) = launch.seen {
                     account.saw_engines(seen);
                 }
@@ -361,6 +364,24 @@ fn image_error(error: cm_instance::InstanceError) -> ApiError {
         .with_param("reason", "terminal_image_ended"),
         _ => ApiError::internal("the image could not be attached to this terminal"),
     }
+}
+
+/// `agy`, asked for by that name in an account that has one, is always the app's: it brings the
+/// person's key along, and stays at the release the app was tried with. One that somebody put into
+/// their own folders comes first only for what they type into a shell.
+fn started_by_us<'a>(instance: &Instance, request: &'a SessionRequest) -> Cow<'a, SessionRequest> {
+    let Program::Shell { argv: Some(argv) } = &request.program else {
+        return Cow::Borrowed(request);
+    };
+    if !instance.has_antigravity || request.program.provider() != Some(Provider::Antigravity) {
+        return Cow::Borrowed(request);
+    }
+    let launcher = std::iter::once(AGY_LAUNCHER.to_owned());
+    let argv = launcher.chain(argv.iter().skip(1).cloned()).collect();
+    Cow::Owned(SessionRequest {
+        program: Program::Shell { argv: Some(argv) },
+        ..request.clone()
+    })
 }
 
 /// `options` are the account's Claude Code launch options, as they are when the session opens.
@@ -719,5 +740,58 @@ mod tests {
             ..claude(&[])
         };
         assert!(!is_task(&shell));
+    }
+
+    #[test]
+    fn agy_is_the_apps_own_whatever_somebody_put_into_their_folders() {
+        let started = |has_antigravity, argv: &[&str]| {
+            let instance = serde_json::from_value::<Instance>(serde_json::json!({
+                "id": InstanceId::generate(),
+                "slot": 1,
+                "name": "Work",
+                "color": "blue",
+                "proxyId": cm_model::ProxyId::generate(),
+                "environment": { "timezone": "Etc/UTC", "locale": "en_US.UTF-8" },
+                "resources": cm_model::Resources::DEFAULT,
+                "shareSessions": false,
+                "hasAntigravity": has_antigravity,
+                "sortOrder": 0,
+                "createdAt": jiff::Timestamp::UNIX_EPOCH,
+                "updatedAt": jiff::Timestamp::UNIX_EPOCH,
+            }))
+            .unwrap();
+            let argv = argv.iter().map(|word| (*word).to_owned()).collect();
+            let request = SessionRequest {
+                program: Program::Shell { argv: Some(argv) },
+                cwd: "/Users/me/app".into(),
+                tty: None,
+                env: TerminalEnv::default(),
+                is_command_line: false,
+                is_team_task: false,
+                task_tools: None,
+                lead_tools: None,
+                task_env: Vec::new(),
+                engine: Default::default(),
+            };
+            match guest_request(&started_by_us(&instance, &request), &[]).command {
+                SessionCommand::Exec(argv) => argv,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(
+            started(true, &["agy", "--conversation", "x"]),
+            [AGY_LAUNCHER, "--conversation", "x"]
+        );
+        assert_eq!(
+            started(true, &["./agy"]),
+            ["./agy"],
+            "somebody names theirs"
+        );
+        assert_eq!(started(true, &["ls", "agy"]), ["ls", "agy"]);
+        assert_eq!(
+            started(false, &["agy"]),
+            ["agy"],
+            "none of the app's is there"
+        );
     }
 }

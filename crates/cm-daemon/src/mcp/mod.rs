@@ -2,6 +2,7 @@
 //! configured inside its Linux (`docs/mcp.md`). Linux is not trusted: every connection it asks
 //! for is checked against what this computer offers that account in that folder.
 
+pub(crate) mod agy;
 mod builtin;
 pub(crate) mod builtin_developer;
 mod builtin_feedback;
@@ -31,6 +32,8 @@ pub(crate) mod host_linux;
 mod host_process;
 mod hub;
 #[cfg(test)]
+mod hub_attach_tests;
+#[cfg(test)]
 mod hub_limits_tests;
 mod hub_restarts;
 #[cfg(test)]
@@ -43,6 +46,7 @@ mod offer;
 mod pages_tests;
 mod pipe;
 mod protocol;
+mod readings;
 mod registration;
 mod route;
 pub(crate) mod secret_reads;
@@ -64,8 +68,7 @@ mod vm_watch;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
-use std::time::Duration;
+use std::sync::{Arc, OnceLock, Weak};
 
 use cm_model::InstanceId;
 use cm_platform::SecretStore;
@@ -76,7 +79,7 @@ use sha2::{Digest, Sha256};
 pub(crate) use self::catalog::is_within;
 use self::catalog::{Catalog, Place, Plan, Server};
 pub(crate) use self::desktop::DesktopOffer;
-use self::discovery::{Discovery, Scope};
+use self::discovery::Scope;
 pub(crate) use self::host_control::{BUILD_SLOTS_DIR, HostControl};
 pub(crate) use self::host_jobs::{
     BUILD_SLOTS, BuildEntry, EndCause, HostJob, HostJobKey, HostJobKind, HostJobState, HostJobs,
@@ -97,8 +100,6 @@ use crate::store_handle::StoreHandle;
 
 /// Forwarded servers one account may have listening at once.
 pub(crate) const MAX_FORWARDED: usize = 64;
-/// How long one decision waits for the configuration files; the read itself carries on.
-const DISCOVERY_LIMIT: Duration = Duration::from_secs(8);
 
 /// What an accepted connection goes to on this computer.
 #[derive(Debug)]
@@ -189,9 +190,7 @@ pub(crate) struct McpHost {
     secrets: Arc<dyn SecretStore>,
     children: ChildRegistry,
     environment: Arc<LoginEnvironment>,
-    discovery: Arc<Mutex<Discovery>>,
-    /// One configuration read at a time, waited for without a blocking thread.
-    discovering: Arc<tokio::sync::Mutex<()>>,
+    readings: readings::Readings,
     secret_reads: secret_reads::SecretReads,
     mutation: tokio::sync::Mutex<()>,
     revision: tokio::sync::watch::Sender<u64>,
@@ -258,8 +257,7 @@ impl McpHost {
             secret_reads: secret_reads::SecretReads::new(Arc::clone(&secrets)),
             secrets,
             children,
-            discovery: Arc::default(),
-            discovering: Arc::default(),
+            readings: readings::Readings::default(),
             mutation: tokio::sync::Mutex::new(()),
             revision: tokio::sync::watch::Sender::new(0),
             vm: vm::Accounts::default(),
@@ -297,8 +295,7 @@ impl McpHost {
             secret_reads: secret_reads::SecretReads::new(Arc::clone(&secrets)),
             secrets,
             children,
-            discovery: Arc::default(),
-            discovering: Arc::default(),
+            readings: readings::Readings::default(),
             mutation: tokio::sync::Mutex::new(()),
             revision: tokio::sync::watch::Sender::new(0),
             vm: vm::Accounts::default(),
@@ -561,41 +558,14 @@ impl McpHost {
         } else {
             HashMap::new()
         };
-        let claude_json = claude_json(&self.home, &environment);
-        let discovery = Arc::clone(&self.discovery);
-        let shared: Vec<PathBuf> = folders
-            .iter()
-            .map(|record| PathBuf::from(&record.folder.path))
-            .collect();
-        let writable: Vec<PathBuf> = folders
-            .iter()
-            .filter(|record| record.writers().next().is_some())
-            .map(|record| PathBuf::from(&record.folder.path))
-            .collect();
-        // A read stuck in the file system keeps its turn until it returns; later decisions
-        // give up waiting instead of each parking another blocking thread behind it.
-        let deadline = tokio::time::Instant::now() + DISCOVERY_LIMIT;
-        let turn = tokio::time::timeout_at(deadline, Arc::clone(&self.discovering).lock_owned())
-            .await
-            .map_err(|_| discovery_late())?;
-        let reading = tokio::task::spawn_blocking(move || {
-            let _turn = turn;
-            let mut discovery = discovery.lock().unwrap_or_else(PoisonError::into_inner);
-            discovery.read(
-                &claude_json,
-                &shared,
-                |project| {
-                    shared
-                        .iter()
-                        .any(|folder| is_within(folder, project) || is_within(project, folder))
-                },
-                |file| writable.iter().any(|folder| is_within(file, folder)),
-            )
-        });
-        let mut found = tokio::time::timeout_at(deadline, reading)
-            .await
-            .map_err(|_| discovery_late())?
-            .map_err(api)?;
+        let path = |record: &FolderRecord| PathBuf::from(&record.folder.path);
+        let is_writable = |record: &&FolderRecord| record.writers().next().is_some();
+        let sources = readings::Sources {
+            claude_json: claude_json(&self.home, &environment),
+            shared: folders.iter().map(path).collect(),
+            writable: folders.iter().filter(is_writable).map(path).collect(),
+        };
+        let mut found = self.readings.read(sources).await?;
         for record in &manual {
             let mut entry = manual::entry(record, secrets.get(&record.id).and_then(Option::as_ref));
             if with_secrets
@@ -1129,14 +1099,6 @@ fn listen_set(loaded: &Loaded, instance: InstanceId) -> Vec<ListenFor> {
 }
 
 /// Why `server` cannot be reached, as Claude Code inside Linux shows it.
-fn discovery_late() -> ApiError {
-    tracing::warn!("reading the MCP configuration files took too long");
-    ApiError::new(
-        cm_proto::ErrorCode::Busy,
-        "the MCP configuration files could not be read in time",
-    )
-}
-
 fn refusal(catalog: &Catalog, instance: InstanceId, server: &str) -> String {
     match catalog.get(server) {
         None => "the host has no MCP server with this id".into(),

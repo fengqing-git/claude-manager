@@ -62,6 +62,21 @@ describe('exporting an account with Codex', () => {
     expect(asked()).toMatchObject([{ withoutCodexWorktrees: false }]);
   });
 
+  it('says it of Antigravity too, which leaves its key and sign-in behind', async () => {
+    connection.scenarios.agy.play(4, 'apiKey');
+    open();
+    expect(await screen.findByText(GOES)).toBeVisible();
+    expect(
+      screen.getByText(
+        /^不帶登入、API 金鑰、對話、工作樹，以及在 Antigravity 裡加的 MCP 伺服器和外掛，匯入後要重新登入/,
+      ),
+    ).toBeVisible();
+    // Whoever denied something there would think it is still denied.
+    expect(
+      screen.getByText(/寫在 config\.json、projects\/ 的規則也不帶，包括「拒絕」/),
+    ).toBeVisible();
+  });
+
   it('says nothing of Codex for an account without it', async () => {
     dispose = renderWithProviders(
       <CreateAccountArchiveSheet instanceId={ids.work} isOpen onOpenChange={vi.fn()} />,
@@ -123,6 +138,56 @@ describe('exporting an account with Codex', () => {
     expect(asked()).toHaveLength(1);
   });
 
+  it('asks about those of each agent on its own, and forgets no answer', async () => {
+    connection.scenarios.agy.play(4, 'apiKey');
+    connection.scenarios.codexStays('worktrees');
+    connection.scenarios.agyStays('worktrees');
+    const { user, asked, closed } = open();
+    await save(user);
+    expect(await dialog().findByRole('alert')).toHaveTextContent(TREES);
+    await user.click(dialog().getByRole('button', { name: '仍然匯出' }));
+    expect(await dialog().findByText('Antigravity 的 2 個工作樹不會帶走')).toBeVisible();
+    expect(dialog().getByText(/沙箱的 ~\/\.gemini\/antigravity-cli\/worktrees/)).toBeVisible();
+    expect(closed).not.toHaveBeenCalled();
+    await user.click(dialog().getByRole('button', { name: '仍然匯出' }));
+    await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
+    expect(
+      asked().map((one) => [one.withoutCodexWorktrees, one.withoutAntigravityWorktrees]),
+    ).toEqual([
+      [false, undefined],
+      [true, undefined],
+      [true, true],
+    ]);
+  });
+
+  it('says where to sign out of an Antigravity that is signed in elsewhere', async () => {
+    connection.scenarios.agy.play(4, 'apiKey');
+    connection.scenarios.agyStays('keyring');
+    const { user, asked } = open();
+    await save(user);
+    expect(
+      await dialog().findByText('Antigravity 的登入存在沙箱的金鑰環裡，這個帳號暫時匯不出來'),
+    ).toBeVisible();
+    expect(dialog().getByText(/當初登入 Antigravity 的那個程式裡登出/)).toBeVisible();
+    expect(dialog().queryByRole('button', { name: /匯出|重試|前往/ })).toBeNull();
+    const [, close] = dialog().getAllByRole('button', { name: '關閉' });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(asked()).toHaveLength(1);
+  });
+
+  it('says first that the sign-in to an Antigravity of one’s own goes along', async () => {
+    connection.scenarios.agyStays('ownSignIn');
+    const { user, asked, closed } = open();
+    await save(user);
+    const said = await dialog().findByRole('alert');
+    expect(said).toHaveTextContent('這個帳號裡有一個 Antigravity 登入，會跟著副本走');
+    expect(said).toHaveTextContent(/如果不想帶走，請取消，啟動帳號，在沙箱裡當初登入 Antigravity/);
+    await waitFor(() => expect(dialog().getByRole('button', { name: '取消' })).toHaveFocus());
+    await user.click(dialog().getByRole('button', { name: '仍然匯出' }));
+    await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
+    expect(asked().map((one) => one.withAntigravitySignIn)).toEqual([undefined, true]);
+  });
+
   it('reads in the interface language, with no word of the Mac on Windows', async () => {
     pretendPlatform('windows');
     connection.scenarios.codexStays('worktrees');
@@ -158,7 +223,9 @@ describe('importing the copy of an account with Codex', () => {
     externalFolders: [],
   };
 
-  async function unlock(has: Pick<AccountArchiveSummary, 'hasClaude' | 'hasCodex'>) {
+  async function unlock(
+    has: Pick<AccountArchiveSummary, 'hasClaude' | 'hasCodex' | 'hasAntigravity'>,
+  ) {
     const original = connection.client.call.bind(connection.client);
     connection.client.call = ((method: string, params: unknown) => {
       if (method === 'account.archive.inspect') return Promise.resolve({ ...SUMMARY, ...has });
@@ -192,6 +259,19 @@ describe('importing the copy of an account with Codex', () => {
     await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
     expect(toast).toHaveBeenCalledWith(
       expect.objectContaining({ description: '啟動帳號後，要重新登入 Codex。' }),
+    );
+  });
+
+  it('says so of each agent that is to be signed in again', async () => {
+    const toast = vi.spyOn(toasts, 'showToast');
+    const { user, closed } = await unlock({ hasCodex: true, hasAntigravity: true });
+    expect(dialog().getByText('Codex')).toBeVisible();
+    expect(dialog().getByText('Antigravity')).toBeVisible();
+    expect(dialog().getAllByText('匯入後要重新登入')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: '匯入帳號' }));
+    await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: '啟動帳號後，要重新登入 Codex 和 Antigravity。' }),
     );
   });
 

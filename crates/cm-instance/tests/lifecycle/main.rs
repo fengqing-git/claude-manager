@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod agy;
 mod boot;
 mod builds;
 mod claude_version;
@@ -21,6 +22,7 @@ mod held_folder;
 mod lan;
 mod late_projects;
 mod local_ssh;
+mod mcp_connections;
 mod meters;
 mod packages;
 mod provisioning;

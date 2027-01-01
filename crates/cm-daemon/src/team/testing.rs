@@ -35,6 +35,8 @@ pub(crate) fn computer(root: &std::path::Path) -> Arc<super::Computer> {
 pub(crate) struct FakeLinux {
     /// Accounts whose Linux does not run.
     pub(crate) stopped: Mutex<Vec<InstanceId>>,
+    /// Accounts that work with an API.
+    pub(crate) paid_by_use: Mutex<Vec<InstanceId>>,
     /// What `claude -p /usage` prints in each account, and the accounts asked.
     pub(crate) usage: Mutex<HashMap<InstanceId, String>>,
     pub(crate) usage_asked: Mutex<Vec<InstanceId>>,
@@ -79,6 +81,10 @@ impl Linux for FakeLinux {
 
     fn is_sign_in_ended(&self, _account: InstanceId) -> bool {
         false
+    }
+
+    fn is_paid_by_use(&self, account: InstanceId) -> bool {
+        self.paid_by_use.lock().unwrap().contains(&account)
     }
 
     fn mcp_connections(&self, _account: InstanceId) -> usize {

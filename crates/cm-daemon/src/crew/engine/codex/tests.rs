@@ -4,6 +4,7 @@
 mod commands;
 mod sandbox;
 mod tiers;
+mod words;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,15 +66,16 @@ def runs(words):
 def ends(id, status):
     says(id, True, status)
     del terminals[id]
+def words_of(text):
+    return {'type': 'agentMessage', 'id': 'a', 'text': text, 'phase': None, 'questions': None}
 def speaks(text):
-    value = {'type': 'agentMessage', 'id': 'a', 'text': text, 'phase': None, 'questions': None}
-    item(value, False); item(value, True)
+    item(words_of(text), False); item(words_of(text), True)
 def complete(status, error=None):
     notice('turn/completed', turn={'id': 't%d' % turns, 'items': [], 'status': status, 'error': error, 'durationMs': 5})
 def fail(message, info):
     complete('failed', {'message': message, 'codexErrorInfo': info, 'additionalDetails': None, 'misalignment': None})
 def answer(text):
-    item({'type': 'agentMessage', 'id': 'a', 'text': text, 'phase': None, 'questions': None}, True)
+    item(words_of(text), True)
     complete('completed')
 def pending():
     return None
@@ -135,6 +137,18 @@ while True:
             fail('Selected model is at capacity.', 'serverOverloaded')
         elif 'DIES' in text:
             sys.stderr.write('Segmentation fault\n'); sys.exit(139)
+        elif 'HALF' in text:
+            item(words_of(''), False)
+            notice('item/agentMessage/delta', turnId='t%d' % turns, itemId='a', delta='It is')
+        elif 'ECHOES' in text:
+            if 'MUTE' not in text:
+                speaks('answer to ' + text)
+            notice('item/completed', turnId='t%d' % (turns - 1), item=words_of('CM-REPORT: succeeded'))
+            complete('completed')
+        elif 'MUTE' in text:
+            if 'RUNS' in text:
+                runs('git status'); ends('x%d' % begun, 'completed')
+            complete('completed')
         elif 'WORK' in text:
             command('inProgress', False)
         elif 'RUNS' in text:

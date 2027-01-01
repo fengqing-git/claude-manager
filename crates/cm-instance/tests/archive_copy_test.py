@@ -89,11 +89,16 @@ class ArchiveCopyTests(unittest.TestCase):
             self.assertEqual(kind, self.parse(table)["parts"][0]["type"])
 
     def test_home_parameters_are_bounded_and_exact(self):
-        self.assertEqual(("/Users/example", False), MODULE.parameters(b'{"home":"/Users/example"}'))
-        self.assertEqual(("/Users/example", True),
+        self.assertEqual(("/Users/example", False, False), MODULE.parameters(b'{"home":"/Users/example"}'))
+        self.assertEqual(("/Users/example", True, False),
                          MODULE.parameters(b'{"home":"/Users/example","identify":true}'))
+        self.assertEqual(("/Users/example", False, True),
+                         MODULE.parameters(b'{"home":"/Users/example","agyIsTheirs":true}'))
+        self.assertEqual(("/Users/example", True, True),
+                         MODULE.parameters(b'{"home":"/Users/example","identify":true,"agyIsTheirs":true}'))
         for value in [{"home": "/"}, {"home": "/Users/../root"}, {"home": "relative"},
                       {"home": "/Users/name", "identify": False},
+                      {"home": "/Users/name", "agyIsTheirs": False},
                       {"home": "/Users/name/"}, {"home": "/Users/name\n"},
                       {"home": "/Users/name", "source": "/dev/sda"}, []]:
             with self.subTest(value=value), self.assertRaises(MODULE.Refused):

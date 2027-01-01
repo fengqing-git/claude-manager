@@ -11,4 +11,8 @@ hasClaude?: boolean,
 /**
  * Whether the account has OpenAI's Codex.
  */
-hasCodex?: boolean, };
+hasCodex?: boolean, 
+/**
+ * Whether the account has Google's Antigravity.
+ */
+hasAntigravity?: boolean, };

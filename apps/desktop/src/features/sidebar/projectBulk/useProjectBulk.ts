@@ -34,6 +34,7 @@ import {
   closingOrder,
   conversationsIn,
   countBulk,
+  countClosed,
   needsAsking,
   type OpenPlan,
   type OpenRow,
@@ -261,12 +262,10 @@ export function useProjectBulk(
     if (now && (scope.kind === 'others' || isAbout(scope, now))) {
       stopOpening(instance, { kind: 'closing' });
     }
-    const ids = closingOrder(rows);
     const stays = staysOf(rows);
-    requestCloseTabs(ids);
+    requestCloseTabs(closingOrder(rows));
     if (scope.kind === 'others') return;
-    const { tabs } = useTerminalStore.getState();
-    sayClosed(ids.filter((id) => !tabs[id]).length, stays);
+    sayClosed(countClosed(rows, useTerminalStore.getState().tabs), stays);
   };
 
   const close = async (scope: CloseScope) => {

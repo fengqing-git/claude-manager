@@ -150,6 +150,17 @@ pub(crate) fn stopped(cause: Breakage, attempt: u32) -> ChatHostRecovery {
     shown(ChatRecoveryState::Stopped, cause, attempt)
 }
 
+/// The host's view of a conversation whose messages wait until one of the others is through:
+/// nothing broke.
+pub(crate) fn waiting_for_place() -> ChatHostRecovery {
+    ChatHostRecovery {
+        state: ChatRecoveryState::WaitingForPlace,
+        cause: ChatRecoveryCause::Unknown,
+        attempt: 0,
+        at: jiff::Timestamp::now(),
+    }
+}
+
 fn shown(state: ChatRecoveryState, cause: Breakage, attempt: u32) -> ChatHostRecovery {
     ChatHostRecovery {
         state,

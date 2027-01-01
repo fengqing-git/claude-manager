@@ -18,6 +18,29 @@ pub enum CliLogin {
     Stored,
 }
 
+/// What Claude Code works with where that is not an account it is signed in to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SignInKind {
+    /// An API, paid for by use: Anthropic's own, a gateway's or a cloud's.
+    Api,
+    /// The long-lived token of a subscription.
+    Token,
+    /// Something, though not what.
+    Unsure,
+}
+
+/// What the person answered when Claude Code asked whether to work with the `ANTHROPIC_API_KEY`
+/// that is set for it. One they agreed to is an API like any other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum KeyAnswer {
+    /// Nothing yet: it asks as its next conversation starts.
+    Unasked,
+    /// No: it works with whatever else there is.
+    Refused,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Identity {
     pub(crate) email: String,

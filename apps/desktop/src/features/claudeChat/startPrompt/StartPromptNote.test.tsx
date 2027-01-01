@@ -12,6 +12,7 @@ vi.mock('@/features/terminal/terminalRegistry', () => ({
 }));
 
 const QUESTION: TerminalPrompt = { title: 'Is this a project you created or one you trust?' };
+const KEY_QUESTION: TerminalPrompt = { title: 'Do you want to use this API key?' };
 /** What nobody could read. */
 const UNREAD: TerminalPrompt = { title: '' };
 
@@ -37,6 +38,11 @@ afterEach(closeAgentTabs);
 describe('a chat whose conversation waits in its terminal before it begins', () => {
   it.each([
     [QUESTION, 'Claude Code 停在終端機裡，等你選要不要信任這個資料夾。', '到終端機裡選'],
+    [
+      KEY_QUESTION,
+      'Claude Code 停在終端機裡，等你選要不要用設好的 API 金鑰。要用就選 Yes，游標一開始停在 No。選好後會自動回到這裡',
+      '到終端機裡選',
+    ],
     [UNREAD, 'Claude Code 停在終端機裡，還沒有開始。', '打開終端機看看'],
   ])(
     'says so over the box, which stays as it was, and leads there: %j',
@@ -83,4 +89,28 @@ describe('a chat whose conversation waits in its terminal before it begins', () 
     expect(screen.queryByRole('button', { name: choose })).toBeNull();
     unmount();
   });
+
+  it.each([
+    ['zh-CN', '等你选要不要用设好的 API 密钥。要用就选 Yes，光标一开始停在 No。', '去终端里选'],
+    [
+      'en',
+      'choose whether to use the API key that’s set. To use it, choose Yes; the cursor starts on No.',
+      'Choose in the terminal',
+    ],
+    [
+      'ja',
+      '設定済みの API キーを使うかどうかを選んでください。使う場合は Yes を選びます',
+      'ターミナルで選ぶ',
+    ],
+  ] as const)(
+    'says in %s which answer uses the key that is set',
+    async (language, words, choose) => {
+      const { tab, unmount } = await open(language);
+      ask(tab, KEY_QUESTION);
+      expect(note(choose)).toHaveTextContent('Claude Code');
+      expect(note(choose)).toHaveTextContent(words);
+      expect(note(choose)).not.toHaveTextContent(/信任|trust|信頼/);
+      unmount();
+    },
+  );
 });

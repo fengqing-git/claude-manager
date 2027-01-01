@@ -9,9 +9,10 @@ import {
   windowLabel,
 } from '@/features/quota/barWords';
 import { barsOf, type QuotaBar, runsOutSoon } from '@/features/quota/quotaBars';
-import type { CrewWorker, HostAgent } from '@/ipc/types';
+import type { HostAgent } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { useFormat, useNow } from '@/lib/useFormat';
+import type { ShownWorker } from '../../model/signIns';
 import { InfoTip } from '../../ui/InfoTip';
 import { agentReadingOf, readsBrowserCookies } from './agentReading';
 import styles from './QuotaLines.module.css';
@@ -58,13 +59,14 @@ function Line({ bar, now }: { bar: QuotaBar; now: number }) {
  * Every usage window of a worker, a line each; a stale one all grey, saying when it was read
  * where its reset would be, and under one that runs out before it resets at this rate, about
  * when. Where the numbers came from is behind the ⓘ, and for an agent read through its vendor,
- * whose sign-in asked (Qoder's may make macOS ask for the keychain).
+ * whose sign-in asked (Qoder's may make macOS ask for the keychain). One paid by use has none,
+ * and says so.
  */
 export function QuotaLines({
   worker,
   agent,
 }: {
-  worker: CrewWorker | null | undefined;
+  worker: ShownWorker | null | undefined;
   agent?: HostAgent;
 }) {
   const { t } = useTranslation();
@@ -72,6 +74,13 @@ export function QuotaLines({
   const now = useNow(15_000);
   const bars = barsOf(worker, now);
   const isVendor = agentReadingOf(agent) === 'vendor';
+  if (worker?.isPaidByUse) {
+    return (
+      <div className={styles.quota}>
+        <span className={styles.none}>{t('quota.paidByUse')}</span>
+      </div>
+    );
+  }
   if (bars.length === 0 && !isVendor) return null;
   const sources = [...new Set(bars.flatMap((bar) => (bar.source ? [bar.source] : [])))];
   const tip = [

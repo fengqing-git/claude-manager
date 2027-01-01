@@ -245,6 +245,7 @@ impl Crew {
         // From here no command starts for them; those running end.
         self.end_hand_ins(&gone);
         self.forget_dashboard(project).await;
+        self.take_up_consents().await;
         for goal in &goals {
             self.stops.forget(goal);
         }
@@ -504,6 +505,7 @@ impl Crew {
                 match &wanted {
                     TeamMemberRef::Account(id) => has(*id, Provider::Claude),
                     TeamMemberRef::Codex(id) => has(*id, Provider::Codex),
+                    TeamMemberRef::Antigravity(id) => has(*id, Provider::Antigravity),
                     TeamMemberRef::Agent(id) => Ok(store.host_agent(id)?.is_some()),
                     TeamMemberRef::Unknown => Ok(false),
                 }
@@ -516,7 +518,10 @@ impl Crew {
         }
     }
 
-    async fn checked_folders(&self, folders: Vec<String>) -> Result<Vec<String>, ApiError> {
+    pub(in crate::crew) async fn checked_folders(
+        &self,
+        folders: Vec<String>,
+    ) -> Result<Vec<String>, ApiError> {
         if folders.is_empty() {
             return Ok(folders);
         }

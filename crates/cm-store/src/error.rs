@@ -50,6 +50,8 @@ pub enum StoreError {
     PortForwardLimit,
     #[error("an account keeps at most 2000 conversation titles and pins")]
     ConversationLabelLimit,
+    #[error("a conversation can't be a sub-session of one that is below it")]
+    ConversationCircle,
     /// Another disk location has this id or path already.
     #[error("the disk location {0} is already recorded")]
     DiskLocationTaken(String),

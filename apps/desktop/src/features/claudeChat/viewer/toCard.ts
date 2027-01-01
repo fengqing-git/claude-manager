@@ -13,7 +13,7 @@ import {
   type PermissionSuggestion,
 } from '../permission/suggestions';
 import type { PlanFollowMode } from '../plan/planFollowUp';
-import { type SaidProvider, saysWhoAsks } from '../provider';
+import { allowsForConversation, type SaidProvider, saysWhoAsks } from '../provider';
 import { toolTarget } from '../toolSummary';
 import { isRecord } from '../wireValues';
 import type { ReadCard } from './decodeCard';
@@ -29,6 +29,8 @@ export type RequestItem = Extract<ShownItem, { kind: 'request' }>;
 export interface ProjectionWords {
   /** What choosing a permission option reads as afterwards, as `optionLabel` words it. */
   optionLabel(option: PermissionOption): string;
+  /** The same of a yes for the rest of the conversation. */
+  forConversation(): string;
   /** What stands for an answer that is a secret. */
   secretAnswer(): string;
 }
@@ -169,8 +171,11 @@ function summaryOf(
   if (answer.kind === 'plan') {
     return answer.decision.kind === 'keepPlanning' ? answer.decision.note.trim() : '';
   }
-  if (answer.kind !== 'permission' || answer.decision !== 'allow' || answer.option === undefined)
-    return '';
+  if (answer.kind !== 'permission') return '';
+  if (answer.decision === 'allowSession' && allowsForConversation(provider)) {
+    return words.forConversation();
+  }
+  if (answer.decision !== 'allow' || answer.option === undefined) return '';
   const offered = ask.kind === 'permission' ? ask.options : [];
   const option = offered.find((entry) => entry.index === answer.option);
   const known = option && offeredOption(option, provider);

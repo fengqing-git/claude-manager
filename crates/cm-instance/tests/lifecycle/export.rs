@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
-use cm_instance::{ExportFound, ExportedDisk, InstanceError};
+use cm_instance::{ExportFound, ExportedDisk, InstanceError, WhoseAgy};
 use tokio_util::sync::CancellationToken;
 
 use crate::fixture::Fixture;
@@ -31,11 +31,17 @@ pub async fn export(
             asked.lock().unwrap().push(email.map(str::to_owned));
             allow
         }
-        ExportFound::CodexWorktrees(count) => panic!("{count} worktrees"),
+        found => panic!("{found:?}"),
     };
     let result = fixture
         .runtime
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &gate)
+        .export_disk_without_sessions(
+            workspace,
+            &CancellationToken::new(),
+            None,
+            WhoseAgy::Ours,
+            &gate,
+        )
         .await;
     (result, asked.into_inner().unwrap())
 }
@@ -92,21 +98,39 @@ async fn an_allowed_sign_in_goes_on_to_the_copy() {
     assert_worker_removed(&fixture);
 }
 
-/// What the account's worktrees come to, and how often the copier copied.
-async fn export_with_worktrees(count: u32, allow: bool) -> (InstanceError, Vec<u32>, usize) {
+/// What the export of a Linux with this in it comes to where only what is `allowed` may stay
+/// behind or go along, what was asked, and how often the copier copied.
+async fn export_with(
+    agy: WhoseAgy,
+    found: &[ExportFound<'static>],
+    allowed: &'static [ExportFound<'static>],
+) -> (InstanceError, Vec<ExportFound<'static>>, usize) {
     let (fixture, workspace) = signed_in(Some("zoe@example.com")).await;
-    fixture.hypervisor.os.lock().unwrap().codex_worktrees = count;
+    {
+        let mut os = fixture.hypervisor.os.lock().unwrap();
+        for found in found {
+            match found {
+                ExportFound::ClaudeSignIn(_) => unreachable!(),
+                ExportFound::CodexWorktrees(count) => os.codex_worktrees = *count,
+                ExportFound::AgyWorktrees(count) => os.agy_worktrees = *count,
+                ExportFound::AgySignInGoesAlong => os.is_agy_in_keyring = true,
+            }
+        }
+    }
     let asked = Mutex::new(Vec::new());
+    let ask = |found: ExportFound<'static>| {
+        asked.lock().unwrap().push(found);
+        allowed.contains(&found)
+    };
     let gate = |found: ExportFound<'_>| match found {
         ExportFound::ClaudeSignIn(_) => true,
-        ExportFound::CodexWorktrees(count) => {
-            asked.lock().unwrap().push(count);
-            allow
-        }
+        ExportFound::CodexWorktrees(count) => ask(ExportFound::CodexWorktrees(count)),
+        ExportFound::AgyWorktrees(count) => ask(ExportFound::AgyWorktrees(count)),
+        ExportFound::AgySignInGoesAlong => ask(ExportFound::AgySignInGoesAlong),
     };
     let error = fixture
         .runtime
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &gate)
+        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, agy, &gate)
         .await
         .unwrap_err();
     assert_worker_removed(&fixture);
@@ -121,23 +145,72 @@ async fn export_with_worktrees(count: u32, allow: bool) -> (InstanceError, Vec<u
 
 #[tokio::test]
 async fn worktrees_that_would_stay_behind_are_asked_about_before_anything_is_copied() {
-    let (error, asked, copies) = export_with_worktrees(3, false).await;
+    const CODEXS: ExportFound<'static> = ExportFound::CodexWorktrees(3);
+    const AGYS: ExportFound<'static> = ExportFound::AgyWorktrees(2);
+    let (error, asked, copies) = export_with(WhoseAgy::Ours, &[CODEXS], &[]).await;
     assert!(
         matches!(error, InstanceError::CodexWorktreesLeftOut(3)),
         "{error:?}"
     );
-    assert_eq!((asked, copies), (vec![3], 0), "the copier never copied");
+    assert_eq!(
+        (asked, copies),
+        (vec![CODEXS], 0),
+        "the copier never copied"
+    );
+
+    let (error, asked, copies) = export_with(WhoseAgy::Ours, &[AGYS], &[]).await;
+    assert!(
+        matches!(error, InstanceError::AgyWorktreesLeftOut(2)),
+        "{error:?}"
+    );
+    assert_eq!((asked, copies), (vec![AGYS], 0));
+
+    let (error, asked, copies) = export_with(WhoseAgy::Ours, &[CODEXS, AGYS], &[CODEXS]).await;
+    assert!(
+        matches!(error, InstanceError::AgyWorktreesLeftOut(2)),
+        "one agreed to is not both: {error:?}"
+    );
+    assert_eq!((asked, copies), (vec![CODEXS, AGYS], 0));
 
     // The fake guest has no disks to copy.
-    let (error, asked, copies) = export_with_worktrees(3, true).await;
+    let (error, asked, copies) =
+        export_with(WhoseAgy::Ours, &[CODEXS, AGYS], &[CODEXS, AGYS]).await;
     assert!(
         matches!(error, InstanceError::GuestCommand { .. }),
         "{error:?}"
     );
-    assert_eq!((asked, copies), (vec![3], 1));
+    assert_eq!((asked, copies), (vec![CODEXS, AGYS], 1));
 
-    let (_, asked, copies) = export_with_worktrees(0, false).await;
+    let (_, asked, copies) = export_with(WhoseAgy::Ours, &[], &[]).await;
     assert_eq!((asked, copies), (vec![], 1), "nothing to ask about");
+}
+
+#[tokio::test]
+async fn the_sign_in_to_somebodys_own_agy_goes_along_once_that_is_known() {
+    const SIGN_IN: ExportFound<'static> = ExportFound::AgySignInGoesAlong;
+    let theirs = WhoseAgy::Theirs;
+    let (error, asked, copies) = export_with(theirs, &[SIGN_IN], &[]).await;
+    assert!(
+        matches!(error, InstanceError::AgySignInGoesAlong),
+        "{error:?}"
+    );
+    assert_eq!((asked, copies), (vec![SIGN_IN], 0));
+
+    let (error, asked, copies) = export_with(WhoseAgy::Ours, &[SIGN_IN], &[SIGN_IN]).await;
+    assert!(
+        matches!(error, InstanceError::AgySignInInKeyring),
+        "that to the app's never does: {error:?}"
+    );
+    assert_eq!((asked, copies), (Vec::new(), 0));
+
+    // Their worktrees go along too. The fake guest has no disks to copy.
+    let found = [SIGN_IN, ExportFound::AgyWorktrees(2)];
+    let (error, asked, copies) = export_with(theirs, &found, &[SIGN_IN]).await;
+    assert!(
+        matches!(error, InstanceError::GuestCommand { .. }),
+        "{error:?}"
+    );
+    assert_eq!((asked, copies), (vec![SIGN_IN], 1));
 }
 
 #[tokio::test]

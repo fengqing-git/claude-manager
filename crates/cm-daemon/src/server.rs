@@ -100,7 +100,7 @@ pub(crate) async fn handle(daemon: Arc<Daemon>, stream: IpcStream, origin: Origi
         return;
     };
     if method::is_stream_method(&first.method) {
-        streams::serve(daemon, framed, first, hello.client, &origin).await;
+        streams::serve(daemon, framed, first, &hello, &origin).await;
     } else {
         connection::serve(daemon, framed, first, hello, &origin).await;
     }

@@ -48,7 +48,7 @@ TOOLS = frozenset({"losetup", "sfdisk", "blockdev", "blkid", "dumpe2fs", "mkfs.e
                    "tune2fs", "e2fsck", "mkfs.vfat", "fsck.vfat", "mkswap", "mount", "umount", "sync", "tar",
                    "dmsetup"})
 CODES = frozenset({
-    "archive_copy_failed", "cleanup_failed", "codex_sign_in_in_keyring", "config_directory_limit",
+    "agy_sign_in_in_keyring", "archive_copy_failed", "cleanup_failed", "codex_sign_in_in_keyring", "config_directory_limit",
     "copied_device_changed",
     "copied_file_attributes_changed", "copied_file_content_changed", "copied_file_metadata_changed",
     "copied_file_type_changed", "copied_hardlinks_changed", "copied_link_changed", "cyclic_guest_link",
@@ -143,6 +143,47 @@ CODEX_IMAGES = ".cache/cm/codex-images"
 # The name of its sign-in in a keyring, where it goes when the person's settings say so.
 CODEX_KEYRING = b"Codex Auth"
 KEYRING_LIMIT = 16 * 1024 * 1024
+# Google's agy, its Gemini CLI and its Antigravity keep everything in `~/.gemini`. Of that only what
+# the person writes there goes along, and no link; all else stays behind, as with Codex: where the
+# sign-ins are is nowhere promised. Left out by intention are `config/mcp_config.json`, where the
+# keys of the person's own servers stand; `config/config.json`, where the rules the person has in
+# common for all of these stand among other things; and `config/plugins`, which have the keys of
+# others in them, and Claude Manager's own tools. `docs/agy.md` tells so.
+GEMINI_HOME = ".gemini"
+GEMINI_FILES = frozenset({
+    "GEMINI.md", "AGENTS.md", "settings.json", "config/GEMINI.md", "config/AGENTS.md",
+    "config/hooks.json", "config/skills.json", "config/rules.json", "config/agents.json",
+    "config/plugins.json", "antigravity-cli/settings.json", "antigravity-cli/keybindings.json",
+    "antigravity-cli/statusline.sh",
+})
+GEMINI_FOLDERS = frozenset({
+    "skills", "commands", "config/rules", "config/skills", "config/agents", "antigravity-cli/skills",
+    "antigravity-cli/themes",
+})
+# The folders those are in, which may be links to other places.
+GEMINI_PARTS = ("config", "antigravity-cli")
+# What agy keeps in its own of these folders, or in another one that it was told to use: its
+# sign-ins, the numbers it gave this computer and its conversations.
+AGY_PRIVATE = frozenset({
+    "installation_id", "jetski_state.pbtxt", "conversations", "conversations_precompact", "brain",
+    "history.jsonl",
+    "annotations", "implicit", "media_cas", "log", "cli.log", "cache", "crashes",
+})
+AGY_CONVERSATIONS = "conversation_summaries.db"
+AGY_SIGN_IN = "antigravity-oauth-token"
+# Where Claude Manager keeps the person's API key. Nobody else writes there, so it stays behind
+# whosever the agy is, and so does any other name the key has.
+AGY_KEY = "var/lib/cm/agy"
+# What Claude Manager puts into Linux for agy. The one with True can also be somebody else's.
+AGY_OURS = (("usr/local/lib/cm/agy", False), ("usr/local/bin/agy", True))
+AGY_OURS_TOO = re.compile(r"usr/local/(libexec/cm/\.?agy([-.][^/]+)?|bin/\.agy\.cm-[^/]{6})")
+# Where Claude Manager puts what nobody knew when it took agy out, in `~/.gemini`: a sign-in may be
+# among it, whosever the agy is that is there now.
+AGY_SET_ASIDE = re.compile(r"removed-antigravity-cli(-[0-9]+)?")
+# Where it keeps, for each home, what runs of agy at the moment: `agy` and `agy-…`.
+CM_CACHE = ".cache/cm"
+# The name of its sign-in in a keyring, where an agy that somebody else started may have put it.
+AGY_KEYRING = b"antigravity"
 # The address Claude Code records, with the bound account.rs's reader keeps.
 CLAUDE_EMAIL_LIMIT = 254
 CLAUDE_JSON_LIMIT = 32 * 1024 * 1024
@@ -237,8 +278,9 @@ def parameters(raw):
         value = json.loads(raw)
     except (ValueError, UnicodeError):
         raise Refused("invalid_request") from None
-    require(isinstance(value, dict) and set(value) in ({"home"}, {"home", "identify"}), "invalid_request")
-    require(value.get("identify", True) is True, "invalid_request")
+    require(isinstance(value, dict) and set(value) in ({"home"}, {"home", "identify"}, {"home", "agyIsTheirs"},
+                                                             {"home", "identify", "agyIsTheirs"}), "invalid_request")
+    require(all(value[name] is True for name in value if name != "home"), "invalid_request")
     home = value["home"]
     require(isinstance(home, str) and len(home) <= 4096 and home.startswith("/"),
             "invalid_home")
@@ -246,7 +288,7 @@ def parameters(raw):
     require(not any(part in {"", ".", ".."} for part in home.split("/")[1:]),
             "invalid_home")
     require(len(PurePosixPath(home).parts) >= 3, "invalid_home")
-    return home, "identify" in value
+    return home, "identify" in value, "agyIsTheirs" in value
 
 
 def partition_table(value, device, length):
@@ -643,10 +685,65 @@ def codex_worktrees(root, home):
                for tree in folders_in(root, place + "/worktrees"))
 
 
+def agy_homes(root, home):
+    """Where agy keeps its files for each user of the guest."""
+    found = set()
+    for user in user_homes(root, home):
+        place = on_this_disk(root, user + "/" + GEMINI_HOME + "/antigravity-cli")
+        if place is not None and stat.S_ISDIR((root / place).lstat().st_mode):
+            require_alias(place, home)
+            found.add(place)
+    return found
+
+
+def agy_worktrees(root, home):
+    """The same of the worktrees that agy makes for its subagents, in a folder for each
+    conversation."""
+    found = 0
+    for place in agy_homes(root, home):
+        if (root / place / "worktrees").is_symlink():
+            continue
+        for talk in folders_in(root, place + "/worktrees"):
+            trees = {name.split("/", 1)[0] for name, info in entries(root / talk) if not stat.S_ISDIR(info.st_mode)}
+            found += len(trees)
+    return found
+
+
+def agy_set_aside(root, home):
+    """What Claude Manager put aside for each user when it took agy out."""
+    return {name for user in user_homes(root, home) for name in folders_in(root, user + "/" + GEMINI_HOME)
+            if AGY_SET_ASIDE.fullmatch(name.rpartition("/")[2])}
+
+
 def codex_in_keyring(root, home):
-    """Whether Codex keeps its sign-in in a keyring, where nothing can be left out: whatever else
-    the person keeps there is encrypted along with it. Names are not, or stand there as MD5."""
-    signs = (CODEX_KEYRING, hashlib.md5(CODEX_KEYRING, usedforsecurity=False).hexdigest().encode())
+    return in_keyring(root, home, CODEX_KEYRING, CODEX_KEYRING)
+
+
+def agy_in_keyring(root, home):
+    # Its name alone is in many a text about it.
+    return in_keyring(root, home, AGY_KEYRING, b"\nvalue=" + AGY_KEYRING + b"\n")
+
+
+def agy_signed_in_file(root, home):
+    """Whether agy's sign-in is a file, as where it finds no keyring. Nothing of it is read."""
+    for user in user_homes(root, home):
+        for part in ("", *GEMINI_PARTS):
+            place = on_this_disk(root, (user + "/" + GEMINI_HOME + "/" + part).rstrip("/"))
+            if place is None or not stat.S_ISDIR((root / place).lstat().st_mode):
+                continue
+            for path in (root / place).iterdir():
+                if path.name.startswith(AGY_SIGN_IN):
+                    held = on_this_disk(root, place + "/" + path.name)
+                    info = held and (root / held).lstat()
+                    if info and stat.S_ISREG(info.st_mode) and info.st_size > 0:
+                        return True
+    return False
+
+
+def in_keyring(root, home, name, written):
+    """Whether the sign-in of that `name` is in a keyring, where nothing can be left out: whatever
+    else the person keeps there is encrypted along with it. Names are not, or stand there as MD5."""
+    signs = (written, hashlib.md5(name, usedforsecurity=False).hexdigest().encode())
     for user in user_homes(root, home):
         place = on_this_disk(root, user + "/.local/share/keyrings")
         if place is None or not stat.S_ISDIR((root / place).lstat().st_mode):
@@ -688,6 +785,14 @@ def names_in(folders, name):
     return [name[len(folder) + 1:] for folder in folders if name.startswith(folder + "/")]
 
 
+def is_theirs(place):
+    """As `is_foreign` in codex/common.sh: an empty one is ours, after a power cut."""
+    if not os.path.lexists(place):
+        return False
+    held = small_file(place, 1024 * 1024)
+    return held is None or bool(held) and CODEX_NOTE not in held
+
+
 class CodexFiles:
     """What of Codex stays behind when the Linux at `root` is copied."""
 
@@ -703,16 +808,8 @@ class CodexFiles:
         for path, can_be_theirs in CODEX_OURS:
             folder, _, base = path.rpartition("/")
             place = on_this_disk(root, folder)
-            if place is not None and not (can_be_theirs and self.is_theirs(place + "/" + base)):
+            if place is not None and not (can_be_theirs and is_theirs(root / place / base)):
                 self.ours.add(place + "/" + base)
-
-    def is_theirs(self, path):
-        """As `is_foreign` in codex/common.sh: an empty one is ours, after a power cut."""
-        place = self.root / path
-        if not os.path.lexists(place):
-            return False
-        held = small_file(place, 1024 * 1024)
-        return held is None or bool(held) and CODEX_NOTE not in held
 
     def look(self, name, info):
         """Takes note of `name`; every entry there is comes by here once."""
@@ -759,12 +856,92 @@ class CodexFiles:
                 or below(name, self.ours) or self.is_private(name))
 
 
-def exclusions(root, home):
+def is_gemini_setting(name, info):
+    """Whether `name`, as a user's `~/.gemini` has it, is what the person wrote there."""
+    if name in GEMINI_PARTS:
+        # Where a link leads, the same list holds.
+        return stat.S_ISDIR(info.st_mode) or stat.S_ISLNK(info.st_mode)
+    if stat.S_ISDIR(info.st_mode):
+        return name in GEMINI_FOLDERS or below(name, GEMINI_FOLDERS)
+    return not stat.S_ISLNK(info.st_mode) and (
+        name in GEMINI_FILES or name not in GEMINI_FOLDERS and below(name, GEMINI_FOLDERS))
+
+
+def is_agy_private(name):
+    """Whether `name`, right in a folder of agy's, is a sign-in or conversations."""
+    return name in AGY_PRIVATE or name.startswith((AGY_SIGN_IN, AGY_CONVERSATIONS))
+
+
+class AgyFiles:
+    """What of agy, and of what else is Google's in `~/.gemini`, stays behind when the Linux at
+    `root` is copied."""
+
+    def __init__(self, root, home):
+        self.root, self.home = root, home
+        # Each folder of theirs, by where it really is, and its name in `~/.gemini` with a slash.
+        self.homes = {}
+        # Those that agy keeps its own in; what is private wherever it is; and what is ours.
+        self.places, self.private, self.ours = set(), set(), set()
+        self.caches = set()
+        for user in user_homes(root, home):
+            self.caches.add(on_this_disk(root, user + "/" + CM_CACHE))
+            for part in ("", *GEMINI_PARTS):
+                place = on_this_disk(root, (user + "/" + GEMINI_HOME + "/" + part).rstrip("/"))
+                if place is not None and stat.S_ISDIR((root / place).lstat().st_mode):
+                    require_alias(place, home)
+                    self.homes[place] = part and part + "/"
+                    if part == "antigravity-cli":
+                        self.places.add(place)
+        for path, can_be_theirs in AGY_OURS:
+            folder, _, base = path.rpartition("/")
+            place = on_this_disk(root, folder)
+            if place is not None and not (can_be_theirs and is_theirs(root / place / base)):
+                self.ours.add(place + "/" + base)
+
+    def look(self, name, info):
+        """Takes note of `name`; every entry there is comes by here once."""
+        folder, _, base = name.rpartition("/")
+        if AGY_OURS_TOO.fullmatch(name) or (
+                folder in self.caches and (base == "agy" or base.startswith("agy-"))):
+            self.ours.add(name)
+        elif base.startswith(AGY_SIGN_IN) and not stat.S_ISDIR(info.st_mode):
+            self.private.add(name)
+            self.places.add(folder)
+        elif base == "jetski_state.pbtxt":
+            self.places.add(folder)
+
+    def settle(self):
+        """Once all were seen: where links to what is private lead is private too."""
+        for folder in self.places:
+            for entry in os.scandir(self.root / folder):
+                if entry.is_symlink() and is_agy_private(entry.name):
+                    place = on_this_disk(self.root, folder + "/" + entry.name)
+                    if place is not None:
+                        require_alias(place, self.home)
+                        self.private.add(place)
+
+    def is_private(self, name):
+        """Whether it stays behind under any other name it has as well."""
+        return (below(name, self.private)
+                or any(is_agy_private(inner.split("/", 1)[0]) for inner in names_in(self.places, name)))
+
+    def stays(self, name, info):
+        return (any(not is_gemini_setting(self.homes[folder] + name[len(folder) + 1:], info)
+                    for folder in self.homes if name.startswith(folder + "/"))
+                or below(name, self.ours) or self.is_private(name))
+
+
+def exclusions(root, home, agy_is_theirs=False):
     configs = {home.lstrip("/") + "/.claude", "root/.claude"}
-    prefixes = set()
-    codex = CodexFiles(root, home)
+    prefixes = agy_set_aside(root, home)
+    key = on_this_disk(root, AGY_KEY)
+    if key is not None:
+        prefixes.add(key)
+    # An agy that Claude Manager never put there goes along with all of its own, as any program does.
+    agents = [CodexFiles(root, home)] + ([] if agy_is_theirs else [AgyFiles(root, home)])
     for name, info in entries(root):
-        codex.look(name, info)
+        for agent in agents:
+            agent.look(name, info)
         parts = PurePosixPath(name).parts
         if parts[-2:-1] == (SECOND_PLACE,) and KEPT_ASIDE.fullmatch(parts[-1]):
             prefixes.add(name)
@@ -809,22 +986,24 @@ def exclusions(root, home):
                 raise
             require_alias(resolved, home)
             prefixes.add(resolved)
-    codex.settle()
+    for agent in agents:
+        agent.settle()
     identities = set()
     excluded_count = 0
     for name, info in entries(root):
-        if below(name, prefixes) or codex.is_private(name):
+        if below(name, prefixes) or any(agent.is_private(name) for agent in agents):
             excluded_count += 1
             if not stat.S_ISDIR(info.st_mode):
                 identities.add((info.st_dev, info.st_ino))
-        elif codex.stays(name, info):
+        elif any(agent.stays(name, info) for agent in agents):
             excluded_count += 1
-    return prefixes, identities, excluded_count, codex
+    return prefixes, identities, excluded_count, agents
 
 
-def file_list(root, destination, home):
+def file_list(root, destination, home, agy_is_theirs=False):
     require(not codex_in_keyring(root, home), "codex_sign_in_in_keyring")
-    prefixes, identities, excluded, codex = exclusions(root, home)
+    require(agy_is_theirs or not agy_in_keyring(root, home), "agy_sign_in_in_keyring")
+    prefixes, identities, excluded, agents = exclusions(root, home, agy_is_theirs)
     recovery = root / "lost+found"
     if recovery.exists():
         require(recovery.is_dir() and not recovery.is_symlink()
@@ -833,7 +1012,7 @@ def file_list(root, destination, home):
     with destination.open("xb") as output:
         output.write(b".\0")
         for name, info in entries(root):
-            if (below(name, prefixes) or codex.stays(name, info)
+            if (below(name, prefixes) or any(agent.stays(name, info) for agent in agents)
                     or (info.st_dev, info.st_ino) in identities):
                 continue
             # A socket holds no data and its server makes it again; one left behind by a
@@ -954,7 +1133,7 @@ def wait_partition(path):
     raise Refused("partition_node_unavailable")
 
 
-def rebuild(source_part, target, part, work, home, mounts):
+def rebuild(source_part, target, part, work, home, mounts, agy_is_theirs):
     target_part = target + "p" + str(part["number"])
     wait_partition(source_part)
     wait_partition(target_part)
@@ -1000,7 +1179,7 @@ def rebuild(source_part, target, part, work, home, mounts):
     command(["/usr/bin/mount", "-t", filesystem, "-o", "rw,nodev,nosuid,noexec", target_part, str(after)])
     mounts.append(after)
     listing = work / ("entries-" + str(part["number"]))
-    copied, excluded, size, allocated = file_list(before, listing, home)
+    copied, excluded, size, allocated = file_list(before, listing, home, agy_is_theirs)
     # Only the Linux file system reports progress: the boot partition takes a moment.
     reported = filesystem == "ext4"
     copy_tree(before, after, listing, allocated if reported else 0)
@@ -1049,9 +1228,9 @@ def claude_account(root, home, folders=()):
     return {}
 
 
-def identify(home):
-    """Who Claude Code in the source's Linux is signed in as, and what of Codex's the person has
-    to know of first, read from its file systems mounted read-only before anything is copied, so
+def identify(home, agy_is_theirs=False):
+    """Who Claude Code in the source's Linux is signed in as, and what of Codex's and agy's the
+    person has to know of first, read from its file systems mounted read-only before anything is copied, so
     the host can refuse the copy first. A file system left mounted is read with its journal
     replayed the same way the copy replays it, though without the copy's e2fsck check."""
     require(os.geteuid() == 0, "root_required")
@@ -1076,7 +1255,7 @@ def identify(home):
         command(["/usr/sbin/sfdisk", "--verify", loop])
         table = partition_table(json.loads(command(["/usr/sbin/sfdisk", "--json", loop])), loop, source_stat.st_size)
         work = Path(tempfile.mkdtemp(prefix="cm-archive-identify-", dir="/run"))
-        found, second, worktrees = {}, {}, 0
+        found, second, codexs, agys, goes_along = {}, {}, 0, 0, False
         for part in table["parts"]:
             if part["type"] not in ROOT_TYPES:
                 continue
@@ -1091,14 +1270,19 @@ def identify(home):
             found = claude_account(work, home)
             second = claude_account(work, home, (SECOND_PLACE,))
             require(not codex_in_keyring(work, home), "codex_sign_in_in_keyring")
-            worktrees += codex_worktrees(work, home)
+            if agy_is_theirs:
+                goes_along = goes_along or agy_in_keyring(work, home) or agy_signed_in_file(work, home)
+            else:
+                require(not agy_in_keyring(work, home), "agy_sign_in_in_keyring")
+                agys += agy_worktrees(work, home)
+            codexs += codex_worktrees(work, home)
             command(["/usr/bin/umount", str(work)])
             mounts.remove(work)
             if found or second:
                 break
         complete = True
         return {"schema": 1, "complete": True, "account": found, "second": second,
-                "codexWorktrees": worktrees}
+                "codexWorktrees": codexs, "agyWorktrees": agys, "agySignInGoesAlong": goes_along}
     finally:
         cleanup_ok = unwind(mounts, overlays, loops)
         os.close(source_fd)
@@ -1123,7 +1307,7 @@ def unwind(mounts, overlays, loops):
     return cleanup_ok
 
 
-def run(home):
+def run(home, agy_is_theirs=False):
     require(os.geteuid() == 0, "root_required")
     require(hasattr(os, "listxattr") and hasattr(os, "getxattr"), "filesystem_attributes_unavailable")
     needed = ["losetup", "sfdisk", "blockdev", "blkid", "dumpe2fs", "mkfs.ext4",
@@ -1173,7 +1357,7 @@ def run(home):
                 if attributes(device).get("TYPE") == "ext4":
                     device, replay = replayed(device, part["size"], mounts, overlays, check=True)
                     journal_replayed = journal_replayed or replay
-            current, removed = rebuild(device, target, part, work, home, mounts)
+            current, removed = rebuild(device, target, part, work, home, mounts, agy_is_theirs)
             copied += current
             excluded += removed
         command(["/usr/sbin/blockdev", "--flushbufs", target])
@@ -1208,8 +1392,8 @@ def run(home):
 def main():
     identifying = False
     try:
-        home, identifying = parameters(sys.stdin.buffer.read(8193))
-        result = identify(home) if identifying else run(home)
+        home, identifying, agy_is_theirs = parameters(sys.stdin.buffer.read(8193))
+        result = (identify if identifying else run)(home, agy_is_theirs)
     except Refused as error:
         result = {"schema": 1, "complete": False, "error": str(error)}
         # Only the tool whose failure is the refusal, never one run while cleaning up, with its

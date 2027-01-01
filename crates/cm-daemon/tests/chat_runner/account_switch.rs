@@ -15,7 +15,7 @@ const RULE: &str =
     "▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔";
 
 /// 2.1.330's first screen at 80 columns, as recorded, the cursor on `Exit Claude Code`.
-fn recorded_question() -> String {
+pub fn recorded_question() -> String {
     let rows = [
         RULE,
         "  This session belongs to another account",
@@ -39,7 +39,7 @@ fn other_question() -> String {
 }
 
 /// What Claude Code draws once the question is answered.
-const PROMPT: &str = "\x1b[H\x1b[2J❯ \r\n  ? for shortcuts";
+pub const PROMPT: &str = "\x1b[H\x1b[2J❯ \r\n  ? for shortcuts";
 
 async fn notice_until(
     probe: &ChatProbe,
@@ -125,4 +125,35 @@ async fn a_question_drawn_otherwise_is_still_explained() {
     run.screen(1, "b-answered", PROMPT);
     notice_until(&probe, |notice| notice.is_none()).await;
     run.stop().await;
+}
+
+/// The daemon's own is left for a new one at the question (`crew`), a person's is theirs.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_the_daemons_own_says_that_it_waits_at_the_question() {
+    for is_owned in [true, false] {
+        let run = Run::start().await;
+        let host = run.host().await;
+        let probe = run
+            .chat_with(&host.id, ProbeLaunch::Resume(SESSION.into()), |setup| {
+                setup.lead = is_owned.then_some(Duration::from_secs(90));
+            })
+            .await;
+        file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
+        assert!(!probe.status().asks_whose);
+        run.screen(1, "a-question", &recorded_question());
+        notice_until(&probe, |notice| notice.is_some()).await;
+        let is_said = async {
+            while probe.status().asks_whose != is_owned {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(WAIT, is_said)
+            .await
+            .expect("it says whether it waits there");
+        assert!(!contains(&typed(&run), b"\r"));
+        run.screen(1, "b-answered", PROMPT);
+        notice_until(&probe, |notice| notice.is_none()).await;
+        assert!(!probe.status().asks_whose);
+        run.stop().await;
+    }
 }

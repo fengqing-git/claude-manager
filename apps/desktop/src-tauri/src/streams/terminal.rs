@@ -146,7 +146,11 @@ async fn run(
     // host key) come back here.
     let (opened, accepts_images) = match target {
         Target::Account(params) => {
-            let AttachTerminal { mut session, host } = *params;
+            let AttachTerminal {
+                mut session,
+                host,
+                stops_work,
+            } = *params;
             // What programs there copy is not the person's copy here.
             session.clipboard &= !trust::is_guarded();
             let accepts_images =
@@ -155,9 +159,13 @@ async fn run(
                 Some(host) => cm_client::start_held(&options, session, host)
                     .await
                     .map(Source::Held),
-                None => cm_client::attach(&options, session)
-                    .await
-                    .map(Source::Plain),
+                None => {
+                    let params = AttachTerminal {
+                        stops_work,
+                        ..AttachTerminal::from(session)
+                    };
+                    cm_client::attach(&options, params).await.map(Source::Plain)
+                }
             };
             (opened, accepts_images)
         }

@@ -19,6 +19,7 @@ import type {
 } from '../../types';
 import { MOCK_CODEX_MODELS } from '../codex/models';
 import type { MockInstance } from '../fixtures';
+import { followAntigravity } from './antigravity';
 import { codexSample } from './chatSamples';
 import { leadChatsOf } from './leadChats';
 import { codexWindows } from './quotaSamples';
@@ -71,7 +72,7 @@ function troubleOf({ setup, signIn }: CodexStatus): Pick<CrewWorker, 'problem' |
 export class CrewCodex {
   /** How each account's Codex was last heard to stand: only news of it changes its worker. */
   private readonly heard = new Map<InstanceId, string>();
-  /** What decides how the agents are called, as last heard, of each account that ever had Codex. */
+  /** What decides how the agents are called, as last heard, of each that ever had several. */
   private readonly called = new Map<InstanceId, string>();
   private scene = sceneFromUrl();
   private isShown = false;
@@ -110,6 +111,7 @@ export class CrewCodex {
         !('codex' in worker) || having.some(({ instance }) => instance.id === worker.codex),
     );
     for (const entry of having) this.note(entry);
+    followAntigravity(crew, accounts, ({ instance }) => workerName(instance, 'antigravity'));
     for (const { instance } of accounts) this.rename(instance);
     if (JSON.stringify(crew.workers) !== before) {
       crew.countWorkers();
@@ -121,8 +123,9 @@ export class CrewCodex {
 
   /** Calls the account's agents what they are called now, in all that names them. */
   private rename(instance: Instance): void {
-    // One that never had Codex stays as the samples have it.
-    if (!instance.hasCodex && !this.called.has(instance.id)) return;
+    // One that never had another agent beside its Claude stays as the samples have it.
+    const hasOther = instance.hasCodex || instance.hasAntigravity;
+    if (!hasOther && !this.called.has(instance.id)) return;
     const said = JSON.stringify([instance.name, providersOf(instance)]);
     if (this.called.get(instance.id) === said) return;
     this.called.set(instance.id, said);

@@ -59,20 +59,23 @@ pub(crate) async fn remove(
         daemon.codex.cancel_sign_in(id).await?;
         end_conversations(daemon, id, Provider::Codex).await;
     }
-    if let Err(error) = account.remove_codex(deletes_records).await {
-        if has_codex {
-            // The account has it still, so what is gone of it comes back.
-            account.want_codex();
+    let removed: Result<_, ApiError> = async {
+        account.remove_codex(deletes_records).await?;
+        if deletes_records {
+            remove_conversations(daemon, id, Provider::Codex).await;
+            daemon.codex.delete_copies(id).await?;
         }
-        return Err(error);
+        save(daemon, &handle, id, false).await
     }
-    if deletes_records {
-        remove_conversations(daemon, id, Provider::Codex).await;
-        daemon.codex.delete_copies(id).await?;
+    .await;
+    if removed.is_ok() {
+        daemon.codex.forget(id);
+    } else if has_codex {
+        // The account has it still, so what is gone of it comes back.
+        daemon.codex.keep_copies(id);
+        account.want_codex();
     }
-    let instance = save(daemon, &handle, id, false).await?;
-    daemon.codex.forget(id);
-    Ok(instance)
+    removed
 }
 
 fn has_failed_to_install(daemon: &Daemon, id: InstanceId) -> bool {

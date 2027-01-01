@@ -47,7 +47,7 @@
 
 宣告了其中任何一項，`minApp` 就不能低於 0.1.61，否則是 `min_app_too_low`（`/minApp`）：那是第一個在安裝前說明這四項的版本，更早的 App 認得這些名稱，會直接安裝、什麼都不說。商店收件時用同一條規則。實際帶著這四句說明發布的如果是更晚的版本，這個下限（`OFFICIAL_SCOPES_MIN_APP`）要和商店一起改。
 
-`crew.write`、`accounts.control`、`mcp` 與 `ssh` 都能左右 Claude 做什麼：指揮它、關掉帳號的權限詢問，或決定它有哪些 MCP 工具、能用哪些 SSH 伺服器。`chat.send` 只能指揮插件自己開的對話，那些對話裡的 Claude 只能讀使用者挑的資料夾，不能改檔案、執行指令、上網或操作這台電腦，也回答不了任何詢問（見〈插件開的對話〉）。每個帳號的 Claude 都能操作這台電腦（見 [host-control.md](host-control.md)），協作裡的本機代理更是直接在這台電腦上執行。給了其中一項，就要當作插件能經由它們在這台電腦和使用者的伺服器上做事。
+`crew.write`、`accounts.control`、`mcp` 與 `ssh` 都能左右 Claude 做什麼：指揮它、關掉帳號的權限詢問，或決定它有哪些 MCP 工具、能用哪些 SSH 伺服器。`chat.send` 只能指揮插件自己開的對話，那些對話裡的 Claude 只能讀使用者挑的資料夾，不能改檔案、執行指令、上網或操作這台電腦，也回答不了任何詢問（見〈插件開的對話〉）；它的 `conversations.link` 能把使用者的一段對話掛到同一個帳號的另一段底下，之後上層的 Claude 能傳話給它、換它的模型，也會收到它每一輪的回報（用使用者的額度），內容插件讀不到。共用同一個資料夾的其他帳號，自己從來沒記過這一對時也照它，所以只給了一個帳號的插件也會影響到那裡的列表與這些工具。每個帳號的 Claude 都能操作這台電腦（見 [host-control.md](host-control.md)），協作裡的本機代理更是直接在這台電腦上執行。給了其中一項，就要當作插件能經由它們在這台電腦和使用者的伺服器上做事。
 
 完整的對照以方法表為準。通知、對外連線（只到插件宣告的網域）、插件自己的儲存空間與畫面由插件主機提供，不是 daemon 的方法，不在方法表裡。
 
@@ -103,8 +103,8 @@
 
 | 方法與事件 | 插件拿不到的 |
 |---|---|
-| `accounts.list/get/start/restart/setAvatar/clearAvatar`；事件 `accounts.changed`、`accounts.status` | 帳號套件安裝腳本的輸出（`receiverPlugins[].detail`）；`codex` 裡登入的是誰（`email`、`plan`）、整段正在進行的登入（`signingIn`：代碼與網頁）、錯誤的原文（`setup.error.params` 只留 `account`）。有沒有登入看得到 |
-| `accounts.quota` | `codex.plan`、`codex.isWorkspaceLimit`：帳號的 Codex 是哪個方案，到的是不是公司或工作區給的上限。用了多少、有沒有到上限、什麼時候重來看得到 |
+| `accounts.list/get/start/restart/setAvatar/clearAvatar`；事件 `accounts.changed`、`accounts.status` | 帳號套件安裝腳本的輸出（`receiverPlugins[].detail`）；`codex` 裡登入的是誰（`email`、`plan`）、整段正在進行的登入（`signingIn`：代碼與網頁）、錯誤的原文（`setup.error.params` 只留 `account`）。有沒有登入看得到，用什麼登入也看得到，但看不到金鑰與網址：Claude Code 用的是 API 還是長期權杖（`engines.cli.signInKind`）、只有終端機讀得到的是哪一種（`engines.terminalSignIn`）、設好的 `ANTHROPIC_API_KEY` 使用者同意 Claude Code 用了沒有（`engines.apiKey`：`unasked` 還沒答過，下一段對話開始時會問；`refused` 答過不要；沒有這一欄是同意過、沒設，或舊版本讀的）、Codex 用的是不是自己設的服務（`codex.signIn.isOwnService`）。`providers` 裡 Antigravity 的也一樣：看得到有沒有登入、用金鑰還是 Google 帳號、出了哪一種問題，看不到 `email`、`plan`、金鑰送去的主機（`host`）、正在進行的登入，和 `problem` 裡的原話與申訴網頁 |
+| `accounts.quota` | `codex.plan`、`codex.isWorkspaceLimit`、`providers[].plan`：帳號的 Codex、Antigravity 是哪個方案，到的是不是公司或工作區給的上限。用了多少、有沒有到上限、什麼時候重來看得到 |
 | `system.status` | 資料夾路徑與程序編號：`dataDir`、`logDir` 是空字串，`pid` 是 0 |
 | `system.doctor` | 含路徑的參數與修正指令（`fix`） |
 | `team.detectAgents` | 程式所在的資料夾，`program` 只留檔名 |
@@ -119,7 +119,7 @@
 
 | 方法 | 插件不能做的 | `reason` |
 |---|---|---|
-| `accounts.create` | 帳號已有 10 個時再加；關掉對話同步（`syncHostSessions: false`）；固定 Claude 版本（`claudeVersion` 不是 `latest`）；裝 Codex（`hasCodex: true`，所以也建不出只有 Codex 的帳號） | `too_many_accounts`、`only_the_person` |
+| `accounts.create` | 帳號已有 10 個時再加；關掉對話同步（`syncHostSessions: false`）；固定 Claude 版本（`claudeVersion` 不是 `latest`）；裝 Codex 或 Antigravity（`hasCodex: true`、`hasAntigravity: true`，所以也建不出沒有 Claude 的帳號） | `too_many_accounts`、`only_the_person` |
 | `accounts.update` | 改區域網路存取、對話同步、編譯位置、Claude 版本、引擎、模擬的硬體與已停用的 `shareSessions`（`lanAccess`、`syncHostSessions`、`buildPlace`、`claudeVersion`、`engine`、`hardware`）；啟動選項（`claudeOptions`）裡加上或拿掉跳過詢問的選項，或這版不認得的選項 | `only_the_person` |
 | `accounts.stop`、`accounts.stopAll` | 強制關機（`force`） | `no_force` |
 | `conversations.rename`、`pin`、`link`、`arrangeProjects` | 指名帳號清單裡沒有的對話或專案資料夾 | `unknown` |
@@ -158,13 +158,13 @@
   - `crew.holdMember` 不能暫停駕駛員卡（會換別的駕駛員接手，屬於陣容）；只能讓自己暫停的卡重新開始，其他的回 `not_its_hold`。
   - 插件不能略過驗證：作者還在等驗證員的結論，或驗證複核停下後還在等駕駛員判斷時，`crew.closeTask` 與 `crew.batch` 的 `close` 關掉那個驗證複核回 `only_the_person`；只有使用者或駕駛員能不等結論就讓作者合併。插件停下驗證複核（`crew.stopTask`）不算略過：作者的驗證轉為由駕駛員判斷（`with_lead`），駕駛員會收到通知，插件自己不能合併。插件在驗證複核還沒派出去時移除那張驗證員卡（`crew.removeMember`）也一樣：作者做完後由駕駛員判斷、收到同一種通知，只是沒有人可驗了，狀態記成 `skipped`（`no_verifier`）。
   - `crew.updateGoal` 封存目標時，給使用者的「新目標」通知留著，不替使用者收掉；討論板照常收起（關掉目標的討論串、收回還沒送出的摘要），在等回覆的成員聽到是哪個插件取消了它的等待。
-- **由誰做**：成員卡、任務、駕駛員與 `crew.workers` 的 `worker` 有三種：`account`（帳號的 Claude）、`codex`（帳號的 Codex）、`agent`（這台電腦上的 agent）。用還沒有 `codex` 的 SDK 編的插件把它讀成不認得的（`Unknown`），其他照讀。
+- **由誰做**：成員卡、任務、駕駛員與 `crew.workers` 的 `worker` 有四種：`account`（帳號的 Claude）、`codex`（帳號的 Codex）、`antigravity`（帳號的 Antigravity）、`agent`（這台電腦上的 agent）。用還沒有其中一種的 SDK 編的插件把它讀成不認得的（`Unknown`），其他照讀。
 - **手機與舊版 App**：手機還沒有「插件」這個字，看到的是 `unknown`（誰做的、停下原因、對話裡說話的人）；全部暫停、成員卡只顯示已暫停，不說是誰。駕駛員那四句新句子手機原樣顯示英文。
 
 
 ### 插件開的對話
 
-有 `chat.send` 的插件能用使用者的帳號開 Claude 對話，有 `chat.read` 的能讀它。起步只能讀（擁有者 2026-12-12 決定）：Claude 能聊天、能讀使用者挑的資料夾；不能改檔案、不能執行指令、不能上網、不能控制這台電腦。程式在 `crates/cm-daemon/src/chat/plugin_tier.rs`（Claude Code 怎麼開）與 `plugin_chats.rs`（插件能做什麼）。只有 Codex 的帳號開不了（`reason` 是 `unsupported`）。
+有 `chat.send` 的插件能用使用者的帳號開 Claude 對話，有 `chat.read` 的能讀它。起步只能讀（擁有者 2026-12-12 決定）：Claude 能聊天、能讀使用者挑的資料夾；不能改檔案、不能執行指令、不能上網、不能控制這台電腦。程式在 `crates/cm-daemon/src/chat/plugin_tier.rs`（Claude Code 怎麼開）與 `plugin_chats.rs`（插件能做什麼）。沒有 Claude 的帳號開不了（`reason` 是 `unsupported`）。
 
 - **資料夾**：只能是已經共用給那個帳號、而且使用者在安裝面板或插件頁替這個插件挑好的資料夾（`InstalledPlugin.folders`、`plugin.setFolders`，最多 16 個），或它裡面的資料夾（`containment::is_inside`，Windows 的磁碟代號與 `\` 也算）。daemon 看的是解開連結之後的真實路徑。沒挑就開不了（`denied`，`reason` 是 `folder_not_picked`）。安裝面板挑的資料夾在插件啟動前就讀得到，一跑起來就能開；從資料夾載入的開發中插件也能在插件頁挑。取消挑選時，在那個資料夾裡的對話馬上結束。
 - **Claude Code 怎麼開**（兩道）：
@@ -172,10 +172,12 @@
   2. 我們自己的檢查：App 的插件在每個工具執行前拒絕 `CM_TOOLS` 以外的工具（`apps/desktop/guest/claude-gui/plugin/hooks/tools.ts`）；daemon 一看到這種對話用了或要用白名單以外的工具（含子對話的請求），立刻結束整段對話（`chat/runner/side.rs`）。
 - **版本**：這些參數在 Claude Code 2.1.340 與 2.1.346 上逐條試過，結果相同（`cm_model::ClaudeVersion::PLUGIN_CHATS` 是 2.1.340）。帳號的 Claude Code 比它舊、或固定在比它舊的版本時，`chats.start` 回 `claude_version_too_old`（`params.minimum`）；開始時才發現太舊，對話不啟動 `claude` 就結束。絕不在沒有這些參數的情況下開。
 - **沒信任過的資料夾**：資料夾要先在 Claude Manager 裡用一般對話打開、信任過一次，插件才開得了對話。Claude Code 的互動模式在使用者沒信任過的資料夾裡會先問要不要信任它（2.1.340、2.1.346 都會，帶著這些參數也一樣；上層資料夾信任過就不問）。這個問題只有使用者能答：daemon 和插件都不替使用者答「信任」（信任會記在帳號裡，之後使用者自己在那裡開的對話就不再問、會載入專案的 hooks 與 MCP）。插件的對話在 Claude Code 準備好之前，daemon 一看到這一頁就結束它（`runner::plugin_start`，擁有者 2026-12-13 決定）：`claude` 停掉，什麼鍵都不按。`chats.start` 照常先回來（那時 Claude Code 還在啟動）；之後插件對這段對話的 `chats.items`、`chats.itemText`、`chats.command`、`chats.end` 都回 `folder_not_trusted`（插件看到的是 `denied`，`appCode` 是 `folder_not_trusted`），直到對話被放掉（沒人看 10 分鐘）。結束的對話不算進名額，使用者信任之後插件馬上能再開。
+- **沒答過的 API 金鑰**：帳號設了 `ANTHROPIC_API_KEY`、使用者還沒答過要不要用它時，Claude Code 開始以前會先問。插件的對話遇到這一頁也是立刻結束，什麼鍵都不按；之後對這段對話的方法都回 `engine_signed_out`，`params.reason` 是 `api_key`。使用者在 Claude Manager 裡開一般對話答過一次就好。
 - **只准的欄位**：`chats.start` 必須說模式，只能是 `default` 或 `plan`；`resume`、`host`、`parent`、`worktree`、`worktreeStart`、`size`、`engine`、`model`、`effort`、`confirmDangerous`、`images` 都回 `denied`（`only_the_person`，`params.field` 是哪一個）。模式、模型、用力程度之後誰都換不了，接手的使用者也一樣（`plugin_conversation`），直到那段對話結束。
 - **歸屬**：daemon 替它開一個自己的主機，紀錄是 `{"madeFor": "plugin", "plugin": {id, slug, name}}`。插件只能對自己開的對話 `send`、`stop`、`unqueue`，用 `chats.end` 結束它，只能讀自己開的對話（`chats.items`、`chats.itemText`）：對話要是以它的檔位開的、使用者沒接手，主機紀錄也要還是它的，App 寫回的紀錄單獨交不出別的對話；別人的、別的插件的、別的帳號的、使用者接手的都回 `denied`（`not_its_conversation`，帳號不在綁定裡的在閘門就擋下）。回答卡片、換模式模型與用力程度、重試都是使用者的事（`only_the_person`）。插件的 `key` 只記在它自己名下，拿不回 App 或手機用同一個 `key` 開的對話。對話不會因為閒著自己結束，用完要插件自己 `chats.end`，或等插件停下。這只算插件自己開起來、程式還在跑、使用者沒接手的那一次（`HostState::runs_for_plugin`）：它開著時帳號也不會因為閒置而停止：對話清單寫著是哪個插件開的，「閒置自動停止」的說明寫明包括插件開的對話；使用者在分頁裡打開著的、接手了的，或結束後由使用者按［繼續］的，都照一般對話閒置（`chat_host/supervisor.rs`）。
 - **插件說的話**：一律用協作的包框（`plugins::said`，隨機邊界、寫明是哪個插件說的、是資料不是指示），Claude 與使用者都看得到；裡面的字結束不了這一段。文字裡有 `@` 提及（前面不是英文字母、數字或 `._-+%` 的 `@`）就拒絕（`invalid`，`reason` 是 `mention`）：不加限制的 Claude Code 會不經詢問把工作目錄外的檔案讀進對話。原文與包框整理過、Claude 真正讀到的字都檢查一次，包框拿掉的控制字元與換行（例如 U+000B、U+0085、U+2028）藏不住 `@`。清單與 App 的標題取插件說的第一行字，不取包框的說明（`cm_conversations::prompt_title`、`history.py`）。
 - **插件讀到的**（照插件等級重建每個項目，不照抄）：使用者與 Claude 的話；工具只有名稱、分類、狀態，沒有目標、輸入、輸出、路徑與改動；回合結束只有原因與時間；通知只有代碼；想法、卡片、指令輸出與其他種類都變成 `unknown`，`fallback` 一律拿掉。`chats.itemText` 只給使用者與 Claude 的話的全文。Claude 自己的話若引用了檔案內容，這裡管不到。
+- **不當誰的子對話**（2026-12-31）：在結束以前，插件開的對話不屬於使用者的任何一段，也沒有子對話；`conversations.link` 連到它回 `invalid_request`（`reason: plugin_conversation`）。不然插件會讀到使用者那一段的回報，它的話也會送進使用者的對話。結束以後它就是使用者的一段普通對話：能叫 `conversations.link` 的插件可以再把別的對話掛到它下面，使用者重新打開它時，它會收到那些對話的回報。
 - **名額與頻率**：每個插件同時最多 2 段（`too_many_conversations`）；這些對話的主機另算，最多 16 個，不佔使用者的 32 個。頻率照 `chat.send` 群組。
 - **使用者看得到、隨時能停**：App 的對話清單標「插件 名字 開的」，能看、能停。使用者在分頁裡打開時，插件暫時碰不到它（分頁的紀錄不再是插件的），限制照舊；只是打開看、什麼都沒送，分頁關掉時還給插件；插件這時沒在執行，對話就隨分頁結束。
 - **使用者接手**（擁有者 2026-12-13 決定）：使用者在這段對話送出任何東西（App 裡打字或排隊、手機、終端機裡直接打、回答卡片）就永遠歸使用者：daemon 在那句話進到對話內容之前先記下（App、手機送出或回答卡片是交給 Claude 之前；終端機裡直接打的是 Claude Code 回報那一行時；`PluginLaunch::is_taken_over`，跟著對話存），插件再也讀不到、指揮不了、結束不了（`chats.items` 讀之前、讀完各查一次，讀的同時進來的話也到不了插件），也不算進它的名額，插件停下時它照常進行；限制直到對話結束都在。分頁關掉不還給插件：App 不交還，daemon 也拒絕把它交還（`chatHost.update` 回 `invalid`，`reason` 是 `taken_over`），對話隨分頁結束。App 在對話上方註明「這段對話已經歸你，插件讀不到你打的字」。
@@ -184,12 +186,12 @@
 
 ## 絕不開放
 
-下面這些不論哪個插件都拿不到：一開放，插件就能拿到 Claude 的憑證、會員身分、使用者的 SSH 設定與金鑰，用密碼登入使用者的伺服器，改寫 Claude 或 Codex 的說明檔，或直接在這台電腦上執行程式。`crates/cm-proto/src/plugin_api_tests.rs` 逐一檢查它們是 `never`。
+下面這些不論哪個插件都拿不到：一開放，插件就能拿到 Claude 的憑證、會員身分、使用者的 SSH 設定與金鑰，用密碼登入使用者的伺服器，改寫各家的說明檔，或直接在這台電腦上執行程式。`crates/cm-proto/src/plugin_api_tests.rs` 逐一檢查它們是 `never`。
 
 | 類別 | 方法與事件 |
 |---|---|
 | Claude 登入 | `engine.authorize/submitCode/openPage/cancel/signOut/declineOffer`、`login.dismiss`；事件 `login.requested`、`engine.authorization`、`engine.offer` |
-| Claude 與 Codex 的說明檔 | `instructions.set`、`codex.instructions`、`codex.saveInstructions`：`CLAUDE.md` 與 `AGENTS.md` 會套用到帳號的每段對話，插件不能改；讀取 Claude 的（`instructions.get`）照常開放 |
+| 每一家的說明檔 | `instructions.set`、`codex.instructions`、`codex.saveInstructions`、`provider.instructions`、`provider.saveInstructions`：`CLAUDE.md`、`AGENTS.md` 與 `GEMINI.md` 會套用到帳號的每段對話，插件不能改；讀取 Claude 的（`instructions.get`）照常開放 |
 | 會員工作階段 | `auth.*`、`profile.*`；事件 `auth.changed` |
 | 祕密 | 回傳密碼、權杖、私鑰、Cookie 或鑰匙圈內容的方法；能把已存的密碼送到呼叫者指定位址的方法：`proxy.update`、`sshServer.update`、`sshServer.test`（換了位址仍可沿用已存的密碼） |
 | 更新與安裝 | `update.*`；App 殼層的安裝與重新啟動指令不經 daemon，插件本來就碰不到 |

@@ -6,11 +6,19 @@ import { useDialogs } from '@/app/dialogs';
 import { dismissDesktopSeatNotice, useUiPreferences } from '@/app/uiPreferences';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
 import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
+import { AgyNotice } from '@/features/agyAccount/AgyNotice';
+import { agyWaitsForPerson } from '@/features/agyAccount/agyModel';
 import { offersDesktopApp } from '@/features/claudeChat/provider';
 import { AccountSignIns } from '@/features/codexAccount/AccountSignIns';
 import { CodexSignInNotice } from '@/features/codexAccount/CodexSignInNotice';
 import { codexSignInEnded } from '@/features/codexAccount/codexModel';
-import { cliSignInEnded } from '@/features/engines/engineModel';
+import {
+  cliSignInEnded,
+  cliSignInKind,
+  enginesOf,
+  isKeyDeclined,
+} from '@/features/engines/engineModel';
+import { withDeclinedKey } from '@/features/engines/engineText';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import type { InstanceView } from '@/ipc/types';
 import type { ListMotionRowProps } from '@/lib/motion/useListMotion';
@@ -66,7 +74,11 @@ export function AccountRow({
   const { instance } = view;
   const dialogs = useDialogs();
   const { state, pendingRestart } = view.status;
-  const signInEnded = cliSignInEnded(view);
+  // The CLI works without the account whose sign-in ended.
+  const engines = enginesOf(view.status);
+  const worksWithout = cliSignInKind(engines) !== undefined;
+  const signInEnded = !worksWithout && cliSignInEnded(view);
+  const ended = t('status.signInEndedNotice', { name: instance.name });
   const active = isActive(state);
   const busy = isBusy(state);
   const networkCut = networkCutBy(view.status);
@@ -182,6 +194,7 @@ export function AccountRow({
         networkCut ||
         signInEnded ||
         codexSignInEnded(view) ||
+        agyWaitsForPerson(view) ||
         (pendingRestart && state.kind === 'running') ||
         desktopHasNotice(actions.desktop.status, view) ||
         showsSeatNotice ||
@@ -196,7 +209,7 @@ export function AccountRow({
             <div className={styles.signIn} role="status">
               <LogIn aria-hidden="true" className={styles.signInIcon} />
               <span className={styles.signInText}>
-                {t('status.signInEndedNotice', { name: instance.name })}
+                {isKeyDeclined(engines) ? withDeclinedKey(t, ended) : ended}
               </span>
               <Button
                 size="small"
@@ -209,6 +222,7 @@ export function AccountRow({
             </div>
           )}
           <CodexSignInNotice view={view} />
+          <AgyNotice view={view} />
           <MovingNotice view={view} progress={detail} className={styles.bar} />
           <DiskMissingNotice view={view} shape="row" />
           {/* What a missing disk made fail is told with the disk. */}

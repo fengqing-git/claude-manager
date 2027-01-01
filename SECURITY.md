@@ -22,9 +22,10 @@ A useful report includes:
   release scripts.
 - **The account service** at `cmc.moe` isn't part of this repository, but you can report problems
   with it the same way.
-- **Third-party components** such as Google Chrome, QEMU, Xray-core or Claude Code: please report
-  those to their own projects. If the way Claude Manager uses or configures one of them makes a
-  problem worse, or exploitable when it otherwise wouldn't be, report that here.
+- **Third-party components** such as Google Chrome, QEMU, Xray-core, Claude Code, OpenAI Codex or
+  Google Antigravity: please report those to their own projects. If the way Claude Manager uses or
+  configures one of them makes a problem worse, or exploitable when it otherwise wouldn't be, report
+  that here.
 
 ## Supported versions
 

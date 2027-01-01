@@ -35,7 +35,7 @@ async fn refused<M: Unary>(client: &Client, params: M::Params) -> ApiError {
 async fn it_is_codex_n_and_either_command_means_it() {
     let daemon = TestDaemon::start().await;
     let window = window(&daemon).await;
-    let both = create_with(&window, "Both", &Provider::ALL).await;
+    let both = create_with(&window, "Both", &[Provider::Claude, Provider::Codex]).await;
     let alone = create_with(&window, "Alone", &[Provider::Codex]).await;
     let last = create_with(&window, "Last", &[Provider::Claude]).await;
     for (said, meant) in [
@@ -91,7 +91,7 @@ async fn every_kind_of_account_goes_all_the_way_by_its_own_name() {
     let kinds: [(&[Provider], &[&str]); 3] = [
         (&[Provider::Claude], &["claude1"]),
         (&[Provider::Codex], &["codex2"]),
-        (&Provider::ALL, &["claude3", "codex3"]),
+        (&[Provider::Claude, Provider::Codex], &["claude3", "codex3"]),
     ];
     let mut accounts = Vec::new();
     for (has, commands) in kinds {
@@ -130,7 +130,8 @@ async fn every_kind_of_account_goes_all_the_way_by_its_own_name() {
         let preview = preview.unwrap().accounts;
         let kept = preview.iter().find(|it| it.name.as_str() == name).unwrap();
         let has = Provider::ALL.map(|provider| has.contains(&provider));
-        assert_eq!([kept.has_claude, kept.has_codex], has);
+        let kept = [kept.has_claude, kept.has_codex, kept.has_antigravity];
+        assert_eq!(kept, has);
 
         stop(&window, id).await;
         assert_eq!(status(&window, id).await.state, InstanceState::Stopped);
@@ -156,7 +157,7 @@ async fn an_account_somebody_called_codex_n_long_ago_is_still_found() {
     let daemon = TestDaemon::start().await;
     let window = window(&daemon).await;
     let named = create_with(&window, "Named", &[Provider::Claude]).await;
-    let second = create_with(&window, "Second", &Provider::ALL).await;
+    let second = create_with(&window, "Second", &[Provider::Claude, Provider::Codex]).await;
     let rename = |name: &str| UpdateInstance {
         id: named,
         patch: InstancePatch {

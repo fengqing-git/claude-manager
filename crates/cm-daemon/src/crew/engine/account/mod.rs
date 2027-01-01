@@ -1,9 +1,10 @@
 //! A member that is an account: its run is a conversation of the chat engine in a host of its
 //! own (`chat::team_chats`), in the task's worktree, as a goal's 駕駛員 is. The app watches it and
 //! the person may type into it at any time; Claude Manager's messages go in for the program's
-//! next step. The conversation is the account's own Claude Code, or its Codex (`codex`), with its
-//! own sign-in, MCP servers and settings.
+//! next step. The conversation is the account's own Claude Code, its Codex (`codex`) or its
+//! Antigravity (`antigravity`), with its own sign-in, MCP servers and settings.
 
+pub(in crate::crew) mod antigravity;
 mod code_mode;
 pub(in crate::crew) mod codex;
 mod hosted;
@@ -24,6 +25,9 @@ use futures::future::BoxFuture;
 use jiff::Timestamp;
 use tokio::sync::mpsc;
 
+pub(in crate::crew::engine) use self::antigravity::{
+    fitness as antigravity_fitness, places as antigravity_places,
+};
 pub(in crate::crew::engine) use self::code_mode::CodeModes;
 pub(in crate::crew::engine) use self::codex::fitness as codex_fitness;
 pub(in crate::crew) use self::launch::{READY, ready_wait};
@@ -34,6 +38,8 @@ use crate::chat::session_owner::{self, Crossing, Taker};
 use crate::chat::{ChatService, record_size};
 use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
+use crate::providers::accounts::ProviderAccounts;
+use crate::team::sign_in_trouble;
 
 const TURN_WAIT: Duration = Duration::from_mins(2);
 
@@ -45,14 +51,24 @@ pub(in crate::crew::engine) trait Accounts: Send + Sync {
     fn codex(&self) -> Option<Arc<dyn CodexAccounts>> {
         None
     }
+    /// Their Antigravity; the same.
+    fn antigravity(&self) -> Option<Arc<dyn ProviderAccounts>> {
+        None
+    }
     fn is_there(&self, account: InstanceId) -> bool;
     /// Claude Code in it names an account whose sign-in has ended.
     fn is_sign_in_ended(&self, account: InstanceId) -> bool;
-    /// What keeps `engine` from working there, when that is known.
-    fn trouble(&self, account: InstanceId, engine: Option<ClaudeEngine>) -> Option<CrewProblem> {
+    /// What keeps `engine` from working there, when that is known: looked at once more before
+    /// anything is refused for it (`team::sign_in_trouble`).
+    fn trouble(
+        &self,
+        account: InstanceId,
+        engine: Option<ClaudeEngine>,
+    ) -> BoxFuture<'static, Option<CrewProblem>> {
         let _ = engine;
-        self.is_sign_in_ended(account)
-            .then_some(CrewProblem::SignedOut)
+        let is_ended = self.is_sign_in_ended(account);
+        let problem = is_ended.then_some(CrewProblem::SignedOut);
+        Box::pin(std::future::ready(problem))
     }
     /// The account, or the daemon, is stopping or stopped.
     fn is_stopping(&self, account: InstanceId) -> bool;
@@ -116,6 +132,14 @@ impl Accounts for DaemonAccounts {
         Some(Arc::clone(&daemon.codex) as _)
     }
 
+    fn antigravity(&self) -> Option<Arc<dyn ProviderAccounts>> {
+        let daemon = self.daemon.upgrade()?;
+        if daemon.shutdown.is_cancelled() {
+            return None;
+        }
+        Some(Arc::clone(&daemon.antigravity))
+    }
+
     fn is_there(&self, account: InstanceId) -> bool {
         self.daemon
             .upgrade()
@@ -129,13 +153,16 @@ impl Accounts for DaemonAccounts {
             .is_some_and(|handle| handle.with_status(|status| status.sign_in_ended))
     }
 
-    fn trouble(&self, account: InstanceId, engine: Option<ClaudeEngine>) -> Option<CrewProblem> {
-        self.daemon
-            .upgrade()?
-            .instances
-            .get(account)?
-            .engine_standing(engine)
-            .problem
+    fn trouble(
+        &self,
+        account: InstanceId,
+        engine: Option<ClaudeEngine>,
+    ) -> BoxFuture<'static, Option<CrewProblem>> {
+        let daemon = self.daemon.upgrade();
+        Box::pin(async move {
+            let daemon = daemon?;
+            sign_in_trouble(&daemon, account, engine).await
+        })
     }
 
     fn is_stopping(&self, account: InstanceId) -> bool {
@@ -257,6 +284,47 @@ pub(super) fn words(provider: Provider, problem: CrewProblem) -> &'static str {
             "Codex in this account does not take the settings in ~/.codex/config.toml"
         }
         (Provider::Codex, _) => "Codex in this account is signed out",
+        (Provider::Antigravity, CrewProblem::ProgramMissing) => {
+            "Antigravity is not installed in this account"
+        }
+        (Provider::Antigravity, CrewProblem::CannotStart) => {
+            "Antigravity does not start in this account"
+        }
+        (Provider::Antigravity, _) => "Antigravity in this account is signed out",
+    }
+}
+
+/// Whether the program names its conversations itself: until then a new one goes by a stand-in's
+/// name, and there is a record of it only once it took something in.
+const fn names_conversations(provider: Provider) -> bool {
+    match provider {
+        Provider::Claude => false,
+        Provider::Codex | Provider::Antigravity => true,
+    }
+}
+
+/// Whether the program tells a conversation's past again as it is taken up, which is no turn.
+const fn tells_past_on_opening(provider: Provider) -> bool {
+    match provider {
+        Provider::Claude => false,
+        Provider::Codex | Provider::Antigravity => true,
+    }
+}
+
+/// Whether usage is read with the account, whoever works in it, and not heard in conversations.
+const fn is_read_by_account(provider: Provider) -> bool {
+    match provider {
+        Provider::Claude => false,
+        Provider::Codex | Provider::Antigravity => true,
+    }
+}
+
+/// Whether only the person answers what it asks in the conversation, never 駕駛員: it may ask for
+/// anything, an MCP server's sign-in too.
+const fn asks_the_person(provider: Provider) -> bool {
+    match provider {
+        Provider::Claude => false,
+        Provider::Codex | Provider::Antigravity => true,
     }
 }
 
@@ -265,6 +333,7 @@ pub(in crate::crew) fn program(provider: Provider) -> &'static str {
     match provider {
         Provider::Claude => "Claude Code",
         Provider::Codex => "Codex",
+        Provider::Antigravity => "Antigravity",
     }
 }
 

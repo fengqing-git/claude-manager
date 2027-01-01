@@ -65,14 +65,22 @@ pub enum Program {
     },
 }
 
-/// The command by which Codex's own program goes in an account's Linux.
-const CODEX: &str = "codex";
-
 impl Program {
     /// Codex's own program with `args`. It is a command like any other here: a client or a daemon
     /// from before it would not read a kind of its own.
     pub fn codex(args: Vec<String>) -> Self {
-        let argv = std::iter::once(CODEX.to_owned()).chain(args).collect();
+        Self::command(Provider::Codex, args)
+    }
+
+    /// Antigravity's own program with `args`, a command as Codex's is.
+    pub fn agy(args: Vec<String>) -> Self {
+        Self::command(Provider::Antigravity, args)
+    }
+
+    fn command(provider: Provider, args: Vec<String>) -> Self {
+        let argv = std::iter::once(provider.command().to_owned())
+            .chain(args)
+            .collect();
         Self::Shell { argv: Some(argv) }
     }
 
@@ -82,7 +90,9 @@ impl Program {
             Self::Claude { .. } => Some(Provider::Claude),
             Self::Shell { argv } => {
                 let command = argv.as_ref()?.first()?;
-                (command == CODEX).then_some(Provider::Codex)
+                [Provider::Codex, Provider::Antigravity]
+                    .into_iter()
+                    .find(|provider| provider.command() == command)
             }
         }
     }
@@ -412,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn codexs_own_program_is_a_command_that_says_whose_it_is() {
+    fn an_agents_own_program_is_a_command_that_says_whose_it_is() {
         let resumed = Program::codex(vec!["resume".into(), "a b".into()]);
         assert_eq!(
             serde_json::to_value(&resumed).unwrap(),
@@ -425,6 +435,12 @@ mod tests {
             (Program::Claude { args: Vec::new() }, Some(Provider::Claude)),
             (resumed, Some(Provider::Codex)),
             (Program::codex(Vec::new()), Some(Provider::Codex)),
+            (
+                Program::agy(vec!["--resume".into()]),
+                Some(Provider::Antigravity),
+            ),
+            (command(&["agy"]), Some(Provider::Antigravity)),
+            (command(&["antigravity"]), None),
             (Program::Shell { argv: None }, None),
             (command(&[]), None),
             (command(&["claude"]), None),

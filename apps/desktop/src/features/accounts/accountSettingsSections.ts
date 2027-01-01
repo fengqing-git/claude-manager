@@ -1,3 +1,4 @@
+import { AGY } from '@/features/agyAccount/agyModel';
 import type { Provider } from '@/ipc/types';
 
 /** Sections of the account settings sheet, in display order. */
@@ -30,6 +31,8 @@ const PROVIDER_FIELDS = {
   claudeVersion: { provider: 'claude', part: 'version' },
   codex: { provider: 'codex', part: 'signIn' },
   codexVersion: { provider: 'codex', part: 'version' },
+  antigravity: { provider: AGY, part: 'signIn' },
+  antigravityVersion: { provider: AGY, part: 'version' },
 } as const satisfies Record<string, ProviderPlace>;
 
 type ProviderField = keyof typeof PROVIDER_FIELDS;

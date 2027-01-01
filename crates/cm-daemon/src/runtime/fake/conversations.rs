@@ -14,8 +14,9 @@ pub(super) struct Told {
     open: Vec<Registered>,
     /// How long it takes to say what is open.
     takes: Duration,
-    /// The words of a command line that gets the answer beside them; the newest that fits.
-    answers: Vec<(Vec<String>, String)>,
+    /// The words of a command line that gets the answer beside them, after so long; the newest
+    /// that fits.
+    answers: Vec<(Vec<String>, String, Duration)>,
     records: Records,
 }
 
@@ -83,24 +84,31 @@ impl FakeAccount {
             .map_or_else(Records::default, |told| told.records)
     }
 
-    /// From now on a program whose command line has all of `words` prints `answer`.
-    pub(crate) fn set_answer(&self, words: Vec<String>, answer: String) {
+    /// From now on a program whose command line has all of `words` prints `answer`, which takes
+    /// it `time`.
+    pub(crate) fn set_answer(&self, words: Vec<String>, answer: String, time: Duration) {
         lock(&self.runtime.conversations)
             .entry(self.id)
             .or_default()
             .answers
-            .push((words, answer));
+            .push((words, answer, time));
     }
 
-    pub(crate) fn answer(&self, argv: &[String]) -> Result<Vec<u8>, String> {
+    pub(crate) async fn answer(&self, argv: &[String]) -> Result<Vec<u8>, String> {
+        let (answer, time) = self
+            .answer_to(argv)
+            .ok_or_else(|| "a simulated account runs no programs".to_owned())?;
+        if !time.is_zero() {
+            tokio::time::sleep(time).await;
+        }
+        Ok(answer.into_bytes())
+    }
+
+    fn answer_to(&self, argv: &[String]) -> Option<(String, Duration)> {
         let conversations = lock(&self.runtime.conversations);
-        let answers = conversations.get(&self.id).map(|told| &told.answers);
+        let mut answers = conversations.get(&self.id)?.answers.iter().rev();
         answers
-            .into_iter()
-            .flatten()
-            .rev()
-            .find(|(words, _)| words.iter().all(|word| argv.contains(word)))
-            .map(|(_, answer)| answer.clone().into_bytes())
-            .ok_or_else(|| "a simulated account runs no programs".to_owned())
+            .find(|(words, ..)| words.iter().all(|word| argv.contains(word)))
+            .map(|(_, answer, time)| (answer.clone(), *time))
     }
 }

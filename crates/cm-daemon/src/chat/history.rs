@@ -9,7 +9,8 @@
 //! account is stopped (`instance_not_running`) or its Linux does not answer
 //! (`guest_unreachable`). A fork has no record until something is said in it, and is read from
 //! the one it was made from till then. The past of a conversation with Codex is on its own
-//! server (`codex/past.rs`), and is kept a while beside the records.
+//! server (`codex/past.rs`), and is kept a while beside the records; that of one with Antigravity is
+//! in what the daemon keeps of it (`agy_past.rs`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -27,15 +28,18 @@ use cm_proto::chat::{
     ViewerRequest,
 };
 use cm_proto::{ApiError, ErrorCode};
+use cm_store::ConversationCopyRecord;
 use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 
+use super::agy_past;
 use super::archive::{Location, from_history, model_id};
 use super::codex;
 use super::handlers::check;
 use super::queue;
 use super::service::{ChatService, Found, Watch, unknown_chat};
 use super::viewers::{Viewer, Watching};
+use crate::conversations;
 
 const KEPT_HISTORIES: usize = 4;
 /// What the kept indexes may take together; one larger than this is not kept.
@@ -52,6 +56,7 @@ pub(super) const RECORD_EPOCH: &str = "record";
 pub(super) enum Read {
     Claude(Box<History>),
     Codex(Box<codex::Held>),
+    Antigravity(Box<agy_past::Held>),
 }
 
 impl Read {
@@ -59,6 +64,7 @@ impl Read {
         match self {
             Self::Claude(_) => Provider::Claude,
             Self::Codex(_) => Provider::Codex,
+            Self::Antigravity(_) => Provider::Antigravity,
         }
     }
 
@@ -66,15 +72,16 @@ impl Read {
         match self {
             Self::Claude(history) => history.approx_bytes(),
             Self::Codex(held) => held.approx_bytes(),
+            Self::Antigravity(held) => held.approx_bytes(),
         }
     }
 
     /// Whether what it holds is to go in time, read again or not: a record in the account's Linux
-    /// is held on this computer's disk, and Codex's in memory.
+    /// is held on this computer's disk, and the others' in memory.
     fn is_borrowed(&self) -> bool {
         match self {
             Self::Claude(history) => history.is_in_linux(),
-            Self::Codex(_) => true,
+            Self::Codex(_) | Self::Antigravity(_) => true,
         }
     }
 }
@@ -203,6 +210,7 @@ pub(super) async fn open(
     let snapshot = match service.whose(&chat, &Found::Closed).await {
         Provider::Claude => recorded(service, &viewer, &chat).await?,
         Provider::Codex => service.codex_snapshot(&chat).await?,
+        Provider::Antigravity => service.agy_snapshot(&chat).await?,
     };
     let (outbox, pushes) = queue::outbox();
     let watching = Watching::new(&service.watchers, chat, None, viewer.kind());
@@ -225,10 +233,12 @@ async fn recorded(
     viewer: &Viewer,
     chat: &ChatRef,
 ) -> Result<ChatSnapshot, ApiError> {
+    let copy = copy_of(service, chat).await;
     let mut snapshot = service
         .with_history(chat, {
             let chat = chat.clone();
             move |history| {
+                let (title, cwd) = shown(history, copy.as_ref());
                 let page = history
                     .page(None, None)
                     .map_err(|error| from_history(&error))?;
@@ -237,8 +247,8 @@ async fn recorded(
                     provider: cm_proto::chat::Provider::Claude,
                     epoch: RECORD_EPOCH.to_owned(),
                     next: 1,
-                    title: history.title().unwrap_or_default(),
-                    cwd: history.cwd().unwrap_or_default().to_owned(),
+                    title: title.unwrap_or_default(),
+                    cwd: cwd.unwrap_or_default(),
                     status: ChatStatus {
                         state: ConversationState::Finished,
                         need: None,
@@ -251,6 +261,7 @@ async fn recorded(
                         engine_block: None,
                         cannot_start: None,
                         codex_block: None,
+                        provider_block: None,
                     },
                     controls: cm_proto::chat::ChatControls::default(),
                     queue: Vec::new(),
@@ -273,6 +284,36 @@ async fn recorded(
         None => snapshot.status.cannot_send = Some(CannotSend::NotRunning),
     }
     Ok(snapshot)
+}
+
+/// What is kept of `chat` as a copy for another account; none where it is none.
+async fn copy_of(service: &ChatService, chat: &ChatRef) -> Option<ConversationCopyRecord> {
+    let store = service.surroundings.archive.links()?;
+    let instance = model_id(chat.instance);
+    let kept = conversations::copy_of(&store, instance, &chat.session).await;
+    kept.unwrap_or_else(|error| {
+        tracing::warn!(%instance, code = %error.code, "whether a conversation is a copy could not be read");
+        None
+    })
+}
+
+/// The title a record is shown by and where it started: a copy goes by the conversation it goes
+/// on from.
+fn shown(
+    history: &History,
+    copy: Option<&ConversationCopyRecord>,
+) -> (Option<String>, Option<String>) {
+    let cwd = history.cwd().map(str::to_owned);
+    let Some(copy) = copy else {
+        return (history.title(), cwd);
+    };
+    let (own, is_custom) = history.cli_title();
+    let (title, _) = conversations::shown_title(copy, own.map(str::to_owned), is_custom);
+    let words = || {
+        let title = history.title()?;
+        (!conversations::is_made_title(copy, &title)).then_some(title)
+    };
+    (title.or_else(words), copy.cwd.clone().or(cwd))
 }
 
 /// Says in `error` which account it is whose Linux has to run, or to answer.
@@ -406,6 +447,7 @@ impl ChatService {
         let Some(item) = held else {
             return match provider {
                 Provider::Codex => self.codex_text(query, None, granted).await,
+                Provider::Antigravity => self.agy_text(query, granted).await,
                 Provider::Claude if is_record_text_for(&query.item, granted) => {
                     self.recorded_text(query).await
                 }
@@ -430,6 +472,7 @@ impl ChatService {
                 let near = let_go.and_then(|let_go| let_go.after);
                 self.codex_text(query, near, granted).await
             }
+            (Provider::Antigravity, _) => self.agy_text(query, granted).await,
             (Provider::Claude, Some(let_go)) => {
                 // The record of the conversation that holds it, whichever of its names was asked.
                 let own = match &found {
@@ -477,7 +520,7 @@ impl ChatService {
         Ok(text_page(&text, offset))
     }
 
-    /// Item `item` of `chat` as memory holds it, else as Codex's record does, unredacted; `None`
+    /// Item `item` of `chat` as memory holds it, else as another's record does, unredacted; `None`
     /// when only Claude Code's record has it, where the id says what it is. For the daemon's own
     /// checks of what a viewer may read: never for a viewer as it is.
     pub(crate) async fn held_item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem> {
@@ -490,6 +533,7 @@ impl ChatService {
         match self.whose(&chat, &found).await {
             Provider::Claude => None,
             Provider::Codex => self.codex_item(&chat, item).await,
+            Provider::Antigravity => self.agy_item(&chat, item).await,
         }
     }
 
@@ -511,6 +555,7 @@ impl ChatService {
                 .await
                 .ok()
             }
+            Provider::Antigravity => self.agy_item(&chat, item).await,
         }
     }
 
@@ -531,6 +576,7 @@ impl ChatService {
             Some(image) => Some(image),
             None => match self.whose(&query.chat, &self.find(&query.chat)).await {
                 Provider::Codex => Some(self.codex_image(&query.chat, &query.image).await?),
+                Provider::Antigravity => Some(self.agy_image(&query.chat, &query.image).await?),
                 Provider::Claude => None,
             },
         };

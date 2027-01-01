@@ -19,6 +19,10 @@ const FAKE_CLAUDE: &str = r#"env | sort | while IFS= read -r variable; do case $
 const FAKE_CODEX: &str =
     r#"printf 'fake codex'; for argument in "$@"; do printf ' %s' "$argument"; done; printf '\n'"#;
 
+/// The same for its agy, which stays for a conversation until its terminal ends.
+const FAKE_AGY: &str = r#"printf 'fake agy'; for argument in "$@"; do printf ' %s' "$argument"; done; printf '\n'
+[ "${1:-}" != --conversation ] || exec cat"#;
+
 /// The task's `task` server, for a scripted `claude`.
 const SCRIPTED_TASK_SERVER: &str = "FAKE_CLAUDE_TASK_SERVER";
 
@@ -92,6 +96,14 @@ pub(super) fn prepare(
             if instance.has_codex && request.program.provider() == Some(Provider::Codex) =>
         {
             let stand_in = ["/bin/sh", "-c", FAKE_CODEX].map(str::to_owned);
+            let argv = stand_in.into_iter().chain(argv.iter().cloned()).collect();
+            (argv, Vec::new())
+        }
+        Program::Shell { argv: Some(argv) }
+            if instance.has_antigravity
+                && request.program.provider() == Some(Provider::Antigravity) =>
+        {
+            let stand_in = ["/bin/sh", "-c", FAKE_AGY].map(str::to_owned);
             let argv = stand_in.into_iter().chain(argv.iter().cloned()).collect();
             (argv, Vec::new())
         }

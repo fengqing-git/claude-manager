@@ -63,13 +63,17 @@ const isFolderAway = ({ phase, error }: TerminalTab) =>
 export function noteClosed(ids: readonly string[]): void {
   const { tabs } = useTerminalStore.getState();
   const going = ids.flatMap((id) => tabs[id] ?? []).sort((a, b) => lastUsed(a) - lastUsed(b));
+  const chats = new Map(going.map((tab) => [sessionToReopen(tab), tab]));
   for (const tab of going) {
-    const session = sessionToReopen(tab);
+    // A terminal stands for the conversation it goes on with, whose chat may have no tab.
+    const session = sessionToReopen(tab) ?? tab.continues?.session;
     if (!session) continue;
-    const one = { session, cwd: tab.cwd, ...saidProvider(tab.provider) };
+    const provider = tab.continues?.provider ?? tab.provider;
+    const one = { session, cwd: tab.cwd, ...saidProvider(provider) };
     useClosedConversations.setState((state) => {
       const others = without(state[tab.slot], session);
-      const closed = isFolderAway(tab) ? [one, ...others] : [...others, one];
+      // It is the chat that opens again: what its terminal failed with says nothing of it.
+      const closed = isFolderAway(chats.get(session) ?? tab) ? [one, ...others] : [...others, one];
       return { [tab.slot]: closed.slice(-MAX_CLOSED) };
     });
   }

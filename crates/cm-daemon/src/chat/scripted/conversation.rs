@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use cm_chat::conversation::{Fact, Input, Observation};
 use cm_model::Provider;
+use cm_proto::ApiError;
 use cm_proto::chat::desktop::AppRequestKind;
-use cm_proto::chat::{ChatAppRequest, ChatRef, PermissionModeId};
+use cm_proto::chat::{ChatAppRequest, ChatItem, ChatRef, ItemBody, PermissionModeId, Timestamp};
 use serde_json::{Value, json};
 
 use super::runner::{Scripted, lock};
@@ -51,6 +52,11 @@ impl ScriptedConversation {
     /// Whether it says that Claude Code asks to trust its folder (`runner::start_prompt`).
     pub fn tells_trust(&self) -> bool {
         self.0.config.tells_trust
+    }
+
+    /// Whether its program is told that it may work in its folder.
+    pub fn trusts_folder(&self) -> bool {
+        self.0.config.trusts_folder
     }
 
     /// The lead's server a 駕駛員 conversation was started with.
@@ -112,6 +118,15 @@ impl ScriptedConversation {
         self.0.input(Input::Screen(Observation::Trust(asked)));
     }
 
+    /// The same of whether to work with the API key that is set.
+    pub fn asks_key(&self, is_asked: bool) {
+        let asked = is_asked.then(|| cm_chat_proto::TerminalPrompt {
+            title: cm_chat_screen::api_key_prompt::QUESTION.to_owned(),
+            options: Vec::new(),
+        });
+        self.0.input(Input::Screen(Observation::Trust(asked)));
+    }
+
     /// Its `claude` has not begun and stays at something nobody can read.
     pub fn stays_in_terminal(&self) {
         let unread = cm_chat_proto::TerminalPrompt {
@@ -142,6 +157,33 @@ impl ScriptedConversation {
         self.0.lines(raws);
     }
 
+    /// It says so in a notice, as an engine does whose program ends turns in ways of its own: in
+    /// place of the next one of that code its own engine would tell.
+    pub fn notice(&self, code: &str, params: &[(&str, &str)]) {
+        let params = params
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()));
+        let item = ChatItem {
+            id: format!("told-{}", uuid::Uuid::new_v4().simple()),
+            order: 0,
+            at: Timestamp::now(),
+            fallback: None,
+            body: ItemBody::Notice {
+                code: code.to_owned(),
+                params: params.collect(),
+            },
+        };
+        self.0.tell_notice(code, item);
+    }
+
+    /// What `plays` has it tell is told as the conversation's past, in rows that are not new: as
+    /// Antigravity's engine does with a turn that only the next program knows of.
+    pub fn as_past(&self, plays: impl FnOnce(&Self)) {
+        self.0.is_past.store(true, Ordering::SeqCst);
+        plays(self);
+        self.0.is_past.store(false, Ordering::SeqCst);
+    }
+
     /// The next lines are told as D's runner tells them (`chat/runner/apply.rs`): where the
     /// conversation stands at once, their events only as the runner is next asked something or
     /// takes more in.
@@ -165,14 +207,27 @@ impl ScriptedConversation {
         self.0.input(Input::Fact(Fact::BridgeExited));
     }
 
+    /// Its `claude` ended as a relaunch asked, and a new one is on its way.
+    pub fn ended_for_another(&self) {
+        self.0
+            .input(Input::Fact(Fact::ProgramExited { is_failure: false }));
+    }
+
     /// Its `claude` was not started, or its account's Codex not reached, as its tools did not get
     /// ready.
     pub fn tools_late(&self) {
         let error = crate::mcp::session::tools_late();
         match self.0.config.launch.provider {
             Provider::Claude => self.0.host.never_started(error),
-            Provider::Codex => self.0.host.refuse_bridge(error),
+            Provider::Codex | Provider::Antigravity => self.0.host.refuse_bridge(error),
         }
+        self.ended();
+    }
+
+    /// Its agent did not begin the conversation, for `error`.
+    pub fn not_begun(&self, error: ApiError) {
+        lock(&self.0.engine).refused = Some(error.code);
+        self.0.host.refuse_bridge(error);
         self.ended();
     }
 
@@ -254,6 +309,19 @@ impl ScriptedConversation {
     /// Its `claude` asks whether to turn on Code Mode.
     pub fn asks_code_mode(&self) {
         self.stuck(crate::chat::handle::ClaudeStuck::CodeMode);
+    }
+
+    /// Its `claude`, a 駕駛員's, asks whether to work with the API key that is set.
+    pub fn stuck_on_key(&self) {
+        self.stuck(crate::chat::handle::ClaudeStuck::ApiKey);
+    }
+
+    /// Its `claude` asks whose the conversation it took up is, which its runner leaves to a
+    /// person: before its plugin says `hello`, or after.
+    pub fn asks_whose(&self) {
+        let mut engine = lock(&self.0.engine);
+        engine.asks_whose = true;
+        self.0.refresh(&engine);
     }
 
     fn stuck(&self, stuck: crate::chat::handle::ClaudeStuck) {

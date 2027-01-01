@@ -11,25 +11,32 @@ use cm_instance::MCP_BRIDGE;
 use cm_model::InstanceId;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::codex::ConversationToken;
 use super::connection::splice;
 use super::host_process::HostProcess;
-use super::limits::{Limits, Place, Refusal};
+use super::limits::{Holder, Limits, MAX_CONNECTIONS, Place, Refusal};
 use super::pipe::{GuestPipe, Launcher, ToGuest};
 use super::protocol::{FromHub, LineSplitter, ListenFor, ToHub};
 use super::{JobOwner, McpHost, Target};
 use crate::errors::Chain;
 
-/// Lines waiting for the hub; more means the hub stopped reading.
-const OUTBOX: usize = 256;
+/// Lines waiting for the hub; more means the hub stopped reading. Room for a refusal of every
+/// connection that can wait there for its answer (`MAX_PENDING` in `cm-mcp`).
+const OUTBOX: usize = MAX_CONNECTIONS;
 /// Unreadable lines a hub may send before it counts as broken.
 const MAX_BAD_LINES: u32 = 64;
 const CONNECT_LIMIT: Duration = Duration::from_secs(10);
 /// How long a connection may take to be checked and prepared while it holds one of the
 /// account's places. Linux gives up on an unclaimed connection after 30 seconds.
 const PREPARE_LIMIT: Duration = Duration::from_secs(15);
+/// How long after it was asked for a connection's `attach` may start: while Linux still waits
+/// for it, and can still be told why it did not.
+const ATTACH_LIMIT: Duration = Duration::from_secs(28);
+/// Between two tries to start one, as while Linux's sshd starts again.
+const ATTACH_RETRY: Duration = Duration::from_secs(1);
 const LISTEN_LIMIT: Duration = Duration::from_secs(5);
 const REFRESH_EVERY: Duration = Duration::from_secs(20);
 
@@ -136,9 +143,12 @@ impl AccountBridge {
         self.limits.taken()
     }
 
-    /// The connections the account holds open now, of all its conversations together.
-    pub(crate) fn open_connections(&self) -> usize {
-        self.limits.taken().open
+    /// How many of the account's places for connections are taken: those its conversations hold,
+    /// or, where that leaves fewer, those that `host` could start no program for.
+    pub(crate) fn taken_places(&self, host: &McpHost) -> usize {
+        let programs = host.programs().left(self.instance);
+        let open = self.limits.taken().open;
+        open.max(MAX_CONNECTIONS.saturating_sub(programs))
     }
 
     /// Whether a hub runs in the account's Linux.
@@ -496,16 +506,20 @@ fn admit(
         .caller
         .as_mut()
         .and_then(|caller| host.conversations().recognize(bridge.instance, caller));
-    let holder = request.caller.as_ref().map(|caller| match &caller.session {
-        Some(session) => session.clone(),
-        None => format!("pid {}", caller.pid),
-    });
+    let holder = match &request.caller {
+        Some(caller) => Holder::Conversation(match &caller.session {
+            Some(session) => session.clone(),
+            None => format!("pid {}", caller.pid),
+        }),
+        None => Holder::Server(request.server.clone()),
+    };
     let place = match bridge.limits.admit(holder) {
         Ok(place) => place,
         Err(refused) => {
             let reason = refused.refusal.reason();
             tracing::info!(
                 instance = %bridge.instance,
+                server = %shown(&request.server),
                 limit = refused.refusal.limit(),
                 reason,
                 open = refused.taken.open,
@@ -518,6 +532,7 @@ fn admit(
         }
     };
     let opening = Opening {
+        asked: Instant::now(),
         request,
         conversation,
         bridge: Arc::clone(bridge),
@@ -532,6 +547,7 @@ fn admit(
 }
 
 struct Opening {
+    asked: Instant,
     request: Request,
     /// Of a conversation with Codex: what it is known by, for the crew's own servers.
     conversation: Option<ConversationToken>,
@@ -541,7 +557,7 @@ struct Opening {
     launcher: Arc<dyn Launcher>,
     outbox: mpsc::Sender<ToHub>,
     cancel: CancellationToken,
-    /// Holds this connection's place in the account and its conversation until it ends.
+    /// Holds this connection's place in the account and among its holder's until it ends.
     _place: Place,
 }
 
@@ -576,11 +592,11 @@ impl Opening {
         // Held until the program has ended, however the connection ends.
         let _program = match target
             .starts_program()
-            .then(|| self.host.programs().start())
+            .then(|| self.host.programs().start(self.instance))
             .transpose()
         {
             Ok(place) => place,
-            Err(running) => return self.refuse_program(running),
+            Err((refusal, running)) => return self.refuse_program(refusal, running),
         };
         match target {
             Target::Run(mut launch) => {
@@ -793,7 +809,9 @@ impl Opening {
         }
     }
 
-    /// `cm-mcp attach` for this connection; the hub hands it the waiting connection.
+    /// `cm-mcp attach` for this connection; the hub hands it the waiting connection. One that
+    /// could not be started, as when its SSH connection has just broken, is tried again for as
+    /// long as Linux waits.
     async fn attach(&self, conn: u64, nonce: &str) -> Option<GuestPipe> {
         let argv = vec![
             MCP_BRIDGE.to_owned(),
@@ -801,29 +819,36 @@ impl Opening {
             conn.to_string(),
             nonce.to_owned(),
         ];
-        let opened = tokio::select! {
+        let mut last_error = None;
+        let starting = async {
+            loop {
+                match self.launcher.launch(argv.clone()).await {
+                    Ok(pipe) => return pipe,
+                    Err(error) => {
+                        tracing::debug!(instance = %self.instance, %error, "an MCP attach program did not start");
+                        last_error = Some(error);
+                    }
+                }
+                tokio::time::sleep(ATTACH_RETRY).await;
+            }
+        };
+        let started = tokio::select! {
             biased;
             () = self.cancel.cancelled() => return None,
-            result = tokio::time::timeout(CONNECT_LIMIT, self.launcher.launch(argv)) => result,
+            result = tokio::time::timeout_at(self.asked + ATTACH_LIMIT, starting) => result,
         };
-        match opened {
-            Ok(Ok(pipe)) => Some(pipe),
-            Ok(Err(error)) => {
-                // The hub gives up on the connection by itself after a while.
-                tracing::warn!(instance = %self.instance, %error, "could not start an MCP attach program");
-                None
-            }
-            Err(_) => {
-                tracing::warn!(instance = %self.instance, "starting an MCP attach program took too long");
-                None
-            }
+        if let Ok(pipe) = started {
+            return Some(pipe);
         }
+        let error = last_error.as_deref().unwrap_or("it took too long");
+        tracing::warn!(instance = %self.instance, error, "could not start an MCP attach program");
+        self.refuse("Claude Manager could not reach this account's Linux; try again");
+        None
     }
 
-    /// Refuses a program this computer has no place for. Unlike the account's limits, this is
-    /// known only once the connection is prepared, so what it spent of the rate stays spent.
-    fn refuse_program(&self, programs: usize) {
-        let refusal = Refusal::ComputerFull;
+    /// Refuses a program there is no place for. Unlike the limits of connections, this is known
+    /// only once the connection is prepared, so what it spent of the rates stays spent.
+    fn refuse_program(&self, refusal: Refusal, programs: usize) {
         let taken = self.bridge.limits.taken();
         tracing::info!(
             instance = %self.instance,

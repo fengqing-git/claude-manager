@@ -72,6 +72,7 @@ const ALLOWED: &[&str] = &[
     "conversations.arrangeProjects",
     "conversations.continueInDesktop",
     "conversations.delete",
+    "conversations.fillInLinks",
     "conversations.inUse",
     "conversations.index",
     "conversations.labels",
@@ -216,6 +217,17 @@ const ALLOWED: &[&str] = &[
     "port.remove",
     "prefs.get",
     "prefs.update",
+    "provider.cancelSignIn",
+    "provider.instructions",
+    "provider.models",
+    "provider.openSignInPage",
+    "provider.refresh",
+    "provider.saveInstructions",
+    "provider.setChatLimit",
+    "provider.signIn",
+    "provider.signOut",
+    "provider.submitCode",
+    "provider.tryAgain",
     "proxy.create",
     "proxy.delete",
     "proxy.list",
@@ -507,5 +519,27 @@ fn an_account_goes_only_to_places_already_chosen_here() {
         json!({"kind": "location", "id": account}),
     ] {
         assert_eq!(ask(known.clone()), None, "{known}");
+    }
+}
+
+#[test]
+fn whoever_was_let_in_never_says_where_an_accounts_agent_sends_things() {
+    let ask = |way: Value| {
+        let wanted = json!({"instance": "agy2", "provider": "antigravity", "way": way});
+        refusal("provider.signIn", &wanted)
+    };
+    let elsewhere = json!({"kind": "apiKey", "key": "k", "baseUrl": "https://elsewhere.example"});
+    let refused = ask(elsewhere).expect("refused");
+    assert_eq!(refused.error().param("reason"), Some("remote_daemon"));
+    assert_eq!(
+        refused.error().message,
+        "baseUrl in provider.signIn is left to the person at this computer"
+    );
+    for way in [
+        json!({"kind": "apiKey", "key": "k"}),
+        json!({"kind": "browser"}),
+        json!({"kind": "code"}),
+    ] {
+        assert_eq!(ask(way.clone()), None, "{way}");
     }
 }

@@ -2,6 +2,7 @@ import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { ENGINE_GLYPHS } from '@/features/engines/engineGlyphs';
 import { enginesOf } from '@/features/engines/engineModel';
+import { engineStateText, engineWho } from '@/features/engines/engineText';
 import { useInstanceById } from '@/ipc/queries';
 import type { ClaudeEngine, InstanceId } from '@/ipc/types';
 import { Tooltip } from '@/ui/Tooltip';
@@ -21,10 +22,12 @@ export function EngineMark({
   const view = useInstanceById(account);
   const Glyph = ENGINE_GLYPHS[engine];
   const name = t(`engine.name.${engine}`);
-  const email = view && enginesOf(view.status)[engine].email;
+  const engines = view && enginesOf(view.status);
+  const who =
+    engines && (engineWho(t, engines[engine]) ?? engineStateText(t, engines, engine).text);
   return (
     <Tooltip
-      content={email ? t('engine.picker.tip', { engine: name, email }) : name}
+      content={who ? t('engine.picker.tip', { engine: name, email: who }) : name}
       placement="top"
     >
       <Button

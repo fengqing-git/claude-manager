@@ -42,6 +42,24 @@ describe('the mark of the tabs folded away', () => {
     expect(mark.result.current).toBe('unseen');
   });
 
+  it('tells no end of the one whose terminal is on screen', () => {
+    const { openTab, updateTab } = useTerminalStore.getState();
+    const session = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const chat = openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+    updateTab(chat, { phase: 'ready' });
+    showChat(chat, { sessionId: session, hasUnseenEnd: true });
+    openTab(1, 'shell', '/work', { continues: { provider: 'codex', session, folder: '/work' } });
+    const mark = renderHook(() => useFoldedActivity([chat], [])).result;
+    expect(mark.current).toBeNull();
+    // On to another conversation, the chat is not what the terminal shows.
+    act(() => patchChat(chat, { sessionId: 'another' }));
+    expect(mark.current).toBe('unseen');
+    act(() => patchChat(chat, { sessionId: session }));
+    expect(mark.current).toBeNull();
+    act(() => void openTab(1, 'shell', '/work'));
+    expect(mark.current).toBe('unseen');
+  });
+
   it('is an answer wanted while one waits for a sign-in, whatever else goes on', () => {
     const { openTab, updateTab } = useTerminalStore.getState();
     const refused = openTab(1, 'claude', '/work', { chat: true });
@@ -69,6 +87,19 @@ describe('the mark of the tabs folded away', () => {
     act(() => updateTab(id, { phase: 'failed', error: LATE }));
     expect(mark.current).toBeNull();
   });
+
+  it.each(['provider_signed_out', 'provider_key_refused', 'provider_folder_not_trusted'] as const)(
+    'is one while the tab itself asks the person for it: %s',
+    (code) => {
+      const { openTab, updateTab } = useTerminalStore.getState();
+      const id = openTab(1, 'claude', '/work', { chat: true, provider: 'antigravity' });
+      const mark = renderHook(() => useFoldedActivity([id], [])).result;
+      act(() => updateTab(id, { phase: 'failed', error: apiError(code, 'no') }));
+      expect(mark.current).toBe('waiting');
+      act(() => updateTab(id, { phase: 'connecting', error: null }));
+      expect(mark.current).toBeNull();
+    },
+  );
 
   it.each(['claude', 'shell'] as const)(
     'has a %s tab wait for a sign-in just when its own row does',

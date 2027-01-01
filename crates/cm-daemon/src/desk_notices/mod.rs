@@ -19,6 +19,7 @@ mod quiet;
 mod samples;
 mod sight;
 mod stack;
+mod stopped;
 mod text;
 mod words;
 

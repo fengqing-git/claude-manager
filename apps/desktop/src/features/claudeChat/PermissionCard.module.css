@@ -177,9 +177,10 @@
   opacity: 0.9;
 }
 
+/* The focus ring reaches 5px out of the box: the label stays clear of it. */
 .field {
   display: grid;
-  gap: 4px;
+  gap: 8px;
 }
 
 /* Among the buttons it takes a line of its own, over them. */
@@ -191,6 +192,12 @@
   color: var(--cc-text-muted);
   font-size: 12px;
   line-height: 16px;
+}
+
+/* Under the box, as clear of the ring as the label is. */
+.fieldNote {
+  composes: note;
+  margin-top: 0;
 }
 
 .input {
@@ -218,7 +225,7 @@
 
 .input[data-other] {
   width: calc(100% - 31px);
-  margin: 2px 0 4px 31px;
+  margin: 6px 0 4px 31px;
 }
 
 .separator {

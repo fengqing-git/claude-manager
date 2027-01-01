@@ -16,7 +16,7 @@ use cm_client::{Client, ConnectOptions, SessionEvent};
 use cm_daemon::{Endpoints, LogFeed, Options, RuntimeChoice, ShortcutOptions, Timing};
 use cm_instance::{
     DataPaths, Deps, DiskLocation, HostAccount, InstanceDir, InstanceRuntime, InstanceSpec,
-    SessionCommand, SessionRequest, SessionSharing, StopMode,
+    SessionCommand, SessionRequest, SessionSharing, StopMode, WhoseAgy,
 };
 use cm_model::{
     BackupPassword, Environment, Host, Instance, InstanceId, InstanceName, Locale, Profile, Proxy,
@@ -277,6 +277,7 @@ fn source_account(
             disk_location: place.map(|place| place.id.into()),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: now,
         })
         .map_err(|_| failed("source_account_create_failed"))?;
@@ -328,6 +329,7 @@ fn fixture_runtime_with_helper(
             build_place: Default::default(),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             claude_version: None,
             guest_browser: false,
             projects: Vec::new(),
@@ -603,6 +605,8 @@ async fn acceptance(
                 overwrite: false,
                 without_browser: false,
                 without_codex_worktrees: false,
+                without_antigravity_worktrees: false,
+                with_antigravity_sign_in: false,
                 operation: None,
             })
             .await
@@ -649,6 +653,7 @@ async fn acceptance(
                 diagnostic.clone(),
                 &CancellationToken::new(),
                 None,
+                WhoseAgy::Ours,
                 &|_| true,
             )
             .await
@@ -931,7 +936,13 @@ async fn retry_owned_source(artifacts: &Path, report: &mut Value) -> Result<()> 
     private(&workspace)?;
     phase(artifacts, report, "retry_direct_export")?;
     let direct = runtime
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &|_| true)
+        .export_disk_without_sessions(
+            workspace,
+            &CancellationToken::new(),
+            None,
+            WhoseAgy::Ours,
+            &|_| true,
+        )
         .await
         .map_err(|_| failed("retry_direct_export_failed"))?;
     report["directExportSucceeded"] = true.into();
@@ -972,6 +983,8 @@ async fn retry_owned_source(artifacts: &Path, report: &mut Value) -> Result<()> 
                 overwrite: false,
                 without_browser: false,
                 without_codex_worktrees: false,
+                without_antigravity_worktrees: false,
+                with_antigravity_sign_in: false,
                 operation: None,
             })
             .await

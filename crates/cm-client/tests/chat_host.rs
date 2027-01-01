@@ -268,13 +268,10 @@ async fn a_plain_terminal_names_no_host_and_skips_held_messages() {
     daemon.await.unwrap();
 }
 
-#[tokio::test]
-async fn chat_host_calls_travel_as_typed_requests() {
-    let (_dir, socket, listener) = socket();
-    let instance = InstanceId::generate();
-    let host = ChatHost {
+fn host() -> ChatHost {
+    ChatHost {
         id: "h1".into(),
-        instance,
+        instance: InstanceId::generate(),
         provider: cm_model::Provider::Claude,
         cwd: "/Users/me/app".into(),
         record: ChatRecord(json!({"v": 1, "tab": "t1"})),
@@ -290,7 +287,36 @@ async fn chat_host_calls_travel_as_typed_requests() {
         phone_terminals: Vec::new(),
         terminal_fit: None,
         next: None,
-    };
+    }
+}
+
+/// A window of this version on a daemon that has an agent added later, on another computer: its
+/// tabs stay out, and all the others are there.
+#[tokio::test]
+async fn a_window_lists_its_tabs_beside_those_only_a_later_version_knows() {
+    let (_dir, socket, listener) = socket();
+    let host = host();
+    let mut later = serde_json::to_value(&host).unwrap();
+    later["id"] = json!("h2");
+    later["provider"] = json!("later");
+    let listed = json!([later, host]);
+    let daemon = tokio::spawn(async move {
+        let mut connection = accept_and_greet(&listener).await;
+        let request = next_request(&mut connection).await;
+        send(&mut connection, &Response::new(request.id, Ok(listed))).await;
+        connection
+    });
+    let options = ConnectOptions::existing(ClientKind::Gui, socket);
+    let client = Client::connect(&options).await.unwrap();
+    let listed = client.call::<ChatHostList>(ChatHostQuery::default()).await;
+    assert_eq!(listed.unwrap(), [host]);
+    drop(daemon.await.unwrap());
+}
+
+#[tokio::test]
+async fn chat_host_calls_travel_as_typed_requests() {
+    let (_dir, socket, listener) = socket();
+    let host = host();
     let listed = serde_json::to_value(vec![host.clone()]).unwrap();
     let daemon = tokio::spawn(async move {
         let mut connection = accept_and_greet(&listener).await;

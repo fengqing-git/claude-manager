@@ -177,7 +177,7 @@ async fn the_lead_wakes_a_member_at_a_limit_and_only_that() {
     let fixture = fixture().await;
     fixture
         .crew
-        .worker_limited(&agent().into(), Some(later(13 * 60)), "")
+        .worker_limited(&agent().into(), Some(later(13 * 60)), "", false)
         .await;
     let task = fixture.start("Codex").await;
     assert_eq!(waits(&fixture, &task).await, CrewWaitReason::Resting);

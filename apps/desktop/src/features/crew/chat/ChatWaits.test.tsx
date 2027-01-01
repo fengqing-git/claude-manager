@@ -65,6 +65,7 @@ it('puts the card the work waits for before what was asked in passing', async ()
 it.each([
   ['', 'Claude Code 停在終端機裡，還沒有開始。', '打開終端機看看'],
   ['Trust this folder?', '等你選要不要信任這個資料夾。', '到終端機裡選'],
+  ['Do you want to use this API key?', '要用就選 Yes，游標一開始停在 No。', '到終端機裡選'],
 ])(
   'says that it stays in its terminal before it begins, and leads there: %j',
   async (title, words, action) => {

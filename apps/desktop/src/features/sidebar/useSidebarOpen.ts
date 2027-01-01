@@ -26,6 +26,7 @@ import { pastBlockOf } from '@/features/claudeChat/viewer/pastBlock';
 import { hasGoneToDesktop, openPlacesFor } from '@/features/continueInDesktop/goneToDesktop';
 import { moveOf } from '@/features/continueInDesktop/moves';
 import { duplicateConversation, resumeConversation } from '@/features/terminal/conversationActions';
+import { lastSide } from '@/features/terminal/conversationSides';
 import { isInListField } from '@/features/terminal/listFocus';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
@@ -60,6 +61,8 @@ export interface SidebarOpen {
   dismissBlocked(): void;
   /** Where the conversation is open elsewhere, while the person decides. */
   places: readonly OpenConversation[] | null;
+  /** Whom that one is with. */
+  placesOf: SaidProvider;
   takeOver(): void;
   forkInstead(): void;
   dismissPlaces(): void;
@@ -106,6 +109,13 @@ function isShownAsIs(tab: TerminalTab): boolean {
     recordRefusalOf(tab) !== null ||
     pastBlockOf(useChatStore.getState().viewers[tab.id]?.viewer) !== null
   );
+}
+
+/** The conversation's terminal, where that is the side of it the person left. */
+function terminalLeft(node: SidebarNode): TerminalTab | null {
+  const terminal = node.kind === 'conversation' ? node.terminal : undefined;
+  if (!terminal || terminal.phase === 'exited') return null;
+  return lastSide(terminal.id) === terminal.id ? terminal : null;
 }
 
 export function useSidebarOpen(view: InstanceView): SidebarOpen {
@@ -319,7 +329,9 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
 
   return {
     open: async (node) => {
-      if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
+      const terminal = terminalLeft(node);
+      if (terminal) activate(terminal.id);
+      else if (node.kind === 'chatTask' || node.kind === 'chatTasksMore') showChatTask(node);
       else if (node.tab && (node.kind === 'shell' || isShownAsIs(node.tab))) {
         activate(node.tab.id);
       } else if (node.tab && needsStart(view) && node.tab.id !== onScreen()) {
@@ -345,6 +357,7 @@ export function useSidebarOpen(view: InstanceView): SidebarOpen {
     isBlocked,
     dismissBlocked: () => setBlocked(false),
     places: asking?.places ?? null,
+    placesOf: asking ? rowProvider(asking.node) : null,
     takeOver: () => {
       if (asking) begin(asking.node, 'takeOver');
       setAsking(null);

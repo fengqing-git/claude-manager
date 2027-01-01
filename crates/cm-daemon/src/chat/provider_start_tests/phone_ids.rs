@@ -310,24 +310,24 @@ async fn words_sent_by_any_id_codex_gave_it_go_into_it() {
 
 #[tokio::test]
 async fn a_copy_is_answered_by_the_id_it_was_given() {
-    for provider in Provider::ALL {
+    for provider in [Claude, Codex] {
         let account = Account::with(BOTH);
-        let lab = Lab::new(match provider {
-            Claude => account,
-            Codex => account.whose_codex_listed(ONE),
+        let is_codex = provider == Codex;
+        let lab = Lab::new(if is_codex {
+            account.whose_codex_listed(ONE)
+        } else {
+            account
         });
-        let side = match provider {
-            Claude => &lab.claude,
-            Codex => &lab.codex,
-        };
+        let side = lab.side(provider);
         let tab = lab.tab(provider).await;
         let asked = json!({"resume": {"session": ONE}});
         lab.start_in(&tab, asked).await.unwrap();
         let copying = copy(&lab);
         let program = runs_copy(&lab, side).await;
-        match provider {
-            Claude => program.lines(hello_in(TWO)),
-            Codex => program.named(TWO),
+        if is_codex {
+            program.named(TWO);
+        } else {
+            program.lines(hello_in(TWO));
         }
         let copied = tokio::time::timeout(PATIENCE, copying).await.unwrap();
         let copied = copied.unwrap().unwrap();

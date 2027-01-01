@@ -22,12 +22,13 @@ interface EarlierRowProps<Problem> {
 
 /** Above the first row drawn, the way to what came before it; when that did not come, why. */
 export function EarlierRow({ problem, ...rest }: EarlierRowProps<PastProblem>) {
+  const { t } = useTranslation();
   const tabId = useContext(ReadTab);
   // Nothing to press: it takes the conversation going on, or its account running.
   if (problem !== null && isSettled(problem)) {
     return (
       <p className={styles.note}>
-        <EndedPast tabId={tabId} />
+        {problem === 'tooLong' ? t('chat.history.past.cut') : <EndedPast tabId={tabId} />}
       </p>
     );
   }

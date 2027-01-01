@@ -4,6 +4,7 @@ import { closeWalk } from '@/features/claudeChat/promptHistory/promptWalk';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import type { Provider, SessionKind } from '@/ipc/types';
 import { forgetAllClosed, noteClosed } from './closedConversations';
+import { lastSide } from './conversationSides';
 import { endChatHost } from './hostEnd';
 import { tabToGoBackTo } from './tabRecency';
 import { requestTerminalFocus } from './terminalFocus';
@@ -77,7 +78,11 @@ function close(ids: readonly string[], leaving: readonly string[]): void {
   const { tabs, active, activateTab } = useTerminalStore.getState();
   const shown = ids.flatMap((id) => tabs[id] ?? []).find((tab) => active[tab.slot] === tab.id);
   const next = shown ? tabToGoBackTo(shown, new Set(ids), new Set(leaving)) : null;
-  if (shown && next) activateTab(shown.slot, next);
+  if (shown && next) {
+    // From a terminal that ended to its chat, unless that goes too.
+    const side = lastSide(next);
+    activateTab(shown.slot, ids.includes(side) || leaving.includes(side) ? next : side);
+  }
   for (const id of ids) {
     closeWalk(id);
     keepDraft(id);

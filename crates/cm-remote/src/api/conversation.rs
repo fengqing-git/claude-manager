@@ -84,7 +84,8 @@ pub struct StartConversation {
     /// Start in a worktree of the folder's project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<NewWorktree>,
-    /// Whom it is with, one the account has; absent: Claude, or Codex where it has no Claude.
+    /// Whom it is with, one the account has; absent: the first it has, Claude before Codex before
+    /// Antigravity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<Provider>,
 }
@@ -96,6 +97,7 @@ impl StartConversation {
         StartChat {
             engine: None,
             provider: self.provider,
+            trusts_folder: false,
             instance: self.account,
             folder,
             key: self.key,

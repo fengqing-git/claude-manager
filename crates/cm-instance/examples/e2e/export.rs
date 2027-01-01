@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use anyhow::{Context, bail};
 use base64::Engine;
-use cm_instance::{ExportFound, InstanceRuntime, StopMode};
+use cm_instance::{ExportFound, InstanceRuntime, StopMode, WhoseAgy};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -109,7 +109,13 @@ async fn refuses_recorded_errors(env: &mut Env, runtime: &InstanceRuntime) -> an
     let state = root_state(&env.path(&format!("instances/{}/vm/disk.img", env.id)))?;
     let workspace = private_workspace(env, "errors")?;
     let result = runtime
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &|_| true)
+        .export_disk_without_sessions(
+            workspace,
+            &CancellationToken::new(),
+            None,
+            WhoseAgy::Ours,
+            &|_| true,
+        )
         .await;
     env.report.check(
         "an export of a Linux that recorded errors is refused as damaged",
@@ -280,6 +286,7 @@ async fn export_once(
             workspace.clone(),
             &CancellationToken::new(),
             None,
+            WhoseAgy::Ours,
             &|found| {
                 if let ExportFound::ClaudeSignIn(email) = found {
                     asked

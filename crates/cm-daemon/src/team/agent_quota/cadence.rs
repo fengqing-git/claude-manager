@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn a_refused_credential_is_not_asked_again_until_it_changes() {
         let mut cadence = Cadence::default();
-        let route = Route::Vendor(Vendor::Gemini);
+        let route = Route::Vendor(Vendor::Droid);
         let old = Some(Fingerprint::of(b"old"));
         cadence.begin(&route, old, at(0));
         cadence.end(&route, Outcome::Failed(Failure::Denied));

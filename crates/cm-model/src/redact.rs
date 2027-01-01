@@ -112,6 +112,7 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
         r"|\bxox[abeprs]-[A-Za-z0-9-]{10,}",
         r"|\bAKIA[0-9A-Z]{16}\b",
         r"|\bAIza[0-9A-Za-z_-]{30,}",
+        r"|\bAQ\.[0-9A-Za-z_-]{30,}",
         r"|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
     ))
 });

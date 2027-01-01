@@ -32,6 +32,13 @@ export interface CodexSignInRequest {
   onDone?: () => void;
 }
 
+export interface AgySignInRequest {
+  instanceId: InstanceId;
+  /** Opens at the key's field, for whoever came to replace one. */
+  way?: 'key' | undefined;
+  onDone?: (() => void) | undefined;
+}
+
 /** The folder the person chose, and the shared one that now holds it. */
 export interface SharedFolder {
   path: string;
@@ -87,6 +94,8 @@ export type DialogRequest =
   | ({ kind: 'engineSignIn' } & EngineSignInRequest)
   /** Signing an account's Codex in, through OpenAI's page. */
   | ({ kind: 'codexSignIn' } & CodexSignInRequest)
+  /** Signing an account's Antigravity in, with an API key or a Google account. */
+  | ({ kind: 'agySignIn' } & AgySignInRequest)
   /** A stopped account the person starts: 桌面版 or 終端機版. */
   | { kind: 'startChoice'; instanceId: InstanceId }
   /**

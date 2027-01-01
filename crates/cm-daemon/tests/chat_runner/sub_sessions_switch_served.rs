@@ -17,11 +17,11 @@ use serde_json::{Value, json};
 use crate::served::{Served, eventually};
 use crate::support::{event, parse_lines};
 
-const OPUS: &str = "claude-opus-5-6";
+pub const OPUS: &str = "claude-opus-5-6";
 const LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
-const SWITCH_ALL: &str = "Switch all sub-sessions to Opus 5.6 at extra";
+pub const SWITCH_ALL: &str = "Switch all sub-sessions to Opus 5.6 at extra";
 /// Long enough for anything that should not happen to have happened.
-const QUIET: Duration = Duration::from_millis(700);
+pub const QUIET: Duration = Duration::from_millis(700);
 /// As many sub-sessions show what chance may hide in one.
 const SEVERAL: usize = 5;
 
@@ -56,7 +56,7 @@ fn offered(alias: &str, version: &str, efforts: &[&str]) -> Value {
     })
 }
 
-async fn offer_models(served: &Served) {
+pub async fn offer_models(served: &Served) {
     let models = json!([
         offered("opus", "5.6", &LEVELS),
         offered("sonnet", "5.6", &LEVELS[..3]),
@@ -82,19 +82,19 @@ async fn offer_models(served: &Served) {
     .await;
 }
 
-fn turn_start(turn: &str) -> Value {
+pub fn turn_start(turn: &str) -> Value {
     json!({"kind": "turn_start", "turn": turn})
 }
 
-fn turn_end(turn: &str) -> Value {
+pub fn turn_end(turn: &str) -> Value {
     json!({"kind": "turn_end", "turn": turn, "reason": "end_turn", "detail": ""})
 }
 
-fn user(text: &str, origin: &str) -> Value {
+pub fn user(text: &str, origin: &str) -> Value {
     json!({"kind": "user", "text": text, "origin": origin, "images": 0})
 }
 
-fn words(turn: &str, text: &str) -> Value {
+pub fn words(turn: &str, text: &str) -> Value {
     json!({"kind": "text", "turn": turn, "block": format!("b-{turn}"), "text": text})
 }
 
@@ -193,7 +193,8 @@ impl Parent {
             .filter_map(|command| match command["type"].as_str()? {
                 "switch_model" => Some(format!("/model {}", word(&command, "model"))),
                 "switch_effort" => Some(format!("/effort {}", word(&command, "level"))),
-                "fill_prompt" => Some(word(&command, "text")),
+                // Not the looks at what the box holds.
+                "fill_prompt" if command["over"].is_null() => Some(word(&command, "text")),
                 _ => None,
             })
             .collect()

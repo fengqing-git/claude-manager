@@ -24,11 +24,20 @@ import { endsReports, refusalText, removalErrorText } from './providerRemoval';
 const LATE = { leavesBoxFree: true, waitsForSomebody: true };
 /** Long enough to read what stood in the way. */
 const LASTING = { timeout: 15_000 };
+/** Until it is put away: nothing else says it, now or later. */
+const KEPT = { timeout: 0 };
+
+/** What goes only if asked for: Antigravity's sign-in always does, and its settings never. */
+const ALSO_DELETES = {
+  claude: 'providers.remove.alsoDelete',
+  codex: 'providers.remove.alsoDelete',
+  antigravity: 'providers.remove.alsoDeleteRecords',
+} as const satisfies Record<Provider, string>;
 
 /**
- * Takes Claude or Codex out of an account that has both, which is started for that where it is
- * not. What it wrote there stays, and is there again once it is added back, unless the person
- * wants that gone as well. It goes on with the window closed; a toast then says how it ended.
+ * Takes one agent out of an account that has several, which is started for that where it is not.
+ * What it wrote there stays, and is there again once it is added back, unless the person wants
+ * that gone as well. It goes on with the window closed; a toast then says how it ended.
  */
 export function RemoveProviderDialog({
   view,
@@ -48,12 +57,14 @@ export function RemoveProviderDialog({
   const isShown = useRef(false);
   const fixOf = useProxyFix();
   const remove = useInstanceMutation('instance.removeProvider', {
-    onSuccess: () => {
-      if (isShown.current) props.onOpenChange(false);
-      else {
-        const title = t('providers.remove.done', { name, provider });
-        showToast({ ...LATE, title, tone: 'success' });
-      }
+    onSuccess: ({ setAside: folder }) => {
+      const wasShown = isShown.current;
+      if (wasShown) props.onOpenChange(false);
+      const done = { ...LATE, title: t('providers.remove.done', { name, provider }) };
+      if (folder) {
+        const description = t('providers.remove.setAside', { folder });
+        showToast({ ...done, description, tone: 'success' }, KEPT);
+      } else if (!wasShown) showToast({ ...done, tone: 'success' });
     },
     onError: (reason) => {
       if (isShown.current) return;
@@ -117,7 +128,7 @@ export function RemoveProviderDialog({
       </p>
       {endsReports(view, of) && <p>{t('providers.remove.reported')}</p>}
       <Checkbox isSelected={deletesRecords} onChange={setDeletesRecords} isDisabled={isPending}>
-        {t('providers.remove.alsoDelete', { provider })}
+        {t(ALSO_DELETES[of], { provider })}
       </Checkbox>
       {startsFirst.current ? (
         <div role="status">

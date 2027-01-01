@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use serde_json::Value;
 
 use crate::chat::by_provider::ByProvider;
@@ -14,19 +14,25 @@ use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::mcp::builtin_rpc::{Progress, Tools};
 
+mod agy;
 mod codex;
 mod desktop_chats;
 mod list_reads;
 mod plugins;
 
+pub use agy::{
+    AgyHeard, AgyOpen, AgyPerson, AgyTalk, GuestAgy, agy_copies, agy_ready, agy_sign_ins, fork_agy,
+    guest_agy, hear_of_agy, need_agy_quota, put_agy_copy, show_agy_sign_in_begun,
+};
 pub use codex::{
     CodexPerson, CodexQuestion, CodexTroubles, CodexTurn, GuestCodex, TerminalCodex,
     bring_codex_thread_back, doubt_codex_sign_in, guest_codex, open_codex_crew_tools,
     read_list_on_a_phone,
 };
 pub use desktop_chats::{
-    answer_in_linux, break_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux,
-    opened_in_linux, records_in_linux, slow_to_say_in_linux, start_for_plugin,
+    answer_in_linux, answer_late_in_linux, break_linux, give_to_the_crew,
+    is_claude_desktop_running, open_in_linux, opened_in_linux, records_in_linux,
+    slow_to_say_in_linux, start_for_plugin,
 };
 pub(crate) use list_reads::{ListRead, note as note_read};
 pub use list_reads::{ListReads, list_reads};
@@ -68,7 +74,8 @@ pub(crate) fn register(daemon: &Arc<Daemon>) {
         follow_accounts(daemon, next.runners.clone());
         let scripted = Arc::new(next.runners);
         daemon.chat.use_starter(if next.is_claude_alone {
-            Arc::new(ByProvider::new(scripted, daemon.chat.starter()))
+            let own = daemon.chat.starter();
+            Arc::new(ByProvider::new(scripted, Arc::clone(&own), own))
         } else {
             scripted
         });
@@ -110,10 +117,34 @@ pub async fn forwarding_listeners(data: &Path) -> Option<Vec<String>> {
     Some(daemon(data)?.ports.listener_rules().await)
 }
 
+/// Keeps a tab for a conversation of `instance`'s with `provider`, on the daemon whose data folder
+/// is `data`; its id.
+pub async fn keep_tab(data: &Path, instance: InstanceId, provider: Provider) -> Option<String> {
+    let record = cm_proto::ChatRecord(serde_json::json!({"v": 1}));
+    let (cwd, version) = ("/Users/me/app".to_owned(), cm_proto::VERSION.to_owned());
+    let hosts = &daemon(data)?.chat_hosts;
+    let made = hosts.create(instance, provider, cwd, record, version).await;
+    Some(made.ok()?.id)
+}
+
 /// How many sub-sessions Claude opened in `instance` still count toward its task limit, on the
 /// daemon whose data folder is `data`.
 pub fn sub_sessions(data: &Path, instance: InstanceId) -> Option<usize> {
-    Some(daemon(data)?.team.sub_session_count(instance))
+    Some(crate::chat::sub_sessions_in(&*daemon(data)?, instance))
+}
+
+/// Puts `session` under `parent`, which started it, as the daemon does once a sub-session is up,
+/// on the daemon whose data folder is `data`.
+pub async fn link_started(
+    data: &Path,
+    instance: InstanceId,
+    session: &str,
+    parent: &str,
+    title: &str,
+) -> Option<()> {
+    let archive = Arc::clone(&daemon(data)?.chat.surroundings.archive);
+    archive.link(instance, session, parent, title).await;
+    Some(())
 }
 
 /// Gives `account` the shared folder `folder` as a task would (`docs/crew.md`〈git〉), named by
@@ -393,11 +424,13 @@ pub async fn share_pages_tool(
 
 /// Says how the simulated account is signed in to Claude Code from now on.
 pub fn sign_ins(data: &Path, instance: InstanceId, sign_ins: cm_instance::SignIns) -> Option<()> {
-    let handle = daemon(data)?.instances.get(instance)?;
-    match handle.account()? {
-        crate::runtime::Account::Fake(account) => account.set_sign_ins(sign_ins),
-        crate::runtime::Account::Real(_) => return None,
-    }
+    simulated(data, instance)?.set_sign_ins(sign_ins);
+    Some(())
+}
+
+/// The same, found only once somebody has the account read it again.
+pub fn next_sign_ins(data: &Path, instance: InstanceId, found: cm_instance::SignIns) -> Option<()> {
+    simulated(data, instance)?.set_next_sign_ins(found);
     Some(())
 }
 

@@ -17,8 +17,8 @@ export interface Organization {
 
 /**
  * The organizations of every account's two sign-ins, in the accounts' order: each email once per
- * organization. An agreement for an organization no account names any more is listed too, so that
- * it can still be taken back.
+ * organization, and none for a key, which belongs to nobody. An agreement for an organization no
+ * account names any more is listed too, so that it can still be taken back.
  */
 export function organizationsOf(
   views: readonly InstanceView[],
@@ -28,8 +28,9 @@ export function organizationsOf(
   const consentOf = (id: string) => consents.find((each) => each.organization === id) ?? null;
   for (const { instance, status } of views) {
     if (!status.engines) continue;
-    for (const { email, organization } of [status.engines.cli, status.engines.desktop]) {
-      if (!email || !organization) continue;
+    const { cli, desktop } = status.engines;
+    for (const { email, organization, signInKind } of [cli, desktop]) {
+      if (!email || !organization || signInKind) continue;
       let entry = byId.get(organization.id);
       if (!entry) {
         entry = {

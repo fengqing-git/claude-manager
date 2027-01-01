@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use cm_model::Preferences;
-use cm_model::Provider::{Claude, Codex};
+use cm_model::Provider::{self, Claude, Codex};
 use cm_proto::ChatRecord;
 use cm_proto::chat::{ChatEvent, ChatEventBody};
 use pretty_assertions::assert_eq;

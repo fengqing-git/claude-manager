@@ -1,3 +1,4 @@
+use cm_chat_proto::Provider;
 use cm_proto::{CrewWorkerSignIn, HostUsage, TeamMemberRef, TeamQuotaReading};
 use cm_remote::api as phone;
 use cm_remote::api::limits::CREW_LINE_BYTES;
@@ -14,11 +15,12 @@ const MAX_FAMILIES: usize = 8;
 const MAX_FAMILY_CHARS: usize = 100;
 
 impl View {
-    /// Whether this phone's lists have `worker`: it names an account's Codex only once it was
-    /// given `codex`, and could tell two of them apart by nothing.
+    /// Whether this phone's lists have `worker`: it names an account's agent only where it knows
+    /// that, and could tell two of another apart by nothing.
     pub(super) fn lists(&self, worker: &TeamMemberRef) -> bool {
         match worker {
-            TeamMemberRef::Codex(_) => self.codex,
+            TeamMemberRef::Codex(_) => self.known.has(Provider::Codex),
+            TeamMemberRef::Antigravity(_) => self.known.has(Provider::Antigravity),
             TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => true,
         }
     }
@@ -31,18 +33,22 @@ impl View {
             .collect()
     }
 
-    /// The usage windows of `worker`: which of an account's two they are of, it says alone.
+    /// The usage windows of `worker`: which of an account's agents they are of, it says alone.
     pub(super) fn usage_windows(
         &self,
         worker: &TeamMemberRef,
         readings: &[TeamQuotaReading],
     ) -> Vec<phone::CrewQuota> {
-        let is_codex = self.codex && matches!(worker, TeamMemberRef::Codex(_));
-        let codex = is_codex.then_some(phone::CrewQuotaSource::AccountCodex);
+        let own = match worker {
+            TeamMemberRef::Codex(_) => Some(phone::CrewQuotaSource::AccountCodex),
+            TeamMemberRef::Antigravity(_) => Some(phone::CrewQuotaSource::AccountAntigravity),
+            TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => None,
+        };
+        let own = own.filter(|_| self.lists(worker));
         let shown = readings.iter().take(MAX_WINDOWS).map(quota);
         shown
             .map(|shown| phone::CrewQuota {
-                source: codex.or(shown.source),
+                source: own.or(shown.source),
                 ..shown
             })
             .collect()
@@ -70,7 +76,10 @@ impl View {
             worker: self.worker_ref(who),
             name: name_of(name),
             kind: match who {
-                TeamMemberRef::Codex(_) if self.codex => phone::CrewWorkerKind::AccountCodex,
+                TeamMemberRef::Codex(_) if self.lists(who) => phone::CrewWorkerKind::AccountCodex,
+                TeamMemberRef::Antigravity(_) if self.lists(who) => {
+                    phone::CrewWorkerKind::AccountAntigravity
+                }
                 _ => words::worker_kind(*kind),
             },
             standing: phone::CrewStanding {

@@ -1,0 +1,8 @@
+/* In line with the sign-in's name. */
+.note {
+  padding: 2px 0 2px 40px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-wrap: pretty;
+}

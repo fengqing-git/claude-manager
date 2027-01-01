@@ -37,7 +37,7 @@ pub(crate) fn plain(field: &str, text: &str) -> Result<String, ApiError> {
 /// words.
 fn is_command(text: &str, lead: Provider) -> bool {
     match lead {
-        Provider::Claude => is_slash_command(text),
+        Provider::Claude | Provider::Antigravity => is_slash_command(text),
         Provider::Codex => cm_chat::codex::is_command(text),
     }
 }
@@ -54,12 +54,12 @@ pub(crate) fn no_command(text: &str, lead: Provider) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// [`no_command`] for the words a goal begins with. Those that a conversation with Codex takes
-/// for a command read like a goal, and are said to it as words ([`takeable`]).
+/// [`no_command`] for the words a goal begins with. Those that a conversation with another agent
+/// than Claude takes for a command read like a goal, and are said to it as words ([`takeable`]).
 pub(crate) fn no_command_first(text: &str, lead: Provider) -> Result<(), ApiError> {
     match lead {
         Provider::Claude => no_command(text, lead),
-        Provider::Codex => Ok(()),
+        Provider::Codex | Provider::Antigravity => Ok(()),
     }
 }
 

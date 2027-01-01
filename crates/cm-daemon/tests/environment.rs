@@ -30,6 +30,7 @@ async fn an_account_created_without_a_time_zone_does_not_get_this_computers() {
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap()

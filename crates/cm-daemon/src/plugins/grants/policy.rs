@@ -2,8 +2,10 @@
 //! this computer, however much they trust who they let in. Everything else it does as the app
 //! here would. Every request passes here, with its parameters, before anything carries it out.
 
-use cm_proto::method::{InstanceMoveDisk, METHODS, Method, PrefsUpdate, STREAM_METHODS};
-use cm_proto::{ApiError, DiskTarget};
+use cm_proto::method::{
+    InstanceMoveDisk, METHODS, Method, PrefsUpdate, ProviderSignInStart, STREAM_METHODS,
+};
+use cm_proto::{ApiError, DiskTarget, ProviderSignInWay};
 use serde_json::Value;
 
 /// Every method of these groups, but those named beside them.
@@ -86,6 +88,22 @@ const REFUSED_PARTS: &[Part] = &[
         method: PrefsUpdate::NAME,
         name: "notices",
         is_in: |params| has::<PrefsUpdate>(params, |patch| patch.notices.is_some()),
+    },
+    // Where an account's agent sends what it is told: from then on all of it goes there.
+    Part {
+        method: ProviderSignInStart::NAME,
+        name: "baseUrl",
+        is_in: |params| {
+            has::<ProviderSignInStart>(params, |wanted| {
+                matches!(
+                    &wanted.way,
+                    ProviderSignInWay::ApiKey {
+                        base_url: Some(_),
+                        ..
+                    }
+                )
+            })
+        },
     },
     // A folder of this computer: accounts' disks go only to places the person chose before.
     Part {

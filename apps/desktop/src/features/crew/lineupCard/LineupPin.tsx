@@ -4,6 +4,7 @@ import { useCrewLineups, useCrewProjects } from '@/ipc/crewQueries';
 import type { CrewLineup } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { Button } from '@/ui/Button';
+import { AntigravityNote } from '../people/AntigravityNote';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { existingOf } from './draft';
 import { LineupCard } from './LineupCard';
@@ -33,6 +34,7 @@ function PinBody({ lineup }: { lineup: CrewLineup }) {
   const [isOpen, setOpen] = useState(false);
   const cardId = useId();
   const { cards } = decision.draft;
+  const proposed = cards.map(({ member }) => member.worker);
   // 查看 brings the conversation's card into view; one the conversation does not show opens here.
   const show = () => {
     if (isOpen || !revealLineup(lineup.id)) setOpen(!isOpen);
@@ -76,6 +78,7 @@ function PinBody({ lineup }: { lineup: CrewLineup }) {
           {t('crewLineup.lineup.apply')}
         </Button>
       </div>
+      <AntigravityNote offered={proposed} chosen={proposed} className={styles.note} />
       <div id={cardId}>
         <Collapse isOpen={isOpen}>
           <div className={styles.card}>

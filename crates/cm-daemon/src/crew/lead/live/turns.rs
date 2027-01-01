@@ -44,9 +44,12 @@ impl<'a> Turns<'a> {
             _ => None,
         };
         if (is_on, card_since) != (self.is_on, self.card_since) {
-            self.is_on = is_on;
+            let was_on = std::mem::replace(&mut self.is_on, is_on);
             self.card_since = card_since;
             self.leads.core.turn_state(&self.goal, is_on, card_since);
+            if was_on && !is_on {
+                self.leads.wake_line();
+            }
         }
     }
 
@@ -62,6 +65,7 @@ impl Drop for Turns<'_> {
     fn drop(&mut self) {
         if self.is_on || self.card_since.is_some() {
             self.leads.core.turn_state(&self.goal, false, None);
+            self.leads.wake_line();
         }
     }
 }

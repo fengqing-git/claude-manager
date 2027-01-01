@@ -114,6 +114,7 @@
       "copyPath": "複製資料夾路徑",
       "copySession": "複製工作階段 ID",
       "close": "關閉分頁",
+      "closeTerminal": "關閉終端機",
       "closeOthers": "關閉其他分頁",
       "delete": "刪除對話…",
       "needsRunning": "帳號啟動後才能使用",
@@ -143,6 +144,7 @@
       "keptLead": "它還有分出去的對話在用，先從列表拿掉，等那些也刪了再一起刪。",
       "inUse": {
         "thisComputer": "這段對話正開在這台電腦的 Claude Code。請先在那裡結束它，再刪除。",
+        "elsewhere": "這個帳號的沙箱裡，還有別的程式開著這段對話，例如編輯器。請先在那裡關掉它，再刪除。",
         "account": "這段對話正開在「{name}」。請先在那個帳號結束它，再刪除。",
         "linux": "這段對話還在這個帳號的其他地方執行，例如終端機。要結束它並刪除嗎？",
         "terminal": "這段對話正在終端機裡執行。請等它跑完，再刪除。"
@@ -179,6 +181,7 @@
       "serviceRestarted": "已中斷：背景服務重新啟動了",
       "otherVersion": "已中斷：App 換了版本",
       "claudeDesktop": "已轉到桌面版繼續",
+      "terminal": "正在終端機裡繼續",
       "relaunching": "切換中，Claude Code 正在重新啟動…",
       "queued": "還有 {count, plural, other {# 則}}排隊的訊息，繼續後會送出",
       "kept": "還有 {count, plural, other {# 則}}訊息先留著，繼續後按「{button}」才會送出"
@@ -248,6 +251,35 @@
     "paneTerminal": "終端機",
     "goOnInTerminal": "在終端機繼續",
     "backToChat": "回到對話",
+    "goesOnInTerminal": {
+      "title": "正在終端機裡繼續",
+      "returning": "正在回到對話…",
+      "here": "在終端機裡說的話，回到對話以後都看得到。",
+      "elsewhere": "它開在這個視窗以外的終端機裡。在那裡結束以後，這裡會自動接上。",
+      "elsewhereWaiting": "它開在這個視窗以外的終端機裡。在那裡結束以後，就能從這裡繼續。",
+      "look": "查看終端機",
+      "queued": "還有 {count, plural, other {# 則}}排隊的訊息，回來以後會送出。",
+      "kept": "還有 {count, plural, other {# 則}}訊息先留著，回來以後按「{button}」才會送出。",
+      "ask": {
+        "title": {
+          "working": "{name} 正在回覆這段對話",
+          "waiting": "{name} 正在等你回答",
+          "tasks": "這段對話還有背景任務在跑",
+          "busy": "這段對話還在忙"
+        },
+        "body": "同一段對話不能兩邊同時寫，要先在這裡停下，才能在終端機繼續。",
+        "now": {
+          "working": "沒寫完的回覆會斷在這裡。",
+          "waiting": "正在問你的這個問題會作廢。",
+          "tasks": "還在跑的 {count, plural, other {# 個背景任務}}會停掉。",
+          "busy": "正在做的事會斷在這裡。"
+        },
+        "tasksToo": "還在跑的 {count, plural, other {# 個背景任務}}也會停掉。",
+        "queued": "排隊的 {count, plural, other {# 則訊息}}會留在這裡，等你回到對話時再送出。",
+        "kept": "先留著的 {count, plural, other {# 則訊息}}還在這裡，等你回到對話按「{button}」再送出。",
+        "stop": "停下，到終端機繼續"
+      }
+    },
     "showTerminal": "到終端機看",
     "shellNote": "這裡不會執行 {mark} 指令，會當成一句話送給 Claude。要執行，請到終端機輸入。",
     "jumpToLatest": "跳到最新",
@@ -282,14 +314,16 @@
         "instanceStopping": "對話已中斷：帳號停止了。",
         "idle": "對話已暫停：閒置太久。",
         "daemonRestarted": "對話已中斷：App 更新或背景服務重新啟動了。",
-        "claudeDesktop": "對話已轉到桌面版繼續。"
+        "claudeDesktop": "對話已轉到桌面版繼續。",
+        "terminal": "對話正在終端機裡繼續。"
       },
       "resumed": {
         "exited": "對話結束後，在這裡重新接上",
         "instanceStopping": "帳號停止後，在這裡重新接上",
         "idle": "閒置暫停後，在這裡重新接上",
         "daemonRestarted": "App 更新後，在這裡重新接上",
-        "claudeDesktop": "在桌面版聊過後，在這裡重新接上"
+        "claudeDesktop": "在桌面版聊過後，在這裡重新接上",
+        "terminal": "在終端機聊過後，在這裡重新接上"
       },
       "resumedAt": "{time} 重新接上",
       "resumedName": "{label}。{reason}",
@@ -324,7 +358,9 @@
       "title": "計畫",
       "pending": "尚未開始",
       "in_progress": "進行中",
-      "completed": "已完成"
+      "completed": "已完成",
+      "skipped": "已略過",
+      "failed": "沒做成"
     },
     "permission": {
       "title": "允許使用 {tool}？",
@@ -723,7 +759,7 @@
       "inUse": {
         "title": "這段對話正在 {place} 使用中",
         "titleComputer": "這段對話正在這台 Mac 上使用中",
-        "busyTitle": "Claude 正在 {place} 回覆這段對話",
+        "busyTitle": "{name} 正在 {place} 回覆這段對話",
         "busyComputer": "Claude 正在這台 Mac 上回覆這段對話",
         "body": "分岔會帶著目前為止的內容另開一段新的對話，原本的不受影響。",
         "go": "前往 {name}",
@@ -795,7 +831,7 @@
       "forkHint": "在新分頁從這則訊息之前接著聊，訊息會放進輸入框；原本的對話不受影響。",
       "forkReplyHint": "在新分頁保留到這則回覆接著聊；原本的對話不受影響。",
       "rewindTitle": "倒回到這則訊息？",
-      "rewindBody": "Claude 會重新啟動，進行中的 {count, plural, other {# 個背景任務}}會停止。原本的對話仍可從歷史對話找回。",
+      "rewindBody": "{name} 會重新啟動，進行中的 {count, plural, other {# 個背景任務}}會停止。原本的對話仍可從歷史對話找回。",
       "rewindStops": "進行中的 {count, plural, other {# 個背景任務}}會停止。原本的對話會留在列表上。",
       "rewindConfirm": "倒回",
       "forkRunningTitle": "把正在進行的這一輪也帶過去？",
@@ -803,7 +839,13 @@
       "forkRunningConfirm": "分出新對話",
       "failed": "沒辦法從這則訊息分出對話",
       "failedLead": "原本的對話沒有任何改變。",
-      "notSaved": "這則訊息還沒寫入紀錄，請稍候再試。"
+      "notSaved": "這則訊息還沒寫入紀錄，請稍候再試。",
+      "waiting": "有等待中的訊息帶不過去，所以沒有倒回",
+      "waitingLead": "帶相片的、很長的，或由插件、子對話送來的訊息，只能留在原本的對話。先收回或刪除它們，再試一次。",
+      "underWay": "有訊息還在路上，所以沒有倒回",
+      "underWayLead": "等它送出去，或回到輸入框，再試一次。",
+      "working": "對話又開始工作了，所以沒有倒回",
+      "workingLead": "等它做完，或先停止，再試一次。"
     },
     "links": {
       "openFile": "用編輯器開啟 {path}",
@@ -1204,6 +1246,11 @@
         "hint": "選好後會自動回到這裡，現在傳的訊息到時會自動送出。",
         "action": "到終端機裡選"
       },
+      "apiKey": {
+        "what": "{program} 停在終端機裡，等你選要不要用設好的 API 金鑰。要用就選 Yes，游標一開始停在 No。",
+        "hint": "選好後會自動回到這裡，現在傳的訊息到時會自動送出。",
+        "action": "到終端機裡選"
+      },
       "unread": {
         "what": "{program} 停在終端機裡，還沒有開始。",
         "hint": "打開看看它在等什麼。開始後會自動回到這裡，現在傳的訊息到時會自動送出。",
@@ -1261,11 +1308,25 @@
       "busy": "{name} 的伺服器暫時限制了請求（不是你的額度用完），這一輪沒有做完。",
       "network": "和 {name} 的連線出了問題，這一輪沒有做完。",
       "certificate": "這個網路用了 {program} 不信任的憑證，連不上 {name}，這一輪沒有做完。",
+      "region": "請求被拒絕了，多半是網路所在的地區不受支援，這一輪沒有做完。請檢查這個帳號用的網路或代理。",
       "signIn": "{name} 的登入失效了，要重新登入才能接著做。",
       "signedIn": "因為 {name} 的登入失效，這一輪沒有做完。",
+      "signInFirst": "這個帳號的 {name} 還沒登入，登入後才能接著做。",
+      "signedInFirst": "這個帳號的 {name} 當時還沒登入，這一輪沒有做完。",
       "signInAgain": "登入",
+      "refused": {
+        "api": "金鑰沒有被接受，這一輪沒有做完。請檢查 ~/.claude/settings.json 或環境變數裡的金鑰和閘道網址。",
+        "token": "長期權杖沒有被接受，這一輪沒有做完。請檢查 ~/.claude/settings.json 或環境變數裡的權杖，過期了就換一個新的。",
+        "service": "你設定的服務沒有接受金鑰，這一輪沒有做完。請檢查 ~/.codex 裡 config.toml 或 auth.json 寫的金鑰。"
+      },
+      "forbidden": {
+        "api": "服務拒絕了這次請求，這一輪沒有做完。請檢查 ~/.claude/settings.json 裡的金鑰，也看看那個服務的餘額、權限和支援的地區。",
+        "token": "服務拒絕了這次請求，這一輪沒有做完。請看看長期權杖的帳號有沒有權限，也看看所在地區是否受支援。",
+        "service": "服務拒絕了這次請求，這一輪沒有做完。請檢查 ~/.codex 裡 config.toml 或 auth.json 寫的金鑰，也看看那個服務的餘額、權限和支援的地區。"
+      },
+      "missingVariable": "對話讀不到環境變數 {variable}，這一輪沒有做完。它如果只寫在 ~/.bashrc，請也寫進 ~/.profile，再重新啟動這個帳號。",
       "credit": "帳號的餘額不足，儲值後才能接著做。",
-      "overLength": "內容超過了 Claude 一次能讀的長度，這一輪沒有做完。送出 /compact 壓縮對話，或把訊息寫短一點，再試一次。",
+      "overLength": "內容超過了 {name} 一次能讀的長度，這一輪沒有做完。送出 /compact 壓縮對話，或把訊息寫短一點，再試一次。",
       "messageTooLong": "這則訊息連同附件超過了 {name} 一次能讀的長度，這一輪沒有做完。請寫短一點，或少放一些附件，再送一次。",
       "tooLong": "這段對話太長，已經接不下去了。請開一段新的對話再繼續。",
       "goOnHint": "按「繼續」接著做，不會把你的話再送一次。",

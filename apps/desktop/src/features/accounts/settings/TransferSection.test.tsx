@@ -50,6 +50,23 @@ describe('account environment transfer', () => {
     unmount();
   });
 
+  it('names everybody whose sign-in stays behind', async () => {
+    const view = stoppedAccount();
+    view.instance.hasAntigravity = true;
+    const alone = renderWithProviders(<TransferSection view={view} />);
+    expect(
+      await screen.findByText('保留來源帳號，不含對話歷史和 Antigravity 的登入'),
+    ).toBeVisible();
+    alone.unmount();
+
+    view.instance.hasCodex = true;
+    const { unmount } = renderWithProviders(<TransferSection view={view} />);
+    expect(
+      await screen.findByText('保留來源帳號，不含對話歷史和 Codex、Antigravity 的登入'),
+    ).toBeVisible();
+    unmount();
+  });
+
   it.each<InstanceState>([
     { kind: 'starting', phase: 'startingLinux' },
     { kind: 'running' },

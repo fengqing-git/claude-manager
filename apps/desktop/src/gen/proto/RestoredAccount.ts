@@ -21,6 +21,10 @@ hasClaude?: boolean,
  */
 hasCodex?: boolean, 
 /**
+ * Whether the account has Google's Antigravity now.
+ */
+hasAntigravity?: boolean, 
+/**
  * Created by the restore. It has no Linux disk yet, so its first start sets up Linux
  * from scratch.
  */

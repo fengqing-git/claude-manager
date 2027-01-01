@@ -12,7 +12,7 @@ const ALLOW_FIRST = '要先在 ChatGPT 的安全性設定裡允許用代碼登�
 const TOO_LONG = '登入 Codex 等得太久，已經停了。請再試一次。';
 
 function render(way: CodexSignInWay, error: ApiError, view: InstanceView) {
-  const signIn = { way, step: null, error, isStopped: false };
+  const signIn = { way, step: null, goesElsewhere: false, error, isStopped: false };
   return renderWithProviders(
     <CodexSignInFailure
       view={view}

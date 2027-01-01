@@ -156,6 +156,7 @@ export function systemHandlers(
         state.proxies.find((entry) => entry.proxy.id === instance.proxyId)?.proxy.name ?? null,
       hasClaude: instance.hasClaude ?? true,
       hasCodex: instance.hasCodex ?? false,
+      hasAntigravity: instance.hasAntigravity ?? false,
     })),
     proxies: state.proxies.length,
     folders: state.folders.length,
@@ -172,6 +173,7 @@ export function systemHandlers(
       backupSlot: null,
       hasClaude: instance.hasClaude ?? true,
       hasCodex: instance.hasCodex ?? false,
+      hasAntigravity: instance.hasAntigravity ?? false,
       isNew: false,
     })),
     proxies: state.proxies.map(({ proxy }) => ({

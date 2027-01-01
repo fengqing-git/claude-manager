@@ -292,7 +292,13 @@ impl<S: Source> Follower<S> {
                     .is_none_or(|state| state == ConversationState::Failed)
                     .then(|| {
                         let failure = glance.as_ref().and_then(|glance| glance.failure.as_deref());
-                        chats::failed(&chat, provider.unwrap_or_default(), failure, &source, at)
+                        let provider = provider.unwrap_or_default();
+                        let card = chats::failed(&chat, provider, failure, &source, at);
+                        if glance.as_ref().is_some_and(chats::is_its_own_failure) {
+                            card.unless_told_by(Vec::new())
+                        } else {
+                            card
+                        }
                     }),
             }
         });

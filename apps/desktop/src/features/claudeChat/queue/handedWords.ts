@@ -16,15 +16,16 @@ export function handedWords({ stage }: QueuedPrompt, t: TFunction): string {
 
 /**
  * What comes before what waits goes in: the turn's end, the answer to a card here, a choice in the
- * terminal, or the program's start.
+ * terminal, the program's start, or a place for it among those of the account.
  */
-export type GoesAfter = 'turn' | 'answer' | 'choice' | 'start';
+export type GoesAfter = 'turn' | 'answer' | 'choice' | 'start' | 'place';
 
 const TITLES = {
   turn: 'chat.queue.title',
   answer: 'chat.queue.titleAsking',
   choice: 'chat.queue.titleChoosing',
   start: 'chat.queue.titleStarting',
+  place: 'agy.chat.place.queue',
 } as const satisfies Record<GoesAfter, string>;
 
 /** The list's own line: when what waits goes, or where all of it is by now. */

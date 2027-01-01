@@ -3,7 +3,7 @@
 mod commands;
 mod heard;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use cm_proto::{CrewActivityKind, TeamJobItem, TeamQuotaReading};
@@ -69,6 +69,8 @@ pub(super) struct Run<'a> {
     /// The service tier it asks for; forgotten once it was refused.
     tier: Option<String>,
     turn: Option<Turn>,
+    /// The ids of this server's turns that are over.
+    over: HashSet<String>,
     expecting: HashMap<u64, Expecting>,
     /// Messages for the next turn.
     waiting: VecDeque<Message>,
@@ -122,6 +124,7 @@ impl<'a> Run<'a> {
             effort: opened.effort,
             tier: None,
             turn: None,
+            over: HashSet::new(),
             expecting: HashMap::new(),
             waiting,
             steered: Vec::new(),
@@ -413,6 +416,7 @@ impl<'a> Run<'a> {
         match opening.open(&mut self.tier).await {
             Ok(opened) => {
                 self.rpc = Some(opened.rpc);
+                self.over.clear();
                 self.thread = opened.thread;
                 self.sandbox_is(opened.is_restricted, opened.is_sandboxed)
                     .await;

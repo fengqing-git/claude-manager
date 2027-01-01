@@ -92,6 +92,7 @@ async fn export(client: &Client, proxy: cm_model::ProxyId, name: &str, folder: &
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap()
@@ -107,6 +108,8 @@ async fn export(client: &Client, proxy: cm_model::ProxyId, name: &str, folder: &
             overwrite: false,
             without_browser: false,
             without_codex_worktrees: false,
+            without_antigravity_worktrees: false,
+            with_antigravity_sign_in: false,
             operation: None,
         })
         .await

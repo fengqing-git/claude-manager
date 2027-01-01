@@ -9,6 +9,7 @@ export const CLI = '2.1.330';
 /** What choosing an option reads as, in words both ways share. */
 export const WORDS: ProjectionWords = {
   optionLabel: (option) => `${option.kind} ${option.scope}: ${option.subjects.join(', ')}`,
+  forConversation: () => 'for the conversation',
   secretAnswer: () => 'answered',
 };
 

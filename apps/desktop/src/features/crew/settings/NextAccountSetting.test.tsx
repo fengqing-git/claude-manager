@@ -1,5 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import type { CrewProject, Language } from '@/ipc/types';
@@ -11,6 +11,8 @@ import { ProjectSheet } from '../project/ProjectSheet';
 
 const NAME = 'Codex 額度用完時，自動換到下一個 Codex 帳號';
 const ASK = '要開啟自動換 Codex 帳號嗎？';
+/** React Aria's `useDialog` focuses a dialog again after this long, for VoiceOver on iOS. */
+const SHEET_SETTLES_MS = 500;
 
 function Live() {
   const project = useSampleProject(crewIds.app);
@@ -41,6 +43,7 @@ const toggle = () => screen.findByRole('switch', { name: NAME });
 afterEach(() => {
   for (const toast of [...toastQueue.visibleToasts]) toastQueue.replace(toast.key);
   resetCrew();
+  vi.useRealTimers();
 });
 
 describe('switching Codex accounts', () => {
@@ -82,7 +85,11 @@ describe('switching Codex accounts', () => {
   });
 
   it.each(['取消', 'Escape'])('stays off when the person leaves it (%s)', async (way) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     const { user, updates } = await open();
+    // Half a second after it opened the sheet takes the focus once more where nothing has it, as
+    // for a moment when what asks is gone. Nobody is that quick; a busy machine is that slow.
+    await act(() => vi.advanceTimersByTimeAsync(SHEET_SETTLES_MS));
     const own = await toggle();
     own.focus();
     await user.keyboard(' ');

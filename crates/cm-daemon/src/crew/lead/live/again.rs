@@ -34,6 +34,8 @@ pub(super) struct Again {
     pub(super) owes_answer: bool,
     /// A turn was cut short, and none ended otherwise since.
     is_left: bool,
+    /// The person's no to what it asked for did that.
+    is_after_no: bool,
     /// Its program broke off since: the lead is told to go on before any news goes in.
     pub(super) goes_first: bool,
 }
@@ -150,7 +152,25 @@ impl Follow<'_> {
             due: wait.and_then(|wait| Timestamp::now().checked_add(wait).ok()),
             owes_answer: was_heard,
             is_left: true,
+            is_after_no: false,
             goes_first: false,
+        };
+    }
+
+    /// The person turned down what the lead asked for, without a word on how to go on, and
+    /// Antigravity ends the whole turn with that: the lead hears of it, and goes on without.
+    pub(super) fn plan_to_go_on_after_no(&mut self, was_heard: bool) {
+        if self.leads.guard.is_held(&self.slot.goal) {
+            self.forget_cut_short();
+            return;
+        }
+        let wait = self.leads.timing().again[0];
+        self.again = Again {
+            at: Some(Instant::now() + wait),
+            owes_answer: was_heard,
+            is_left: true,
+            is_after_no: true,
+            ..Again::default()
         };
     }
 
@@ -192,7 +212,9 @@ impl Follow<'_> {
         };
         let key = key(NEWS_KEY);
         let lead = &self.started.lead;
-        let text = if self.again.failed > 0 {
+        let text = if self.again.is_after_no {
+            prompt::turned_down(&lead.name)
+        } else if self.again.failed > 0 {
             prompt::cut_short(&lead.name)
         } else {
             let cause = Some(TeamHandoverCause::NearlyFull);

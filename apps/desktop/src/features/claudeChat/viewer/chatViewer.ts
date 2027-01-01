@@ -42,6 +42,7 @@ import {
 import type {
   ChatViewer,
   PastProblem,
+  Refusal,
   SettledProblem,
   ViewerAction,
   ViewerInput,
@@ -66,13 +67,21 @@ const SANDBOX_AWAY: readonly ErrorCode[] = ['instance_not_running', 'guest_unrea
 const NOT_THERE: Partial<Record<ErrorCode, CannotResume>> = {
   codex_conversation_archived: 'archived',
   codex_conversation_missing: 'missing',
+  provider_conversation_missing: 'missing',
 };
 /** A fork has no record in its first seconds: only a second miss in a row is worth a word. */
 const TOLD_MISSES = 2;
 
+const SETTLED: readonly PastProblem[] = [
+  'ended',
+  'asleep',
+  'gone',
+  'tooLong',
+] satisfies SettledProblem[];
+
 /** Asking again changes nothing: it takes the conversation going on, or its account running. */
 export function isSettled(problem: PastProblem): problem is SettledProblem {
-  return problem === 'ended' || problem === 'asleep' || problem === 'gone';
+  return SETTLED.includes(problem);
 }
 
 /** Nothing of it is held, nor is there a cursor to ask for any with. */
@@ -103,6 +112,7 @@ export function createViewer(chat: ChatRef): ChatViewer {
     isReopening: false,
     end: null,
     following: null,
+    heardAs: null,
     desktop: null,
     modeBeforePlan: null,
     hasUnseenEnd: false,
@@ -111,9 +121,13 @@ export function createViewer(chat: ChatRef): ChatViewer {
   };
 }
 
-/** What `chat.watch` asks for: the events after the last one held, or a snapshot. */
+/**
+ * What `chat.watch` asks for: the events after the last one held, or a snapshot. A log that goes on
+ * under another name would give its events without a word of that, which only a snapshot says.
+ */
 export function openRequest(viewer: ChatViewer): { epoch: string | null; after: number | null } {
-  return viewer.epoch === null ? { epoch: null, after: null } : reopenAfter(viewer);
+  const isAfresh = viewer.epoch === null || viewer.following !== null;
+  return isAfresh ? { epoch: null, after: null } : reopenAfter(viewer);
 }
 
 function reopenAfter(viewer: ChatViewer) {
@@ -250,7 +264,17 @@ function applyOpened(viewer: ChatViewer, opened: unknown): ViewerStep {
 
 function applyBatch(viewer: ChatViewer, batch: unknown): ViewerStep {
   if (!isRecord(batch) || viewer.epoch === null) return skip(viewer);
-  if (!isSameChat(readChatRef(batch.chat), viewer.chat)) return step(viewer);
+  const chat = readChatRef(batch.chat);
+  if (!isSameChat(chat, viewer.chat)) {
+    // The same log under another name, which it got while nobody watched.
+    const isRenamed = chat !== null && batch.epoch === viewer.epoch;
+    if (!isRenamed || viewer.isReopening) return step(viewer);
+    // Its snapshot, asked for once, came under the name before: then its events count all the same.
+    if (!isSameChat(chat, viewer.heardAs)) {
+      const reopened = reopen({ ...viewer, following: chat, heardAs: chat }, true);
+      return step(reopened.viewer, { kind: 'followed', chat }, ...reopened.actions);
+    }
+  }
   if (batch.epoch !== viewer.epoch) return reopen(viewer, true);
   // An empty batch with a later `next` was too large to send: it is fetched with `after`.
   return applyEvents(viewer, batch.events, count(batch.next));
@@ -292,7 +316,8 @@ function statusBy(code: ErrorCode, status: ChatStatus): ChatStatus {
 }
 
 /** Why none of a conversation that runs nowhere is there to read. */
-export function whyUnopened(code: ErrorCode): PastProblem {
+export function whyUnopened({ code, reason }: Refusal): PastProblem {
+  if (code === 'provider_failed' && reason === 'tooLong') return 'tooLong';
   if (NOT_THERE[code]) return 'gone';
   if (code === 'instance_not_running') return 'asleep';
   if (code === 'not_found') return 'nothing';
@@ -300,17 +325,23 @@ export function whyUnopened(code: ErrorCode): PastProblem {
 }
 
 /** The page asked for did not come; the cursor stays, to ask again with. */
-function missEarlier(viewer: ChatViewer, code?: ErrorCode, isOver = false): ViewerStep {
+function missEarlier(
+  viewer: ChatViewer,
+  { code, reason }: Partial<Refusal> = {},
+  isOver = false,
+): ViewerStep {
   // Above what the person already sees they ask again themselves.
   const isAway =
     viewer.earlier !== null && (viewer.pastProblem !== null || !hasSaid(viewer.entries));
-  if (isOver && code !== undefined && isSettled(whyUnopened(code))) {
+  const why = isOver && code !== undefined ? whyUnopened({ code, reason }) : null;
+  if (code !== undefined && why !== null && isSettled(why)) {
     return step({
       ...viewer,
       status: statusBy(code, viewer.status),
       loadingEarlier: null,
       isEarlierFailed: false,
-      pastProblem: isAway ? whyUnopened(code) : 'ended',
+      // Neither the account running nor the conversation going on would bring that.
+      pastProblem: isAway || why === 'tooLong' ? why : 'ended',
       pastMisses: 0,
     });
   }
@@ -325,10 +356,11 @@ function missEarlier(viewer: ChatViewer, code?: ErrorCode, isOver = false): View
 }
 
 /** A conversation that runs nowhere could not be opened: what is held of it already stays. */
-function missOpened(viewer: ChatViewer, code: ErrorCode): ViewerStep {
-  const missed = { ...viewer, status: statusBy(code, viewer.status), isOpening: false };
+function missOpened(viewer: ChatViewer, refusal: Refusal): ViewerStep {
+  const status = statusBy(refusal.code, viewer.status);
+  const missed = { ...viewer, status, isOpening: false };
   if (!isBare(viewer)) return step(missed);
-  return step({ ...missed, pastProblem: whyUnopened(code), pastMisses: viewer.pastMisses + 1 });
+  return step({ ...missed, pastProblem: whyUnopened(refusal), pastMisses: viewer.pastMisses + 1 });
 }
 
 /** The sandbox runs: what only its being stopped kept away can be asked for as at first. */
@@ -373,12 +405,12 @@ export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): Viewer
       return applyEarlier(viewer, input.cursor, input.page);
     case 'earlierFailed':
       return input.cursor === viewer.loadingEarlier
-        ? missEarlier(viewer, input.code, input.isOver)
+        ? missEarlier(viewer, input, input.isOver)
         : step(viewer);
     case 'opening':
       return viewer.isOpening ? step(viewer) : step({ ...viewer, isOpening: true });
     case 'unopened':
-      return missOpened(viewer, input.code);
+      return missOpened(viewer, input);
     case 'refused':
       return step({ ...viewer, status: statusBy(input.code, viewer.status) });
     case 'reachable':

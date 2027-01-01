@@ -1,6 +1,6 @@
 //! What the tools take: how they are described to the model, in the words Claude's plugin has for
 //! its own (`apps/desktop/guest/claude-gui/plugin/hooks/sessions.ts`) as far as they hold for
-//! Codex, and the check of what it gives, for the rules to read by the plugin's names.
+//! others, and the check of what it gives, for the rules to read by the plugin's names.
 
 use cm_chat::codex::START_SESSION;
 use cm_chat::translate::{MAX_SUB_SESSION_TASK_CHARS, MAX_SUB_SESSION_TITLE_CHARS, title_line};
@@ -128,8 +128,13 @@ fn is_folder(path: &str) -> bool {
         && !path.split('/').any(|part| part == "..")
 }
 
-/// What the rules are asked for a start; why not, where the model gave what cannot be asked.
-pub(super) fn start(given: &Value, choice: Option<&Choice>) -> Result<Value, String> {
+/// What the rules are asked for a start by a conversation with `own`; why not, where the model
+/// gave what cannot be asked.
+pub(super) fn start(
+    given: &Value,
+    own: Provider,
+    choice: Option<&Choice>,
+) -> Result<Value, String> {
     let title = text(given, "title").and_then(title_line);
     let title = title.ok_or("Give the sub-session a short title.")?;
     let prompt = body(given, "prompt").ok_or_else(|| {
@@ -152,7 +157,7 @@ pub(super) fn start(given: &Value, choice: Option<&Choice>) -> Result<Value, Str
             Some(folder.ok_or("folder must be an absolute path without \"..\".")?)
         }
     };
-    let own = [Provider::Codex.as_str().to_owned()];
+    let own = [own.as_str().to_owned()];
     let known = choice.map_or(&own[..], |choice| choice.words.as_slice());
     let agent = named("agent").and_then(Value::as_str);
     if agent.is_some_and(|agent| known.iter().all(|word| word != agent)) {
@@ -190,6 +195,7 @@ pub(super) fn message(given: &Value) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+    use cm_model::Provider::{Antigravity, Codex};
     use pretty_assertions::assert_eq;
 
     use super::*;
@@ -263,7 +269,7 @@ mod tests {
 
     #[test]
     fn a_start_is_asked_for_by_the_plugins_names() {
-        let plain = start(&given(json!({})), None).expect("sound");
+        let plain = start(&given(json!({})), Codex, None).expect("sound");
         assert_eq!(
             plain,
             json!({
@@ -282,7 +288,7 @@ mod tests {
             "person_asked": true,
             "agent": "claude",
         }));
-        let all = start(&all, Some(&choice())).expect("sound");
+        let all = start(&all, Codex, Some(&choice())).expect("sound");
         assert_eq!(
             all,
             json!({
@@ -297,7 +303,7 @@ mod tests {
         );
         // Left out, in the ways a model leaves something out.
         let nothing = json!({ "folder": null, "agent": null, "worktree": null });
-        assert_eq!(start(&given(nothing), Some(&choice())), Ok(plain));
+        assert_eq!(start(&given(nothing), Codex, Some(&choice())), Ok(plain));
     }
 
     #[test]
@@ -331,15 +337,20 @@ mod tests {
                 "agent must be one this account has: claude, codex.",
             ),
         ] {
-            let asked = start(&given(fields.clone()), Some(&choice()));
+            let asked = start(&given(fields.clone()), Codex, Some(&choice()));
             assert_eq!(asked, Err(words.to_owned()), "{fields}");
         }
-        // Where there is Codex alone, its own name says nothing new.
-        let codex = given(json!({ "agent": "codex" }));
-        assert_eq!(start(&codex, None), start(&given(json!({})), None));
-        let claude = start(&given(json!({ "agent": "claude" })), None);
-        let words = "agent must be one this account has: codex.";
-        assert_eq!(claude, Err(words.to_owned()));
+        // Where there is one alone, its own name says nothing new.
+        for own in [Codex, Antigravity] {
+            let named = given(json!({ "agent": own.as_str() }));
+            assert_eq!(
+                start(&named, own, None),
+                start(&given(json!({})), own, None)
+            );
+            let claude = start(&given(json!({ "agent": "claude" })), own, None);
+            let words = format!("agent must be one this account has: {}.", own.as_str());
+            assert_eq!(claude, Err(words));
+        }
     }
 
     #[test]

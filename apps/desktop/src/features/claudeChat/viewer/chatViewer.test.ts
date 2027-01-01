@@ -203,8 +203,53 @@ describe('a viewer across logs', () => {
     expect(feed(start, events(batch)).actions).toEqual([
       { kind: 'reopen', epoch: null, after: null },
     ]);
-    const stray = { chat: chatRef(NEXT_SESSION), epoch: 'epoch1', events: [], next: 99 };
+    const stray = { chat: chatRef(NEXT_SESSION), epoch: 'epoch2', events: [], next: 99 };
     expect(feed(start, events(stray))).toEqual({ viewer: start, actions: [] });
+  });
+
+  it('follows its own log to another name, from the snapshot that comes with it', () => {
+    const log = new DaemonLog();
+    log.add('user-1', userBody('first'));
+    const start = opened(log).viewer;
+    log.chat = chatRef(NEXT_SESSION);
+    log.add('user-2', userBody('second'));
+    const heard = feed(start, events(log.batch()));
+    expect(heard.actions).toEqual([
+      { kind: 'followed', chat: log.chat },
+      { kind: 'reopen', epoch: null, after: null },
+    ]);
+    // Nothing of it is taken before, and it is asked for once.
+    expect(ids(heard.viewer)).toEqual(['user-1']);
+    log.add('user-3', userBody('third'));
+    expect(feed(heard.viewer, events(log.batch())).actions).toEqual([]);
+    const named = feed(heard.viewer, { kind: 'opened', opened: log.opened() }).viewer;
+    expect(named).toMatchObject({ chat: log.chat, following: null, isReopening: false });
+    expect(ids(named)).toEqual(['user-1', 'user-2', 'user-3']);
+  });
+
+  it('asks once for each name, and takes the events where the snapshot still tells the old one', () => {
+    const log = new DaemonLog();
+    let { viewer } = opened(log);
+    const old = log.chat;
+    const under = (session: string) => ({ ...log.batch(), chat: chatRef(session) });
+    log.add('user-1', userBody('first'));
+    const heard = feed(viewer, events(under(NEXT_SESSION)));
+    expect(heard.actions).toHaveLength(2);
+    ({ viewer } = feed(heard.viewer, { kind: 'opened', opened: log.opened() }));
+    expect(viewer).toMatchObject({ chat: old, following: null });
+    log.add('user-2', userBody('second'));
+    const again = feed(viewer, events(under(NEXT_SESSION)));
+    expect(again.actions).toEqual([]);
+    expect(ids(again.viewer)).toEqual(['user-1', 'user-2']);
+    log.add('user-3', userBody('third'));
+    const third = 'dddddddd-2222-4333-8444-555555555555';
+    expect(feed(again.viewer, events(under(third))).actions).toHaveLength(2);
+  });
+
+  it('asks for a snapshot, not for events, while one it follows has not come', () => {
+    const log = new DaemonLog();
+    const followed = feed(opened(log).viewer, { kind: 'followed', chat: chatRef(NEXT_SESSION) });
+    expect(openRequest(followed.viewer)).toEqual({ epoch: null, after: null });
   });
 
   it('takes a new epoch’s snapshot in place of what it held', () => {

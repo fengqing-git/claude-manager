@@ -5,7 +5,8 @@
       "about": {
         "what": "Codex 是 OpenAI 的编程助手，在这个账号的沙箱里运行，用的是账号的共享文件夹。",
         "login": "它用 ChatGPT 账号登录，额度也算在那个账号上。",
-        "key": "要用 API 密钥：已经登录的先退出登录。在这个账号的终端里打开 <code>codex</code>，选 <code>Sign in another way</code>，再选 <code>Use an OpenAI API key</code>。"
+        "key": "要用 API 密钥：已经登录的先退出登录。在这个账号的终端里打开 <code>codex</code>，选 <code>Sign in another way</code>，再选 <code>Use an OpenAI API key</code>。",
+        "service": "用中转服务的，在 <code>~/.codex/config.toml</code> 里设置，这里会显示“{shown}”。"
       },
       "setup": {
         "waiting": "还没安装",
@@ -27,12 +28,12 @@
       "version": "版本 {version}",
       "leftBehind": "登录没有跟着账号副本过来",
       "who": {
-        "key": "用 API 密钥登录",
         "unnamed": "用 ChatGPT 账号登录"
       },
       "with": {
         "chatgpt": "ChatGPT 账号",
-        "key": "API 密钥",
+        "ownService": "用的是 config.toml 里设置的服务",
+        "backToChatgpt": "要改用 ChatGPT 账号，先去掉 ~/.codex/config.toml 里的 model_provider 和 openai_base_url。",
         "later": "Codex 准备好以后就能登录"
       },
       "state": {
@@ -47,6 +48,7 @@
         "title": "登录 {name} 的 Codex",
         "button": "登录 Codex",
         "again": "重新登录",
+        "looking": "正在确认有没有登录",
         "steps": "登录进度",
         "finish": "在这个账号的 Chrome 里完成登录",
         "byItself": "登录好了，这里会自动完成。",
@@ -58,6 +60,8 @@
         "codeFirst": "要先在 ChatGPT 的安全设置里允许用代码登录；公司或学校的账号由管理员打开。",
         "useCode": "用代码登录",
         "useChrome": "用 Chrome 登录",
+        "elsewhere": "这个账号的 config.toml 把 Codex 指到了别的网址",
+        "elsewhereHint": "登录后的令牌会发到那里。不是你自己设的，请先检查 config.toml。",
         "failed": "没能登录 Codex",
         "stopped": "登录停了"
       },

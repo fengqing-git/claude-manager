@@ -5,7 +5,7 @@
 - **工具**：對話裡多一個 MCP 伺服器 `plugin-<slug>`，由 daemon 轉給插件回答。
 - **文字**：技能、指令、子代理，以 Claude Code 插件 `plugin-<slug>` 的樣子載入。
 
-Codex 的對話只有工具，沒有文字（見 [codex.md](codex.md)〈對話用得到的工具〉）；替插件選帳號時，選到有 Codex 的帳號就在那裡說一句。
+Codex 與 Antigravity 的對話只有工具，沒有文字（見 [codex.md](codex.md)〈對話用得到的工具〉、[agy.md](agy.md)〈我們的工具、hook 與說明〉）；替插件選帳號時，選到有 Codex 或 Antigravity 的帳號就在那裡說一句。這兩家的工具寫在整個帳號的設定裡，所以終端機裡的 `codex`、`agy` 也有。
 
 帳號的 Linux 裡沒有插件的任何程式：工具的呼叫回到這台電腦的插件主機執行，文字只有 Markdown。兩樣都只在 Claude Manager 啟動的 `claude`（聊天分頁、協作任務）裡有；使用者在帳號的終端機自己打的 `claude` 沒有。
 

@@ -53,6 +53,10 @@
     "showCodexSetup": "インストール状況を見る",
     "openCodexSettings": "Codex の設定へ",
     "signInToCodex": "Codex にサインイン",
+    "showProviderSetup": "インストール状況を見る",
+    "openProviderSettings": "{provider} の設定へ",
+    "signInToProvider": "{provider} にサインイン",
+    "replaceProviderKey": "キーを変更",
     "openShell": "ターミナルを開いて直す"
   },
   "errorReason": {
@@ -90,6 +94,11 @@
     },
     "codexLinked": "~/.codex が別のフォルダにつながっているため、何も変更していません。先にそのつながりを外すか、「…も削除する」のチェックを外してから、もう一度削除してください。",
     "claudeLinked": "Claude のフォルダ（~/.claude など）が別のフォルダにつながっているため、何も変更していません。先にそのつながりを外すか、「…も削除する」のチェックを外してから、もう一度削除してください。",
+    "providerLinked": "{provider} の会話があるフォルダが別のフォルダにつながっているため、何も変更していません。先にそのつながりを外すか、「…も削除する」のチェックを外してから、もう一度削除してください。",
+    "agentChatLimit": {
+      "title": "{provider} の会話をこれ以上開けません",
+      "hint": "このアカウントで同時に開ける {provider} の会話は {limit} 件までで、すべて作業中です。どれかが終わってからもう一度試すか、設定で上限を上げてください。"
+    },
     "codexSameServer": {
       "title": "Codex の設定をまとめられません",
       "hint": "このフォルダの .codex/config.toml とアカウントの両方に「{server}」という MCP サーバがあり、接続方法が異なります。もう一度お試しください。それでも開けない場合は、どちらかの名前を変えてください。"
@@ -167,9 +176,21 @@
     "phonePairings": {
       "title": "スマートフォンのペアリングを読み書きできません"
     },
+    "conversationChanged": {
+      "title": "この会話はターミナルで巻き戻されています",
+      "hint": "ここに表示されているのは今の状態ではありません。このタブを閉じて会話を開き直してから、もう一度お試しください。何も変更されていません。"
+    },
     "inTerminal": {
       "title": "この会話はターミナルで実行中です",
       "hint": "終わってから開いてください。"
+    },
+    "goesOnInTerminal": {
+      "title": "この会話はターミナルで続いています",
+      "hint": "チャットに戻るか、そのターミナルで終了してから、もう一度お試しください。"
+    },
+    "notLetGo": {
+      "title": "{provider} がまだこの会話を終了していません",
+      "hint": "会話はここに残っており、何も失われていません。もう一度お試しください。"
     },
     "chromeKeyring": {
       "title": "Google Chrome のサインイン情報を守るパスワードを読み書きできませんでした"

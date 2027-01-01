@@ -277,6 +277,8 @@ fn instances(
         owners.insert(slot, wanted.id);
         let has_claude = wanted.has_claude || previous.is_some_and(|instance| instance.has_claude);
         let has_codex = wanted.has_codex || previous.is_some_and(|instance| instance.has_codex);
+        let has_antigravity =
+            wanted.has_antigravity || previous.is_some_and(|instance| instance.has_antigravity);
         let (name, is_renamed) = names.claim(
             wanted.name.as_str(),
             InstanceName::MAX_CHARS,
@@ -290,6 +292,7 @@ fn instances(
             backup_slot: (slot != wanted.slot).then_some(wanted.slot),
             has_claude,
             has_codex,
+            has_antigravity,
             is_new: previous.is_none(),
         });
         let hardware = restored_hardware(wanted, previous.copied(), &taken_presets, &taken_macs)?;
@@ -328,6 +331,7 @@ fn instances(
             engine: wanted.engine,
             has_claude,
             has_codex,
+            has_antigravity,
             avatar: None,
             // Not in backups: an account here keeps its disk, a new one gets it where every
             // new account does.

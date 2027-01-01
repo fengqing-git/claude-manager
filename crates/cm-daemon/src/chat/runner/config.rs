@@ -10,8 +10,10 @@ use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
 use serde::{Deserialize, Serialize};
 
+use crate::chat::account_copy::AccountCopy;
 use crate::chat::recovery::{Breakage, RecoveryPolicy};
 use crate::mcp::codex::ConversationToken;
+use crate::providers::traits;
 
 /// How `claude` starts, by Claude Code's session id in lower case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +135,14 @@ pub(crate) struct SavedMessage {
     /// still, as it goes on when only its relay ends. Never so with Claude.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_handed: bool,
+    /// How often Antigravity's program ended as it had just been given it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) in_vain: u8,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref, reason = "serde gives a reference")]
+fn is_zero(count: &u8) -> bool {
+    *count == 0
 }
 
 /// A conversation started again after something ended under it (stage2.md, 執行者當掉後的重建).
@@ -187,8 +197,13 @@ pub(crate) struct RunnerConfig {
     pub(crate) is_turn_unfinished: bool,
     /// The person has the conversation back that Codex has in its archive, before it opens.
     pub(crate) brings_back: bool,
+    /// The person said that Antigravity may work in the folder.
+    pub(crate) trusts_folder: bool,
     /// The sessions the host ran before this one, oldest first.
     pub(crate) chain: Vec<String>,
+    /// The copies for another account it went on in, each made of the one before, that have yet
+    /// to take over what is kept of the conversations they go on from.
+    pub(crate) copied: Vec<AccountCopy>,
     /// How what ends under the conversation is rebuilt.
     pub(crate) recovery: RecoveryPolicy,
     pub(crate) rebuild: Option<Rebuild>,
@@ -278,7 +293,9 @@ impl RunnerConfig {
             is_unseen: false,
             is_turn_unfinished: false,
             brings_back: false,
+            trusts_folder: false,
             chain: Vec::new(),
+            copied: Vec::new(),
             recovery: RecoveryPolicy::default(),
             rebuild: None,
             owned: None,
@@ -286,13 +303,12 @@ impl RunnerConfig {
     }
 
     /// Whether the conversation begins under a stand-in's id, its own known only once its
-    /// program names it: a fork's, and a new one's with Codex, which names every conversation
-    /// itself.
+    /// program names it: a fork's, and a new one's whose agent names every conversation itself.
     pub(crate) fn has_stand_in(&self) -> bool {
         match self.start {
             LaunchStart::Fork { .. } => true,
             LaunchStart::New { .. } => {
-                self.launch.provider == Provider::Codex && self.named.is_none()
+                traits(self.launch.provider).names_conversations && self.named.is_none()
             }
             LaunchStart::Resume { .. } => false,
         }

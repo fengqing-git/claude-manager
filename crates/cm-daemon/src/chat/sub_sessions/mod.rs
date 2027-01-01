@@ -20,15 +20,21 @@ mod exchange_card;
 mod exchanges;
 mod family;
 mod gone;
+mod handed_over;
 mod model;
+mod moved;
+mod notes;
 mod outbox;
 mod pairs;
+mod placing;
 mod refusal;
 mod replies;
 mod start;
+mod starts;
 mod switch_words;
 mod switching;
 mod told;
+mod visible;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
@@ -56,8 +62,14 @@ use super::service::{ChatService, Live};
 use super::viewers::Viewer;
 use crate::chat_host::Host;
 
-pub(crate) use self::agents::{NearLimit, codex_problem};
+pub(crate) use self::agents::{NearLimit, codex_problem, provider_problem};
 pub(crate) use self::calls::Calls;
+pub(crate) use self::family::{parent_session, running_in, runs_apart};
+pub(crate) use self::handed_over::{handed_over, in_session};
+pub(crate) use self::notes::named_to_its_notes;
+pub(crate) use self::placing::{
+    Went, hear_others, hear_while_running, place_recent, place_start, went,
+};
 pub(crate) use self::start::is_made_for_sub_session;
 pub(crate) use self::switching::{compare, switch_to_own};
 
@@ -89,8 +101,18 @@ struct Followed {
     tells_wait: bool,
     /// The group whose notes folder it is to be named to once its plugin is up.
     member_of: Option<String>,
+    /// The session it was last looked at under, for whether it is a copy with notes to join.
+    noted: Option<String>,
     /// It is to be kept as a sub-session under the id its own server gives it.
     unlinked: Option<Unlinked>,
+    /// The session it was put into the account's links under, as one they never heard of.
+    put_down: Option<String>,
+    /// The conversation it is under, as of when what that one is to hear was last seen to
+    /// (`moved.rs`).
+    under: Option<String>,
+    /// The one it was under, which was open, as a turn of it ran and it was put under another
+    /// that is not: that turn's report is kept for the one it is under now.
+    awaited_by: Option<String>,
     /// The last report of it on the way to its parent. The next one goes after it: of two that
     /// wait there, the one that came last counts.
     reporting: Option<JoinHandle<()>>,
@@ -126,6 +148,7 @@ struct State {
     /// Each conversation's requests, taken one at a time.
     queues: HashMap<String, mpsc::UnboundedSender<Job>>,
     told: told::Told,
+    looks: visible::Looks,
 }
 
 impl State {
@@ -142,8 +165,13 @@ fn card_of(live: &Live, id: &str) -> String {
     match live.host.provider {
         Provider::Claude => card_item_id(id),
         // The conversation draws it from the call itself, by whose row the request goes.
-        Provider::Codex => id.to_owned(),
+        Provider::Codex | Provider::Antigravity => id.to_owned(),
     }
+}
+
+/// Whether `live` is a sub-session of `parent`, which has another agent.
+fn is_with_another(parent: Option<&Arc<Live>>, live: &Live) -> bool {
+    parent.is_some_and(|parent| exchanges::is_between(parent, live))
 }
 
 /// A request of Claude's, to take in its turn.
@@ -237,19 +265,16 @@ impl SubSessions {
     pub(crate) async fn watch(&self, live: &Arc<Live>) {
         if !live.is_teams() {
             // As it was first started: a rebuild may take up a session nothing was said in.
-            let (is_resumed, is_at_work) = {
-                let status = live.runner.status();
-                let status = status.borrow();
-                (
-                    status.is_resumed,
-                    replies::status_of(&status).is_in_a_turn(),
-                )
-            };
+            let status = live.runner.status().borrow().clone();
+            let is_at_work = replies::status_of(&status).is_in_a_turn();
+            let service = self.service();
+            let under = service.and_then(|service| parent_session(&service, live, &status));
             self.lock()
                 .followed
                 .entry(live.host.id.clone())
                 .or_insert_with(|| Followed {
-                    has_said: is_resumed,
+                    has_said: status.is_resumed,
+                    under,
                     ..Followed::default()
                 })
                 .is_at_work = is_at_work;
@@ -315,7 +340,7 @@ impl SubSessions {
                 let consent = &mut self.lock().consent;
                 consent.expect_relayed(&live.host.id, text, Instant::now());
             }
-            Provider::Codex => {}
+            Provider::Codex | Provider::Antigravity => {}
         }
     }
 
@@ -344,15 +369,21 @@ impl SubSessions {
                 ChatEventBody::ItemChanged { item } => (item, false),
                 // The log's last word: the status may have told it before the last turn's end came.
                 ChatEventBody::Ended { reason } => {
-                    let is_with_another = exchanges::is_of_another(self, live);
+                    let parent = self.hearer(live);
+                    let is_with_another = is_with_another(parent.as_ref(), live);
                     let mut state = self.lock();
                     let followed = state.followed.entry(host.clone()).or_default();
                     let is_cut = std::mem::take(&mut followed.is_at_work) && is_with_another;
-                    self.tell_end(followed, live, *reason, is_cut);
+                    self.tell_end(followed, live, *reason, is_cut, parent.as_deref());
                     continue;
                 }
                 _ => continue,
             };
+            match live.host.provider {
+                Provider::Antigravity => live.calls.starts.saw(item),
+                // Their calls say themselves which card is theirs.
+                Provider::Claude | Provider::Codex => {}
+            }
             match &item.body {
                 ItemBody::User {
                     text, is_automatic, ..
@@ -384,7 +415,8 @@ impl SubSessions {
                     followed.is_interrupted = true;
                 }
                 ItemBody::TurnEnd { reason, .. } if is_added => {
-                    let is_with_another = exchanges::is_of_another(self, live);
+                    let parent = self.hearer(live);
+                    let is_with_another = is_with_another(parent.as_ref(), live);
                     let mut state = self.lock();
                     state.consent.note_turn_end(host);
                     let followed = state.followed.entry(host.clone()).or_default();
@@ -399,7 +431,7 @@ impl SubSessions {
                         TurnEndReason::Error => TurnOutcome::Error,
                         TurnEndReason::Unknown => TurnOutcome::Other,
                     };
-                    self.tell_parent(followed, live, outcome);
+                    self.tell_parent(followed, live, outcome, parent.as_deref());
                 }
                 _ => {}
             }
@@ -414,9 +446,16 @@ impl SubSessions {
             return;
         }
         exchanges::changed(self, live, now);
-        if now.parent.is_none() {
+        let Some(service) = self.service() else {
+            return;
+        };
+        self.put_down(&service, live, now);
+        self.note_copy(&service, live, now);
+        if parent_session(&service, live, now).is_none() {
             return;
         }
+        let has_news = now.ended.is_some() || start::waits_to_begin(now);
+        let parent = has_news.then(|| self.hearer(live)).flatten();
         let (member, unlinked) = {
             let mut state = self.lock();
             let followed = state.followed.entry(live.host.id.clone()).or_default();
@@ -424,10 +463,10 @@ impl SubSessions {
                 && !followed.is_end_told
             {
                 // Whether its turn was over its events say, which come in order.
-                self.tell_end(followed, live, reason, false);
+                self.tell_end(followed, live, reason, false, parent.as_deref());
             }
             if start::waits_to_begin(now) && std::mem::take(&mut followed.tells_wait) {
-                self.tell_parent(followed, live, start::wait_of(now));
+                self.tell_parent(followed, live, start::wait_of(now), parent.as_deref());
             }
             let is_named = !live.is_stand_in(&now.chat);
             let is_up = now.is_linked && is_named;
@@ -436,8 +475,9 @@ impl SubSessions {
                 is_named.then(|| followed.unlinked.take()).flatten(),
             )
         };
-        if let (Some(Unlinked { parent, title }), Some(service)) = (unlinked, self.service()) {
+        if let Some(Unlinked { parent, title }) = unlinked {
             let (instance, session) = (live.host.instance, now.chat.session.clone());
+            let parent = family::session_now(&service, instance, &parent);
             tokio::spawn(async move {
                 let archive = &service.surroundings.archive;
                 archive.link(instance, &session, &parent, &title).await;
@@ -445,18 +485,17 @@ impl SubSessions {
         }
         if let Some(group) = member {
             let (runner, session) = (Arc::clone(&live.runner), now.chat.session.clone());
-            tokio::spawn(async move {
-                let named = runner
-                    .ask(Box::new(move |_| BridgeCommand::NotesMember {
-                        group,
-                        session,
-                    }))
-                    .await;
-                if named.is_err() {
-                    tracing::info!("a sub-session's notes folder could not be named to it");
-                }
-            });
+            tokio::spawn(async move { notes::name_member(&*runner, group, session).await });
         }
+    }
+
+    /// The conversation that hears what `live` has to tell now: the one it is under, while that is
+    /// open. It may have been put there a moment ago, which is seen to first.
+    fn hearer(&self, live: &Arc<Live>) -> Option<Arc<Live>> {
+        let service = self.service()?;
+        let now = live.runner.status().borrow().clone();
+        self.moved(&service, live, &now);
+        family::parent_of(&service, live, &now)
     }
 
     /// Tells the parent that `live` ended before its task went in, or that it can no longer run
@@ -468,6 +507,7 @@ impl SubSessions {
         live: &Arc<Live>,
         reason: ChatEndReason,
         is_cut: bool,
+        parent: Option<&Live>,
     ) {
         if followed.is_coming_up {
             return;
@@ -479,15 +519,23 @@ impl SubSessions {
             _ => return,
         };
         followed.is_end_told = true;
-        self.tell_parent(followed, live, outcome);
+        self.tell_parent(followed, live, outcome, parent);
     }
 
-    /// Reports `outcome` to the parent of `live` with Claude's last words, once what is on its
-    /// way there already has arrived.
-    fn tell_parent(&self, followed: &mut Followed, live: &Arc<Live>, outcome: TurnOutcome) {
+    /// Reports `outcome` with Claude's last words to the conversation `live` is under, `parent`
+    /// while it is open, once what is on its way there already has arrived.
+    fn tell_parent(
+        &self,
+        followed: &mut Followed,
+        live: &Arc<Live>,
+        outcome: TurnOutcome,
+        parent: Option<&Live>,
+    ) {
         let Some(service) = self.service() else {
             return;
         };
+        let awaited_by = followed.awaited_by.take();
+        let heard_by = parent.map(|parent| parent.chat().session).or(awaited_by);
         let live = Arc::clone(live);
         let reply = followed.reply.clone();
         let before = followed.reporting.take();
@@ -500,7 +548,7 @@ impl SubSessions {
             if outcome.is_broken() && !rules.lock().followed.contains_key(&live.host.id) {
                 return;
             }
-            report_turn(rules, &live, outcome, reply).await;
+            report_turn(rules, &live, outcome, reply, heard_by).await;
         }));
     }
 
@@ -829,6 +877,7 @@ mod tests {
                         reply: format!("Turn {turn} is done."),
                         switch: None,
                         agent: None,
+                        at: None,
                     };
                     let (parent, runtime) = (&parent, &runtime);
                     scope.spawn(move || {

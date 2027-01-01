@@ -225,6 +225,38 @@ describe('an account opened from a card', () => {
     },
   );
 
+  it.each([
+    ['suspended', /每個帳號只能申訴一次/, '打開申訴網頁'],
+    ['keyRefused', /可能沒有複製完整/, '更換金鑰'],
+  ] as const)(
+    'shows in its settings what keeps Antigravity from working, at the way on (%s)',
+    async (which, said, wayOn) => {
+      const connection = sample();
+      connection.scenarios.agy.play(2, which);
+      const { leadsTo, press } = open(connection);
+      press({ kind: 'account', instance: ids.personal, provider: 'antigravity' });
+      await leadsTo('/accounts/2');
+      const sheet = await screen.findByRole('dialog');
+      expect(await within(sheet).findByText(said)).toBeVisible();
+      await waitFor(() => expect(document.activeElement).toHaveAccessibleName(wayOn));
+    },
+  );
+
+  it('signs in to Antigravity there when that ended, and asks for nothing while it works', async () => {
+    const connection = sample();
+    connection.scenarios.agy.play(2, 'account');
+    const { leadsTo, press } = open(connection);
+    const place = { kind: 'account', instance: ids.personal, provider: 'antigravity' } as const;
+    press(place);
+    await leadsTo('/accounts/2');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => connection.scenarios.agy.play(2, 'ended'));
+    press(place);
+    expect(
+      await screen.findByRole('dialog', { name: '登入 Personal 的 Antigravity' }),
+    ).toBeVisible();
+  });
+
   it('is every account’s page when it is gone', async () => {
     const { leadsTo, press } = open();
     press({ kind: 'account', instance: GONE });

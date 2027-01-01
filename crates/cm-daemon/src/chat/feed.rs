@@ -13,7 +13,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use cm_model::Provider;
 use cm_proto::chat::limits::batch_limit;
 use cm_proto::chat::{Capability, ChatAppRequest, ChatOpened, ChatRef, OpenChat};
 use tokio::sync::broadcast;
@@ -27,6 +26,7 @@ use super::queue::{BATCH_EVERY, Batcher, ChatPush, Outbox};
 use super::runners::{Opened, RunnerEvent};
 use super::service::{ChatService, Live};
 use super::viewers::{Viewer, Watching};
+use crate::providers::traits;
 
 pub(super) struct Feed {
     service: Arc<ChatService>,
@@ -275,11 +275,9 @@ impl Feed {
     /// rebuilt runner's goes by `chat`.
     fn keeps_its_id(&self, chat: &ChatRef) -> bool {
         self.viewer.is_phone()
-            && match self.live.host.provider {
-                // After a `/clear` it is another.
-                Provider::Claude => self.live.id_now(&self.chat) == *chat,
-                Provider::Codex => true,
-            }
+            // After a `/clear` it is another.
+            && (traits(self.live.host.provider).names_conversations
+                || self.live.id_now(&self.chat) == *chat)
     }
 
     /// The conversation goes by `chat` from now on, and is watched as that.

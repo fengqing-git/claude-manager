@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { CrewWorker } from '@/ipc/types';
 import { Menu, MenuItem, MenuSection } from '@/ui/Menu';
 import { faceDot } from '../lineup/editor/WhoPanel';
+import type { ShownWorker } from '../model/signIns';
 import { placeWord, untoldWords, workerWords } from '../model/words';
 import { isAccount, workerKey } from '../model/workers';
 import { FacesTogether, WorkerFace } from '../people/WorkerFace';
@@ -20,7 +21,7 @@ export function WorkerMenu({
   children,
 }: {
   label: string;
-  workers: readonly CrewWorker[];
+  workers: readonly ShownWorker[];
   onlyAccounts: boolean;
   now: number;
   onPick: (worker: CrewWorker) => void;
@@ -33,7 +34,7 @@ export function WorkerMenu({
   useFreshWorkers(workers, isOpen);
   const accounts = workers.filter((worker) => isAccount(worker.worker));
   const agents = onlyAccounts ? [] : workers.filter((worker) => !isAccount(worker.worker));
-  const item = (worker: CrewWorker) => {
+  const item = (worker: ShownWorker) => {
     const words = workerWords(t, worker, now, clock);
     const untold = untoldWords(t, worker.worker, accounts);
     return (

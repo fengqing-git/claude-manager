@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useCardDraft } from '../cardDraft/cardDraftStore';
 import { isComposing } from '../kit/isComposing';
 import styles from '../PermissionCard.module.css';
@@ -24,14 +24,18 @@ export function RefusalField({
   note,
   label,
   placeholder,
+  hint,
   onSend,
 }: {
   note: ReturnType<typeof useRefusalNote>;
   label: string;
   placeholder: string;
+  /** What becomes of the words, where that is more than the agent hearing them. */
+  hint?: string | undefined;
   onSend: () => void;
 }) {
-  return (
+  const hintId = useId();
+  const field = (
     <label className={styles.field}>
       <span className={styles.fieldLabel}>{label}</span>
       <input
@@ -40,6 +44,7 @@ export function RefusalField({
         value={note.text}
         maxLength={2000}
         placeholder={placeholder}
+        aria-describedby={hint ? hintId : undefined}
         onChange={(event) => note.setText(event.target.value)}
         onKeyDown={(event) => {
           if (isComposing(event)) return;
@@ -53,5 +58,14 @@ export function RefusalField({
         }}
       />
     </label>
+  );
+  if (!hint) return field;
+  return (
+    <>
+      {field}
+      <p id={hintId} className={styles.fieldNote}>
+        {hint}
+      </p>
+    </>
   );
 }

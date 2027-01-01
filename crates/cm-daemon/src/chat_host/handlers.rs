@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use cm_model::Provider;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, ChatHost, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget, ChatHostQuery,
@@ -18,6 +19,7 @@ use super::limits::{self, MAX_CWD_LEN};
 use super::registry::unknown;
 use super::store;
 use super::team_owned;
+use crate::client_knows::ClientKnows;
 use crate::daemon::Daemon;
 use crate::handlers::folders;
 use crate::resolve;
@@ -50,13 +52,15 @@ pub(crate) async fn host(daemon: &Daemon, id: &str) -> Result<Arc<Host>, ApiErro
 pub(crate) async fn list(
     daemon: &Daemon,
     params: ChatHostQuery,
+    knows: ClientKnows,
 ) -> Result<Vec<ChatHost>, ApiError> {
     let after = params.after.as_deref().map(Place::parse).transpose()?;
     let instance = match &params.instance {
         Some(reference) => Some(resolve::instance(daemon, reference).await?.id),
         None => None,
     };
-    let kept = daemon.chat_hosts.listed(instance, accounts(daemon)).await;
+    let mut kept = daemon.chat_hosts.listed(instance, accounts(daemon)).await;
+    kept.retain(|host| knows.has(host.provider));
     let mut hosts = batches::answer(&kept, after.as_ref(), batches::MAX_ANSWER_BYTES);
     for host in hosts.iter_mut().filter(|host| host.is_blank) {
         host.is_blank = !is_labelled(daemon, host).await;
@@ -83,6 +87,7 @@ pub(crate) async fn create(
     daemon: &Daemon,
     params: NewChatHost,
     client_version: &str,
+    knows: ClientKnows,
 ) -> Result<ChatHost, ApiError> {
     let app_version = limits::app_version(client_version)
         .ok_or_else(|| ApiError::invalid_request("the client's version can't be kept"))?;
@@ -94,6 +99,10 @@ pub(crate) async fn create(
     let provider = params.provider.unwrap_or(instance.default_provider());
     if !instance.has(provider) {
         return Err(cm_proto::provider::missing(provider));
+    }
+    // An older window leaves out Claude, its usual one, and could read nothing of another's tab.
+    if !knows.has(provider) {
+        return Err(cm_proto::provider::missing(Provider::default()));
     }
     let cwd = folders::require_shared(daemon, &instance, &params.cwd).await?;
     daemon

@@ -2,13 +2,17 @@
 //! existed before it, where a conversation is open, which account started it, how each
 //! account's sync is doing, and each account's conversation list.
 
+mod agy;
 mod between;
 mod codex;
+mod copies;
 mod delete;
 mod directory;
+mod heirs;
 mod in_desktop;
 mod index;
 mod labels;
+mod links;
 mod own;
 mod projects;
 mod removal;
@@ -17,13 +21,16 @@ mod status;
 
 pub(crate) use between::forget as forget_between;
 pub(crate) use codex::forget as forget_codex;
+pub(crate) use copies::{Copies, copy_of, is_made_title, known_as, listed_cwd, shown_title};
 pub(crate) use delete::{delete, unsure};
-pub(crate) use in_desktop::continue_in_desktop;
+pub(crate) use heirs::heirs;
+pub(crate) use in_desktop::{continue_in_desktop, is_at_work_here};
 pub(crate) use index::{
-    Indexes, arrange_projects, changed as index_changed, follow, index, index_besides_windows,
-    index_for_lists, index_for_titles, link, pause_host_reads,
+    Indexes, Linking, arrange_projects, changed as index_changed, fill_in_links, follow, index,
+    index_besides_windows, index_for_lists, index_for_titles, link, pause_host_reads,
 };
 pub(crate) use labels::{carry as carry_label, changed as labels_changed, labels, pin, rename};
+pub(crate) use links::{Links, Seen, Whose, follow as follow_links, untie as untie_links};
 pub(crate) use own::delete_own;
 pub(crate) use projects::ProjectCounts;
 pub(crate) use rewound::settle_rewind;

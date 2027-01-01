@@ -5,7 +5,7 @@
 
 use cm_client::ChatWatchItem;
 use cm_daemon::testing::sign_ins;
-use cm_instance::{CliLogin, PlaceSignIn, SignIns};
+use cm_instance::{CliLogin, PlaceSignIn, SignInKind, SignIns};
 use cm_model::ClaudeEngineSetting;
 use cm_proto::chat::desktop::DesktopEngine;
 use cm_proto::chat::{ChatCommandResult, ChatOpened, ClaudeEngine};
@@ -21,6 +21,8 @@ use crate::support::{WAIT, commands_until, event, file_until};
 fn place(email: &str) -> PlaceSignIn {
     PlaceSignIn {
         login: CliLogin::Stored,
+        kind: None,
+        key: None,
         email: Some(email.to_owned()),
         has_ended: false,
         organization: None,
@@ -47,7 +49,7 @@ impl Served {
         sign_ins(self.run.daemon.paths.data_dir(), host.instance, found).unwrap();
     }
 
-    async fn refused(&self, host: &str) -> ApiError {
+    pub async fn refused(&self, host: &str) -> ApiError {
         let deadline = tokio::time::Instant::now() + WAIT;
         loop {
             let hosts = self.run.hosts().await;
@@ -264,6 +266,42 @@ async fn a_switch_goes_on_in_the_same_session_and_one_that_cannot_start_goes_bac
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_switch_is_not_refused_for_an_answer_that_never_came() {
+    let served = Served::start().await;
+    let alone = SignIns {
+        cli: PlaceSignIn::default(),
+        ..both(true)
+    };
+    served.signed_in(alone.clone()).await;
+    let (host, started) = served.start_chat(json!({"engine": "desktop"})).await;
+    let chat = json!({"chat": started.chat});
+    served.hello(&host, 1, &started.chat.session).await;
+    let error = served
+        .set_engine(&chat, "e1", Some(ClaudeEngine::Cli))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::EngineSignedOut);
+
+    // Something was set for it since, and it was too busy to say whether it works with that.
+    let unsaid = SignIns {
+        cli: PlaceSignIn {
+            login: CliLogin::Configured,
+            kind: Some(SignInKind::Unsure),
+            ..PlaceSignIn::default()
+        },
+        is_unanswered: true,
+        ..alone
+    };
+    served.signed_in(unsaid).await;
+    served
+        .set_engine(&chat, "e2", Some(ClaudeEngine::Cli))
+        .await
+        .unwrap();
+    assert_eq!(served.place_of(2).await, "");
+    served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_used_up_limit_leaves_the_way_to_another_sign_in_which_sends_nothing_by_itself() {
     let served = Served::start().await;
     served.signed_in(both(true)).await;
@@ -322,7 +360,7 @@ async fn a_used_up_limit_leaves_the_way_to_another_sign_in_which_sends_nothing_b
         .command(&started.chat, "r1", retry, None)
         .await
         .unwrap();
-    let is_fill = |command: &Value| command["type"] == "fill_prompt";
+    let is_fill = |command: &Value| command["type"] == "fill_prompt" && command["over"].is_null();
     let commands = commands_until(&served.run.bridge(&host), is_fill).await;
     let fills: Vec<_> = commands.iter().filter(|command| is_fill(command)).collect();
     assert_eq!(fills.len(), 1);

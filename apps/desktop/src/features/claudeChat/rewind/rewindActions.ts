@@ -7,7 +7,7 @@ import {
   type BranchPoint,
   type BranchResult,
   branch,
-  type Draft,
+  type ReadDraft,
 } from '../branch/branchActions';
 import { nextTurnAfter, type TurnStart, turnStartAt } from '../branch/nextTurn';
 import { showChatPane } from '../chatActions';
@@ -47,13 +47,13 @@ export function rewindPointAfter(items: readonly ChatItem[], itemId: string): Re
 function rewindConversation(
   tabId: string,
   point: RewindPoint,
-  draft: Draft | null,
+  readDraft: ReadDraft | null,
   button: BranchButton,
 ): Promise<BranchResult> {
   const { ref, isPlan } = point;
   if (!ref) return Promise.resolve('failed');
   const before: BranchPoint = { at: ref, mode: 'before', ...(isPlan ? { isPlan } : {}) };
-  return branch(tabId, before, 'rewind', 'prompt', draft, button);
+  return branch(tabId, before, 'rewind', 'prompt', readDraft, button);
 }
 
 /** Opens the CLI's own `/rewind` menu and shows the terminal; false if it could not be typed. */
@@ -71,16 +71,16 @@ export async function rewind(
   tabId: string,
   point: RewindPoint,
   kind: RewindKind,
-  draft: Draft | null,
+  readDraft: ReadDraft | null,
   button: BranchButton = 'rewind',
-): Promise<'done' | 'handed_over' | 'failed' | 'busy'> {
+): Promise<BranchResult | 'handed_over'> {
   const chat = useChatStore.getState().chats[tabId];
   const provider = tabProvider(tabId);
   if (chat?.phase !== 'active' || !rewindsOf(provider).includes(kind)) return 'failed';
   if (isBusy(chat)) return 'busy';
   // Copying the session file is tried only on CLI versions it was tested with.
   if (kind !== 'files' && (!point.ref || !canBranchSessions(chat.cli, provider))) return 'failed';
-  if (kind === 'conversation') return rewindConversation(tabId, point, draft, button);
+  if (kind === 'conversation') return rewindConversation(tabId, point, readDraft, button);
   if (!(await openRewindMenu(tabId))) return 'failed';
   // The card that offers the conversation half shows once the person is back in the chat view.
   if (kind === 'both') useChatStore.getState().setPendingRewind(tabId, point);
@@ -88,13 +88,21 @@ export async function rewind(
 }
 
 /** The conversation half of `both`, once the files were restored in the terminal. */
-export async function finishRewind(tabId: string, draft: Draft | null): Promise<BranchResult> {
+export async function finishRewind(
+  tabId: string,
+  readDraft: ReadDraft | null,
+): Promise<BranchResult> {
   const chat = useChatStore.getState().chats[tabId];
   const point = chat?.pendingRewind;
   if (!point) return 'failed';
   useChatStore.getState().setPendingRewind(tabId, null);
   if (isBusy(chat)) return 'busy';
-  return rewindConversation(tabId, point, draft, 'rewind_with_files');
+  const result = await rewindConversation(tabId, point, readDraft, 'rewind_with_files');
+  // The person can see to that, and then asks again.
+  if (result === 'waiting' || result === 'under_way') {
+    useChatStore.getState().setPendingRewind(tabId, point);
+  }
+  return result;
 }
 
 /** The person chose not to rewind the conversation after all. */

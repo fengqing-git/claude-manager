@@ -10,7 +10,7 @@ use cm_chat_proto::{InstanceId, PermissionModeId};
 use cm_model::Provider;
 use cm_proto::{
     ApiError, ClaudeModels, CodexModels, Event, FolderState, InstanceState, InstanceView,
-    StartInstance,
+    ProviderModels, StartInstance,
 };
 use cm_remote::api::{Account, AccountOptions, AccountState, ComputerEvent};
 use tokio::sync::broadcast;
@@ -22,7 +22,7 @@ use crate::avatar::phone::Small;
 use crate::chat::known_controls::AccountSeen;
 use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
-use crate::remote::accounts::codex_standing;
+use crate::remote::accounts::{account_providers, codex_standing};
 
 /// The launch option that starts the account's conversations in full access when they name no
 /// mode (`claude_launch/catalog.rs`).
@@ -123,6 +123,7 @@ impl DaemonMachine {
         self.change(id, |account| {
             account.state = state_of(&change.status.state);
             account.codex = change.status.codex.as_ref().map(codex_standing);
+            account.providers = account_providers(&change.status.providers);
         });
     }
 
@@ -212,6 +213,7 @@ fn account_of(daemon: &Daemon, view: &InstanceView) -> Account {
         chat_start_blocked: None,
         has_claude: view.instance.has_claude,
         codex: view.status.codex.as_ref().map(codex_standing),
+        providers: account_providers(&view.status.providers),
     }
 }
 
@@ -240,6 +242,18 @@ fn codex_options_from(offered: CodexModels, seen: &AccountSeen) -> AccountOption
     let mut options = modes_of(Provider::Codex);
     (options.models, options.model) = shown(offered.models, offered.default_model);
     options.mode = seen.codex_mode;
+    options
+}
+
+/// The same with one of its other agents, `provider`.
+fn other_options_from(
+    provider: Provider,
+    offered: ProviderModels,
+    mode: Option<PermissionModeId>,
+) -> AccountOptions {
+    let mut options = modes_of(provider);
+    (options.models, options.model) = shown(offered.models, offered.default_model);
+    options.mode = mode;
     options
 }
 
@@ -321,6 +335,10 @@ impl Machine for DaemonMachine {
                 let offered = CodexAccounts::models(daemon.codex.as_ref(), instance);
                 codex_options_from(offered, &seen)
             }
+            Provider::Antigravity => {
+                let offered = daemon.antigravity.models(instance);
+                other_options_from(provider, offered, seen.antigravity_mode)
+            }
         }
     }
 
@@ -331,6 +349,7 @@ impl Machine for DaemonMachine {
             models.extend(match provider {
                 Provider::Claude => crate::claude_models::of(&daemon, instance, None).models,
                 Provider::Codex => CodexAccounts::models(daemon.codex.as_ref(), instance).models,
+                Provider::Antigravity => daemon.antigravity.models(instance).models,
             });
         }
         taken_by(models)

@@ -23,6 +23,11 @@ pub(crate) async fn run(app: &mut App, command: AccountArchiveCommand) -> Result
             if instance.has_codex {
                 print_hint(app.texts().get("archive.codex_sign_in"));
             }
+            if instance.has_antigravity {
+                print_hint(app.texts().get("archive.antigravity_sign_in"));
+                print_hint(app.texts().get("archive.antigravity_added"));
+                print_hint(app.texts().get("archive.antigravity_rules"));
+            }
             let path = super::backup::backup_path(app.texts(), &file)?;
             let password = super::backup::new_password(app.texts()).await?;
             let request = CreateAccountArchive {
@@ -32,6 +37,8 @@ pub(crate) async fn run(app: &mut App, command: AccountArchiveCommand) -> Result
                 overwrite,
                 without_browser: false,
                 without_codex_worktrees: without_worktrees,
+                without_antigravity_worktrees: without_worktrees,
+                with_antigravity_sign_in: false,
                 operation: None,
             };
             print_json(&export(app, request).await?)?;
@@ -55,6 +62,9 @@ pub(crate) async fn run(app: &mut App, command: AccountArchiveCommand) -> Result
             if summary.has_codex {
                 print_hint(app.texts().get("archive.codex_sign_in"));
             }
+            if summary.has_antigravity {
+                print_hint(app.texts().get("archive.antigravity_sign_in"));
+            }
             if !yes
                 && !confirm(app.texts().get("archive.import_prompt"), false)
                     .map_err(|error| Failure::Message(error.to_string()))?
@@ -68,30 +78,52 @@ pub(crate) async fn run(app: &mut App, command: AccountArchiveCommand) -> Result
     Ok(0)
 }
 
-/// Asks whether to go on when there are worktrees of Codex, which no copy has.
+/// Asks whether to go on when there are worktrees of Codex or Antigravity, which no copy has: of
+/// each apart, as the daemon says how many there are of one at a time. That a sign-in goes along
+/// is said, and asked where somebody can answer: a script gets the copy it always got.
 async fn export(
     app: &mut App,
     mut request: CreateAccountArchive,
 ) -> Result<AccountArchiveCreated, Failure> {
-    let left_out = match app
-        .call::<method::AccountArchiveCreate>(request.clone())
-        .await
-    {
-        Err(Failure::Api(error)) if error.code == ErrorCode::CodexWorktreesLeftOut => error,
-        other => return other,
-    };
-    print_error(app.texts(), &left_out);
-    if !can_ask() {
-        print_hint(app.texts().get("archive.worktrees_hint"));
-        return Err(Failure::Exit(MANAGER_ERROR));
+    loop {
+        let created = app
+            .call::<method::AccountArchiveCreate>(request.clone())
+            .await;
+        let Err(Failure::Api(left_out)) = created else {
+            return created;
+        };
+        let goes_without = match left_out.code {
+            ErrorCode::CodexWorktreesLeftOut => &mut request.without_codex_worktrees,
+            ErrorCode::ProviderWorktreesLeftOut => &mut request.without_antigravity_worktrees,
+            ErrorCode::ProviderSignInGoesAlong => {
+                print_error(app.texts(), &left_out);
+                if can_ask() {
+                    ask(app, "archive.goes_along_prompt")?;
+                }
+                request.with_antigravity_sign_in = true;
+                continue;
+            }
+            _ => return Err(Failure::Api(left_out)),
+        };
+        print_error(app.texts(), &left_out);
+        if !can_ask() {
+            print_hint(app.texts().get("archive.worktrees_hint"));
+            return Err(Failure::Exit(MANAGER_ERROR));
+        }
+        ask(app, "archive.worktrees_prompt")?;
+        *goes_without = true;
     }
-    let is_fine = confirm(app.texts().get("archive.worktrees_prompt"), false)
+}
+
+/// Ends the command unless the person is fine with it.
+fn ask(app: &App, prompt: &str) -> Result<(), Failure> {
+    let is_fine = confirm(app.texts().get(prompt), false)
         .map_err(|error| Failure::Message(error.to_string()))?;
-    if !is_fine {
-        return Err(Failure::Exit(MANAGER_ERROR));
+    if is_fine {
+        Ok(())
+    } else {
+        Err(Failure::Exit(MANAGER_ERROR))
     }
-    request.without_codex_worktrees = true;
-    app.call::<method::AccountArchiveCreate>(request).await
 }
 
 pub(super) fn can_ask() -> bool {

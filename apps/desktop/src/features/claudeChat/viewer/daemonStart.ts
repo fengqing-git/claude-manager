@@ -11,6 +11,7 @@ import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRef, StartChat, WorktreeStart } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { keptModel, launchEffort, launchModel, noteFolder } from '../chatTabs';
+import { folderConsent, forgetConsent } from '../folderTrust/folderConsent';
 import { takeHostEnded } from '../hosting/hostEnded';
 import { putBackInBox } from '../hosting/putBack';
 import { currentSeam } from '../hosting/seamState';
@@ -176,6 +177,7 @@ export async function startDaemonTab(
     ...(parent ? { parent } : {}),
     ...(engine ? { engine } : {}),
     ...saidProvider(provider),
+    ...folderConsent(tabId),
   };
   let chat: ChatRef;
   try {
@@ -191,6 +193,7 @@ export async function startDaemonTab(
     logChatTab(tabId, 'the daemon would not start a chat tab', { code: refusal.code });
     return { error: refusal };
   }
+  forgetConsent(tabId);
   if (!useTerminalStore.getState().tabs[tabId]) return true;
   // What the tab it moved from chose went on its way with the start.
   takeLaunchChoice(tabId);
