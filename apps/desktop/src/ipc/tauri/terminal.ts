@@ -1,5 +1,10 @@
 import { Channel } from '@tauri-apps/api/core';
-import type { HeldTerminalSession, TerminalHandlers, TerminalSession } from '../client';
+import type {
+  HeldTerminalSession,
+  OpenTerminal,
+  TerminalHandlers,
+  TerminalSession,
+} from '../client';
 import { toApiError } from '../errors';
 import type { AttachChatHost, AttachParams, ChatHostSlot, OpenSshTerminal } from '../types';
 import { isBytes, type StreamMessage, shell } from './shell';
@@ -20,7 +25,7 @@ type Operation =
     };
 
 /** An account's terminal session through the shell. */
-export function attachTerminal(params: AttachParams, handlers: TerminalHandlers): TerminalSession {
+export function attachTerminal(params: OpenTerminal, handlers: TerminalHandlers): TerminalSession {
   return attachStream((channel) => shell.terminalOpen(params, channel), handlers, true);
 }
 

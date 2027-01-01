@@ -46,6 +46,7 @@ import { TerminalPane } from './TerminalPane';
 import { RecordLine } from './takeOver/RecordLine';
 import { TakeOverDialog } from './takeOver/TakeOverDialog';
 import { type TalkState, talkState } from './talkState';
+import { useLeadTrouble } from './useLeadTrouble';
 import { leadChatKey, useWatchedChat } from './watchedChat';
 
 const CHIP: Readonly<Record<TalkState, string>> = {
@@ -61,7 +62,10 @@ function useLeadLine(goal: CrewGoal): string {
   const { t } = useTranslation();
   const { clock } = useWhen();
   const { data: pause } = useCrewPause();
-  if (goal.state === 'waiting') return goalWaitWords(goal.waiting, clock, t, pause?.plugin);
+  const troubleOf = useLeadTrouble();
+  if (goal.state === 'waiting') {
+    return goalWaitWords(goal.waiting, clock, t, pause?.plugin, troubleOf(goal));
+  }
   return goal.lead?.name ?? '';
 }
 

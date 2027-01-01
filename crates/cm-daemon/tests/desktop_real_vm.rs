@@ -493,6 +493,7 @@ async fn fresh_account(
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap();

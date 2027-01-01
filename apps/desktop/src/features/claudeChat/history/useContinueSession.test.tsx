@@ -24,6 +24,7 @@ function PastConversation({ provider }: { provider?: Provider }) {
       </button>
       <InUseDialog
         places={asked.places}
+        provider={provider}
         onFork={asked.fork}
         onTakeOver={asked.takeOver}
         onDismiss={asked.dismiss}

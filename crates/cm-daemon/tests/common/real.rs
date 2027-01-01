@@ -126,6 +126,7 @@ impl RealDaemon {
                     disk_location: None,
                     has_claude: true,
                     has_codex: false,
+                    has_antigravity: false,
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();
@@ -232,6 +233,7 @@ impl RealDaemon {
                         disk_location,
                         has_claude: true,
                         has_codex: *has_codex,
+                        has_antigravity: false,
                         created_at: jiff::Timestamp::now(),
                     })
                     .unwrap();
@@ -315,6 +317,7 @@ impl RealDaemon {
                     disk_location: None,
                     has_claude: true,
                     has_codex: false,
+                    has_antigravity: false,
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();

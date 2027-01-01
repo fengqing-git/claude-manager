@@ -4,7 +4,7 @@
 // takes a while, as on a slow shared folder, the question comes at once and can be answered while
 // git still counts.
 import { create } from 'zustand';
-import { goesOnInTerminal } from '@/features/terminal/besideChat';
+import { mainSide, sidesOf } from '@/features/terminal/conversationSides';
 import { goesBackTo } from '@/features/terminal/hostEnd';
 import { closeTabs } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -68,9 +68,15 @@ export function onCloseOutcome(listener: (outcome: CloseOutcome) => void): () =>
   };
 }
 
-/** Closes the tab. The screen does not go to one whose own close is under way. */
-function closeTab(tabId: string): void {
-  closeTabs([tabId], [...closing.keys()]);
+const withBothSides = (ids: Iterable<string>): string[] =>
+  [...ids].flatMap((id) => sidesOf(id).map((side) => side.id));
+
+/**
+ * Closes the conversations, each with both its sides. The screen goes neither to one in `leaving`
+ * nor to one whose own close is under way.
+ */
+function closeWhole(ids: readonly string[], leaving: readonly string[] = []): void {
+  closeTabs(withBothSides(ids), withBothSides([...leaving, ...closing.keys()]));
 }
 
 /** Closes the tab, then removes the worktree through the tab's bridge, which outlives it for that. */
@@ -81,7 +87,7 @@ async function closeAndRemove(
 ): Promise<void> {
   const { name } = worktree;
   const bridge = detach(tabId);
-  closeTab(tabId);
+  closeWhole([tabId]);
   if (!bridge) {
     emit({ kind: 'failed', name, reason: 'failed' });
     return;
@@ -109,7 +115,7 @@ async function closeAndKeep(
   worktree: { path: string; name: string },
 ): Promise<void> {
   const bridge = detach(tabId);
-  closeTab(tabId);
+  closeWhole([tabId]);
   emit({ kind: 'kept', name: worktree.name, reason: '' });
   if (!bridge) return;
   await askWorktree(
@@ -124,13 +130,8 @@ function needsNoQuestion(tabId: string): boolean {
   const tab = useTerminalStore.getState().tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
   if (tab?.phase !== 'ready' || chat?.phase !== 'active') return true;
-  // One the phone started, or a plugin opened, goes on there without the tab, in its worktree; so
-  // does one a terminal has.
-  return (
-    chat.worktree?.isManaged !== true ||
-    goesBackTo(tabId) !== null ||
-    (chat.sessionId !== null && goesOnInTerminal(tab.slot, chat.sessionId))
-  );
+  // One the phone started, or a plugin opened, goes on there without the tab, in its worktree.
+  return chat.worktree?.isManaged !== true || goesBackTo(tabId) !== null;
 }
 
 /** Shows the tab's question, or puts what is now known in the one already shown. */
@@ -154,12 +155,15 @@ function endClose(tabId: string): void {
 }
 
 async function closeWithCare(tabId: string): Promise<void> {
-  if (!useTerminalStore.getState().tabs[tabId] || closing.has(tabId)) return;
+  if (!useTerminalStore.getState().tabs[tabId]) return;
   const session = useChatStore.getState().chats[tabId]?.worktree;
   if (needsNoQuestion(tabId) || !session) {
-    closeTab(tabId);
+    // Asked again once its session is over, it does not wait for the look that is under way.
+    endClose(tabId);
+    closeWhole([tabId]);
     return;
   }
+  if (closing.has(tabId)) return;
   const order = nextClose++;
   closing.set(tabId, order);
   const isCurrent = () => closing.get(tabId) === order;
@@ -197,7 +201,7 @@ async function closeWithCare(tabId: string): Promise<void> {
   // A session that ended meanwhile leaves nothing to ask: the worktree stays.
   if (isGone || needsNoQuestion(tabId)) {
     endClose(tabId);
-    closeTab(tabId);
+    closeWhole([tabId]);
     return;
   }
   if (found && hasWork(found) === false) {
@@ -213,12 +217,12 @@ async function closeWithCare(tabId: string): Promise<void> {
 }
 
 /**
- * Closes a tab the way the person asked to. A tab whose session is in a managed worktree first
- * finds out what the worktree holds: nothing, and it goes with the tab; work, and the person is
- * asked, with the tab still open.
+ * Closes a tab the way the person asked to, and with either side of a conversation the other. A
+ * tab whose session is in a managed worktree first finds out what the worktree holds: nothing,
+ * and it goes with the tab; work, and the person is asked, with the tab still open.
  */
 export function requestCloseTab(id: string): void {
-  void closeWithCare(id);
+  void closeWithCare(mainSide(id));
 }
 
 /**
@@ -227,9 +231,10 @@ export function requestCloseTab(id: string): void {
  * this order.
  */
 export function requestCloseTabs(ids: readonly string[]): void {
-  const atOnce = new Set(ids.filter((id) => !closing.has(id) && needsNoQuestion(id)));
-  closeTabs([...atOnce], [...ids, ...closing.keys()]);
-  for (const id of ids) if (!atOnce.has(id)) void closeWithCare(id);
+  const asked = [...new Set(ids.map(mainSide))];
+  const atOnce = new Set(asked.filter((id) => !closing.has(id) && needsNoQuestion(id)));
+  closeWhole([...atOnce], asked);
+  for (const id of asked) if (!atOnce.has(id)) void closeWithCare(id);
 }
 
 /** The question this account's window should be asking now; null when there is none. */

@@ -279,13 +279,44 @@ async fn why_it_ended_is_kept_for_after_a_restart() {
         assert!(saved.ended_at.is_some());
         assert_eq!(saved.ended_by, kept, "{account:?}");
     }
-    // Claude Desktop may have let it go by then.
+    // Claude Desktop, or a terminal, may have let it go by then.
+    for there in [ChatHostEndedBy::ClaudeDesktop, ChatHostEndedBy::Terminal] {
+        let fixture = fixture(30);
+        let host = &fixture.host;
+        reserve(host, ChatHostRole::Terminal, 1);
+        host.lock().ended = Some(there);
+        let saved = host.saved(&host.lock());
+        assert_eq!(saved.ended_by, Some(ChatHostEndedBy::Exited), "{there:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_goes_on_in_a_terminal_says_so_until_that_is_over() {
     let fixture = fixture(30);
     let host = &fixture.host;
-    reserve(host, ChatHostRole::Terminal, 1);
-    host.lock().ended = Some(ChatHostEndedBy::ClaudeDesktop);
-    let saved = host.saved(&host.lock());
-    assert_eq!(saved.ended_by, Some(ChatHostEndedBy::Exited));
+    let terminal = reserve(host, ChatHostRole::Terminal, 1);
+    host.goes_on_in_terminal();
+    host.back_from_terminal();
+    assert_eq!(host.lock().ended, None, "one that runs is here");
+
+    host.end_for_desktop();
+    let term = Outcome::Exited(ExitStatus::Signal(cm_proto::Signal::Term));
+    host.session_ended(ChatHostRole::Terminal, terminal.generation, term, None);
+    let says = |ended_by| {
+        assert_eq!(
+            host.view().state,
+            cm_proto::ChatHostState::Ended { ended_by }
+        );
+        assert_eq!(host.tap.subscribe().borrow().ended, Some(ended_by));
+    };
+    host.goes_on_in_terminal();
+    says(ChatHostEndedBy::Terminal);
+    host.back_from_terminal();
+    says(ChatHostEndedBy::Exited);
+    // One that ended for something else says that still.
+    host.lock().ended = Some(ChatHostEndedBy::Idle);
+    host.back_from_terminal();
+    assert_eq!(host.lock().ended, Some(ChatHostEndedBy::Idle));
 }
 
 #[tokio::test(start_paused = true)]

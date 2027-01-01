@@ -115,7 +115,7 @@ target/debug/cm-daemon presence-check --purpose all --phone "Mika 的 Pixel" --l
 - [ ] 〔人工〕手機打開同一段：看到同樣的最近內容（Android 會自動讀；iOS 要等手機核心跟上 `remote.md`〈手機的檢視〉才會自動讀，之前是空的時間軸，往下拉也不會讀）。手機上也沒有「No response requested.」。
 - [ ] 〔人工〕手機打開一段**沒在跑**的舊對話（不送訊息，只看）：看得到最近的內容，沒有「No response requested.」。
 - [ ] 〔人工〕從列表選單「複製成新對話」（分岔）：新分頁一樣先讀取、再顯示分岔前的內容。
-- [ ] 〔自動〕MCP：一個帳號陸續開 6 段以上對話（分頁都開著），每段的 MCP 伺服器都連得上（`/mcp` 裡全部是 connected），daemon 的 log（`daemon.<日期>.log`）沒有 `refused an MCP connection`（上限是每段對話 16 條、每個帳號 128 條）。若有，看它的 `limit`：`conversation` 表示那段對話自己開了 16 條（`conversation_open=16`），`account` 帶 `open=128` 與 `callers=<數字>`。在那個帳號的 Shell 分頁執行 `ps -eo pid,etime,args | grep '[c]laude'` 與 `ps -eo pid,etime,args | grep '[c]m-mcp connect'`：`callers` 應等於還開著的對話數（電腦分頁＋手機開的＋背景保管的）。`callers` 或 `claude` 的數目**多於**還開著的對話，表示有分頁或對話結束了但它的 `claude` 沒結束——把多出來的 `claude` 的 pid、啟動時間與參數（遮掉 session 以外的東西）記下來回報。
+- [ ] 〔自動〕MCP：一個帳號陸續開 6 段以上對話（分頁都開著），每段的 MCP 伺服器都連得上（`/mcp` 裡全部是 connected），daemon 的 log（`daemon.<日期>.log`）沒有 `refused an MCP connection`（上限是每段對話 16 條、每個帳號 512 條）。若有，看它的 `limit`：`conversation` 表示那段對話自己開了 16 條（`conversation_open=16`），`account` 帶 `open=512` 與 `callers=<數字>`，其餘見 `docs/mcp.md`〈檢查每一個請求〉。在那個帳號的 Shell 分頁執行 `ps -eo pid,etime,args | grep '[c]laude'` 與 `ps -eo pid,etime,args | grep '[c]m-mcp connect'`：`callers` 應等於還開著的對話數（電腦分頁＋手機開的＋背景保管的）。`callers` 或 `claude` 的數目**多於**還開著的對話，表示有分頁或對話結束了但它的 `claude` 沒結束——把多出來的 `claude` 的 pid、啟動時間與參數（遮掉 session 以外的東西）記下來回報。
 - [ ] 〔人工〕關掉其中幾個分頁後再開新對話：MCP 伺服器都連得上（`/mcp` 裡全部是 connected），log 不再有拒絕。
 - [ ] 〔自動〕`cargo test -p cm-daemon --features fake --test remote_chats past links`、`cargo test -p cm-daemon --lib mcp::`、`python3 -I apps/desktop/guest/claude-gui/test_history.py` 全部通過。
 

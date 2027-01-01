@@ -1,12 +1,13 @@
 use jiff::Timestamp;
 
 use super::*;
-use crate::TeamQuotaRecord;
 use crate::engines::tests::account;
+use crate::{NewConversationCopy, TeamQuotaRecord};
 
 const GONE: &str = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
 const KEPT: &str = "1c8d7a3f-9e2b-4d4c-8f60-2b3c4d5e6f70";
 const CHILD: &str = "2d9e8b40-af3c-4e5d-9071-3c4d5e6f7081";
+const ELSEWHERE: &str = "3eaf9c51-b04d-4f6e-a182-4d5e6f708192";
 
 fn titles(store: &Store, instance: InstanceId) -> Vec<String> {
     let labels = store.conversation_labels(instance).unwrap();
@@ -39,6 +40,17 @@ fn claude_goes_with_its_own_conversations_and_nothing_else() {
             .save_last_conversation_engine(id, session, "cli")
             .unwrap();
     }
+    for session in [GONE, KEPT] {
+        let copy = NewConversationCopy {
+            session: session.into(),
+            copied_from: ELSEWHERE.into(),
+            cwd: None,
+            title: None,
+            is_title_custom: false,
+            made_title: None,
+        };
+        store.copy_conversation(id, &copy, now).unwrap();
+    }
     for (session, parent) in [(CHILD, GONE), (KEPT, CHILD)] {
         store
             .link_conversation(id, session, parent, None, now)
@@ -54,6 +66,9 @@ fn claude_goes_with_its_own_conversations_and_nothing_else() {
     assert_eq!(store.last_conversation_engine(id, GONE).unwrap(), None);
     assert!(store.conversation_engine(id, KEPT).unwrap().is_some());
     assert!(store.last_conversation_engine(id, KEPT).unwrap().is_some());
+    let copies = store.conversation_copies(id).unwrap();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].session, KEPT);
     let links = store.conversation_links(id).unwrap();
     assert_eq!(links.len(), 1);
     assert_eq!((&*links[0].session, &*links[0].parent), (KEPT, CHILD));

@@ -68,7 +68,10 @@ pub(crate) fn standing(
         (_, ClaudeEngineStanding::Ended | ClaudeEngineStanding::SignedOut) => {
             Some(CrewProblem::SignedOut)
         }
-        (ClaudeEngine::Cli, ClaudeEngineStanding::Ready) if status.sign_in_ended => {
+        // Read a moment apart; with a key it matters to nobody that the account's ended.
+        (ClaudeEngine::Cli, ClaudeEngineStanding::Ready)
+            if status.sign_in_ended && engines.cli.sign_in_kind.is_none() =>
+        {
             Some(CrewProblem::SignedOut)
         }
         (_, ClaudeEngineStanding::Ready) => None,
@@ -98,7 +101,7 @@ pub(crate) fn problem_of(code: ErrorCode) -> Option<CrewProblem> {
 
 #[cfg(test)]
 mod tests {
-    use cm_proto::{ClaudeEngineState, ClaudeEngines};
+    use cm_proto::{ClaudeEngineState, ClaudeEngines, ClaudeSignInKind};
     use jiff::Timestamp;
 
     use super::*;
@@ -109,6 +112,7 @@ mod tests {
             email: None,
             authorized_as: None,
             organization: None,
+            sign_in_kind: None,
         };
         let mut status = InstanceStatus::stopped(Timestamp::UNIX_EPOCH);
         status.engines = Some(Box::new(ClaudeEngines {
@@ -122,6 +126,8 @@ mod tests {
             is_one_sign_in: false,
             second_email: None,
             desktop_sign_in: None,
+            terminal_sign_in: None,
+            api_key: None,
         }));
         status
     }
@@ -150,6 +156,19 @@ mod tests {
         );
         assert_eq!(only_desktop.engine, ClaudeEngine::Desktop);
         assert_eq!(only_desktop.problem, None);
+    }
+
+    #[test]
+    fn a_key_works_though_the_accounts_sign_in_was_just_read_as_ended() {
+        let mut status = seen(ClaudeEngineStanding::Ready, ClaudeEngineStanding::SignedOut);
+        status.sign_in_ended = true;
+        let auto = ClaudeEngineSetting::Auto;
+        assert_eq!(
+            standing(&status, auto, None).problem,
+            Some(CrewProblem::SignedOut)
+        );
+        status.engines.as_mut().unwrap().cli.sign_in_kind = Some(ClaudeSignInKind::Api);
+        assert_eq!(standing(&status, auto, None).problem, None);
     }
 
     #[test]

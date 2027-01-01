@@ -6,6 +6,7 @@ import { MoveDiskSheet } from '@/features/accounts/disk/MoveDiskSheet';
 import { NewAccountSheet } from '@/features/accounts/NewAccountSheet';
 import { BothSidesDialog } from '@/features/accounts/startChoice/BothSidesDialog';
 import { StartChoiceSheet } from '@/features/accounts/startChoice/StartChoiceSheet';
+import { AgySignInSheet } from '@/features/agyAccount/AgySignInSheet';
 import { CodexSignInSheet } from '@/features/codexAccount/CodexSignInSheet';
 import { MoveDialog } from '@/features/continueInDesktop/MoveDialog';
 import { EngineSignInSheet } from '@/features/engines/EngineSignInSheet';
@@ -102,6 +103,15 @@ function DialogHost({
     case 'codexSignIn':
       return (
         <CodexSignInSheet {...props} instanceId={request.instanceId} onDone={request.onDone} />
+      );
+    case 'agySignIn':
+      return (
+        <AgySignInSheet
+          {...props}
+          instanceId={request.instanceId}
+          way={request.way}
+          onDone={request.onDone}
+        />
       );
     case 'deleteAccount':
       return <DeleteAccountDialog {...props} instanceId={request.instanceId} />;

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 macro_rules! error_codes {
     ($($(#[$meta:meta])* $variant:ident = $code:literal,)+) => {
@@ -159,6 +159,15 @@ error_codes! {
     /// Codex keeps its sign-in in the keyring of the account's Linux, among what else is there: no
     /// copy could leave it out, so none is made while somebody is signed in to Codex that way.
     CodexSignInInKeyring = "codex_sign_in_in_keyring",
+    /// As `codex_worktrees_left_out`, of an agent that has no code of its own (`provider`): `count`
+    /// worktrees it made, in `folder` of the account's Linux, stay behind. Nothing was copied.
+    ProviderWorktreesLeftOut = "provider_worktrees_left_out",
+    /// As `codex_sign_in_in_keyring`, of an agent that has no code of its own (`provider`).
+    ProviderSignInInKeyring = "provider_sign_in_in_keyring",
+    /// Somebody signed in to their own program of `provider`, which the app never put there, and
+    /// that would go along with the keyring it is in; it was not requested to go on all the same.
+    /// Nothing was copied.
+    ProviderSignInGoesAlong = "provider_sign_in_goes_along",
     /// Another program holds a file Claude Manager needs (`item`: `linux_disk`,
     /// `account_files`, `archive_file`, `workspace`), such as an antivirus scan, a backup tool or
     /// a Linux that is still closing.
@@ -242,10 +251,14 @@ error_codes! {
     FeedbackTooLarge = "feedback_too_large",
     /// The conversation is open, so it can't be deleted: `place` is `thisComputer` (this
     /// computer's own Claude Code), `account` (another account, named `name`) or `linux` (this
-    /// account's Linux, which the person did not agree to stop or which did not stop).
+    /// account's Linux, which the person did not agree to stop or which did not stop). One with
+    /// an agent of the account's may also be open in a `terminal` there, or `elsewhere`: in
+    /// another program there, which nobody knows more of.
     ConversationInUse = "conversation_in_use",
     /// The change was made against a version that is no longer the latest: another window
-    /// saved first (`chatHost.update`'s `revision`, now `revision`).
+    /// saved first (`chatHost.update`'s `revision`, now `revision`). With
+    /// `reason: conversationChanged` it is a conversation, which somebody took back to an earlier
+    /// message in a terminal and went on with: opened again it is shown as it is now.
     Conflict = "conflict",
     /// This computer already has as many paired phones as it may (`limit`).
     PhoneLimitReached = "phone_limit_reached",
@@ -348,7 +361,8 @@ error_codes! {
     /// This computer's folder of conversations is not mounted in the account's Linux, whose own
     /// copy of the conversation to go on with may be an old one: nothing was started.
     ConversationsNotMounted = "conversations_not_mounted",
-    /// The account does not have what was asked for (`provider`: `Claude` or `Codex`).
+    /// The account does not have what was asked for (`provider`: its name, such as
+    /// `Codex`).
     ProviderMissing = "provider_missing",
     /// Codex is not installed in the account's Linux yet, or could not be.
     CodexNotInstalled = "codex_not_installed",
@@ -375,6 +389,36 @@ error_codes! {
     /// Codex does not have the conversation any more. What was kept of it can still be read, and
     /// nobody can go on with it.
     CodexConversationMissing = "codex_conversation_missing",
+    /// The codes from here to `provider_conversation_missing` are of an account's agent that has
+    /// none of its own, as Codex has: `provider` is its name, such as `Antigravity`. This one is
+    /// not installed in the account's Linux yet, or could not be (`detail`: why, where known).
+    ProviderNotInstalled = "provider_not_installed",
+    /// Nobody is signed in to it, or that sign-in ended.
+    ProviderSignedOut = "provider_signed_out",
+    /// The key kept for it was refused (`detail`: in whose words, `host`: by whom, where the
+    /// person named an address).
+    ProviderKeyRefused = "provider_key_refused",
+    /// The provider switched it off for whoever is signed in (`detail`: its own words, always
+    /// there; `page`: where to appeal, where it named one).
+    ProviderSuspended = "provider_suspended",
+    /// Its usage limit is used up (`group`: of which models, `resetsAt`: until when, where known).
+    ProviderQuotaReached = "provider_quota_reached",
+    /// Its own settings file cannot be read (`file`; `detail`: what is wrong with it).
+    ProviderSettingsBroken = "provider_settings_broken",
+    /// Its program does not start, or stopped answering (`detail`). With `reason: tooLong` it
+    /// answers, and there is more of an old conversation than can be read.
+    ProviderFailed = "provider_failed",
+    /// Signing in failed (`reason`: `code`, `refused`, `slow` or `other`; `detail`).
+    ProviderSignInFailed = "provider_sign_in_failed",
+    /// Nobody finished signing in in time, and it was given up.
+    ProviderSignInTimedOut = "provider_sign_in_timed_out",
+    /// As `codex_not_removed`.
+    ProviderNotRemoved = "provider_not_removed",
+    /// The person did not say yet that it may work in this folder (`folder`): `chat.start` with
+    /// `trustsFolder` does, for every conversation of the account there.
+    ProviderFolderNotTrusted = "provider_folder_not_trusted",
+    /// As `codex_conversation_missing`.
+    ProviderConversationMissing = "provider_conversation_missing",
     /// The git worktree a conversation was to begin in could not be made or opened (`reason`: why,
     /// in one word; `detail`: git's own words, where it had any). The conversation did not begin.
     WorktreeFailed = "worktree_failed",
@@ -390,7 +434,7 @@ impl fmt::Display for ErrorCode {
 ///
 /// `message` is English and meant for logs; people see the catalog text for `code`,
 /// filled in from `params`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[error("{code}: {message}")]
 pub struct ApiError {
@@ -398,6 +442,39 @@ pub struct ApiError {
     pub message: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, String>,
+}
+
+/// A code of a later version reads as [`ErrorCode::Internal`], named in the message: a window that
+/// could not read the answer at all would wait for it forever.
+impl<'de> Deserialize<'de> for ApiError {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Sent {
+            code: String,
+            message: String,
+            #[serde(default)]
+            params: BTreeMap<String, String>,
+        }
+
+        let Sent {
+            code,
+            message,
+            params,
+        } = Sent::deserialize(deserializer)?;
+        let known = ErrorCode::ALL.iter().find(|known| known.as_str() == code);
+        Ok(match known {
+            Some(&code) => Self {
+                code,
+                message,
+                params,
+            },
+            None => Self {
+                code: ErrorCode::Internal,
+                message: format!("{code}: {message}"),
+                params,
+            },
+        })
+    }
 }
 
 impl ApiError {
@@ -480,6 +557,20 @@ mod tests {
             assert_eq!(json, format!("\"{}\"", code.as_str()));
             assert_eq!(serde_json::from_str::<ErrorCode>(&json).unwrap(), *code);
         }
+    }
+
+    #[test]
+    fn a_code_of_a_later_version_reads_as_an_internal_error() {
+        let read = |code: &str| {
+            let sent = serde_json::json!({"code": code, "message": "why", "params": {"at": "x"}});
+            serde_json::from_value::<ApiError>(sent).unwrap()
+        };
+        let later = read("not_thought_of_yet");
+        assert_eq!(later.code, ErrorCode::Internal);
+        assert_eq!(later.message, "not_thought_of_yet: why");
+        assert_eq!(later.param("at"), Some("x"));
+        let known = ApiError::new(ErrorCode::Busy, "why").with_param("at", "x");
+        assert_eq!(read("busy"), known);
     }
 
     #[test]

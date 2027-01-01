@@ -10,13 +10,16 @@ import { useRefusal } from '../useRefusal';
 export function restTarget(worker: TeamMemberRef): EndTeamRest {
   if ('account' in worker) return { helper: worker.account };
   if ('codex' in worker) return { codex: worker.codex };
+  if ('antigravity' in worker) return { antigravity: worker.antigravity };
   return { agent: worker.agent };
 }
 
-function isAbout({ helper, codex, agent }: EndTeamRest, worker: TeamMemberRef): boolean {
-  if ('account' in worker) return helper === worker.account;
-  if ('codex' in worker) return codex === worker.codex;
-  return agent !== undefined && agent === worker.agent;
+function isAbout(target: EndTeamRest, worker: TeamMemberRef): boolean {
+  const { helper, codex, antigravity, agent } = restTarget(worker);
+  if (helper) return target.helper === helper;
+  if (codex) return target.codex === codex;
+  if (antigravity) return target.antigravity === antigravity;
+  return agent !== undefined && target.agent === agent;
 }
 
 export function useStartAnyway() {

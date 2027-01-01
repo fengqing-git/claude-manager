@@ -67,7 +67,7 @@ pub use preferences::{
     VOICE_OPENAI_BASE_URL, VOICE_SINGLE_MODIFIER_KEYS, VOICE_STYLE_LIGHT, VOICE_STYLE_PROMPT,
     VOICE_STYLE_RAW, VOICE_WINDOWS_MODIFIERS, VoiceAsr, VoiceHotkey, VoiceHotkeyKind, VoiceLlm,
     VoiceLlmProtocol, VoiceMode, VoiceOutputLanguage, VoicePart, VoicePreferences, VoiceProxy,
-    VoiceStyle, VoiceTemperature, WallpaperFit, WallpaperPreferences,
+    VoiceStyle, VoiceTemperature, WallpaperFit, WallpaperPreferences, is_service_url,
 };
 pub use profile::Profile;
 pub use provider::Provider;

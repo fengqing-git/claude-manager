@@ -15,7 +15,7 @@ use super::config::{LaunchChoice, LaunchStart, SavedMessage};
 use super::ended::EndedChat;
 use super::{Runner, std_now};
 use crate::chat::follow::holds_resizes;
-use crate::chat::handle::{KeptMessages, RunnerEvent, RunnerStatus};
+use crate::chat::handle::{ClaudeStuck, KeptMessages, RunnerEvent, RunnerStatus};
 use crate::chat::persist::SavedConversation;
 
 impl Runner {
@@ -142,8 +142,12 @@ impl Runner {
         self.desktop_shown = None;
         self.tasks_shown = None;
         self.shown_status = self.conversation.snapshot().status;
-        self.first_words = None;
-        self.cli_title = None;
+        // A copy for another account goes by what the conversation went by.
+        if !self.copy_watch.is_in(&next.session) {
+            self.first_words = None;
+            self.cli_title = None;
+            self.is_cli_title_custom = false;
+        }
         let previous = Arc::new(EndedChat::new(previous));
         self.refresh_status();
         let _ = self.events.send(RunnerEvent::Succeeded { previous, next });
@@ -188,6 +192,18 @@ impl Runner {
         }
     }
 
+    fn stuck(&self) -> Option<ClaudeStuck> {
+        let at_key = self.start_prompt.is_ended_at_key;
+        let of_crews = self.lead_start.as_ref().and_then(|start| start.stuck);
+        of_crews.or(at_key.then_some(ClaudeStuck::ApiKey))
+    }
+
+    /// Whether the daemon's own `claude` waits at the question whose its conversation is.
+    fn asks_whose(&self) -> bool {
+        let switch = self.account_switch.as_ref();
+        self.config.owned.is_some() && switch.is_some_and(|switch| switch.shown().is_some())
+    }
+
     pub(super) fn refresh_status(&mut self) {
         // Tasks change only with the desktop's revision: most inputs (streamed text) leave them.
         let revision = self.conversation.desktop_revision();
@@ -200,9 +216,11 @@ impl Runner {
         let status = RunnerStatus {
             host: self.host.id.clone(),
             is_linked: self.conversation.has_hello(),
-            stuck: self.lead_start.as_ref().and_then(|start| start.stuck),
+            stuck: self.stuck(),
+            asks_whose: self.asks_whose(),
             last_words: self.last_words.clone(),
             is_compacting: self.conversation.is_compacting(),
+            is_relaunching: self.conversation.is_relaunching(),
             is_cleared: self.conversation.is_cleared(),
             chat,
             chain: self.chain.clone(),
@@ -273,6 +291,7 @@ impl Runner {
                 images: self.images.saved(&waiting.images),
                 is_held: waiting.is_held,
                 is_handed: false,
+                in_vain: 0,
             });
         saved.queue.splice(..0, waiting);
         if let Some(limit) = self.conversation.usage_limit() {

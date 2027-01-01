@@ -10,6 +10,9 @@
 //!   as well is the person's to answer: the lead is stuck there.
 //! - Its question whether to turn on Code Mode is the person's, and nobody is there: the runner
 //!   says so at once, and whoever started it decides (`crew::lead::code_mode`).
+//! - So is its question whether to work with an API key it was never asked about: a 駕駛員 is
+//!   stuck there, and its goal says so. A member stays at it, with its task waiting for the
+//!   person, and has all its time again once that is answered.
 //! - A `claude` whose plugin did not say `hello` within `LeadLaunch::ready_within` of its
 //!   terminal opening, or whose trust prompt could not be answered, is stuck: the runner says
 //!   so in its status, and the goal waits with the reason (`crew::lead::live`). The terminal
@@ -24,7 +27,8 @@ use cm_chat_screen::trust_prompt::{self, TrustPrompt};
 use tokio::time::Instant;
 
 use super::Runner;
-use super::start_prompt::Shown;
+use super::config::OwnServer;
+use super::start_prompt::{LOOK_ASKED, Shown, is_fresh_enough};
 use crate::chat::effects::typing::TrustKey;
 use crate::chat::handle::ClaudeStuck;
 use crate::chat_host::TapRole;
@@ -64,8 +68,8 @@ pub(crate) struct LeadStart {
     next_look: Option<Instant>,
     step: Step,
     tries: u32,
-    /// Since when it asks whether to turn on Code Mode.
-    asks_code_mode: Option<Instant>,
+    /// Since when it asks what only the person answers, and that ends it.
+    asks_person: Option<Instant>,
     pub(crate) stuck: Option<ClaudeStuck>,
     is_linked: bool,
 }
@@ -79,7 +83,7 @@ impl LeadStart {
             next_look: None,
             step: Step::Watching { since: None },
             tries: 0,
-            asks_code_mode: None,
+            asks_person: None,
             stuck: None,
             is_linked: false,
         }
@@ -100,7 +104,7 @@ impl LeadStart {
             self.opened_at = Some(now);
             self.next_look = Some(now + LOOK_EVERY);
             self.step = Step::Watching { since: None };
-            self.asks_code_mode = None;
+            self.asks_person = None;
         }
     }
 
@@ -126,15 +130,15 @@ impl LeadStart {
         self.is_linked = true;
     }
 
-    /// `Err` once the screen has asked about Code Mode for a moment.
-    fn code_mode(&mut self, is_asked: bool, now: Instant) -> Result<(), ClaudeStuck> {
-        if !is_asked {
-            self.asks_code_mode = None;
+    /// `Err` once the screen has `asked` what only the person answers for a moment.
+    fn persons(&mut self, asked: Option<ClaudeStuck>, now: Instant) -> Result<(), ClaudeStuck> {
+        let Some(asked) = asked else {
+            self.asks_person = None;
             return Ok(());
-        }
-        let since = *self.asks_code_mode.get_or_insert(now);
+        };
+        let since = *self.asks_person.get_or_insert(now);
         if now.saturating_duration_since(since) >= SETTLE {
-            return Err(ClaudeStuck::CodeMode);
+            return Err(asked);
         }
         Ok(())
     }
@@ -257,6 +261,8 @@ impl Runner {
     /// Looks at a 駕駛員's screen while its `claude` gets going: answers its trust prompt, or
     /// says it is stuck.
     pub(crate) async fn look_at_lead_start(&mut self) {
+        let owned = self.config.owned.as_ref();
+        let is_members = owned.is_some_and(|owned| matches!(owned.server, OwnServer::Member(_)));
         let Some(start) = self.lead_start.as_mut() else {
             return;
         };
@@ -273,15 +279,28 @@ impl Runner {
         );
         let tail = self
             .screen
-            .read_tail(trust_prompt::TAIL_ROWS, trust_prompt::is_fresh_enough);
+            .read_tail(trust_prompt::TAIL_ROWS, is_fresh_enough);
+        let shown = Shown::of(tail.as_deref());
+        let asks_key = matches!(shown, Shown::Key(_));
+        if asks_key && is_members {
+            start.opened(now);
+            start.next_look = Some(now + LOOK_ASKED);
+            self.tell_start_prompt(shown).await;
+            return;
+        }
         let prompt = tail.as_deref().and_then(trust_prompt::trust_prompt);
         let asks_code_mode = self
             .screen
             .read_tail(code_mode_prompt::TAIL_ROWS, code_mode_prompt::is_shown)
             .is_some_and(|tail| code_mode_prompt::is_shown(&tail));
         let last_output = self.screen.last_output().map(Instant::from_std);
+        let asked = if asks_key {
+            Some(ClaudeStuck::ApiKey)
+        } else {
+            asks_code_mode.then_some(ClaudeStuck::CodeMode)
+        };
         let next = start
-            .code_mode(asks_code_mode, now)
+            .persons(asked, now)
             .and_then(|()| start.next(prompt.as_ref(), last_output, now));
         match next {
             Ok(Some(keys)) => {
@@ -299,7 +318,7 @@ impl Runner {
             }
         }
         // What it asks that is known is answered here; anything else may need the person.
-        let shown = match Shown::of(tail.as_deref()) {
+        let shown = match shown {
             Shown::Other if !asks_code_mode => Shown::Other,
             Shown::Unreadable => Shown::Unreadable,
             _ => Shown::Nothing,
@@ -322,17 +341,16 @@ mod tests {
     }
 
     #[test]
-    fn the_question_about_code_mode_is_left_to_the_person() {
-        let start = Instant::now();
-        let mut lead = LeadStart::new(Duration::from_secs(90));
-        lead.opened(start);
-        assert_eq!(lead.code_mode(true, start), Ok(()));
-        assert_eq!(lead.code_mode(false, start + SETTLE), Ok(()), "gone again");
-        assert_eq!(lead.code_mode(true, start + SETTLE), Ok(()));
-        assert_eq!(
-            lead.code_mode(true, start + 2 * SETTLE),
-            Err(ClaudeStuck::CodeMode)
-        );
+    fn the_questions_about_code_mode_and_a_key_are_left_to_the_person() {
+        for asked in [ClaudeStuck::CodeMode, ClaudeStuck::ApiKey] {
+            let start = Instant::now();
+            let mut lead = LeadStart::new(Duration::from_secs(90));
+            lead.opened(start);
+            assert_eq!(lead.persons(Some(asked), start), Ok(()));
+            assert_eq!(lead.persons(None, start + SETTLE), Ok(()), "gone again");
+            assert_eq!(lead.persons(Some(asked), start + SETTLE), Ok(()));
+            assert_eq!(lead.persons(Some(asked), start + 2 * SETTLE), Err(asked));
+        }
     }
 
     #[test]

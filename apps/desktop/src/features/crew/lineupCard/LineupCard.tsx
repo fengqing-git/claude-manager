@@ -12,6 +12,7 @@ import { firstWorker } from '../lineup/model/cards';
 import { freeName } from '../lineup/model/names';
 import { PRESET_LOOK, type PresetId } from '../lineup/presets';
 import { sortOf, workerOf } from '../model/workers';
+import { AntigravityNote } from '../people/AntigravityNote';
 import { FacesTogether } from '../people/WorkerFace';
 import { useWorkers } from '../useWorkers';
 import { cardsAfter, verifierBalance } from '../verify/balance';
@@ -165,6 +166,14 @@ export function LineupCard({
             <VerifierHint
               balance={balance}
               onAdd={isEditable ? () => add('review', true) : undefined}
+            />
+          )}
+          {/* The pin says it by its own 套用, where the card below it scrolls. */}
+          {isEditable && !isPinned && (
+            <AntigravityNote
+              offered={proposed.map(({ worker }) => worker)}
+              chosen={proposed.map(({ worker }) => worker)}
+              className={styles.note}
             />
           )}
           {isEditable && (

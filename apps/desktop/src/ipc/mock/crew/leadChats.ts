@@ -28,7 +28,7 @@ import type { ChatCommand, ChatRef, WatchChatParams } from '../../types';
 import { ChatLog, IDLE } from '../chats/chatLog';
 import { streamReply } from '../chats/chatReply';
 import { openWatch } from '../chats/chatWatch';
-import { sayingProvider } from '../chats/codexStart';
+import { sayingProvider } from '../chats/linkedStart';
 import { TabImages } from '../chats/tabImages';
 import type { MockRuntime } from '../runtime';
 import { rankFiles } from '../scripts/chatFiles';

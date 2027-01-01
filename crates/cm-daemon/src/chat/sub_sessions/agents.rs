@@ -5,7 +5,10 @@
 use cm_chat::wire::BridgeCommand;
 use cm_chat_proto::{SubSessionRefusal, Timestamp};
 use cm_model::{InstanceId, Provider};
-use cm_proto::{CodexSetup, CodexSignIn, CodexStatus};
+use cm_proto::{
+    CodexSetup, CodexSignIn, CodexStatus, ProviderProblem, ProviderSetup, ProviderSignIn,
+    ProviderStatus,
+};
 
 use crate::chat::archive::Archive;
 
@@ -53,7 +56,7 @@ pub(crate) struct Agents {
 /// Whether a conversation with `provider` can start in a new git worktree.
 pub(crate) fn takes_new_worktree(provider: Provider) -> bool {
     match provider {
-        Provider::Claude | Provider::Codex => true,
+        Provider::Claude | Provider::Codex | Provider::Antigravity => true,
     }
 }
 
@@ -72,6 +75,33 @@ pub(crate) fn codex_problem(status: &CodexStatus) -> Option<SubSessionRefusal> {
     }
 }
 
+/// The same of an agent that is kept the general way.
+pub(crate) fn provider_problem(status: &ProviderStatus) -> Option<SubSessionRefusal> {
+    match &status.setup {
+        ProviderSetup::Ready | ProviderSetup::Unknown => {}
+        ProviderSetup::Waiting
+        | ProviderSetup::Installing { .. }
+        | ProviderSetup::Failed { .. } => {
+            return Some(SubSessionRefusal::NotInstalled);
+        }
+    }
+    match &status.sign_in {
+        ProviderSignIn::SignedOut | ProviderSignIn::LeftBehind | ProviderSignIn::Ended { .. } => {
+            return Some(SubSessionRefusal::SignedOut);
+        }
+        ProviderSignIn::Unread
+        | ProviderSignIn::ApiKey { .. }
+        | ProviderSignIn::Account { .. }
+        | ProviderSignIn::Unknown => {}
+    }
+    match status.problem.as_ref()? {
+        ProviderProblem::Suspended { .. } => Some(SubSessionRefusal::Suspended),
+        ProviderProblem::KeyRefused { .. } => Some(SubSessionRefusal::KeyRefused),
+        ProviderProblem::SettingsBroken { .. } => Some(SubSessionRefusal::ServerFailed),
+        ProviderProblem::Unknown => None,
+    }
+}
+
 /// `one`, `one and two`, or `one, two and three`.
 fn listed(names: &[&str], last: &str) -> String {
     match names {
@@ -79,6 +109,24 @@ fn listed(names: &[&str], last: &str) -> String {
         [only] => (*only).to_owned(),
         [first @ .., end] => format!("{} {last} {end}", first.join(", ")),
     }
+}
+
+/// What makes room among an agent's conversations that work.
+const PLACE_WORDS: &str = "Wait for one of them to finish, or ask the person to close one, then \
+                           try again.";
+
+/// As many of `provider`'s conversations work at once as may, which is `limit`.
+pub(crate) fn full_words(provider: Provider, limit: u32) -> String {
+    let noun = if limit == 1 {
+        "conversation"
+    } else {
+        "conversations"
+    };
+    format!(
+        "{} runs at most {limit} {noun} at once in this account, and has no room for another now. \
+         {PLACE_WORDS}",
+        provider.name()
+    )
 }
 
 /// What stands in the way of a sub-session with `provider`, in words for the model that wants
@@ -106,6 +154,24 @@ pub(crate) fn problem_words(
         SubSessionRefusal::ServerFailed => format!(
             "{name} does not start in this account, so no sub-session can be with it now. The \
              person sees why in a conversation with {name} in Claude Manager."
+        ),
+        SubSessionRefusal::Suspended => format!(
+            "{name} was switched off by its provider for whoever is signed in to it in this \
+             account, so no sub-session can be with it. Work on here, or ask the person, who sees \
+             more in Claude Manager."
+        ),
+        SubSessionRefusal::KeyRefused => format!(
+            "The key kept for {name} in this account was refused, so no sub-session can be with \
+             it until the person sees to that in Claude Manager."
+        ),
+        SubSessionRefusal::ProviderLimit => format!(
+            "{name} already runs as many conversations at once in this account as it may. \
+             {PLACE_WORDS}"
+        ),
+        SubSessionRefusal::FolderNotTrusted => format!(
+            "The person has not said yet that {name} may work in that folder. A conversation with \
+             {name} that they open there in Claude Manager asks them. Ask them to do so, then try \
+             again."
         ),
         SubSessionRefusal::NoWorktree => format!(
             "{name} cannot work in a new git worktree yet. Ask again without worktree, and say \

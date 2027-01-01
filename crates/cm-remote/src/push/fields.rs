@@ -102,6 +102,7 @@ pub(super) const NEED_PLAN_REVIEW: u8 = 3;
 
 /// Whose agent it is about; left out for Claude.
 pub(super) const PROVIDER_CODEX: u8 = 1;
+pub(super) const PROVIDER_ANTIGRAVITY: u8 = 2;
 /// The Live Activity rang for it already; left out where the notification is to ring.
 pub(super) const IS_QUIET: u8 = 1;
 

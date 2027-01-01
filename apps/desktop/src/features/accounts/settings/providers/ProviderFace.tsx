@@ -26,20 +26,26 @@ export function ProviderFace({
   return (
     <span className={styles.face} data-lines={detail ? 2 : 1}>
       <ProviderTile provider={provider} />
-      <span className={styles.name}>{name}</span>
-      {state && (
-        <span className={styles.state} data-tone={state.tone} role={isLive ? 'status' : undefined}>
-          <StatusDot tone={state.tone} size="small" />
-          <span className={styles.word}>{state.text}</span>
-          {state.percent !== undefined && (
-            <span className={styles.percent} aria-hidden="true">
-              {state.percent}%
-            </span>
-          )}
-        </span>
-      )}
+      <span className={styles.head}>
+        <span className={styles.name}>{name}</span>
+        {state && (
+          <span
+            className={styles.state}
+            data-tone={state.tone}
+            role={isLive ? 'status' : undefined}
+          >
+            <StatusDot tone={state.tone} size="small" />
+            <span className={styles.word}>{state.text}</span>
+            {state.percent !== undefined && (
+              <span className={styles.percent} aria-hidden="true">
+                {state.percent}%
+              </span>
+            )}
+          </span>
+        )}
+      </span>
       {detail && (
-        <span id={detailId} className={styles.detail} title={detail}>
+        <span id={detailId} className={styles.detail} title={way ? `${detail} · ${way}` : detail}>
           <span className={styles.who}>{detail}</span>
           {way && ' · '}
           {way && <span className={styles.way}>{way}</span>}

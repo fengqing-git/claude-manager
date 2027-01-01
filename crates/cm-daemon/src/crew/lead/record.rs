@@ -58,7 +58,7 @@ impl Leads {
     ) -> Option<u64> {
         let account = match lead.provider {
             Provider::Claude => lead.account,
-            Provider::Codex => return None,
+            Provider::Codex | Provider::Antigravity => return None,
         };
         let bytes = match record_size::size(daemon, account, session).await {
             Some(bytes) => bytes,
@@ -118,7 +118,7 @@ pub(super) async fn last_summary(
     let before = goal.lead.as_ref();
     match before.and_then(TeamMemberRef::provider) {
         Some(Provider::Claude) | None => {}
-        Some(Provider::Codex) => return None,
+        Some(Provider::Codex | Provider::Antigravity) => return None,
     }
     let ran = before.and_then(TeamMemberRef::account);
     let ran = ran.filter(|ran| *ran != to.account);

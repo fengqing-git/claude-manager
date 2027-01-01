@@ -28,20 +28,22 @@ pub(crate) use self::engines::read as read_sign_ins;
 pub use self::engines::{
     EnginePlace, EngineStanding, Engines, PlaceSignIn, SignInOrganization, SignIns,
 };
-pub use self::identity::CliLogin;
 pub(crate) use self::identity::effective;
+pub use self::identity::{CliLogin, KeyAnswer, SignInKind};
 use crate::error::Result;
 use crate::runtime::Inner;
 
-/// Runs as the user and prints one JSON object with whichever of the fields are short
-/// strings, plus `claudeVersion`, the first line `claude --version` printed (given at most a
-/// few seconds), and `loginEnded: true` when the stored sign-in has ended, when someone is
-/// signed in. Both files are read from `$CLAUDE_CONFIG_DIR` when that is an absolute path, as
-/// Claude Code does. Any problem (no file, not JSON, no account) prints `{}` or nothing; an
-/// unreadable credentials file says nothing of the sign-in. Values are bounded so the answer
-/// always fits in [`MAX_OUTPUT`]. Where Claude Desktop recorded an account, the answer also has
-/// `desktopEmail`, and `cliLogin` for what Claude Code itself signs in with, if anything, told as
-/// the monitoring helper tells them (`identity.py`, which has no `'` either).
+/// Runs as the user and prints one JSON object with whichever of the fields are short strings, plus
+/// `claudeVersion`, the first line `claude --version` printed (given at most a few seconds), and
+/// `loginEnded: true` when the stored sign-in has ended and Claude Code has nothing else to work
+/// with, when someone is signed in. Both files are read from `$CLAUDE_CONFIG_DIR` when that is an
+/// absolute path, as Claude Code does. Any problem (no file, not JSON, no account) prints `{}` or
+/// nothing; an unreadable credentials file says nothing of the sign-in. Values are bounded so the
+/// answer always fits in [`MAX_OUTPUT`]. Where Claude Desktop recorded an account, the answer also
+/// has `desktopEmail`, and `cliLogin` for what Claude Code itself signs in with, if anything, told
+/// as the monitoring helper tells them (`identity.py`, which has no `'` either). `unanswered: true`
+/// says that `cliLogin` or `loginEnded` is told without the answer of Claude Code, which could have
+/// made it another.
 const SCRIPT: &str = concat!(
     r#"case "${CLAUDE_CONFIG_DIR:-}" in
 /*) file="$CLAUDE_CONFIG_DIR/.claude.json"; credentials="$CLAUDE_CONFIG_DIR/.credentials.json" ;;
@@ -84,13 +86,24 @@ try:
     found = {key: value for key, value in values.items() if isinstance(value, str) and len(value) <= LIMITS[key]}
     if desktop is not None:
         found["desktopEmail"] = desktop
-        login = cli_login(sys.argv[3], arguments[1])
+        login, is_unanswered = answered_cli_login(
+            sys.argv[3], arguments[1], sys.argv[1], os.environ
+        )
         if login is not None:
             found["cliLogin"] = login
+        if is_unanswered:
+            found["unanswered"] = True
     if ("emailAddress" in found or desktop is not None) and 0 < len(sys.argv[2]) <= 64:
         found["claudeVersion"] = sys.argv[2]
     if "emailAddress" in found and has_ended(sys.argv[3]):
-        found["loginEnded"] = True
+        own = os.path.dirname(sys.argv[3])
+        kind, _, is_unanswered = before_stored_login(
+            arguments[1], own, sys.argv[1], os.environ
+        )
+        if kind is None:
+            found["loginEnded"] = True
+        if is_unanswered:
+            found["unanswered"] = True
 except Exception:
     found = {}
 sys.stdout.buffer.write(json.dumps(found, ensure_ascii=False).encode("utf-8", "replace") + b"\n")
@@ -125,8 +138,11 @@ pub struct SignedInAccount {
     pub claude_version: Option<String>,
     /// Claude Code still names the account, but its stored sign-in has ended (Anthropic
     /// would not renew it): nothing works there until someone signs in again. Never for Claude
-    /// Desktop's.
+    /// Desktop's, and never with `is_unanswered`.
     pub has_login_ended: bool,
+    /// Claude Code did not say what it works with, where that could have made this another
+    /// answer: what was read before counts, and this only where nothing was.
+    pub is_unanswered: bool,
 }
 
 /// The account's Claude plan as Claude Code records it; a value is `None` when the CLI did
@@ -184,7 +200,12 @@ pub(crate) fn parse(output: &str) -> Option<SignedInAccount> {
         cli.as_deref()
             .is_some_and(|cli| cli.to_lowercase() == address.to_lowercase())
     };
-    let identity = effective(cli.clone(), login, desktop.clone())?;
+    let is_unanswered = fields.get("unanswered") == Some(&Value::Bool(true));
+    let identity = effective(cli.clone(), login, desktop.clone()).or_else(|| {
+        // Claude Code names nobody and did not say that it has a key: whom Claude Desktop names.
+        let desktop = desktop.clone().filter(|_| is_unanswered);
+        effective(None, CliLogin::None, desktop)
+    })?;
     Some(SignedInAccount {
         desktop: desktop.filter(|_| !identity.is_from_desktop),
         plan: if is_named(&identity.email) {
@@ -194,7 +215,9 @@ pub(crate) fn parse(output: &str) -> Option<SignedInAccount> {
         },
         claude_version: text("claudeVersion").and_then(version_word),
         has_login_ended: !identity.is_from_desktop
+            && !is_unanswered
             && fields.get("loginEnded") == Some(&Value::Bool(true)),
+        is_unanswered,
         is_from_desktop: identity.is_from_desktop,
         email: identity.email,
     })

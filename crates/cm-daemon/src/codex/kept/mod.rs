@@ -112,7 +112,7 @@ struct State {
     seen: Option<HashMap<String, Seen>>,
     /// Conversations that were deleted: no other ever has the name of one.
     deleted: HashSet<String>,
-    /// All of them were, for good.
+    /// All of them were, and none is kept any more.
     is_over: bool,
 }
 
@@ -331,6 +331,11 @@ impl Copies {
         state.seen = Some(HashMap::new());
         state.is_over = true;
         Ok(())
+    }
+
+    /// Codex stays with the account after all.
+    pub(super) fn begin_again(&self) {
+        self.lock().is_over = false;
     }
 }
 

@@ -183,10 +183,11 @@ pub enum TeamRoleAvatar {
     Image { version: String },
 }
 
-/// One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in
-/// the same Linux) or an agent on this computer (`HostAgent::id`). On the wire
-/// `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An account with both is
-/// two workers, each with tasks and usage of its own.
+/// One worker: an account's Claude (Claude Code in its Linux), its Codex (OpenAI's) or its
+/// Antigravity (Google's), both in the same Linux, or an agent on this computer
+/// (`HostAgent::id`). On the wire `{"account": "<uuid>"}`, `{"codex": "<uuid>"}`,
+/// `{"antigravity": "<uuid>"}` or `{"agent": "a7k2"}`. An account with several is as many workers,
+/// each with tasks and usage of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
@@ -195,6 +196,8 @@ pub enum TeamMemberRef {
     Account(InstanceId),
     /// The account's Codex.
     Codex(InstanceId),
+    /// The account's Antigravity.
+    Antigravity(InstanceId),
     Agent(String),
     /// A kind this build does not know: only read, so that one new worker fails no whole answer,
     /// and passed on as an object, as the others are.
@@ -204,22 +207,23 @@ pub enum TeamMemberRef {
 }
 
 impl TeamMemberRef {
-    /// How the store names it: `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>` (as
-    /// `crew_tasks.worker`).
+    /// How the store names it: `account:<uuid>`, `account:<uuid>#codex`,
+    /// `account:<uuid>#antigravity` or `agent:<id>` (as `crew_tasks.worker`).
     pub fn key(&self) -> String {
         match self {
             Self::Account(id) => format!("account:{id}"),
             Self::Codex(id) => format!("account:{id}#codex"),
+            Self::Antigravity(id) => format!("account:{id}#antigravity"),
             Self::Agent(id) => format!("agent:{id}"),
             Self::Unknown => "unknown".to_owned(),
         }
     }
 
-    /// The account in whose Linux it works, whichever of the account's two it is; `None` for what
-    /// runs on this computer itself.
+    /// The account in whose Linux it works, whichever of the account's it is; `None` for what runs
+    /// on this computer itself.
     pub fn account(&self) -> Option<InstanceId> {
         match self {
-            Self::Account(id) | Self::Codex(id) => Some(*id),
+            Self::Account(id) | Self::Codex(id) | Self::Antigravity(id) => Some(*id),
             Self::Agent(_) | Self::Unknown => None,
         }
     }
@@ -229,14 +233,16 @@ impl TeamMemberRef {
         match provider {
             Provider::Claude => Self::Account(account),
             Provider::Codex => Self::Codex(account),
+            Provider::Antigravity => Self::Antigravity(account),
         }
     }
 
-    /// Which of an account's two it is; `None` for what runs on this computer itself.
+    /// Which of an account's it is; `None` for what runs on this computer itself.
     pub fn provider(&self) -> Option<Provider> {
         match self {
             Self::Account(_) => Some(Provider::Claude),
             Self::Codex(_) => Some(Provider::Codex),
+            Self::Antigravity(_) => Some(Provider::Antigravity),
             Self::Agent(_) | Self::Unknown => None,
         }
     }
@@ -258,12 +264,12 @@ impl<'de> Visitor<'de> for WorkerVisitor {
     type Value = TeamMemberRef;
 
     fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("a worker under its kind: account, codex or agent")
+        formatter.write_str("a worker under its kind: account, codex, antigravity or agent")
     }
 
     fn visit_str<E: de::Error>(self, kind: &str) -> Result<Self::Value, E> {
         match kind {
-            "account" | "codex" | "agent" => {
+            "account" | "codex" | "antigravity" | "agent" => {
                 Err(E::invalid_type(de::Unexpected::UnitVariant, &self))
             }
             _ => Ok(TeamMemberRef::Unknown),
@@ -277,6 +283,7 @@ impl<'de> Visitor<'de> for WorkerVisitor {
         let worker = match kind.as_str() {
             "account" => TeamMemberRef::Account(map.next_value()?),
             "codex" => TeamMemberRef::Codex(map.next_value()?),
+            "antigravity" => TeamMemberRef::Antigravity(map.next_value()?),
             "agent" => TeamMemberRef::Agent(map.next_value()?),
             _ => {
                 map.next_value::<IgnoredAny>()?;
@@ -395,6 +402,11 @@ mod tests {
                 format!("account:{account}#codex"),
             ),
             (
+                TeamMemberRef::Antigravity(account),
+                format!(r#"{{"antigravity":"{account}"}}"#),
+                format!("account:{account}#antigravity"),
+            ),
+            (
                 TeamMemberRef::Agent("a7k2".to_owned()),
                 r#"{"agent":"a7k2"}"#.to_owned(),
                 "agent:a7k2".to_owned(),
@@ -410,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn an_accounts_two_are_one_linux() {
+    fn all_of_an_accounts_are_one_linux() {
         let account = InstanceId::generate();
         for provider in Provider::ALL {
             let worker = TeamMemberRef::of(account, provider);

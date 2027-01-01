@@ -18,6 +18,7 @@ import { isClearingOf } from './toDesktopState';
 /** One object for the life of the app: rows made with it are kept while it is the same. */
 const WORDS: ProjectionWords = {
   optionLabel: (option) => optionLabel(option, i18n.t.bind(i18n)),
+  forConversation: () => i18n.t('agy.chat.card.allowed'),
   secretAnswer: () => i18n.t('chat.question.answered'),
 };
 

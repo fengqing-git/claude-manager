@@ -57,7 +57,7 @@ export interface ReadyMessage {
 
 export interface PlanItem {
   content: string;
-  status: 'pending' | 'in_progress' | 'completed';
+  status: 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed';
 }
 
 export interface RateLimit {

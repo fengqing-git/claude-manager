@@ -20,10 +20,12 @@
 
 mod files;
 mod logins;
+mod own;
 mod url;
 
 pub(crate) use files::open as open_file;
 pub(crate) use logins::follow_logins;
+pub(crate) use own::Page as OwnPage;
 pub(crate) use url::validate as validate_url;
 
 use std::collections::{HashMap, VecDeque};
@@ -62,6 +64,7 @@ pub(crate) struct GuestBrowser {
     openai: broadcast::Sender<InstanceId>,
     /// When Linux asked lately, by account and what for.
     asked: Mutex<HashMap<(InstanceId, Kind), VecDeque<Instant>>>,
+    own: own::Pages,
 }
 
 /// What Linux asked for, each with its own limit.
@@ -97,6 +100,7 @@ impl GuestBrowser {
             returns: broadcast::Sender::new(RETURNS),
             openai: broadcast::Sender::new(RETURNS),
             asked: Mutex::default(),
+            own: own::Pages::default(),
         })
     }
 
@@ -134,6 +138,12 @@ impl GuestBrowser {
     /// runs already.
     pub(crate) fn show_awaited(&self, instance: InstanceId, url: &Url) -> Option<WaitingPage> {
         self.deliver(instance, Some(url), true, true)
+    }
+
+    /// The app shows the page of a sign-in with Google in the account itself while the answer is
+    /// kept, so the official program that asks for the same one opens it no second time.
+    pub(crate) fn own_sign_in(self: &Arc<Self>, instance: InstanceId) -> OwnPage {
+        OwnPage::begin(Arc::clone(self), instance)
     }
 
     /// `from_guest`: it must not take the focus. `is_persons`: Chrome may open by itself for it.
@@ -192,6 +202,9 @@ impl GuestBrowser {
         match asked {
             Asked::Page(url) => {
                 tracing::debug!(%instance, host = url.host_str().unwrap_or(""), "Linux asked to open a page");
+                if self.own.keeps(instance, &url) {
+                    return;
+                }
                 if crate::login::is_openai_authorization(&url) {
                     let _ = self.openai.send(instance);
                 }

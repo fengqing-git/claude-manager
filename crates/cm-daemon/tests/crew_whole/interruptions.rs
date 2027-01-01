@@ -5,7 +5,7 @@ use std::path::Path;
 
 use cm_proto::{
     CrewActivityKind, CrewGoalState, CrewGoalTarget, CrewOutcome, CrewStopReason, CrewTaskState,
-    CrewWaitReason, EndTeamRest, HostAgentTarget, SendCrewGoal, method,
+    CrewWaitReason, EndTeamRest, HostAgentTarget, SendCrewGoal, SendCrewTask, method,
 };
 use serde_json::{Value, json};
 
@@ -106,6 +106,73 @@ async fn a_limit_rests_the_member_and_its_task_goes_on_in_its_conversation() {
     resumed.line(turn_end("m2"));
     let done = whole.until_state(&server, CrewTaskState::Done).await;
     assert_eq!(done.outcome, Some(CrewOutcome::Succeeded));
+    whole.stop().await;
+}
+
+/// As a gateway's token may take up what the account's sign-in wrote: Claude Code asks whose the
+/// conversation is, and nobody is there to answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_whose_conversation_is_asked_about_goes_on_in_a_new_one_once() {
+    const SAID: &str = "Use the new logo.";
+    let whole = Whole::start().await;
+    let project = whole.project().await;
+    let (_lead, server, _) = under_way(&whole, &project.id).await;
+    let lucky = working(&whole, &server, "Write the server half.").await;
+    lucky.line(failed_end("m1", LIMIT));
+    let rests = whole
+        .until(&server, "resting", |task| {
+            task.wait
+                .as_ref()
+                .is_some_and(|wait| wait.reason == CrewWaitReason::Resting)
+        })
+        .await;
+    let old = rests.session.unwrap();
+    let words = SendCrewTask {
+        task: server.clone(),
+        text: SAID.into(),
+        images: Vec::new(),
+        interrupt: false,
+    };
+    whole.cli.call::<method::CrewSend>(words).await.unwrap();
+    end_rest(&whole, json!({"helper": whole.lucky})).await;
+    let is_in = |task: &cm_proto::CrewTask, is_old: bool| {
+        let chat = task.chat.as_ref();
+        chat.is_some_and(|chat| (chat.session.as_str() == old) == is_old)
+    };
+    let resumed = whole
+        .until(&server, "taken up", |task| is_in(task, true))
+        .await;
+    let asked = whole.conversation(resumed.chat.as_ref().unwrap()).await;
+    assert_eq!(asked.started_with()["isResumed"], true);
+    asked.asks_whose();
+    // Its plugin links while the question shows, as 2.1.358's does.
+    asked.lines(hello());
+
+    let moved = whole
+        .until(&server, "in a new conversation", |task| is_in(task, false))
+        .await;
+    let next = whole.conversation(moved.chat.as_ref().unwrap()).await;
+    assert_eq!(next.started_with()["isResumed"], false);
+    next.lines(hello());
+    let begun = entered(&next, "worked on before").await;
+    assert!(begun.contains("Write the server half."), "{begun}");
+    next.lines(took("n1", &begun));
+    if !begun.contains(SAID) {
+        let after = entered(&next, SAID).await;
+        next.line(crate::crew_chat::read(&after));
+    }
+    crate::crew_chat::settle().await;
+    let told: Vec<String> = filled(&next)
+        .into_iter()
+        .filter(|text| text.contains(SAID))
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].matches(SAID).count(), 1, "{told:?}");
+    assert!(
+        !asked.typed().iter().any(|typed| typed.contains("\\r")),
+        "the question is the person's"
+    );
+    assert!(!next.is_closed());
     whole.stop().await;
 }
 

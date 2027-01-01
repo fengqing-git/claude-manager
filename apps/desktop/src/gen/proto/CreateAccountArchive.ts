@@ -15,6 +15,16 @@ withoutBrowser: boolean,
  */
 withoutCodexWorktrees?: boolean, 
 /**
+ * Go on although worktrees that Antigravity made for its subagents stay behind, instead of
+ * failing with `provider_worktrees_left_out`.
+ */
+withoutAntigravityWorktrees?: boolean, 
+/**
+ * Go on although a sign-in to an Antigravity of the person's own goes along, instead of
+ * failing with `provider_sign_in_goes_along`.
+ */
+withAntigravitySignIn?: boolean, 
+/**
  * Names this export in `account.archive.progress` and `account.archive.cancel`.
  */
 operation?: ArchiveOperation, };

@@ -17,6 +17,7 @@ use super::command::{Command, Moving, Reply};
 use super::providers::SharedProviders;
 use super::running_stop::RunningStop;
 use crate::events::EventBus;
+use crate::providers::accounts::shown;
 use crate::runtime::{Account, NoRuntime, ReportFn, Runtime, SessionIo, SessionRequest};
 
 /// How long a change waits at most for its account to take it in.
@@ -59,6 +60,8 @@ pub(crate) struct LastSeen {
     pub(crate) engines: Option<cm_proto::ClaudeEngines>,
     /// Shown only where the account still has Codex.
     pub(crate) codex: Option<cm_proto::CodexStatus>,
+    /// Of its agents that are kept the general way, those it still has.
+    pub(crate) providers: Vec<cm_proto::ProviderStatus>,
 }
 
 /// A request to open a session in a running account.
@@ -337,6 +340,11 @@ impl InstanceHandle {
         let _ = self.send(Command::SetCodex(Box::new(codex)));
     }
 
+    /// The same of one of its agents that are kept the general way.
+    pub(crate) fn set_provider(&self, provider: cm_proto::ProviderStatus) {
+        let _ = self.send(Command::SetProvider(Box::new(provider)));
+    }
+
     pub(crate) fn config_changed(&self, instance: Instance, needs_restart: bool) {
         let _ = self.send(Command::ConfigChanged {
             instance: Box::new(instance),
@@ -403,7 +411,11 @@ impl InstanceRegistry {
 
     /// [`Self::spawn`] with the account as an earlier daemon last saw it.
     pub(crate) fn spawn_seen(&self, instance: Instance, seen: LastSeen) -> InstanceHandle {
-        let LastSeen { engines, codex } = seen;
+        let LastSeen {
+            engines,
+            codex,
+            providers,
+        } = seen;
         let id = instance.id;
         let (commands, receiver) = mpsc::unbounded_channel();
         if let Some(engines) = &engines {
@@ -417,6 +429,7 @@ impl InstanceRegistry {
         stopped.codex = instance
             .has_codex
             .then(|| codex.unwrap_or_else(crate::codex::unseen));
+        stopped.providers = shown(&instance, &providers);
         let (status, status_receiver) = watch::channel(stopped);
         let myself = commands.downgrade();
         let report: ReportFn = {
@@ -599,6 +612,7 @@ pub(crate) mod tests {
             engine: Default::default(),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -686,5 +700,71 @@ pub(crate) mod tests {
         assert_eq!(now().await, Some(codex()));
         handle.config_changed(account, false);
         assert_eq!(now().await, Some(codex()), "another change leaves it");
+    }
+
+    #[tokio::test]
+    async fn an_account_shows_its_antigravity_exactly_while_it_has_one() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let registry = registry(dir.path());
+        let ready = || cm_proto::ProviderStatus {
+            setup: cm_proto::ProviderSetup::Ready,
+            ..cm_proto::ProviderStatus::unread(Provider::Antigravity)
+        };
+        let seen = || LastSeen {
+            providers: vec![ready()],
+            ..LastSeen::default()
+        };
+        let mut account = instance();
+        let without = registry.spawn_seen(account.clone(), seen());
+        assert_eq!(without.status().providers, []);
+
+        (account.id, account.has_antigravity) = (InstanceId::generate(), true);
+        let handle = registry.spawn_seen(account.clone(), seen());
+        assert_eq!(handle.status().providers, [ready()]);
+
+        // Its actor answers one thing after the other.
+        let now = async || {
+            handle.sessions().await.unwrap();
+            handle.status().providers
+        };
+        let unread = || cm_proto::ProviderStatus::unread(Provider::Antigravity);
+        account.has_antigravity = false;
+        handle.config_changed(account.clone(), false);
+        assert_eq!(now().await, []);
+        handle.set_provider(ready());
+        assert_eq!(now().await, [], "late news of what is gone");
+        account.has_antigravity = true;
+        handle.config_changed(account.clone(), false);
+        assert_eq!(now().await, [unread()]);
+        handle.set_provider(ready());
+        assert_eq!(now().await, [ready()]);
+        account.has_codex = true;
+        handle.config_changed(account, false);
+        assert_eq!(now().await, [ready()], "another change leaves it");
+    }
+
+    /// There is something to say of it from the start: a phone that knows only Codex hears of an
+    /// account that shows nobody.
+    #[tokio::test]
+    async fn an_account_with_antigravity_alone_is_never_told_to_a_phone_that_does_not_know_it() {
+        use cm_remote::api::{Account, KnownProviders, PhoneFeature};
+
+        use crate::remote::accounts::account_providers;
+        use crate::remote::testing::machine::work;
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let registry = registry(dir.path());
+        let mut account = instance();
+        (account.has_claude, account.has_antigravity) = (false, true);
+        let status = registry.spawn(account).status();
+        let account = Account {
+            has_claude: false,
+            codex: None,
+            providers: account_providers(&status.providers),
+            ..work()
+        };
+        let knows_codex = KnownProviders::of(&[PhoneFeature::Codex]);
+        assert_eq!(account.clone().told_to(knows_codex), None);
+        assert!(account.told_to(KnownProviders::ALL).is_some());
     }
 }

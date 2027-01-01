@@ -66,7 +66,7 @@ async fn a_new_account_has_what_it_is_made_with_and_claude_when_nobody_says() {
     let (status, _, wrong) = cm(&daemon, &project, &unknown).await;
     assert_eq!(status, 2);
     assert!(
-        wrong.contains("[possible values: claude, codex]"),
+        wrong.contains("[possible values: claude, codex, antigravity]"),
         "{wrong}"
     );
     daemon.stop().await;

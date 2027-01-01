@@ -1,7 +1,7 @@
 //! A goal's conversation left for a new one: asked for by the person, or its record too large for
 //! Claude Code to take up again, read before a resume, after a compaction and when the lead could
-//! not get ready; one only large is left ahead, once its lead wrote a handover note. The earlier
-//! record stays as it is.
+//! not get ready; one only large is left ahead, once its lead wrote a handover note. So too where
+//! Claude Code asks whose it is, with nobody there to answer. The earlier record stays as it is.
 
 use std::io::{Seek, SeekFrom, Write};
 use std::path::PathBuf;
@@ -12,7 +12,8 @@ use cm_proto::{CrewGoalDelayReason, CrewGoalWaitReason, TeamHandoverCause};
 use serde_json::json;
 
 use crate::support::{
-    Crew, GOAL, Setup, entered, event, hello, said, settle, took, turn_end, until_closed,
+    Crew, GOAL, Setup, entered, event, filled, filled_with, hello, read, said, settle, took,
+    turn_end, until_closed,
 };
 
 /// Past the size a conversation is taken up at, and past the one the person is told from.
@@ -249,5 +250,87 @@ async fn a_lead_not_ready_says_how_large_and_the_person_starts_anew() {
     changed_for(&moved, TeamHandoverCause::StartedAnew);
     next.lines(hello());
     entered(&next, ASKED).await;
+    crew.stop().await;
+}
+
+/// `asked`, taken up from `old`, asks whose its conversation is: the goal goes on in a new one,
+/// which gets what the person `said` once.
+async fn goes_on_in_a_new_one(crew: &Crew, asked: &ScriptedConversation, old: &str, said: &str) {
+    let (moved, next) = moved_on(crew, old).await;
+    until_closed(asked).await;
+    assert_eq!(
+        moved.lead_changes.last().map(|change| (
+            change.context_lost,
+            change.from.as_ref().map(|from| from.name.clone()) == Some(change.to.name.clone())
+        )),
+        Some((true, true)),
+        "{:?}",
+        moved.lead_changes
+    );
+    next.lines(hello());
+    // The person's words follow the brief, in the same message or the next.
+    let brief = entered(&next, "Goal: Fix the login page").await;
+    next.lines(took("t2", &brief));
+    if !brief.contains(said) {
+        let after = entered(&next, said).await;
+        next.line(read(&after));
+    }
+    settle().await;
+    let told: Vec<String> = filled(&next)
+        .into_iter()
+        .filter(|text| text.contains(said))
+        .collect();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].matches(said).count(), 1, "{told:?}");
+    assert!(
+        !asked.typed().iter().any(|typed| typed.contains("\\r")),
+        "the question is the person's"
+    );
+    let now = crew.goal(GOAL);
+    assert_eq!(now.session, moved.session, "it stays in that one");
+}
+
+/// As a gateway's token may take up what the account's sign-in wrote.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_conversation_asked_whose_it_is_goes_on_in_a_new_one_with_what_the_person_said() {
+    const SAID: &str = "How far is it?";
+    let crew = Crew::start(Setup::default()).await;
+    let (goal, work) = crew.answered(GOAL).await;
+    let old = goal.session.unwrap();
+    crew.record(&old);
+    work.ended();
+    crew.until_idle(GOAL).await;
+    let asked = resumed(&crew, &work).await;
+    crew.leads.say(GOAL, "k1", SAID).await.unwrap();
+
+    asked.asks_whose();
+    // Its plugin links while the question shows, as 2.1.358's does.
+    asked.lines(hello());
+    goes_on_in_a_new_one(&crew, &asked, &old, SAID).await;
+    crew.stop().await;
+}
+
+/// The plugin links and is given the message before the question is seen: 2.1.358's takes none
+/// while it shows.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_seen_late_takes_back_what_was_on_its_way() {
+    const SAID: &str = "How far is it?";
+    let crew = Crew::start(Setup::default()).await;
+    let (goal, work) = crew.answered(GOAL).await;
+    let old = goal.session.unwrap();
+    crew.record(&old);
+    work.ended();
+    crew.until_idle(GOAL).await;
+    let asked = resumed(&crew, &work).await;
+    asked.lines(hello());
+    crew.leads.say(GOAL, "k1", SAID).await.unwrap();
+    let fill = filled_with(&asked, SAID).await;
+    asked.line(event(json!({
+        "kind": "prompt_filled", "requestId": fill["requestId"],
+        "isFilled": false, "refusal": "dialog",
+    })));
+
+    asked.asks_whose();
+    goes_on_in_a_new_one(&crew, &asked, &old, SAID).await;
     crew.stop().await;
 }

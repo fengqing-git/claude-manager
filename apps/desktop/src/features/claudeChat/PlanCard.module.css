@@ -29,13 +29,16 @@
   line-height: 20px;
 }
 
-.item[data-status="completed"] {
+.item[data-status="completed"],
+.item[data-status="skipped"] {
   color: var(--cc-text-muted);
 }
 
 .done,
 .progress,
-.pending {
+.pending,
+.skipped,
+.failed {
   flex: none;
   width: 14px;
   height: 14px;
@@ -68,11 +71,18 @@
   animation-play-state: paused;
 }
 
-.pending {
+.pending,
+.skipped {
   color: var(--cc-text-faint);
 }
 
-.pending > svg {
+.failed {
+  color: var(--cc-danger);
+}
+
+.pending > svg,
+.skipped > svg,
+.failed > svg {
   display: block;
 }
 

@@ -1,6 +1,6 @@
 //! The accounts and agents that do the work, as they are now, and what a card of one may choose.
 
-use cm_chat_proto::{EngineId, InstanceId, Timestamp};
+use cm_chat_proto::{EngineId, InstanceId, Provider, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::words::{
@@ -8,9 +8,10 @@ use super::words::{
 };
 use crate::api::lenient::or_unknown;
 
-/// One worker: an account's Claude, an account's Codex, or an agent on the computer by its id
-/// there. On the wire `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An
-/// account with both is two workers, each with tasks and usage of its own.
+/// One worker: an account's Claude, Codex or Antigravity, or an agent on the computer by its id
+/// there. On the wire `{"account": "<uuid>"}`, `{"codex": "<uuid>"}`, `{"antigravity": "<uuid>"}`
+/// or `{"agent": "a7k2"}`. An account with several is as many workers, each with tasks and usage
+/// of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CrewWorkerRef {
@@ -18,10 +19,24 @@ pub enum CrewWorkerRef {
     Account(InstanceId),
     /// `codex`: the account's Codex. Any other phone reads it as `Unknown`.
     Codex(InstanceId),
+    /// `antigravity`: the account's Antigravity. Any other phone reads it as `Unknown`.
+    Antigravity(InstanceId),
     Agent(String),
     /// A kind a newer computer added.
     #[default]
     Unknown,
+}
+
+impl CrewWorkerRef {
+    /// Which of an account's it is; `None` for what runs on the computer itself.
+    pub fn provider(&self) -> Option<Provider> {
+        match self {
+            Self::Account(_) => Some(Provider::Claude),
+            Self::Codex(_) => Some(Provider::Codex),
+            Self::Antigravity(_) => Some(Provider::Antigravity),
+            Self::Agent(_) | Self::Unknown => None,
+        }
+    }
 }
 
 /// A worker and its name as it is now.

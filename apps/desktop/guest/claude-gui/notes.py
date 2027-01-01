@@ -23,6 +23,11 @@ MAX_NOTES_SCAN = 100000
 MAX_NOTES_DEPTH = 32
 NOTES_SWEEP_S = 24 * 3600
 NOTES_GRACE_S = 2 * 24 * 3600
+AGY_HOME = ".gemini"
+# By its number, a conversation of Antigravity's `agy` has a file in the first and a folder in the second.
+AGY_KEPT_IN = (("antigravity-cli", "conversations"), ("antigravity-cli", "brain"))
+# What is in agy's folder and not known to be its own goes here as the app takes agy out of the account.
+AGY_SET_ASIDE = "removed-antigravity-cli"
 CODEX_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -134,6 +139,30 @@ def claim_sweep(root, now):
         os.close(stamp)
 
 
+def entries_in(folder):
+    """What is in `folder`; nothing where it is not there. Raises OSError where that cannot be told: a link
+    that leads nowhere now may lead there again."""
+    try:
+        with os.scandir(folder) as entries:
+            yield from entries
+    except (FileNotFoundError, NotADirectoryError):
+        folder = os.path.abspath(folder)
+        while not os.path.lexists(folder):
+            folder = os.path.dirname(folder)
+        if os.path.islink(folder) and not os.path.exists(folder):
+            raise OSError("a link that leads nowhere") from None
+
+
+def is_folder(entry):
+    """Whether it is a folder or a link to one. Raises OSError for a link that leads nowhere now: there may
+    be conversations behind it."""
+    if entry.is_dir():
+        return True
+    if entry.is_symlink():
+        os.stat(entry.path)
+    return False
+
+
 def codex_ids(left):
     """The ids in the names of the records Codex keeps, `rollout-<time>-<id>.jsonl`, archived ones
     too; None when there are more than `left`. The app's own service has no CODEX_HOME, a terminal
@@ -142,18 +171,38 @@ def codex_ids(left):
     kept_in = ("sessions", "archived_sessions")
     found, folders = set(), [os.path.join(home, name) for home in homes if home for name in kept_in]
     while folders:
-        try:
-            with os.scandir(folders.pop()) as entries:
-                for entry in entries:
-                    left -= 1
-                    if left < 0:
-                        return None
-                    if entry.is_dir():
-                        folders.append(entry.path)
-                    else:
-                        found.update(CODEX_ID.findall(entry.name))
-        except (FileNotFoundError, NotADirectoryError):
-            pass
+        for entry in entries_in(folders.pop()):
+            left -= 1
+            if left < 0:
+                return None
+            ids = CODEX_ID.findall(entry.name)
+            if ids and not entry.is_dir():
+                found.update(ids)
+            elif is_folder(entry):
+                folders.append(entry.path)
+    return found
+
+
+def agy_ids(left):
+    """The ids of the conversations Antigravity's `agy` has anything of, by names alone; None when there
+    are more than `left`. One that was deleted in a terminal still has its folder with what was said in
+    it, and counts until the app deletes it."""
+    home = os.path.join(NOTES_HOME, AGY_HOME)
+    # Each with how many folders deep the names in it are looked at.
+    folders = [(os.path.join(home, *parts), 0) for parts in AGY_KEPT_IN]
+    aside = [entry.path for entry in entries_in(home) if entry.name.startswith(AGY_SET_ASIDE)]
+    folders += [(folder, 1) for folder in aside]
+    found = set()
+    while folders:
+        folder, depth = folders.pop()
+        for entry in entries_in(folder):
+            left -= 1
+            if left < 0:
+                return None
+            ids = CODEX_ID.findall(entry.name)
+            found.update(ids)
+            if depth > 0 and not ids and is_folder(entry):
+                folders.append((entry.path, depth - 1))
     return found
 
 
@@ -166,7 +215,7 @@ def session_ids():
                 left -= 1
                 if left < 0:
                     return None
-                if not project.is_dir():
+                if not is_folder(project):
                     continue
                 with os.scandir(project.path) as files:
                     for entry in files:
@@ -175,10 +224,10 @@ def session_ids():
                             return None
                         if entry.name.endswith(".jsonl"):
                             found.add(entry.name[:-6])
-        codex = codex_ids(left)
+        others = [codex_ids(left), agy_ids(left)]
     except OSError:
         return None
-    return None if codex is None else found | codex
+    return None if None in others else found.union(*others)
 
 
 def is_group_kept(root, members, group, live, now):

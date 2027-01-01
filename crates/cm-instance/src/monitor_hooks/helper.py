@@ -185,7 +185,8 @@ def desktop_account():
     if email is None:
         return {}
     credentials = os.path.join(folder, ".claude", ".credentials.json")
-    login = cli_login(credentials, os.path.join(folder, ".local", "bin", "claude"))
+    claude = os.path.join(folder, ".local", "bin", "claude")
+    login = cli_login(credentials, claude, os.path.join(folder, ".claude.json"), os.environ)
     found = {"desktopEmail": email}
     return found if login is None else {**found, "cliLogin": login}
 

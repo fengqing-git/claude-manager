@@ -137,6 +137,7 @@
       "why": {
         "trust_prompt": "Claude Code 在问要不要信任这个文件夹，Claude Manager 没能替你回答。",
         "code_mode": "Claude Code 在问要不要开启 Code Mode。先在{name}的对话里回答一次，再试一次。",
+        "api_key": "Claude Code 在问要不要使用设好的 API 密钥。先在{name}的对话里选一次 Yes，再试一次。",
         "timed_out": "{program} 启动后太久没有准备好。",
         "gone": "{name}已经不在了。",
         "wider_folder": "项目在更大的共享文件夹里面，要你同意才给。",
@@ -765,6 +766,12 @@
       "restingUntilNamed": "{name}休息到 {time}",
       "problem": {
         "signed_out": "要重新登录",
+        "desktop_api": "只在桌面版用 API 登录",
+        "terminal_api": "只在终端里用 API 登录",
+        "terminal_token": "只在终端里用长期令牌登录",
+        "refused": "登录没通过",
+        "refused_key": "密钥没有被接受",
+        "refused_token": "长期令牌没有被接受",
         "needs_authorization": "要授权一次",
         "program_missing": "找不到程序",
         "version_not_allowed": "组织不允许这个版本",
@@ -774,11 +781,24 @@
       },
       "problemNamed": {
         "signed_out": "{name}要重新登录",
+        "desktop_api": "{name}在桌面版用 API 登录，协作用不了",
+        "terminal_api": "{name}只在终端里用 API 登录，协作读不到",
+        "terminal_token": "{name}只在终端里用长期令牌登录，协作读不到",
+        "refused": "{name}的登录没通过",
+        "refused_key": "{name}的密钥没有被接受",
+        "refused_token": "{name}的长期令牌没有被接受",
         "needs_authorization": "{name}要授权一次",
         "program_missing": "找不到{name}的程序",
         "version_not_allowed": "组织不允许{name}用这个版本",
         "cannot_start": "{name}启动不了",
         "plain": "{name}现在不能用"
+      },
+      "startFirst": "如果已经在 settings.json 里设好密钥，先启动这个账号，就会重新读取。",
+      "mend": {
+        "api": "请检查 ~/.claude/settings.json 或环境变量里的密钥和网关网址。",
+        "token": "请检查 ~/.claude/settings.json 或环境变量里的令牌，过期了就换一个新的。",
+        "service": "请检查 ~/.codex 里 config.toml 或 auth.json 写的密钥。",
+        "signedInKey": "请在账号设置里退出 Codex 的登录，再用 ChatGPT 账号或新的密钥登录。"
       },
       "whose": "{name}的 {provider}"
     },

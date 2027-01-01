@@ -116,7 +116,7 @@
       "list": "Accounts",
       "pickOne": "Pick at least one account",
       "none": "No accounts yet.",
-      "toolsOnly": "In Codex conversations only the plugin’s tools work. Its skills and slash commands are there only with Claude."
+      "toolsOnly": "In Codex and Antigravity conversations only the plugin’s tools work. Its skills and slash commands are there only with Claude."
     },
     "folders": {
       "title": "Folders {name} can read",

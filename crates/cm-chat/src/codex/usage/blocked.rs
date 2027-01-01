@@ -4,6 +4,7 @@ use cm_chat_proto::limits::{MAX_TOOL_OUTPUT_BYTES, head_and_tail, one_line};
 use cm_chat_proto::{ItemBody, ToolCall, ToolCategory, ToolState};
 use serde_json::Value;
 
+use crate::codex::address::without_address;
 use crate::codex::rows::{Row, row_id};
 use crate::codex::wire::{list, seconds, text};
 
@@ -65,12 +66,15 @@ pub(crate) fn refused_message(params: &Value) -> Option<String> {
     (is_message && is_refused).then(|| reasons_of(run))
 }
 
-/// What the hook said, and what went wrong with it.
+/// What the hook said, and what went wrong with it by the server's words.
 fn reasons_of(run: &Value) -> String {
-    let words: Vec<&str> = list(run, "entries")
+    let words: Vec<String> = list(run, "entries")
         .iter()
-        .filter(|entry| matches!(text(entry, "kind"), Some("feedback" | "error")))
-        .filter_map(|entry| text(entry, "text"))
+        .filter_map(|entry| match text(entry, "kind")? {
+            "feedback" => text(entry, "text").map(str::to_owned),
+            "error" => text(entry, "text").map(without_address),
+            _ => None,
+        })
         .collect();
     words.join("\n")
 }
@@ -175,6 +179,20 @@ mod tests {
             Some(
                 "hook exited with code 127\nPreToolUse hook failed. This hook is configured to block continuation on failure."
             )
+        );
+    }
+
+    #[test]
+    fn only_what_went_wrong_with_a_hook_loses_the_address_of_a_service() {
+        let asked = "http://127.0.0.1:8123/v1/responses";
+        let entries = json!([
+            { "kind": "error", "text": format!("no answer, url: {asked}") },
+            { "kind": "feedback", "text": format!("Do not call {asked}") },
+        ]);
+        let row = blocked_row(&turned_away("c1", &entries)).unwrap();
+        assert_eq!(
+            call_of(&row).output,
+            Some(format!("no answer\nDo not call {asked}"))
         );
     }
 

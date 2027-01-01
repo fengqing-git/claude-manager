@@ -21,6 +21,8 @@ pub(crate) struct AccountSeen {
     pub(crate) desktop_mode: Option<PermissionModeId>,
     /// The same of their newest tab with Codex.
     pub(crate) codex_mode: Option<PermissionModeId>,
+    /// The same of their newest tab with Antigravity.
+    pub(crate) antigravity_mode: Option<PermissionModeId>,
 }
 
 impl AccountSeen {
@@ -28,6 +30,7 @@ impl AccountSeen {
         match provider {
             Provider::Claude => &mut self.desktop_mode,
             Provider::Codex => &mut self.codex_mode,
+            Provider::Antigravity => &mut self.antigravity_mode,
         }
     }
 }

@@ -1,10 +1,10 @@
 // What is open among the rows folded away under a project or a conversation.
 import type { TabActivity } from '@/features/claudeChat/tabActivity';
-import { isLiveTab, isTaskRow, type SidebarNode } from './sidebarTree';
+import { isLiveTab, isTaskRow, type SidebarNode, tabsOf } from './sidebarTree';
 import type { BackgroundRun } from './useBackgroundRuns';
 
 export interface FoldedRows {
-  /** How many of them are open. */
+  /** How many of them are open; one with its terminal beside it is one. */
   count: number;
   tabs: readonly string[];
   /** What those are up to that the background service runs with no tab here: a phone's, say. */
@@ -26,9 +26,10 @@ export function foldedRows(
     const isLive = node.tab !== null && isLiveTab(node.tab);
     const session = node.kind === 'conversation' && !isLive ? node.session : null;
     const run = session === null ? undefined : runs.get(session);
-    if (node.tab) tabs.push(node.tab.id);
+    const open = tabsOf(node);
+    tabs.push(...open.map(({ id }) => id));
     if (run) running.push(run.activity);
-    if (node.tab || run) count += 1;
+    if (open.length > 0 || run) count += 1;
   }
   return { count, tabs, runs: running };
 }

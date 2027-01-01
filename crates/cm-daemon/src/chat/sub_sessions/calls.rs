@@ -1,4 +1,4 @@
-//! The calls of the tools the daemon itself gives a conversation with Codex
+//! The calls of the tools the daemon itself gives a conversation with Codex or Antigravity
 //! (`crate::mcp::builtin_sessions`): each goes by the rules a request of Claude's plugin goes by,
 //! and is answered where it came from instead of over a bridge. One nobody waits for any more
 //! takes its request back, and its card with it.
@@ -13,6 +13,7 @@ use tokio::sync::oneshot;
 
 use super::SubSessions;
 use super::agents::Agents;
+use super::starts::Starts;
 use crate::chat::service::Live;
 
 /// What the rules say to a call.
@@ -29,14 +30,20 @@ pub(crate) struct Answered {
 
 type Waiting = HashMap<String, oneshot::Sender<Answered>>;
 
-/// The calls of one conversation that wait for their answer, by the ids of their requests.
+/// The calls of one conversation that wait for their answer.
 #[derive(Default)]
-pub(crate) struct Calls(Mutex<Waiting>);
+pub(crate) struct Calls {
+    /// By the ids of their requests.
+    waiting: Mutex<Waiting>,
+    /// What a call takes its card from where it does not say itself which it is.
+    pub(crate) starts: Starts,
+}
 
 impl Calls {
     fn lock(&self) -> MutexGuard<'_, Waiting> {
         // Every change leaves the map whole.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        let waiting = self.waiting.lock();
+        waiting.unwrap_or_else(PoisonError::into_inner)
     }
 
     /// None while a call of that id waits already.
@@ -108,6 +115,12 @@ impl SubSessions {
             answered = answered => answered.ok(),
             () = live.runner.finished() => None,
         }
+    }
+
+    /// Whether what `live`'s conversation tells is heard by now: a script tells it at once.
+    #[cfg(all(test, feature = "fake", unix))]
+    pub(crate) fn follows(&self, live: &Live) -> bool {
+        self.lock().followed.contains_key(&live.host.id)
     }
 
     /// The agents of `live`'s account, for what its own tools say of them.

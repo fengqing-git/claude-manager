@@ -57,7 +57,7 @@ impl Actor {
                 let _ = reply.send(self.remove_by_request(&phone).await);
             }
             Command::IsPaired(phone, reply) => {
-                let _ = reply.send(self.known(&phone));
+                let _ = reply.send(self.paired(&phone));
             }
             Command::BeforeSignOut(reply) => {
                 self.part_all(PartingReason::SigningOut, true);
@@ -82,7 +82,7 @@ impl Actor {
                 let _ = reply.send(());
             }
             Command::Audit(entry, phone) => {
-                let phone = phone.and_then(|phone| self.known(&phone));
+                let phone = phone.and_then(|phone| self.paired(&phone));
                 self.audit(entry, phone, entry.outcome());
             }
         }
@@ -157,7 +157,7 @@ impl Actor {
         Ok(())
     }
 
-    pub(super) fn known(&self, phone: &str) -> Option<PhoneId> {
+    pub(super) fn paired(&self, phone: &str) -> Option<PhoneId> {
         let phone: PhoneId = phone.parse().ok()?;
         self.rows.contains_key(&phone).then_some(phone)
     }
@@ -171,7 +171,7 @@ impl Actor {
         grant: Option<Grant>,
     ) -> Result<PairedPhone, ApiError> {
         let phone = self
-            .known(&update.phone)
+            .paired(&update.phone)
             .ok_or_else(|| ApiError::not_found("phone", &update.phone))?;
         let Some(row) = self.rows.get(&phone) else {
             return Err(ApiError::not_found("phone", &update.phone));
@@ -279,7 +279,7 @@ impl Actor {
         phone: &str,
     ) -> Result<(cm_remote::DeviceId, String), ApiError> {
         let id = self
-            .known(phone)
+            .paired(phone)
             .ok_or_else(|| ApiError::not_found("phone", phone))?;
         let (device, name) = self
             .rows

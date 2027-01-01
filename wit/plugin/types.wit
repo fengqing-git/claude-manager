@@ -40,11 +40,13 @@ interface types {
     claude-version: option<claude-version>,
     /// Which sign-in conversations and 協作 work with when they choose none (docs/engines.md).
     engine: claude-engine-setting,
-    /// Whether the account has Claude. It has Claude, Codex or both; one that does not say is
-    /// from before Codex, and has Claude alone.
+    /// Whether the account has Claude. It has that, Codex or Antigravity, or more of them; one that
+    /// does not say is from before Codex, and has Claude alone.
     has-claude: option<bool>,
     /// Whether the account has OpenAI's Codex.
     has-codex: option<bool>,
+    /// Whether the account has Google's Antigravity.
+    has-antigravity: option<bool>,
     /// Version of the account's picture (`avatar.png` in its folder): a short hash of the
     /// file, so clients know when to fetch it again. `null` shows its initial on its color.
     avatar: option<string>,
@@ -75,9 +77,9 @@ interface types {
 
   /// An account's display name.
   ///
-  /// Names are never all digits, never look like a command such as `claudeN` or `codexN`, and never
+  /// Names are never all digits, never look like a command such as `claudeN` or `agyN`, and never
   /// parse as a UUID, so an `InstanceRef` always resolves unambiguously. One
-  /// given before `codexN` was a command stays (`InstanceName::kept`). Uniqueness
+  /// given before `codexN` or `agyN` was a command stays (`InstanceName::kept`). Uniqueness
   /// (case-insensitive) is enforced by the store.
   type account-name = string;
 
@@ -128,6 +130,8 @@ interface types {
     /// What OpenAI last said of the account Codex is signed in with, apart from the above, which
     /// are Claude's alone; only where the account has Codex and it was read.
     codex: option<codex-quota>,
+    /// The same of the account's other agents, each only where it was read.
+    providers: option<list<provider-quota>>,
   }
 
   variant account-state {
@@ -218,6 +222,9 @@ interface types {
     /// The account's Codex as last seen, Linux stopped or not; only where it has Codex.
     /// `signed_in_as` and `engines` are Claude's alone.
     codex: option<codex-status>,
+    /// The account's other agents as last seen, Linux stopped or not: one for each it has beside
+    /// Claude and Codex.
+    providers: option<list<provider-status>>,
   }
 
   /// Names one account by UUID, slot, `claudeN`, or name.
@@ -325,6 +332,15 @@ interface types {
     task: string,
     question: string,
     answer: string,
+  }
+
+  /// What the person answered when Claude Code asked whether to work with the key that is set.
+  enum api-key-answer {
+    /// Nothing yet. `cli` is `ready` with it: Claude Code asks as its next conversation starts.
+    unasked,
+    /// No. `cli` is not `ready`: Claude Code has nothing else to work with.
+    refused,
+    unknown,
   }
 
   enum appearance {
@@ -868,13 +884,14 @@ interface types {
     prompt: option<terminal-prompt>,
   }
 
-  /// Claude Code or OpenAI's Codex: a conversation keeps its own for good. Where it is left out it
+  /// Claude Code, OpenAI's Codex or Google's Antigravity: a conversation keeps its own for good. Where it is left out it
   /// is Claude, which is never written, so that what is said of Claude's conversations reads as it
   /// always did. In TypeScript it is `chat-provider`, beside the model's `provider` in the same
   /// bindings.
   enum chat-provider {
     claude,
     codex,
+    antigravity,
     unknown,
   }
 
@@ -1012,6 +1029,9 @@ interface types {
     /// The organization of the account it is signed in as, as Claude Code recorded it; absent
     /// when it recorded none (`docs/cross-account.md`). Never shown to plugins.
     organization: option<claude-organization>,
+    /// `cli`, `ready`: what it works with instead of an account. Absent with an account, and as
+    /// read by a version that did not tell.
+    sign-in-kind: option<claude-sign-in-kind>,
   }
 
   /// An account's sign-ins as last read; part of `account-status`, and kept while Linux is stopped.
@@ -1030,6 +1050,12 @@ interface types {
     /// With `desktop` `signed_out`: what is known of a Claude Desktop that named no account.
     /// Absent when nobody is signed in to it.
     desktop-sign-in: option<desktop-sign-in>,
+    /// With `cli` not `ready`: what only a `claude` typed in a terminal works with, because it is
+    /// set where a terminal's shell alone reads it. No conversation can start with it.
+    terminal-sign-in: option<claude-sign-in-kind>,
+    /// The `ANTHROPIC_API_KEY` set for Claude Code is not one the person agreed to: it asks before
+    /// it works with one.
+    api-key: option<api-key-answer>,
   }
 
   /// Whether the Claude extension is installed in an account's own browser on this computer
@@ -1088,6 +1114,18 @@ interface types {
     id: string,
     /// `organizationName`; absent when Claude Code recorded none.
     name: option<string>,
+  }
+
+  /// What Claude Code works with where that is not an account it is signed in to.
+  enum claude-sign-in-kind {
+    /// An API, paid for by use: Anthropic's own, a gateway's or a cloud's.
+    api,
+    /// The long-lived token of a subscription.
+    token,
+    /// Something, though not what; a kind newer than this program reads as this too.
+    unsure,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
   }
 
   /// A Claude Code release an account is held to (`docs/instance.md`〈Claude Code 的版本〉):
@@ -1186,6 +1224,9 @@ interface types {
     plan: option<string>,
     /// With an API key, which names nobody.
     is-key: bool,
+    /// Beside `isKey`: Codex works with a service its own settings name (`config.toml`), and
+    /// not with a sign-in. There is nothing to sign out of, and signing in changes nothing.
+    is-own-service: option<bool>,
   }
 
   variant codex-sign-in-step {
@@ -1226,6 +1267,9 @@ interface types {
     way: codex-sign-in-way,
     step: codex-sign-in-step,
     started-at: timestamp,
+    /// Codex's own settings (`openai_base_url` in `config.toml`) name another address for
+    /// OpenAI's service: what it is signed in with goes there.
+    goes-elsewhere: option<bool>,
   }
 
   /// An account's Codex as last seen; part of `account-status`, and kept while Linux is stopped.
@@ -2181,6 +2225,8 @@ interface types {
     trust-prompt,
     /// `claude_not_ready`: it asks whether to turn on Code Mode.
     code-mode,
+    /// `claude_not_ready`: it asks whether to work with the API key that is set.
+    api-key,
     /// `claude_not_ready`: it took too long.
     timed-out,
     /// `unavailable`: the account is gone.
@@ -3725,6 +3771,9 @@ interface types {
     account-copy-restricted,
     codex-worktrees-left-out,
     codex-sign-in-in-keyring,
+    provider-worktrees-left-out,
+    provider-sign-in-in-keyring,
+    provider-sign-in-goes-along,
     file-in-use,
     file-name-invalid,
     file-too-large,
@@ -3818,6 +3867,18 @@ interface types {
     claude-not-removed,
     codex-conversation-archived,
     codex-conversation-missing,
+    provider-not-installed,
+    provider-signed-out,
+    provider-key-refused,
+    provider-suspended,
+    provider-quota-reached,
+    provider-settings-broken,
+    provider-failed,
+    provider-sign-in-failed,
+    provider-sign-in-timed-out,
+    provider-not-removed,
+    provider-folder-not-trusted,
+    provider-conversation-missing,
     worktree-failed,
     /// One that came after the version of the API the plugin was built for.
     unknown,
@@ -4301,13 +4362,13 @@ interface types {
     unknown,
   }
 
-  /// Records that a conversation was started from another as a sub-session, or with no `parent`
-  /// forgets it.
+  /// Puts a conversation under another as its sub-session, or with no `parent` takes it out: the
+  /// latest counts, in lists and for what the two may ask of each other.
   record link-conversation {
     account: string,
     session: string,
     parent: option<string>,
-    /// The title it was started with.
+    /// The title it was started with; without one it keeps the title it has.
     title: option<string>,
   }
 
@@ -4421,10 +4482,12 @@ interface types {
     /// The Claude Code release to hold the account to, such as `2.1.325` (at least
     /// `cm_model::ClaudeVersion::MINIMUM`); absent or `latest` follows the latest release.
     claude-version: option<string>,
-    /// Whether the account has Claude; it does unless told otherwise. One of the two at least.
+    /// Whether the account has Claude; it does unless told otherwise. One of the three at least.
     has-claude: option<bool>,
     /// Whether the account has OpenAI's Codex, which its Linux then installs.
     has-codex: option<bool>,
+    /// Whether the account has Google's Antigravity, which its Linux then installs.
+    has-antigravity: option<bool>,
   }
 
   /// A member card as the person or a lineup writes it.
@@ -4795,14 +4858,182 @@ interface types {
     percent: option<u8>,
   }
 
-  /// Whose agent a conversation is with: Claude Code, or OpenAI's Codex. A conversation keeps its
-  /// own for good. An account has one of the two or both (`account.hasClaude`,
-  /// `account.hasCodex`).
+  /// Whose agent a conversation is with: Claude Code, OpenAI's Codex, or Google's Antigravity. A
+  /// conversation keeps its own for good. An account has at least one of them.
   enum provider {
     claude,
     codex,
+    antigravity,
     /// One that came after the version of the API the plugin was built for.
     unknown,
+  }
+
+  record provider-chat-limit {
+    limit: u32,
+    /// Where nobody chose.
+    usual: u32,
+  }
+
+  /// What keeps everybody from working with it until the person does something. `words` are the
+  /// provider's own, without any key.
+  variant provider-problem {
+    /// The provider switched it off for whoever is signed in. Nothing goes to it until the person
+    /// says so.
+    suspended(provider-problem-suspended),
+    /// Over with another key, or once a turn goes through.
+    key-refused(provider-problem-key-refused),
+    /// Its own settings file cannot be read.
+    settings-broken(provider-problem-settings-broken),
+    unknown,
+  }
+
+  record provider-problem-key-refused {
+    words: string,
+    at: timestamp,
+  }
+
+  record provider-problem-settings-broken {
+    file: string,
+    words: option<string>,
+  }
+
+  record provider-problem-suspended {
+    words: string,
+    appeal-page: option<string>,
+    at: timestamp,
+  }
+
+  /// The usage limits of whoever is signed in, as the provider last said; part of `account-quota`.
+  record provider-quota {
+    provider: provider,
+    groups: list<provider-quota-group>,
+    /// The plan in the provider's own word.
+    plan: option<string>,
+    read-at: option<timestamp>,
+  }
+
+  /// Models that share their limits.
+  record provider-quota-group {
+    /// Such as `gemini`; empty where the provider has one set of limits for all its models.
+    id: string,
+    /// The provider's own name for it.
+    name: option<string>,
+    windows: list<provider-quota-window>,
+    /// Nothing more goes to these models until a window starts afresh.
+    is-reached: bool,
+  }
+
+  record provider-quota-window {
+    kind: quota-window-kind,
+    /// Share used, 0–100; a reached limit reads as 100.
+    percent: u8,
+    /// When the window starts afresh, if the reading said.
+    resets-at: option<timestamp>,
+    /// How long the window is, if the reading said.
+    minutes: option<u32>,
+  }
+
+  /// How far it is in the account's Linux.
+  variant provider-setup {
+    /// It is installed at the next start of Linux, or once what comes before it is done.
+    waiting,
+    installing(provider-setup-installing),
+    ready,
+    failed(provider-setup-failed),
+    unknown,
+  }
+
+  record provider-setup-failed {
+    error: failure,
+  }
+
+  record provider-setup-installing {
+    /// Of the download; absent while it is not known.
+    percent: option<u8>,
+  }
+
+  /// Who is signed in to it.
+  variant provider-sign-in {
+    /// Not read yet.
+    unread,
+    signed-out,
+    /// A key is kept in the account's Linux. That says nothing of whether the service takes it.
+    api-key(provider-sign-in-api-key),
+    account(provider-sign-in-account),
+    /// The account came from a copy, which no sign-in is ever part of. The daemon notes it when it
+    /// takes the copy in: Linux cannot tell.
+    left-behind,
+    /// The account's sign-in is over: somebody has to sign in again.
+    ended(provider-sign-in-ended),
+    unknown,
+  }
+
+  record provider-sign-in-account {
+    email: option<string>,
+    /// The plan in the provider's own word.
+    plan: option<string>,
+  }
+
+  record provider-sign-in-api-key {
+    /// Whose address it goes to, where that is not the provider's own: the host alone, and
+    /// its port where it names one.
+    host: option<string>,
+  }
+
+  record provider-sign-in-ended {
+    email: option<string>,
+  }
+
+  /// `provider-sign-in-way` without what it carries.
+  enum provider-sign-in-kind {
+    api-key,
+    browser,
+    code,
+    unknown,
+  }
+
+  variant provider-sign-in-step {
+    /// Linux starts, the program starts, or the account's browser is installed first.
+    starting(provider-sign-in-step-starting),
+    /// The page is open in the account's own browser; with `provider-sign-in-kind.code` it shows
+    /// a code, which the person hands in here.
+    waiting,
+    /// The code is on its way to the provider.
+    checking,
+    failed(provider-sign-in-step-failed),
+    unknown,
+  }
+
+  record provider-sign-in-step-failed {
+    error: failure,
+  }
+
+  record provider-sign-in-step-starting {
+    is-preparing-browser: bool,
+  }
+
+  /// A sign-in under way.
+  record provider-signing-in {
+    way: provider-sign-in-kind,
+    step: provider-sign-in-step,
+    started-at: timestamp,
+  }
+
+  /// One of an account's agents as last seen; part of `account-status`, and kept while Linux is
+  /// stopped. Claude's and Codex's are not among them (`InstanceStatus.engines`,
+  /// `InstanceStatus.codex`).
+  record provider-status {
+    provider: provider,
+    setup: provider-setup,
+    /// The release in the account's Linux; absent until it was first read.
+    version: option<string>,
+    sign-in: provider-sign-in,
+    /// A sign-in under way, or the last one that failed.
+    signing-in: option<provider-signing-in>,
+    /// Why nobody can work with it now, though it is installed and somebody is signed in.
+    problem: option<provider-problem>,
+    /// How many of its conversations run at once, where that is limited apart from the others'.
+    chat-limit: option<provider-chat-limit>,
   }
 
   /// A proxy server. Credentials and protocol secrets live in the Keychain, never here.
@@ -4970,6 +5201,14 @@ interface types {
     percent: u8,
     /// When the window starts afresh, if the reading said.
     resets-at: option<timestamp>,
+  }
+
+  enum quota-window-kind {
+    five-hour,
+    weekly,
+    other,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
   }
 
   enum receiver-plugin-state {
@@ -5371,7 +5610,7 @@ interface types {
     commands: list<command-status>,
   }
 
-  /// The `N` in `claudeN` and `codexN`, which are one account. Starts at 1 and is never reused.
+  /// The `N` in `claudeN`, `codexN` and `agyN`, which are one account. Starts at 1 and is never reused.
   type slot = u32;
 
   record source {
@@ -5572,8 +5811,8 @@ interface types {
   /// `chats.start`: a new conversation in `folder`, its first message `text`. The key is the
   /// account's, not a conversation's.
   ///
-  /// `host`, `resume`, `size`, `parent` and `worktreeStart` are the desktop's, for a tab (they
-  /// need `terminal`); with `host` the first message may be empty, and the tab waits for one.
+  /// `host`, `resume`, `size`, `parent`, `worktreeStart` and `trustsFolder` are the desktop's, for a
+  /// tab (they need `terminal`); with `host` the first message may be empty, and the tab waits for one.
   record start-chat {
     account: chat-account-id,
     folder: string,
@@ -5604,10 +5843,13 @@ interface types {
     /// Whose sign-in it works with; the account's own choice without it. A conversation taken up
     /// in its tab again, and one Claude opens itself, keep what they had.
     engine: option<claude-engine>,
-    /// Whom a new conversation is with; without it, Claude where the account has it, else Codex.
-    /// One taken up stays with its own, and a tab's is with its host's: naming another refuses
-    /// it. Anything but Claude needs `codex`.
+    /// Whom a new conversation is with; without it, the first the account has, Claude before
+    /// Codex before Antigravity. One taken up stays with its own, and a tab's is with its host's:
+    /// naming another refuses it. Anything but Claude needs its capability, which has its name.
     provider: option<chat-provider>,
+    /// The person said, after `provider_folder_not_trusted`, that this provider may work in this
+    /// folder: from then on it may in every conversation of the account.
+    trusts-folder: option<bool>,
   }
 
   record status-changed {
@@ -5661,6 +5903,14 @@ interface types {
     no-worktree,
     /// That agent's limits are nearly used up; the card's `resetsAt` says until when.
     near-limit,
+    /// The agent's provider switched it off for whoever is signed in.
+    suspended,
+    /// The key kept for that agent in the account was refused.
+    key-refused,
+    /// As many of that agent's conversations work at once as may; the card's `limit` says how many.
+    provider-limit,
+    /// The person did not say yet that the agent may work in that folder.
+    folder-not-trusted,
     unknown,
   }
 
@@ -5844,15 +6094,18 @@ interface types {
     name: string,
   }
 
-  /// One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in
-  /// the same Linux) or an agent on this computer (`host-agent.id`). On the wire
-  /// `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An account with both is
-  /// two workers, each with tasks and usage of its own.
+  /// One worker: an account's Claude (Claude Code in its Linux), its Codex (OpenAI's) or its
+  /// Antigravity (Google's), both in the same Linux, or an agent on this computer
+  /// (`host-agent.id`). On the wire `{"account": "<uuid>"}`, `{"codex": "<uuid>"}`,
+  /// `{"antigravity": "<uuid>"}` or `{"agent": "a7k2"}`. An account with several is as many workers,
+  /// each with tasks and usage of its own.
   variant team-member-ref {
     /// The account's Claude.
     account(account-id),
     /// The account's Codex.
     codex(account-id),
+    /// The account's Antigravity.
+    antigravity(account-id),
     agent(string),
     /// One that came after the version of the API the plugin was built for.
     unknown,
@@ -5966,14 +6219,16 @@ interface types {
     data-url: string,
   }
 
-  /// A kind of worker a task may go to. Which of an account's two it is, `worker` says.
+  /// A kind of worker a task may go to. Which of an account's it is, `worker` says.
   enum team-worker-kind {
-    /// A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex there.
+    /// A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex or Google's
+    /// Antigravity there.
     account,
     /// This computer's own Codex.
     codex,
     claude-code,
     gemini,
+    /// This computer's own Antigravity.
     antigravity,
     custom,
     /// Any agent CLI from the catalog (`host-agent-kind.cli`).

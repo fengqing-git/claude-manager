@@ -85,6 +85,7 @@ fn new_account(name: &str, proxy: cm_model::ProxyId) -> cm_proto::NewInstance {
         claude_version: None,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
     }
 }
 

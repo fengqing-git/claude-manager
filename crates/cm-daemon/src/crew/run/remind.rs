@@ -94,9 +94,12 @@ impl Crew {
         if let Some(menu) = menu {
             params.insert("menu".to_owned(), menu);
         }
-        // It has no terminal to answer in.
-        if task.worker.provider() == Some(Provider::Codex) {
-            params.insert("place".to_owned(), "conversation".to_owned());
+        match task.worker.provider() {
+            // It has no terminal to answer in.
+            Some(Provider::Codex | Provider::Antigravity) => {
+                params.insert("place".to_owned(), "conversation".to_owned());
+            }
+            Some(Provider::Claude) | None => {}
         }
         let mut notice = Notice::new(NoticeCode::CrewTerminalWaits, None);
         notice.params = params;

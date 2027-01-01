@@ -142,6 +142,7 @@ async fn bundled_packages_install_in_a_real_vm_without_any_network() {
         build_place: Default::default(),
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
         claude_version: None,
         guest_browser: false,
         projects: Vec::new(),

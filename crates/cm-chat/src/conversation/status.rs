@@ -24,6 +24,7 @@ pub(super) fn initial() -> ChatStatus {
         engine_block: None,
         cannot_start: None,
         codex_block: None,
+        provider_block: None,
     }
 }
 
@@ -153,6 +154,7 @@ impl Conversation {
             engine_block: None,
             cannot_start: None,
             codex_block: None,
+            provider_block: None,
         }
     }
 }

@@ -3,6 +3,7 @@ import { useHostRecovery } from '@/features/terminal/hostRecovery';
 import type { ChatRecoveryCause } from '@/ipc/types';
 import { Spinner } from '@/ui/Spinner';
 import { useProgramName } from '../tabProvider';
+import { PlaceNote } from './PlaceNote';
 import styles from './RecoveryNote.module.css';
 
 const REBUILDING = {
@@ -16,11 +17,15 @@ const REBUILDING = {
 /**
  * Above the box while the daemon rebuilds the conversation under the tab: what broke and that
  * it is coming back, in one quiet line that takes nothing from the box. What is typed meanwhile
- * waits for the new `claude`. A stopped one is the tab's to tell, with 「繼續」.
+ * waits for the new `claude`. A stopped one is the tab's to tell, with 「繼續」. One that only
+ * waits for its turn to run says so by itself.
  */
-export function RecoveryNote({ tabId }: { tabId: string }) {
+export function RecoveryNote({ tabId, onFocusLost }: { tabId: string; onFocusLost?: () => void }) {
   const program = useProgramName(tabId);
   const recovery = useHostRecovery(tabId);
+  if (recovery?.state === 'waitingForPlace') {
+    return <PlaceNote tabId={tabId} onFocusLost={onFocusLost} />;
+  }
   if (recovery?.state !== 'rebuilding') return null;
   return <RebuildingNote cause={recovery.cause} attempt={recovery.attempt} program={program} />;
 }

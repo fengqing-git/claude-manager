@@ -2,14 +2,16 @@
 //! status, their proxies, the member's pass, the conversations held for them, the usage their
 //! Claude Code reports) and stirs the sessions that watch; it takes the usage the held
 //! conversations report into the readings every account shares; and it decides, from those
-//! readings and from what each account's Codex says of its own, when a usage limit was reached or
-//! is back, keeping what it told.
+//! readings and from what each account's other agents say of their own, when a usage limit was
+//! reached or is back, keeping what it told.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
 use async_trait::async_trait;
-use cm_proto::{ApiError, Event, UsageQuery};
+use cm_model::Provider;
+use cm_proto::provider::wire;
+use cm_proto::{ApiError, Event, InstanceView, ProviderQuota, ProviderStatus, UsageQuery};
 use cm_remote::api::{
     AccountDetail, AccountResources, AccountStop, AccountSummary, AccountsOverview,
     ComputerPlatform, ComputerSummary, StopSeen, limits,
@@ -109,6 +111,7 @@ impl DaemonAccounts {
                     proxy_name,
                     windows: &windows,
                     codex_quota: daemon.codex.quota(view.instance.id),
+                    quotas: quotas_of(daemon, view),
                     work: daemon.chat_hosts.work_of(view.instance.id),
                     start_blocked: daemon.auth.permit(&view.instance).err(),
                     is_asking_to_sign_in: asking_to_sign_in.contains(&view.instance.id),
@@ -150,10 +153,18 @@ impl Accounts for DaemonAccounts {
     ) -> Result<AccountDetail, ApiError> {
         let daemon = self.daemon()?;
         let summary = self.summary(&daemon, account, language).await?;
+        // While a phone shows the account, what its agents used is read again now and then.
+        let id = cm_model::InstanceId::from(account.as_uuid());
         if summary.codex.is_some() {
-            // While a phone shows the account, what its Codex used is read again now and then.
-            let id = cm_model::InstanceId::from(account.as_uuid());
             daemon.codex.need_quota(id);
+        }
+        for provider in Provider::ALL {
+            let mut has = summary.providers.iter().map(|one| one.provider);
+            if let Some(accounts) = daemon.provider(provider)
+                && has.any(|one| one == wire(provider))
+            {
+                accounts.need_quota(id);
+            }
         }
         let resources = if matches!(summary.run.state, cm_remote::api::AccountState::Running) {
             resources(&daemon, account).await
@@ -198,6 +209,14 @@ impl Accounts for DaemonAccounts {
     }
 }
 
+/// What those of the account's agents used that are kept the general way, as last read.
+fn quotas_of(daemon: &Daemon, view: &InstanceView) -> Vec<ProviderQuota> {
+    let providers = view.status.providers.iter().map(|status| status.provider);
+    providers
+        .filter_map(|provider| daemon.provider(provider)?.quota(view.instance.id))
+        .collect()
+}
+
 /// What the account's Linux uses now, measured for this request (`instance.usage`).
 async fn resources(
     daemon: &Arc<Daemon>,
@@ -226,6 +245,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     let mut usage = daemon.team.accounts_usage();
     let mut hosts = daemon.chat_hosts.signals();
     let mut codex = daemon.codex.changes();
+    let mut antigravity = daemon.antigravity.changes();
     tokio::spawn(async move {
         let mut alerts = match weak.upgrade() {
             Some(daemon) => match daemon.store.call(|store| store.quota_alerts()).await {
@@ -300,6 +320,13 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                     }
                     Err(broadcast::error::RecvError::Closed) => return,
                 },
+                changed = antigravity.recv() => match changed {
+                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                        looked_at = accounts.look_at_usage(&weak, &mut alerts).await;
+                        accounts.stir();
+                    }
+                    Err(broadcast::error::RecvError::Closed) => return,
+                },
                 () = until(next) => {
                     looked_at = accounts.look_at_usage(&weak, &mut alerts).await;
                     accounts.stir();
@@ -362,13 +389,23 @@ impl DaemonAccounts {
             let (id, name) = (instance.id, instance.name.as_str());
             let windows = daemon.team.usage_of(id, now);
             let mut claude = alerts.observe(id, name, &windows, now);
-            if !instance.has_claude {
-                // It went, and what was told of it ends unsaid, as with Codex.
+            if !instance.has_claude || daemon.team.is_paid_by_use(id) {
+                // It went, or its plan did, and what was told of it ends unsaid, as with Codex.
                 claude.alerts.clear();
             }
             let codex = daemon.codex.quota(id);
             let codex = alerts.observe_codex(id, name, codex.as_ref(), now);
-            for outcome in [claude, codex] {
+            let others = Provider::ALL.into_iter().filter_map(|provider| {
+                let accounts = daemon.provider(provider)?;
+                let status = instance.has(provider).then(|| {
+                    let seen = accounts.status(id);
+                    seen.unwrap_or_else(|| ProviderStatus::unread(provider))
+                });
+                let quota = accounts.quota(id);
+                let said = (status.as_ref(), quota.as_ref());
+                Some(alerts.observe_provider(provider, id, name, said, now))
+            });
+            for outcome in [claude, codex].into_iter().chain(others) {
                 records.extend(outcome.records);
                 told.extend(outcome.alerts);
             }

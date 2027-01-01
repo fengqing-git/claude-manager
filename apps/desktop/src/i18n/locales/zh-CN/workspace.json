@@ -114,6 +114,7 @@
       "copyPath": "复制文件夹路径",
       "copySession": "复制会话 ID",
       "close": "关闭标签页",
+      "closeTerminal": "关闭终端",
       "closeOthers": "关闭其他标签页",
       "delete": "删除对话…",
       "needsRunning": "启动账号后才能使用",
@@ -143,6 +144,7 @@
       "keptLead": "它还有分出去的对话在用，先从列表拿掉，等那些也删了再一起删。",
       "inUse": {
         "thisComputer": "这段对话正在这台电脑的 Claude Code 中打开。请先在那里结束它，再删除。",
+        "elsewhere": "这个账号的沙箱里，还有别的程序开着这段对话，例如编辑器。请先在那里关掉它，再删除。",
         "account": "这段对话正在“{name}”中打开。请先在那个账号结束它，再删除。",
         "linux": "这段对话还在这个账号的其他地方运行，例如终端。要结束它并删除吗？",
         "terminal": "这段对话正在终端里运行。请等它跑完，再删除。"
@@ -179,6 +181,7 @@
       "serviceRestarted": "已中断：后台服务已重启",
       "otherVersion": "已中断：App 换了版本",
       "claudeDesktop": "已转到桌面版继续",
+      "terminal": "正在终端里继续",
       "relaunching": "切换中，Claude Code 正在重新启动…",
       "queued": "还有 {count, plural, other {# 条}}排队的消息，继续后会发送",
       "kept": "还有 {count, plural, other {# 条}}消息先留着，继续后按“{button}”才会发送"
@@ -248,6 +251,35 @@
     "paneTerminal": "终端",
     "goOnInTerminal": "在终端里继续",
     "backToChat": "回到对话",
+    "goesOnInTerminal": {
+      "title": "正在终端里继续",
+      "returning": "正在回到对话…",
+      "here": "在终端里说的话，回到对话以后都看得到。",
+      "elsewhere": "它开在这个窗口以外的终端里。在那里退出以后，这里会自动接上。",
+      "elsewhereWaiting": "它开在这个窗口以外的终端里。在那里退出以后，就能从这里继续。",
+      "look": "查看终端",
+      "queued": "还有 {count, plural, other {# 条}}排队的消息，回来以后会发送。",
+      "kept": "还有 {count, plural, other {# 条}}消息先留着，回来以后按“{button}”才会发送。",
+      "ask": {
+        "title": {
+          "working": "{name} 正在回复这段对话",
+          "waiting": "{name} 正在等你回答",
+          "tasks": "这段对话还有后台任务在跑",
+          "busy": "这段对话还在忙"
+        },
+        "body": "同一段对话不能两边同时写，要先在这里停下，才能在终端里继续。",
+        "now": {
+          "working": "没写完的回复会断在这里。",
+          "waiting": "正在问你的这个问题会作废。",
+          "tasks": "还在跑的 {count, plural, other {# 个后台任务}}会停掉。",
+          "busy": "正在做的事会断在这里。"
+        },
+        "tasksToo": "还在跑的 {count, plural, other {# 个后台任务}}也会停掉。",
+        "queued": "排队的 {count, plural, other {# 条消息}}会留在这里，等你回到对话时再发送。",
+        "kept": "先留着的 {count, plural, other {# 条消息}}还在这里，等你回到对话按“{button}”再发送。",
+        "stop": "停下，去终端继续"
+      }
+    },
     "showTerminal": "在终端中查看",
     "shellNote": "这里不会执行 {mark} 命令，会当成一句话发给 Claude。要执行，请到终端输入。",
     "jumpToLatest": "跳到最新",
@@ -282,14 +314,16 @@
         "instanceStopping": "对话已中断：账号已停止。",
         "idle": "对话已暂停：闲置太久。",
         "daemonRestarted": "对话已中断：App 更新或后台服务已重启。",
-        "claudeDesktop": "对话已转到桌面版继续。"
+        "claudeDesktop": "对话已转到桌面版继续。",
+        "terminal": "对话正在终端里继续。"
       },
       "resumed": {
         "exited": "对话结束后，从这里继续",
         "instanceStopping": "账号停止后，从这里继续",
         "idle": "闲置暂停后，从这里继续",
         "daemonRestarted": "App 更新后，从这里继续",
-        "claudeDesktop": "在桌面版聊过后，从这里继续"
+        "claudeDesktop": "在桌面版聊过后，从这里继续",
+        "terminal": "在终端里聊过后，从这里继续"
       },
       "resumedAt": "{time} 继续对话",
       "resumedName": "{label}。{reason}",
@@ -324,7 +358,9 @@
       "title": "计划",
       "pending": "未开始",
       "in_progress": "进行中",
-      "completed": "已完成"
+      "completed": "已完成",
+      "skipped": "已跳过",
+      "failed": "没做成"
     },
     "permission": {
       "title": "允许使用 {tool} 吗？",
@@ -723,7 +759,7 @@
       "inUse": {
         "title": "这段对话正在 {place} 使用中",
         "titleComputer": "这段对话正在这台 Mac 上使用中",
-        "busyTitle": "Claude 正在 {place} 回复这段对话",
+        "busyTitle": "{name} 正在 {place} 回复这段对话",
         "busyComputer": "Claude 正在这台 Mac 上回复这段对话",
         "body": "分叉会带着目前为止的内容另开一段新的对话，原来的不受影响。",
         "go": "前往 {name}",
@@ -795,7 +831,7 @@
       "forkHint": "在新标签页中从这条消息之前继续，消息会放进输入框；原对话保持不变。",
       "forkReplyHint": "在新标签页中从这条回复继续；原对话保持不变。",
       "rewindTitle": "要回退到这条消息吗？",
-      "rewindBody": "Claude 会重启，{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。原对话仍可在历史对话中找到。",
+      "rewindBody": "{name} 会重启，{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。原对话仍可在历史对话中找到。",
       "rewindStops": "{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。原来的对话会留在列表里。",
       "rewindConfirm": "回退",
       "forkRunningTitle": "把正在进行的这一轮也带过去？",
@@ -803,7 +839,13 @@
       "forkRunningConfirm": "分出新对话",
       "failed": "无法从这条消息分出对话",
       "failedLead": "原对话没有任何改动。",
-      "notSaved": "这条消息尚未保存，请稍后再试。"
+      "notSaved": "这条消息尚未保存，请稍后再试。",
+      "waiting": "有排队的消息带不过去，所以没有回退",
+      "waitingLead": "带图片的、很长的，或由插件、子对话发来的消息，只能留在原对话里。先撤回或删除它们，再试一次。",
+      "underWay": "有消息还在路上，所以没有回退",
+      "underWayLead": "等它发送完，或回到输入框，再试一次。",
+      "working": "对话又开始工作了，所以没有回退",
+      "workingLead": "等它做完，或先停止，再试一次。"
     },
     "links": {
       "openFile": "用编辑器打开 {path}",
@@ -1204,6 +1246,11 @@
         "hint": "选好后会自动回到这里，现在发的消息到时会自动发送。",
         "action": "去终端里选"
       },
+      "apiKey": {
+        "what": "{program} 停在终端里，等你选要不要用设好的 API 密钥。要用就选 Yes，光标一开始停在 No。",
+        "hint": "选好后会自动回到这里，现在发的消息到时会自动发送。",
+        "action": "去终端里选"
+      },
       "unread": {
         "what": "{program} 停在终端里，还没有开始。",
         "hint": "打开看看它在等什么。开始后会自动回到这里，现在发的消息到时会自动发送。",
@@ -1261,11 +1308,25 @@
       "busy": "{name} 的服务器暂时限制了请求（不是你的额度用完），这一轮没有做完。",
       "network": "与 {name} 的连接出了问题，这一轮没有做完。",
       "certificate": "这个网络用了 {program} 不信任的证书，连不上 {name}，这一轮没有做完。",
+      "region": "请求被拒绝了，多半是网络所在的地区不受支持，这一轮没有做完。请检查这个账号用的网络或代理。",
       "signIn": "{name} 的登录失效了，要重新登录才能接着做。",
       "signedIn": "因为 {name} 的登录失效，这一轮没有做完。",
+      "signInFirst": "这个账号的 {name} 还没登录，登录后才能接着做。",
+      "signedInFirst": "这个账号的 {name} 当时还没登录，这一轮没有做完。",
       "signInAgain": "登录",
+      "refused": {
+        "api": "密钥没有被接受，这一轮没有做完。请检查 ~/.claude/settings.json 或环境变量里的密钥和网关网址。",
+        "token": "长期令牌没有被接受，这一轮没有做完。请检查 ~/.claude/settings.json 或环境变量里的令牌，过期了就换一个新的。",
+        "service": "你设置的服务没有接受密钥，这一轮没有做完。请检查 ~/.codex 里 config.toml 或 auth.json 写的密钥。"
+      },
+      "forbidden": {
+        "api": "服务拒绝了这次请求，这一轮没有做完。请检查 ~/.claude/settings.json 里的密钥，也看看那个服务的余额、权限和支持的地区。",
+        "token": "服务拒绝了这次请求，这一轮没有做完。请看看长期令牌的账号有没有权限，也看看所在地区是否受支持。",
+        "service": "服务拒绝了这次请求，这一轮没有做完。请检查 ~/.codex 里 config.toml 或 auth.json 写的密钥，也看看那个服务的余额、权限和支持的地区。"
+      },
+      "missingVariable": "对话读不到环境变量 {variable}，这一轮没有做完。它如果只写在 ~/.bashrc，请也写进 ~/.profile，再重启这个账号。",
       "credit": "账号的余额不足，充值后才能接着做。",
-      "overLength": "内容超过了 Claude 一次能读的长度，这一轮没有做完。发送 /compact 压缩对话，或把消息写短一些，再试一次。",
+      "overLength": "内容超过了 {name} 一次能读的长度，这一轮没有做完。发送 /compact 压缩对话，或把消息写短一些，再试一次。",
       "messageTooLong": "这条消息连同附件超过了 {name} 一次能读的长度，这一轮没有做完。请写短一些，或少放一些附件，再发一次。",
       "tooLong": "这段对话太长，已经接不下去了。请新开一段对话再继续。",
       "goOnHint": "按“继续”接着做，不会把你的话再发一遍。",

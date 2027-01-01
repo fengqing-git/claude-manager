@@ -1,9 +1,22 @@
 //! Reading what a later version may have added: a window may be older than the daemon it operates
 //! on another computer (`docs/desktop.md`, 外接視窗).
 
+use std::cell::Cell;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+
+thread_local! {
+    static LEFT_OUT: Cell<usize> = const { Cell::new(0) };
+}
+
+/// What `read` gives, and how many entries of its lists it left out as unknown to this version.
+pub fn counting_left_out<T>(read: impl FnOnce() -> T) -> (T, usize) {
+    LEFT_OUT.set(0);
+    let value = read();
+    (value, LEFT_OUT.take())
+}
 
 /// Reads a value this version does not know as left out, so that what holds it still reads.
 pub(crate) fn or_none<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
@@ -30,20 +43,29 @@ where
     D: Deserializer<'de>,
     T: DeserializeOwned,
 {
-    let values = Vec::<Value>::deserialize(deserializer)?;
-    Ok(values
+    Ok(known_of(Vec::deserialize(deserializer)?))
+}
+
+/// Those of `values` this version knows.
+pub(crate) fn known_of<T: DeserializeOwned>(values: Vec<Value>) -> Vec<T> {
+    let all = values.len();
+    let known: Vec<T> = values
         .into_iter()
         .filter_map(|value| serde_json::from_value(value).ok())
-        .collect())
+        .collect();
+    LEFT_OUT.set(LEFT_OUT.get() + all - known.len());
+    known
 }
 
 #[cfg(test)]
 mod tests {
+    use cm_model::Provider;
     use pretty_assertions::assert_eq;
     use serde::Serialize;
     use serde::de::DeserializeOwned;
     use serde_json::{Value, json};
 
+    use super::{counting_left_out, known_of};
     use crate::{
         CrewDigest, CrewGoal, CrewInbox, CrewStop, CrewStopCause, CrewStopReason, CrewTask,
         CrewTaskPage, CrewTaskState, TeamHandoverCause,
@@ -438,6 +460,16 @@ mod tests {
             });
             assert_eq!(read_and_written::<CrewDigest>(&day)["boss"], json!(read));
         }
+    }
+
+    #[test]
+    fn what_lists_are_read_without_is_counted() {
+        let read = |written: Value| -> Vec<Provider> { known_of(vec![json!("claude"), written]) };
+        let (lists, count) = counting_left_out(|| [read(json!("later")), read(json!(2))]);
+        assert_eq!(lists, [[Provider::Claude], [Provider::Claude]]);
+        assert_eq!(count, 2);
+        let (_, count) = counting_left_out(|| read(json!("codex")));
+        assert_eq!(count, 0);
     }
 
     #[test]

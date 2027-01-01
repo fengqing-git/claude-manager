@@ -5,14 +5,14 @@ use cm_chat_proto::{SubSessionRefusal, Timestamp};
 use cm_model::Provider;
 use cm_proto::{ApiError, ErrorCode, MAX_CHAT_HOSTS};
 
-use super::agents::problem_words;
+use super::agents::{full_words, problem_words};
 use super::model::{Caps, START_WINDOW};
 
 /// Why a start was refused, with the number of the cap that refused it where its card shows one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Refused {
     pub(super) refusal: SubSessionRefusal,
-    /// With `chatLimit`: how many of the person's conversations may run at once.
+    /// With `chatLimit` and `providerLimit`: how many conversations may run at once.
     pub(super) limit: Option<u32>,
     /// Whose agent it was to be with, for a refusal that is about one.
     pub(super) agent: Option<Provider>,
@@ -31,6 +31,22 @@ impl From<SubSessionRefusal> for Refused {
     }
 }
 
+/// What a code of an agent that has none of its own says; none for any other code.
+fn of_provider(code: ErrorCode) -> Option<SubSessionRefusal> {
+    Some(match code {
+        ErrorCode::ProviderNotInstalled => SubSessionRefusal::NotInstalled,
+        ErrorCode::ProviderSignedOut => SubSessionRefusal::SignedOut,
+        ErrorCode::ProviderKeyRefused => SubSessionRefusal::KeyRefused,
+        ErrorCode::ProviderSuspended => SubSessionRefusal::Suspended,
+        ErrorCode::ProviderQuotaReached => SubSessionRefusal::NearLimit,
+        ErrorCode::ProviderFolderNotTrusted => SubSessionRefusal::FolderNotTrusted,
+        ErrorCode::ProviderSettingsBroken | ErrorCode::ProviderFailed => {
+            SubSessionRefusal::ServerFailed
+        }
+        _ => return None,
+    })
+}
+
 impl Refused {
     /// `provider` takes no sub-session now, for `refusal`.
     pub(super) fn of_agent(provider: Provider, refusal: SubSessionRefusal) -> Self {
@@ -44,6 +60,11 @@ impl Refused {
     /// as may, the agent cannot run, or for any other reason its folder, as before.
     pub(super) fn of_opening(provider: Provider, error: &ApiError) -> Self {
         let refusal = match error.code {
+            // An agent's own limit names it.
+            ErrorCode::ChatLimitReached if error.param("provider").is_some() => {
+                return Self::of_agent(provider, SubSessionRefusal::ProviderLimit)
+                    .as_told(Some(error));
+            }
             ErrorCode::ChatLimitReached => {
                 let limit = error
                     .param("limit")
@@ -60,9 +81,12 @@ impl Refused {
             ErrorCode::CodexServerFailed | ErrorCode::CodexSettingsBroken => {
                 SubSessionRefusal::ServerFailed
             }
-            _ => return SubSessionRefusal::Folder.into(),
+            code => match of_provider(code) {
+                Some(refusal) => refusal,
+                None => return SubSessionRefusal::Folder.into(),
+            },
         };
-        Self::of_agent(provider, refusal)
+        Self::of_agent(provider, refusal).as_told(Some(error))
     }
 }
 
@@ -78,9 +102,29 @@ impl Refused {
                 | ErrorCode::EngineSignedOut
                 | ErrorCode::EngineSignInEnded,
             ) => SubSessionRefusal::SignedOut,
-            _ => SubSessionRefusal::ServerFailed,
+            // The app's own is said before one is opened.
+            Some(ErrorCode::ChatLimitReached) => SubSessionRefusal::ProviderLimit,
+            code => code
+                .and_then(of_provider)
+                .unwrap_or(SubSessionRefusal::ServerFailed),
         };
         Self::of_agent(provider, refusal)
+    }
+
+    /// With what `error` tells besides, where the refusal goes by a number or a time.
+    pub(super) fn as_told(self, error: Option<&ApiError>) -> Self {
+        let told = |name: &str| error.and_then(|error| error.param(name));
+        match self.refusal {
+            SubSessionRefusal::ProviderLimit => Self {
+                limit: told("limit").and_then(|limit| limit.parse().ok()),
+                ..self
+            },
+            SubSessionRefusal::NearLimit => Self {
+                resets_at: told("resetsAt").and_then(|at| at.parse().ok()),
+                ..self
+            },
+            _ => self,
+        }
     }
 }
 
@@ -133,7 +177,11 @@ fn plain(refusal: SubSessionRefusal) -> &'static str {
         | SubSessionRefusal::SignedOut
         | SubSessionRefusal::ServerFailed
         | SubSessionRefusal::NoWorktree
-        | SubSessionRefusal::NearLimit => {
+        | SubSessionRefusal::NearLimit
+        | SubSessionRefusal::Suspended
+        | SubSessionRefusal::KeyRefused
+        | SubSessionRefusal::ProviderLimit
+        | SubSessionRefusal::FolderNotTrusted => {
             "That agent takes no such sub-session in this account now. Work on here, or ask the \
              person."
         }
@@ -179,6 +227,9 @@ pub(super) fn words(refused: impl Into<Refused>, caps: Caps, counts: Counts) -> 
         agent,
         resets_at,
     } = refused.into();
+    if let (SubSessionRefusal::ProviderLimit, Some(agent), Some(limit)) = (refusal, agent, limit) {
+        return full_words(agent, limit);
+    }
     if let Some(words) = agent.and_then(|agent| problem_words(agent, refusal, resets_at)) {
         return words;
     }

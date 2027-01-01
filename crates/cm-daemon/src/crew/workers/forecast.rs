@@ -20,14 +20,19 @@ impl Crew {
         if sign_in.is_second {
             return Vec::new();
         }
-        if let TeamMemberRef::Codex(account) = &sign_in.worker {
-            let mut windows = self.codex_stood(*account, now).windows;
-            windows.retain(|reading| reading.runs_out_at.is_some());
-            windows.sort_by_key(|reading| reading.runs_out_at);
-            return windows;
-        }
-        self.team
-            .forecasts(&sign_in.worker, sign_in.family.as_deref(), now)
+        let family = sign_in.family.as_deref();
+        let mut windows = match &sign_in.worker {
+            TeamMemberRef::Codex(account) => self.codex_stood(*account, now).windows,
+            TeamMemberRef::Antigravity(account) => {
+                self.antigravity_stood(*account, family, now).windows
+            }
+            TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {
+                return self.team.forecasts(&sign_in.worker, family, now);
+            }
+        };
+        windows.retain(|reading| reading.runs_out_at.is_some());
+        windows.sort_by_key(|reading| reading.runs_out_at);
+        windows
     }
 
     /// Each goal that works with `sign_in` hears once per window and reset when one runs out

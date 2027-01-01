@@ -11,6 +11,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::establish::{self, Connection};
+use crate::left_out::LeftOut;
 use crate::options::ConnectOptions;
 
 const OUTBOX_DEPTH: usize = 64;
@@ -26,6 +27,7 @@ pub struct Client {
     pending: Arc<Pending>,
     next_id: AtomicU32,
     events: Mutex<Option<mpsc::Receiver<Event>>>,
+    left_out: LeftOut,
 }
 
 impl Client {
@@ -48,8 +50,10 @@ impl Client {
         let (event_sender, events) = mpsc::channel(EVENT_DEPTH);
         let answers = Arc::clone(&pending);
         tokio::spawn(async move {
+            let left_out = LeftOut::default();
             while let Some(Ok(frame)) = frames.next().await {
-                let Some(Ok(message)) = frame.decode_control::<ServerMessage>() else {
+                let read = || frame.decode_control::<ServerMessage>();
+                let Some(Ok(message)) = left_out.note(method::EventsSubscribe::NAME, read) else {
                     tracing::debug!("ignoring an unexpected frame from the daemon");
                     continue;
                 };
@@ -77,6 +81,7 @@ impl Client {
             pending,
             next_id: AtomicU32::new(1),
             events: Mutex::new(Some(events)),
+            left_out: LeftOut::default(),
         }
     }
 
@@ -89,7 +94,8 @@ impl Client {
         let params = serde_json::to_value(params)
             .map_err(|error| ApiError::invalid_request(error.to_string()))?;
         let result = self.request(M::NAME, params).await?;
-        serde_json::from_value(result).map_err(|error| {
+        let read = self.left_out.note(M::NAME, || M::read(result));
+        read.map_err(|error| {
             ApiError::internal(format!("unexpected answer to {}: {error}", M::NAME))
         })
     }

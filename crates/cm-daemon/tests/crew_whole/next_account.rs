@@ -444,6 +444,8 @@ async fn it_is_turned_off_on_another_computer_whatever_was_brought_there() {
         overwrite: false,
         without_browser: false,
         without_codex_worktrees: false,
+        without_antigravity_worktrees: false,
+        with_antigravity_sign_in: false,
         operation: None,
     };
     let created = whole.cli.call::<method::AccountArchiveCreate>(create).await;

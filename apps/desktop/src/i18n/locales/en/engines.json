@@ -25,14 +25,29 @@
       "needsAuthorization": "Not authorized yet",
       "ended": "Sign-in ended",
       "signedOut": "Not signed in",
-      "api": "Signed in with an API",
       "unsure": "Sign-in unknown"
+    },
+    "with": {
+      "api": "API sign-in",
+      "token": "Token sign-in",
+      "unsure": "Signed in, method unknown"
+    },
+    "terminal": {
+      "api": "Terminals only: API sign-in",
+      "token": "Terminals only: token sign-in"
     },
     "authorizedAs": "Authorized for {email}",
     "noEmail": "The signed-in account",
     "known": {
       "api": "Conversations can’t use Claude Desktop’s API sign-in; sign in with a Claude account for them.",
-      "unsure": "Claude Desktop shows whether it’s signed in once you start a conversation in its Code tab."
+      "unsure": "Claude Desktop shows whether it’s signed in once you start a conversation in its Code tab.",
+      "cli": "To use a Claude account instead, first remove the key from settings.json or the environment.",
+      "terminal": "Conversations can’t read what files like ~/.bashrc set. Put the same settings under env in ~/.claude/settings.json, and conversations can use them.",
+      "declinedKey": "This account has an API key (ANTHROPIC_API_KEY) that you didn’t allow Claude Code to use. To use it, run claude in a terminal, type /config and turn on “Use custom API key”.",
+      "still": {
+        "api": "If this keeps happening, check the key and the gateway’s address in ~/.claude/settings.json or the environment.",
+        "token": "If this keeps happening, check the long-lived token in ~/.claude/settings.json or the environment, and replace it if it has expired."
+      }
     },
     "action": {
       "authorize": "Authorize",
@@ -54,7 +69,9 @@
       "titleCli": "Sign the CLI out of {email}?",
       "bodyDesktop": "Using Desktop again needs a new authorization. Claude Desktop itself stays signed in.",
       "bodyCli": "Using the CLI again needs a new sign-in.",
-      "needsRunning": "Only while the account runs"
+      "needsRunning": "Only while the account runs",
+      "titleCliKind": "Sign out of the CLI’s saved sign-in?",
+      "bodyCliKind": "A key in settings.json or the environment isn’t affected: while it’s there, conversations keep using it."
     },
     "need": {
       "region": "Conversation engine",
@@ -179,8 +196,17 @@
         "both": "Two accounts, both ready",
         "bothUnauthorized": "Two accounts, Desktop not authorized",
         "changed": "Claude Desktop changed its account",
+        "cliApi": "An API only, never an account",
+        "cliApiBefore": "An API, and an account whose sign-in ended",
         "cliEnded": "CLI sign-in ended",
+        "cliEndedKeyDeclined": "CLI sign-in ended, API key declined",
+        "cliEndedTerminal": "CLI sign-in ended, a key in .bashrc only",
+        "cliKeyDeclined": "Nobody signed in, API key declined",
+        "cliKeyUnasked": "An API key Claude Code hasn’t asked about yet",
         "cliOnly": "CLI only",
+        "cliTerminal": "A key in .bashrc only",
+        "cliToken": "A long-lived token",
+        "cliUnsure": "Signed in, method unknown",
         "desktopApi": "Desktop only, with an API",
         "desktopEnded": "Desktop authorization ended",
         "desktopOnly": "Desktop only, not authorized",

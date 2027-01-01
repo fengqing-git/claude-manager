@@ -26,7 +26,7 @@ pub struct CrewTaskRecord {
     pub reference: Option<String>,
     pub member: Option<String>,
     pub member_name: String,
-    /// `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>`.
+    /// As [`TeamWorkerRecord::key`] names it.
     pub worker: String,
     pub worker_name: String,
     pub model: Option<String>,
@@ -141,10 +141,7 @@ impl Store {
         instance: InstanceId,
         provider: Provider,
     ) -> Result<bool, StoreError> {
-        let worker = match provider {
-            Provider::Claude => TeamWorkerRecord::Account(instance),
-            Provider::Codex => TeamWorkerRecord::Codex(instance),
-        };
+        let worker = TeamWorkerRecord::of(instance, provider);
         Ok(self.conn.query_row(
             "SELECT EXISTS (SELECT 1 FROM crew_tasks t JOIN crew_members m ON m.id = t.member_id \
              WHERE t.state <> 'closed' \

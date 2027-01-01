@@ -6,6 +6,8 @@
 
 mod common;
 
+#[path = "disk_move/agy.rs"]
+mod agy;
 #[path = "disk_move/at_random.rs"]
 mod at_random;
 #[path = "disk_move/cut_short.rs"]

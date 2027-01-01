@@ -32,6 +32,19 @@ export function lastUsed(tab: Pick<TerminalTab, 'id' | 'slot'>): number {
   return leftAt.get(tab.id) ?? openedAt(tab.id);
 }
 
+/** Of these tabs, the one in front now, or last; with none in front yet, the one opened last. */
+export function lastInFront<T extends Pick<TerminalTab, 'id' | 'slot'>>(
+  tabs: readonly T[],
+): T | undefined {
+  const { active } = useTerminalStore.getState();
+  const left = [...leftAt.keys()].findLast((id) => tabs.some((tab) => tab.id === id));
+  return (
+    tabs.find((tab) => active[tab.slot] === tab.id) ??
+    tabs.find((tab) => tab.id === left) ??
+    [...tabs].sort((a, b) => lastUsed(b) - lastUsed(a))[0]
+  );
+}
+
 /**
  * What comes on screen when `tab`, which is on it, closes with the others in `closing`: the tab
  * looked at last, else, with none looked at yet, the one after it in the list. One in `leaving`

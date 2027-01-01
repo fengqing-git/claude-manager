@@ -43,6 +43,7 @@ mod tests {
             email,
             plan,
             is_key: false,
+            is_own_service: false,
         };
         let waiting = CodexSignInStep::Waiting {
             user_code: Some("SECRET-CODE".into()),
@@ -64,6 +65,7 @@ mod tests {
                     way: CodexSignInWay::DeviceCode,
                     step: waiting.clone(),
                     started_at: Timestamp::UNIX_EPOCH,
+                    goes_elsewhere: false,
                 }),
             };
             make_nameless(&mut status);

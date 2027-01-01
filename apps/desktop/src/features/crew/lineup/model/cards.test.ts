@@ -7,6 +7,7 @@ import {
   sampleWorkers,
 } from '@/ipc/mock/crew/samples';
 import type { CrewMember, CrewTask, CrewWorker } from '@/ipc/types';
+import type { ShownWorker } from '../../model/signIns';
 import { workerOf } from '../../model/workers';
 import { firstWorker, lookOf } from './cards';
 
@@ -24,7 +25,7 @@ function member(id: string, patch: Partial<CrewMember> = {}): CrewMember {
 
 function look(
   card: CrewMember,
-  patch: Partial<CrewWorker> | null = {},
+  patch: Partial<ShownWorker> | null = {},
   its: readonly CrewTask[] = tasks,
 ) {
   const worker = workerOf(workers, card.worker);
@@ -82,7 +83,7 @@ describe('how a card stands', () => {
     const familyRests = [
       { family: 'Claude/GPT', until, cards: [crewIds.test], others: ['Gemini'] },
     ];
-    const working: Partial<CrewWorker> = { state: 'ready', until: undefined, familyRests };
+    const working: Partial<ShownWorker> = { state: 'ready', until: undefined, familyRests };
     expect(look(member(crewIds.test), working)).toMatchObject({
       state: 'resting',
       waiting: 3,
@@ -120,6 +121,15 @@ describe('how a card stands', () => {
     expect(look(member(crewIds.research), null)).toMatchObject({
       state: 'unavailable',
       line: { kind: 'problem', problem: 'gone' },
+    });
+  });
+
+  it('tells what its sign-in comes to where that has not ended', () => {
+    const out = { state: 'unavailable', problem: 'signed_out', trouble: 'desktop_api' } as const;
+    expect(look(member(crewIds.research), out).line).toEqual({
+      kind: 'problem',
+      problem: 'signed_out',
+      trouble: 'desktop_api',
     });
   });
 
@@ -265,5 +275,13 @@ describe('who a new card starts with', () => {
     const first = firstWorker(workers, [member(crewIds.lead)]);
     expect(first?.name).toBe('Research');
     expect(firstWorker(workers, members)?.name).toBe('Personal');
+  });
+
+  it('is an account’s Antigravity only where nobody else is free', () => {
+    const agy = { ...workers[0], worker: { antigravity: 'x' }, name: 'Agy', state: 'ready' };
+    const first = (others: CrewWorker[]) => firstWorker([agy as CrewWorker, ...others], [])?.name;
+    expect(first(workers)).toBe(firstWorker(workers, [])?.name);
+    const none = workers.map((worker) => ({ ...worker, state: 'unavailable' as const }));
+    expect(first(none)).toBe('Agy');
   });
 });

@@ -10,9 +10,9 @@ const MAX_NAME_CHARS: usize = 40;
 
 /// An account's display name.
 ///
-/// Names are never all digits, never look like a command such as `claudeN` or `codexN`, and never
+/// Names are never all digits, never look like a command such as `claudeN` or `agyN`, and never
 /// parse as a UUID, so an [`InstanceRef`](crate::InstanceRef) always resolves unambiguously. One
-/// given before `codexN` was a command stays ([`InstanceName::kept`]). Uniqueness
+/// given before `codexN` or `agyN` was a command stays ([`InstanceName::kept`]). Uniqueness
 /// (case-insensitive) is enforced by the store.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "string"))]
@@ -30,7 +30,7 @@ impl InstanceName {
     }
 
     /// Validates a name an account has already, as a file or the database says it: it may look
-    /// like `codexN`, from before that was a command.
+    /// like `codexN` or `agyN`, from before that was a command.
     pub fn kept(input: &str) -> Result<Self, ValidationError> {
         let name = check_display_name(input)?;
         let problem = if name.chars().all(|c| c.is_ascii_digit()) {
@@ -173,6 +173,7 @@ mod tests {
         assert_eq!(problem("claude0"), Some(NameProblem::LooksLikeCommand));
         assert_eq!(problem("codex2"), Some(NameProblem::LooksLikeCommand));
         assert_eq!(problem("CODEX07"), Some(NameProblem::LooksLikeCommand));
+        assert_eq!(problem("agy2"), Some(NameProblem::LooksLikeCommand));
         assert!(InstanceName::parse("codex").is_ok() && InstanceName::parse("codex 2").is_ok());
         assert_eq!(
             problem("0192f7a0-0000-7000-8000-000000000000"),
@@ -198,7 +199,7 @@ mod tests {
 
     #[test]
     fn a_name_from_before_codex_had_commands_is_still_read() {
-        for text in ["codex2", "Codex12"] {
+        for text in ["codex2", "Codex12", "agy2"] {
             assert!(InstanceName::parse(text).is_err());
             let name = InstanceName::kept(text).unwrap();
             assert_eq!(name.as_str(), text);

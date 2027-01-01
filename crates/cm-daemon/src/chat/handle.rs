@@ -105,6 +105,8 @@ pub(crate) enum ClaudeStuck {
     TrustPrompt,
     /// It asks whether to turn on Code Mode, which is the person's to answer.
     CodeMode,
+    /// It asks whether to work with the API key that is set, which is the person's to answer.
+    ApiKey,
     /// Its plugin did not say `hello` in time after its terminal opened.
     NotReady,
     /// Its own tools did not get ready, and without them it is not started.
@@ -161,11 +163,16 @@ pub(crate) struct RunnerStatus {
     pub(crate) is_linked: bool,
     /// The daemon's own `claude` that could not get going by itself (`runner::lead_start`).
     pub(crate) stuck: Option<ClaudeStuck>,
+    /// The daemon's own `claude` asks whose the conversation it took up is, and that is left to a
+    /// person (`runner::account_switch`): nothing went in, its plugin linked or not.
+    pub(crate) asks_whose: bool,
     /// What its terminal last showed, when its `claude` ended before its plugin said `hello`: why
     /// it would not start. Of Codex, what its server said as it did not open the conversation.
     pub(crate) last_words: Option<String>,
     /// Its Claude Code compacts the conversation.
     pub(crate) is_compacting: bool,
+    /// Its `claude` is being started again, for full access or another sign-in.
+    pub(crate) is_relaunching: bool,
     /// `/clear` ran and nothing was said since: `chat` is still the conversation it left.
     pub(crate) is_cleared: bool,
     /// The conversation now, the latest after a `/clear`.

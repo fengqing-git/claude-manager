@@ -1,16 +1,26 @@
 // How each agent of an account stands, at the head of its settings: in the same words for all.
 import type { TFunction } from 'i18next';
+import {
+  agyProblem,
+  agyStage,
+  agyStatusOf,
+  isComingUp as isLinuxComingUp,
+  isSigningIn,
+} from '@/features/agyAccount/agyModel';
+import { agyProblemState, agyWay, agyWho } from '@/features/agyAccount/agyText';
 import { codexStage, codexStatusOf, isComingUp } from '@/features/codexAccount/codexModel';
 import { codexWho, planName } from '@/features/codexAccount/codexText';
 import { isOver, latestOf } from '@/features/engines/authorizations';
 import {
   CLAUDE_ENGINES,
+  cliSignInKind,
   desktopSignInOf,
   enginesOf,
   resolveEngine,
+  terminalSignInOf,
 } from '@/features/engines/engineModel';
-import { engineWho } from '@/features/engines/engineText';
-import type { EngineAuthorization, InstanceView, Provider } from '@/ipc/types';
+import { engineWho, signInKindText } from '@/features/engines/engineText';
+import type { ClaudeEngines, EngineAuthorization, InstanceView, Provider } from '@/ipc/types';
 import type { StatusTone } from '@/ui/StatusDot';
 
 const TONES = {
@@ -26,6 +36,7 @@ const TONES = {
   ended: 'warn',
   leftBehind: 'off',
   unsure: 'off',
+  unusable: 'warn',
 } as const satisfies Record<string, StatusTone>;
 
 type State = keyof typeof TONES;
@@ -38,6 +49,8 @@ interface Found {
   way?: string;
   /** How far its installation is, in percent. */
   percent?: number;
+  /** What keeps it from working, in place of `state`. */
+  problem?: { text: string; tone: StatusTone } | null;
 }
 
 export interface ProviderStanding {
@@ -53,6 +66,17 @@ export interface Known {
   view: InstanceView;
   /** Those of Claude's sign-ins under way, of all accounts. */
   authorizations: readonly EngineAuthorization[];
+}
+
+/** What works without an account, though not for its conversations; null where nothing does. */
+function unusable(t: TFunction, engines: ClaudeEngines): Found | null {
+  const cli = t('engine.name.cli');
+  const kind = cliSignInKind(engines);
+  if (kind) return { state: 'unusable', who: signInKindText(t, kind), way: cli };
+  const terminal = terminalSignInOf(engines);
+  if (terminal) return { state: 'unusable', who: t(`engine.terminal.${terminal}`), way: cli };
+  if (desktopSignInOf(engines) !== 'api') return null;
+  return { state: 'unusable', who: signInKindText(t, 'api'), way: t('engine.name.desktop') };
 }
 
 /** By the sign-in its conversations work with, which is one of two. */
@@ -71,6 +95,8 @@ function claude(t: TFunction, { view, authorizations }: Known): Found {
   if (isUnderWay) return { ...named, state: 'signingIn' };
   if (engine.state === 'needs_authorization') return { ...named, state: 'needsAuthorization' };
   if (engine.state === 'ended') return { ...named, state: 'ended' };
+  const known = unusable(t, engines);
+  if (known) return known;
   const isUnsure = instance.engine !== 'cli' && desktopSignInOf(engines) === 'unsure';
   return { state: isUnsure ? 'unsure' : 'signedOut' };
 }
@@ -107,14 +133,56 @@ function codex(t: TFunction, { view }: Known): Found {
   }
 }
 
-const FINDS: Record<Provider, (t: TFunction, known: Known) => Found> = { claude, codex };
+function antigravity(t: TFunction, { view }: Known): Found {
+  const { setup, signIn } = agyStatusOf(view);
+  const who = agyWho(t, signIn);
+  // Whom a key goes to can be long, and is what may be cut short.
+  const named =
+    signIn.kind === 'apiKey' && signIn.host
+      ? { who: signIn.host, way: who ?? undefined }
+      : who
+        ? { who, way: agyWay(signIn) }
+        : {};
+  const stage = agyStage(view);
+  switch (stage) {
+    case 'waiting':
+      if (isLinuxComingUp(view)) return { state: 'preparing' };
+      return { state: signIn.kind === 'leftBehind' ? 'leftBehind' : 'waiting' };
+    case 'installing':
+      return {
+        state: 'installing',
+        ...(setup.kind === 'installing' && { percent: setup.percent }),
+      };
+    case 'failed':
+      return { state: 'notInstalled' };
+    case 'down':
+      return { ...named, state: 'notStarted' };
+    case 'none':
+      return { state: 'unsure' };
+    default:
+      break;
+  }
+  if (isSigningIn(view)) return { ...named, state: 'signingIn' };
+  const state = stage === 'apiKey' || stage === 'account' ? 'signedIn' : stage;
+  return { ...named, state, problem: agyProblem(view) && agyProblemState(t, view) };
+}
+
+const FINDS: Record<Provider, (t: TFunction, known: Known) => Found> = {
+  claude,
+  codex,
+  antigravity,
+};
 
 export function providerStanding(t: TFunction, known: Known, provider: Provider): ProviderStanding {
-  const { state, who, way, percent } = FINDS[provider](t, known);
+  const { state, who, way, percent, problem } = FINDS[provider](t, known);
   return {
-    state: { text: t(`accountSettings.provider.state.${state}`), tone: TONES[state], percent },
+    state: problem ?? {
+      text: t(`accountSettings.provider.state.${state}`),
+      tone: TONES[state],
+      percent,
+    },
     detail: who ?? t(`accountSettings.provider.about.${provider}`),
     way: who ? way : undefined,
-    isSettled: state === 'signedIn' || state === 'unsure',
+    isSettled: !problem && (state === 'signedIn' || state === 'unsure'),
   };
 }

@@ -1,6 +1,8 @@
 // `/compact` and `/review` in a conversation with Codex of the preview: what a message has it do
 // instead of being said, and what a review goes through.
+import { takesCommands } from '@/features/claudeChat/provider';
 import { isAgentCommand, namesSkill } from '@/features/claudeChat/slash/agentCommand';
+import type { Provider } from '@/gen/proto';
 import { ran } from './codexCards';
 import type { Step } from './codexSteps';
 import { CODEX_COMMANDS } from './desktopFrame';
@@ -15,7 +17,8 @@ export function orderIn(text: string, images: number): Order | null {
 }
 
 /** Whether only a turn of its own does it: a turn that runs takes neither a command nor a skill. */
-export function needsOwnTurn(text: string, images: number): boolean {
+export function needsOwnTurn(provider: Provider, text: string, images: number): boolean {
+  if (takesCommands(provider)) return isAgentCommand(provider, text);
   return orderIn(text, images) !== null || namesSkill(CODEX_COMMANDS, text);
 }
 

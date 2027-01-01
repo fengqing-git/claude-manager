@@ -217,7 +217,7 @@ pub use voice::{
     VOICE_SINGLE_MODIFIER_KEYS, VOICE_STYLE_LIGHT, VOICE_STYLE_PROMPT, VOICE_STYLE_RAW,
     VOICE_WINDOWS_MODIFIERS, VoiceAsr, VoiceHotkey, VoiceHotkeyKind, VoiceLlm, VoiceLlmProtocol,
     VoiceMode, VoiceOutputLanguage, VoicePart, VoicePreferences, VoiceProxy, VoiceStyle,
-    VoiceTemperature,
+    VoiceTemperature, is_service_url,
 };
 pub use wallpaper::{WallpaperFit, WallpaperPreferences};
 

@@ -16,7 +16,7 @@ use std::fmt;
 mod files;
 mod install;
 #[cfg(all(test, unix))]
-mod install_tests;
+pub(crate) mod install_tests;
 mod keep;
 mod ready;
 mod release;
@@ -28,7 +28,9 @@ mod settings;
 mod settings_tests;
 mod state;
 
-pub(crate) use self::keep::spawn;
+pub(crate) use self::files::{FUNCTIONS as FILE_FUNCTIONS, NOTE as FILE_NOTE};
+pub(crate) use self::install::{Ended, STOP, end, run};
+pub(crate) use self::keep::{HEAD_START, its_turn, spawn};
 pub(crate) use self::ready::{ready, remove, rest};
 pub(crate) use self::release::VERSION;
 pub(crate) use self::settings::set_servers;

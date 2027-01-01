@@ -46,13 +46,14 @@ function accounts(
   }));
 }
 
-/** The overview of these accounts, and what was asked of the daemon about each's quota. */
+/** The overview of these accounts, and what was asked of the daemon about each. */
 async function overview(views: InstanceView[], readAgo = 3 * 60 * MINUTE) {
   const connection: MockConnection = createMockConnection({ live: false, latency: 0 });
   const { client } = connection;
   const real = client.call.bind(client);
   const readAt = new Map<InstanceId, number>();
   const refreshed: InstanceId[] = [];
+  const read: InstanceId[] = [];
   const looked = new Set<InstanceId>();
   let isAnswering = true;
   client.call = (async (method: string, params: { instance: InstanceId }) => {
@@ -78,6 +79,11 @@ async function overview(views: InstanceView[], readAgo = 3 * 60 * MINUTE) {
       readAt.set(params.instance, Date.now());
       return codexCase('signedIn', new Date().toISOString());
     }
+    if (method === 'engine.refresh') {
+      read.push(params.instance);
+      if (!isAnswering) throw new Error('its Linux did not answer');
+      return { cli: { state: 'signed_out' }, desktop: { state: 'signed_out' } };
+    }
     return real(method as 'chat.hello', params as never);
   }) as typeof client.call;
   // The list that comes with the connection would show the sample's accounts first.
@@ -97,6 +103,7 @@ async function overview(views: InstanceView[], readAgo = 3 * 60 * MINUTE) {
   return {
     ...rendered,
     refreshed,
+    read,
     fail: () => {
       isAnswering = false;
     },
@@ -200,5 +207,45 @@ describe('whose quota is asked for on the overview', () => {
     await settle();
     expect(refreshed).toEqual(['account-1']);
     expect(screen.getAllByText('3 小時前讀取')).toHaveLength(2);
+  });
+});
+
+describe('whose sign-ins are read on the overview', () => {
+  it('are those of one of ten accounts: the one somebody points at', async () => {
+    const { user, read } = await overview(accounts(10));
+    await settle();
+    expect(read).toEqual([]);
+    await user.hover(row(7));
+    await waitFor(() => expect(read).toEqual(['account-7']));
+    await user.hover(row(2));
+    await waitFor(() => expect(read).toEqual(['account-7', 'account-2']));
+  });
+
+  it('are those of the only running account with Claude, with nobody pointing at it', async () => {
+    // The second is off, the third has Codex alone.
+    const views = accounts(3).map(
+      ({ instance, status }, index): InstanceView => ({
+        instance: { ...instance, hasClaude: index !== 2 },
+        status: { ...status, state: { kind: index === 1 ? 'stopped' : 'running' } },
+      }),
+    );
+    const { user, read } = await overview(views);
+    await waitFor(() => expect(read).toEqual(['account-1']));
+    // Pointing at one there is nothing to read of leaves it at that.
+    await user.hover(row(2));
+    await settle();
+    await user.hover(row(3));
+    await settle();
+    expect(read).toEqual(['account-1']);
+  });
+
+  it('are read whatever its Codex says, and nothing is said where nobody answers', async () => {
+    const { user, read, fail } = await overview(accounts(2, { codex: 'signedInKey' }));
+    fail();
+    await user.hover(row(1));
+    await waitFor(() => expect(read).toEqual(['account-1']));
+    await settle();
+    expect(read).toEqual(['account-1']);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

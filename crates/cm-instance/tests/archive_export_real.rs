@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use cm_instance::{
     DataPaths, Deps, ExitStatus, HostAccount, InstanceRuntime, InstanceSpec, ProxyConfig,
-    Resources, SessionCommand, SessionEvent, SessionRequest, SessionSharing, StopMode,
+    Resources, SessionCommand, SessionEvent, SessionRequest, SessionSharing, StopMode, WhoseAgy,
 };
 use cm_vm::image::{ImageCache, ImageSource};
 use cm_vm::qemu::QemuHypervisor;
@@ -143,6 +143,7 @@ fn runtime(root: &Path, id: Uuid, proxy: ProxyConfig) -> Result<InstanceRuntime>
             build_place: Default::default(),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             claude_version: None,
             guest_browser: false,
             projects: Vec::new(),
@@ -344,7 +345,13 @@ async fn acceptance(root: &Path, report: &mut Value) -> Result<()> {
     private_dir(&workspace)?;
     phase(root, report, "isolated_export")?;
     let clean = source
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &|_| true)
+        .export_disk_without_sessions(
+            workspace,
+            &CancellationToken::new(),
+            None,
+            WhoseAgy::Ours,
+            &|_| true,
+        )
         .await
         .map_err(|_| {
             if let Ok(bytes) = fs::read(root.join("export/output/report.json"))

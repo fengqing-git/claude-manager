@@ -31,7 +31,10 @@ use cm_proto::{
     AgentCli, AgentModel, AgentOptions, AgentOptionsQuery, DetectedHostAgent, HostAgent,
     HostAgentKind, HostAgentTarget, NewHostAgent, TeamChangedFile, UpdateHostAgent,
 };
-use cm_proto::{ArrangeProjects, ConversationIndex, ConversationIndexChanged, LinkConversation};
+use cm_proto::{
+    ArrangeProjects, ConversationIndex, ConversationIndexChanged, FillInLinks, KeptLink,
+    LinkConversation,
+};
 use cm_proto::{
     AuthorizeEngine, DeclineEngineOffer, EngineAuthorizationTarget, SignOutEngine, SubmitEngineCode,
 };
@@ -71,6 +74,10 @@ use cm_proto::{GuardItem, GuardTarget};
 use cm_proto::{HostControlStatus, McpServerTarget, McpServers, NewMcpServer, SetMcpEnabled};
 use cm_proto::{HostUsage, InstanceQuota, InstanceUsage, LinuxUsage, QuotaWindow, UsageQuery};
 use cm_proto::{NewPortForward, PortForward, PortForwardTarget, PortInterface, UpdatePortForward};
+use cm_proto::{
+    ProviderModels, ProviderQuota, ProviderStatus, ProviderTarget, SaveProviderInstructions,
+    SetProviderChatLimit, SignInToProvider, SubmitProviderCode,
+};
 use cm_proto::{TeamTaskTools, TeamTaskToolsOpened};
 use cm_proto::{UpdateFile, UpdateStatus};
 use ts_rs::{Config, TS};
@@ -114,10 +121,19 @@ fn exports_typescript_bindings() {
     export::<DeclineEngineOffer>(&config, write);
     export::<AddProvider>(&config, write);
     export::<RemoveProvider>(&config, write);
+    export::<cm_proto::ProviderRemoved>(&config, write);
     export::<SignInToCodex>(&config, write);
     export::<CodexStatus>(&config, write);
     export::<CodexModels>(&config, write);
     export::<CodexQuota>(&config, write);
+    export::<ProviderTarget>(&config, write);
+    export::<SignInToProvider>(&config, write);
+    export::<SubmitProviderCode>(&config, write);
+    export::<SetProviderChatLimit>(&config, write);
+    export::<SaveProviderInstructions>(&config, write);
+    export::<ProviderStatus>(&config, write);
+    export::<ProviderModels>(&config, write);
+    export::<ProviderQuota>(&config, write);
     export::<SubmitEngineCode>(&config, write);
     export::<RemoveBrowserLocalService>(&config, write);
     export::<SystemStatus>(&config, write);
@@ -263,6 +279,8 @@ fn exports_typescript_bindings() {
     export::<ConversationIndexChanged>(&config, write);
     export::<ArrangeProjects>(&config, write);
     export::<LinkConversation>(&config, write);
+    export::<FillInLinks>(&config, write);
+    export::<KeptLink>(&config, write);
     export::<RenameConversation>(&config, write);
     export::<PinConversation>(&config, write);
     export::<DeleteConversation>(&config, write);

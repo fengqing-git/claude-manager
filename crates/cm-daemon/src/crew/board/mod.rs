@@ -180,6 +180,8 @@ pub(super) struct Run {
     pub(super) began: Instant,
     /// Whose limits and troubles are its.
     pub(super) sign_in: super::workers::SignIn,
+    /// It began with its account's plan: a limit it meets is the plan's.
+    pub(super) is_on_plan: bool,
     /// Its program is up.
     pub(super) is_started: bool,
     /// Its conversation took in what the run began with.

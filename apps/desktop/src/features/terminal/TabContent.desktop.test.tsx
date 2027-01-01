@@ -19,14 +19,9 @@ import { applyChatHostEvent, holdChatHost, resetChatHosts } from './chatHosts';
 import { duplicateConversation } from './conversationActions';
 import { liveHost } from './heldTestKit';
 import { TabContent } from './TabContent';
-import { closeTabByPerson as closeTab } from './tabActions';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 vi.mock('./TerminalView', () => ({ TerminalView: () => <div data-testid="terminal" /> }));
-vi.mock('./tabActions', async (original) => ({
-  ...(await original<typeof import('./tabActions')>()),
-  closeTabByPerson: vi.fn(),
-}));
 vi.mock('./conversationActions', async (original) => ({
   ...(await original<typeof import('./conversationActions')>()),
   duplicateConversation: vi.fn(() => null),
@@ -114,7 +109,6 @@ afterEach(() => {
   toastQueue.clear();
   vi.mocked(restartTab).mockClear();
   vi.mocked(duplicateConversation).mockClear();
-  vi.mocked(closeTab).mockClear();
 });
 
 describe('a tab whose conversation is in Claude Desktop', () => {
@@ -258,7 +252,7 @@ describe('a tab whose conversation is in Claude Desktop', () => {
   it('closes from its own button', async () => {
     const { id, user, unmount } = await wentToDesktop({ isOpen: false });
     await user.click(await screen.findByRole('button', { name: '關閉' }));
-    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+    expect(useTerminalStore.getState().tabs[id]).toBeUndefined();
     unmount();
   });
 });

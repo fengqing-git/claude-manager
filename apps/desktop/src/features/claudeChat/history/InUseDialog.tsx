@@ -11,6 +11,7 @@ import { useFormat } from '@/lib/useFormat';
 import { ChatButton } from '../kit/ChatButton';
 import dialogStyles from '../kit/ConfirmDialog.module.css';
 import { ICON_SM } from '../kit/icons';
+import { providerName, type SaidProvider } from '../provider';
 import styles from './InUseDialog.module.css';
 
 /**
@@ -73,11 +74,14 @@ function useWayThere(places: readonly OpenPlace[]): { chat: ChatRef; name: strin
  */
 export function InUseDialog({
   places,
+  provider,
   onFork,
   onTakeOver,
   onDismiss,
 }: {
   places: readonly OpenPlace[] | null;
+  /** Whom the conversation is with. */
+  provider: SaidProvider;
   onFork: () => void;
   onTakeOver: () => void;
   onDismiss: () => void;
@@ -87,9 +91,9 @@ export function InUseDialog({
   const bodyId = useId();
   const noteId = useId();
   // Kept while the dialog goes, so its words don't change on the way out.
-  const last = useRef(places);
-  if (places) last.current = places;
-  const shown = last.current ?? [];
+  const last = useRef({ places, provider });
+  if (places) last.current = { places, provider };
+  const shown = last.current.places ?? [];
   const busy = shown.filter((place) => place.busy);
   const named = busy.length > 0 ? busy : shown;
   const there = useWayThere(named);
@@ -100,6 +104,7 @@ export function InUseDialog({
     : joinedCjk(
         t(`chat.history.inUse.${busy.length > 0 ? 'busyTitle' : 'title'}`, {
           place: placeNames(named),
+          name: providerName(last.current.provider),
         }),
       );
   const isUnsure = shown.some((place) => place.isUnsure);

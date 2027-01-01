@@ -12,7 +12,7 @@ use jiff::{SignedDuration, Timestamp};
 use super::alerts::codex_kind;
 
 /// How long a window counts that says no reset, as Claude's do.
-const UNDATED: SignedDuration = SignedDuration::from_mins(30);
+pub(super) const UNDATED: SignedDuration = SignedDuration::from_mins(30);
 
 pub(crate) fn standing_of(status: &CodexStatus) -> CodexStanding {
     match (&status.setup, &status.sign_in) {
@@ -40,6 +40,7 @@ pub(super) fn codex_of(
             email,
             plan,
             is_key,
+            ..
         } => (email.as_deref(), plan.as_deref(), *is_key),
         CodexSignIn::Ended { email } => (email.as_deref(), None, false),
         CodexSignIn::Unread
@@ -129,7 +130,7 @@ fn quota_of(quota: &CodexQuota, now: Timestamp) -> AccountQuota {
 }
 
 /// One of a length that has no line of its own goes by the week's, as it does for the crew.
-fn is_nearly_full(window: &QuotaWindow) -> bool {
+pub(super) fn is_nearly_full(window: &QuotaWindow) -> bool {
     let line = window.span.nearly_full_percent();
     window
         .used_percent

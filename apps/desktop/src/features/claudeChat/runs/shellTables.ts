@@ -71,7 +71,7 @@ export const CHANGERS = new Set([
   ...['robocopy', 'xcopy', 'fuser', 'softwareupdate', 'pmset', 'dscacheutil', 'pacman', 'screen'],
   ...['su', 'runuser', 'chroot', 'unshare', 'nsenter', 'wsl', 'alembic'],
   ...['mail', 'mailx', 'sendmail', 'msmtp', 'mutt', 'swaks'],
-  ...['claude', 'codex', 'gemini', 'aider', 'opencode', 'cursor-agent'],
+  ...['claude', 'codex', 'agy', 'gemini', 'aider', 'opencode', 'cursor-agent'],
   ...['nc', 'ncat', 'netcat', 'socat', 'telnet', 'ssh-copy-id'],
   ...['aws', 'gcloud', 'az', 'gsutil', 's3cmd', 'rclone', 'fly', 'flyctl', 'vercel', 'netlify'],
   ...['wrangler', 'heroku', 'firebase', 'supabase', 'railway', 'doctl', 'hcloud', 'stripe'],

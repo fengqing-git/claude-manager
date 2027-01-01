@@ -100,10 +100,13 @@ describe('BuildPlacePicker', () => {
     expect(within(menu).queryByText(/Mac/)).toBeNull();
   });
 
-  it('is the same choice in a conversation with Codex', async () => {
+  it.each([
+    ['Codex', 'codex'],
+    ['Antigravity', 'antigravity'],
+  ] as const)('is the same choice in a conversation with %s', async (_, provider) => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const work = await slotOf('Work', connection);
-    openTab(work.instance.slot, 'codex');
+    openTab(work.instance.slot, provider);
     const { user } = renderWithProviders(<Picker />, { connection });
     await user.click(await screen.findByRole('button', { name: '硬體加速' }));
     await user.click(await screen.findByRole('menuitemradio', { name: '沙箱隔離' }));

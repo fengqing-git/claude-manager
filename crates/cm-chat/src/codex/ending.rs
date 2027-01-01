@@ -8,6 +8,7 @@ use cm_chat_proto::{FileChange, ItemBody, TurnEndReason, TurnTokens, notice};
 use serde_json::Value;
 
 use super::CodexRefusal;
+use super::address::without_address;
 use super::rows::Row;
 use super::wire::{seconds, text};
 use crate::conversation::limit::params_of;
@@ -271,7 +272,7 @@ fn has_any(said: &str, phrases: &[&str]) -> bool {
 }
 
 fn shown(words: &str) -> String {
-    cut_chars(words, MAX_WORDS).to_owned()
+    cut_chars(&without_address(words), MAX_WORDS).to_owned()
 }
 
 fn failed(turn: &Value, heard: &Heard) -> ItemBody {
@@ -351,7 +352,7 @@ mod tests {
         for (info, message, kind) in [
             (
                 json!({ "httpConnectionFailed": { "httpStatusCode": 401 } }),
-                "unexpected status 401 Unauthorized: made up by the test bed, url: http://127.0.0.1:8123/v1/responses",
+                "unexpected status 401 Unauthorized: made up by the test bed",
                 "API Error: 401",
             ),
             (json!("unauthorized"), SIGN_IN_OVER, "API Error: 401"),
@@ -392,6 +393,30 @@ mod tests {
             ),
         ] {
             assert_eq!(detail(&info, message), format!("{kind} · {message}"));
+        }
+    }
+
+    #[test]
+    fn leaves_out_the_address_of_the_service() {
+        let refused = json!({ "httpConnectionFailed": { "httpStatusCode": 401 } });
+        for (info, message, said) in [
+            (
+                &refused,
+                "unexpected status 401 Unauthorized: no such key, url: https://relay.example.com/v1/responses",
+                "API Error: 401 · unexpected status 401 Unauthorized: no such key",
+            ),
+            (
+                &refused,
+                "unexpected status 401 Unauthorized: no such key, url: https://relay.example.com/v1/responses, request id: 7",
+                "API Error: 401 · unexpected status 401 Unauthorized: no such key, request id: 7",
+            ),
+            (
+                &json!("other"),
+                "stream disconnected before completion: error sending request for url (https://relay.example.com/v1/responses)",
+                "Connection lost · stream disconnected before completion: error sending request",
+            ),
+        ] {
+            assert_eq!(detail(info, message), said);
         }
     }
 

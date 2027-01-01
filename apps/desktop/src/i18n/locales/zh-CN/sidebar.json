@@ -16,7 +16,8 @@
       "phone": "手机",
       "pluginOpened": "插件“{name}”开的",
       "atTerminal": "在电脑的终端等你",
-      "movedToTerminal": "已转到电脑的终端"
+      "movedToTerminal": "已转到电脑的终端",
+      "terminalFailed": "终端无法打开"
     },
     "chatTask": {
       "label": "{kind}“{title}”",
@@ -132,8 +133,10 @@
         "title": "要开启 {count, plural, other {# 个对话}}吗？",
         "titleWith": "要开启 {count, plural, other {# 个 {name} 对话}}吗？",
         "titleElsewhere": "{count, plural, other {# 个对话}}正在别处开着",
-        "each": "每个对话都会运行一个 Claude Code 程序，占用一些内存。它们会一个接一个地开启，中途可以停下。",
+        "each": "每个对话都会运行一个 {program} 程序，占用一些内存。它们会一个接一个地开启，中途可以停下。",
         "eachWith": "每个和 {name} 的对话都会运行一个 {program} 程序，占用一些内存。对话会一个接一个地开启，中途可以停下。",
+        "eachOwn": "每个对话都会运行一个自己的程序，占用一些内存。它们会一个接一个地开启，中途可以停下。",
+        "eachOwnWith": "{names} 的对话，每个都会运行一个自己的程序，占用一些内存。对话会一个接一个地开启，中途可以停下。",
         "inTurn": "对话会一个接一个地开启，中途可以停下。",
         "start": "“{name}”的沙箱没有在运行，会先启动它，可能要等一会儿。",
         "takeOver": "另外 {count, plural, other {# 个}}正在别处开着，在这里也继续",

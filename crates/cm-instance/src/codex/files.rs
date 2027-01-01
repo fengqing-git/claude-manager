@@ -6,9 +6,9 @@ use cm_guest::{GuestClient, Output, RunOpts};
 
 use crate::error::{InstanceError, Result, excerpt};
 
-pub(super) const FUNCTIONS: &str = concat!(include_str!("common.sh"), include_str!("files.sh"));
+pub(crate) const FUNCTIONS: &str = concat!(include_str!("common.sh"), include_str!("files.sh"));
 /// By this line `common.sh` knows our own files.
-pub(super) const NOTE: &str =
+pub(crate) const NOTE: &str =
     "# Written by Claude Manager at every start; changes are overwritten.\n";
 const TIMEOUT: Duration = Duration::from_secs(60);
 

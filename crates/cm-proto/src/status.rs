@@ -9,6 +9,7 @@ use crate::disk_location::DiskMissing;
 use crate::disk_move::{DiskMoveStage, OldDisk};
 use crate::error::ApiError;
 use crate::handshake::ClientKind;
+use crate::provider_account::ProviderStatus;
 use crate::proxy::ProxyHealth;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +153,15 @@ pub struct InstanceStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub codex: Option<CodexStatus>,
+    /// The account's other agents as last seen, Linux stopped or not: one for each it has beside
+    /// Claude and Codex.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::lenient::known"
+    )]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ProviderStatus>>", optional))]
+    pub providers: Vec<ProviderStatus>,
 }
 
 /// Which Claude Code runs in the account's Linux, and the release this start holds it to.
@@ -222,6 +232,7 @@ impl InstanceStatus {
             claude_code: None,
             engines: None,
             codex: None,
+            providers: Vec::new(),
         }
     }
 

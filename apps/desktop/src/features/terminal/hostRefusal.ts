@@ -3,7 +3,7 @@
 // host whose terminal did not.
 import { create } from 'zustand';
 import { refusedEngine } from '@/features/engines/engineRefusal';
-import type { ApiError, ChatHost } from '@/ipc/types';
+import type { ApiError, ChatHost, ErrorCode } from '@/ipc/types';
 import { onHeldHostChange } from './chatHosts';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
@@ -38,12 +38,21 @@ export function useEngineRefusal(
   return tab.phase === 'exited' || tab.phase === 'failed' ? told : null;
 }
 
+/** What only the person can put right, or say yes to, where the tab's own page asks for it. */
+const ASKED_OF_PERSON: readonly ErrorCode[] = [
+  'codex_signed_out',
+  'provider_signed_out',
+  'provider_key_refused',
+  'provider_folder_not_trusted',
+];
+
 /**
- * Whether the tab could not start because the account is not signed in to Codex. Its failure says
- * so and signs in, so it is none of the refusals above, which Claude's panel answers.
+ * Whether the tab could not start for something its page asks of the person, such as signing in to
+ * its agent. That is none of the refusals above, which Claude's panel answers.
  */
-export function needsCodexSignIn(tab: Pick<TerminalTab, 'phase' | 'error'> | null): boolean {
-  return tab?.phase === 'failed' && tab.error?.code === 'codex_signed_out';
+export function waitsForPerson(tab: Pick<TerminalTab, 'phase' | 'error'> | null): boolean {
+  if (tab?.phase !== 'failed' || !tab.error) return false;
+  return ASKED_OF_PERSON.includes(tab.error.code);
 }
 
 /** Forgets what was told of tabs that are gone. */

@@ -3,11 +3,13 @@
 //! answering with the events and items a Claude conversation has, so that no viewer needs to know
 //! which of the two it shows.
 
+mod address;
 mod approval;
 mod asking;
 mod controls;
 mod conversation;
 mod effects;
+mod elicited;
 mod ending;
 mod in_passing;
 mod input;
@@ -25,6 +27,7 @@ mod waited;
 mod wire;
 mod words;
 
+pub use address::{without_address, without_address_in_answer};
 pub use approval::folder_as_here;
 pub use controls::MODES;
 pub use conversation::{CARD_WORDS, CodexConversation};

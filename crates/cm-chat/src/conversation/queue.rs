@@ -113,6 +113,13 @@ impl Queue {
         self.insert(at, entry)
     }
 
+    /// The same where another kind may stand before one of its own, which it is behind as well.
+    pub(crate) fn push_behind_own(&mut self, entry: Entry) -> u8 {
+        let is_ahead = |waiting: &Entry| waiting.rank() <= entry.rank();
+        let last = self.entries.iter().rposition(is_ahead);
+        self.insert(last.map_or(0, |at| at + 1), entry)
+    }
+
     /// Puts a message at `at`; its place, from 1.
     pub(crate) fn insert(&mut self, at: usize, entry: Entry) -> u8 {
         self.entries.insert(at, entry);
@@ -146,6 +153,14 @@ impl Queue {
     pub(crate) fn bring_forward(&mut self, stays: impl Fn(&Entry) -> bool) {
         for entry in &mut self.entries {
             entry.is_next_step |= entry.is_person && !stays(entry);
+        }
+        self.entries.sort_by_key(Entry::rank);
+    }
+
+    /// The same for the daemon's, which wait for a turn's end only while they wait for the person.
+    pub(crate) fn bring_daemons_forward(&mut self) {
+        for entry in &mut self.entries {
+            entry.is_next_step |= !entry.is_person;
         }
         self.entries.sort_by_key(Entry::rank);
     }
@@ -202,6 +217,35 @@ impl Queue {
     pub(crate) fn hold_daemons(&mut self) {
         for entry in &mut self.entries {
             entry.is_held |= entry.rank() == 1;
+        }
+    }
+
+    /// What is held stands behind all else, which goes meanwhile, and what the daemon said since
+    /// stays behind that.
+    pub(crate) fn put_held_last(&mut self) {
+        let has_held = self.entries.iter().any(|entry| entry.is_held);
+        self.entries
+            .sort_by_key(|entry| entry.is_held || (has_held && !entry.is_person));
+    }
+
+    /// All of the person's waits for them, what was for the next step too: there is none.
+    pub(crate) fn hold_persons(&mut self) {
+        for entry in &mut self.entries {
+            entry.is_next_step &= !entry.is_person;
+        }
+        self.entries.sort_by_key(Entry::rank);
+        self.hold();
+    }
+
+    /// All there is waits for the person: theirs until it is sent again, the daemon's for their
+    /// next word.
+    pub(crate) fn hold_for_word(&mut self) {
+        for entry in &mut self.entries {
+            entry.is_held |= !entry.is_person;
+            entry.is_next_step &= !entry.is_person;
+        }
+        if let Some(first) = self.entries.iter_mut().find(|entry| entry.is_person) {
+            first.is_failed = true;
         }
     }
 
@@ -308,6 +352,16 @@ impl Queue {
         let is_ahead = |waiting: &&Entry| {
             waiting.rank() < rank || (waiting.rank() == rank && waiting.in_vain > 0)
         };
+        let at = self.entries.iter().take_while(is_ahead).count();
+        self.entries.splice(at..at, entries);
+    }
+
+    /// The same, however often any of them was entered.
+    pub(crate) fn put_before_own(&mut self, entries: Vec<Entry>) {
+        let Some(rank) = entries.first().map(Entry::rank) else {
+            return;
+        };
+        let is_ahead = |waiting: &&Entry| waiting.rank() < rank;
         let at = self.entries.iter().take_while(is_ahead).count();
         self.entries.splice(at..at, entries);
     }

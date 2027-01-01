@@ -1,0 +1,68 @@
+/* In the place and the look of the bar under a conversation that is over (StoppedBar). */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 46px;
+  padding: 8px 8px 8px 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-border-input);
+  border-radius: var(--radius-list);
+  background: var(--cc-bg-input);
+  box-shadow: var(--cc-shadow-input);
+  outline: none;
+  animation: barIn var(--duration-panel) var(--ease);
+}
+
+/* With no conversation above it, it stands in the middle of the tab. */
+.bar[data-alone] {
+  position: absolute;
+  inset: 0;
+  width: min(560px, calc(100% - 32px));
+  height: fit-content;
+  margin: auto;
+}
+
+@keyframes barIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.info {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: grid;
+}
+
+.title {
+  color: var(--cc-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.line {
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: auto;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
+}

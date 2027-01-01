@@ -1,7 +1,8 @@
 import { commandOf } from '@/features/accounts/accountStatus';
-import type { TerminalHandlers, TerminalSession } from '../client';
+import type { OpenTerminal, TerminalHandlers, TerminalSession } from '../client';
 import { apiError, toApiError } from '../errors';
-import type { AttachParams, BootPhase, SessionInfo, StreamEvent } from '../types';
+import type { BootPhase, SessionInfo, StreamEvent } from '../types';
+import type { TakeForTerminal } from './agyInTerminal';
 import { readClaudeLaunch } from './claudeLaunch';
 import { MockCliSession, readLaunchMode } from './cli';
 import type { MockInstance } from './fixtures';
@@ -9,7 +10,7 @@ import { sharedFolderFor } from './folderHandlers';
 import type { Lifecycle } from './lifecycle';
 import type { MockRuntime } from './runtime';
 import { createClaudeProgram } from './scripts/claude';
-import { createCodexProgram } from './scripts/codex';
+import { createAgyProgram, createCodexProgram } from './scripts/codex';
 import type { ProgramContext, ScriptProgram } from './scripts/program';
 import { createShellProgram } from './scripts/shell';
 import type { MockLaunch, MockProcess, MockWorktrees } from './worktrees';
@@ -24,8 +25,9 @@ export function attachTerminal(
   runtime: MockRuntime,
   lifecycle: Lifecycle,
   worktrees: MockWorktrees,
-  params: AttachParams,
+  params: OpenTerminal,
   handlers: TerminalHandlers,
+  takeForTerminal: TakeForTerminal = () => null,
 ): TerminalSession {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -40,6 +42,8 @@ export function attachTerminal(
   const args = 'claude' in params.program ? params.program.claude.args : null;
   const argv = 'shell' in params.program ? params.program.shell.argv : null;
   const codex = argv?.[0] === 'codex' ? argv.slice(1) : null;
+  const agy = argv?.[0] === 'agy' ? argv.slice(1) : null;
+  let giveBack: (() => void) | null = null;
   const asked = args ? readClaudeLaunch(args) : null;
   // A starting `claude` is told to the mock's git now: the worktree it starts in, or resumes in.
   const launch: MockLaunch | null = asked ? worktrees.launch(params.cwd, asked) : null;
@@ -55,6 +59,8 @@ export function attachTerminal(
     program?.dispose();
     stopListening?.();
     running.end();
+    giveBack?.();
+    giveBack = null;
   };
 
   const removeSession = () => {
@@ -107,6 +113,7 @@ export function attachTerminal(
       instance: entry.instance.id,
       kind: 'claude' in params.program ? 'claude' : 'shell',
       ...(codex ? { provider: 'codex' as const } : {}),
+      ...(agy ? { provider: 'antigravity' as const } : {}),
       client: 'gui',
       cwd: params.cwd,
       origin: params.origin || 'Claude Manager',
@@ -132,7 +139,11 @@ export function attachTerminal(
       shared.launch(readLaunchMode(args));
       program = createClaudeProgram({ ...context, cwd: launch.cwd }, launch.failure, shared);
     } else {
-      program = codex ? createCodexProgram(context, codex) : createShellProgram(context);
+      program = codex
+        ? createCodexProgram(context, codex)
+        : agy
+          ? createAgyProgram(context, agy)
+          : createShellProgram(context);
     }
     program.start();
     if (pending) {
@@ -200,6 +211,12 @@ export function attachTerminal(
       }
     }
     if ('claude' in params.program && !(await setUpFinished(entry))) return;
+    const taken = takeForTerminal(argv, params.stopsWork === true);
+    if (taken && 'error' in taken) {
+      finish({ error: taken.error });
+      return;
+    }
+    giveBack = taken?.giveBack ?? null;
     open(entry);
   }
 
@@ -251,6 +268,8 @@ export function attachTerminal(
       stopListening?.();
       running.end();
       removeSession();
+      giveBack?.();
+      giveBack = null;
     },
   };
 }

@@ -13,7 +13,8 @@
 //! a slash command's output; a background task's summary; a sub-session card's prompt and folder.
 //! A permission card's `detail` stays: it is what a phone is asked to approve. What the computer
 //! says of Codex by code, on its cards and of a conversation it could not start, goes only to a
-//! phone given [`Capability::Codex`], as does whose agent a sub-session was to be with; without it
+//! phone given [`Capability::Codex`], as does whose agent a sub-session was to be with, and what it
+//! says of another provider's agent only to one given that provider's; without Codex's
 //! a question for a secret comes without its options, so that a phone that would show the answer as
 //! it is typed leaves it to the computer. That a call was turned down, and a model's own effort and
 //! speeds, which only Codex tells, are for the desktop and such a phone: any other reads a call
@@ -35,6 +36,7 @@ use crate::crew_call::CrewCall;
 use crate::event::{ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot};
 use crate::item::{ChatItem, ItemBody, notice};
 use crate::list::ChatItemsPage;
+use crate::provider_block::ProviderBlock;
 use crate::status::{ChatControls, ChatStatus};
 use crate::version::Capability;
 
@@ -88,6 +90,13 @@ impl ItemBody {
             }
             ItemBody::Notice { params, .. } => {
                 params.remove(notice::REF);
+                if params
+                    .get(notice::KIND)
+                    .is_some_and(|kind| kind == notice::SUSPENDED)
+                {
+                    params.remove(notice::PAGE);
+                    params.remove(notice::DETAIL);
+                }
                 return false;
             }
             ItemBody::Tool(call) if is_full => {
@@ -231,6 +240,12 @@ impl ChatStatus {
     pub fn redact_for(&mut self, granted: &[Capability]) {
         if !is_phone_with_codex(granted) {
             self.codex_block = None;
+        }
+        let is_known = |block: &ProviderBlock| {
+            Capability::of(block.provider).is_some_and(|needed| granted.contains(&needed))
+        };
+        if sees_desktop_fields(granted) || !self.provider_block.as_deref().is_some_and(is_known) {
+            self.provider_block = None;
         }
     }
 }

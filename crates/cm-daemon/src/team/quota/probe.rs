@@ -71,7 +71,7 @@ impl Team {
     }
 
     /// Accounts on the crew's cards whose Linux runs and whose reading is stale; each is marked
-    /// asked.
+    /// asked. One that is paid for by use has nothing to say.
     pub(in crate::team) async fn accounts_to_ask(&self, now: Timestamp) -> Vec<InstanceId> {
         let listed: BTreeSet<InstanceId> = self.crew_members().await.0.into_iter().collect();
         let mut due = Vec::new();
@@ -87,7 +87,11 @@ impl Team {
                 .asked
                 .get(&account)
                 .is_some_and(|at| *at + STALE_AFTER > now);
-            if is_fresh || was_asked || self.linux.running_since(account).is_none() {
+            if is_fresh
+                || was_asked
+                || self.linux.running_since(account).is_none()
+                || self.linux.is_paid_by_use(account)
+            {
                 continue;
             }
             probes.asked.insert(account, now);

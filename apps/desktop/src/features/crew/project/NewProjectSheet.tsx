@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Folder, FolderPlus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button as AriaButton, Radio, RadioGroup } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { saidProvider } from '@/features/claudeChat/provider';
@@ -15,6 +15,7 @@ import { faceDot } from '../lineup/editor/WhoPanel';
 import { writeProject } from '../lineup/edits/projectEdits';
 import { untoldWords, workerWords } from '../model/words';
 import { accountOf, isAccount, providerOfWorker, workerKey } from '../model/workers';
+import { AntigravityNote } from '../people/AntigravityNote';
 import { FacesTogether, WorkerFace } from '../people/WorkerFace';
 import { WorkerName } from '../people/WorkerName';
 import { useFreshWorkers } from '../useFreshWorkers';
@@ -43,9 +44,16 @@ export function NewProjectSheet({
   const [folder, setFolder] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  // What is said of the one just picked takes room from the list, which may be low already.
+  useEffect(() => {
+    if (picked === null) return;
+    list.current?.querySelector('[data-selected]')?.scrollIntoView({ block: 'nearest' });
+  }, [picked]);
   const accounts = (workers ?? []).filter((worker) => isAccount(worker.worker));
   const fallback = accounts.find(isFree) ?? accounts[0];
   const lead = accounts.find((worker) => workerKey(worker.worker) === picked) ?? fallback ?? null;
+  const leads = lead ? [lead.worker] : [];
   const choose = async () => {
     const path = await host.pickFolder();
     if (path) setFolder(path);
@@ -80,17 +88,23 @@ export function NewProjectSheet({
       title={t('crewLineup.newProject.title')}
       isDismissable={folder === null}
       footer={(close) => (
-        <>
-          <Button onPress={close}>{t('common.cancel')}</Button>
-          <Button
-            variant="primary"
-            isDisabled={!folder}
-            isPending={isCreating}
-            onPress={() => void create(close)}
-          >
-            {t('crewLineup.newProject.create')}
-          </Button>
-        </>
+        <div className={styles.foot}>
+          {/* By the buttons, where no window is too low to show it before the press. */}
+          <div className={styles.note} role="status">
+            <AntigravityNote offered={leads} chosen={leads} />
+          </div>
+          <div className={styles.buttons}>
+            <Button onPress={close}>{t('common.cancel')}</Button>
+            <Button
+              variant="primary"
+              isDisabled={!folder}
+              isPending={isCreating}
+              onPress={() => void create(close)}
+            >
+              {t('crewLineup.newProject.create')}
+            </Button>
+          </div>
+        </div>
       )}
     >
       <div className={styles.form}>
@@ -122,7 +136,7 @@ export function NewProjectSheet({
             className={styles.leads}
           >
             <span className={styles.label}>{t('crewLineup.newProject.lead')}</span>
-            <div className={styles.list}>
+            <div ref={list} className={styles.list}>
               {accounts.map((worker) => {
                 const words = workerWords(t, worker, now, clock);
                 const untold = untoldWords(t, worker.worker, accounts);

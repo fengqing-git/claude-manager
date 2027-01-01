@@ -98,11 +98,13 @@ impl Crew {
                 return;
             }
             task.live.retry_at = None;
+            let is_on_plan = self.works_with_plan(&sign_in);
             task.live.run = Some(Run {
                 id: run,
                 input,
                 began: Instant::now(),
                 sign_in,
+                is_on_plan,
                 is_started: false,
                 is_accepted: false,
                 session: None,
@@ -198,6 +200,7 @@ impl Crew {
                     }
                     TeamMemberRef::Account(_)
                     | TeamMemberRef::Codex(_)
+                    | TeamMemberRef::Antigravity(_)
                     | TeamMemberRef::Unknown => None,
                 },
                 is_again,
@@ -268,6 +271,7 @@ impl Crew {
         };
         self.note(id, what, None, Some(task.worker_name.clone()))
             .await;
+        let trusts_folder = self.lets_work(&task.project, &task.worker, &placed.worktree);
         Ok(RunSpec {
             task: task.id,
             goal: task.goal,
@@ -284,6 +288,7 @@ impl Crew {
             carried,
             tools: ToolsGrant { token },
             env,
+            trusts_folder,
         })
     }
 

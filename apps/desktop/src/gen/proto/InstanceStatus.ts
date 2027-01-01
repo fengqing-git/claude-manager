@@ -7,6 +7,7 @@ import type { DiskMissing } from "./DiskMissing";
 import type { InstanceState } from "./InstanceState";
 import type { MailboxRenewal } from "./MailboxRenewal";
 import type { OldDisk } from "./OldDisk";
+import type { ProviderStatus } from "./ProviderStatus";
 import type { ProxyHealth } from "./ProxyHealth";
 import type { ReceiverPluginStatus } from "./ReceiverPluginStatus";
 import type { SetupState } from "./SetupState";
@@ -99,4 +100,9 @@ engines?: ClaudeEngines,
  * The account's Codex as last seen, Linux stopped or not; only where it has Codex.
  * `signed_in_as` and `engines` are Claude's alone.
  */
-codex?: CodexStatus, };
+codex?: CodexStatus, 
+/**
+ * The account's other agents as last seen, Linux stopped or not: one for each it has beside
+ * Claude and Codex.
+ */
+providers?: Array<ProviderStatus>, };

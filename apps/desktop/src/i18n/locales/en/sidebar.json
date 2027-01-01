@@ -16,7 +16,8 @@
       "phone": "Phone",
       "pluginOpened": "Opened by plugin “{name}”",
       "atTerminal": "Waiting for you in the terminal",
-      "movedToTerminal": "Moved to the computer’s terminal"
+      "movedToTerminal": "Moved to the computer’s terminal",
+      "terminalFailed": "Couldn’t open the terminal"
     },
     "chatTask": {
       "label": "{kind} “{title}”",
@@ -132,8 +133,10 @@
         "title": "Open {count, plural, one {# conversation} other {# conversations}}?",
         "titleWith": "Open {count, plural, one {# {name} conversation} other {# {name} conversations}}?",
         "titleElsewhere": "{count, plural, one {# conversation is} other {# conversations are}} open elsewhere",
-        "each": "Each one runs a Claude Code of its own and takes some memory. They open one after another, and you can stop along the way.",
-        "eachWith": "Each one with {name} runs a {program} of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "each": "Each one runs {program, select, Antigravity {an} other {a}} {program} of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "eachWith": "Each one with {name} runs {program, select, Antigravity {an} other {a}} {program} of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "eachOwn": "Each one runs a program of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "eachOwnWith": "Conversations with {names} each run a program of their own and take some memory. They open one after another, and you can stop along the way.",
         "inTurn": "They open one after another, and you can stop along the way.",
         "start": "{name}’s sandbox isn’t running. It starts first, which can take a moment.",
         "takeOver": "Continue here too with {count, plural, one {# that is} other {# that are}} open elsewhere",

@@ -7,6 +7,7 @@
 use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use cm_chat::codex::without_address;
 use cm_model::InstanceId;
 use cm_model::plain_text::plain_line;
 use cm_proto::{
@@ -24,7 +25,8 @@ use super::CodexAccounts;
 use super::known::Known;
 use super::line::{Line, MAX_WORDS, said};
 use super::link::{Link, Unanswered, no_relay};
-use super::look::{self, Cause};
+use super::look::{self, Cause, Destination};
+use super::reading::OWN_SERVICE;
 use crate::guest_browser::{GuestBrowser, WaitingPage, validate_url};
 
 /// How long somebody takes on the page, at most.
@@ -88,7 +90,7 @@ struct Awaited {
 enum End {
     /// Shown until the person tries again or gives up.
     Failed(ApiError),
-    /// Nothing to show: Linux stopped, or somebody signs in from elsewhere.
+    /// Nothing to show: Linux stopped, somebody signs in from elsewhere, or nobody has to.
     Gone,
 }
 
@@ -130,6 +132,7 @@ impl Line {
                 way,
                 step,
                 started_at,
+                goes_elsewhere: false,
             });
         })
         .await;
@@ -210,6 +213,27 @@ impl Line {
         self.learn(|known| {
             if let Some(signing_in) = shown(known, started_at) {
                 signing_in.step = step;
+            }
+        })
+        .await;
+    }
+
+    async fn show_elsewhere(&self, started_at: Timestamp) {
+        self.learn(|known| {
+            if let Some(signing_in) = shown(known, started_at) {
+                signing_in.goes_elsewhere = true;
+            }
+        })
+        .await;
+    }
+
+    /// Who is signed in shows together with that nothing goes on any more, or it would look as if
+    /// the sign-in had come to nothing.
+    async fn show_over(&self, started_at: Timestamp, now: CodexSignIn) {
+        self.learn(|known| {
+            known.take_sign_in(now);
+            if shown(known, started_at).is_some() {
+                known.signing_in = None;
             }
         })
         .await;
@@ -301,6 +325,17 @@ async fn in_linux(
             .await?;
     }
     let link = line.link().await?;
+    match look::destination(&link).await {
+        Destination::OpenAi => {}
+        // Before the page opens.
+        Destination::Elsewhere => line.show_elsewhere(started_at).await,
+        // It would be sent the sign-in, which Codex does without.
+        Destination::OwnService => {
+            let _alone = line.alone().await;
+            line.show_over(started_at, OWN_SERVICE).await;
+            return Err(End::Gone);
+        }
+    }
     let mut heard = line.hear();
     let Started { id, page, code } = start(line, &link, way).await?;
     *awaited = Some(Awaited {
@@ -333,8 +368,7 @@ async fn in_linux(
     Ok(())
 }
 
-/// Who signed in shows together with that nothing goes on any more, or it would look as if the
-/// sign-in had come to nothing.
+/// Who signed in shows, and that nothing goes on any more.
 async fn show_signed_in(line: &Line, link: &Link, started_at: Timestamp) {
     let _alone = line.alone().await;
     let now = look::who(link, false).await;
@@ -344,14 +378,9 @@ async fn show_signed_in(line: &Line, link: &Link, started_at: Timestamp) {
         email: None,
         plan: None,
         is_key: false,
+        is_own_service: false,
     });
-    line.learn(|known| {
-        known.take_sign_in(now);
-        if shown(known, started_at).is_some() {
-            known.signing_in = None;
-        }
-    })
-    .await;
+    line.show_over(started_at, now).await;
 }
 
 async fn start(line: &Line, link: &Link, way: CodexSignInWay) -> Result<Started, End> {
@@ -367,7 +396,7 @@ async fn start(line: &Line, link: &Link, way: CodexSignInWay) -> Result<Started,
         Ok(answer) => {
             read(&answer, way).ok_or_else(|| failed(&account, "Codex did not say where to sign in"))
         }
-        Err(Unanswered::Refused(error)) => Err(failed(&account, said(&error))),
+        Err(Unanswered::Refused(error)) => Err(failed(&account, &said(&error))),
         Err(Unanswered::Gone) => Err(no_relay("no answer").into()),
     }
 }
@@ -425,7 +454,7 @@ async fn completed(heard: &mut broadcast::Receiver<Arc<Value>>, id: &str) -> Res
 
 /// Why it failed, by the official program's words, which the person sees with it.
 fn failed(account: &str, words: &str) -> End {
-    let words = plain_line(words, MAX_WORDS);
+    let words = plain_line(&without_address(words), MAX_WORDS);
     if words.ends_with("Login cancelled") || words.ends_with("Login was not completed") {
         return End::Gone;
     }
@@ -553,6 +582,16 @@ mod tests {
         };
         assert_eq!(error.param("account"), Some("claude2"));
         assert_eq!(error.message, is_taken);
+    }
+
+    #[test]
+    fn a_failure_does_not_name_the_address_that_was_asked() {
+        let why = "Login server error: Sign-in failed: error sending request";
+        let asked = "https://gateway.example/SECRET/oauth/token";
+        let End::Failed(error) = failed("claude2", &format!("{why} for url ({asked})")) else {
+            panic!("that is a failure");
+        };
+        assert_eq!(error.message, why);
     }
 
     #[test]

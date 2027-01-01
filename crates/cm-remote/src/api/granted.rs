@@ -3,9 +3,10 @@
 //! only when the phone asked for it and the computer serves it. The computer reads a session's
 //! requests with them, and sends its new fields and values only where they were given.
 
-use cm_chat_proto::{Capability, ChatHelloReply};
+use cm_chat_proto::{Capability, ChatHelloReply, Provider};
 
-use super::computer::{Account, ComputerInfo, PhoneFeature};
+use super::computer::{ComputerInfo, PhoneFeature};
+use super::known::KnownProviders;
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Granted {
@@ -55,32 +56,42 @@ impl Granted {
         &self.features
     }
 
+    /// Whose agents the session's app can name.
+    pub fn known(&self) -> KnownProviders {
+        KnownProviders::of(&self.features)
+    }
+
+    /// Whether they are among them; never one this version does not know.
+    pub fn knows(&self, provider: Provider) -> bool {
+        self.known().has(provider)
+    }
+
     /// What the chat contract's own checks read a request of this session with: what version 1
     /// gives every viewer, and what was given beyond it.
     pub fn chat_rights(&self) -> Vec<Capability> {
         let mut rights = Capability::V1.to_vec();
         rights.extend(self.chat.iter().copied());
-        if self.has_feature(PhoneFeature::Codex) {
-            rights.push(Capability::Codex);
+        for provider in [Provider::Codex, Provider::Antigravity] {
+            if self.knows(provider) {
+                rights.extend(Capability::of(provider));
+            }
         }
         rights
     }
 
     /// `info` as this session is told it: of the chat capabilities beyond version 1 and of the
-    /// features, only those given; never one no phone may have. Without `codex`, nothing of it.
+    /// features, only those given; never one no phone may have. Of the accounts, only the agents it knows.
     pub(crate) fn tell(&self, info: &mut ComputerInfo) {
         let ChatHelloReply { capabilities, .. } = &mut info.chat;
         capabilities.retain(|capability| {
             Capability::V1.contains(capability) || self.chat.contains(capability)
         });
         info.features.clone_from(&self.features);
-        if !self.has_feature(PhoneFeature::Codex) {
-            let accounts = std::mem::take(&mut info.accounts);
-            info.accounts = accounts
-                .into_iter()
-                .filter_map(Account::without_codex)
-                .collect();
-        }
+        let known = self.known();
+        info.accounts = std::mem::take(&mut info.accounts)
+            .into_iter()
+            .filter_map(|account| account.told_to(known))
+            .collect();
     }
 }
 
@@ -89,6 +100,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::codex::CodexStanding;
+    use super::super::computer::Account;
     use super::*;
 
     #[test]

@@ -197,7 +197,7 @@ Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_imag
 - 每個工作階段是一條自己的 `cm-client` 串流連線，由一個工作執行。
 - 輸出以 `InvokeResponseBody::Raw` 送到介面，在 JavaScript 是 `ArrayBuffer`；控制訊息（`progress`、`ready`、`notice`、`clipboard`、`exit`、`error`）是 JSON，形狀與 `cm-proto` 的 `StreamEvent` 相同。
 - Linux 裡的拷貝：分頁開啟時一律帶 `clipboard: true`。xterm.js 本身不處理 OSC 52，所以 Claude Code 的拷貝（滑鼠選取、選取後 Ctrl+C、`/copy`）由背景服務挑出、依規則放行後（`docs/protocol.md` 的 `terminal.attach`），以 `clipboard` 事件送到分頁；介面經 `clipboard_write`（最多 1 MiB）寫進剪貼簿，並顯示「已拷貝到剪貼簿」（Windows：「已複製到剪貼簿」）。連續拷貝時新的提示取代舊的，不會堆疊；寫入失敗時顯示錯誤。設定的「一般」裡的「從 Linux 拷貝到剪貼簿」（偏好 `copyFromLinux`，預設開啟）可以關閉，關閉後序列照原樣交給 xterm（xterm 會忽略它）。
-- 對話旁邊的終端機（`terminal/besideChat.ts`）：沒有終端機窗格的那一家（`claudeChat/provider.ts` 的 `hasTerminal`），用官方自己的程式在另一個分頁接著同一段對話。分頁仍是 Shell，`TerminalTab.continues` 記著是哪一段、哪一家、在哪個資料夾；`cwd` 是專案，和對話的分頁一樣，所以分組、「＋」與最近的資料夾都不必另外處理。一段對話只有一個這種分頁。和 Shell 一樣不保管，App 結束就沒了，對話不受影響。
+- 對話旁邊的終端機（`terminal/besideChat.ts`）：沒有終端機窗格的那一家（`claudeChat/provider.ts` 的 `hasTerminal`），用官方自己的程式在另一個分頁接著同一段對話。分頁仍是 Shell，`TerminalTab.continues` 記著是哪一段、哪一家、在哪個資料夾；`cwd` 是專案，和對話的分頁一樣，所以分組、「＋」與最近的資料夾都不必另外處理。一段對話只有一個這種分頁，和對話的分頁合起來是同一段對話的兩面（`terminal/conversationSides.ts`）：列表上是一列（`sidebarTree.ts` 的 `ConversationNode.terminal`），快捷鍵算一站，關閉時一起關；對話不在列表上時，終端機才自己佔一列。和 Shell 一樣不保管，App 結束就沒了，對話不受影響。
 - Mac 圖片貼上：內建 Claude 分頁與 Mac 終端機的 `cm claude`／`claudeN` 都以 Control+V 貼圖。主機讀取 PNG 或 TIFF 並驗證容量及像素，再走 `SessionControl::paste_image`；Linux 內收到專用圖片檔案的 bracketed path，不依賴 Linux 剪貼簿。純文字貼上、Shell 及非互動管線保留原行為。內建分頁也處理輸入法直接產生的 Control+V 控制碼，以及圖片同時附帶檔案網址的剪貼簿格式。
 - 2026-11-03 的 Mac 命令列實測使用真正 PTY、實體剪貼簿、獨立 VZ VM 與官方 Claude Code 2.1.316；正式 `cm` 的 SHA-256 為 `fb3d7faaf53a4b765e981cee771981e0587931725e496c2d4e844ceec2c4ec85`。Control+V 後出現 `[Image #1]`，guest PNG 與主機剪貼簿的尺寸、位元組數與雜湊一致，沒有送出圖片對話或模型請求；剪貼簿未改寫，所有測試程序及 VM 均正常結束。原始收據為 `/Volumes/Data/cm-real-image-845e338719444d3f993e3feae66cc27e.noindex/cli-acceptance/receipt.json`，彙整在 `target/agent-image-paste-20261103/cli-release-845e338719444d3f993e3feae66cc27e/final-summary.json`；這不是 Windows 或內建 WKWebView 完整傳輸的實機驗收。
 - 合併輸出：每一則訊息都要在 App 的主執行緒執行一次腳本（1 KiB 以上還要多一次 fetch），所以連續到達的輸出合併成一則再送。單獨一段輸出（例如打字的回顯）立刻送出；後面還有輸出在排隊，或距離上一則不到 4 ms 時，繼續收集最多 4 ms 或 256 KiB。其他事件（例如 `exit`）一定排在它之前的輸出後面。
@@ -243,14 +243,14 @@ Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_imag
     - `answered.label`：daemon 只知道字的回答（重播 bridge 紀錄時）以它當卡片答案的文字。`answer.question.isSkipped`：整張略過的問題卡顯示成已略過（同舊方式的拒絕）。分頁的 `chat.hello` 要求能力 `skipQuestions`，daemon 給了才能按［略過］。
     - `turnEnd.costUsd`、`ChatControls.pickedModel`、`modelOptions` 與 `ModelChoice.description`、`ChatStatus.isUnseen`（所有檢視者共用）、思考與工具的 `endedAt`（從快照開的視窗也看得到用了多久；被一輪的停止收掉、沒有輸出的工具照舊不顯示時間）、worktree 的 `base`／`defaultBranch`（只有新建的 worktree）、背景任務步驟的 `endedAt`。
     - `DesktopTask.isStopping`：另一個視窗（或之後的手機）按了停止，這裡的列也顯示停止中。`outcomes`：Ultracode、快速模式、輸出風格與停止背景任務以送出時的 key 查 CLI 最後怎麼說，失敗時把 CLI 的理由交給原本的提示；沒有結果時照舊等畫面顯示的狀態。
-    - `isClearing`：`/clear` 之後、接班的對話還沒取得 session id 之前，聊天立刻清空（同舊方式）；在這中間送出的訊息，要等 CLI 命名接班的對話（下一輪開始）才出現。
+    - `isClearing`：`/clear` 之後、接班的對話還沒取得 session id 之前，聊天立刻清空（同舊方式）；在這中間送出、排著、被草稿擋住或沒有開始的訊息，當下就看得到：daemon 把接班者的狀態、佇列與項目也寫進還在跟著的這份 log，`nextFrom` 說從哪個 `order` 起是接班者的，聊天只畫那之後的（沒有這個欄位的 daemon 照舊什麼都不畫，等 CLI 命名）。
     - ~~前端和舊方式仍然不同的地方，逐條寫在 `viewer/knownDifferences.ts`，`parity.test.ts` 以同一份情境比對兩種方式~~：0.1.56 隨舊方式刪除。
   - **分岔的代用名**（`daemonLink.ts`）：分岔的 `chat.start` 立刻回 daemon 產生的代用名；分頁在 link 上記著它（`standIn`），收到 `followed` 才換成自己的 session。代用名絕不存成之後要續接的 session（`ownSession.ts`）；在改名途中送出、被回 `invalid_request`（`reason: otherChat`）的指令，以同一個 key 對新的 session 重送一次。
   - **daemon 重新啟動之後**：host 的 `engine` 與 `chat` 存在它的 `record.json`，重新啟動後照樣讀回，所以分頁照原路放回（新方式的分頁讀 v2 紀錄、顯示已中斷與［繼續］）；［繼續］開新的 host（0.1.56 以前依開關重新決定），daemon 會從舊 host 的 `conversation.json` 接回佇列。
   - **還沒開起來的 `claude`**（`terminal/claudeComing.ts`）：帳號自己的對話還在搬進來時，要接續的 `claude` 等搬完才開；檢視還沒掛上時最多等 20 秒（`docs/conversation-sync.md`〈搬完了沒有〉）。這段時間分頁一直蓋著、寫「正在連線…」，不露出空白的終端機。
   - **找不到紀錄的對話**（`claudeChat/recovery/`、`terminal/leftHosts.ts`）：沒說過話的分頁沒有紀錄可接。［繼續］時 `chat.start` 帶它上次那個 host 裡的 session，daemon 照那裡的 `conversation.json` 以最初的資料夾、模式、模型與佇列重開（Claude Code 自己建的 worktree 還在就開同一個），不問使用者；所以 `claude` 已結束的 host 留到對話接上、或分頁關掉才刪（只剩 bridge 還沒結束的也算）。刪之前再看一次它是不是又有分頁接著：背景服務可能自己在那裡重建了對話，分頁接回同一個。建不了新 host（例如同時進行的對話滿了）時舊的仍是這個分頁的，等下一次再試；一次清掉全部分頁是要離開 App，舊的留給下次開啟。說過話的，只有 Claude Code 自己說找不到這一段時才算（daemon 把 host 的終端機標成 `failed`，見 `docs/protocol.md`［繼續］）：分頁寫「找不到這段對話的紀錄」，給［再試一次］與［開新對話］，從不自己開新的。［開新對話］用同一個資料夾與設定，草稿與排隊的話放進新分頁的輸入框、不送出；排隊的話有圖片、或這個視窗沒有全文時，舊分頁帶著它們留下。
   - **對話資料夾還沒接上**（`recovery/RecordAway.tsx`、`terminal/startWait.ts`）：這台電腦有這段對話，帳號的 Linux 卻等不到對話資料夾時，daemon 不開 `claude`（`conversations_not_mounted`，見 `docs/conversation-sync.md`）。分頁說明原因，給［再試一次］與［關閉分頁］，不提議開新對話。等的時候照 host 的 `waitsFor`：過了約 10 秒，「正在連線…」換成在等對話搬過來，或在等對話資料夾接上。
-  - **worktree**（2026-11-30）：`chat.start` 的 `worktreeStart {name?, base?, setsBase?, isExisting?}` 說得出沒有名稱（CLI 自己取）、自選起點與已有的 worktree（`daemonStart.ts` 的 `worktreeStartOf`）。和 Codex 的對話也是這樣開，只是由中轉來建（`provider.ts` 的 `makesWorktrees`、`docs/codex.md`〈開在 worktree 裡〉）；沒建成時分頁收到 `worktree_failed`，`worktree/worktreeLaunch.ts` 換回一般的分頁，建的時候又寫的話也帶回輸入框（`writtenSince.ts`）。以前合約只有名稱，這兩種開法走第 1 階段。
+  - **worktree**（2026-11-30）：`chat.start` 的 `worktreeStart {name?, base?, setsBase?, isExisting?}` 說得出沒有名稱（CLI 自己取）、自選起點與已有的 worktree（`daemonStart.ts` 的 `worktreeStartOf`）。和 Codex、Antigravity 的對話也是這樣開，只是由中轉來建（`provider.ts` 的 `makesWorktrees`、`docs/codex.md`〈開在 worktree 裡〉）；沒建成時分頁收到 `worktree_failed`，`worktree/worktreeLaunch.ts` 換回一般的分頁，建的時候又寫的話也帶回輸入框（`writtenSince.ts`）。以前合約只有名稱，這兩種開法走第 1 階段。
 
 ### 實測
 
@@ -346,7 +346,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | 選單 | 項目 |
 |---|---|
 | Claude Manager | 關於、設定⋯（⌘,）、服務、隱藏、隱藏其他、顯示全部、結束（⌘Q）、全部停止並結束（⌥⌘Q） |
-| 檔案 | 新增帳號⋯（⌘N）、新增 Claude 對話（⌘T；目前的資料夾上次選的是 Codex 時寫「新增 Codex 對話」，不在帳號頁時照樣寫 Claude）、新增 Shell（⌥⌘T）、重新開啟上次關閉的對話（⇧⌘T；沒有可以重新開啟的時是灰色）、共用資料夾⋯（⇧⌘O）、關閉對話（⌘W）、關閉視窗（⇧⌘W） |
+| 檔案 | 新增帳號⋯（⌘N）、新增 Claude 對話（⌘T；目前的資料夾上次選的是 Codex 或 Antigravity 時寫那一家，例如「新增 Codex 對話」，不在帳號頁時照樣寫 Claude）、新增 Shell（⌥⌘T）、重新開啟上次關閉的對話（⇧⌘T；沒有可以重新開啟的時是灰色）、共用資料夾⋯（⇧⌘O）、關閉對話（⌘W）、關閉視窗（⇧⌘W） |
 | 編輯 | 還原、重做、剪下、拷貝、貼上、全選、尋找⋯（⌘F）、尋找下一個（⌘G）、尋找上一個（⇧⌘G）、清除終端機（⌘K） |
 | 顯示方式 | 帳號總覽（⌥⌘0）、切換側邊欄（⌃⌘S）、放大文字（⌘=）、縮小文字（⌘−）、實際大小（⌘0）、進入全螢幕 |
 | 帳號 | 啟動帳號（⌥⌘R）、停止帳號（⌥⌘.）、顯示上一個／下一個對話（⇧⌘[／⇧⌘]） |
@@ -395,7 +395,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 - 殼告訴頁面的消息（一個 channel，`kind` 分種類）：`state`（全部現況，第一條，以及重新連上時）、`look`、`notices`、`screen {isShown}`、`pointer {isInside}`、`keyboard {hasIt}`、`connection {connected}`、`operated {isOperated}`。
 - 提示音（設定 › 通知，預設關閉）由殼放：macOS 用 Glass，Windows 用使用者在系統選的通知聲音。
 
-**打開主視窗**：`notice_window_open` 記下要去的地方，叫回主視窗，送出 `cm://notice-open`；主視窗用 `notice_open_take` 拿走（剛載入時也問一次，所以 App 是被小窗打開的也走得到）。
+**打開主視窗**：`notice_window_open` 記下要去的地方，叫回主視窗，送出 `cm://notice-open`；主視窗用 `notice_open_take` 拿走（剛載入時也問一次，所以 App 是被小窗打開的也走得到）。帳號的卡片走到那個帳號，並打開它在等的登入；Antigravity 被停用、金鑰被拒的走到帳號設定裡它那一塊（`features/deskNotices/AccountPlace.tsx`）：對方的原話、「只能申訴一次」與申訴的按鈕都在那裡，所以卡片上只有［打開］。
 
 **舊版留在通知中心的通知**：升級以前送出的還在通知中心。按下時照舊叫回主視窗：`needs-you-…` 開「協作」，插件的開那個插件的畫面，其他的只叫回主視窗。所以 delegate 仍在啟動時就設好，但殼不再向 macOS 要通知權限，也不再送任何通知。
 
@@ -418,11 +418,12 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 - 子對話（Claude 用 `mcp__cm__start_session` 自己開的對話，`features/claudeChat/subSession`）：
   - 2026-12-05 起規則在背景服務（`docs/daemon-chat/remote.md`〈子對話（P3）〉）：開始的卡是對話裡一般的卡，App 畫它並以 `answer` 回答；背景服務在自己的 host 開子對話，App 看到卡片開始了就在上層分頁底下開背景分頁接上它。
   - 第一則訊息由背景服務組成一則一般訊息送進去（標題、任務、背景 `context`、從哪段對話開的、共用筆記資料夾），對話裡畫成「由 Claude 從「…」開啟」卡片：「任務」預設展開（長的摺起，［顯示更多］），「背景」預設收合，下方是共用筆記的路徑與［複製資料夾路徑］。卡片只從訊息文字讀出，從歷史接續時也一樣。
-  - 共用筆記資料夾：一組對話（最上層對話與底下所有子對話）在帳號 Linux 裡共用 `~/.local/share/claude-manager/session-notes/<最上層對話的 id>`，由橋接程式建立（`notes_folder`），任何一個成員的工作階段檔還在就保留（`notes_member`），全部刪掉又 2 天沒有變動才清掉。
+  - 共用筆記資料夾：一組對話（最上層對話與底下所有子對話）在帳號 Linux 裡共用 `~/.local/share/claude-manager/session-notes/<最上層對話的 id>`，由橋接程式建立（`notes_folder`），任何一個成員的工作階段檔還在就保留（`notes_member`），全部刪掉又 2 天沒有變動才清掉。Claude、Codex 與 Antigravity 的都算，只看檔名；Antigravity 的在終端機裡刪掉以後，agy 還留著 `brain/<編號>/`，也算還在。有一家的檔案列不出來，就整輪不清。
   - 分頁的［重新開啟］／［重試］接回子對話自己的工作階段（`--resume`），不會變成空白的新對話。
   - 換子對話的模型與強度（2026-12-23）：模型選單的「子對話也用這個」（`models/SubSessionsRow.tsx`）只問背景服務有幾段不同、請它一次換完，不自己逐段送指令；規則見 `remote.md`〈子對話（P3）〉。Claude 換的（`mcp__cm__set_session_model`）在對話裡是一列白話，讀法在 `subSession/switchCall.ts`，和背景服務、外掛共用 `crates/cm-daemon/tests/fixtures/sub_session_switch.json` 這份樣本。
   - Claude 開子對話、傳話、看進度：進行中的對話由開始的卡說；從紀錄打開的對話各是一列白話，帶名字、不顯示編號，沒等到回答時只說「要求…」（`claudeChat/tools/subSessionCalls.ts`）。
-  - Claude 拿到的子對話 id 是它的工作階段 id（從頭開時以 `--session-id` 指定），不是分頁 id：換到新分頁接續、App 重新啟動後再打開、倒回成複本都還是同一個 id（`subSessionIds.ts`）。
+  - Claude 拿到的子對話 id 是它的工作階段 id（從頭開時以 `--session-id` 指定），不是分頁 id：換到新分頁接續、App 重新啟動後再打開、`/clear`、倒回成複本以後，Claude 和開始的卡用的都還是同一個 id。15 秒內沒有自己的 id 的（Codex 開得慢時）給的是代用名，也一直是它（2026-12-31）。
+  - 對話用過的 id 記在 `subSessionStore` 的 `former`（以前的 id 對到之後的那一個，跨啟動保留，最多 1000 筆）：代用名、`/clear` 以前的一段、倒回以前的那一段。卡片和回報上不管寫的是哪一個，都沿著它找到現在的分頁（`subSessionIds.ts` 的 `sessionsSince`）。改名時視窗沒開著的，找不到 host 時從 `chat.list` 的 `previous` 補上（`subSessionAdopt.ts`）。0.1.73 以前存在連結裡的 `id` 讀到時搬過來。
 - 協作（`docs/crew.md`）：
   - 「協作」頁（`features/crew`，網址 `/team`）：專案切換、「對話｜陣容」（⌘1／⌘2）、全部暫停（⇧⌘P）。改版前的網址（`team`、`job`、`terminal`、舊分頁名）由 `crewSearch.ts` 對到現在的位置。
   - 資料：`ipc/crewQueries.ts` 讀 `crew.*`，`ipc/crewEvents.ts` 以事件更新快取（每則帶整個實體，重複的不改變任何東西）；本機 agent 仍用 `team.agents` 等方法，`host.usage` 供陣容最上面的這台電腦。
@@ -439,10 +440,12 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 開關以 `instance.update` 的 `claudeOptions` 整份取代：排序、去重，保留帳號已有但介面不認得的 id（較新版本開的）。送出期間以 `usePendingInstancePatch` 先顯示新值，開關改為唯讀（`isReadOnly`，焦點留在原處）直到完成，下一筆一定以上一筆的結果為基礎。`isRisky` 的選項開啟前先確認。
 - 對話列表（`features/sidebar`，畫面見 `docs/ux/screens.md`〈對話列表〉）：
   - `useConversationIndex` 讀 `conversations.index`，`conversations.indexChanged`、帳號啟動或停止、分頁拿到或放掉一段對話、與背景服務重新連上時重讀，視窗在前景時每 60 秒再讀一次（活動時間）。回應的 `instance` 不是這個帳號時不用。
-  - `sidebarTree.ts` 把索引、這個帳號的分頁（`sessionOf`）、子對話連結（App 記下的優先於背景服務的 `parent`）、與置頂（`conversations.labels`）組成一棵樹；同一個工作階段只對到第一個分頁。分頁的順序跟著列表（`arrange`）。
+  - `sidebarTree.ts` 把索引、這個帳號的分頁（`sessionOf`）、誰是誰的子對話（照索引的 `parent`；App 自己記的連結只用在索引還沒有的對話）、與置頂（`conversations.labels`）組成一棵樹；同一個工作階段只對到第一個分頁。分頁的順序跟著列表（`arrange`）。
   - 目前的資料夾（`workspace/currentFolder.ts`）：`notesAfter` 從分頁狀態的變化算出每個帳號最近上畫面的分頁在哪個資料夾，列表點了專案以 `noteFolder` 蓋過；`currentFolderOf` 再依共用資料夾判斷它是專案、「這臺電腦」還是還沒有；分頁在 worktree 裡時算它的儲存庫，規則同 `cm-conversations` 的 `split_worktree`。只在記憶體裡。新增分頁的入口都經過 `useOpenTab` 的 `openDefault`，不要自己挑資料夾。
-  - App 記下的子對話連結（`subSessionStore` 的 `links`）在列表看到該對話時以 `conversations.link` 交給背景服務，每次啟動每個連結最多送一次。
-  - 子對話連結、分頁的順序與看過的時間由 `TerminalArea` 更新（`useSidebarSync.ts`），列表收起來時也照樣。
+  - 誰是誰的子對話只照背景服務說的，以最新一次為準：分頁掛在哪個分頁下、App 自己記的連結（`subSessionStore` 的 `links`）都跟著索引改（`subSession/subSessionPlaces.ts`）。App 記的連結只剩兩個用處：對話還沒進索引時先掛著、倒回時帶到新的一段。
+  - 背景服務可能沒聽說過的連結（`untold`：更新前的 App 自己記的，和倒回後的新一段）在列表看到該對話時以 `conversations.fillInLinks` 交過去，交到了就不再交；沒交到的，下次啟動再交。App 不用 `conversations.link`。
+  - `/clear` 之後的一秒內，索引可能還把子對話寫在前一段下面，這時先掛在那個分頁現在的對話下（`wentOn`）。
+  - 分頁掛在哪裡、App 記的連結、分頁的順序與看過的時間由 `TerminalArea` 更新（`useSidebarSync.ts`），列表收起來時也照樣。
   - 專案順序先改畫面再存（`conversations.arrangeProjects`），被拒絕時只退回那一次並以錯誤通知說明；只有分頁才有的資料夾不在索引裡，放下的位置記在視窗裡，到 App 結束為止；拖曳用指標事件，不用 HTML 拖放（Windows 上殼的檔案拖放會攔下）。
   - 存在 `localStorage`（`cm:sidebar`）：每個帳號收合的專案與對話、打開的已完成任務列、看過每段對話的時間（看過就記在每個帳號上，只留最近看的 4,000 筆；索引暫時沒列出的也留著）、是否顯示背景對話。讀回時只取格式正確的項目。
   - 背景對話：索引的 `isHeadless` 為真、又沒有分頁開著的對話，在建樹前濾掉（`visibleConversations`），除非帳號開了「顯示背景對話」（`ListFilterMenu`）；新對話畫面的「最近的對話」以 guest `history.py` 的 `headless` 欄位照同一個設定篩選。
@@ -604,6 +607,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | 關閉視窗、⌘Q | 直接結束這個程式，不問；那台電腦上正在執行的帳號不受影響 |
 | 外觀與語言 | 用這台電腦的設定，另一頭說什麼都不跟（`features/linkedWindow/linkedConnection.ts`）；設定裡沒有這兩項，也沒有語音輸入、登入時開啟、更新、開放原始碼授權與重新啟動背景服務 |
 | 商店、插件 | 不顯示（`forward.rs` 本來就不轉送） |
+| 那台電腦還是 0.1.73 或更舊時，在有子對話的對話裡 `/clear` | 子對話留在清空以前的那一段下面，不跟到新的一段：舊的背景服務要靠視窗把它們接過去，現在的視窗不做這件事。那台電腦更新以後就會跟著走 |
 | 要用這台電腦路徑的功能（選資料夾、存備份、在編輯器打開、在 Finder 顯示、讀共用資料夾裡的圖片） | 拒絕，原因 `remote_daemon`；對話裡因此沒有［打開圖片］，點對話與協作回報裡的檔案改為說明它在誰的電腦上 |
 | 網頁資料 | 不留（無痕）。Windows 另用自己的 WebView2 資料夾 |
 | Claude Desktop 與 Chrome 的視窗 | 開在這個程式裡。每個視窗最上面固定有 App 畫的一條，寫明是誰的電腦，全螢幕時也在（見下方「誰的電腦」）；標題前面也加上 |

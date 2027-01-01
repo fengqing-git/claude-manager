@@ -37,6 +37,10 @@ impl Crew {
         if is_turn_changed || is_card_changed {
             self.publish_goal(goal);
         }
+        // Its account may let only so many conversations run at once: a task may have waited.
+        if is_turn_changed && !is_on && self.has_place_again() {
+            self.kick();
+        }
     }
 
     /// Whether the goal's lead is in a turn now.

@@ -157,7 +157,7 @@ fn is_token(word: &str) -> bool {
     })
 }
 
-/// Runs of the characters a dotted token is made of: a JWT, `ya29.…`, `SG.….…`.
+/// Runs of the characters a dotted token is made of: a JWT, `ya29.…`, `AQ.…`, `SG.….…`.
 fn dotted_words(line: &str) -> impl Iterator<Item = &str> {
     line.split(|character: char| {
         !(character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.'))
@@ -181,6 +181,8 @@ fn is_dotted_token(word: &str) -> bool {
     }
     let parts: Vec<&str> = word.split('.').collect();
     match parts.as_slice() {
+        // Google's newer API keys.
+        ["AQ", key] => key.len() >= 30 && is_base64url(key),
         // SendGrid: `SG.` and two parts.
         ["SG", id, key] => {
             id.len() >= 16 && key.len() >= 16 && is_base64url(id) && is_base64url(key)
@@ -552,6 +554,9 @@ mod tests {
             assert!(is_secret_line(line), "{line}");
         }
         // Put together at run time, so the source holds no whole key for secret scanners to flag.
+        let google = ["the key is AQ", ".", "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2Rr1Qq0Pp-_Oo"].concat();
+        assert!(is_secret_line(&google), "{google}");
+        assert!(!is_secret_line("see AQ.section-4 of the terms"));
         let sendgrid = [
             "SENDGRID_KEY SG.",
             "ngeVfQFYQlKU0ufo8x5d1A",

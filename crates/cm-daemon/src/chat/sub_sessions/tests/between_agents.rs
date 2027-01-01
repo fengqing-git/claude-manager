@@ -3,8 +3,14 @@
 //! that the two stop after ten with nothing from the person, or once one is near its limits; and
 //! that two with the same agent read what they always did.
 
+mod accounts;
+mod antigravity;
+mod asked_first;
 mod asking;
 mod closing;
+mod copying;
+mod moved;
+mod moving;
 mod opening;
 mod switching;
 
@@ -25,6 +31,7 @@ use super::*;
 use crate::chat::sub_sessions::calls::Answered;
 use crate::chat::sub_sessions::exchanges::{self, Fate};
 use crate::chat::{Archive, Location, OwnedStart, RecentPage, RecordPlace, Sharing};
+use crate::store_handle::StoreHandle;
 
 /// Longer than anything here takes, also on a busy computer.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -41,7 +48,17 @@ struct Has {
     agents: Vec<Provider>,
     /// Those that have nearly used up their limits.
     near_limits: Arc<Mutex<Vec<Provider>>>,
+    /// Where it is kept who is whose sub-session, if anywhere.
+    links: Option<StoreHandle>,
+    unseen: Unseen,
+    /// How often its records were looked through.
+    looks: Arc<AtomicU32>,
+    /// No look through them ends while this is held.
+    looking: Arc<tokio::sync::Mutex<()>>,
 }
+
+/// Conversations whose records the account has not; none where its records can't be read.
+type Unseen = Arc<Mutex<Option<Vec<&'static str>>>>;
 
 #[async_trait]
 impl Archive for Has {
@@ -70,11 +87,26 @@ impl Archive for Has {
             resets_at: ROOM_AGAIN.parse().ok(),
         })
     }
+    fn links(&self) -> Option<StoreHandle> {
+        self.links.clone()
+    }
     async fn start_folder(&self, _: InstanceId, folder: &str) -> Result<String, ApiError> {
         Ok(folder.to_owned())
     }
     async fn sharing(&self, _: &str) -> Result<Sharing, ApiError> {
         Ok(Sharing::default())
+    }
+    async fn sees_which(
+        &self,
+        _: InstanceId,
+        mut sessions: HashSet<String>,
+    ) -> Result<HashSet<String>, ApiError> {
+        self.looks.fetch_add(1, Ordering::Relaxed);
+        drop(self.looking.lock().await);
+        let unseen = self.unseen.lock().expect("whole");
+        let unseen = unseen.as_ref().ok_or(ApiError::internal("away"))?;
+        sessions.retain(|session| !unseen.contains(&&**session));
+        Ok(sessions)
     }
     async fn record_place(&self, _: InstanceId, _: &str) -> Result<Option<RecordPlace>, ApiError> {
         Ok(None)
@@ -204,6 +236,9 @@ struct World {
     /// Where the person's conversations are opened.
     folder: &'static str,
     near_limits: Arc<Mutex<Vec<Provider>>>,
+    unseen: Unseen,
+    looks: Arc<AtomicU32>,
+    looking: Arc<tokio::sync::Mutex<()>>,
 }
 
 /// What asks for a sub-session, with `agent` where one is named.
@@ -224,6 +259,15 @@ impl World {
 
     /// The daemon as it comes up on what is kept in `dir`.
     fn on(dir: tempfile::TempDir, account: InstanceId, agents: &[Provider]) -> Self {
+        Self::linked(dir, account, agents, None)
+    }
+
+    fn linked(
+        dir: tempfile::TempDir,
+        account: InstanceId,
+        agents: &[Provider],
+        links: Option<StoreHandle>,
+    ) -> Self {
         let (_, preferences) = watch::channel(Preferences::default());
         let hosts = ChatHosts::new(
             &dir.path().join("data"),
@@ -233,9 +277,16 @@ impl World {
             Duration::from_secs(60),
         );
         let near_limits = Arc::<Mutex<Vec<Provider>>>::default();
+        let unseen = Arc::new(Mutex::new(Some(Vec::new())));
+        let looks = Arc::<AtomicU32>::default();
+        let looking = Arc::<tokio::sync::Mutex<()>>::default();
         let archive = Has {
             agents: agents.to_vec(),
             near_limits: Arc::clone(&near_limits),
+            links,
+            unseen: Arc::clone(&unseen),
+            looks: Arc::clone(&looks),
+            looking: Arc::clone(&looking),
         };
         let service = ChatService::new(Surroundings {
             hosts,
@@ -252,6 +303,9 @@ impl World {
             account,
             folder: FOLDER,
             near_limits,
+            unseen,
+            looks,
+            looking,
         }
     }
 
@@ -281,7 +335,15 @@ impl World {
     }
 
     async fn open(&self, provider: Provider, session: &str, parent: Option<&str>) -> Side {
-        let live = self.runs(provider, started(session), parent).await;
+        let choice = LaunchChoice {
+            provider,
+            ..LaunchChoice::default()
+        };
+        let mut start = started(session);
+        if RunnerConfig::new(start.clone(), choice).has_stand_in() {
+            start = started(&uuid::Uuid::new_v4().to_string());
+        }
+        let live = self.runs(provider, start, parent).await;
         self.up(live, session)
     }
 
@@ -305,14 +367,29 @@ impl World {
         start: LaunchStart,
         parent: Option<&str>,
     ) -> Arc<Live> {
+        self.runs_in(self.account, provider, start, parent).await
+    }
+
+    /// The same in `instance`, whichever account that is.
+    async fn runs_in(
+        &self,
+        instance: InstanceId,
+        provider: Provider,
+        start: LaunchStart,
+        parent: Option<&str>,
+    ) -> Arc<Live> {
         let choice = LaunchChoice {
             provider,
             ..LaunchChoice::default()
         };
         let mut config = RunnerConfig::new(start, choice);
         config.parent = parent.map(str::to_owned);
+        self.runs_with(instance, config).await
+    }
+
+    async fn runs_with(&self, instance: InstanceId, config: RunnerConfig) -> Arc<Live> {
         let start = OwnedStart {
-            instance: self.account,
+            instance,
             folder: self.folder.to_owned(),
             record: ChatRecord(json!({})),
             config,
@@ -386,6 +463,11 @@ impl World {
 
     /// `child` ended a turn with `reply`.
     fn reports(&self, child: &Side, reply: &str) {
+        self.reports_at(child, reply, None);
+    }
+
+    /// The same, whose report says that it was made `at` that time.
+    fn reports_at(&self, child: &Side, reply: &str, at: Option<jiff::Timestamp>) {
         let status = child.live.runner.status().borrow().clone();
         let report = Report {
             id: family::sub_session_id(&status),
@@ -394,8 +476,11 @@ impl World {
             reply: reply.to_owned(),
             switch: None,
             agent: None,
+            at,
         };
-        delivery::post_to_parent(self.rules(), &child.live, &status, report);
+        let heard_by = self.rules().hearer(&child.live);
+        let heard_by = heard_by.map(|parent| parent.chat().session);
+        delivery::post_to_parent(self.rules(), &child.live, &status, report, heard_by);
     }
 
     /// What waits to go into `side`, which none of it did yet.
@@ -609,6 +694,23 @@ async fn one_that_asks_the_person_late_is_told_of_by_a_report() {
     script.asks_trust(true);
     tokio::time::sleep(A_WHILE).await;
     assert!(world.waiting(&parent).is_empty(), "told once");
+}
+
+/// The question about a key is told as what it is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_that_asks_about_a_key_says_so_in_its_report() {
+    let world = World::with(&[Claude, Codex]);
+    let parent = world.open(Codex, PARENT, None).await;
+    let live = world.runs(Claude, started(CHILD), Some(PARENT)).await;
+    let script = world.runners.conversation(&live.host.id);
+    let script = script.expect("its script");
+    world.rules().lock().follow(&live).tells_wait = true;
+    script.asks_key(true);
+    let report = parent.takes("has not begun").await;
+    let said = "with Claude, waits for the person and has not begun: Claude Code asks in its \
+                terminal whether to use the API key that is set for it.";
+    assert!(report.contains(said), "{report}");
+    assert!(!report.contains("trust"), "{report}");
 }
 
 /// What nobody can read holds it there as well: the person is to look, and nothing is made up.

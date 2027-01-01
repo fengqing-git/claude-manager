@@ -24,6 +24,7 @@ use super::registry::{ActorContext, OpenedSession, SessionOpen};
 use super::running_stop::RunningStop;
 use super::sessions::Sessions;
 use crate::engines::standing::SharedSetting;
+use crate::providers::accounts::shown;
 use crate::runtime::{Account, Machine};
 
 pub(super) struct Actor {
@@ -200,6 +201,9 @@ impl Actor {
                 self.providers.follow(&instance);
                 let is_claude_news = self.instance.has_claude != instance.has_claude;
                 let is_codex_news = self.instance.has_codex != instance.has_codex;
+                let is_agy_news = self.instance.has_antigravity != instance.has_antigravity;
+                let providers = shown(&instance, &self.status.borrow().providers);
+                let is_others_news = self.status.borrow().providers != providers;
                 self.instance = instance;
                 if let Some(account) = &self.account {
                     // It goes by what the account had when this daemon met it.
@@ -209,9 +213,12 @@ impl Actor {
                     if is_codex_news && self.instance.has_codex {
                         account.want_codex();
                     }
+                    if is_agy_news && self.instance.has_antigravity {
+                        account.want_agy();
+                    }
                 }
                 let must_restart = needs_restart && self.state().is_active();
-                if must_restart || is_claude_news || is_codex_news {
+                if must_restart || is_claude_news || is_codex_news || is_others_news {
                     let codex = self.instance.has_codex.then(crate::codex::unseen);
                     self.status.send_modify(|status| {
                         status.pending_restart |= must_restart;
@@ -221,6 +228,7 @@ impl Actor {
                         if is_codex_news {
                             status.codex = codex;
                         }
+                        status.providers = providers;
                     });
                     self.publish_status();
                 }
@@ -313,6 +321,21 @@ impl Actor {
                 let codex = Some(*codex);
                 if self.instance.has_codex && self.status.borrow().codex != codex {
                     self.status.send_modify(|status| status.codex = codex);
+                    self.publish_status();
+                }
+            }
+            Command::SetProvider(now) => {
+                // None for one the account has no more: late news.
+                let changed = self.status.send_if_modified(|status| {
+                    let mut all = status.providers.iter_mut();
+                    let shown = all.find(|shown| shown.provider == now.provider);
+                    shown.is_some_and(|shown| {
+                        let is_news = *shown != *now;
+                        *shown = *now;
+                        is_news
+                    })
+                });
+                if changed {
                     self.publish_status();
                 }
             }

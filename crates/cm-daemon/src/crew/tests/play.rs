@@ -27,6 +27,8 @@ pub(in crate::crew) struct Engines {
     runs: tokio::sync::Mutex<mpsc::UnboundedReceiver<Played>>,
     /// How many more conversations of accounts it says could start.
     pub(in crate::crew) room: AtomicUsize,
+    /// Of the workers whose account lets only so many of their conversations run.
+    pub(in crate::crew) places: Mutex<HashMap<TeamMemberRef, crate::crew::engine::Places>>,
 }
 
 impl Default for Engines {
@@ -36,6 +38,7 @@ impl Default for Engines {
             started,
             runs: tokio::sync::Mutex::new(runs),
             room: AtomicUsize::new(usize::MAX),
+            places: Mutex::default(),
         }
     }
 }
@@ -65,6 +68,10 @@ impl Engine for Engines {
 
     fn chat_room(&self) -> usize {
         self.room.load(Ordering::SeqCst)
+    }
+
+    fn places(&self, worker: &TeamMemberRef) -> Option<crate::crew::engine::Places> {
+        self.places.lock().unwrap().get(worker).cloned()
     }
 
     fn run<'a>(
@@ -461,6 +468,10 @@ pub(in crate::crew) struct Leads {
     pub(in crate::crew) refuses_start: AtomicBool,
     /// Who leads which goal now.
     pub(in crate::crew) led: Mutex<Vec<(TeamMemberRef, String)>>,
+    /// How often it was to look at them all again.
+    pub(in crate::crew) rechecks: AtomicUsize,
+    /// How often those that wait for a place were to look for one.
+    pub(in crate::crew) looks_in_line: AtomicUsize,
 }
 
 impl Leads {
@@ -525,7 +536,13 @@ impl LeadSteps for Leads {
         Box::pin(async {})
     }
 
-    fn recheck(&self) {}
+    fn recheck(&self) {
+        self.rechecks.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn look_in_line(&self) {
+        self.looks_in_line.fetch_add(1, Ordering::SeqCst);
+    }
 
     fn try_again(&self, worker: &TeamMemberRef) {
         let name = match worker {

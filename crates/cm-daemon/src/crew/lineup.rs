@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewLineup, CrewLineupCard, CrewMember, CrewWorker, Event, MAX_CREW_LINEUP,
-    MAX_CREW_LINEUP_CHARS, NewCrewMember, TeamActor, TeamLineupState,
+    MAX_CREW_LINEUP_CHARS, NewCrewMember, TeamActor, TeamLineupState, TeamMemberRef,
 };
 use cm_store::CrewLineupRecord;
 use jiff::{SignedDuration, Timestamp};
@@ -265,6 +265,26 @@ impl Crew {
         } else {
             Err(decided())
         }
+    }
+
+    /// The project of a pending lineup, and whom it puts to work there as `members` says (as
+    /// proposed without it).
+    pub(super) async fn lineup_workers(
+        &self,
+        lineup: &str,
+        members: Option<&[NewCrewMember]>,
+    ) -> Result<(String, Vec<TeamMemberRef>), ApiError> {
+        let record = self.pending(lineup).await?;
+        let workers = match members {
+            Some(cards) => cards.iter().map(|card| card.worker.clone()).collect(),
+            None => {
+                let body: Body = from_json(&record.body)
+                    .ok_or_else(|| ApiError::internal("the lineup could not be read"))?;
+                let cards = body.cards.into_iter();
+                cards.map(|(card, _)| card.worker).collect()
+            }
+        };
+        Ok((record.project, workers))
     }
 
     /// Applies a pending lineup as `members` says (as proposed without it): a card whose name

@@ -81,6 +81,7 @@ pub(super) fn view_json(id: InstanceId) -> Value {
         engine: Default::default(),
         has_claude: true,
         has_codex: true,
+        has_antigravity: false,
         claude_version: None,
         avatar: None,
         disk_location: None,

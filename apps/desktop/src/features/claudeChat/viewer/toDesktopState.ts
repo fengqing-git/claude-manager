@@ -132,6 +132,8 @@ const PLAN_STATUS: Record<string, PlanItem['status']> = {
   pending: 'pending',
   inProgress: 'in_progress',
   completed: 'completed',
+  skipped: 'skipped',
+  failed: 'failed',
 };
 
 function planOf(value: unknown): PlanItem[] {
@@ -361,6 +363,15 @@ export function cliOf(desktop: unknown): string | null {
 /** `/clear` ran, and the conversation that goes on has no session id yet. */
 export function isClearingOf(desktop: unknown): boolean {
   return raw(desktop).isClearing === true;
+}
+
+/**
+ * Until then, the `order` from which the rows of the log that is still followed are that
+ * conversation's; null from a daemon that does not say.
+ */
+export function nextFromOf(desktop: unknown): number | null {
+  const { nextFrom } = raw(desktop);
+  return isClearingOf(desktop) && typeof nextFrom === 'number' ? nextFrom : null;
 }
 
 export type OutcomeResult = 'done' | 'unconfirmed' | 'failed';

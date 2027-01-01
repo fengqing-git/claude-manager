@@ -30,7 +30,7 @@ import { changeDaemonChat, daemonChatOf, feedViewer, withViewer } from './daemon
 import { isSameChat, readChatRef } from './decode';
 import { endedByEngine } from './engineFailure';
 import { noteFullAccessEnded } from './fullAccessEnded';
-import { beginPast, readPast, saysMore } from './pastReader';
+import { beginPast, readPast, refusalOf, saysMore } from './pastReader';
 import { followPast } from './pastRetry';
 import { settleUnheard } from './unqueue';
 import { settleUnsure } from './unsureSend';
@@ -62,8 +62,9 @@ export function watchChat(tabId: string, at?: { epoch: string | null; after: num
   const token = {};
   tokens.set(link, token);
   const isCurrent = () => linkOf(tabId) === link && tokens.get(link) === token;
-  const { epoch, after } =
-    at ?? (renewals.get(link) === 'asked' ? AFRESH : openRequest(state.viewer));
+  // Under a stand-in it may have got its name while nobody watched: a snapshot says it.
+  const isAfresh = renewals.get(link) === 'asked' || link.standIn !== null;
+  const { epoch, after } = isAfresh ? AFRESH : (at ?? openRequest(state.viewer));
   const params = {
     chat: link.chat,
     ...(epoch !== null ? { epoch } : {}),
@@ -241,8 +242,9 @@ async function loadEarlier(tabId: string, cursor: string): Promise<void> {
   try {
     input = { kind: 'earlier', cursor, page: await link.calls.items({ chat: link.chat, cursor }) };
   } catch (error) {
-    const { code } = toApiError(error);
-    input = { kind: 'earlierFailed', cursor, code, ...(link.isReader ? { isOver: true } : {}) };
+    const refusal = refusalOf(toApiError(error));
+    const isOver = link.isReader === true;
+    input = { kind: 'earlierFailed', cursor, ...refusal, ...(isOver ? { isOver } : {}) };
   }
   if (readerOf(tabId) !== link) return;
   const isAwaited = daemonChatOf(tabId)?.viewer.loadingEarlier === cursor;

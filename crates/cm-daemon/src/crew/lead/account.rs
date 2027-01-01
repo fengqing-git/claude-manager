@@ -7,6 +7,7 @@ use cm_proto::chat::PermissionModeId;
 use cm_proto::{ClaudeEngine, CrewProblem, InstanceState, TeamMemberRef};
 use jiff::Timestamp;
 
+use super::antigravity;
 use super::pick::Lead;
 use crate::chat::session_owner::{self, Crossing, Taker};
 use crate::chat::{Records, records_of};
@@ -14,17 +15,15 @@ use crate::codex::CodexAccounts;
 use crate::crew::engine::account_codex;
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
-use crate::team::SubSessionGuard;
+use crate::team::{SubSessionGuard, sign_in_trouble};
 
 /// What keeps `lead` from working in its account, when that is known: with Claude, the engine its
-/// choice comes to.
-pub(super) fn trouble(daemon: &Daemon, lead: &Lead) -> Option<CrewProblem> {
+/// choice comes to, looked at once more before the goal is refused or moved for it.
+pub(super) async fn trouble(daemon: &Daemon, lead: &Lead) -> Option<CrewProblem> {
     match lead.provider {
-        Provider::Claude => {
-            let handle = daemon.instances.get(lead.account)?;
-            handle.engine_standing(lead.engine).problem
-        }
+        Provider::Claude => sign_in_trouble(daemon, lead.account, lead.engine).await,
         Provider::Codex => account_codex::known_problem(daemon.codex.status(lead.account).as_ref()),
+        Provider::Antigravity => antigravity::known(daemon, lead).map(|known| known.problem),
     }
 }
 
@@ -38,7 +37,7 @@ pub(super) async fn last_engine(
     let account = match lead.provider {
         Provider::Claude => lead.account,
         // Its account has one sign-in for it.
-        Provider::Codex => return None,
+        Provider::Codex | Provider::Antigravity => return None,
     };
     let session = goal
         .session
@@ -66,9 +65,15 @@ pub(super) fn key(daemon: &Daemon, lead: &Lead) -> super::limits::Key {
             .instances
             .get(lead.account)
             .is_some_and(|handle| handle.engine_standing(lead.engine).is_second),
-        Provider::Codex => false,
+        Provider::Codex | Provider::Antigravity => false,
     };
     (lead.account, lead.provider, is_second)
+}
+
+/// Whether `lead` works with its account's plan, as Claude Code's own sign-in was last read.
+pub(super) fn is_on_plan(daemon: &Daemon, lead: &Lead) -> bool {
+    let (_, provider, is_second) = key(daemon, lead);
+    provider == Provider::Claude && !is_second && daemon.team.is_on_plan(lead.account)
 }
 
 pub(super) fn is_gone(daemon: &Daemon, account: InstanceId) -> bool {
@@ -81,6 +86,7 @@ pub(super) fn is_lead_gone(daemon: &Daemon, lead: &Lead) -> bool {
         || match lead.provider {
             Provider::Claude => false,
             Provider::Codex => daemon.codex.status(lead.account).is_none(),
+            Provider::Antigravity => daemon.antigravity.status(lead.account).is_none(),
         }
 }
 
@@ -226,7 +232,9 @@ pub(super) async fn can_take_up(
     let from = match (to.provider, from) {
         (Provider::Claude, None) => None,
         (Provider::Claude, Some(TeamMemberRef::Account(from))) => Some(*from),
-        (Provider::Claude, Some(_)) | (Provider::Codex, _) => return false,
+        (Provider::Claude, Some(_)) | (Provider::Codex | Provider::Antigravity, _) => {
+            return false;
+        }
     };
     are_synced(daemon, from, to.account).await
         && crate::chat::has_record_here(daemon, to.account, session).await
@@ -243,7 +251,7 @@ pub(super) async fn crossing(
 ) -> Crossing {
     let account = match lead.provider {
         Provider::Claude => lead.account,
-        Provider::Codex => return Crossing::Resume,
+        Provider::Codex | Provider::Antigravity => return Crossing::Resume,
     };
     let taker = Taker {
         account,
@@ -271,7 +279,7 @@ pub(super) fn mode(daemon: &Daemon, lead: &Lead) -> LeadMode {
             let instance = cm_proto::chat::InstanceId::from(lead.account.as_uuid());
             daemon.chat.known.of(instance).desktop_mode
         }
-        Provider::Codex => None,
+        Provider::Codex | Provider::Antigravity => None,
     };
     launch_mode(desktop_mode)
 }

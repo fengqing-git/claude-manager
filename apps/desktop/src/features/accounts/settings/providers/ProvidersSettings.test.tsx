@@ -269,11 +269,12 @@ describe('the only agent of an account', () => {
     open({});
     const add = await screen.findByRole('region', { name: '再裝一家' });
     expect(within(add).getByText('Codex，OpenAI 的程式助手')).toBeVisible();
+    expect(within(add).getByText('Antigravity，Google 的程式助手')).toBeVisible();
     const tasks = screen.getByRole('region', { name: '同時進行的任務' });
     expect(tasks.compareDocumentPosition(add)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(add.nextElementSibling).toBeNull();
     dispose?.();
-    open({ codex: 'signedIn' });
+    open({ codex: 'signedIn', prepare: ({ scenarios }) => scenarios.agy.play(2, 'signedOut') });
     await tabs();
     expect(screen.queryByRole('region', { name: '再裝一家' })).toBeNull();
   });
@@ -326,6 +327,19 @@ describe('「⋯」 of an agent', () => {
     await user.click(await screen.findByRole('button', { name: 'Claude 的更多動作' }));
     await user.click(await screen.findByRole('menuitem', { name: '顯示記錄' }));
     expect(await screen.findByRole('dialog')).toHaveAccessibleName(/記錄/);
+  });
+
+  it.each<[MockEngineCase, string, string]>([
+    ['cliApi', '已登入', '用 API 登入 · CLI'],
+    ['cliApiBefore', '已登入', '用 API 登入 · CLI'],
+    ['cliTerminal', '對話還不能用', '只在終端機裡用 API 登入 · CLI'],
+    ['desktopApi', '對話還不能用', '用 API 登入 · 桌面版'],
+  ])('says at the head of Claude what it works with (%s)', async (engines, state, who) => {
+    open({ engines });
+    const card = await screen.findByRole('region', { name: `Claude，${state}` });
+    const head = within(card).getByRole('heading', { name: 'Claude' }).closest('header');
+    expect(head).toHaveTextContent(who);
+    expect(head).not.toHaveTextContent('@');
   });
 
   it.each<[MockEngineCase, string, string, string]>([

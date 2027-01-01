@@ -20,6 +20,8 @@ export interface ConversationNode {
   session: string | null;
   /** The open tab holding it, if any. */
   tab: TerminalTab | null;
+  /** The tab in which it goes on as a terminal too, its other side (`terminal/besideChat.ts`). */
+  terminal?: TerminalTab;
   indexed: IndexedConversation | null;
   /** Whose agent it is with, of one neither a tab nor the list has (`rowProvider.ts`). */
   provider?: Provider;
@@ -75,6 +77,13 @@ export type TaskRowNode = ChatTaskNode | ChatTasksMoreNode;
 export const isTaskRow = (node: SidebarNode): node is TaskRowNode =>
   node.kind === 'chatTask' || node.kind === 'chatTasksMore';
 
+/** The open tabs the row stands for: its own, then the conversation's terminal beside it. */
+export function tabsOf(node: SidebarNode): TerminalTab[] {
+  if (isTaskRow(node)) return [];
+  const terminal = node.kind === 'conversation' ? node.terminal : undefined;
+  return [node.tab, terminal].filter((tab) => tab != null);
+}
+
 export interface ProjectGroup {
   key: string;
   path: string;
@@ -105,8 +114,16 @@ export interface TreeInputs {
   conversations: readonly IndexedConversation[];
   /** In the daemon's order. */
   projects: readonly IndexedProject[];
-  /** Sub-session links the app knows of, child session to parent session; they win. */
+  /**
+   * The app's own sub-session links, child session to parent session. They count only for
+   * conversations the daemon has yet to list: of the others, `IndexedConversation.parent` says.
+   */
   links: ReadonlyMap<string, string>;
+  /**
+   * Sessions a tab went on from a moment ago (`/clear`), each with that tab: until the list says
+   * so itself, a sub-session that is open stands under what the tab holds now.
+   */
+  wentOn?: ReadonlyMap<string, string>;
   /** Pinned sessions and their place among the pinned. */
   pins: ReadonlyMap<string, number>;
   /** `projectKey`s in an order to use instead of the daemon's, while a new one is saved. */
@@ -134,7 +151,7 @@ export function isLiveTab(tab: Pick<TerminalTab, 'phase'>): boolean {
  * Whether `tab` rather than `other` gets the row of the conversation both hold: the one that
  * runs, else the one with the smaller id. Never their order, which the list writes back to them.
  */
-function holdsBefore(tab: TerminalTab, other: TerminalTab): boolean {
+export function holdsBefore(tab: TerminalTab, other: TerminalTab): boolean {
   const isLive = isLiveTab(tab);
   if (isLive !== isLiveTab(other)) return isLive;
   return tab.id < other.id;
@@ -213,10 +230,13 @@ export function buildSidebarTree(input: TreeInputs): SidebarTree {
 
   // One conversation open in two tabs is the row of one of them; the other gets its own.
   const holders = new Map<string, TerminalTab>();
+  const terminals = new Map<string, TerminalTab>();
   for (const { tab, session } of input.tabs) {
-    if (tab.kind !== 'claude' || !session) continue;
-    const known = holders.get(session);
-    if (!known || holdsBefore(tab, known)) holders.set(session, tab);
+    const held = tab.kind === 'claude' ? session : tab.continues?.session;
+    if (!held) continue;
+    const found = tab.kind === 'claude' ? holders : terminals;
+    const known = found.get(held);
+    if (!known || holdsBefore(tab, known)) found.set(held, tab);
   }
 
   for (const { tab, session } of input.tabs) {
@@ -238,14 +258,32 @@ export function buildSidebarTree(input: TreeInputs): SidebarTree {
     if (isHolder && session && node.kind === 'conversation') bySession.set(session, node);
   }
 
-  /** The conversation a session came from, where it is listed. */
-  const cameFrom = (session: string): ConversationNode | undefined =>
-    bySession.get(input.links.get(session) ?? bySession.get(session)?.indexed?.parent ?? '');
+  // A conversation's terminal is its other side, and no row. One whose conversation is not listed,
+  // deleted say, keeps a row of its own: what runs in it can always be found and closed.
+  for (const [session, terminal] of terminals) {
+    const conversation = bySession.get(session);
+    if (!conversation) continue;
+    conversation.terminal = terminal;
+    byKey.delete(tabKey(terminal.id));
+    tabNode.set(terminal.id, conversation.key);
+  }
+
+  const heldBy = new Map(input.tabs.map(({ tab, session }) => [tab.id, session]));
+  /** The conversation a session came from, where that has a row. */
+  const cameFrom = (session: string): ConversationNode | undefined => {
+    const node = bySession.get(session);
+    const from = (node?.indexed ? node.indexed.parent : input.links.get(session)) ?? '';
+    const wentOnIn = node?.tab ? input.wentOn?.get(from) : undefined;
+    return bySession.get(heldBy.get(wentOnIn ?? '') ?? from);
+  };
   const parentOf = new Map<string, string>();
   for (const node of byKey.values()) {
     if (isTaskRow(node)) continue;
-    const fromTab = node.tab?.parent ? tabNode.get(node.tab.parent) : undefined;
-    // A terminal stands under the conversation that goes on in it, whichever tab has that.
+    // Where the list has the conversation, only that says where it stands, in a second tab too.
+    const isListed =
+      node.kind === 'conversation' && Boolean(bySession.get(node.session ?? '')?.indexed);
+    const fromTab = !isListed && node.tab?.parent ? tabNode.get(node.tab.parent) : undefined;
+    // A second terminal of a conversation, which has room for one, stands under it.
     const source =
       node.kind === 'shell'
         ? bySession.get(node.tab.continues?.session ?? '')
@@ -390,7 +428,7 @@ export function hasRow(tree: SidebarTree, key: string): boolean {
 export function tabsInOrder(tree: SidebarTree): string[] {
   const ids: string[] = [];
   const walk = (node: SidebarNode) => {
-    if (!isTaskRow(node) && node.tab) ids.push(node.tab.id);
+    ids.push(...tabsOf(node).map(({ id }) => id));
     for (const child of node.children) walk(child);
   };
   for (const node of tree.pinned) walk(node);

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use cm_platform::ProcessIdentity;
 
 use super::super::alive::{Alive, ByGroup};
+use super::super::own_follow::is_unreaped;
 use super::super::record::{ProcessMark, set_marker};
 use super::super::types::{HostJobKey, HostJobState};
 use super::*;
@@ -97,6 +98,15 @@ async fn ended_job(jobs: &Arc<HostJobs>, key: &HostJobKey) -> HostJob {
     }
 }
 
+/// Waits until the shell of an ended job is reaped. What it left running is in its record by then:
+/// whoever read that a moment before may miss it.
+async fn is_reaped(dir: &Path, key: &HostJobKey) {
+    let (folder, _) = own_folders(dir, &key.connection);
+    let record: Record = read_json(&record_path(&folder, &key.name)).unwrap();
+    let start_us = record.start_us.unwrap();
+    until(|| (!is_unreaped(record.pid, start_us)).then_some(())).await;
+}
+
 async fn pid_in(path: &Path) -> u32 {
     until(|| {
         let text = fs::read_to_string(path).ok()?;
@@ -117,7 +127,9 @@ async fn what_ended_jobs_left_running_counts_toward_the_most_at_once() {
     }
     // Their shells end at once; what they put in the background runs on.
     for key in &keys {
-        let job = ended_job(&jobs, key).await;
+        ended_job(&jobs, key).await;
+        is_reaped(dir.path(), key).await;
+        let job = jobs.job(key).await.unwrap();
         assert!(job.is_lingering, "{job:?}");
     }
     let refused = jobs.start_own(starting(&owner, dir.path(), "exit 0")).await;

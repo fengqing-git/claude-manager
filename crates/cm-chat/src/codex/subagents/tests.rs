@@ -110,6 +110,25 @@ fn only_an_item_that_starts_one_is_of_any() {
 }
 
 #[test]
+fn why_one_failed_does_not_name_the_address_of_the_service() {
+    let why = "unexpected status 401 Unauthorized: no such key";
+    let asked = "http://127.0.0.1:8123/v1/responses";
+    let failed = json!({
+        "status": "failed",
+        "error": { "message": format!("{why}, url: {asked}") },
+        "items": [],
+    });
+    let mut subagents = Subagents::default();
+    subagents.runs("a", "Curie", at(0));
+    subagents.ends("a", &failed, at(9));
+    let task = only(&subagents);
+    assert_eq!(
+        (task.state, task.summary.as_str()),
+        (TaskState::Failed, why)
+    );
+}
+
+#[test]
 fn what_is_kept_of_them_has_a_bound() {
     let mut subagents = Subagents::default();
     for number in 0..KEPT_BEGUN + 50 {

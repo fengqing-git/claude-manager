@@ -53,8 +53,12 @@ impl Team {
         self.observe_quota(account, readings).await;
     }
 
-    /// `account`'s windows that have not reset since they were read.
+    /// `account`'s windows that have not reset since they were read; none while it is paid for
+    /// by use.
     pub(crate) fn usage_of(&self, account: InstanceId, now: Timestamp) -> Vec<UsageWindow> {
+        if self.linux.is_paid_by_use(account) {
+            return Vec::new();
+        }
         self.quota
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

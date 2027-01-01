@@ -1,4 +1,4 @@
-//! One SSH connection per VM; every session is a channel on it.
+//! An SSH connection to the VM; every session is a channel on one.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

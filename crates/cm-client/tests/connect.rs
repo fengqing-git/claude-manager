@@ -106,6 +106,33 @@ async fn calls_are_answered_by_id() {
 }
 
 #[tokio::test]
+async fn an_error_of_a_later_version_is_an_answer() {
+    let dir = TempDir::new().unwrap();
+    let socket = socket_in(&dir);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let server = tokio::spawn(async move {
+        let mut connection = accept_and_greet(&listener, &welcome()).await;
+        let request = next_request(&mut connection).await;
+        let error = json!({"code": "not_thought_of_yet", "message": "why"});
+        let response = json!({"id": request.id, "error": error});
+        connection
+            .send(Frame::control(&response).unwrap())
+            .await
+            .unwrap();
+        connection
+    });
+    let client = Client::connect(&ConnectOptions::existing(ClientKind::Cli, socket))
+        .await
+        .unwrap();
+    let asked = client.call::<method::SystemStatus>(());
+    let answer = tokio::time::timeout(Duration::from_secs(5), asked).await;
+    let error = answer.expect("answered").unwrap_err();
+    assert_eq!(error.code, ErrorCode::Internal);
+    assert_eq!(error.message, "not_thought_of_yet: why");
+    drop(server.await.unwrap());
+}
+
+#[tokio::test]
 async fn a_lost_connection_fails_pending_calls() {
     let dir = TempDir::new().unwrap();
     let socket = socket_in(&dir);

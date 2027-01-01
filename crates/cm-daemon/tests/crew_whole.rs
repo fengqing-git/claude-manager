@@ -3,8 +3,8 @@
 //! app-server protocol, and a real git repository in a temporary folder. A goal from its first
 //! message to the work branch, what limits and pauses stop and go on with, a daemon that starts
 //! again in the middle, a project of the old teams, an account's own Codex as a member and as
-//! the lead, what goes on with the next account's once one is used up, and what the tasks take of
-//! an account's limit of work at once.
+//! the lead, what goes on with the next account's once one is used up, an account somebody signed in
+//! to since it was read, and what the tasks take of an account's limit of work at once.
 //!
 //! Run: `TMPDIR=/private/tmp/cc cargo test -p cm-daemon --features fake --test crew_whole`
 //! (a short TMPDIR: the daemon's socket lives there).
@@ -34,6 +34,8 @@ mod hidden;
 mod interruptions;
 #[path = "crew_whole/next_account.rs"]
 mod next_account;
+#[path = "crew_whole/sign_ins.rs"]
+mod sign_ins;
 #[path = "crew_whole/support.rs"]
 mod support;
 #[path = "crew_whole/task_limit.rs"]

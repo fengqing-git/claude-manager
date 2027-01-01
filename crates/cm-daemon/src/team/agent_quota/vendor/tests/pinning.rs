@@ -11,10 +11,6 @@ use crate::team::agent_quota::window::{Failure, Fingerprint};
 #[test]
 fn kinds_name_their_vendor() {
     assert_eq!(
-        Vendor::of(HostAgentKind::Gemini, None),
-        Some(Vendor::Gemini)
-    );
-    assert_eq!(
         Vendor::of(HostAgentKind::Cli, Some("kimi")),
         Some(Vendor::Kimi)
     );
@@ -30,7 +26,7 @@ fn kinds_name_their_vendor() {
     assert_eq!(Vendor::of(HostAgentKind::Cli, None), None);
     assert_eq!(Vendor::of(HostAgentKind::Codex, None), None);
     assert_eq!(Vendor::of(HostAgentKind::Antigravity, None), None);
-    assert_eq!(Vendor::Gemini.hosts(), ["cloudcode-pa.googleapis.com"]);
+    assert_eq!(Vendor::of(HostAgentKind::Gemini, None), None);
     assert_eq!(Vendor::Kimi.hosts(), ["api.kimi.com"]);
     assert_eq!(Vendor::Droid.hosts(), ["api.factory.ai"]);
     assert_eq!(Vendor::Qoder.hosts(), ["qoder.com", "qoder.com.cn"]);
@@ -104,14 +100,9 @@ async fn a_url_that_is_not_the_vendors_is_refused_before_connecting() {
 fn file_fingerprints_follow_the_credential_and_none_without_one() {
     let home = tempfile::tempdir().unwrap();
     let place = Place::new(home.path().to_path_buf(), Vec::new());
-    for vendor in [Vendor::Gemini, Vendor::Kimi, Vendor::Droid, Vendor::Qoder] {
+    for vendor in [Vendor::Kimi, Vendor::Droid, Vendor::Qoder] {
         assert_eq!(vendor.fingerprint(&place), None, "{vendor:?}");
     }
-    gemini_credential(home.path(), "one", later() * 1000);
-    let gemini = Vendor::Gemini.fingerprint(&place).unwrap();
-    gemini_credential(home.path(), "another-account", later() * 1000);
-    assert_ne!(Vendor::Gemini.fingerprint(&place), Some(gemini));
-
     write(home.path(), ".kimi/credentials/kimi-code.json", "{}");
     let legacy = Vendor::Kimi.fingerprint(&place).unwrap();
     kimi_credential(home.path(), "current", later());
@@ -124,6 +115,8 @@ fn file_fingerprints_follow_the_credential_and_none_without_one() {
         current,
         Fingerprint::of_file(&home.path().join(".kimi-code/credentials/kimi-code.json")).unwrap()
     );
+    kimi_credential(home.path(), "another-account", later());
+    assert_ne!(Vendor::Kimi.fingerprint(&place), Some(current));
 }
 
 #[test]

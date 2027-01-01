@@ -1,9 +1,15 @@
-//! Giving an account Claude or Codex, and taking one of the two out again (`docs/codex.md`
-//! 〈加入與移除〉): what both have in common. `claude` is Claude's part, `crate::codex` has the
-//! other. The database says which of them an account has. Whatever fails on the way leaves that as
-//! it was, and is done again by asking again.
+//! Giving an account one of the agents it can have, and taking one out again (`docs/codex.md`
+//! 〈加入與移除〉): what they have in common. `claude` is Claude's part, `crate::codex` and
+//! `crate::agy` have the others. The database says which of them an account has. Whatever fails on
+//! the way leaves that as it was, and is done again by asking again.
+//!
+//! `accounts` is how the rest of the daemon asks for those kept the general way, and `nameless`
+//! takes out what is the person's before any of it goes elsewhere.
 
+pub(crate) mod accounts;
 pub(crate) mod claude;
+mod nameless;
+mod traits;
 
 use std::time::Duration;
 
@@ -11,6 +17,8 @@ use cm_model::{Instance, InstanceId, Provider};
 use cm_proto::{ApiError, TeamMemberRef};
 use futures::future::join_all;
 
+pub(crate) use self::nameless::make_nameless;
+pub(crate) use self::traits::traits;
 use crate::daemon::Daemon;
 use crate::instance::InstanceHandle;
 use crate::{shortcuts, ssh_access};
@@ -28,7 +36,7 @@ pub(crate) async fn current(
         .ok_or_else(|| ApiError::not_found("account", id))
 }
 
-/// Refuses to leave an account with neither. To be asked again once nothing else can change the
+/// Refuses to leave an account with none. To be asked again once nothing else can change the
 /// account: two may each be told to take out another one.
 pub(crate) fn ensure_other(instance: &Instance, provider: Provider) -> Result<(), ApiError> {
     let has_other = Provider::ALL
@@ -37,7 +45,7 @@ pub(crate) fn ensure_other(instance: &Instance, provider: Provider) -> Result<()
     if has_other {
         return Ok(());
     }
-    let words = "an account has Claude, Codex, or both";
+    let words = "an account has at least one of Claude, Codex and Antigravity";
     Err(refused(words, "only_provider"))
 }
 
@@ -93,6 +101,13 @@ pub(crate) async fn end_conversations(daemon: &Daemon, id: InstanceId, provider:
     }
     let ended = join_all(hosts.iter().map(|host| host.until_ended()));
     let _ = tokio::time::timeout(END_LIMIT, ended).await;
+    // A program of these may outlive its host, and still go by whoever was signed in.
+    if accounts::is_general(provider)
+        && let Ok((account, _)) = current(daemon, id).await
+    {
+        let starter = daemon.chat.starter();
+        starter.until_none_runs(&account, provider).await;
+    }
 }
 
 /// The account's records with `provider` were deleted: nothing here shows them any more.

@@ -127,6 +127,11 @@ describe('「Codex」 of an account without it', () => {
       'Use an OpenAI API key',
     ]);
     expect(about.getByText(/額度也算在那個帳號上/)).toBeVisible();
+    const service = about.getByText(/^用中繼服務的/);
+    expect(service).toHaveTextContent(
+      '用中繼服務的，在 ~/.codex/config.toml 裡設定，這裡會顯示「用 API 登入」。',
+    );
+    expect(service.querySelector('code')).toHaveTextContent('~/.codex/config.toml');
   });
 
   it('is added to an account a company manages like to any other', async () => {
@@ -378,7 +383,8 @@ describe('who is signed in to Codex', () => {
   });
 
   it.each([
-    ['signedInKey', '用 API 金鑰登入'],
+    ['signedInKey', '用 API 登入'],
+    ['ownService', '用 API 登入'],
     ['signedInNoPlan', '用 ChatGPT 帳號登入'],
   ] as const)('is said without a name where there is none (%s)', async (which, who) => {
     open(which);
@@ -386,6 +392,66 @@ describe('who is signed in to Codex', () => {
     expect(tab()).toHaveAccessibleDescription(who);
     expect(codex.getByText('0.189.0')).toBeVisible();
     expect(codex.getByText('已登入')).toBeVisible();
+  });
+
+  /** What the row says of it, in the settings of either kind of account. */
+  const signInPart = async () => within(await screen.findByRole('group', { name: '登入' }));
+  const BACK =
+    '要改用 ChatGPT 帳號，先拿掉 ~/.codex/config.toml 裡的 model_provider 和 openai_base_url。';
+  const OWN = '用的是 config.toml 裡設定的服務';
+  const KINDS: [string, (connection: MockConnection) => void][] = [
+    ['beside Claude', () => {}],
+    ['alone', ({ scenarios }) => scenarios.codex.takeClaudeOut(2)],
+  ];
+
+  it.each(KINDS)('is with an API where OpenAI’s own key does it (%s)', async (_, prepare) => {
+    open('signedInKey', { prepare });
+    const part = await signInPart();
+    expect(part.getByText('用 API 登入')).toBeVisible();
+    expect(part.getByText('已登入')).toBeVisible();
+    expect(part.queryByText(OWN)).toBeNull();
+    expect(part.queryByText(BACK)).toBeNull();
+    expect(part.queryByText('ChatGPT 帳號')).toBeNull();
+  });
+
+  it.each(KINDS)(
+    'is with an API where its settings name the service, with the way back (%s)',
+    async (_, prepare) => {
+      const { user } = open('ownService', { prepare });
+      const part = await signInPart();
+      expect(part.getByText('用 API 登入')).toBeVisible();
+      expect(part.getByText('已登入')).toBeVisible();
+      expect(part.getByText(OWN)).toBeVisible();
+      expect(part.getByText(BACK)).toBeVisible();
+      expect(part.queryByText('ChatGPT 帳號')).toBeNull();
+      expect(part.queryByRole('button', { name: /登入/ })).toBeNull();
+      // There is nothing to sign out of.
+      await user.click(screen.getByRole('button', { name: 'Codex 的更多動作' }));
+      expect(await screen.findByRole('menuitem', { name: /^移除 Codex/ })).toBeVisible();
+      expect(screen.queryByRole('menuitem', { name: /登出/ })).toBeNull();
+    },
+  );
+
+  it.each(KINDS)('is still so while that service does not start (%s)', async (_, prepare) => {
+    open('ownServiceDown', { prepare });
+    const part = await signInPart();
+    expect(part.getByText('用 API 登入')).toBeVisible();
+    expect(part.getByText(OWN)).toBeVisible();
+    expect(part.queryByText(/尚未登入|不確定|就能登入/)).toBeNull();
+    expect(part.queryByRole('button', { name: /登入/ })).toBeNull();
+    expect(screen.getByText('Codex 沒有啟動成功')).toBeVisible();
+  });
+
+  it('is not known while its service does not start, nor said to be possible after', async () => {
+    open('serverFailed');
+    const part = await signInPart();
+    expect(part.getByText('不確定是否登入')).toBeVisible();
+    expect(part.queryByText(/尚未登入|就能登入/)).toBeNull();
+  });
+
+  it('is said to be possible once Codex is there', async () => {
+    open('installing');
+    expect((await signInPart()).getByText('Codex 準備好以後就能登入')).toBeVisible();
   });
 
   it('is still named once that sign-in ended, with one press to sign in again', async () => {

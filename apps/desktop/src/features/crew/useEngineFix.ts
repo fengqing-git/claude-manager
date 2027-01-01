@@ -2,8 +2,10 @@ import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { useAccountDesktop } from '@/features/accounts/desktop/useAccountDesktop';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
+import { awaitsAgySignIn } from '@/features/agyAccount/agyModel';
 import { awaitsCodexSignIn } from '@/features/codexAccount/codexModel';
 import { enginesOf, needOf } from '@/features/engines/engineModel';
+import { openDesktopText } from '@/features/engines/engineText';
 import type { ClaudeEngine, InstanceView } from '@/ipc/types';
 
 export interface EngineFix {
@@ -23,7 +25,8 @@ export function useEngineFix(
   const dialogs = useDialogs();
   const desktop = useAccountDesktop(view.instance.id);
   const sides = useBothSides(view);
-  const need = needOf(enginesOf(view.status), engine);
+  const engines = enginesOf(view.status);
+  const need = needOf(engines, engine);
   if (!need) return null;
   const { id, name } = view.instance;
   const signIn = (which: ClaudeEngine) =>
@@ -36,7 +39,7 @@ export function useEngineFix(
     };
   }
   if (engine === 'desktop') {
-    const label = t('engine.action.signInDesktop');
+    const label = openDesktopText(t, engines);
     return { label, name: label, run: () => sides.beforeDesktop(desktop.open) };
   }
   const label = t('engine.action.signInCli');
@@ -53,5 +56,18 @@ export function useCodexFix(view: InstanceView, onDone?: () => void): EngineFix 
     label,
     name: label,
     run: () => dialogs.open({ kind: 'codexSignIn', instanceId: view.instance.id, onDone }),
+  };
+}
+
+/** As `useCodexFix`, for the account's Antigravity. */
+export function useAgyFix(view: InstanceView, onDone?: () => void): EngineFix | null {
+  const { t } = useTranslation();
+  const dialogs = useDialogs();
+  if (!awaitsAgySignIn(view)) return null;
+  const label = t('agy.account.signIn.button');
+  return {
+    label,
+    name: label,
+    run: () => dialogs.open({ kind: 'agySignIn', instanceId: view.instance.id, onDone }),
   };
 }

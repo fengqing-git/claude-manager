@@ -64,6 +64,23 @@ const UNAVAILABLE: &[&str] = &[
     "codex_device_code_off",
     "codex_not_removed",
     "claude_not_removed",
+    "provider_not_installed",
+    "provider_signed_out",
+    "provider_key_refused",
+    // The person sees to it with the provider: no plugin's permission helps.
+    "provider_suspended",
+    "provider_quota_reached",
+    "provider_settings_broken",
+    "provider_failed",
+    "provider_sign_in_failed",
+    "provider_sign_in_timed_out",
+    "provider_not_removed",
+    "provider_folder_not_trusted",
+    "provider_conversation_missing",
+    // Of a copy of the account, which only the person answers.
+    "provider_worktrees_left_out",
+    "provider_sign_in_in_keyring",
+    "provider_sign_in_goes_along",
     "keychain_failed",
     "ssh_client_missing",
     "ssh_connect_failed",
@@ -84,9 +101,17 @@ const NOT_THE_PLUGINS: &[&str] = &[
     "folder_not_picked",
 ];
 
+/// What an account's agent and its provider said themselves, which can name the person.
+const PROVIDERS_WORDS: &[&str] = &["detail", "page", "host", "file", "folder"];
+
 /// `error` from the daemon's methods, for a plugin.
-pub(crate) fn from_daemon(error: cm_proto::ApiError) -> ApiError {
+pub(crate) fn from_daemon(mut error: cm_proto::ApiError) -> ApiError {
     let app_code = error.code.as_str();
+    if app_code.starts_with("provider_") {
+        error
+            .params
+            .retain(|name, _| !PROVIDERS_WORDS.contains(&name.as_str()));
+    }
     let is_not_the_plugins = error
         .param("reason")
         .is_some_and(|reason| NOT_THE_PLUGINS.contains(&reason));
@@ -179,6 +204,30 @@ mod tests {
             (limited.code, limited.retry_after_ms),
             (ErrorCode::RateLimited, Some(3000))
         );
+    }
+
+    /// Each new one has to be decided on: left out, it would read as a mistake of the plugin's.
+    #[test]
+    fn whatever_an_agent_is_refused_for_is_no_mistake_and_names_nobody() {
+        let codes = DaemonCode::ALL.iter().copied();
+        let of_an_agent: Vec<_> = codes
+            .filter(|code| code.as_str().starts_with("provider_"))
+            .collect();
+        assert!(of_an_agent.len() > 10, "{of_an_agent:?}");
+        for code in of_an_agent {
+            let error = from_daemon(
+                cm_proto::ApiError::new(code, "x")
+                    .with_param("provider", "Antigravity")
+                    .with_param("detail", "SECRET")
+                    .with_param("page", "SECRET")
+                    .with_param("host", "SECRET")
+                    .with_param("file", "SECRET")
+                    .with_param("folder", "SECRET"),
+            );
+            assert_eq!(error.code, ErrorCode::Unavailable, "{code:?}");
+            let left: Vec<_> = error.params.keys().map(String::as_str).collect();
+            assert_eq!(left, ["provider"], "{code:?}");
+        }
     }
 
     #[test]

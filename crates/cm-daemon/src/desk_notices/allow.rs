@@ -2,12 +2,18 @@
 //! notification (`remote/push/allow.rs`), measured by what a card shows. A tool that writes
 //! files is allowed in the app, and so is anything where Claude runs commands without asking.
 
-use cm_chat_proto::PermissionModeId;
+use cm_chat_proto::{CardWords, PermissionModeId};
 use cm_proto::DeskNoticeOpenFor;
 use cm_remote::api::mode_needs_full_access;
 
 use super::text::{self, Fitted};
 use crate::remote::push::allow::writes_files;
+
+/// What the daemon says, by its codes, of a command that runs outside its agent's own limits: to
+/// be understood before a yes, while a card shows it in one language only. A phone's notification
+/// goes by the few lines that ask nothing more (`remote/push/allow.rs`), which would take 允許 off
+/// every other card here that says why.
+const OUTSIDE_LIMITS: &[&str] = &["agy_card_outside_sandbox", "codex_card_outside_sandbox"];
 
 /// Why the card shows `text` but opens the app for a yes; none when the card may take it.
 /// `is_whole`: nothing of it was left out before it came here.
@@ -29,6 +35,18 @@ pub(super) fn of_mode(mode: PermissionModeId) -> Option<DeskNoticeOpenFor> {
 
 pub(super) fn of_tool(tool: &str) -> Option<DeskNoticeOpenFor> {
     writes_files(tool).then_some(DeskNoticeOpenFor::WritesFiles)
+}
+
+/// The same for what the daemon says beside it.
+pub(super) fn of_words(words: &[CardWords]) -> Option<DeskNoticeOpenFor> {
+    let is_outside = |line: &CardWords| {
+        let code = line.code.as_deref();
+        code.is_some_and(|code| OUTSIDE_LIMITS.contains(&code))
+    };
+    words
+        .iter()
+        .any(is_outside)
+        .then_some(DeskNoticeOpenFor::AppOnly)
 }
 
 #[cfg(test)]

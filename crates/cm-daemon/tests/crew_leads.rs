@@ -4,8 +4,8 @@
 //! conversation from a brief when sync is off), nobody left means waiting and saying why, the
 //! goals' conversations stay out of every account's lists, news goes in at once and wakes an
 //! idle goal, a pause holds both, a switch is planned ahead with the lead's handover note, a
-//! conversation without a record gives way to a new one, and a daemon that starts again goes on
-//! from there.
+//! conversation without a record gives way to a new one, a sign-in is read once more before a lead
+//! is passed over for it, and a daemon that starts again goes on from there.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -14,6 +14,8 @@ mod crew_chat;
 
 #[path = "crew_leads/again.rs"]
 mod again;
+#[path = "crew_leads/antigravity.rs"]
+mod antigravity;
 #[path = "crew_leads/at_once.rs"]
 mod at_once;
 #[path = "crew_leads/away.rs"]
@@ -58,6 +60,8 @@ mod record;
 mod restart;
 #[path = "crew_leads/said_away.rs"]
 mod said_away;
+#[path = "crew_leads/sign_ins.rs"]
+mod sign_ins;
 #[path = "crew_leads/sub_sessions.rs"]
 mod sub_sessions;
 #[path = "crew_leads/support.rs"]

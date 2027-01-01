@@ -16,6 +16,11 @@ use std::time::{Duration, Instant};
 use cm_platform::spawn_std_child;
 use serde_json::{Value, json};
 
+#[path = "mcp_bridge/crowd.rs"]
+mod crowd;
+#[path = "mcp_bridge/versions.rs"]
+mod versions;
+
 const WAIT: Duration = Duration::from_secs(20);
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -56,9 +61,22 @@ fn bridge_with(
     arguments: &[&str],
     variables: &[(&str, &str)],
 ) -> TestResult<Child> {
-    let mut command = Command::new("python3");
+    bridge_of(&script(), home, cwd, arguments, variables)
+}
+
+/// Like [`bridge_with`], of the bridge at `script`. As in Linux it may open 1,024 files at first,
+/// whatever this test may.
+fn bridge_of(
+    script: &Path,
+    home: &Path,
+    cwd: &Path,
+    arguments: &[&str],
+    variables: &[(&str, &str)],
+) -> TestResult<Child> {
+    let mut command = Command::new("sh");
     command
-        .arg(script())
+        .args(["-c", "ulimit -Sn 1024 && exec python3 \"$@\"", "sh"])
+        .arg(script)
         .args(arguments)
         .env_remove("CLAUDE_CODE_SESSION_ID")
         .env_remove("CM_CONVERSATION")
@@ -109,7 +127,11 @@ struct Hub {
 
 impl Hub {
     fn start(home: &Path) -> TestResult<Self> {
-        let mut child = bridge(home, home, &["hub"])?;
+        Self::start_of(&script(), home)
+    }
+
+    fn start_of(script: &Path, home: &Path) -> TestResult<Self> {
+        let mut child = bridge_of(script, home, home, &["hub"], &[])?;
         let input = child.stdin.take().ok_or("hub stdin")?;
         let output = Lines::of(child.stdout.take().ok_or("hub stdout")?);
         let hub = Self {
@@ -185,7 +207,10 @@ fn assert_unix_closed(mut client: UnixStream) -> TestResult {
 
 /// Plays the host for one connection: whatever the client sends comes back upper-cased.
 fn attach_echo(home: &Path, conn: &Value, nonce: &Value) -> TestResult<Child> {
-    let mut attach = attach_program(home, conn, nonce)?;
+    echo(attach_program(home, conn, nonce)?)
+}
+
+fn echo(mut attach: Child) -> TestResult<Child> {
     let mut from_client = attach.stdout.take().ok_or("attach stdout")?;
     let mut to_client = attach.stdin.take().ok_or("attach stdin")?;
     std::thread::spawn(move || {
@@ -208,12 +233,13 @@ fn attach_echo(home: &Path, conn: &Value, nonce: &Value) -> TestResult<Child> {
 }
 
 fn attach_program(home: &Path, conn: &Value, nonce: &Value) -> TestResult<Child> {
+    attach_program_of(&script(), home, conn, nonce)
+}
+
+fn attach_program_of(script: &Path, home: &Path, conn: &Value, nonce: &Value) -> TestResult<Child> {
     let conn = conn.as_u64().ok_or("connection id")?.to_string();
-    bridge(
-        home,
-        home,
-        &["attach", &conn, nonce.as_str().ok_or("nonce")?],
-    )
+    let arguments = ["attach", &conn, nonce.as_str().ok_or("nonce")?];
+    bridge_of(script, home, home, &arguments, &[])
 }
 
 #[test]
@@ -587,10 +613,11 @@ fn unfinished_handshakes_are_bounded_and_closed_when_the_hub_stops() -> TestResu
     let hub = Hub::start(home.path())?;
     let socket = home.path().join(".cache/cm-mcp/hub.sock");
     let mut clients = Vec::new();
-    for _ in 0..64 {
+    for _ in 0..=64 {
         clients.push(unix_client(&socket)?);
     }
-    assert_unix_closed(unix_client(&socket)?)?;
+    // One too many: the one that has kept silent the longest makes room for it.
+    assert_unix_closed(clients.remove(0))?;
 
     assert!(hub.stop()?.success());
     for client in clients {

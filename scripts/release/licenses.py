@@ -1,7 +1,8 @@
 """Writes THIRD-PARTY-LICENSES.txt: the license texts of QEMU and everything linked into it, of
 the Rust crates compiled into the programs Claude Manager ships, of the Rust standard library and
 musl libc, and of the npm packages the interface bundles, after Claude Manager's own LICENSE and
-NOTICE. The end is Codex, which is not in the app: an account's Linux downloads it.
+NOTICE. The end is Codex and Google's agy, which are not in the app: an account's Linux downloads
+them from their makers.
 
 Python's standard library only, and offline: it reads `cargo metadata` and `cargo tree` (both
 --frozen), the crate sources Cargo downloaded, apps/desktop/node_modules, the Rust toolchain's
@@ -59,6 +60,8 @@ ACCEPTED = {
     "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "CDLA-Permissive-2.0",
     "ISC", "MIT", "MIT-0", "MPL-2.0", "Unicode-3.0", "Unicode-DFS-2016", "Unlicense", "Zlib",
 }
+# Not a license that a shipped package may be under: agy is Google's, and only Google hands it out.
+GOOGLES = "LicenseRef-Google-Antigravity-Terms"
 EXCEPTIONS = {"LLVM-exception", "PCRE2-exception", "GCC-exception-3.1"}
 OPERATORS = {"AND", "OR", "WITH"}
 LICENSE_FILE = re.compile(r"(licen[cs]es?|copying|copyright|notice|unlicense|patents)([^a-z0-9].*)?", re.I)
@@ -420,6 +423,21 @@ def codex(root):
     return Package("download", "OpenAI Codex", release[2], "Apache-2.0", release[1], files)
 
 
+def agy(root):
+    """Google's Antigravity CLI as THIRD-PARTY-NOTICES.md has it. It is not free software and has no
+    license text to pass on: what stands here is whose it is and that nobody but Google hands it out."""
+    notices = read_text(root / "THIRD-PARTY-NOTICES.md")
+    section = re.search(r"^### Google Antigravity CLI \(`agy`\)\n(.*?)(?=^##)", notices, re.S | re.M)
+    release = section and re.search(r"`(https://storage\.googleapis\.com/\S+/(\d[^/`\s-]*)-\d+)`", section[0])
+    if not release or "proprietary" not in section[0]:
+        raise Failure("has no release or no license in THIRD-PARTY-NOTICES.md")
+    pinned = re.search(r'const VERSION: &str = "([^"]+)"', read_text(root / "crates/cm-instance/src/agy/release.rs"))
+    if not pinned or pinned[1] != release[2]:
+        raise Failure(f"is {release[2]} in THIRD-PARTY-NOTICES.md and {pinned and pinned[1]} in release.rs")
+    return Package("download", "Google Antigravity CLI (agy)", release[2], GOOGLES, release[1],
+                   [("TERMS", normalized(section[1]))], accepted=ACCEPTED | {GOOGLES})
+
+
 # ---- the file ----
 
 
@@ -462,7 +480,7 @@ def render(root, sections):
         "license files; THIRD-PARTY-NOTICES.md in the source repository lists it:",
         "https://github.com/zoefix/claude-manager/blob/main/THIRD-PARTY-NOTICES.md\n",
         "The last section before the shared texts is not part of the app: an account's Linux downloads",
-        "it from its maker.\n",
+        "each from its maker.\n",
         heading("Claude Manager"),
     ]
     for name, text in own:
@@ -520,6 +538,7 @@ def generate(root, output, qemu_cache):
     npm = npm_packages(root / "apps/desktop", problems)
     tools = checked(lambda: toolchain(root), "the Rust toolchain", problems) or []
     downloaded = checked(lambda: [codex(root)], "OpenAI Codex", problems) or []
+    downloaded += checked(lambda: [agy(root)], "Google Antigravity CLI", problems) or []
     if problems:
         raise Failure("cannot list every license:\n  " + "\n  ".join(problems))
     text = render(root, [("QEMU and what is linked into it", qemu), ("Rust toolchain", tools),

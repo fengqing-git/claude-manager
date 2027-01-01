@@ -39,6 +39,7 @@ pub(crate) async fn list(app: &mut App, json: bool) -> Result<i32, Failure> {
 pub(crate) fn accounts_table(texts: Texts, instances: &[InstanceView], proxies: &[Proxy]) -> Table {
     // Without an account that has it, the list says nothing of Codex.
     let has_codex = instances.iter().any(|view| view.status.codex.is_some());
+    let has_antigravity = instances.iter().any(|view| view.instance.has_antigravity);
     let headers = [
         "list.account",
         "list.command",
@@ -49,6 +50,7 @@ pub(crate) fn accounts_table(texts: Texts, instances: &[InstanceView], proxies: 
     ]
     .into_iter()
     .chain(has_codex.then_some("list.codex"))
+    .chain(has_antigravity.then_some("list.antigravity"))
     .map(|key| texts.get(key).to_owned())
     .collect();
     let nothing = || "—".to_owned();
@@ -69,11 +71,15 @@ pub(crate) fn accounts_table(texts: Texts, instances: &[InstanceView], proxies: 
             labels::state(texts, &view.status.state),
             proxy,
             view.status.sessions.to_string(),
-            view.status.signed_in_as.clone().unwrap_or_else(nothing),
+            labels::claude(texts, &view.status).unwrap_or_else(nothing),
         ];
         if has_codex {
             let codex = view.status.codex.as_ref();
             row.push(codex.map_or_else(nothing, |codex| labels::codex(texts, codex)));
+        }
+        if has_antigravity {
+            let said = labels::antigravity(texts, view);
+            row.push(said.unwrap_or_else(nothing));
         }
         table.push(row);
     }
@@ -103,6 +109,7 @@ pub(crate) async fn create(
         claude_version: claude_version_choice(settings)?.map(|version| version.to_string()),
         has_claude: with.is_empty() || with.contains(&Provider::Claude),
         has_codex: with.contains(&Provider::Codex),
+        has_antigravity: with.contains(&Provider::Antigravity),
     };
     let view = app.call::<method::InstanceCreate>(params).await?;
     println!("{}", created(app.texts(), &view.instance));
@@ -112,14 +119,20 @@ pub(crate) async fn create(
 /// The new account and the command of each agent it has.
 fn created(texts: Texts, account: &Instance) -> String {
     let name = &account.name;
-    if account.has_claude && account.has_codex {
-        let [claude, codex] = Provider::ALL.map(|provider| account.slot.command(provider));
+    let commands: Vec<String> = account
+        .providers()
+        .map(|provider| account.slot.command(provider))
+        .collect();
+    if let [claude, codex] = commands.as_slice()
+        && account.has_claude
+        && account.has_codex
+    {
         return texts.format(
             "create.done_both",
-            &[("name", name), ("claude", &claude), ("codex", &codex)],
+            &[("name", name), ("claude", claude), ("codex", codex)],
         );
     }
-    let command = account.command();
+    let command = commands.join("` / `");
     texts.format("create.done", &[("name", name), ("command", &command)])
 }
 
@@ -392,7 +405,10 @@ mod tests {
         Environment, HardwareProfile, Instance, InstanceId, InstanceName, Language, Locale,
         ProxyId, Resources, Slot, Timezone,
     };
-    use cm_proto::{CodexSetup, CodexSignIn, CodexStatus, InstanceStatus};
+    use cm_proto::{
+        ClaudeEngineStanding, ClaudeEngines, CodexSetup, CodexSignIn, CodexStatus, InstanceStatus,
+        ProviderProblem, ProviderSetup, ProviderSignIn, ProviderStatus,
+    };
     use jiff::Timestamp;
 
     use super::*;
@@ -424,6 +440,7 @@ mod tests {
                 engine: Default::default(),
                 has_claude: true,
                 has_codex: false,
+                has_antigravity: false,
                 claude_version: None,
                 avatar: None,
                 disk_location: None,
@@ -527,6 +544,7 @@ mod tests {
             email: Some("zoe@example.com".to_owned()),
             plan: Some("plus".to_owned()),
             is_key: false,
+            is_own_service: false,
         };
         let accounts = [
             signed_in("Work", Some("me@example.com"), None),
@@ -543,18 +561,199 @@ mod tests {
         );
     }
 
+    /// An account with Antigravity, with what is known of it.
+    fn with_antigravity(name: &str, status: Option<ProviderStatus>) -> InstanceView {
+        let mut view = view(name, false);
+        view.instance.has_claude = false;
+        view.instance.has_antigravity = true;
+        view.status.providers = status.into_iter().collect();
+        view
+    }
+
+    #[test]
+    fn antigravity_has_a_column_once_an_account_has_it() {
+        let status = ProviderStatus {
+            setup: ProviderSetup::Ready,
+            sign_in: ProviderSignIn::Account {
+                email: Some("zoe@example.com".to_owned()),
+                plan: None,
+            },
+            ..ProviderStatus::unread(Provider::Antigravity)
+        };
+        let accounts = [
+            signed_in("Work", Some("me@example.com"), None),
+            with_antigravity("Lab", Some(status)),
+        ];
+        let list = accounts_table(Texts::new(Language::En), &accounts, &[]).render();
+        assert_eq!(
+            list,
+            format!(
+                "{BOLD}ACCOUNT  COMMAND  STATUS   PROXY  SESSIONS  SIGNED IN AS    ANTIGRAVITY{BOLD:#}\n\
+                 Work     claude1  Stopped  —      0         me@example.com  —\n\
+                 Lab      agy1     Stopped  —      0         —               zoe@example.com\n"
+            )
+        );
+    }
+
+    #[test]
+    fn an_antigravity_nobody_is_named_in_says_why() {
+        let said = |status| {
+            let view = with_antigravity("Lab", status);
+            labels::antigravity(Texts::new(Language::En), &view).unwrap()
+        };
+        let unread = || ProviderStatus::unread(Provider::Antigravity);
+        assert_eq!(said(None), "Sign-in unknown");
+        assert_eq!(said(Some(unread())), "Not installed yet");
+        let at = Timestamp::UNIX_EPOCH;
+        let words = || "no more".to_owned();
+        for (sign_in, problem, wanted) in [
+            (ProviderSignIn::Unread, None, "Sign-in unknown"),
+            (ProviderSignIn::SignedOut, None, "Not signed in"),
+            (ProviderSignIn::LeftBehind, None, "Needs to sign in again"),
+            (
+                ProviderSignIn::Ended { email: None },
+                None,
+                "Needs to sign in again",
+            ),
+            (
+                ProviderSignIn::Account {
+                    email: None,
+                    plan: None,
+                },
+                None,
+                "Signed in",
+            ),
+            (
+                ProviderSignIn::ApiKey { host: None },
+                Some(ProviderProblem::KeyRefused { words: words(), at }),
+                "Key refused",
+            ),
+            (
+                ProviderSignIn::ApiKey { host: None },
+                Some(ProviderProblem::Suspended {
+                    words: words(),
+                    appeal_page: None,
+                    at,
+                }),
+                "Turned off",
+            ),
+            (
+                ProviderSignIn::Unread,
+                Some(ProviderProblem::SettingsBroken {
+                    file: "~/.gemini/antigravity-cli/settings.json".to_owned(),
+                    words: None,
+                }),
+                "Settings file broken",
+            ),
+        ] {
+            let status = ProviderStatus {
+                setup: ProviderSetup::Ready,
+                sign_in,
+                problem,
+                ..unread()
+            };
+            assert_eq!(said(Some(status.clone())), wanted, "{status:?}");
+        }
+        let claude = view("Work", false);
+        assert_eq!(labels::antigravity(Texts::new(Language::En), &claude), None);
+    }
+
+    /// What an account's Claude is said to be signed in as, with `engines` read of it.
+    fn shown(engines: ClaudeEngines, language: Language) -> Option<String> {
+        let mut view = signed_in("Work", Some("old@example.com"), None);
+        if engines.cli.state == ClaudeEngineStanding::SignedOut {
+            view.status.signed_in_as = None;
+        }
+        view.status.engines = Some(Box::new(engines));
+        labels::claude(Texts::new(language), &view.status)
+    }
+
+    /// Nobody signed in, but for `fields`.
+    fn read(fields: serde_json::Value) -> ClaudeEngines {
+        let out = serde_json::json!({"state": "signed_out"});
+        let mut engines = serde_json::json!({"cli": out, "desktop": out});
+        for (name, value) in fields.as_object().unwrap() {
+            engines[name] = value.clone();
+        }
+        serde_json::from_value(engines).unwrap()
+    }
+
+    #[test]
+    fn a_claude_that_works_without_an_account_says_with_what() {
+        let kind = |word| read(serde_json::json!({"cli": {"state": "ready", "signInKind": word}}));
+        for (engines, simplified, english) in [
+            (kind("api"), "用 API 登录", "API sign-in"),
+            (kind("token"), "用长期令牌登录", "Token sign-in"),
+            (
+                kind("unsure"),
+                "已登录，看不出是哪一种",
+                "Signed in, method unknown",
+            ),
+            (
+                read(serde_json::json!({"desktopSignIn": "api"})),
+                "Claude 桌面版用 API 登录",
+                "Claude Desktop: API sign-in",
+            ),
+            (
+                read(serde_json::json!({"terminalSignIn": "api"})),
+                "只在终端里用 API 登录",
+                "Terminals only: API sign-in",
+            ),
+        ] {
+            assert_eq!(
+                shown(engines.clone(), Language::ZhCn).as_deref(),
+                Some(simplified)
+            );
+            assert_eq!(shown(engines, Language::En).as_deref(), Some(english));
+        }
+        let account =
+            read(serde_json::json!({"cli": {"state": "ready", "email": "me@example.com"}}));
+        assert_eq!(
+            shown(account, Language::En).as_deref(),
+            Some("old@example.com"),
+            "as before"
+        );
+        assert_eq!(shown(read(serde_json::json!({})), Language::En), None);
+    }
+
+    /// As the app says it (`AccountLogin.tsx`).
+    #[test]
+    fn a_declined_key_comes_before_what_terminals_read_and_that_before_claude_desktops() {
+        for (fields, said) in [
+            (
+                serde_json::json!({"terminalSignIn": "api", "apiKey": "refused"}),
+                None,
+            ),
+            (
+                serde_json::json!({"terminalSignIn": "token", "desktopSignIn": "api"}),
+                Some("Terminals only: token sign-in"),
+            ),
+            (
+                serde_json::json!({
+                    "terminalSignIn": "token", "apiKey": "refused", "desktopSignIn": "api",
+                }),
+                Some("Claude Desktop: API sign-in"),
+            ),
+            (serde_json::json!({"terminalSignIn": "a newer kind"}), None),
+        ] {
+            let found = shown(read(fields.clone()), Language::En);
+            assert_eq!(found.as_deref(), said, "{fields}");
+        }
+    }
+
     #[test]
     fn a_codex_nobody_is_named_in_says_why() {
         let signed_in = |is_key| CodexSignIn::SignedIn {
             email: None,
             plan: None,
             is_key,
+            is_own_service: false,
         };
         let failed = CodexSetup::Failed {
             error: ApiError::internal("no room"),
         };
         for (setup, sign_in, said) in [
-            (CodexSetup::Ready, signed_in(true), "API key"),
+            (CodexSetup::Ready, signed_in(true), "API sign-in"),
             (CodexSetup::Ready, signed_in(false), "Signed in"),
             (CodexSetup::Ready, CodexSignIn::SignedOut, "Not signed in"),
             (

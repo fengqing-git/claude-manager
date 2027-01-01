@@ -180,7 +180,7 @@ pub(super) fn definitions() -> Value {
                         "type": "object",
                         "properties": {
                             "name": {"type": "string", "description": "The duty, such as 前端."},
-                            "worker": {"type": "string", "description": "As members lists it: account:<id>, account:<id>#codex or agent:<id>."},
+                            "worker": {"type": "string", "description": "As members lists it: account:<id>, account:<id>#codex, account:<id>#antigravity or agent:<id>."},
                             "reason": {"type": "string", "description": "Why, one sentence."},
                             "lead": {"type": "boolean"},
                             "model": text(),

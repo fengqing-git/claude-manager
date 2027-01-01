@@ -322,6 +322,13 @@ impl Accounts {
             })
     }
 
+    /// The account has Codex after all: what goes on with it is kept again.
+    pub(super) fn keep_copies(&self, id: InstanceId) {
+        if let Ok(line) = self.line(id) {
+            line.copies().begin_again();
+        }
+    }
+
     /// The account came from a copy just now: what the import saved of its Codex shows at once.
     pub(crate) fn came_in_a_copy(&self, daemon: &Arc<Daemon>, id: InstanceId) {
         self.entries().insert(id, Seen::left_behind().into());

@@ -25,14 +25,29 @@
       "needsAuthorization": "要授权一次",
       "ended": "登录已结束",
       "signedOut": "未登录",
-      "api": "用 API 登录",
       "unsure": "不确定是否登录"
+    },
+    "with": {
+      "api": "用 API 登录",
+      "token": "用长期令牌登录",
+      "unsure": "已登录，看不出是哪一种"
+    },
+    "terminal": {
+      "api": "只在终端里用 API 登录",
+      "token": "只在终端里用长期令牌登录"
     },
     "authorizedAs": "授权过 {email}",
     "noEmail": "已登录的账号",
     "known": {
       "api": "对话用不了桌面版的 API 登录，要另外登录 Claude 账号。",
-      "unsure": "在桌面版的 Code 标签页开始一段对话后，才看得到它有没有登录。"
+      "unsure": "在桌面版的 Code 标签页开始一段对话后，才看得到它有没有登录。",
+      "cli": "要改用 Claude 账号，先去掉 settings.json 或环境变量里的密钥。",
+      "terminal": "对话读不到 ~/.bashrc 这类文件里的设置。把同样的设置写进 ~/.claude/settings.json 的 env，对话就能用。",
+      "declinedKey": "这个账号设了 API 密钥（ANTHROPIC_API_KEY），但你没有同意 Claude Code 使用它。要用的话，在终端里打开 claude，输入 /config，开启“Use custom API key”。",
+      "still": {
+        "api": "如果还是这样，请检查 ~/.claude/settings.json 或环境变量里的密钥和网关网址。",
+        "token": "如果还是这样，请检查 ~/.claude/settings.json 或环境变量里的长期令牌，过期了就换一个新的。"
+      }
     },
     "action": {
       "authorize": "授权",
@@ -54,7 +69,9 @@
       "titleCli": "退出 CLI 的 {email}？",
       "bodyDesktop": "之后要再用桌面版这一边，需要重新授权。桌面版本身的登录不受影响。",
       "bodyCli": "之后要再用 CLI 这一边，需要重新登录。",
-      "needsRunning": "账号运行中才能做"
+      "needsRunning": "账号运行中才能做",
+      "titleCliKind": "退出 CLI 保存的登录？",
+      "bodyCliKind": "settings.json 或环境变量里的密钥不受影响：它还在，对话就继续用它。"
     },
     "need": {
       "region": "对话引擎",
@@ -179,8 +196,17 @@
         "both": "两边不同账号，都能用",
         "bothUnauthorized": "两边不同账号，桌面版还没授权",
         "changed": "桌面版换了账号",
+        "cliApi": "只用 API，没登录过账号",
+        "cliApiBefore": "用 API，以前登录过的账号已失效",
         "cliEnded": "CLI 登录已结束",
+        "cliEndedKeyDeclined": "CLI 登录已结束，也没同意使用 API 密钥",
+        "cliEndedTerminal": "CLI 登录已结束，密钥只写在 .bashrc",
+        "cliKeyDeclined": "没登录，也没同意使用 API 密钥",
+        "cliKeyUnasked": "有 API 密钥，Claude Code 还没问要不要用",
         "cliOnly": "只登录 CLI",
+        "cliTerminal": "密钥只写在 .bashrc",
+        "cliToken": "用长期令牌",
+        "cliUnsure": "登录了，看不出是哪一种",
         "desktopApi": "只有桌面版，用 API 登录",
         "desktopEnded": "桌面版的授权已失效",
         "desktopOnly": "只登录桌面版，还没授权",

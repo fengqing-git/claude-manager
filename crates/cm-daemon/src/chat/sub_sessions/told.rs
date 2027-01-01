@@ -72,18 +72,19 @@ fn follow(service: &Arc<ChatService>) {
     {
         return;
     }
-    let Some(mut changes) = service.surroundings.archive.agent_changes() else {
-        return;
-    };
-    let service = Arc::downgrade(service);
-    tokio::spawn(async move {
-        while let Some(accounts) = next(&mut changes).await {
-            let Some(service) = service.upgrade() else {
-                return;
-            };
-            tell(&service, accounts.as_ref()).await;
-        }
-    });
+    let archive = &service.surroundings.archive;
+    let changes = [archive.agent_changes(), archive.provider_changes()];
+    for mut changes in changes.into_iter().flatten() {
+        let service = Arc::downgrade(service);
+        tokio::spawn(async move {
+            while let Some(accounts) = next(&mut changes).await {
+                let Some(service) = service.upgrade() else {
+                    return;
+                };
+                tell(&service, accounts.as_ref()).await;
+            }
+        });
+    }
 }
 
 /// The accounts whose agents changed, once they settled; none inside where some may have been

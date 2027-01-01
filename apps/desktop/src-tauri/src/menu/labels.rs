@@ -71,6 +71,8 @@ labels! {
         "新建 Claude 对话", "新規 Claude 会話";
     NewCodexTab => "New Codex Conversation", "新增 Codex 對話",
         "新建 Codex 对话", "新規 Codex 会話";
+    NewAntigravityTab => "New Antigravity Conversation", "新增 Antigravity 對話",
+        "新建 Antigravity 对话", "新規 Antigravity 会話";
     NewShellTab => "New Shell", "新增 Shell",
         "新建 Shell", "新規シェル";
     ReopenTab => "Reopen Last Closed Conversation", "重新開啟上次關閉的對話",

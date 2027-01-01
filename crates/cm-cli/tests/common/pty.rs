@@ -25,6 +25,17 @@ impl Terminal {
     }
 
     pub fn run_with(daemon: &TestDaemon, cwd: &Path, args: &[&str], env: &[(&str, &str)]) -> Self {
+        let own = daemon.env();
+        let own = own.iter().map(|(key, value)| (&**key, &**value));
+        Self::run_in(cwd, args, own.chain(env.iter().copied()))
+    }
+
+    /// Whatever daemon `env` leads to.
+    pub fn run_in<'a>(
+        cwd: &Path,
+        args: &[&str],
+        env: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Self {
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows: 24,
@@ -37,9 +48,6 @@ impl Terminal {
         builder.args(args);
         builder.cwd(cwd);
         builder.env("TERM", "xterm-256color");
-        for (key, value) in daemon.env() {
-            builder.env(key, value);
-        }
         for (key, value) in env {
             builder.env(key, value);
         }

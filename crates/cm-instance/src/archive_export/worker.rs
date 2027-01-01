@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::diagnostic::at;
 use super::files::Plan;
 use super::refusal::Refusal;
-use super::{ExportFound, ExportGate, ExportPhase, ExportProgress};
+use super::{ExportFound, ExportGate, ExportPhase, ExportProgress, WhoseAgy};
 use crate::error::{InstanceError, Result};
 use crate::runtime::Inner;
 
@@ -34,6 +34,12 @@ struct Identified {
     /// Folders of `codex --worktree` with files in them.
     #[serde(default)]
     codex_worktrees: u32,
+    /// Worktrees of agy's subagents with files in them.
+    #[serde(default)]
+    agy_worktrees: u32,
+    /// The keyring that goes along has a sign-in to somebody's own agy.
+    #[serde(default)]
+    agy_sign_in_goes_along: bool,
 }
 
 /// The copier's identify answer; `Err` when it is not a complete one.
@@ -57,12 +63,14 @@ impl Identified {
 }
 
 /// The copier with its settings on stdin; `identify` only reads who is signed in.
-fn copier(home: &str, identify: bool) -> String {
-    let config = if identify {
-        serde_json::json!({"home": home, "identify": true})
-    } else {
-        serde_json::json!({"home": home})
-    };
+fn copier(home: &str, identify: bool, agy: WhoseAgy) -> String {
+    let mut config = serde_json::json!({"home": home});
+    if identify {
+        config["identify"] = true.into();
+    }
+    if agy == WhoseAgy::Theirs {
+        config["agyIsTheirs"] = true.into();
+    }
     format!(
         "python3 -c {} <<'CM_ARCHIVE_CONFIG'\n{}\nCM_ARCHIVE_CONFIG\n",
         cm_guest::quote(PROGRAM),
@@ -112,6 +120,7 @@ pub(super) async fn copy(
     plan: &Plan,
     cancel: &CancellationToken,
     progress: Option<ExportProgress>,
+    agy: WhoseAgy,
     gate: ExportGate<'_>,
 ) -> Result<(Vec<u8>, Option<String>)> {
     if cancel.is_cancelled() {
@@ -171,7 +180,7 @@ pub(super) async fn copy(
             "identify-sign-in",
             client
                 .run(
-                    &copier(&plan.original_home, true),
+                    &copier(&plan.original_home, true, agy),
                     RunOpts {
                         sudo: true,
                         timeout: IDENTIFY_LIMIT,
@@ -190,22 +199,38 @@ pub(super) async fn copy(
         }
         let identified =
             identified(&answer.stdout).map_err(|()| super::failed("invalid sign-in answer"))?;
-        let worktrees = identified.codex_worktrees;
+        let (codex_worktrees, agy_worktrees) =
+            (identified.codex_worktrees, identified.agy_worktrees);
+        let agy_sign_in_goes_along = identified.agy_sign_in_goes_along;
         let [email, second] = identified.signed_in_emails();
         let may_copy = |email: Option<&str>| gate(ExportFound::ClaudeSignIn(email));
         if !may_copy(email.as_deref()) || second.is_some_and(|second| !may_copy(Some(&second))) {
             tracing::info!("the account's Claude sign-in may not be copied; nothing was copied");
             return Err(InstanceError::CopyRestricted);
         }
-        if worktrees > 0 && !gate(ExportFound::CodexWorktrees(worktrees)) {
-            tracing::info!(worktrees, "Codex has worktrees here; nothing was copied");
-            return Err(InstanceError::CodexWorktreesLeftOut(worktrees));
+        if agy_sign_in_goes_along && !gate(ExportFound::AgySignInGoesAlong) {
+            tracing::info!("a sign-in to agy would go along; nothing was copied");
+            return Err(InstanceError::AgySignInGoesAlong);
+        }
+        if codex_worktrees > 0 && !gate(ExportFound::CodexWorktrees(codex_worktrees)) {
+            tracing::info!(
+                worktrees = codex_worktrees,
+                "Codex has worktrees here; nothing was copied"
+            );
+            return Err(InstanceError::CodexWorktreesLeftOut(codex_worktrees));
+        }
+        if agy_worktrees > 0 && !gate(ExportFound::AgyWorktrees(agy_worktrees)) {
+            tracing::info!(
+                worktrees = agy_worktrees,
+                "agy has worktrees here; nothing was copied"
+            );
+            return Err(InstanceError::AgyWorktreesLeftOut(agy_worktrees));
         }
         let output = at(
             "run-copier",
             client
                 .run(
-                    &copier(&plan.original_home, false),
+                    &copier(&plan.original_home, false, agy),
                     RunOpts {
                         sudo: true,
                         timeout: COPY_LIMIT,
@@ -278,25 +303,33 @@ mod tests {
     #[test]
     fn reads_how_many_worktrees_a_copy_leaves_out() {
         let answer = |value: serde_json::Value| {
-            identified(value.to_string().as_bytes()).map(|answer| answer.codex_worktrees)
+            identified(value.to_string().as_bytes())
+                .map(|answer| (answer.codex_worktrees, answer.agy_worktrees))
         };
-        let of =
-            |count| serde_json::json!({"schema": 1, "complete": true, "codexWorktrees": count});
-        assert_eq!(answer(of(3)), Ok(3));
-        assert_eq!(answer(of(0)), Ok(0));
+        let of = |whose: &str, count: i64| serde_json::json!({"schema": 1, "complete": true, whose: count});
+        assert_eq!(answer(of("codexWorktrees", 3)), Ok((3, 0)));
+        assert_eq!(answer(of("agyWorktrees", 2)), Ok((0, 2)));
+        assert_eq!(answer(of("codexWorktrees", 0)), Ok((0, 0)));
         assert_eq!(
             answer(serde_json::json!({"schema": 1, "complete": true})),
-            Ok(0)
+            Ok((0, 0))
         );
-        assert_eq!(answer(of(-1)), Err(()));
+        for whose in ["codexWorktrees", "agyWorktrees"] {
+            assert_eq!(answer(of(whose, -1)), Err(()));
+        }
     }
 
     #[test]
     fn asks_the_copier_to_identify_or_to_copy() {
-        let identify = copier("/home/user", true);
+        let identify = copier("/home/user", true, WhoseAgy::Ours);
         assert!(identify.contains(r#"{"home":"/home/user","identify":true}"#));
-        let copy = copier("/home/user", false);
+        let copy = copier("/home/user", false, WhoseAgy::Ours);
         assert!(copy.contains("\n{\"home\":\"/home/user\"}\nCM_ARCHIVE_CONFIG\n"));
+        let theirs = |identify| copier("/home/user", identify, WhoseAgy::Theirs);
+        assert!(theirs(false).contains(r#"{"agyIsTheirs":true,"home":"/home/user"}"#));
+        assert!(
+            theirs(true).contains(r#"{"agyIsTheirs":true,"home":"/home/user","identify":true}"#)
+        );
     }
 
     /// Calls a function of the copier with `arguments` (JSON) and prints its JSON result.
@@ -383,21 +416,26 @@ mod tests {
     }
 
     #[test]
-    fn the_copier_takes_identify_only_as_true() {
+    fn the_copier_takes_its_switches_only_as_true() {
         let parse = |config: serde_json::Value| {
             copier_function("parameters", &serde_json::json!([config.to_string()]))
         };
         assert_eq!(
             parse(serde_json::json!({"home": "/home/user"})),
-            serde_json::json!(["/home/user", false])
+            serde_json::json!(["/home/user", false, false])
         );
         assert_eq!(
             parse(serde_json::json!({"home": "/home/user", "identify": true})),
-            serde_json::json!(["/home/user", true])
+            serde_json::json!(["/home/user", true, false])
+        );
+        assert_eq!(
+            parse(serde_json::json!({"home": "/home/user", "agyIsTheirs": true})),
+            serde_json::json!(["/home/user", false, true])
         );
         for refused in [
             serde_json::json!({"home": "/home/user", "identify": false}),
             serde_json::json!({"home": "/home/user", "identify": 1}),
+            serde_json::json!({"home": "/home/user", "agyIsTheirs": false}),
             serde_json::json!({"home": "/home/user", "other": true}),
         ] {
             assert_eq!(

@@ -19,6 +19,10 @@ const OUTCOMES = [
   ['other', 'ended a turn.'],
   ['cut', 'was closed before it finished;'],
   ['closed', 'is closed, so what you sent it last waits:'],
+  [
+    'asksKey',
+    'waits for the person and has not begun: Claude Code asks in its terminal whether to use the API key',
+  ],
   ['waiting', 'waits for the person and has not begun:'],
   ['stuck', 'has not begun and stays in its terminal,'],
   ['unstarted', 'closed before its task could go in;'],

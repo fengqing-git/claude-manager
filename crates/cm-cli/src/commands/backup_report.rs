@@ -30,7 +30,7 @@ pub(super) fn print_summary(texts: Texts, summary: &BackupSummary) {
         ));
         for account in &summary.accounts {
             table.push(vec![
-                command(account.slot, account.has_claude),
+                command(account.slot, account.has_claude, account.has_codex),
                 account.name.to_string(),
                 account
                     .proxy_name
@@ -61,7 +61,7 @@ pub(super) fn print_report(texts: Texts, report: &RestoreReport) {
         ));
         for account in &report.accounts {
             table.push(vec![
-                command(account.slot, account.has_claude),
+                command(account.slot, account.has_claude, account.has_codex),
                 account.name.to_string(),
                 notes(texts, account),
             ]);
@@ -99,11 +99,11 @@ pub(super) fn print_report(texts: Texts, report: &RestoreReport) {
 }
 
 /// The command an account goes by, which `Instance::command` says of one that is here.
-fn command(slot: Slot, has_claude: bool) -> String {
-    slot.command(if has_claude {
-        Provider::Claude
-    } else {
-        Provider::Codex
+fn command(slot: Slot, has_claude: bool, has_codex: bool) -> String {
+    slot.command(match (has_claude, has_codex) {
+        (true, _) => Provider::Claude,
+        (false, true) => Provider::Codex,
+        (false, false) => Provider::Antigravity,
     })
 }
 
@@ -114,7 +114,7 @@ fn notes(texts: Texts, account: &RestoredAccount) -> String {
         notes.push(texts.get("backup.account.new").to_owned());
     }
     if let Some(slot) = account.backup_slot {
-        let command = command(slot, account.has_claude);
+        let command = command(slot, account.has_claude, account.has_codex);
         notes.push(texts.format("backup.account.slot", &[("command", &command)]));
     }
     if let Some(name) = &account.backup_name {

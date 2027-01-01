@@ -122,6 +122,9 @@ impl Follow<'_> {
             (Provider::Codex, true) => Found::Read,
             (Provider::Codex, false) if self.has_turn() => Found::Open,
             (Provider::Codex, false) => Found::Lost,
+            // Its turn ended with its program: no server goes on with it.
+            (Provider::Antigravity, true) => Found::Read,
+            (Provider::Antigravity, false) => Found::Lost,
         }
     }
 }

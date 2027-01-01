@@ -12,7 +12,7 @@ use cm_chat_proto::{
     AddChatImage, CHAT_PROTOCOL, Capability, ChatCommandResult, ChatHello, ChatHelloReply,
     ChatImageAdded, ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListQuery,
     ChatOpened, ChatRef, ChatStarted, CloseChat, ItemTextPage, ItemTextQuery, MIN_CHAT_PROTOCOL,
-    MarkChatSeen, OpenChat,
+    MarkChatSeen, OpenChat, Provider,
 };
 use cm_proto::RemoteOutcome;
 use cm_remote::RequestId;
@@ -279,8 +279,10 @@ pub(super) fn viewer_of(
     if given.has_feature(PhoneFeature::Crew3) {
         capabilities.push(Capability::Crew3);
     }
-    if whose::knows_codex(given) {
-        capabilities.push(Capability::Codex);
+    for provider in [Provider::Codex, Provider::Antigravity] {
+        if given.knows(provider) {
+            capabilities.extend(Capability::of(provider));
+        }
     }
     PhoneViewer {
         phone,

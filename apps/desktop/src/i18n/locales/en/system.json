@@ -53,6 +53,10 @@
     "showCodexSetup": "Show the installation",
     "openCodexSettings": "Go to Codex settings",
     "signInToCodex": "Sign in to Codex",
+    "showProviderSetup": "Show the installation",
+    "openProviderSettings": "Go to {provider} settings",
+    "signInToProvider": "Sign in to {provider}",
+    "replaceProviderKey": "Replace the key",
     "openShell": "Fix it in a terminal"
   },
   "errorReason": {
@@ -90,6 +94,11 @@
     },
     "codexLinked": "~/.codex leads to another folder, so nothing was touched. Take that link away first, or leave “Also delete…” unchecked, then remove Codex again.",
     "claudeLinked": "One of Claude’s own folders, such as ~/.claude, leads to another folder, so nothing was touched. Take that link away first, or leave “Also delete…” unchecked, then remove Claude again.",
+    "providerLinked": "The folder with {provider}’s conversations leads to another folder, so nothing was touched. Take that link away first, or leave “Also delete…” unchecked, then remove {provider} again.",
+    "agentChatLimit": {
+      "title": "No room for another {provider} conversation",
+      "hint": "This account keeps at most {limit} {provider} conversations open at once, and all of them are busy. Try again once one is done, or raise the number in settings."
+    },
     "codexSameServer": {
       "title": "Codex can’t combine its settings",
       "hint": "This folder’s own .codex/config.toml and the account both have an MCP server named “{server}”, but reach it in different ways. Try again. If that doesn’t help, rename one of the two."
@@ -167,9 +176,21 @@
     "phonePairings": {
       "title": "Can’t read or save the phone pairings"
     },
+    "conversationChanged": {
+      "title": "This conversation was rewound in a terminal",
+      "hint": "What you see here is no longer how it stands. Close this tab, open the conversation again, and then try again. Nothing was changed."
+    },
     "inTerminal": {
       "title": "This conversation is running in a terminal",
       "hint": "Wait for it to finish, then open it."
+    },
+    "goesOnInTerminal": {
+      "title": "This conversation is continuing in a terminal",
+      "hint": "Go back to the chat, or quit it in that terminal, then try again."
+    },
+    "notLetGo": {
+      "title": "{provider} has not left this conversation yet",
+      "hint": "The conversation is still here, and nothing of it is lost. Try again."
     },
     "chromeKeyring": {
       "title": "Couldn’t read or save the password that protects Google Chrome’s sign-ins"

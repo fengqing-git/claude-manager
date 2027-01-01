@@ -11,6 +11,7 @@ use cm_chat::conversation::{
     CommandOutcome, HistoryBoundary, ItemText, OwnCard, SendState, SwitchReport, ViewerCommand,
     ViewerDesktopCommand, WaitingMessage, WantedSwitch,
 };
+use cm_model::{Instance, Provider};
 use cm_proto::ApiError;
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop};
 use cm_proto::chat::{ChatItem, ChatItemsPage, ChatItemsQuery, ItemTextQuery, OpenChat};
@@ -127,9 +128,14 @@ pub(crate) trait Runner: Send + Sync {
 }
 
 /// How runners come to be.
+#[async_trait]
 pub(crate) trait Starter: Send + Sync {
     /// Takes `host` for the daemon's engine and starts its conversation as `config` says.
     fn start(&self, host: Arc<Host>, config: RunnerConfig) -> Result<Arc<dyn Runner>, ApiError>;
+
+    /// Resolves once no program runs that conversations of `account` with `provider` had beside
+    /// their hosts, or it does not end in time.
+    async fn until_none_runs(&self, _account: &Instance, _provider: Provider) {}
 }
 
 /// The daemon's own runners, which open the host's roles through `opener`.

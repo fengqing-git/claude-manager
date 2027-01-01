@@ -78,6 +78,7 @@ async fn without_codex(work: &Work) -> InstanceView {
     let view = view(&work.window, work.id).await;
     let status = InstanceStatus {
         codex: None,
+        providers: Vec::new(),
         ..view.status
     };
     InstanceView { status, ..view }
@@ -239,6 +240,64 @@ async fn each_way_it_can_fail_says_why_and_the_next_try_goes_on() {
     guest.crash();
     assert_eq!(failure(&work).await.code, ErrorCode::CodexServerFailed);
     work.await_person(CodexSignInWay::DeviceCode).await;
+    assert!(guest.sign_in(ZOE));
+    work.until(|codex| codex.sign_in == signed_in(ZOE) && codex.signing_in.is_none())
+        .await;
+    work.daemon.stop().await;
+}
+
+/// What the window went by is from before the settings changed.
+#[tokio::test]
+async fn nobody_signs_in_where_the_settings_would_send_that_to_another_service() {
+    let work = Work::new().await;
+    let guest = work.guest();
+    let with_key = |is_own_service| CodexSignIn::SignedIn {
+        email: None,
+        plan: None,
+        is_key: true,
+        is_own_service,
+    };
+    guest.set_person(CodexPerson::Key);
+    start(&work.window, work.id).await;
+    work.until(|codex| codex.sign_in == with_key(false)).await;
+    for way in [CodexSignInWay::Browser, CodexSignInWay::DeviceCode] {
+        guest.set_person(CodexPerson::Key);
+        let seen = work.ask::<method::CodexRefresh>().await.unwrap();
+        assert_eq!(seen.sign_in, with_key(false));
+        guest.set_person(CodexPerson::KeyTo("https://gateway.example/v1".into()));
+        guest.take_asked();
+        work.sign_in(way).await;
+        work.until(|codex| codex.signing_in.is_none()).await;
+        assert_eq!(work.codex().await.sign_in, with_key(true), "{way:?}");
+        assert_eq!(times_asked(&guest, "account/login/start"), 0, "{way:?}");
+    }
+    // OpenAI's own address is as good as none.
+    guest.set_person(CodexPerson::KeyTo("https://api.openai.com/v1/".into()));
+    work.await_person(CodexSignInWay::DeviceCode).await;
+    assert!(guest.sign_in(ZOE));
+    work.until(|codex| codex.sign_in == signed_in(ZOE) && codex.signing_in.is_none())
+        .await;
+    work.daemon.stop().await;
+}
+
+/// It goes on all the same: the settings may well be the person's own.
+#[tokio::test]
+async fn a_sign_in_that_goes_to_another_address_says_so_while_it_waits() {
+    let work = Work::new().await;
+    let guest = work.guest();
+    for way in [CodexSignInWay::Browser, CodexSignInWay::DeviceCode] {
+        for (address, is_elsewhere) in [
+            ("https://gateway.example/SECRET/v1", true),
+            ("https://api.openai.com/v1", false),
+        ] {
+            guest.set_person(CodexPerson::NobodyTo(address.into()));
+            work.await_person(way).await;
+            let shown = work.codex().await;
+            let signing_in = shown.signing_in.as_ref().unwrap();
+            assert_eq!(signing_in.goes_elsewhere, is_elsewhere, "{way:?} {address}");
+            assert!(!format!("{shown:?}").contains("SECRET"));
+        }
+    }
     assert!(guest.sign_in(ZOE));
     work.until(|codex| codex.sign_in == signed_in(ZOE) && codex.signing_in.is_none())
         .await;

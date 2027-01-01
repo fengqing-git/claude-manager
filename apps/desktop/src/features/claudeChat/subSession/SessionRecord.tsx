@@ -11,11 +11,12 @@ import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import type { RequestItem } from '../PermissionCard';
 import { providerName } from '../provider';
+import { type StartPromptKind, startPromptKind } from '../startPrompt/startPromptKind';
 import { TabActivityMark } from '../TabActivityMark';
 import { useTabActivity } from '../tabActivity';
 import { useTabProvider } from '../tabProvider';
 import styles from './SessionCard.module.css';
-import { SignInWay } from './SignInWay';
+import { SignInWay, WhySignedOut } from './SignInWay';
 import { sessionTabOf } from './subSessionIds';
 import { otherAgent, type StartAsk, startAskOf } from './subSessionModel';
 import { useIsAdopting, useSubSessionStore } from './subSessionStore';
@@ -120,14 +121,19 @@ function useWhyNot(own: Provider, ask: StartAsk | null): string | null {
  * What keeps the sub-session from beginning: a question in its terminal, or something there that
  * nobody could read; null where nothing does.
  */
-function useHold(tabId: string, session: string | null): 'waiting' | 'stuck' | null {
+function useHold(tabId: string, session: string | null): StartPromptKind | null {
   const child = useChildTab(tabId, session);
   return useChatStore((state) => {
     const prompt = state.chats[child ?? '']?.startPrompt;
-    if (!prompt) return null;
-    return prompt.title ? 'waiting' : 'stuck';
+    return prompt ? startPromptKind(prompt) : null;
   });
 }
+
+const HOW = {
+  trust: 'subSession.record.waitingHow',
+  apiKey: 'subSession.record.apiKeyHow',
+  unread: 'subSession.record.stuckHow',
+} as const satisfies Record<StartPromptKind, string>;
 
 /** How a start came out, as its card says it; `starting` while that takes. */
 function outcomeOf(item: RequestItem, ask: StartAsk | null) {
@@ -164,8 +170,17 @@ export function SessionRecord({ tabId, item }: { tabId: string; item: RequestIte
             </span>
           </>
         )}
-        {why && <span> · {why}</span>}
-        {held && <span> · {t(`subSession.record.${held}How`)}</span>}
+        {why && (
+          <span>
+            {' · '}
+            {ask?.refusal === 'signedOut' ? (
+              <WhySignedOut tabId={tabId} agent={ask.provider ?? own} said={why} />
+            ) : (
+              why
+            )}
+          </span>
+        )}
+        {held && <span> · {t(HOW[held])}</span>}
       </p>
       {state === 'starting' && (
         <span className={styles.recordEnd} aria-hidden="true">

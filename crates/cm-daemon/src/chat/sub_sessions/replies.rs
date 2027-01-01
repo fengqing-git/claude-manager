@@ -163,7 +163,9 @@ pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
             Value::Object(row)
         })
         .collect();
-    let is_in_group = !children.is_empty() || live.runner.status().borrow().parent.is_some();
+    let now = live.runner.status().borrow().clone();
+    let is_in_group =
+        !children.is_empty() || family::parent_session(&service, live, &now).is_some();
     let mut answers = Map::new();
     answers.insert("sessions".to_owned(), Value::Array(rows));
     let mut now = Map::new();

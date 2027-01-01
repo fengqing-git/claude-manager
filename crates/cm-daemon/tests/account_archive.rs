@@ -69,6 +69,8 @@ async fn a_named_export_and_inspection_report_their_stages_and_bytes() {
             overwrite: false,
             without_browser: false,
             without_codex_worktrees: false,
+            without_antigravity_worktrees: false,
+            with_antigravity_sign_in: false,
             operation: Some(export.clone()),
         })
         .await
@@ -169,6 +171,8 @@ async fn full_account_roundtrip_keeps_persistent_data_and_refuses_a_running_sour
         overwrite: false,
         without_browser: false,
         without_codex_worktrees: false,
+        without_antigravity_worktrees: false,
+        with_antigravity_sign_in: false,
         operation: None,
     };
     let foreign = common::ready_instance(&client, "Unrelated source")
@@ -369,6 +373,8 @@ async fn an_export_asks_for_a_proxy_again_that_is_not_stored_here() {
             overwrite: false,
             without_browser: false,
             without_codex_worktrees: false,
+            without_antigravity_worktrees: false,
+            with_antigravity_sign_in: false,
             operation: None,
         })
     };
@@ -412,6 +418,8 @@ async fn simulated_linux_disk_cannot_claim_a_real_history_exclusion_proof() {
             overwrite: false,
             without_browser: false,
             without_codex_worktrees: false,
+            without_antigravity_worktrees: false,
+            with_antigravity_sign_in: false,
             operation: None,
         })
         .await
@@ -462,6 +470,8 @@ async fn claude_desktops_keyring_password_goes_with_the_copy_under_the_new_accou
                 overwrite: false,
                 without_browser: false,
                 without_codex_worktrees: false,
+                without_antigravity_worktrees: false,
+                with_antigravity_sign_in: false,
                 operation: None,
             })
             .await

@@ -328,6 +328,10 @@ fn all_go_with_the_records_of_an_account() {
     assert!(!given.account.path().join(FOLDER).exists());
     assert!(!given.copies.is_due(&row(THREAD, 7)));
     given.copies.delete_all().unwrap();
+    // It could not be taken out: what goes on with it is kept.
+    given.copies.begin_again();
+    given.read_on(&row(OTHER, 6), since(None, &[("first", "one")]));
+    assert_eq!(given.files(), [format!("{OTHER}.jsonl")]);
 }
 
 #[test]

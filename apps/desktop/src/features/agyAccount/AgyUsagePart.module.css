@@ -1,0 +1,73 @@
+.group {
+  display: grid;
+  grid-template-columns: minmax(6.7em, auto) minmax(0, 1fr);
+  column-gap: 16px;
+  min-width: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: 18px;
+}
+
+.name {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: 18px;
+}
+
+.windows {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The words have the room of the longest there usually are, so the bars line up. */
+.window {
+  display: grid;
+  grid-template-columns: minmax(4em, auto) minmax(32px, 1fr) minmax(2.8em, auto) minmax(9.5em, auto);
+  align-items: center;
+  column-gap: 9px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+:root:lang(ja) .window {
+  grid-template-columns: minmax(4em, auto) minmax(32px, 1fr) minmax(2.8em, auto) minmax(11em, auto);
+}
+
+.value {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.window[data-tone="warn"] .value {
+  color: var(--color-warn);
+}
+
+.window[data-tone="full"] .value {
+  color: var(--color-danger);
+}
+
+/* An old reading lets go of its tone: more may be used since. */
+.window[data-stale] .value {
+  color: var(--color-text-tertiary);
+  font-weight: var(--weight-medium);
+}
+
+.reset {
+  font-variant-numeric: tabular-nums;
+}
+
+.reached {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-danger);
+}
+
+.reached svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}

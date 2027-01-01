@@ -33,6 +33,7 @@ fn record(name: &str, disk_location: Option<DiskLocationId>) -> NewInstanceRecor
         disk_location,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
         created_at: Timestamp::UNIX_EPOCH,
     }
 }

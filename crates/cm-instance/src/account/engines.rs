@@ -9,7 +9,7 @@ use cm_guest::RunOpts;
 use serde::Deserialize;
 
 use super::email;
-use super::identity::CliLogin;
+use super::identity::{CliLogin, KeyAnswer, SignInKind};
 use crate::error::{InstanceError, Result};
 use crate::runtime::Inner;
 
@@ -34,12 +34,26 @@ pub enum EnginePlace {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlaceSignIn {
     pub login: CliLogin,
+    /// What comes before an account there. With [`CliLogin::Stored`] only where Claude Code surely
+    /// works with it, and not with the sign-in it holds.
+    pub kind: Option<SignInKind>,
+    /// The key that is set there, where the person did not agree to it (yet). With
+    /// [`KeyAnswer::Unasked`] it is the [`SignInKind::Api`] of `kind`.
+    pub key: Option<KeyAnswer>,
     /// Whom it names; with [`CliLogin::None`] only a copy of Claude Desktop's.
     pub email: Option<String>,
     /// The sign-in is stored and has ended.
     pub has_ended: bool,
     /// The organization Claude Code recorded beside the address (`docs/cross-account.md`).
     pub organization: Option<SignInOrganization>,
+}
+
+impl PlaceSignIn {
+    /// Claude Code works there with a key or a token, whomever a sign-in it holds names, and
+    /// whether that has ended.
+    pub fn has_own_key(&self) -> bool {
+        matches!(self.kind, Some(SignInKind::Api | SignInKind::Token))
+    }
 }
 
 /// An organization of Claude accounts, as Claude Code records the one a place is signed in to.
@@ -54,6 +68,9 @@ pub struct SignInOrganization {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignIns {
     pub cli: PlaceSignIn,
+    /// What only a `claude` typed in a terminal works with: the start files of its shell set it,
+    /// which conversations do not see. Never beside a `kind` of `cli`'s.
+    pub terminal: Option<SignInKind>,
     pub second: Option<PlaceSignIn>,
     /// The address Claude Desktop recorded, or left in Claude Code's own file.
     pub desktop: Option<String>,
@@ -62,6 +79,12 @@ pub struct SignIns {
     /// Without an address: Claude Desktop was installed in this Linux, so somebody may be signed
     /// in to it; it names nobody before its Code tab is used.
     pub has_desktop: bool,
+    /// Claude Code did not say what it works with, where that could have made `cli` another: what
+    /// was read of it before counts for more.
+    pub is_unanswered: bool,
+    /// Claude Code works in its own place, and would still open with its first screens: nobody
+    /// went through them in a terminal, or somebody signed out since.
+    pub is_before_first_start: bool,
 }
 
 /// How one engine stands.
@@ -101,7 +124,14 @@ impl SignIns {
     /// `expected`, and nobody verified yet that it is that account's.
     pub fn withhold_own(&mut self, expected: &str) {
         if self.cli.login == CliLogin::Stored {
-            self.cli = PlaceSignIn::default();
+            let kind = self.cli.kind.filter(|_| self.cli.has_own_key());
+            self.cli = PlaceSignIn {
+                kind,
+                key: self.cli.key,
+                ..PlaceSignIn::default()
+            };
+            // Nor does what was read of it before count.
+            self.is_unanswered = false;
         }
         if self.desktop.is_none() {
             self.desktop = Some(expected.to_owned());
@@ -110,7 +140,7 @@ impl SignIns {
 
     /// The one rule (`docs/engines.md`〈兩個引擎〉).
     pub fn engines(&self) -> Engines {
-        let of_own = |place: &PlaceSignIn| match (place.login, place.has_ended) {
+        let of_account = |place: &PlaceSignIn| match (place.login, place.has_ended) {
             (CliLogin::None, _) => EngineStanding::SignedOut,
             (CliLogin::Stored, true) => EngineStanding::Ended {
                 email: place.email.clone(),
@@ -119,7 +149,11 @@ impl SignIns {
                 email: place.email.clone(),
             },
         };
-        let cli = of_own(&self.cli);
+        let cli = if self.cli.has_own_key() {
+            EngineStanding::Ready { email: None }
+        } else {
+            of_account(&self.cli)
+        };
         let Some(desktop) = &self.desktop else {
             return Engines {
                 cli,
@@ -136,7 +170,7 @@ impl SignIns {
             && !(self.cli.has_ended && second.is_some_and(|second| !second.has_ended))
         {
             return Engines {
-                desktop: cli.clone(),
+                desktop: of_account(&self.cli),
                 cli,
                 desktop_place: EnginePlace::Own,
                 is_one_sign_in: true,
@@ -145,7 +179,7 @@ impl SignIns {
         if let Some(second) = second {
             return Engines {
                 cli,
-                desktop: of_own(second),
+                desktop: of_account(second),
                 desktop_place: EnginePlace::Second,
                 is_one_sign_in: false,
             };
@@ -174,6 +208,8 @@ impl SignIns {
 struct Read {
     cli: ReadPlace,
     #[serde(default)]
+    terminal: Option<SignInKind>,
+    #[serde(default)]
     second: Option<ReadPlace>,
     #[serde(default)]
     desktop: Option<String>,
@@ -181,11 +217,19 @@ struct Read {
     desktop_uses_api: bool,
     #[serde(default)]
     has_desktop: bool,
+    #[serde(default)]
+    unanswered: bool,
+    #[serde(default)]
+    first_start: bool,
 }
 
 #[derive(Deserialize)]
 struct ReadPlace {
     login: CliLogin,
+    #[serde(default)]
+    kind: Option<SignInKind>,
+    #[serde(default)]
+    key: Option<KeyAnswer>,
     #[serde(default)]
     email: Option<String>,
     #[serde(default)]
@@ -221,6 +265,8 @@ impl ReadPlace {
         let email = self.email.as_deref().and_then(email);
         PlaceSignIn {
             login: self.login,
+            kind: self.kind,
+            key: self.key,
             organization: email
                 .is_some()
                 .then(|| self.organization.and_then(ReadOrganization::checked))
@@ -244,10 +290,13 @@ pub(crate) fn parse(output: &str) -> Option<SignIns> {
     });
     Some(SignIns {
         cli,
+        terminal: read.terminal,
         second: read.second.map(ReadPlace::checked),
         desktop,
         desktop_uses_api: read.desktop_uses_api,
         has_desktop: read.has_desktop,
+        is_unanswered: read.unanswered,
+        is_before_first_start: read.first_start,
     })
 }
 

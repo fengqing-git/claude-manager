@@ -28,7 +28,10 @@ impl State {
     fn agent_of(&self, worker: &TeamMemberRef) -> Option<&AgentReading> {
         match worker {
             TeamMemberRef::Agent(agent) => self.agents.get(agent),
-            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => None,
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Antigravity(_)
+            | TeamMemberRef::Unknown => None,
         }
     }
 

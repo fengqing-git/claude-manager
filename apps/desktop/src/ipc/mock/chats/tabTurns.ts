@@ -1,6 +1,7 @@
 // A chat tab's turns as the preview's daemon runs them: a message goes in when nothing holds it
 // back and waits in the queue otherwise; Claude replies as `tabScripts.ts` says, or waits on a
 // card until it is answered; `stop` ends the turn where it is, and the queue's head goes next.
+import { canDo, hasTerminal, stopsBackground } from '@/features/claudeChat/provider';
 import type {
   CardAnswer,
   ChatAction,
@@ -11,6 +12,7 @@ import type {
 } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockRuntime } from '../runtime';
+import { AgentTurns } from './agentTurns';
 import { type ChatLog, IDLE } from './chatLog';
 import { settledReply, streamReply } from './chatReply';
 import { CodexAgents } from './codexAgents';
@@ -18,7 +20,6 @@ import { answeredState, fitsCodexCard, keptAnswer } from './codexCards';
 import { needsOwnTurn, orderIn } from './codexOrders';
 import { CodexPlans, goAhead } from './codexPlans';
 import { CodexQuestions } from './codexQuestions';
-import { CodexTurns } from './codexScripts';
 import { photoWithoutRoom } from './codexSteps';
 import { CodexTasks } from './codexTasks';
 import { CodexTold, isTaken } from './codexTold';
@@ -35,18 +36,24 @@ export interface TurnHooks {
   listChanged(tab: TabChat): void;
   /** A turn came to its end, however. */
   turnEnded(tab: TabChat): void;
+  /** One ends for `cause`, which may be the account's as well. */
+  turnFailed(tab: TabChat, cause: Record<string, string>): void;
   /** Images `chat.addImage` took, for a message. */
   images(ids: readonly string[]): ChatImage[];
   /** Types a command into the conversation's terminal, as the daemon does. */
   type(tab: TabChat, text: string): void;
   /** The desktop's frame has something new to say: other cards wait, or a command goes on. */
   frameChanged(tab: TabChat): void;
-  /** The conversation with Codex goes on in `mode`. */
+  /** The conversation goes on in `mode`, which its agent only hears of. */
   setMode(tab: TabChat, mode: PermissionModeId): void;
+  /** Another conversation of its account may run beside those that do. */
+  hasPlace(tab: TabChat): boolean;
 }
 
 export class TabTurns {
-  private readonly codex: CodexTurns;
+  /** Those of the agents the daemon is linked with. */
+  private readonly steps: AgentTurns;
+  private readonly tasks: CodexTasks;
   private readonly agents: CodexAgents;
   private readonly plans: CodexPlans;
   private readonly questions: CodexQuestions;
@@ -57,17 +64,19 @@ export class TabTurns {
     private readonly log: ChatLog,
     private readonly hooks: TurnHooks,
   ) {
-    const tasks = new CodexTasks(runtime, (tab) => hooks.frameChanged(tab));
+    this.tasks = new CodexTasks(runtime, (tab) => hooks.frameChanged(tab));
     this.agents = new CodexAgents(runtime, (tab) => hooks.frameChanged(tab));
-    this.codex = new CodexTurns(runtime, log, {
+    this.steps = new AgentTurns(runtime, log, {
       reply: (tab, turn, text, durationMs) => this.reply(tab, turn, text, durationMs),
       ended: (tab) => this.ended(tab),
+      failed: (tab, cause) => hooks.turnFailed(tab, cause),
       cardsChanged: (tab) => {
         hooks.frameChanged(tab);
         hooks.listChanged(tab);
       },
+      denied: (tab, words) => this.stoppedByDenial(tab, words),
       askInPassing: (tab) => this.questions.ask(tab),
-      goesOn: (tab, id, command) => tasks.begin(tab, id, command),
+      goesOn: (tab, id, command) => this.tasks.begin(tab, id, command),
       sendsOut: (tab, item, over) => this.agents.sendOut(tab, item, over),
     });
     this.told = new CodexTold(runtime, log);
@@ -76,14 +85,15 @@ export class TabTurns {
       carryOut: (tab, mode) => {
         hooks.setMode(tab, mode);
         log.add(tab, goAhead());
-        this.codex.carryOut(tab, this.open(tab));
+        this.steps.carryOut(tab, this.open(tab));
       },
       say: (tab, words) => this.begin(tab, words, []),
     });
   }
 
   send(tab: TabChat, action: Send, key: string): ChatCommandResult {
-    if (tab.provider !== 'codex' && action.text.startsWith('/') && action.images.length === 0) {
+    const isAlone = action.images.length === 0;
+    if (hasTerminal(tab.provider) && action.text.startsWith('/') && isAlone) {
       this.hooks.type(tab, action.text);
       this.log.add(tab, {
         kind: 'command',
@@ -143,7 +153,7 @@ export class TabTurns {
   }
 
   private canBeTold({ provider }: TabChat, { text, images }: QueuedMessage): boolean {
-    return provider === 'codex' && !needsOwnTurn(text, images.length);
+    return canDo(provider, 'tellNow') && !needsOwnTurn(provider, text, images.length);
   }
 
   unqueue(tab: TabChat, entry: string, isBackToBox: boolean): ChatCommandResult {
@@ -170,7 +180,7 @@ export class TabTurns {
     return { outcome: 'done' };
   }
 
-  /** Ends the turn where it is; what was written stays. */
+  /** Ends the turn where it is, and what goes on behind it where its agent has one stop for all. */
   stop(tab: TabChat): ChatCommandResult {
     if (this.interrupt(tab)) this.sendNext(tab);
     return { outcome: 'done' };
@@ -178,6 +188,7 @@ export class TabTurns {
 
   /** The turn ends as stopped, nothing sent after it; false when none ran. */
   interrupt(tab: TabChat): boolean {
+    if (stopsBackground(tab.provider)) this.tasks.stopAll(tab);
     const turn = tab.turn;
     if (!turn) return false;
     tab.turn = null;
@@ -188,17 +199,31 @@ export class TabTurns {
     }
     tab.asking = null;
     this.settle(tab);
-    if (tab.provider === 'codex') this.codex.tellStopped(tab);
+    if (!hasTerminal(tab.provider)) this.steps.tellStopped(tab);
     this.log.add(tab, { kind: 'turnEnd', reason: 'stopped', files: [] });
     this.log.setStatus(tab, IDLE);
     this.hooks.turnEnded(tab);
     return true;
   }
 
-  /** With Codex, what was on its way when its turn or the conversation ended is over too. */
+  /** Ends the turn, as Antigravity does on a no: what the person wrote goes as their next message. */
+  private stoppedByDenial(tab: TabChat, words: string): void {
+    tab.turn = null;
+    this.settle(tab);
+    this.log.add(tab, { kind: 'notice', code: 'turn_stopped_by_denial', params: {} });
+    this.log.add(tab, { kind: 'turnEnd', reason: 'stopped', files: [] });
+    this.log.setStatus(tab, IDLE);
+    if (words) {
+      const next = this.log.queued(tab, crypto.randomUUID(), words);
+      this.log.setQueue(tab, [next, ...tab.queue]);
+    }
+    this.ended(tab);
+  }
+
+  /** What was on its way when a linked agent's turn or the conversation ended is over too. */
   private settle(tab: TabChat): void {
-    if (tab.provider !== 'codex') return;
-    this.codex.settle(tab);
+    if (hasTerminal(tab.provider)) return;
+    this.steps.settle(tab);
     this.agents.stopAll(tab);
     this.plans.pass(tab);
   }
@@ -219,17 +244,17 @@ export class TabTurns {
     const taken = this.questions.answer(tab, item, given, viewer);
     if (taken) return taken;
     const turn = tab.turn;
-    const isAsked = tab.asking === card || this.codex.isAsking(card);
+    const isAsked = tab.asking === card || this.steps.isAsking(card);
     if (!isAsked || !turn) throw new DaemonError(apiError('not_found', 'no such card'));
-    if (tab.provider === 'codex' && !fitsCodexCard(item.body.ask, given)) {
+    if (!hasTerminal(tab.provider) && !fitsCodexCard(item.body.ask, given)) {
       throw new DaemonError(apiError('invalid_request', 'the answer does not fit'));
     }
     tab.asking = null;
     const kept = keptAnswer(item.body.ask, given);
     const state = answeredState(kept, this.runtime.timestamp(), viewer);
     this.log.change(tab, { ...item, body: { ...item.body, state } });
-    if (tab.provider === 'codex') {
-      this.codex.answered(tab, card, given);
+    if (!hasTerminal(tab.provider)) {
+      this.steps.answered(tab, card, given);
       return { outcome: 'done' };
     }
     const { need: _answered, ...status } = tab.status;
@@ -241,7 +266,8 @@ export class TabTurns {
   /** Every queued message goes after the turn; nothing holds this one back. */
   isHeld(tab: TabChat): boolean {
     const isAtRest = tab.status.state === 'idle' || this.plans.isAsking(tab);
-    return !tab.isReady || tab.isOver || tab.relaunch !== null || !isAtRest;
+    const isAway = !tab.isReady || tab.isOver || tab.relaunch !== null;
+    return isAway || !isAtRest || !this.hooks.hasPlace(tab);
   }
 
   /** A turn begins on `text`, as typed at the terminal, or as `entry` of the queue. */
@@ -258,9 +284,9 @@ export class TabTurns {
     this.log.add(tab, { kind: 'user', text, images, fromQueue, ref: crypto.randomUUID() });
     if (tab.title === '') tab.title = text.slice(0, 60);
     const turn = this.open(tab);
-    if (tab.provider === 'codex') {
+    if (!hasTerminal(tab.provider)) {
       if (order) turn.order = order;
-      this.codex.begin(tab, turn, text);
+      this.steps.begin(tab, turn, text);
       return;
     }
     const script = scripts.scriptFor(text);
@@ -281,7 +307,7 @@ export class TabTurns {
     const turn = this.open(tab);
     turn.order = 'compact';
     this.hooks.frameChanged(tab);
-    this.codex.compact(tab, turn);
+    this.steps.compact(tab, turn);
   }
 
   /** An answer nothing waited for: the turn that runs reads it at its next step, else it opens one. */

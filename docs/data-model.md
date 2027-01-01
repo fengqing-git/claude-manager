@@ -25,7 +25,9 @@ instances/<uuid>/vm/              帳號的 Linux 磁碟；也可以在別的磁
 instances/<uuid>/avatar.png       帳號頭像（512×512 PNG，見 `docs/protocol.md`「帳號頭像」）
 instances/<uuid>/team/  teams/<專案>/tasks/   舊協作的報告與逐字稿；轉換過的專案沿用 `teams/<專案>`（見下方〈協作（crew）〉）
 instances/<uuid>/codex-conversations/<對話 id>.jsonl  和 Codex 的對話留在這台電腦上的一份，明文，0600（見 `docs/codex.md`〈留在這台電腦上的對話〉）
+instances/<uuid>/agy-conversations/<對話 id>/  和 Antigravity 的對話留在這台電腦上的一份，明文，0600：`said.jsonl`（每則訊息什麼時候送出、帶了哪些圖片、那一輪怎麼了、被停下的半句）、`saying.jsonl`（正在說的那一句，每秒存一次）、`past.jsonl`（整段過去，agy 沒開著時讀這裡）、`images/`（送過的相片）
 instances/<uuid>/conversation-index.json  對話同步關閉時，Linux 上次給的對話列表（0600，見 `docs/conversation-sync.md`〈對話列表〉）
+crew-consents.json    協作裡使用者答應過 Antigravity 可以直接工作的資料夾（見 `docs/crew.md`〈替人答應資料夾〉），不進備份
 deliveries/           公司交付的帳號副本：下載中的 `<id>.cmaccount.part`、驗證過的 `<id>.cmaccount`，匯入後刪除
 chats/<host>/record.json  背景服務保管的對話分頁（0600）：`{format, id, instance, cwd, appVersion, record, revision, createdAt, touchedAt, endedAt?, endedBy?}`，`record` 是 App 的資料，最多 256 KiB；每次變動就整份換掉（先寫 `.staged-*` 再改名）
 chats/<host>/images/  同一個分頁的草稿與等待中訊息的相片，原樣保存（PNG、JPEG、GIF、WebP）
@@ -77,7 +79,7 @@ location.json         {"format": 1, "id": "<位置的 uuid>", "profile": "prod"|
 
 ## 資料表
 
-開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。`0069_remote_terminal.sql` 加上 `remote_phones.can_terminal`（「終端機」開關的副本，鑰匙圈為準，既有的列為 0）、`remote_phones.features`（手機最後一次 `computer.get` 宣告的功能字，以空格分隔，只收英數字，最多 256 位元組，既有的列為空字串）與 `remote_audit.amount`（終端機按了幾個鍵、送出文字的字數級距，其他為 `NULL`；不記內容）。`0072_plugin_grants.sql` 加上 `plugin_grants` 與 `plugin_grant_refusals`（授權會話的紀錄，見下方）。`0076_claude_models.sql` 加上 `claude_models`，`0077_engine_offers.sql` 加上 `engine_offers`，都見下方。`0078_proxy_fronts.sql` 加上 `proxies.front_id`（先經過的代理，既有的列為 `NULL`）、它的索引，以及不讓隱藏代理當前置的三個 trigger（[proxies.md](proxies.md)〈先經過哪個代理〉）。`0079` 加上 `instances.region_follow`、`region_proxy_id`、`region_before`（時區與語言跟不跟隨代理的出口，既有的列都是 `NULL`，也就是還沒定；[proxies.md](proxies.md)〈時區與語言跟隨代理〉）。`0080_disk_locations.sql` 加上 `disk_locations`、`disk_moves` 與 `instances.disk_location_id`（帳號的 Linux 磁碟在哪個位置，見下方〈`disk_locations` 與 `disk_moves`〉）。`0081_codex.sql`（第 81 版）加上 `instances.has_claude`、`has_codex`（帳號有哪一家，既有帳號都只有 Claude）、`codex_accounts`、`codex_threads`（見下方），以及 `crew_members.provider` 與 `crew_goals.lead_provider`（既有的列都是 `claude`）。時間戳記一律為 Unix 毫秒。
+開啟資料庫時設定 `foreign_keys=ON`、`journal_mode=WAL`、`busy_timeout=2000`。遷移檔在 `crates/cm-store/migrations/`，依 `crates/cm-store/src/open.rs` 的 `MIGRATIONS` 清單**依位置**執行：資料庫的版本是已執行的遷移數（SQLite `user_version`），不是檔名的編號。新的遷移一律加在清單最後，不得插進中間或改變既有順序；檔名編號只是名字，跳號（沒有 `0035`）也不影響版本。已發布的順序：第 1–33 版是 `0001`–`0033`，第 34 版 `0034_conversation_labels.sql`，第 35 版 `0036_task_limit.sql`，第 36 版 `0037_instance_avatar.sql`，第 37 版 `0038_team_messaging.sql`，第 38 版 `0039_task_limit_range.sql`，第 39 版 `0040_conversation_index.sql`，第 40 版 `0041_fullscreen_option.sql`，第 41 版 `0042_work_orders.sql`。各檔內容：`0001_init.sql`；`0002_folder_writer.sql` 加上 `folder_access.is_writer`，第 17 版遷移 `0017_folder_read_only.sql` 改成 `is_read_only` 並刪除 `is_writer`；`0006_mcp.sql` 加上主機 MCP 的兩張表；`0007_vm_mcp.sql` 加上 VM 原生 MCP 清單快取，見下方；`0003`–`0005` 曾為已移除的 Android 功能加上欄位，第 11 版遷移把這些欄位與 `license_acceptances` 表一併刪除；`0015_hardware.sql` 加上 `instances.hardware`；`0018_ssh_access.sql` 加上 `ssh_access`；`0026_lan_access.sql` 加上 `instances.lan_access`；`0032_claude_options.sql` 加上 `instances.claude_options`；`0029_managed_accounts.sql` 加上 `proxies.hidden`、保護隱藏代理伺服器的 trigger 與 `managed_accounts`；`0033_company_proxies.sql` 加上 `company_proxies` 與鎖住它們代理的 trigger；`0034_conversation_labels.sql` 加上 `conversation_labels`；`0036_task_limit.sql` 加上 `instances.task_limit`，`0039_task_limit_range.sql` 把它的範圍放寬到 1–1024；`0037_instance_avatar.sql` 加上 `instances.avatar`；`0038_team_messaging.sql` 加上 `team_jobs.parent_conversation` 與 `team_notifications`；`0040_conversation_index.sql` 加上 `conversation_project_order` 與 `conversation_links`；`0045_copy_checks.sql`（接在 `0044` 之後）加上 `copy_checks`，`0046_copy_watch.sql` 把它的 `pending` 換成 `watching`（重建表，既有的列照搬）並加上 `copy_restrictions`；0045 已在測試版套用過，所以不再改它；`0047_host_control_for_everyone.sql` 刪掉 `mcp_enabled` 裡內建 `host` 的列（每個帳號都有）；`0048_build_place.sql` 加上 `instances.build_place`；`0049_team_quota.sql` 加上 `team_quota` 與 `team_jobs.avoid_worker`；`0049_remote.sql`（第 49 版，和 `0049_team_quota.sql` 同號，後合併所以排在它後面）加上手機遙控的 `remote_phones` 與 `remote_audit`（`docs/daemon-chat/remote.md`）；`0050_remote_notifications.sql`（第 50 版）加上 `remote_phones.notify_failed`（既有的列照 `notify_needs_you`）與 `notify_detailed`（既有的列為 0），通知偏好因此整份留過重新啟動；`0051_remote_removals.sql`（第 51 版）加上 `remote_removals`：掃了這台電腦的 QR 碼登入會員、卻沒配對成功的手機，daemon 要請帳號伺服器移除它們，跨重新啟動重試（`docs/daemon-chat/remote.md`〈配對流程〉）；`0052_remote_accounts.sql`（第 52 版）加上 `remote_phones.can_start_stop`（「啟動與停止帳號」開關的副本，鑰匙圈為準）、`notify_quota_reached`、`notify_quota_restored`（既有的列三個都是 0：當時的手機不認得它們）與 `remote_quota_alerts`（見〈額度與交接〉）；`0053_folder_task_shares.sql`（第 53 版，發布分支原本叫 `0050`，排在手機遙控的四個之後）加上 `folder_access.task_change`、`task_leader`、`task_job`、`task_label`、`task_at`：協作自動共用資料夾時記下是哪次協作（`docs/delegation.md`〈自動共用資料夾〉）；`0054_team_parent_desktop.sql`（第 54 版）加上 `team_jobs.parent_desktop`：父對話在桌面版（既有的列為 0）；`0055_team_user_messages.sql`（第 55 版）讓 `team_notifications.kind` 多收 `user_message`：使用者在 Claude Manager 傳給協作對象的話（重建表，既有的列照搬）；`0056_claude_version.sql`（第 56 版）加上 `instances.claude_version`（既有帳號為 `NULL`，跟著最新版）；`0057_role_teams.sql`（第 57 版）加上角色團隊的九張表並重建 `team_jobs`，見〈角色團隊〉；`0058_team_moves.sql`（第 58 版）加上 `team_jobs.avoid_cause`（離開 `avoid_worker` 的原因，`TeamHandoverCause` 的線上名稱）與 `team_jobs.failed_members`（自上次報告後一直失敗的成員，JSON 陣列 `account:<uuid>`／`agent:<id>`，沒有時 `NULL`），daemon 重新啟動後換人的原因與失敗過的成員照樣在（既有的列都是 `NULL`）；`0059_member_choices.sql`（第 59 版）加上 `team_members.model`、`effort`（每個指派自己的模型與強度，見〈角色團隊〉；既有的列 `NULL`，照角色）與 `team_jobs.asked_model`、`asked_effort`（任務自己要的模型與強度；從沒跑過的任務照抄 `model`／`effort`，跑過的是 `NULL`）；`0060_team_dispatch.sql`（第 60 版）加上協作自動調度第 1 階段的欄位與表，見〈協作自動調度〉；`0061_team_integration.sql`（第 61 版）加上第 2 階段的整合分支、合併佇列、驗收清單與任務的連結，並重建 `team_job_history`、`team_notifications` 收新的種類（資料照搬），見〈協作自動調度第 2 階段〉。`0065_engines.sql` 加上 `instances.engine`、`crew_members.engine`（`NULL` 跟著帳號）、`engine_sign_ins`（每個帳號上次讀到的兩個登入，`ClaudeEngines` 的 JSON，只有 email 與狀態）與 `conversation_engines`（對話自己選的引擎，刪除對話時一起刪，所有帳號的都刪）。`0066_engine_last.sql` 加上 `conversation_last_engines`（對話上次執行的引擎，同樣跟著對話刪）與 `engine_unverified`（授權後還沒核對的登入與它該是的 email）。`0069_remote_terminal.sql` 加上 `remote_phones.can_terminal`（「終端機」開關的副本，鑰匙圈為準，既有的列為 0）、`remote_phones.features`（手機最後一次 `computer.get` 宣告的功能字，以空格分隔，只收英數字，最多 256 位元組，既有的列為空字串）與 `remote_audit.amount`（終端機按了幾個鍵、送出文字的字數級距，其他為 `NULL`；不記內容）。`0072_plugin_grants.sql` 加上 `plugin_grants` 與 `plugin_grant_refusals`（授權會話的紀錄，見下方）。`0076_claude_models.sql` 加上 `claude_models`，`0077_engine_offers.sql` 加上 `engine_offers`，都見下方。`0078_proxy_fronts.sql` 加上 `proxies.front_id`（先經過的代理，既有的列為 `NULL`）、它的索引，以及不讓隱藏代理當前置的三個 trigger（[proxies.md](proxies.md)〈先經過哪個代理〉）。`0079` 加上 `instances.region_follow`、`region_proxy_id`、`region_before`（時區與語言跟不跟隨代理的出口，既有的列都是 `NULL`，也就是還沒定；[proxies.md](proxies.md)〈時區與語言跟隨代理〉）。`0080_disk_locations.sql` 加上 `disk_locations`、`disk_moves` 與 `instances.disk_location_id`（帳號的 Linux 磁碟在哪個位置，見下方〈`disk_locations` 與 `disk_moves`〉）。`0081_codex.sql`（第 81 版）加上 `instances.has_claude`、`has_codex`（帳號有哪一家，既有帳號都只有 Claude）、`codex_accounts`、`codex_threads`（見下方），以及 `crew_members.provider` 與 `crew_goals.lead_provider`（既有的列都是 `claude`）。`0082_antigravity.sql`（第 82 版）加上 `instances.has_antigravity`（既有帳號為 0）、`provider_accounts`、`provider_conversations`（見下方），並讓 `crew_members.provider` 與 `crew_goals.lead_provider` 多收 `antigravity`（既有的值照搬）；「至少有一家」的檢查從 `has_codex` 移到 `has_antigravity`。`0083_conversation_copies.sql`（第 83 版）加上 `conversation_copies`（換帳號時複製出來的對話，見下方）。時間戳記一律為 Unix 毫秒。
 
 ### `meta`
 
@@ -167,7 +169,7 @@ location.json         {"format": 1, "id": "<位置的 uuid>", "profile": "prod"|
 | 欄位 | 說明 |
 |---|---|
 | `id` | UUID v7 |
-| `slot` | `claudeN`、`codexN` 的 N，從 1 開始，唯一且永不重用 |
+| `slot` | `claudeN`、`codexN`、`agyN` 的 N，從 1 開始，唯一且永不重用 |
 | `name` | 不分大小寫唯一 |
 | `color` | `blue`、`purple`、`pink`、`orange`、`yellow`、`green`、`teal`、`graphite`；未指定時依 slot 輪流 |
 | `proxy_id` | 可為空；被使用中的代理伺服器不能刪除（`ON DELETE RESTRICT`） |
@@ -184,7 +186,7 @@ location.json         {"format": 1, "id": "<位置的 uuid>", "profile": "prod"|
 | `build_place` | 編譯、測試與安裝套件在哪裡跑：`host`（這台電腦，預設）或 `linux`（`docs/host-builds.md`）。`0048_build_place.sql` 補上欄位，既有帳號為 `host`；新帳號一律 `host`。設定備份（`buildPlace`，`host` 時不寫這個鍵）與帳號封存都帶著，還原與匯入照原值寫回 |
 | `claude_version` | 帳號固定使用的 Claude Code 版本（`2.1.325` 這種 `x.y.z`，至少 `cm_model::ClaudeVersion::MINIMUM` 2.1.325，App 的對話需要它），並關掉 Claude Code 自己的更新；`NULL`（預設）跟著最新版、讓 Claude Code 自己更新（`docs/instance.md`〈Claude Code 的版本〉）。`CHECK` 只收 `NULL` 或長度 5–20、只有數字與點的文字；讀回時只檢查格式，不檢查最低版本：以後提高最低版本時，既有的固定版本照樣留著（最低版本只在 `instance.create`／`instance.update` 的新輸入檢查）。`0056_claude_version.sql` 補上欄位，既有帳號為 `NULL`；新帳號取 `instance.create` 的 `claudeVersion`。設定備份（`claudeVersion`，最新版時不寫這個鍵；格式不對的值還原成最新版）與帳號封存（帳號紀錄裡的 `claudeVersion`）都帶著，還原與匯入照原值寫回 |
 | `engine` | 對話與協作沒有自己選時用誰的登入（`docs/engines.md`）：`auto`（預設）、`cli`、`desktop`。`0065_engines.sql` 補上，既有帳號為 `auto`；設定備份（`engine`，`auto` 時不寫）與帳號封存都帶著 |
-| `has_claude`、`has_codex` | 帳號有沒有 Claude、有沒有 Codex（`docs/codex.md`），`0`／`1`；`CHECK` 要求至少一個是 `1`。`0081_codex.sql` 補上欄位，既有帳號為 `1`、`0`；新帳號取 `instance.create` 的 `hasClaude`、`hasCodex`。設定備份（`hasClaude`，有 Claude 時不寫；`hasCodex`，沒有 Codex 時不寫）與帳號封存都帶著：匯入照原值寫回；還原時新增的帳號照備份的，既有帳號補上備份裡有的那一家，已經有的不拿掉 |
+| `has_claude`、`has_codex`、`has_antigravity` | 帳號有沒有 Claude、Codex（`docs/codex.md`）、Google 的 Antigravity，`0`／`1`；`CHECK` 要求至少一個是 `1`。前兩個由 `0081_codex.sql` 補上，既有帳號為 `1`、`0`；`has_antigravity` 由 `0082_antigravity.sql` 補上，既有帳號為 `0`。新帳號取 `instance.create` 的 `hasClaude`、`hasCodex`、`hasAntigravity`。設定備份（`hasClaude`，有 Claude 時不寫；`hasCodex`、`hasAntigravity`，沒有時不寫）與帳號封存都帶著：匯入照原值寫回；還原時新增的帳號照備份的，既有帳號補上備份裡有的那一家，已經有的不拿掉 |
 | `task_limit` | 「同時進行的任務」：Claude 自己開的子對話與進行中的協作任務合計，這個帳號同時最多幾個；`NULL` 為自動，沒有自己的上限（`docs/delegation.md`〈同時進行的任務〉）。`CHECK` 只收 `NULL` 或 1–1024（`0039_task_limit_range.sql` 從 1–20 放寬：SQLite 改不了欄位的 `CHECK`，所以複製到新欄位、刪掉舊的再改名，原值不變）；寫入時超出範圍的值（來自封存或備份）一律寫成 `NULL`。`0036_task_limit.sql` 補上欄位，既有帳號為 `NULL`；新帳號一律 `NULL`。設定備份（`taskLimit`，自動時不寫這個鍵）與帳號封存都帶著，還原與匯入照原值寫回 |
 | `avatar` | 帳號頭像的版本：`instances/<uuid>/avatar.png` 的 SHA-256 前 16 個小寫十六進位字元（`CHECK` 只收這個格式），沒有頭像時為 NULL。圖本身不進資料庫。只有 `Store::set_instance_avatar` 寫它：`update_instance` 與還原既有帳號都保留原值，新增帳號（匯入、還原）寫入它帶來的值。`0037_instance_avatar.sql` 補上欄位，既有帳號為 NULL |
 | `disk_location_id` | 帳號的 Linux 磁碟在哪個位置（`disk_locations.id`，見〈帳號磁碟的位置〉）；`NULL` 是資料資料夾，磁碟在 `instances/<uuid>/vm/`。只在新增帳號與搬移切換時（`Store::switch_disk`、`switch_disk_back`）寫入：`update_instance` 與還原既有帳號都保留原值。`0080_disk_locations.sql` 補上欄位，既有帳號為 `NULL`；新帳號（包括還原時新增的）取偏好 `newAccountDiskLocation`，匯入的帳號副本一律為 `NULL`。設定備份與帳號封存都不帶 |
@@ -338,7 +340,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 `docs/delegation.md`〈額度〉。
 
 - `team_quota(instance_id, kind, used_percent, resets_at, is_limited, observed_at)`：凡是 Claude Code 透過聊天外掛、監控或執行回報過用量的帳號，每種額度視窗（Claude Code 的名稱：`five_hour`、`seven_day`、`seven_day_opus`…，1–64 字元）最新的讀數，主鍵 `(instance_id, kind)`；`used_percent` 0–100 或 NULL，`resets_at`、`observed_at` 是 Unix 毫秒，`is_limited` 0／1。外鍵參照 `instances`，`ON DELETE CASCADE`。重置時間過了的列照樣留著，讀的時候不算數。不進設定備份與帳號封存，`system.reset` 時隨帳號刪除。
-- `remote_quota_alerts(instance_id, kind, reached_at, until, restored_at)`（`0052_remote_accounts.sql`）：手機被告知過的額度用完，每個帳號每種視窗一列（Codex 的視窗名以 `codex_` 開頭），主鍵 `(instance_id, kind)`；`reached_at` 是決定用完的時間，`until` 是當時知道的恢復時間（可 NULL），`restored_at` 是告知恢復的時間，NULL 表示還沒恢復。同一次用完只告知一次、恢復只告知一次，daemon 重新啟動後照它判斷，不重複推。外鍵參照 `instances`，`ON DELETE CASCADE`；不進設定備份與帳號封存。
+- `remote_quota_alerts(instance_id, kind, reached_at, until, restored_at)`（`0052_remote_accounts.sql`）：手機被告知過的額度用完，每個帳號每種視窗一列（Codex 的視窗名以 `codex_` 開頭，Antigravity 的是 `antigravity_<哪組模型>_<視窗>`，例如 `antigravity_gemini_five_hour`），主鍵 `(instance_id, kind)`；`reached_at` 是決定用完的時間，`until` 是當時知道的恢復時間（可 NULL），`restored_at` 是告知恢復的時間，NULL 表示還沒恢復。同一次用完只告知一次、恢復只告知一次，daemon 重新啟動後照它判斷，不重複推。外鍵參照 `instances`，`ON DELETE CASCADE`；不進設定備份與帳號封存。
 - 檔名和手機遙控的 `0049_remote.sql` 同號；依〈遷移〉的規則，後合併的手機遙控三個檔接在它後面（第 49–51 版）。
 
 ### 協作（crew，`0064_crew.sql`）
@@ -348,9 +350,9 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | 表 | 內容 |
 |---|---|
 | `crew_projects` | 專案：`folders`、`capacities`（JSON）、`ask_before_landing`、手冊（`handbook`，最多 32 KiB） |
-| `crew_members` | 一列一張成員卡：帳號或 agent 二擇一（被刪除時卡片跟著消失），`is_lead` 只能是帳號，`seats` 1–256，`position` 是使用者的順序（駕駛員在前）；`provider`（`0081`）是帳號的哪一家，`claude` 或 `codex`，只對帳號的卡有意義；以前的卡都是 `claude` |
+| `crew_members` | 一列一張成員卡：帳號或 agent 二擇一（被刪除時卡片跟著消失），`is_lead` 只能是帳號，`seats` 1–256，`position` 是使用者的順序（駕駛員在前）；`provider`（`0081`）是帳號的哪一家，`claude`、`codex` 或 `antigravity`（`0082` 起），只對帳號的卡有意義；以前的卡都是 `claude` |
 | `crew_goals` | 目標：駕駛員對話、`lead_instance`、git（`repository`、`branch` = `cm/goal/<id>`、`base`、`work_branch`、`worktree`）、`landing`（`CrewLanding` JSON；使用者忽略了擋住合併的事時含 `dismissed`）；`lead_provider`（`0081`）是駕駛員對話的哪一家，以前的都是 `claude` |
-| `crew_tasks` | 清單會顯示的欄位；`seq` 是建立順序（分頁用），`rank` 是等待中的順序（`first` 的比誰都小）。`worker` 是 `account:<uuid>`（帳號的 Claude）、`account:<uuid>#codex`（帳號的 Codex）或 `agent:<id>`；`member_id` 在卡片消失後留著 |
+| `crew_tasks` | 清單會顯示的欄位；`seq` 是建立順序（分頁用），`rank` 是等待中的順序（`first` 的比誰都小）。`worker` 是 `account:<uuid>`（帳號的 Claude）、`account:<uuid>#codex`（帳號的 Codex）、`account:<uuid>#antigravity`（帳號的 Antigravity）或 `agent:<id>`；`member_id` 在卡片消失後留著 |
 | `crew_task_texts` | 任務規格與最新報告，分開存：幾百個任務的清單從不讀它們 |
 | `crew_task_history` | 發生過的事，每個任務留最新 200 筆 |
 | `crew_messages`、`crew_message_images` | 成員還沒讀的訊息與它的圖片；讀了就刪 |
@@ -506,6 +508,25 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 - 設定備份與帳號封存不帶這兩張表。
 
+### `provider_accounts` 與 `provider_conversations`（`0082_antigravity.sql`）
+
+Claude、Codex 以外的每一家共用這兩張表，現在只有 Google 的 Antigravity。帳號裡那一家上次看到的樣子與它的對話，給 Linux 沒開著時用。兩張表的 `instance_id` 都是外鍵參照 `instances(id)`，`ON DELETE CASCADE`；`provider` 只查長度，不列名字，之後多一家時不用再改表。帳號拿掉那一家時，它在 `provider_accounts` 的列只留主鍵，其他欄位都變回 `NULL`：這一列在，就是「App 曾經在這個帳號裡放過那一家」，做帳號副本時靠它分辨剩下的檔案是誰的（[agy.md](agy.md)〈帳號副本〉）；`provider_conversations` 的列只在使用者選擇連紀錄一起刪時才刪，因為對話還在 Linux 裡。
+
+| 欄位 | 說明 |
+|---|---|
+| `provider_accounts.instance_id`、`provider` | 主鍵 |
+| `provider_accounts.version` | Linux 裡正在用的版本 |
+| `provider_accounts.sign_in`、`problem`、`models`、`quota` | daemon 自己的 JSON：怎麼登入（4 KiB 內）、登入了卻不能用的原因（16 KiB 內）、提供哪些模型（256 KiB 內）、額度（16 KiB 內），上限由 `CHECK` 以位元組算。絕不含權杖和金鑰：用金鑰時只記「有一把」和它送去的主機名。各自單獨寫入，還沒讀過的是 `NULL` |
+| `provider_accounts.chat_limit` | 使用者設定同時最多開幾段對話，1–1024（`CHECK`）；`NULL` 是照那一家平常的數字 |
+| `provider_conversations.instance_id`、`conversation_id` | 主鍵；`conversation_id` 是那一家給對話的 id，1–128 個字元（`CHECK`） |
+| `provider_conversations.provider` | 是哪一家的；在送出第一句話以前就寫下。不在這裡、也不在 `codex_threads` 的對話就是 Claude 的 |
+| `provider_conversations.cwd`、`title`、`preview` | 對話的資料夾（Linux 的寫法）、名字、第一句話的第一行。`preview` 是空字串時，一開頭就只有貼上的內容 |
+| `provider_conversations.is_headless` | `1`：沒有人在旁邊時跑的，而且沒有人在 App 裡接著聊過 |
+| `provider_conversations.wants_delete` | `1`：使用者刪了它，但那一家還留著；真的刪掉以前不在任何列表裡 |
+| `provider_conversations.created_at`、`updated_at` | `provider_conversations_newest` 索引 `(instance_id, provider, updated_at)` |
+
+- 設定備份與帳號封存不帶這兩張表。
+
 ### `disk_locations` 與 `disk_moves`（`0080_disk_locations.sql`）
 
 帳號的 Linux 磁碟在資料資料夾以外的哪些位置（結構見〈帳號磁碟的位置〉），以及磁碟從一個位置搬到另一個位置時進行到哪裡。資料資料夾本身不在表裡，一律以 `NULL` 表示。
@@ -596,18 +617,39 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | `conversation_project_order.project` | 專案資料夾的路徑（`IndexedProject.path`），同一帳號不重複 |
 | `conversation_links.instance_id` | 帳號 UUID，外鍵參照 `instances(id)`，`ON DELETE CASCADE` |
 | `conversation_links.session_id` | 子對話的工作階段 id（小寫）；主鍵 `(instance_id, session_id)` |
-| `conversation_links.parent_id` | 它是從哪段對話開出來的，不能是自己 |
+| `conversation_links.parent_id` | 它是哪段對話的子對話，不能是自己；空字串是解除過的：不屬於任何一段，舊的記錄補不回來 |
 | `conversation_links.title` | 開出來時給的標題，可為 `NULL` |
-| `conversation_links.linked_at` | 記下的時間 |
+| `conversation_links.linked_at` | 記下或解除的時間；0 是這個帳號自己沒記過，照共用資料夾的其他帳號說的；負的也是照別人說的，說的帳號已經刪掉，去掉負號就是它說的時間（`docs/daemon-chat/remote.md`〈子對話（P3）〉） |
 
-- 順序由 `conversations.arrangeProjects` 整份取代，空清單刪光。連結每個帳號最多 5000 筆，超過時刪掉 `linked_at` 最舊的；`conversations.delete` 刪掉對話時，連到它和從它連出的都刪。
+- 順序由 `conversations.arrangeProjects` 整份取代，空清單刪光。連結以最新一次為準，不會繞成一圈，每個帳號最多 5000 筆，超過時先刪照別人說的，再刪最舊的；誰寫了這張表，背景服務手邊的那一份都跟著變（`cm-store` 的 `link_copy.rs`，連線自己的 TEMP trigger，不在檔案裡）；`conversations.delete` 刪掉對話時，刪掉它自己的那一筆，它的子對話記成解除過的。
 - 設定備份與帳號封存都不匯出這兩張表；刪除帳號與 `system.reset` 時隨帳號刪除。
+
+### `conversation_copies`（`0083_conversation_copies.sql`）
+
+換帳號接續時 Claude Code 另存的對話，各是哪一段的延續（`docs/cross-account.md`〈複製以後〉）。複製出來的記錄裡沒有、原來那段刪掉以後也推不出來的，都記在這裡。
+
+| 欄位 | 說明 |
+|---|---|
+| `instance_id` | 帳號 UUID，外鍵參照 `instances(id)`，`ON DELETE CASCADE` |
+| `session_id` | 複製出來的那段的工作階段 id（小寫）；主鍵 `(instance_id, session_id)` |
+| `copied_from` | 它接著哪一段，不能是自己；別的帳號刪掉時留下來、這個帳號又不認得原來那段的，是空字串（`notes_id` 也是） |
+| `notes_id` | 這一組的共用筆記放在哪個 id 下，也是上層的 Claude 認得它的那個 id：連著複製時直接是最早那段的，不必一層層找 |
+| `cwd`、`title`、`is_title_custom` | 原來那段在清單裡的資料夾（Linux 或這台電腦的寫法）與標題，標題是不是使用者用 `/rename` 取的；當時讀不到的是 `NULL` |
+| `made_title` | Claude Code 給複製那段的標題：清單裡看到的還是它，就用 `title` 代替 |
+| `copied_at` | 記下的時間；別的帳號刪掉時留下來的是負數，絕對值是那個帳號記下的時間 |
+
+- `Store::copy_conversation` 在一個交易裡寫入這一列，並把 `conversation_links`、`conversation_labels` 裡的子對話、上層、名字與置頂交過去；這個帳號已經有這一列就什麼都不做。每個帳號最多 5000 筆，超過時刪掉最舊的，別的帳號留下來的先刪。
+- 每個帳號只記自己做的複製。讀的時候，自己沒有的照別的帳號最近一次記的（`is_anothers`）：共用同一個資料夾的帳號，清單裡是同一批對話。
+- 刪除帳號時，別的帳號本來照它說的看的那幾列，在同一個交易裡替它們留下來（`copies_left.rs` 的 `leave_copies`）：仍然排在自己做的之後，和其他帳號說過的比時間，但不再轉告別的帳號。只留清單裡看得到的；清單拿不到的帳號只留 id，不留標題與資料夾。
+- `notes_id` 會成為資料夾的名稱，所以寫入與讀出時都要是工作階段 id，讀到不是的當作沒記下。
+- `conversations.delete` 刪掉對話時只刪它自己的那一列；原來那段刪掉時，複製那段的留著。
+- 和 `conversation_links` 一樣，設定備份與帳號封存都不匯出；刪除帳號與 `system.reset` 時隨帳號刪除。
 
 ## 驗證規則
 
 | 項目 | 規則 | 錯誤碼 |
 |---|---|---|
-| 帳號名稱 | 去掉前後空白後 1–40 個字元；不含控制字元；不能全是數字；不能像 `claude\d+`、`codex\d+`（不分大小寫）；不能是 UUID；不分大小寫唯一 | `invalid_name`、`name_taken` |
+| 帳號名稱 | 去掉前後空白後 1–40 個字元；不含控制字元；不能全是數字；不能像 `claude\d+`、`codex\d+`、`agy\d+`（不分大小寫）；不能是 UUID；不分大小寫唯一 | `invalid_name`、`name_taken` |
 | 代理伺服器名稱 | 1–40 個字元；不含控制字元；不能是 UUID；不分大小寫唯一 | `invalid_name`、`name_taken` |
 | 主機 | IPv4、IPv6（可加中括號）或主機名稱；國際化網域轉成 punycode；每段 1–63 個字母、數字或連字號，不以連字號開頭或結尾；總長 253 以內；最後一段不能全是數字 | `invalid_host` |
 | 連接埠 | 1–65535 | `invalid_port` |
@@ -622,10 +664,10 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 1. UUID
 2. slot 數字，例如 `2`（只接受 ASCII 數字）
-3. 指令名稱，例如 `claude2`、`codex2`（不分大小寫）
+3. 指令名稱，例如 `claude2`、`codex2`、`agy2`（不分大小寫）
 4. 名稱（不分大小寫）
 
-因為名稱不能是數字、不能像 `claudeN` 或 `codexN`、也不能是 UUID，所以任何參照最多只對到一個帳號。唯一的例外是 `codexN` 成為指令以前就叫 `codex2` 這種名稱的帳號：名稱留著，寫 `codex2` 時先指它；執行 `codex2` 這個指令則一律照號碼。
+因為名稱不能是數字、不能像 `claudeN`、`codexN` 或 `agyN`、也不能是 UUID，所以任何參照最多只對到一個帳號。唯一的例外是 `codexN`、`agyN` 成為指令以前就叫 `codex2`、`agy2` 這種名稱的帳號：名稱留著，寫 `codex2` 時先指它；執行 `codex2` 這個指令則一律照號碼。
 
 ### 共用資料夾規則
 
@@ -728,7 +770,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 
 ## 移除所有資料
 
-`system.reset`（確認文字 `remove all data`）一次刪除所有帳號（依上面的方式，包括 `claudeN`、`codexN` 連結與本機 SSH 連線的設定）、所有共用資料夾、代理伺服器與它們的 Keychain 帳密、SSH 伺服器與鑰匙圈裡的密碼和私鑰、帳號間共用的對話、保管中的對話分頁（整個 `chats/`）、桌布（`wallpaper.jpg`）、語音輸入的兩把金鑰（`voice:asr`、`voice:llm`），以及 `shortcuts` 以外的偏好；資料庫的部分在同一個交易中完成（`Store::erase`）。下載的元件、log、`next_slot` 與終端機指令的安裝紀錄保留。沒有帳號使用的磁碟位置，`disk_locations` 裡的紀錄也在這個交易中刪除。細節見 `docs/protocol.md`「移除所有資料」。
+`system.reset`（確認文字 `remove all data`）一次刪除所有帳號（依上面的方式，包括 `claudeN`、`codexN`、`agyN` 連結與本機 SSH 連線的設定）、所有共用資料夾、代理伺服器與它們的 Keychain 帳密、SSH 伺服器與鑰匙圈裡的密碼和私鑰、帳號間共用的對話、保管中的對話分頁（整個 `chats/`）、桌布（`wallpaper.jpg`）、語音輸入的兩把金鑰（`voice:asr`、`voice:llm`），以及 `shortcuts` 以外的偏好；資料庫的部分在同一個交易中完成（`Store::erase`）。下載的元件、log、`next_slot` 與終端機指令的安裝紀錄保留。沒有帳號使用的磁碟位置，`disk_locations` 裡的紀錄也在這個交易中刪除。細節見 `docs/protocol.md`「移除所有資料」。
 
 帳號在別的位置的檔案，照〈磁碟在別的位置時〉一起刪除；刪完後專用資料夾只剩 `location.json` 與空的 `.trash/` 時，連專用資料夾也刪掉，還有別的東西（例如另一台電腦的帳號）就留著。位置不在的帳號，`disk_leftovers` 的列（位置的 id 與路徑、資料夾的名稱、帳號的 id 與名稱、刪除的時間）留著不清：少了它們，磁碟接回來以後就沒有人知道那裡還有要刪的磁碟。清掉以後列也刪除。
 
@@ -749,6 +791,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 | | 保管中的對話分頁：`chats/` 的紀錄與相片、`run/chats/` 的橋接紀錄 |
 | | 帳號的 Linux 磁碟在哪個位置（`disk_location_id`、`disk_locations`、`disk_moves`）與偏好 `newAccountDiskLocation` |
 | | Codex 的登入，與這台電腦記著的 Codex 上次看到的樣子（`codex_accounts`、`codex_threads`）；還原後新增的帳號要重新登入 |
+| | Antigravity 的登入與 API 金鑰，與這台電腦記著的它（`provider_accounts`，含同時最多幾段對話；`provider_conversations`；`crew-consents.json`）；還原後新增的帳號要重新登入 |
 | 帳號頭像（`avatarImage`），總共最多 12 MiB 的 base64，依顯示順序放得下的才放 | |
 
 `shortcuts` 記錄的是這台 Mac 上指令連結與啟動檔的位置，所以不備份，還原時也保留目前的值。桌布的圖只存在這台電腦，所以偏好 `wallpaper`（它的版本與顯示方式）同樣不備份，還原時保留目前的值；備份裡若有這個鍵也略過。磁碟的位置也只對這台電腦有意義，所以帳號的位置與偏好 `newAccountDiskLocation` 都不備份：還原不改既有帳號的位置與這個偏好，還原時新增的帳號和新建的帳號一樣，磁碟放在 `newAccountDiskLocation` 的位置。
@@ -784,12 +827,12 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
   }
   ```
 
-- 沒有帳密的代理伺服器，`credentials` 為 `null`。有經 Xray-core 的代理時備份寫 `version` 2，那些代理多了 `protocol`、`detail` 與節點設定；其中有經前置節點的 SOCKS5 時寫 version 3；有先經過別的代理的就寫 version 4，那些代理多了 `front`（備份裡另一個代理的 id）；有「只有 Codex」的帳號時寫 version 5，那些帳號多了 `"hasClaude": false`。舊版 App 會拒絕，不會少了前置就直連，也不會把只有 Codex 的帳號還原成一個空的 Claude 帳號；只有單獨的 SOCKS5、帳號都有 Claude 時照舊寫 version 1，五種都讀得到。資料庫說有帳密、Keychain 裡卻找不到時，備份照樣建立，但不含那組帳密，並記 log。
+- 沒有帳密的代理伺服器，`credentials` 為 `null`。有經 Xray-core 的代理時備份寫 `version` 2，那些代理多了 `protocol`、`detail` 與節點設定；其中有經前置節點的 SOCKS5 時寫 version 3；有先經過別的代理的就寫 version 4，那些代理多了 `front`（備份裡另一個代理的 id）；有「只有 Codex」的帳號時寫 version 5，那些帳號多了 `"hasClaude": false`；有 Claude 和 Codex 都沒有的帳號時寫 version 6，那些帳號另外多了 `"hasAntigravity": true`。舊版 App 會拒絕，不會少了前置就直連，也不會把只有 Codex 的帳號還原成一個空的 Claude 帳號、把只有 Antigravity 的還原成有 Codex 的；只有單獨的 SOCKS5、帳號都有 Claude 時照舊寫 version 1，六種都讀得到。資料庫說有帳密、Keychain 裡卻找不到時，備份照樣建立，但不含那組帳密，並記 log。
 - 帳號的 `avatarImage` 是頭像 PNG 的 base64，沒有頭像（或超出 12 MiB 的總額，記 log）時不寫這個鍵，所以檔案仍在 16 MiB 以內、版本號不變，舊版讀得懂並略過它。讀取時重新解碼並轉成 512×512 PNG，用不了的圖只略過、記 log，不算 `backup_corrupt`。
 - 帳號的 `hardware` 保存完整硬體 profile；舊版備份可能省略此欄位，讀取時保留為未提供，不套用固定的測試身分。提供的 profile 必須通過硬體欄位驗證。
 - 讀取時先只看 `format` 與 `version`：`format` 不是 `cm-backup` 或 `version` 比這個版本新，回 `backup_unsupported_version`；`version` 小於 1 或缺少欄位則是 `backup_corrupt`。
 - age 的驗證碼保證內容沒被改過，但仍會檢查內容是否自相矛盾，任何一項不符就是 `backup_corrupt`：
-  - 帳號的 id、slot、名稱不重複（名稱比對方式同資料庫：只有 ASCII 字母不分大小寫），每個 slot 都小於 `nextSlot`，資源在範圍內，`proxyId` 指向備份裡的代理伺服器，Claude 與 Codex 至少有一個。
+  - 帳號的 id、slot、名稱不重複（名稱比對方式同資料庫：只有 ASCII 字母不分大小寫），每個 slot 都小於 `nextSlot`，資源在範圍內，`proxyId` 指向備份裡的代理伺服器，Claude、Codex、Antigravity 至少有一個。
   - 代理伺服器的 id、名稱不重複，帳密符合長度規則；`front` 指向備份裡的另一個代理，不繞圈，前面最多 4 個，都不是隱藏的代理。
   - 共用資料夾最多 64 個，路徑是不重複的絕對路徑（沒有控制字元，也沒有空的、`.` 或 `..` 路徑段），`accounts` 都是備份裡的帳號，`readOnly` 與舊版的 `writer`（有的話）都在 `accounts` 裡。
   - 偏好設定疊在預設值上之後仍然有效。
@@ -806,7 +849,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
    - **代理伺服器**：依 id 取代或新增。名稱已被其他代理伺服器使用時，改名為 `名稱 (2)`、`名稱 (3)`…（必要時截短，維持 40 個字元以內），並在結果中記下原本的名稱。備份裡沒有的代理若因為還原的前置，前面變成超過 4 個，整份回 `proxy_front_invalid`（`too_many`，`proxy` 是那個代理），什麼都不改。
    - **帳號**：依 id 取代或新增。
      - 已存在的帳號保留原本的 slot、建立時間與磁碟的位置；磁碟大小取兩者中較大的，因為磁碟只能加大。
-     - 新的帳號有 Claude、Codex 或兩個都有，照備份的；沒寫的是以前的備份，只有 Claude。已存在的帳號補上備份裡有、它現在沒有的那一家（下次啟動時安裝），已經有的不拿掉：拿掉要在它的 Linux 裡做（`docs/codex.md`〈加入與移除〉），還原不做這件事。
+     - 新的帳號有哪幾家（Claude、Codex、Antigravity，至少一家）照備份的；沒寫的是以前的備份，只有 Claude。已存在的帳號補上備份裡有、它現在沒有的那一家（下次啟動時安裝），已經有的不拿掉：拿掉要在它的 Linux 裡做（`docs/codex.md`〈加入與移除〉），還原不做這件事。
      - 新的帳號沿用備份裡的 slot；這個 slot 已被其他帳號使用時，改用下一個 slot（`max(目前的 next_slot, 備份的 nextSlot)` 起算），和新建帳號一樣，不會撿回已刪除帳號空出來的 slot。結果中記下原本的 slot。
      - 名稱衝突的處理同代理伺服器。
      - 同架構的 `hardware` 完整沿用備份。舊備份未提供硬體、或備份來自其他架構時，沿用目前相容的 profile（RAM 配置改變才調整記憶體描述）；沒有相容 profile 才依本機架構產生新身分，並避開已用的 MAC。再次還原不會重新產生身分或記憶體序號。
@@ -824,13 +867,13 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
    - 交易提交失敗時，同樣把帳密改回原本的值。
 5. 提交之後：
    - 備份裡沒有帳密、但原本有帳密的代理伺服器，刪除 Keychain 裡的帳密。
-   - 新帳號建立 `instances/<uuid>`、啟動 actor（「已停止」）；終端機指令已安裝時，加上它的 `claudeN`、`codexN` 連結。
+   - 新帳號建立 `instances/<uuid>`、啟動 actor（「已停止」）；終端機指令已安裝時，加上它的 `claudeN`、`codexN`、`agyN` 連結（有哪一家就有哪一個）。
    - 已存在的帳號由 actor 換成新的設定。
    - 被還原的帳號的本機 SSH 連線都關閉（資料列在交易中刪除），這台電腦上的 SSH 設定與金鑰隨之重寫；Linux 裡的授權在下次啟動時移除。
    - 被還原的帳號的區網存取都關閉（交易中寫入 `lan_access = 0`），已存在帳號的網路閘道隨即停止直連區網。
    - 備份帶著頭像的帳號：在帳號資料夾寫入 `avatar.png` 並記下版本（各自持有帳號更新鎖；失敗只記 log）。備份沒帶頭像的帳號保留原本的頭像。
    - 依序發出 `proxy.changed`、`instance.changed`、`folder.changed`、`prefs.changed`。
-6. 新帳號沒有 Linux 磁碟，第一次啟動時會從頭設定 Linux；Claude 與 Codex 的登入都存在 Linux 裡，所以也要重新登入。
+6. 新帳號沒有 Linux 磁碟，第一次啟動時會從頭設定 Linux；每一家的登入都存在 Linux 裡，所以也要重新登入。
 
 同一份備份還原第二次時，所有項目都已依 id 或路徑存在，名稱與 slot 的衝突也會得到同樣的結果，所以設定不會再改變。
 
@@ -844,7 +887,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 
 ## 終端機指令
 
-`cm` 與每個帳號的 `claude<slot>`、`codex<slot>`（有哪一家就有哪一個）是指向 `cm` 程式的 symlink，放在同一個資料夾；安裝狀態存在偏好 `shortcuts`：
+`cm` 與每個帳號的 `claude<slot>`、`codex<slot>`、`agy<slot>`（有哪一家就有哪一個）是指向 `cm` 程式的 symlink，放在同一個資料夾；安裝狀態存在偏好 `shortcuts`：
 
 | 欄位 | 說明 |
 |---|---|

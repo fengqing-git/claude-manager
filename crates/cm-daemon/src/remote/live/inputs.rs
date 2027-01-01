@@ -5,7 +5,7 @@
 //!
 //! What needs the person comes first, in one of two orders ([`Audience`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use cm_chat_proto::{
@@ -13,13 +13,14 @@ use cm_chat_proto::{
 };
 use cm_proto::{CrewActivityKind, CrewGoal, CrewGoalState, CrewTask};
 use cm_remote::PushCrewNeed;
+use cm_remote::api::KnownProviders;
 use cm_remote::live::{LiveItemKind, LiveNeedKind, LivePhase, LiveStep, LiveStepKind};
 use tokio::time::Instant;
 
 use super::Audience;
 use super::pace::Said;
 use super::stretch::{ItemKey, Ranked, Stretch, Titled};
-use crate::remote::api::whose::is_told_to_all;
+use crate::remote::api::whose::hears_of;
 use crate::remote::api::{ChatState, Machine, gate};
 use crate::remote::crew::view::{View, need_of};
 use crate::remote::list::names::ChatTitles;
@@ -44,8 +45,9 @@ pub(crate) struct LiveInputs {
     pub(crate) others: u16,
     pub(crate) done: u16,
     pub(crate) finished: Option<Titled>,
-    /// What a phone is told that does not hear of every account, where that is less.
-    pub(crate) told_to_all: Option<Box<LiveInputs>>,
+    /// What the phones are told that know fewer agents, where there is an account they do not
+    /// hear of.
+    pub(crate) less: BTreeMap<KnownProviders, LiveInputs>,
 }
 
 impl LiveInputs {
@@ -68,12 +70,9 @@ impl LiveInputs {
         }
     }
 
-    /// What a phone is told of it, that hears of every account or does not.
-    pub(crate) fn told_to(&self, hears_of_every_account: bool) -> &Self {
-        match &self.told_to_all {
-            Some(told_to_all) if !hears_of_every_account => told_to_all,
-            _ => self,
-        }
+    /// What a phone that knows `known` is told of it.
+    pub(crate) fn told_to(&self, known: KnownProviders) -> &Self {
+        self.less.get(&known).unwrap_or(self)
     }
 
     /// What needs the person first of all that is told.
@@ -90,9 +89,10 @@ impl LiveInputs {
                 *needs_you = 0;
             }
         }
-        self.told_to_all = self
-            .told_to_all
-            .map(|told_to_all| Box::new(told_to_all.without_needs()));
+        let less = self.less.into_iter();
+        self.less = less
+            .map(|(known, inputs)| (known, inputs.without_needs()))
+            .collect();
         self
     }
 }
@@ -176,8 +176,9 @@ pub(crate) struct Sources<'a> {
     pub(crate) languages: &'a [Language],
     pub(crate) chat_tag: &'a dyn Fn(&ChatRef) -> Option<String>,
     pub(crate) crew_tag: &'a dyn Fn(&Subject) -> Option<String>,
-    /// Without the accounts only some phones hear of, as if they were not there.
-    pub(crate) is_told_to_all: bool,
+    /// Without the accounts that phones which know only these do not hear of, as if they were
+    /// not there.
+    pub(crate) known: KnownProviders,
     /// When what needs the person was told, and since when it does.
     pub(crate) policy: &'a policy::Policy,
     pub(crate) crew_policy: &'a CrewPolicy,
@@ -287,7 +288,9 @@ pub(crate) fn gather(
         if entry.is_headless || entry.parent.is_some() {
             continue;
         }
-        if sources.is_told_to_all && !is_told_to_all(sources.machine, entry.chat.instance) {
+        if sources.known != KnownProviders::ALL
+            && !hears_of(sources.machine, entry.chat.instance, sources.known)
+        {
             continue;
         }
         let needs = policy::needs(entry.state, entry.need.as_ref());

@@ -114,6 +114,16 @@ describe('continuing conversations across accounts', () => {
     unmount();
   });
 
+  it('lists no account that is signed in with an API', async () => {
+    const connection = withOrganizations();
+    connection.scenarios.engines(2, 'cliApi');
+    const { unmount } = renderWithProviders(<CrossAccountSettings />, { connection });
+    expect(await screen.findByRole('switch', { name: ACME_SWITCH })).toBeInTheDocument();
+    expect(screen.queryByText('hello@example.net')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '只有一個帳號的組織' })).not.toBeInTheDocument();
+    unmount();
+  });
+
   it('says where organizations come from while no account has told', async () => {
     const { unmount } = renderWithProviders(<CrossAccountSettings />);
     expect(await screen.findByRole('heading', { name: '還沒有組織資訊' })).toBeVisible();

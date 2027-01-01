@@ -60,6 +60,7 @@ pub(crate) fn panel_of(
         outcomes,
         cards,
         is_clearing,
+        next_from: _,
         engine,
         account_dialog: _,
         lacks_tools: _,
@@ -129,7 +130,10 @@ fn plan_item(item: DesktopPlanItem) -> PanelPlanItem {
             DesktopPlanStatus::Pending => PanelPlanStatus::Pending,
             DesktopPlanStatus::InProgress => PanelPlanStatus::InProgress,
             DesktopPlanStatus::Completed => PanelPlanStatus::Completed,
-            DesktopPlanStatus::Unknown => PanelPlanStatus::Unknown,
+            // Phones have no word for the first two yet.
+            DesktopPlanStatus::Skipped | DesktopPlanStatus::Failed | DesktopPlanStatus::Unknown => {
+                PanelPlanStatus::Unknown
+            }
         },
     }
 }
@@ -232,7 +236,7 @@ fn command(command: DesktopSlashCommand, provider: Provider) -> PanelCommand {
         route: match provider {
             Provider::Claude => route_of(&name),
             // It has no screens a command could open: each goes as a message.
-            Provider::Codex => SlashRoute::Conversation,
+            Provider::Codex | Provider::Antigravity => SlashRoute::Conversation,
         },
         name,
         description,

@@ -4,31 +4,45 @@
 // there at all.
 import type { TFunction } from 'i18next';
 import { accountSetup } from '@/features/accounts/accountSetup';
-import {
-  hasTerminal,
-  type ProvidersOfAccount,
-  providerName,
-  providerOf,
-} from '@/features/claudeChat/provider';
+import { agyStatusOf } from '@/features/agyAccount/agyModel';
+import { type ProvidersOfAccount, providerName, providerOf } from '@/features/claudeChat/provider';
 import type { ApiError, InstanceStatus, Provider } from '@/ipc/types';
 import type { TerminalTab } from './terminalStore';
 
 interface Install {
   /** Still on its way: every conversation with that agent waits for it. */
   isComing(status: InstanceStatus): boolean;
+  /** How far that is, where it comes beside another; null while none is going on. */
+  runsIn(status: InstanceStatus): { percent?: number } | null;
   /** Why it does not start, whichever conversation asks for it. */
   troubleIn(status: InstanceStatus): ApiError | null;
 }
 
+const IS_COMING: ReadonlySet<string> = new Set(['waiting', 'installing']);
+
 const INSTALLS: Record<Provider, Install> = {
   claude: {
     isComing: ({ setup }) => setup !== undefined && setup.kind !== 'done',
+    // Its own setup has a checklist to tell it.
+    runsIn: () => null,
     // One that went wrong is tried again by itself, and is still on its way until then.
     troubleIn: () => null,
   },
   codex: {
     isComing: ({ codex }) => codex?.setup.kind === 'waiting' || codex?.setup.kind === 'installing',
+    runsIn: ({ codex }) => (codex?.setup.kind === 'installing' ? codex.setup : null),
     troubleIn: ({ codex }) => (codex?.setup.kind === 'failed' ? codex.setup.error : null),
+  },
+  antigravity: {
+    isComing: (status) => IS_COMING.has(agyStatusOf({ status }).setup.kind),
+    runsIn: (status) => {
+      const { setup } = agyStatusOf({ status });
+      return setup.kind === 'installing' ? setup : null;
+    },
+    troubleIn: (status) => {
+      const { setup } = agyStatusOf({ status });
+      return setup.kind === 'failed' ? setup.error : null;
+    },
   },
 };
 
@@ -56,11 +70,12 @@ export function waitsForSetup(
 export function installingWords(
   t: TFunction,
   { provider, continues }: Pick<TerminalTab, 'provider' | 'continues'>,
-  { codex }: InstanceStatus,
+  status: InstanceStatus,
 ): string | null {
   const agent = continues ? continues.provider : provider;
-  if (hasTerminal(agent) || codex?.setup.kind !== 'installing') return null;
-  const { percent } = codex.setup;
+  const install = INSTALLS[providerOf(agent)].runsIn(status);
+  if (!install) return null;
+  const { percent } = install;
   const name = providerName(agent);
   return percent === undefined
     ? t('codex.chat.installing', { name })

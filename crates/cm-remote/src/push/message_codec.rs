@@ -20,8 +20,8 @@ use super::fields::{
     EXPLANATION, ID_LEN, IS_QUIET, KIND, KIND_CREW_GOAL, KIND_CREW_REPLY, KIND_CREW_TASK,
     KIND_CREW_WORKER, KIND_FAILED, KIND_FINISHED, KIND_NEEDS_YOU, KIND_QUOTA_REACHED,
     KIND_QUOTA_RESTORED, KIND_WITHDRAW, LINE, MESSAGE_FIELDS, NEED, NEED_APPROVAL,
-    NEED_PLAN_REVIEW, NEED_QUESTION, PROVIDER, PROVIDER_CODEX, QUESTION, QUESTION_COUNT, QUIET,
-    QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL, WORDS,
+    NEED_PLAN_REVIEW, NEED_QUESTION, PROVIDER, PROVIDER_ANTIGRAVITY, PROVIDER_CODEX, QUESTION,
+    QUESTION_COUNT, QUIET, QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL, WORDS,
 };
 use super::frame::{self, MAX_PADDED_LEN, PREFIX_LEN};
 use super::limits::{
@@ -193,6 +193,7 @@ impl PushMessage {
         match self.provider {
             Provider::Claude => {}
             Provider::Codex => fields.field_u8(PROVIDER, PROVIDER_CODEX)?,
+            Provider::Antigravity => fields.field_u8(PROVIDER, PROVIDER_ANTIGRAVITY)?,
             Provider::Unknown => return Err(FormatError::Value("the provider")),
         }
         if self.is_quiet {
@@ -355,6 +356,7 @@ impl PushMessage {
         {
             None => Provider::Claude,
             Some(PROVIDER_CODEX) => Provider::Codex,
+            Some(PROVIDER_ANTIGRAVITY) => Provider::Antigravity,
             Some(_) => Provider::Unknown,
         };
         let crew = PushCrew::read(&fields, cut)?;

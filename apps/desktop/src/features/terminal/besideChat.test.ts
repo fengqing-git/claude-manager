@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
-import { goBackToChat, goesOnInTerminal, goOnInTerminal, programOf } from './besideChat';
+import { closeTerminal, goBackToChat, goOnInTerminal, programOf } from './besideChat';
+import { sidesOf } from './conversationSides';
 import { closeTabByPerson } from './tabActions';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
@@ -12,6 +13,7 @@ const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const store = () => useTerminalStore.getState();
 const shown = (slot = 1) => store().tabs[store().active[slot] ?? ''] as TerminalTab;
 const order = (slot = 1) => store().order[slot] ?? [];
+const sides = (id: string) => sidesOf(id).map((side) => side.id);
 
 /** A chat with Codex in which something was said; its conversation works in `sessionCwd`. */
 function openChat({ cwd = APP, sessionCwd = cwd as string | null, slot = 1 } = {}): string {
@@ -106,11 +108,11 @@ describe('going on in a terminal', () => {
       goOnInTerminal(chat);
       const ended = shown().id;
       store().updateTab(ended, { phase });
-      expect(goesOnInTerminal(1, SESSION), phase).toBe(false);
+      expect(sides(chat), phase).toEqual([chat, ended]);
       goOnInTerminal(chat);
       expect(shown().id, phase).not.toBe(ended);
       expect(order(), phase).toEqual([chat, shown().id]);
-      expect(goesOnInTerminal(1, SESSION), phase).toBe(true);
+      expect(sides(chat), phase).toEqual([chat, shown().id]);
     }
   });
 
@@ -122,11 +124,14 @@ describe('going on in a terminal', () => {
     expect(order()).toEqual([chat]);
   });
 
-  it('is each account’s own', () => {
-    goOnInTerminal(openChat());
-    expect(goesOnInTerminal(1, SESSION)).toBe(true);
-    expect(goesOnInTerminal(2, SESSION)).toBe(false);
-    expect(goesOnInTerminal(1, 'another')).toBe(false);
+  it('is each account’s own, with the same conversation open in both', () => {
+    const chat = openChat();
+    goOnInTerminal(chat);
+    const elsewhere = openChat({ slot: 2 });
+    goOnInTerminal(elsewhere);
+    expect(sides(chat)).toEqual([chat, shown(1).id]);
+    expect(sides(elsewhere)).toEqual([elsewhere, shown(2).id]);
+    expect(shown(2)).toMatchObject({ slot: 2, continues: { session: SESSION } });
   });
 });
 
@@ -156,6 +161,26 @@ describe('back in the chat', () => {
     expect(order()).toHaveLength(2);
   });
 
+  it.each(['exited', 'failed'] as const)(
+    'closes a terminal that is over, the chat still open or not: %s',
+    (phase) => {
+      const chat = openChat();
+      goOnInTerminal(chat);
+      store().updateTab(shown().id, { phase });
+      goBackToChat(shown().id);
+      expect(shown().id).toBe(chat);
+      expect(order()).toEqual([chat]);
+
+      goOnInTerminal(chat);
+      const terminal = shown().id;
+      closeTabByPerson(chat);
+      store().updateTab(terminal, { phase });
+      goBackToChat(terminal);
+      expect(shown()).toMatchObject({ chat: true, provider: 'codex', resume: SESSION });
+      expect(order()).toEqual([shown().id]);
+    },
+  );
+
   it('goes to the one that runs before one that ended', () => {
     const ended = openChat();
     goOnInTerminal(ended);
@@ -174,6 +199,41 @@ describe('back in the chat', () => {
     goBackToChat(shell);
     expect(shown().id).not.toBe(shell);
     expect(order()).toHaveLength(2);
+  });
+});
+
+describe('closing the terminal alone', () => {
+  it('brings its chat on screen, not what was looked at before', () => {
+    const chat = openChat();
+    goOnInTerminal(chat);
+    const terminal = shown().id;
+    const other = store().openTab(1, 'shell', APP);
+    store().activateTab(1, terminal);
+    closeTerminal(terminal);
+    expect(shown().id).toBe(chat);
+    expect(order()).toEqual([chat, other]);
+  });
+
+  it('leaves what is on screen there when that is something else', () => {
+    const chat = openChat();
+    goOnInTerminal(chat);
+    const terminal = shown().id;
+    const other = store().openTab(1, 'shell', APP);
+    closeTerminal(terminal);
+    expect(shown().id).toBe(other);
+    expect(order()).toEqual([chat, other]);
+  });
+
+  it('is closing any tab where no chat is beside it: the screen goes back to the last one', () => {
+    const chat = openChat();
+    goOnInTerminal(chat);
+    const terminal = shown().id;
+    const other = store().openTab(1, 'shell', APP);
+    patchChat(chat, { sessionId: 'another' });
+    store().activateTab(1, terminal);
+    closeTerminal(terminal);
+    expect(shown().id).toBe(other);
+    expect(order()).toEqual([chat, other]);
   });
 });
 

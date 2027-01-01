@@ -321,6 +321,19 @@ describe('closing a tab on a conversation the phone started', () => {
     expect(toasts.shown).toEqual([]);
   });
 
+  it('gives one back whose program made room for another’s: its next message starts one', async () => {
+    const { client } = fakeClient();
+    const bridge = { ...phoneTab().bridge, state: { kind: 'exited' } } as ChatHost['bridge'];
+    const resting = phoneTab({ provider: 'antigravity', terminal: null, bridge });
+    holdChatHost('tab-p', resting, client);
+    endChatHost('tab-p');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.call).toHaveBeenCalledExactlyOnceWith(
+      'chatHost.update',
+      expect.objectContaining({ record: { madeFor: 'phone' } }),
+    );
+  });
+
   it('ends a crew member’s host as any other, giving it to no phone or plugin', () => {
     const { client } = fakeClient();
     const member = phoneTab({

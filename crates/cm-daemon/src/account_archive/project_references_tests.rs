@@ -32,6 +32,7 @@ fn new_export_omits_project_paths_and_leaves_source_shares_and_files_unchanged()
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: account.created_at,
         })
         .unwrap();

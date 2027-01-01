@@ -1,6 +1,7 @@
 /*
  * A name and who is signed in under it, with how it stands at the end. In a cell too narrow for
- * that, who is signed in takes the whole second line; in the narrowest, how it stands does.
+ * that, who is signed in takes the whole second line, and how it stands one of its own where the
+ * name leaves it no room; in the narrowest, how it stands has the second line.
  */
 .face {
   display: grid;
@@ -9,6 +10,7 @@
   grid-template-areas:
     "tile name state"
     "tile detail state";
+  align-content: center;
   align-items: center;
   column-gap: 10px;
   min-width: 0;
@@ -21,6 +23,11 @@
 
 .face > :first-child {
   grid-area: tile;
+}
+
+/* Of no shape itself: the name and how it stands have places of their own. */
+.head {
+  display: contents;
 }
 
 .name {
@@ -82,24 +89,60 @@
   text-overflow: ellipsis;
 }
 
+/* Room for every plan of ChatGPT's in full; beside a longer name, who it is still shows. */
 .way {
   flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @container provider (width < 340px) {
   .face {
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
-      "tile name state"
-      "tile detail detail";
+      "tile head"
+      "tile detail";
+  }
+
+  .face[data-lines="1"] {
+    grid-template-areas: "tile head";
+  }
+
+  .head {
+    grid-area: head;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 10px;
+    min-width: 0;
   }
 }
 
 @container provider (width < 200px) {
   .face {
-    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
       "tile name"
       "tile state";
+  }
+
+  .head {
+    display: contents;
+  }
+
+  /* All of it, though on two lines: it is what the person came to see. */
+  .state {
+    align-items: flex-start;
+    white-space: normal;
+  }
+
+  .state > :first-child {
+    margin-top: calc((var(--leading-secondary) - 6px) / 2);
+  }
+
+  .face[data-lines="1"] {
+    grid-template-areas: "tile name";
   }
 
   .face[data-lines="1"]:has(.state) {

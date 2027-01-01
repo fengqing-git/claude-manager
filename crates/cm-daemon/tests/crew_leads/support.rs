@@ -6,15 +6,15 @@ use std::time::Duration;
 
 use cm_client::Client;
 use cm_daemon::testing::{
-    CodexPerson, CrewLeads, FakeCore, FakeGoal, ScriptedConversation, ScriptedRunners, guest_codex,
-    script_chats, start_crew_leads,
+    AgyPerson, CodexPerson, CrewLeads, FakeCore, FakeGoal, ScriptedConversation, ScriptedRunners,
+    guest_agy, guest_codex, script_chats, start_crew_leads,
 };
 use cm_daemon::{Endpoints, Options, RuntimeChoice};
 use cm_model::{InstanceId, Provider};
 use cm_proto::chat::{ChatCommand, ChatRef};
 use cm_proto::{
-    CrewGoalState, CrewMember, NewInstance, ResourcesPatch, StartInstance, TeamMemberRef,
-    TeamRolePreset, method,
+    CrewGoalState, CrewMember, NewInstance, ProviderSetup, ProviderSignIn, ProviderTarget,
+    ResourcesPatch, StartInstance, TeamMemberRef, TeamRolePreset, method,
 };
 use serde_json::json;
 use tempfile::TempDir;
@@ -22,7 +22,8 @@ use tempfile::TempDir;
 pub use crate::crew_chat::*;
 
 use crate::common::{
-    TestDaemon, WAIT, canonical, codex as accounts, create_proxy, fast_timing, project_dir, share,
+    TestDaemon, WAIT, canonical, codex as accounts, create_proxy, eventually, fast_timing,
+    project_dir, share,
 };
 
 /// How long a goal may go without a turn here before it is idle, and how often it is looked at.
@@ -48,6 +49,8 @@ pub struct Crew {
 pub struct Setup {
     /// Whose agent in Work the first lead is.
     pub provider: Provider,
+    /// The same of the second, in Personal.
+    pub personal_provider: Provider,
     pub is_personal_synced: bool,
     /// Whether the project folder is shared with Personal from the start.
     pub is_personal_shared: bool,
@@ -61,6 +64,7 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             provider: Provider::Claude,
+            personal_provider: Provider::Claude,
             is_personal_synced: true,
             is_personal_shared: true,
             has_personal: true,
@@ -87,8 +91,8 @@ async fn launch(dir: TempDir) -> TestDaemon {
     .await
 }
 
-/// One with Claude and, as `has_codex` says, Codex.
-async fn account(client: &Client, name: &str, is_synced: bool, has_codex: bool) -> InstanceId {
+/// One with Claude and `also`.
+async fn account(client: &Client, name: &str, is_synced: bool, also: Provider) -> InstanceId {
     let proxy = create_proxy(client, &format!("{name} proxy")).await;
     client
         .call::<method::InstanceCreate>(NewInstance {
@@ -103,7 +107,8 @@ async fn account(client: &Client, name: &str, is_synced: bool, has_codex: bool) 
             sync_host_sessions: is_synced,
             claude_version: None,
             has_claude: true,
-            has_codex,
+            has_codex: also == Provider::Codex,
+            has_antigravity: also == Provider::Antigravity,
         })
         .await
         .unwrap()
@@ -120,6 +125,26 @@ async fn sign_in_to_codex(daemon: &TestDaemon, account: InstanceId) {
     accounts::start(&window, account).await;
     let expected = accounts::signed_in(email);
     accounts::until(&window, account, |codex| codex.sign_in == expected).await;
+}
+
+/// The same to its Antigravity, with an account of Google's.
+async fn sign_in_to_agy(daemon: &TestDaemon, account: InstanceId) {
+    let guest = guest_agy(daemon.paths.data_dir(), account).unwrap();
+    guest.set_person(AgyPerson::Account("me@example.com".into()));
+    let window = accounts::window(daemon).await;
+    accounts::start(&window, account).await;
+    eventually(|| async {
+        let looked = window.call::<method::ProviderRefresh>(ProviderTarget {
+            instance: account.to_string(),
+            provider: Provider::Antigravity,
+        });
+        looked.await.is_ok_and(|agy| {
+            let is_named =
+                matches!(&agy.sign_in, ProviderSignIn::Account { email, .. } if email.is_some());
+            agy.setup == ProviderSetup::Ready && is_named
+        })
+    })
+    .await;
 }
 
 pub fn card(
@@ -159,12 +184,15 @@ impl Crew {
         let dir = TempDir::new().unwrap();
         let daemon = launch(dir).await;
         let cli = daemon.client().await;
-        let has_codex = setup.provider == Provider::Codex;
-        let work = account(&cli, "Work", true, has_codex).await;
-        let personal = account(&cli, "Personal", setup.is_personal_synced, false).await;
-        match setup.provider {
-            Provider::Claude => {}
-            Provider::Codex => sign_in_to_codex(&daemon, work).await,
+        let work = account(&cli, "Work", true, setup.provider).await;
+        let is_synced = setup.is_personal_synced;
+        let personal = account(&cli, "Personal", is_synced, setup.personal_provider).await;
+        for (account, provider) in [(work, setup.provider), (personal, setup.personal_provider)] {
+            match provider {
+                Provider::Claude => {}
+                Provider::Codex => sign_in_to_codex(&daemon, account).await,
+                Provider::Antigravity => sign_in_to_agy(&daemon, account).await,
+            }
         }
         let project = project_dir();
         share(&cli, project.path(), work).await;
@@ -178,13 +206,10 @@ impl Crew {
             ..card(WORK_CARD, "駕駛員", work, "Work", setup.seats)
         }];
         if setup.has_personal {
-            cards.push(card(
-                PERSONAL_CARD,
-                "駕駛員 2",
-                personal,
-                "Personal",
-                setup.seats,
-            ));
+            cards.push(CrewMember {
+                worker: TeamMemberRef::of(personal, setup.personal_provider),
+                ..card(PERSONAL_CARD, "駕駛員 2", personal, "Personal", setup.seats)
+            });
         }
         let folder = canonical(project.path()).to_str().unwrap().to_owned();
         core.set_project(cards, vec![folder]);

@@ -6,8 +6,18 @@
 
 mod common;
 
+#[path = "chat_runner/account_copy_between_served.rs"]
+mod account_copy_between_served;
+#[path = "chat_runner/account_copy_desk.rs"]
+mod account_copy_desk;
+#[path = "chat_runner/account_copy_others_served.rs"]
+mod account_copy_others_served;
+#[path = "chat_runner/account_copy_served.rs"]
+mod account_copy_served;
 #[path = "chat_runner/account_switch.rs"]
 mod account_switch;
+#[path = "chat_runner/api_key.rs"]
+mod api_key;
 #[path = "chat/claude_desktop.rs"]
 mod claude_desktop;
 #[path = "chat_runner/clear.rs"]
@@ -62,6 +72,8 @@ mod served;
 mod start;
 #[path = "chat_runner/stop_served.rs"]
 mod stop_served;
+#[path = "chat_runner/sub_sessions_links_served.rs"]
+mod sub_sessions_links_served;
 #[path = "chat_runner/sub_sessions_rules_served.rs"]
 mod sub_sessions_rules_served;
 #[path = "chat_runner/sub_sessions_served.rs"]

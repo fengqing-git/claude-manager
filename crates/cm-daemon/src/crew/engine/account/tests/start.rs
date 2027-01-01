@@ -1,5 +1,7 @@
 //! What a member's run begins with, and that its host goes whatever becomes of it.
 
+use cm_proto::chat::{ChatAction, ChatCommand, PermissionModeId};
+
 use super::super::super::Picture;
 use super::super::launch::ready_wait;
 use super::*;
@@ -220,6 +222,51 @@ async fn a_turn_under_way_is_no_wait_for_one() {
     assert_eq!(run.ended().await.0, End::Stopped);
 }
 
+/// The person takes full access away from it on a computer that is very busy.
+#[tokio::test]
+async fn a_claude_started_again_has_its_own_time_to_get_going() {
+    let member = Member::new();
+    member.wait_for_turns(Duration::from_millis(1500));
+    let (mut run, conversation) = member.started(fresh("Do it")).await;
+    takes(&conversation, "Do it").await;
+    conversation.lines([
+        turn_start("t1"),
+        says("t1", "Ok."),
+        turn_end("t1", "answer", ""),
+    ]);
+    run.turn_ended().await;
+    let switch = ChatCommand {
+        chat: conversation.chat(),
+        key: "k1".into(),
+        action: ChatAction::SetMode {
+            mode: PermissionModeId::Default,
+            confirm_dangerous: false,
+        },
+        viewer: None,
+    };
+    let chat = &member.world.chat;
+    chat.command(&Viewer::daemon(), switch).await.unwrap();
+    conversation.ended_for_another();
+    run.send(message("m1", "more"), false).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let [_, hello] = ready_and_hello();
+    conversation.line(hello);
+    takes(&conversation, "more").await;
+    conversation.lines([
+        turn_start("t2"),
+        says("t2", "Both."),
+        turn_end("t2", "answer", ""),
+    ]);
+    run.delivered("m1").await;
+    assert_eq!(run.turn_ended().await.as_deref(), Some("Both."));
+
+    // Once it is there it is to begin its turns in time again.
+    run.send(message("m2", "and the docs"), false).await;
+    let (end, rest) = run.ended().await;
+    assert!(matches!(end, End::Transient { .. }), "{end:?}");
+    assert!(!is_delivered(&rest, "m2"), "it goes again");
+}
+
 #[tokio::test]
 async fn messages_in_the_prompt_are_read_once_claude_code_took_it() {
     let member = Member::new();
@@ -350,6 +397,77 @@ async fn opening(member: &Member, start: Start) -> (Running, ScriptedConversatio
     };
     let conversation = member.runners.conversation(&host.unwrap()).unwrap();
     (run, conversation)
+}
+
+/// Claude Code asks whether to work with the key that is set: the task waits for the person, as at
+/// anything else that only they answer there.
+#[tokio::test]
+async fn a_question_about_a_key_is_put_to_the_person_and_its_message_goes_in_after() {
+    let member = Member::new();
+    let (mut run, conversation) = opening(&member, fresh("Do it")).await;
+    let [ready, _] = ready_and_hello();
+    conversation.line(ready);
+    conversation.asks_key(true);
+    let held = run
+        .until("the hold", |output| matches!(output, Output::Held(Some(_))))
+        .await;
+    let Output::Held(Some(hold)) = held else {
+        unreachable!();
+    };
+    assert_eq!(hold.reason, cm_proto::chat::AttentionReason::Dialog);
+    let needs = run
+        .until("the question", |output| {
+            matches!(output, Output::Needs { .. })
+        })
+        .await;
+    let Output::Needs {
+        kind,
+        text,
+        options,
+    } = needs
+    else {
+        unreachable!();
+    };
+    assert_eq!(kind, CrewQuestionKind::Terminal);
+    assert!(
+        text.ends_with("It asks: Do you want to use this API key?"),
+        "{text}"
+    );
+    assert!(options.is_empty(), "nobody else answers it");
+    conversation.asks_key(false);
+    run.until("free", |output| matches!(output, Output::Held(None)))
+        .await;
+    conversation.lines(ready_and_hello());
+    takes(&conversation, "Do it").await;
+    run.input.send(Input::Stop).await.unwrap();
+}
+
+/// Claude Code asks whose the conversation is and nobody is there to answer, its plugin linked or
+/// not: a new one takes the task on, and its message was read by nobody.
+#[tokio::test]
+async fn a_conversation_asked_whose_it_is_is_left_for_a_new_one_with_its_message_unread() {
+    for is_linked in [false, true] {
+        let member = Member::new();
+        let (run, conversation) = opening(&member, resume(Some(message("m1", "go on")))).await;
+        if is_linked {
+            conversation.lines(ready_and_hello());
+            until("the message", || !fills(&conversation).is_empty()).await;
+        }
+        conversation.asks_whose();
+        let (end, rest) = run.ended().await;
+        assert!(
+            matches!(&end, End::Anew { detail } if detail.contains("another Claude sign-in's")),
+            "{end:?}"
+        );
+        assert!(!is_delivered(&rest, "m1"), "{rest:?}");
+        assert!(
+            !conversation
+                .typed()
+                .iter()
+                .any(|typed| typed.contains("\\r"))
+        );
+        member.has_no_host().await;
+    }
 }
 
 #[tokio::test]

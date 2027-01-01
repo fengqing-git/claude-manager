@@ -1,6 +1,8 @@
 //! The tools over a conversation that runs, called as Codex calls them. Its runner is scripted:
 //! the rules, their cards and what they answer are the daemon's own.
 
+mod antigravity;
+
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -80,6 +82,11 @@ struct Lab {
 impl Lab {
     /// A person's conversation with Codex, open in an account with these agents.
     async fn with(agents: &[Provider]) -> Self {
+        Self::of(Provider::Codex, agents).await
+    }
+
+    /// The same with `own`.
+    async fn of(own: Provider, agents: &[Provider]) -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let (_, preferences) = watch::channel(Preferences::default());
         let hosts = ChatHosts::new(
@@ -100,7 +107,7 @@ impl Lab {
         service.use_starter(Arc::new(runners.clone()));
         let account = InstanceId::generate();
         let choice = LaunchChoice {
-            provider: Provider::Codex,
+            provider: own,
             ..LaunchChoice::default()
         };
         let session = LaunchStart::Resume {
@@ -146,12 +153,17 @@ impl Lab {
 
     /// The person presses Start or Skip on the card of `call`; whether it waited for them.
     async fn is_answered(&self, call: &str, is_started: bool) -> bool {
+        self.is_pressed(&format!("{call}@{TURN}"), is_started).await
+    }
+
+    /// The same on the card `card`.
+    async fn is_pressed(&self, card: &str, is_started: bool) -> bool {
         let viewer = Viewer::window("main", ViewerPlace::Tab, 1, Vec::new());
         let command = ChatCommand {
             chat: self.live.chat(),
             key: "k1".to_owned(),
             action: ChatAction::Answer {
-                card: format!("{call}@{TURN}"),
+                card: card.to_owned(),
                 answer: CardAnswer::SubSession { is_started },
             },
             viewer: None,

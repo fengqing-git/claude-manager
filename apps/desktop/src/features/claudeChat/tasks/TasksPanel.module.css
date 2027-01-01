@@ -63,6 +63,19 @@
   font: inherit;
 }
 
+/* What stands beside a heading takes no height of its own, so nothing moves as it comes and goes. */
+.sectionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionBar > button {
+  flex: none;
+  margin-block: calc((20px - var(--control-small)) / 2);
+}
+
 .sectionLabel {
   display: inline-flex;
   align-items: baseline;

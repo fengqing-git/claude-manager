@@ -52,7 +52,7 @@ pub(crate) const VM_LINK: &str = "vm";
 /// Dropping it kills the VM at once (the daemon going away must not leave
 /// VMs behind); call [`InstanceRuntime::stop`] first for a clean shutdown.
 pub struct InstanceRuntime {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
 /// Settings that can change while the runtime lives.
@@ -121,6 +121,7 @@ pub(crate) struct Inner {
     /// Held by whoever installs Claude Code in Linux or takes it out.
     pub claude_turn: tokio::sync::Mutex<()>,
     pub codex: crate::codex::Codex,
+    pub agy: Arc<crate::agy::Agy>,
     pub packages: Option<crate::OfflinePackages>,
     /// Claude Desktop's installations, one at a time.
     pub desktop: crate::desktop::Flights,
@@ -301,6 +302,7 @@ impl InstanceRuntime {
             claude_code: watch::Sender::new(None),
             claude_turn: tokio::sync::Mutex::new(()),
             codex: crate::codex::Codex::new(spec.has_codex),
+            agy: Arc::new(crate::agy::Agy::new(spec.has_antigravity, spec.build_place)),
             packages: deps.packages,
             desktop: crate::desktop::Flights::default(),
             chrome: crate::desktop::Flights::default(),
@@ -396,9 +398,11 @@ impl InstanceRuntime {
         workspace: std::path::PathBuf,
         cancel: &CancellationToken,
         progress: Option<crate::ExportProgress>,
+        agy: crate::WhoseAgy,
         gate: crate::ExportGate<'_>,
     ) -> Result<crate::ExportedDisk> {
-        crate::archive_export::run(Arc::clone(&self.inner), workspace, cancel, progress, gate).await
+        let inner = Arc::clone(&self.inner);
+        crate::archive_export::run(inner, workspace, cancel, progress, agy, gate).await
     }
 
     /// Whether cloud-init finished once, as persisted across runtime restarts.
@@ -453,6 +457,12 @@ impl InstanceRuntime {
     /// and never counts as activity.
     pub async fn open_service(&self, argv: Vec<String>) -> Result<SessionHandle> {
         session::open_service(&self.inner, argv).await
+    }
+
+    /// [`Self::open_service`] for a program that carries one of the account's MCP connections:
+    /// on SSH connections of their own, so that hundreds of them fit beside its terminals.
+    pub async fn open_mcp_connection(&self, argv: Vec<String>) -> Result<SessionHandle> {
+        session::open_mcp_connection(&self.inner, argv).await
     }
 
     /// Whether `app` (Claude Desktop, or Google Chrome), what it needs and our current
@@ -645,6 +655,7 @@ impl InstanceRuntime {
     /// in the background so a slow Linux never holds the caller; otherwise at the next boot.
     pub fn set_build_place(&self, place: cm_model::BuildPlace) {
         self.inner.settings.lock().build_place = place;
+        self.inner.agy.builds_run_in(place);
         let Some(machine) = self
             .inner
             .machine()
@@ -660,6 +671,7 @@ impl InstanceRuntime {
                     crate::error::chain(&error)
                 ));
             }
+            crate::agy::builds_moved(&inner).await;
         });
     }
 
@@ -818,6 +830,12 @@ impl InstanceRuntime {
         check: bool,
     ) -> Result<crate::engine_place::ReadyPlace> {
         crate::engine_place::prepare(&self.inner, place, cwd, check).await
+    }
+
+    /// Claude Code opens in its own place without its first screens, which nobody can go through
+    /// in a conversation ([`account::SignIns::is_before_first_start`]).
+    pub async fn finish_first_start(&self) -> Result<()> {
+        crate::engine_place::finish_first_start(&self.inner).await
     }
 
     /// `claude auth logout` in `place`: whom it is still signed in as.

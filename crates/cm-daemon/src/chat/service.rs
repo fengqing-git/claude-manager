@@ -3,7 +3,7 @@
 //! live while its host's runner runs it; one `/clear` ended stays readable, and goes ten
 //! minutes after its last viewer left; any other is read from its record.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
@@ -22,10 +22,11 @@ use super::limit_over::LimitOver;
 use super::phone_ids::FormerIds;
 use super::recovery::RecoveryPolicy;
 pub(crate) use super::refusals::{ended, gone, in_use, refused, unknown_chat};
-use super::runners::{EndedChat, Runner, Starter, Unavailable};
+use super::runners::{EndedChat, Runner, RunnerStatus, Starter, Unavailable};
 pub(crate) use super::viewers::Watch;
 use super::viewers::Watchers;
 use crate::chat_host::{ChatHosts, Host};
+use crate::providers::traits;
 
 /// How long an ended conversation stays readable after its last viewer left.
 pub(crate) const ENDED_KEPT: Duration = Duration::from_secs(10 * 60);
@@ -65,8 +66,12 @@ pub(crate) struct Live {
     /// the name only tells a window that it is another conversation's. A phone goes on by it
     /// (`phone_ids.rs`).
     pub(crate) stand_in: Option<ChatRef>,
-    /// Whether a phone was answered by the stand-in: lists name it then beside the other.
+    /// Whether a phone was answered by the stand-in, or the card of a sub-session's start: lists
+    /// name it then beside the other.
     pub(super) is_stand_in_told: AtomicBool,
+    /// The sessions it was in before of which the account's links know what became
+    /// ([`unsettled`](Self::unsettled)).
+    settled: Mutex<HashSet<String>>,
 }
 
 impl Live {
@@ -78,7 +83,13 @@ impl Live {
     /// `is_stand_in`: the conversation the runner starts with goes by a stand-in's id
     /// ([`RunnerConfig::has_stand_in`](super::runners::RunnerConfig::has_stand_in)).
     pub(crate) fn new(runner: Arc<dyn Runner>, host: Arc<Host>, is_stand_in: bool) -> Self {
-        let stand_in = is_stand_in.then(|| runner.status().borrow().chat.clone());
+        let (stand_in, settled) = {
+            let status = runner.status();
+            let status = status.borrow();
+            // Taken up again: the daemon before this one saw to those.
+            let earlier = status.chain.iter().map(|chat| chat.session.clone());
+            (is_stand_in.then(|| status.chat.clone()), earlier.collect())
+        };
         Self {
             runner,
             host,
@@ -86,7 +97,32 @@ impl Live {
             calls: super::sub_sessions::Calls::default(),
             stand_in,
             is_stand_in_told: AtomicBool::new(false),
+            settled: Mutex::new(settled),
         }
+    }
+
+    /// The sessions the conversation `status` tells of was in before while the account's links
+    /// have yet to hear that it goes on in another, the latest first: what they say of those is
+    /// so of it.
+    pub(super) fn unsettled(&self, status: &RunnerStatus) -> Vec<String> {
+        let handing_over = self.host.lock().handing_over.clone();
+        let is_on_its_way = |session: &str| handing_over.iter().any(|copy| copy.from == session);
+        let settled = lock(&self.settled);
+        let earlier = status.chain.iter().rev().chain(&self.stand_in);
+        earlier
+            .filter(|chat| **chat != status.chat)
+            .map(|chat| &chat.session)
+            .filter(|session| is_on_its_way(session) || !settled.contains(*session))
+            .cloned()
+            .collect()
+    }
+
+    /// The account's links heard what became of `session`, which the conversation was in.
+    pub(super) fn settle(&self, session: &str) {
+        let mut state = self.host.lock();
+        state.handing_over.retain(|copy| copy.from != session);
+        drop(state);
+        lock(&self.settled).insert(session.to_owned());
     }
 
     pub(crate) fn chat(&self) -> ChatRef {
@@ -126,7 +162,7 @@ impl Live {
                 status.chain.first().unwrap_or(&status.chat).clone()
             }
             Provider::Claude => chat.clone(),
-            Provider::Codex => self.chat(),
+            Provider::Codex | Provider::Antigravity => self.chat(),
         }
     }
 }
@@ -170,6 +206,7 @@ pub(crate) struct ChatService {
     pub(super) files: Files,
     pub(crate) starts: tokio::sync::Mutex<HashMap<cm_model::InstanceId, Remembered<ChatRefStart>>>,
     pub(super) to_desktop: Arc<super::claims::ToDesktop>,
+    pub(crate) in_terminal: Arc<super::in_terminal::InTerminal>,
     pub(crate) history: super::history::Histories,
     /// What each account's conversations reported of the models and modes they start with.
     pub(crate) known: super::known_controls::KnownControls,
@@ -214,6 +251,7 @@ impl ChatService {
             files: Files::default(),
             starts: tokio::sync::Mutex::default(),
             to_desktop: Arc::default(),
+            in_terminal: Arc::default(),
             history: super::history::Histories::default(),
             known: super::known_controls::KnownControls::default(),
             changes,
@@ -414,7 +452,7 @@ impl ChatService {
             return None;
         };
         let own = live.id_now(chat);
-        if !live.host.provider.is_claude() || own == *chat {
+        if traits(live.host.provider).names_conversations || own == *chat {
             return None;
         }
         // The monitor may have yet to hear of it.
@@ -465,9 +503,9 @@ impl ChatService {
         let Some(live) = table.hosts.get(host).cloned() else {
             return;
         };
-        // Claude Code's id changes with `/clear` alone, which leaves the earlier conversation
-        // to be read (`succeeded`).
-        if live.host.provider.is_claude() {
+        // Claude Code's id changes only where it goes on in another session (`/clear`, a copy),
+        // which leaves the earlier conversation to be read (`succeeded`).
+        if !traits(live.host.provider).names_conversations {
             table
                 .chats
                 .entry(chat.clone())

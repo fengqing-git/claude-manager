@@ -1,8 +1,9 @@
-use cm_chat_proto::{CodexBlock, EngineBlock, InstanceId};
+use cm_chat_proto::{CodexBlock, EngineBlock, InstanceId, ProviderBlock};
 use serde::{Deserialize, Serialize};
 
 use super::capability::PhoneCapability;
 use super::crew::CrewRefusal;
+use super::known::KnownProviders;
 use crate::channel::{ErrorCode, MAX_ERROR_MESSAGE_LEN, RemoteError};
 
 /// Why the computer refused a request. It travels as a [`RemoteError`] whose code is the nearest
@@ -67,6 +68,10 @@ pub enum ApiError {
     /// phone reads it as any other refusal of its category.
     #[error("the account's Codex waits for the person at the computer")]
     CodexBlocked { block: CodexBlock },
+    /// The same of another agent of the account's: only to a phone that knows its provider
+    /// ([`ApiError::for_known`]).
+    #[error("an agent of the account waits for the person at the computer")]
+    ProviderBlocked { block: ProviderBlock },
     /// `list.delete` would cut the conversation off where it is open: `place` says where, and
     /// `account` which other account. Only where this account's Linux runs it may the phone ask
     /// again with `stop`. Older phones never delete.
@@ -205,6 +210,18 @@ impl ApiError {
         }
     }
 
+    /// As a phone that knows `known` is told it: one that cannot name the agent hears that this
+    /// can only be done at the computer, which every phone has words for.
+    #[must_use]
+    pub fn for_known(self, known: KnownProviders) -> Self {
+        match self {
+            Self::ProviderBlocked { block } if !known.has(block.provider) => Self::Busy {
+                reason: BusyReason::InTerminal,
+            },
+            error => error,
+        }
+    }
+
     /// The channel's code for it.
     pub fn category(&self) -> ErrorCode {
         match self {
@@ -213,7 +230,8 @@ impl ApiError {
             Self::AccountStopped { .. }
             | Self::AccountStarting { .. }
             | Self::EngineBlocked { .. }
-            | Self::CodexBlocked { .. } => ErrorCode::Unavailable,
+            | Self::CodexBlocked { .. }
+            | Self::ProviderBlocked { .. } => ErrorCode::Unavailable,
             Self::NotFound { .. } | Self::ChatArchived => ErrorCode::NotFound,
             Self::TooLarge { .. }
             | Self::Unsupported { .. }

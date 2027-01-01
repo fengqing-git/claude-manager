@@ -28,7 +28,8 @@ pub(super) use words;
 // A word marked `crew2` goes only to a phone that asked for [`PhoneFeature::Crew2`]
 // (`crate::api::PhoneFeature`); any other reads it as the nearest one it knows
 // (`super::older`). One marked `crew3` likewise goes only to a phone given `Crew3`
-// (`super::crew3`), and one marked `codex` to a phone given `Codex`.
+// (`super::crew3`), one marked `codex` to a phone given `Codex`, and one marked `antigravity` to
+// one given that.
 words! {
     CrewWorkerKind {
         /// A Claude Manager account (Claude Code in its Linux).
@@ -44,6 +45,8 @@ words! {
         /// `codex`: a Claude Manager account's Codex, in its Linux; any other phone reads it as
         /// `account`.
         AccountCodex,
+        /// `antigravity`: the same of its Antigravity, which `antigravity` above is not.
+        AccountAntigravity,
     }
 
     CrewWorkerState {
@@ -83,6 +86,8 @@ words! {
         /// `codex`: an account's Codex, asked what OpenAI says of its usage; any other phone reads
         /// it as `agentCommand`.
         AccountCodex,
+        /// `antigravity`: the same of its Antigravity and Google.
+        AccountAntigravity,
     }
 
     CrewIcon {

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { ClaudeEngineState, ClaudeEngines, InstanceStatus } from '@/ipc/types';
 import {
+  cliSignInKind,
   desktopSignInOf,
   enginesOf,
   hasChoice,
   hasTwoEmails,
+  isKeyDeclined,
   type KnownEngines,
   needOf,
   resolveEngine,
   showsEngine,
+  terminalSignInOf,
 } from './engineModel';
 
 const OUT: ClaudeEngineState = { state: 'signed_out' };
@@ -69,6 +72,53 @@ describe('a Claude Desktop that named nobody', () => {
     expect(desktopSignInOf(engines(OUT, OUT))).toBeUndefined();
     expect(desktopSignInOf(known(OUT))).toBe('api');
     expect(desktopSignInOf(known(UNAUTHORIZED))).toBeUndefined();
+  });
+});
+
+describe('a CLI that works without an account', () => {
+  const API: ClaudeEngineState = { state: 'ready', signInKind: 'api' };
+
+  it('says with what, for as long as it works', () => {
+    expect(cliSignInKind(engines(API, OUT, 'cli'))).toBe('api');
+    expect(cliSignInKind(engines(CLI, OUT, 'cli'))).toBeUndefined();
+    expect(cliSignInKind(engines({ ...API, state: 'ended' }, OUT))).toBeUndefined();
+    expect(needOf(engines(API, OUT, 'cli'), 'cli')).toBeNull();
+  });
+
+  it('has nothing for terminals alone, nor one of a kind nobody can tell', () => {
+    const terminal = (cli: ClaudeEngineState, kind: 'api' | 'token' | 'unsure') =>
+      terminalSignInOf({ ...engines(cli, OUT), terminalSignIn: kind });
+    expect(terminal(OUT, 'api')).toBe('api');
+    expect(terminal({ state: 'ended', email: 'cli@example.com' }, 'token')).toBe('token');
+    expect(terminal(OUT, 'unsure')).toBeUndefined();
+    expect(terminal(API, 'token')).toBeUndefined();
+    expect(terminalSignInOf(engines(OUT, OUT))).toBeUndefined();
+  });
+});
+
+describe('a key the person did not agree to', () => {
+  const ENDED: ClaudeEngineState = { state: 'ended', email: 'cli@example.com' };
+  const withKey = (cli: ClaudeEngineState, apiKey?: ClaudeEngines['apiKey']) => ({
+    ...engines(cli, OUT),
+    ...(apiKey ? { apiKey } : {}),
+  });
+
+  it('is one they declined, for as long as the CLI has nothing else to work with', () => {
+    expect(isKeyDeclined(withKey(OUT, 'refused'))).toBe(true);
+    expect(isKeyDeclined(withKey(ENDED, 'refused'))).toBe(true);
+    expect(isKeyDeclined(withKey(CLI, 'refused'))).toBe(false);
+    expect(isKeyDeclined(withKey({ state: 'ready', signInKind: 'api' }, 'unasked'))).toBe(false);
+    expect(isKeyDeclined(withKey(OUT, 'unknown'))).toBe(false);
+    expect(isKeyDeclined(withKey(OUT))).toBe(false);
+  });
+
+  it('comes before one that only terminals read', () => {
+    for (const cli of [OUT, ENDED]) {
+      const terminal = { ...withKey(cli), terminalSignIn: 'api' as const };
+      expect(terminalSignInOf(terminal)).toBe('api');
+      expect(terminalSignInOf({ ...terminal, apiKey: 'unknown' })).toBe('api');
+      expect(terminalSignInOf({ ...terminal, apiKey: 'refused' })).toBeUndefined();
+    }
   });
 });
 

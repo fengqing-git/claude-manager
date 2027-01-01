@@ -2,6 +2,7 @@ import { useDialogs } from '@/app/dialogs';
 import { SHORTCUTS, tabShortcut, useShortcuts } from '@/app/shortcuts';
 import type { useAccountActions } from '@/features/accounts/useAccountActions';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
+import { openInOrder, showOpenAt, stepThroughOpen } from '@/features/terminal/conversationSides';
 import { isInListField } from '@/features/terminal/listFocus';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { clearTerminal } from '@/features/terminal/terminalRegistry';
@@ -25,9 +26,8 @@ export function useWorkspaceShortcuts({ view, actions, tabs, openFind }: Options
   const { data: preferences } = usePreferences();
   const updatePreferences = useUpdatePreferences();
   const { slot, id } = view.instance;
-  const order = useTerminalStore((state) => state.order[slot]);
+  const openCount = useTerminalStore(() => openInOrder(slot).length);
   const active = useTerminalStore((state) => state.active[slot] ?? null);
-  const { activateTab, cycleTab } = useTerminalStore.getState();
   /** Pressed while typing in the list's search, a key that goes to a tab takes the person along. */
   const goingTo = (move: () => void) => () => {
     move();
@@ -39,7 +39,6 @@ export function useWorkspaceShortcuts({ view, actions, tabs, openFind }: Options
     const next = Math.min(FONT_SIZE.max, Math.max(FONT_SIZE.min, size));
     if (next !== fontSize) updatePreferences.mutate({ terminal: { fontSize: next } });
   };
-  const ids = order ?? [];
 
   useShortcuts([
     { shortcut: SHORTCUTS.start, run: actions.start },
@@ -53,12 +52,12 @@ export function useWorkspaceShortcuts({ view, actions, tabs, openFind }: Options
         if (active) requestCloseTab(active);
       },
     },
-    ...ids.slice(0, 9).map((tabId, index) => ({
+    ...Array.from({ length: Math.min(openCount, 9) }, (_, index) => ({
       shortcut: tabShortcut(index + 1),
-      run: goingTo(() => activateTab(slot, tabId)),
+      run: goingTo(() => showOpenAt(slot, index)),
     })),
-    { shortcut: SHORTCUTS.previousTab, run: goingTo(() => cycleTab(slot, -1)) },
-    { shortcut: SHORTCUTS.nextTab, run: goingTo(() => cycleTab(slot, 1)) },
+    { shortcut: SHORTCUTS.previousTab, run: goingTo(() => stepThroughOpen(slot, -1)) },
+    { shortcut: SHORTCUTS.nextTab, run: goingTo(() => stepThroughOpen(slot, 1)) },
     { shortcut: SHORTCUTS.find, run: () => active && openFind() },
     { shortcut: SHORTCUTS.findNext, run: () => active && openFind() },
     {

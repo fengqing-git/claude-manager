@@ -207,6 +207,20 @@ export function samplesOf(texts: SampleTexts): Record<string, DeskNotice> {
       { group: 'failed', answer: undefined, at: minutesAgo(2) },
     ),
     make(
+      'suspended',
+      account('Work', 'blue'),
+      briefs.suspended,
+      { kind: 'providerStopped', provider: 'antigravity', problem: 'suspended' },
+      { group: 'failed', answer: undefined, at: minutesAgo(1) },
+    ),
+    make(
+      'keyRefused',
+      account('Side', 'purple'),
+      briefs.keyRefused,
+      { kind: 'providerStopped', provider: 'antigravity', problem: 'keyRefused' },
+      { group: 'failed', answer: undefined, at: minutesAgo(1) },
+    ),
+    make(
       'moved',
       account('Work', 'blue'),
       briefs.moved,

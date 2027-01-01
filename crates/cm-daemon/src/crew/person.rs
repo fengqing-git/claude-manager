@@ -37,6 +37,9 @@ async fn finish<T: Send + 'static>(
 
 pub(crate) async fn send(crew: &Arc<Crew>, params: SendCrewTask) -> Result<CrewSent, ApiError> {
     let by = By::asking()?;
+    if by.is_person() {
+        crew.look_at_sign_in_of(&params.task);
+    }
     let sent = crew
         .send(
             &params.task,
@@ -180,6 +183,11 @@ pub(crate) async fn batch(
         params.action,
         CrewBatchAction::Send | CrewBatchAction::Move | CrewBatchAction::Continue
     );
+    if goes_on && by.is_person() {
+        for task in &params.tasks {
+            crew.look_at_sign_in_of(task);
+        }
+    }
     let batching = Arc::clone(crew);
     let acting = by.clone();
     let outcomes = finish(crew, async move { batching.batch(params, acting).await }).await?;

@@ -9,6 +9,7 @@ use super::*;
 const SESSION: &str = "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f";
 /// Whom a `claude` runs as when that cannot be told.
 const UNKNOWN: Option<RunsAs> = None;
+const API_KEY: RunsAs = RunsAs::Key(KeyFrom::ApiKey);
 
 fn id(n: u8) -> Uuid {
     Uuid::from_bytes([n; 16])
@@ -33,8 +34,12 @@ fn owned_by(logins: &[Login]) -> Owners {
 }
 
 fn owned_by_a_key() -> Owners {
+    owned_by_keys(&[KeyFrom::ApiKey])
+}
+
+fn owned_by_keys(keys: &[KeyFrom]) -> Owners {
     Owners {
-        names_key: true,
+        keys: keys.to_vec(),
         ..Owners::default()
     }
 }
@@ -81,7 +86,7 @@ fn the_same_sign_in_or_nobodys_record_goes_on() {
         judge(&owned_by(&[me]), Some(me), false, &NoConsent),
         Crossing::Resume
     );
-    for taker in [signed_in_as(1, 9), Some(RunsAs::Key), UNKNOWN] {
+    for taker in [signed_in_as(1, 9), Some(API_KEY), UNKNOWN] {
         assert_eq!(
             judge(&Owners::default(), taker, false, &NoConsent),
             Crossing::Resume,
@@ -131,45 +136,80 @@ fn another_sign_in_starts_anew_unless_the_person_agreed_for_its_organization() {
 fn from_one_key_to_another_it_goes_on() {
     for is_own in [true, false] {
         assert_eq!(
-            judge(&owned_by_a_key(), Some(RunsAs::Key), is_own, &NoConsent),
+            judge(&owned_by_a_key(), Some(API_KEY), is_own, &NoConsent),
             Crossing::Resume,
             "own: {is_own}"
         );
     }
 }
 
+/// 2.1.358 tells a gateway's token, a key and a program that gives one apart. Whether it asks is
+/// for a switch of Anthropic's to say, so the account that ran it goes on with what it wrote.
 #[test]
-fn between_a_key_and_a_sign_in_it_starts_anew_under_its_own_account_too() {
+fn a_key_goes_on_with_what_one_from_elsewhere_wrote_only_under_its_own_account() {
+    for owner in KeyFrom::ALL {
+        for taker in KeyFrom::ALL {
+            let taken_up_as = Some(RunsAs::Key(taker));
+            let owners = owned_by_keys(&[owner]);
+            assert_eq!(
+                judge(&owners, taken_up_as, true, &NoConsent),
+                Crossing::Resume,
+                "{owner:?} by {taker:?}"
+            );
+            let of_another = judge(&owners, taken_up_as, false, &NoConsent);
+            let expected = if owner == taker {
+                Crossing::Resume
+            } else {
+                Crossing::Anew
+            };
+            assert_eq!(of_another, expected, "{owner:?} by {taker:?}");
+        }
+    }
+    let several = owned_by_keys(&KeyFrom::ALL);
+    for (is_own, expected) in [(true, Crossing::Resume), (false, Crossing::Anew)] {
+        assert_eq!(judge(&several, Some(API_KEY), is_own, &NoConsent), expected);
+    }
+}
+
+/// An account that went over to a gateway, or back: every task and goal it had goes on.
+#[test]
+fn between_a_key_and_a_sign_in_it_goes_on_only_under_its_own_account() {
     let me = login(1, 9);
     let agreed = Agreed(vec![id(9)]);
-    for is_own in [true, false] {
-        assert_eq!(
-            judge(&owned_by_a_key(), Some(me), is_own, &agreed),
-            Crossing::Anew,
-            "a key's, taken up by a sign-in; own: {is_own}"
-        );
-        assert_eq!(
-            judge(&owned_by(&[me]), Some(RunsAs::Key), is_own, &agreed),
-            Crossing::Anew,
-            "a sign-in's, taken up by a key; own: {is_own}"
-        );
+    let both = Owners {
+        keys: vec![KeyFrom::AuthToken],
+        ..owned_by(&[me])
+    };
+    let keys = KeyFrom::ALL.map(|from| Some(RunsAs::Key(from)));
+    let by_a_key = keys.map(|key| (owned_by(&[me]), key));
+    let by_the_sign_in = KeyFrom::ALL.map(|from| (owned_by_keys(&[from]), Some(me.into())));
+    let since = [Some(me.into()), keys[1], UNKNOWN].map(|taker| (both.clone(), taker));
+    for (owners, taker) in by_a_key.into_iter().chain(by_the_sign_in).chain(since) {
+        for (is_own, expected) in [(true, Crossing::Resume), (false, Crossing::Anew)] {
+            assert_eq!(
+                judge(&owners, taker, is_own, &agreed),
+                expected,
+                "{owners:?} by {taker:?}, own: {is_own}"
+            );
+        }
     }
 }
 
 #[test]
-fn what_a_key_and_a_sign_in_both_wrote_never_goes_on() {
-    let both = Owners {
-        names_key: true,
-        ..owned_by(&[login(1, 9)])
-    };
-    for taker in [signed_in_as(1, 9), Some(RunsAs::Key), UNKNOWN] {
-        for is_own in [true, false] {
-            assert_eq!(
-                judge(&both, taker, is_own, &Agreed(vec![id(9)])),
-                Crossing::Anew,
-                "{taker:?}, own: {is_own}"
-            );
-        }
+fn a_key_it_had_meanwhile_does_not_make_another_sign_ins_conversation_its_own() {
+    let agreed = Agreed(vec![id(9)]);
+    for owners in [
+        owned_by(&[login(1, 9)]),
+        owned_by(&[login(1, 9), login(2, 9)]),
+    ] {
+        let with_a_key = Owners {
+            keys: vec![KeyFrom::AuthToken],
+            ..owners
+        };
+        assert_eq!(
+            judge(&with_a_key, signed_in_as(2, 9), true, &agreed),
+            Crossing::Anew
+        );
     }
 }
 
@@ -183,7 +223,7 @@ fn a_keys_record_that_cannot_be_compared_goes_on_only_under_its_own_account() {
         is_unreadable: true,
         ..owned_by_a_key()
     };
-    let key = Some(RunsAs::Key);
+    let key = Some(API_KEY);
     for (owners, taker) in [
         (owned_by_a_key(), UNKNOWN),
         (of_an_organization, key),
@@ -236,6 +276,10 @@ fn history_withheld_or_from_another_organization_never_goes_on() {
         judge(&withheld, Some(me), true, &Agreed(vec![id(9)])),
         Crossing::Anew
     );
+    assert_eq!(
+        judge(&withheld, Some(API_KEY), true, &NoConsent),
+        Crossing::Anew
+    );
     let mixed = Owners {
         organizations: vec![id(9), id(8)],
         ..owned_by(&[me])
@@ -278,9 +322,13 @@ fn a_record_says_that_a_key_wrote_it() {
         "organizationUuid": null,
     });
     assert_eq!(owners_of(&no_organization.to_string()), owned_by_a_key());
+    for from in KeyFrom::ALL {
+        let line = json!({"type": "session-owner", "accountUuid": from.name()});
+        assert_eq!(owners_of(&line.to_string()), owned_by_keys(&[from]));
+    }
     let copied = format!("{of_a_key}{}\n", owner_line(me));
     let both = Owners {
-        names_key: true,
+        keys: vec![KeyFrom::ApiKey],
         ..owned_by(&[me])
     };
     assert_eq!(owners_of(&copied), both);
@@ -320,8 +368,8 @@ fn an_owner_line_that_cannot_be_read_is_said() {
         let owners = owners_of(&format!("{not_an_id}\n"));
         assert_eq!(owners, Owners::unreadable(), "{account}");
     }
-    let without_organization = json!({"type": "session-owner", "accountUuid": "apiKeyHelper"});
-    let owners = owners_of(&format!("{without_organization}\n"));
+    let nowhere_known = json!({"type": "session-owner", "accountUuid": "anotherSource"});
+    let owners = owners_of(&format!("{nowhere_known}\n"));
     assert_eq!(owners, Owners::unreadable());
 }
 
@@ -404,8 +452,11 @@ fn linux_answers_whom_claude_code_runs_as() {
         ),
         signed_in_as(1, 9)
     );
-    assert_eq!(parse_answer(b"{\"key\": true}\n"), Some(RunsAs::Key));
-    assert_eq!(parse_answer(b"{\"key\": false}\n"), None);
+    for from in KeyFrom::ALL {
+        let answer = json!({"key": from.name()}).to_string();
+        assert_eq!(parse_answer(answer.as_bytes()), Some(RunsAs::Key(from)));
+    }
+    assert_eq!(parse_answer(b"{\"key\": \"another place\"}\n"), None);
     assert_eq!(parse_answer(b"{}\n"), None);
     let someone = json!({"account": "someone", "organization": id(9).to_string()});
     assert_eq!(parse_answer(someone.to_string().as_bytes()), None);
@@ -458,7 +509,7 @@ async fn those_that_say_so_in_time_keep_their_order() {
 async fn a_keys_record_is_for_the_accounts_that_work_with_one() {
     let asked = vec![
         (account(1), says(signed_in_as(1, 9), 1)),
-        (account(2), says(Some(RunsAs::Key), 1)),
+        (account(2), says(Some(API_KEY), 1)),
         (account(3), says(UNKNOWN, 1)),
     ];
     let found = those_of_its_owner(&owned_by_a_key(), asked).await;
@@ -599,8 +650,8 @@ mod probe {
         let home = home.path();
         approved(home, EnginePlace::Own);
         let printed = printed(home, EnginePlace::Own, &[KEY_SET]);
-        assert_eq!(printed, "{\"key\": true}\n");
-        assert_eq!(parse_answer(printed.as_bytes()), Some(RunsAs::Key));
+        assert_eq!(printed, "{\"key\": \"ANTHROPIC_API_KEY\"}\n");
+        assert_eq!(parse_answer(printed.as_bytes()), Some(API_KEY));
         assert_eq!(ask(home, EnginePlace::Own, &[]), signed_in_as(1, 9));
     }
 
@@ -628,16 +679,15 @@ mod probe {
         );
         approved(home, EnginePlace::Second);
         let second = ask(home, EnginePlace::Second, &[KEY_SET]);
-        assert_eq!(second, Some(RunsAs::Key));
+        assert_eq!(second, Some(API_KEY));
     }
 
     #[test]
-    fn what_comes_before_a_key_says_nothing() {
+    fn a_cloud_comes_before_a_key_and_a_token_and_says_nothing() {
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
         approved(home, EnginePlace::Own);
         for before in [
-            "ANTHROPIC_AUTH_TOKEN",
             "CLAUDE_CODE_USE_ANTHROPIC_AWS",
             "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
             "CLAUDE_CODE_USE_BEDROCK",
@@ -645,9 +695,43 @@ mod probe {
             "CLAUDE_CODE_USE_MANTLE",
             "CLAUDE_CODE_USE_VERTEX",
         ] {
-            let env = [KEY_SET, (before, "1")];
-            assert_eq!(ask(home, EnginePlace::Own, &env), None, "{before}");
+            for given in [KEY_SET, ("ANTHROPIC_AUTH_TOKEN", "a-token")] {
+                let env = [given, (before, "1")];
+                assert_eq!(ask(home, EnginePlace::Own, &env), None, "{before}");
+            }
         }
+    }
+
+    /// As 2.1.358 chooses among them.
+    #[test]
+    fn a_gateways_token_comes_first_then_a_key_then_the_program_that_gives_one() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let own = |env: &[(&str, &str)]| ask(home, EnginePlace::Own, env);
+        let token = ("ANTHROPIC_AUTH_TOKEN", "a-token");
+        let from = |from| Some(RunsAs::Key(from));
+        approved(home, EnginePlace::Own);
+        let settings = home.join(".claude/settings.json");
+        write(&settings, &json!({"apiKeyHelper": "/bin/print-a-key"}));
+        assert_eq!(own(&[KEY_SET, token]), from(KeyFrom::AuthToken));
+        assert_eq!(own(&[KEY_SET]), from(KeyFrom::ApiKey));
+        let long_lived = ("CLAUDE_CODE_OAUTH_TOKEN", "x");
+        assert_eq!(own(&[long_lived]), from(KeyFrom::Helper));
+        assert_eq!(own(&[long_lived, token]), from(KeyFrom::AuthToken));
+        assert_eq!(
+            own(&[("ANTHROPIC_PROFILE", "x")]),
+            None,
+            "which of the two comes first is not known"
+        );
+        let rejected = json!({"approved": [], "rejected": [KEY_END]});
+        answered(home, EnginePlace::Own, login(1, 9), &rejected);
+        assert_eq!(own(&[KEY_SET]), from(KeyFrom::Helper));
+        std::fs::remove_file(&settings).unwrap();
+        assert_eq!(
+            own(&[("ANTHROPIC_AUTH_TOKEN", " ")]),
+            signed_in_as(1, 9),
+            "a blank token is none"
+        );
     }
 
     #[test]
@@ -661,15 +745,10 @@ mod probe {
             "ANTHROPIC_FEDERATION_RULE_ID",
         ] {
             let with_key = ask(home, EnginePlace::Own, &[KEY_SET, (after, "x")]);
-            assert_eq!(with_key, Some(RunsAs::Key), "{after}");
+            assert_eq!(with_key, Some(API_KEY), "{after}");
             let without = ask(home, EnginePlace::Own, &[(after, "x")]);
             assert_eq!(without, None, "{after}");
         }
-        let settings = home.join(".claude/settings.json");
-        write(&settings, &json!({"apiKeyHelper": "/bin/print-a-key"}));
-        let with_key = ask(home, EnginePlace::Own, &[KEY_SET]);
-        assert_eq!(with_key, Some(RunsAs::Key));
-        assert_eq!(ask(home, EnginePlace::Own, &[]), None);
     }
 
     #[test]
@@ -683,7 +762,7 @@ mod probe {
         write(&kept, &json!({"env": {"ANTHROPIC_API_KEY": KEY}}));
         std::os::unix::fs::symlink(&kept, &settings).unwrap();
         for place in [EnginePlace::Own, EnginePlace::Second] {
-            assert_eq!(ask(home, place, &[]), Some(RunsAs::Key), "{place:?}");
+            assert_eq!(ask(home, place, &[]), Some(API_KEY), "{place:?}");
         }
         write(&kept, &json!({"env": {"ANTHROPIC_API_KEY": ""}}));
         assert_eq!(
@@ -693,5 +772,77 @@ mod probe {
         );
         std::fs::write(&kept, "no settings").unwrap();
         assert_eq!(ask(home, EnginePlace::Own, &[]), None, "unreadable");
+    }
+
+    /// As the program that reads an account's sign-ins takes them (`cm-instance`'s `identity.py`).
+    #[test]
+    fn what_the_users_settings_set_counts_as_claude_code_takes_it() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let answers = json!({"approved": ["12345"], "rejected": ["67890"]});
+        answered(home, EnginePlace::Own, login(1, 9), &answers);
+        let with = |env: Value| {
+            write(&home.join(".claude/settings.json"), &json!({ "env": env }));
+            ask(home, EnginePlace::Own, &[])
+        };
+        for off in [json!("0"), json!(0), json!(false), json!("off"), json!(" ")] {
+            let found = with(json!({ "CLAUDE_CODE_USE_BEDROCK": off }));
+            assert_eq!(found, signed_in_as(1, 9), "{off}");
+        }
+        for on in [
+            json!("1"),
+            json!(1),
+            json!(true),
+            json!("Yes"),
+            json!(" ON "),
+        ] {
+            let env = json!({"CLAUDE_CODE_USE_BEDROCK": on, "ANTHROPIC_AUTH_TOKEN": "made-up"});
+            assert_eq!(with(env), None, "{on}");
+        }
+        let token = with(json!({ "ANTHROPIC_AUTH_TOKEN": 12345 }));
+        assert_eq!(token, Some(RunsAs::Key(KeyFrom::AuthToken)));
+        assert_eq!(with(json!({ "ANTHROPIC_API_KEY": 12345 })), Some(API_KEY));
+        let declined = with(json!({ "ANTHROPIC_API_KEY": 67890 }));
+        assert_eq!(declined, signed_in_as(1, 9));
+        assert_eq!(
+            with(json!({ "ANTHROPIC_API_KEY": 24680 })),
+            None,
+            "it asks first"
+        );
+    }
+
+    #[test]
+    fn settings_that_start_with_a_byte_order_mark_are_read() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        approved(home, EnginePlace::Own);
+        let settings = json!({"env": {"ANTHROPIC_AUTH_TOKEN": "made-up"}});
+        std::fs::write(
+            home.join(".claude/settings.json"),
+            format!("\u{feff}{settings}"),
+        )
+        .unwrap();
+        let found = ask(home, EnginePlace::Own, &[]);
+        assert_eq!(found, Some(RunsAs::Key(KeyFrom::AuthToken)));
+    }
+
+    #[test]
+    fn what_is_blank_is_not_set() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        signed_in(home, EnginePlace::Own, login(1, 9));
+        for name in [
+            "ANTHROPIC_API_KEY",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "ANTHROPIC_PROFILE",
+        ] {
+            let found = ask(home, EnginePlace::Own, &[(name, " ")]);
+            assert_eq!(found, signed_in_as(1, 9), "{name}");
+        }
+        write(
+            &home.join(".claude/settings.json"),
+            &json!({ "apiKeyHelper": " " }),
+        );
+        assert_eq!(ask(home, EnginePlace::Own, &[]), signed_in_as(1, 9));
     }
 }

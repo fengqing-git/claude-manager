@@ -18,7 +18,6 @@ import { holdChatHost, resetChatHosts } from './chatHosts';
 import { fakeClient, liveHost } from './heldTestKit';
 import { useStartWaits } from './startWait';
 import { TabContent } from './TabContent';
-import { closeTabByPerson as closeTab } from './tabActions';
 import { followDrawing, WAKING } from './terminalCover';
 import { type Entry, entries } from './terminalEntries';
 import { reconnectTerminal } from './terminalRegistry';
@@ -35,10 +34,6 @@ vi.mock('./terminalRegistry', () => ({
   disposeTerminal: vi.fn(),
   readTerminalTail: vi.fn(() => ''),
   inputTerminal: vi.fn(),
-}));
-vi.mock('./tabActions', async (original) => ({
-  ...(await original<typeof import('./tabActions')>()),
-  closeTabByPerson: vi.fn(),
 }));
 vi.mock('@/features/claudeChat/chatStart', async (original) => ({
   ...(await original<typeof import('@/features/claudeChat/chatStart')>()),
@@ -97,7 +92,6 @@ afterEach(() => {
   useChatStore.setState({ chats: {} });
   vi.mocked(restartTab).mockClear();
   vi.mocked(reconnectTerminal).mockClear();
-  vi.mocked(closeTab).mockClear();
   vi.mocked(requestCloseTab).mockClear();
   vi.mocked(useChatCurtain).mockClear();
   vi.mocked(markSeen).mockClear();
@@ -268,6 +262,22 @@ describe('the terminal under what covers a tab', () => {
 });
 
 describe('a tab whose session ended', () => {
+  it.each([
+    ['over its conversation', 'chat'],
+    ['alone, with nothing to show of it', 'terminal'],
+  ] as const)('says %s that it goes on in a terminal, and opens nothing again', async (_, pane) => {
+    const store = useTerminalStore.getState();
+    const id = store.openTab(1, 'claude', FOLDER, { chat: true, provider: 'antigravity' });
+    store.updateTab(id, { phase: 'exited', exitCode: 0 });
+    showChat(id, { pane, sessionId: 'in-a-terminal' });
+    const state = { kind: 'ended', endedBy: 'terminal' } as const;
+    holdChatHost(id, liveHost({ id }, { state }), fakeClient().client);
+    renderWithProviders(<LiveTab id={id} />);
+    expect(await screen.findByText('正在終端機裡繼續')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '重新開啟' })).toBeNull();
+    expect(restartTab).not.toHaveBeenCalled();
+  });
+
   it('starts again in the same worktree', async () => {
     const worktree = launch();
     const { id, user } = content({ worktree, phase: 'exited' });
@@ -338,11 +348,31 @@ describe('a tab whose session ended', () => {
     expect(screen.queryByText('正在建立 worktree…')).toBeNull();
   });
 
-  it('closes at once from its own button: there is no session left to ask about', async () => {
+  it('closes from its own button the way the list closes it', async () => {
     const { id, user } = content({ worktree: launch(), phase: 'exited' });
     await user.click(await screen.findByRole('button', { name: '關閉' }));
-    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+    expect(requestCloseTab).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it('closes alone when it is the terminal beside a chat, which comes back on screen', async () => {
+    const store = useTerminalStore.getState();
+    const session = 'said-before';
+    const chat = store.openTab(1, 'claude', FOLDER, {
+      chat: true,
+      provider: 'codex',
+      resume: session,
+    });
+    const other = store.openTab(1, 'shell', FOLDER);
+    const terminal = store.openTab(1, 'shell', FOLDER, {
+      continues: { provider: 'codex', session, folder: FOLDER },
+    });
+    store.updateTab(terminal, { phase: 'exited', exitCode: 0 });
+    const { user } = renderWithProviders(<LiveTab id={terminal} />);
+    await user.click(await screen.findByRole('button', { name: '關閉' }));
     expect(requestCloseTab).not.toHaveBeenCalled();
+    const { order, active } = useTerminalStore.getState();
+    expect(order[1]).toEqual([chat, other]);
+    expect(active[1]).toBe(chat);
   });
 });
 
@@ -527,7 +557,7 @@ describe('a tab whose conversations folder is not connected yet', () => {
       ),
     );
     await user.click(screen.getByRole('button', { name: '關閉' }));
-    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+    expect(requestCloseTab).toHaveBeenCalledExactlyOnceWith(id);
   });
 });
 
@@ -548,7 +578,7 @@ describe('a tab of a copy the company keeps stopped here', () => {
     ).toBeVisible();
     expect(screen.queryByRole('button', { name: '重試' })).toBeNull();
     await user.click(screen.getByRole('button', { name: '關閉' }));
-    expect(closeTab).toHaveBeenCalledExactlyOnceWith(id);
+    expect(requestCloseTab).toHaveBeenCalledExactlyOnceWith(id);
   });
 });
 

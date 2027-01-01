@@ -41,6 +41,18 @@ function resumedTab(notify: (state: DaemonChatState) => DaemonChatState) {
 }
 
 describe('notices of a tab on the daemon’s engine', () => {
+  it.each(['agy_plugin_off', 'agy_plugin_unsure', 'agy_written_beside'])(
+    'keep the code of Antigravity’s, to be said in the person’s language: %s',
+    (code) => {
+      const log = new DaemonLog();
+      const fallback = '引擎自带的备用句';
+      log.add('notice-1', { kind: 'notice', code, params: {} }, fallback);
+      const state = feed(createDaemonChat(log.chat), { kind: 'opened', opened: log.opened() });
+      const { items } = projectDaemonChat(state, WORDS);
+      expect(items).toMatchObject([{ kind: 'notice', code, detail: '' }]);
+    },
+  );
+
   it('keep where the conversation went on between its past and what is said after', () => {
     const items = resumedTab((state) =>
       addLocalNotice(state, 'host_ended', 'daemon_restarted', START_MS),

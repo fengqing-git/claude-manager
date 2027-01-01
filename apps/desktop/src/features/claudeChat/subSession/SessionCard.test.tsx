@@ -5,13 +5,13 @@ import { useOpenedTab } from '@/features/workspace/currentFolder';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
-import { showChat, TEST_SESSION } from '../chatTestKit';
+import { showChat } from '../chatTestKit';
 import { RequestCard } from '../PermissionCard';
 import { namedIds, ReportRow } from './ReportRow';
 import { SessionRecord } from './SessionRecord';
 import { skipAsked, startAsked } from './subSessionActions';
 import { REPORT_HEAD } from './subSessionModel';
-import { keepLink, nameSubSession, useSubSessionStore } from './subSessionStore';
+import { nameSubSession, noteFormer, useSubSessionStore } from './subSessionStore';
 
 vi.mock('./subSessionActions', async (original) => ({
   ...(await original<typeof import('./subSessionActions')>()),
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useTerminalStore.getState().closeAll();
-  useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
+  useSubSessionStore.setState({ links: {}, former: {}, titles: {}, adopting: {} });
 });
 
 describe('the start card', () => {
@@ -226,7 +226,7 @@ describe('a report in the parent', () => {
 
   it('still finds one that went on in another session since, as after /clear', async () => {
     const child = openOn(SESSION);
-    keepLink(CLEARED, { parent: TEST_SESSION, title: 'Fix login', at: 1, id: SESSION });
+    noteFormer(SESSION, CLEARED);
     showChat(child, { sessionId: CLEARED });
     const { user } = draw(reportOf('Fix login', SESSION));
     expect(await screen.findByText('子對話回報')).toBeInTheDocument();

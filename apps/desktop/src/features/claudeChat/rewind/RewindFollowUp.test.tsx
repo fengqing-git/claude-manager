@@ -18,6 +18,7 @@ vi.mock('./rewindActions', async (original) => ({
 const TAB = 'tab';
 const POINT: RewindPoint = { promptId: 'p1', ref: 'r1', text: 'fix the login timeout' };
 const DRAFT = { text: 'draft', images: [], files: [] };
+const readDraft = () => DRAFT;
 
 function seed(over: Partial<ChatState> = {}) {
   useChatStore.setState({
@@ -30,7 +31,7 @@ function seed(over: Partial<ChatState> = {}) {
 function card() {
   const onClosed = vi.fn();
   const rendered = renderWithProviders(
-    <RewindFollowUp tabId={TAB} readDraft={() => DRAFT} onClosed={onClosed} />,
+    <RewindFollowUp tabId={TAB} readDraft={readDraft} onClosed={onClosed} />,
   );
   return { ...rendered, onClosed };
 }
@@ -60,7 +61,7 @@ describe('the card after files were handed over', () => {
     seed();
     const { user } = card();
     await user.click(await screen.findByRole('button', { name: '倒回對話' }));
-    expect(finishRewind).toHaveBeenCalledExactlyOnceWith(TAB, DRAFT);
+    expect(finishRewind).toHaveBeenCalledExactlyOnceWith(TAB, readDraft);
   });
 
   it('can be put away, and gives the keyboard back', async () => {
@@ -81,7 +82,7 @@ describe('the card after files were handed over', () => {
     ).toBeInTheDocument();
     expect(finishRewind).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: '倒回' }));
-    expect(finishRewind).toHaveBeenCalledWith(TAB, DRAFT);
+    expect(finishRewind).toHaveBeenCalledWith(TAB, readDraft);
   });
 
   it('says so when the conversation could not be copied', async () => {

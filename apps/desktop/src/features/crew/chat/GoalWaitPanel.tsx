@@ -18,7 +18,8 @@ import { useFormat } from '@/lib/useFormat';
 import { classNames } from '@/ui/classNames';
 import { useGoalChange } from '../crewMutations';
 import { triedAgainAt } from '../model/goalWait';
-import { isAccount, workerKey } from '../model/workers';
+import { signInLines } from '../model/words';
+import { isAccount } from '../model/workers';
 import { usePauseAll } from '../pause/usePauseAll';
 import { GiveFolder } from '../project/GiveFolder';
 import { EngineFixButton } from '../ui/EngineFixButton';
@@ -32,6 +33,7 @@ import conversation from './Conversation.module.css';
 import styles from './GoalWaitPanel.module.css';
 import { goalWaitDetail, goalWaitWords, leadProgram } from './goalWords';
 import { useTakeOver } from './takeOver/useTakeOver';
+import { leadCardOf, useLeadSignIn } from './useLeadTrouble';
 
 /** Why it waits. `stopped`, with no reason of its own: until the person lets it go on. */
 type Wait = CrewGoalWaitReason | 'stopped';
@@ -104,16 +106,14 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
   const reason: Wait = goal.waiting?.reason ?? 'stopped';
   const wider = goal.waiting?.wider;
   const isFolder = reason === 'folder_not_shared' && wider !== undefined;
+  const signIn = useLeadSignIn()(goal);
   const detail = goal.waiting ? goalWaitDetail(goal.waiting, clock, t) : t('crew.goalWait.stopped');
+  const details = signInLines(t, reason === 'signed_out' ? signIn : {}, detail);
   const goesOnItself = triedAgainAt(goal.waiting) !== undefined;
   const worker = goal.waiting?.worker?.worker;
   const engineOf = useEngineOf();
   const { data: projects } = useCrewProjects();
-  const card =
-    worker &&
-    projects
-      ?.find((each) => each.id === goal.project)
-      ?.members.find((each) => each.isLead && workerKey(each.worker) === workerKey(worker));
+  const card = leadCardOf(goal, projects);
   // An account's sign-in, which the person gives right here.
   const signsIn =
     (reason === 'signed_out' || reason === 'needs_authorization') &&
@@ -128,9 +128,16 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
       <span className={styles.icon} aria-hidden="true">
         {goesOnItself ? <Clock /> : ICONS[reason]}
       </span>
-      <h3 className={styles.title}>{goalWaitWords(goal.waiting, clock, t, pause.state?.plugin)}</h3>
+      <h3 className={styles.title}>
+        {goalWaitWords(goal.waiting, clock, t, pause.state?.plugin, signIn.trouble)}
+      </h3>
       <div ref={edges} className={classNames(styles.words, conversation.givesWay)}>
-        {detail && !isFolder && <p className={styles.body}>{detail}</p>}
+        {!isFolder &&
+          details.map((line) => (
+            <p key={line} className={styles.body}>
+              {line}
+            </p>
+          ))}
         {startsAnew && (
           <p className={styles.body}>
             {record

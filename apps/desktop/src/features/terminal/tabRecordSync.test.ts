@@ -86,6 +86,19 @@ describe('a held tab’s place in its host’s record', () => {
     });
   });
 
+  it('stays the one on screen while the person goes on in its terminal', async () => {
+    const { second, sent } = heldTabs();
+    const session = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const store = useTerminalStore.getState();
+    store.holdSession(second, session);
+    store.openTab(1, 'shell', CWD, { continues: { provider: 'codex', session, folder: CWD } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent().findLast((update) => update.host === `host-${second}`)?.tab).toMatchObject({
+      resume: session,
+      isActive: true,
+    });
+  });
+
   it('is saved at once when the tabs leave the window as the app quits', async () => {
     const { first, sent } = heldTabs();
     useTerminalStore

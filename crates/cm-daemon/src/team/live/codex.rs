@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use cm_chat::codex::{without_address, without_address_in_answer};
 use cm_proto::{TeamJobItem, TeamTodo, TeamTodoStatus};
 use serde_json::{Value, json};
 
@@ -56,7 +57,7 @@ impl Items {
                 text: event
                     .get("error")
                     .and_then(|error| field(error, "message"))
-                    .map(|text| bound::text(text, bound::MAX_TEXT))
+                    .map(|text| bound::text(&without_address(text), bound::MAX_TEXT))
                     .unwrap_or_default(),
                 duration_ms: None,
                 input_tokens: None,
@@ -64,7 +65,7 @@ impl Items {
             }],
             Some("error") => field(event, "message")
                 .map(|text| TeamJobItem::Notice {
-                    text: bound::text(text, 2000),
+                    text: bound::text(&without_address(text), 2000),
                     is_error: true,
                 })
                 .into_iter()
@@ -139,7 +140,7 @@ impl Items {
                 let input = item.get("arguments").cloned().unwrap_or(Value::Null);
                 let error = item.get("error").and_then(|error| field(error, "message"));
                 let output = match error {
-                    Some(error) => error.to_owned(),
+                    Some(error) => without_address_in_answer(error),
                     None => content(item.get("result").and_then(|result| result.get("content"))).0,
                 };
                 let failed = error.is_some() || field(item, "status") == Some("failed");
@@ -154,7 +155,7 @@ impl Items {
             Some("todo_list") => vec![todos(item)],
             Some("error") if is_done => field(item, "message")
                 .map(|text| TeamJobItem::Notice {
-                    text: bound::text(text, 2000),
+                    text: bound::text(&without_address(text), 2000),
                     is_error: false,
                 })
                 .into_iter()
@@ -279,6 +280,38 @@ mod tests {
         );
         assert!(
             matches!(&items[6], TeamJobItem::Finished { text, output_tokens: Some(389), .. } if text == "done")
+        );
+    }
+
+    #[test]
+    fn only_codexs_own_words_lose_the_address_of_the_service() {
+        let lines = r#"{"type":"item.completed","item":{"id":"w1","type":"error","message":"Falling back from WebSockets to HTTPS transport. unexpected status 404 Not Found: no, url: ws://127.0.0.1:8123/v1/responses"}}
+{"type":"error","message":"Reconnecting... 2/5 (unexpected status 404 Not Found: no, url: http://127.0.0.1:8123/v1/responses)"}
+{"type":"item.completed","item":{"id":"m1","type":"mcp_tool_call","server":"notes","tool":"look","error":{"message":"error sending request for url (http://127.0.0.1:8123/SECRET/mcp)"},"status":"failed"}}
+{"type":"item.completed","item":{"id":"m2","type":"mcp_tool_call","server":"notes","tool":"look","error":{"message":"Sign in first({\"url\":\"https://example.com/sign-in\"})"},"status":"failed"}}
+{"type":"item.completed","item":{"id":"a1","type":"agent_message","text":"It listens on http://127.0.0.1:8123/v1/responses"}}
+{"type":"turn.failed","error":{"message":"no route http://127.0.0.1:8123/v1/responses, url: http://127.0.0.1:8123/v1/responses"}}
+"#;
+        let told: Vec<String> = read(&mut Items::default(), lines)
+            .into_iter()
+            .filter_map(|item| match item {
+                TeamJobItem::Notice { text, .. }
+                | TeamJobItem::Text { text, .. }
+                | TeamJobItem::Finished { text, .. } => Some(text),
+                TeamJobItem::ToolResult { output, .. } => Some(output),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            told,
+            [
+                "Falling back from WebSockets to HTTPS transport. unexpected status 404 Not Found: no",
+                "Reconnecting... 2/5 (unexpected status 404 Not Found: no)",
+                "error sending request",
+                r#"Sign in first({"url":"https://example.com/sign-in"})"#,
+                "It listens on http://127.0.0.1:8123/v1/responses",
+                "no route …",
+            ]
         );
     }
 

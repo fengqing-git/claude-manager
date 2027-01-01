@@ -3,7 +3,8 @@
     "choose": {
       "signIn": {
         "claude": "Signs in with a Claude account",
-        "codex": "Signs in with a ChatGPT account"
+        "codex": "Signs in with a ChatGPT account",
+        "antigravity": "Signs in with an API key or a Google account"
       },
       "several": "Separate sign-ins, one sandbox",
       "none": "Choose at least one"
@@ -15,26 +16,31 @@
       "endsOpen": "Any open {provider} conversations end first.",
       "stays": {
         "claude": "Claude Code and Claude Desktop are both removed. Their conversations, sign-in, settings, and skills stay in the account, and are back when you add Claude again.",
-        "codex": "Its conversations, sign-in, settings, and skills stay in the account, and are back when you add it again."
+        "codex": "Its conversations, sign-in, settings, and skills stay in the account, and are back when you add it again.",
+        "antigravity": "Its conversations, settings, and skills stay in the account, and are back when you add it again. Its sign-in and API key are cleared, so you’ll sign in once more."
       },
       "gone": {
         "claude": "In <code>~/.claude</code> and Claude Desktop, the conversations, sign-in, settings you wrote, CLAUDE.md, skills, and plugins are all deleted. That can’t be undone. Conversations in shared folders stay, because other accounts use them too.",
-        "codex": "In <code>~/.codex</code>, the conversations, sign-in, settings you wrote, AGENTS.md, and skills are all deleted. That can’t be undone. Worktrees opened with <code>codex --worktree</code> stay if there are still files in them."
+        "codex": "In <code>~/.codex</code>, the conversations, sign-in, settings you wrote, AGENTS.md, and skills are all deleted. That can’t be undone. Worktrees opened with <code>codex --worktree</code> stay if there are still files in them.",
+        "antigravity": "Its conversations, sign-in, and API key are all deleted. That can’t be undone. The settings you wrote, GEMINI.md, and skills stay in <code>~/.gemini</code>, because Google’s other tools use them too. Worktrees it opened stay if there are still files in them."
       },
       "alsoDelete": "Also delete {provider}’s conversations, sign-in, settings, and skills",
+      "alsoDeleteRecords": "Also delete {provider}’s conversations",
       "reported": "Your company will no longer see how this account is used.",
       "startsFirst": "The account starts first, then the removal begins.",
       "mayClose": "You can close this window. You’ll be told when it’s done.",
       "confirm": "Remove",
       "confirmDelete": "Remove and delete",
       "done": "{provider} was removed from {name}",
+      "setAside": "Files it didn’t recognize were moved to {folder} in the account, not deleted.",
       "failed": "Couldn’t remove {provider} from {name}",
       "refused": {
         "conversations_running": {
           "title": "{provider} conversations are still running",
           "hint": {
             "claude": "End this account’s Claude conversations first, including those in the terminal and Claude Desktop, then remove it.",
-            "codex": "End this account’s Codex conversations first, then remove it."
+            "codex": "End this account’s Codex conversations first, then remove it.",
+            "antigravity": "End this account’s Antigravity conversations first, then remove it."
           }
         },
         "crew_member": {
@@ -50,6 +56,11 @@
           "hint": "If you no longer need it, delete the whole account."
         }
       }
-    }
+    },
+    "copy": {
+      "exportHint": "Keeps the original account; leaves out conversations and the {names} sign-in",
+      "imported": "Start the account, then sign in to {names} again."
+    },
+    "conversationsDeleted": "{names} conversations kept on this computer are deleted too."
   }
 }

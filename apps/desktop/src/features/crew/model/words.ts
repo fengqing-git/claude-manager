@@ -6,7 +6,6 @@ import type {
   CrewMember,
   CrewProblem,
   CrewShortage,
-  CrewWorker,
   PluginActor,
   TeamMemberName,
   TeamMemberRef,
@@ -14,6 +13,14 @@ import type {
 import { isWindows } from '@/lib/platform';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { pluginName } from './plugins';
+import {
+  doubtedKey,
+  refusedKey,
+  type ShownWorker,
+  type SignInReading,
+  type SignInTrouble,
+  saidInstead,
+} from './signIns';
 import { plainName, providerOfWorker, untoldProvider } from './workers';
 
 /** How a line reads at a glance: at work, the person's move, resting, in trouble, done, just there. */
@@ -44,11 +51,15 @@ export function fullName(t: TFunction, whose: TeamMemberName): string {
   return tightenPunctuation(t('crew.state.whose', { name, provider: providerName(provider) }));
 }
 
-/** Why a worker cannot work; `gone` is one no longer here, no problem one that is not known. */
+/**
+ * Why a worker cannot work; `gone` is one no longer here, no problem one that is not known.
+ * `trouble` is what `signed_out` comes to where it is not only that an account has to sign in again.
+ */
 export function problemWords(
   t: TFunction,
   problem: CrewProblem | 'gone' | undefined,
   name?: string,
+  trouble?: SignInTrouble,
 ): string {
   if (problem === 'gone') return t('crew.state.problem.gone', { place: placeWord(t) });
   if (problem === 'org_settings') {
@@ -56,11 +67,53 @@ export function problemWords(
       ? t('crewRail.problem.orgSettings')
       : tightenPunctuation(t('crewRail.problem.orgSettingsNamed', { name: spacedName(name) }));
   }
+  const instead = problem === 'signed_out' ? saidInstead(trouble) : undefined;
+  const told = instead ?? problem ?? 'plain';
   return name === undefined
-    ? t(`crew.state.problem.${problem ?? 'plain'}`)
-    : tightenPunctuation(
-        t(`crew.state.problemNamed.${problem ?? 'plain'}`, { name: spacedName(name) }),
-      );
+    ? t(`crew.state.problem.${told}`)
+    : tightenPunctuation(t(`crew.state.problemNamed.${told}`, { name: spacedName(name) }));
+}
+
+/**
+ * What helps where that is not only signing in: what 協作 cannot use, where a refused key is, or
+ * that a key set since is read once the account starts.
+ */
+export function signInHint(
+  t: TFunction,
+  { trouble, isReadAtStart }: SignInReading,
+): string | undefined {
+  if (isReadAtStart) return t('crew.state.startFirst');
+  const key = refusedKey(trouble);
+  if (key) return t(`crew.state.mend.${key}`);
+  const doubted = doubtedKey(trouble);
+  if (doubted) return t(`engine.known.still.${doubted}`);
+  switch (trouble) {
+    case 'desktop_api':
+      return t('engine.known.api');
+    case 'terminal_api':
+    case 'terminal_token':
+      return t('engine.known.terminal');
+    case 'declined_key':
+      return t('engine.known.declinedKey');
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The lines under a `signed_out`: what helps, and what the program `said`. That says nothing more
+ * where 協作 cannot use what is there; of a key, it may say why it was refused.
+ */
+export function signInLines(
+  t: TFunction,
+  reading: SignInReading,
+  said: string | undefined,
+): string[] {
+  const { trouble } = reading;
+  const hint = signInHint(t, reading);
+  const saysMore = trouble === undefined || refusedKey(trouble) || doubtedKey(trouble);
+  const shown = hint === undefined || saysMore ? said : undefined;
+  return [hint, shown].filter((line): line is string => Boolean(line));
 }
 
 /** What only waits for the person is not trouble. */
@@ -115,13 +168,16 @@ export function stillAhead(until: string | undefined, now: number): string | und
 /** Why a worker takes nothing now; null while it may. */
 function blockWords(
   t: TFunction,
-  worker: CrewWorker | null | undefined,
+  worker: ShownWorker | null | undefined,
   now: number,
   clock: Clock,
 ): StateWords | null {
   if (worker === null) return { text: problemWords(t, 'gone'), tone: 'danger' };
   if (worker?.state === 'unavailable') {
-    return { text: problemWords(t, worker.problem), tone: problemTone(worker.problem) };
+    return {
+      text: problemWords(t, worker.problem, undefined, worker.trouble),
+      tone: problemTone(worker.problem),
+    };
   }
   if (worker?.state === 'resting') {
     return { text: restWords(t, stillAhead(worker.until, now), clock), tone: 'rest' };
@@ -142,7 +198,7 @@ export function untoldWords(
 /** How a worker stands whatever its cards, for a list to pick from. */
 export function workerWords(
   t: TFunction,
-  worker: CrewWorker | null,
+  worker: ShownWorker | null,
   now: number,
   clock: Clock,
 ): StateWords {
@@ -159,7 +215,7 @@ export function workerWords(
 export function memberWords(
   t: TFunction,
   member: CrewMember,
-  worker: CrewWorker | null | undefined,
+  worker: ShownWorker | null | undefined,
   running: number,
   now: number,
   clock: Clock,

@@ -19,6 +19,7 @@ use cm_proto::{
     RemovePairedPhone, SetRemoteEnabled, UpdatePairedPhone,
 };
 
+use crate::client_knows::ClientKnows;
 use crate::connection::ConnectionId;
 use crate::daemon::Daemon;
 use crate::remote::AuditEntry;
@@ -30,6 +31,7 @@ pub(crate) struct Caller {
     pub(crate) connection: ConnectionId,
     /// Whether it is on this computer, not let in through a granted session (`crate::origin`).
     pub(crate) is_local: bool,
+    pub(crate) knows: ClientKnows,
 }
 
 pub(crate) fn app_only(client: ClientKind, method: &str) -> Result<(), ApiError> {

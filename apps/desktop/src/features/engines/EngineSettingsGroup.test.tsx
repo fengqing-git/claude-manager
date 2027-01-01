@@ -92,6 +92,71 @@ describe('「對話引擎」', () => {
     expect(unsure.getByRole('button', { name: '開啟桌面版' })).toBeVisible();
   });
 
+  it.each<[MockEngineCase, string]>([
+    ['cliApi', '用 API 登入'],
+    ['cliApiBefore', '用 API 登入'],
+    ['cliToken', '用長期權杖登入'],
+  ])('says what the CLI works with, and how to go back to an account: %s', async (which, kind) => {
+    open(which);
+    const cli = await rowOf('cli');
+    expect(cli.getByText(kind)).toBeVisible();
+    expect(cli.getByText('已登入')).toBeVisible();
+    expect(cli.getByText('使用中')).toBeVisible();
+    expect(
+      cli.getByText('要改用 Claude 帳號，先拿掉 settings.json 或環境變數裡的金鑰。'),
+    ).toBeVisible();
+    expect(cli.queryByText('hello@example.net')).toBeNull();
+    expect(screen.getByText('現在用 CLI')).toBeVisible();
+  });
+
+  it('does not guess what a sign-in is that Claude Code does not tell', async () => {
+    open('cliUnsure');
+    const cli = await rowOf('cli');
+    expect(cli.getByText('已登入，看不出是哪一種')).toBeVisible();
+    expect(cli.queryByText(/API|權杖|金鑰/)).toBeNull();
+  });
+
+  it('says of a key that only terminals read where it has to be', async () => {
+    open('cliTerminal');
+    const cli = await rowOf('cli');
+    expect(cli.getByText('只在終端機裡用 API 登入')).toBeVisible();
+    expect(cli.getByText(/^對話讀不到 ~\/\.bashrc 這類檔案裡的設定。/)).toBeVisible();
+    expect(cli.getByRole('button', { name: '登入 CLI' })).toBeVisible();
+    expect(cli.queryByText('未登入')).toBeNull();
+  });
+
+  it.each<[MockEngineCase, string]>([
+    ['cliKeyDeclined', '未登入'],
+    ['cliEndedKeyDeclined', '登入已結束'],
+  ])('says of a key they declined how to use it, beside the sign-in: %s', async (which, state) => {
+    open(which);
+    const cli = await rowOf('cli');
+    expect(cli.getByText(state)).toBeVisible();
+    expect(cli.getByText(/^這個帳號設了 API 金鑰（ANTHROPIC_API_KEY）/)).toHaveTextContent(
+      '輸入 /config，開啟「Use custom API key」',
+    );
+    expect(cli.getByRole('button', { name: '登入 CLI' })).toBeVisible();
+    expect((await rowOf('desktop')).queryByText(/金鑰/)).toBeNull();
+  });
+
+  it.each<MockEngineCase>(['cliKeyUnasked', 'cliOnly', 'cliEnded', 'nobody'])(
+    'says nothing of a declined key where there is none: %s',
+    async (which) => {
+      open(which);
+      await rowOf('cli');
+      expect(screen.queryByText(/Use custom API key/)).toBeNull();
+    },
+  );
+
+  it('says that signing out leaves the key where it is', async () => {
+    const { user } = open('cliApi');
+    const cli = await rowOf('cli');
+    await user.click(cli.getByRole('button', { name: 'CLI 的更多動作' }));
+    await user.click(await screen.findByRole('menuitem', { name: '登出 CLI' }));
+    const ask = await screen.findByRole('alertdialog', { name: '登出 CLI 儲存的登入？' });
+    expect(ask).toHaveTextContent('它還在，對話就繼續用它');
+  });
+
   it('names whom it was authorized for before Claude Desktop changed its account', async () => {
     open('changed');
     const desktop = await rowOf('desktop');

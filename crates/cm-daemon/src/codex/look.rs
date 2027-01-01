@@ -2,14 +2,28 @@
 //! models there are, each as the official program says. What it says names somebody, so nothing
 //! of it is logged.
 
-use cm_proto::CodexSignIn;
-use serde_json::{Value, json};
+use std::time::Duration;
 
+use cm_proto::{ApiError, CodexSignIn, ErrorCode};
+use serde_json::{Value, json};
+use tokio::time::timeout;
+
+use super::line::said;
 use super::link::{Link, Unanswered};
-use super::reading::{self, Limits, Models};
+use super::reading::{self, Held, Limits, Models};
 
 /// `model/list` has a dozen models on one page.
 const MAX_PAGES: usize = 10;
+/// Codex answers from its own files in milliseconds, unless it asks OpenAI first: somebody who
+/// wants to sign in does not wait for that.
+const AT_ONCE: Duration = Duration::from_secs(3);
+
+/// How Codex begins when its settings are what is wrong.
+const UNREADABLE: [&str; 3] = [
+    "failed to read configuration layers",
+    "invalid configuration",
+    "failed to resolve feature override precedence",
+];
 
 /// Why somebody looks, which decides how far an answer is believed and what is asked.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -38,6 +52,9 @@ impl Cause {
 pub(super) struct Found {
     /// `None` when Codex cannot tell now, as without a network: what was seen before stays.
     pub(super) sign_in: Option<CodexSignIn>,
+    /// Whether Codex can read its settings, without which it opens no conversation; `None` where
+    /// it did not say.
+    pub(super) settings: Option<Result<(), ApiError>>,
     /// `None` unless OpenAI said it.
     pub(super) limits: Option<Limits>,
     pub(super) models: Option<Models>,
@@ -64,13 +81,14 @@ pub(super) async fn look(link: &Link, before: &CodexSignIn, cause: Cause) -> Fou
 }
 
 async fn sign_in_and_limits(link: &Link, cause: Cause) -> Found {
-    let mut sign_in = who(link, cause.is_doubted).await;
+    let settings = settings(link).await;
+    let mut sign_in = who_by(link, cause.is_doubted, &settings).await;
     let mut limits = None;
     if is_on_a_plan(sign_in.as_ref()) {
         let mut read = read_limits(link).await;
         if matches!(read, Err(NoLimits::Refused)) {
             if !cause.is_doubted {
-                sign_in = who(link, true).await;
+                sign_in = who_by(link, true, &settings).await;
             }
             if is_on_a_plan(sign_in.as_ref()) {
                 read = read_limits(link).await;
@@ -80,6 +98,10 @@ async fn sign_in_and_limits(link: &Link, cause: Cause) -> Found {
     }
     Found {
         sign_in,
+        settings: match settings {
+            Ok(_) => Some(Ok(())),
+            Err(why) => why.map(Err),
+        },
         limits,
         models: None,
     }
@@ -88,6 +110,84 @@ async fn sign_in_and_limits(link: &Link, cause: Cause) -> Found {
 /// Who is signed in, or was until OpenAI would not renew it; `None` when Codex cannot tell now.
 /// With `renews`, Codex has the sign-in renewed first.
 pub(super) async fn who(link: &Link, renews: bool) -> Option<CodexSignIn> {
+    who_by(link, renews, &settings(link).await).await
+}
+
+/// Where what somebody signs in with would go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Destination {
+    /// Or nobody knows.
+    OpenAi,
+    /// To another address, by the settings.
+    Elsewhere,
+    /// To a service of the settings' own, which works without any sign-in.
+    OwnService,
+}
+
+/// As things are now, where Codex says so at once.
+pub(super) async fn destination(link: &Link) -> Destination {
+    let account = link.ask("account/read", json!({ "refreshToken": false }));
+    let (settings, account, holds) = tokio::join!(
+        timeout(AT_ONCE, settings(link)),
+        timeout(AT_ONCE, account),
+        timeout(AT_ONCE, holds_sign_in(link)),
+    );
+    let account = account.ok().and_then(Result::ok);
+    let sign_in = account.as_ref().and_then(reading::sign_in);
+    let held = match held(sign_in.as_ref()) {
+        Held::Other if holds == Ok(Some(false)) => Held::Nothing,
+        held => held,
+    };
+    // Settings that nobody could read name nothing.
+    let settings = settings.ok().and_then(Result::ok).unwrap_or_default();
+    if sign_in == Some(reading::OWN_SERVICE) || reading::is_own_service(&settings, held) {
+        Destination::OwnService
+    } else if reading::is_sent_elsewhere(&settings) {
+        Destination::Elsewhere
+    } else {
+        Destination::OpenAi
+    }
+}
+
+/// By who is signed in, which does not say that nobody ever was.
+fn held(sign_in: Option<&CodexSignIn>) -> Held {
+    match sign_in {
+        Some(CodexSignIn::SignedIn { is_key: true, .. }) => Held::Key,
+        _ => Held::Other,
+    }
+}
+
+/// Whether Codex keeps a sign-in, ended or not; `None` when it does not say.
+async fn holds_sign_in(link: &Link) -> Option<bool> {
+    // Without these two it would answer with a token.
+    let asked = json!({ "includeToken": false, "refreshToken": false });
+    let status = link.ask("getAuthStatus", asked).await.ok()?;
+    reading::holds_sign_in(&status)
+}
+
+/// What Codex's settings say; where it cannot read them, why, as far as it says so.
+type Settings = Result<Value, Option<ApiError>>;
+
+async fn settings(link: &Link) -> Settings {
+    let asked = json!({ "includeLayers": false });
+    let answer = link.ask("config/read", asked).await;
+    answer.map_err(|unanswered| match unanswered {
+        Unanswered::Refused(error) => broken(&error),
+        Unanswered::Gone => None,
+    })
+}
+
+/// What a workspace sets for its members comes over the network: no file is broken without it.
+fn broken(error: &Value) -> Option<ApiError> {
+    let said = said(error);
+    let is_unreadable = UNREADABLE.iter().any(|words| said.starts_with(words));
+    (is_unreadable && !said.contains("cloud config")).then(|| {
+        let words = "Codex could not read its settings";
+        ApiError::new(ErrorCode::CodexSettingsBroken, words).with_param("reason", said)
+    })
+}
+
+async fn who_by(link: &Link, renews: bool, settings: &Settings) -> Option<CodexSignIn> {
     let mut answer = link
         .ask("account/read", json!({ "refreshToken": renews }))
         .await;
@@ -97,14 +197,19 @@ pub(super) async fn who(link: &Link, renews: bool) -> Option<CodexSignIn> {
         answer = link.ask("account/read", json!({})).await;
     }
     let sign_in = reading::sign_in(&answer.ok()?)?;
-    if sign_in != CodexSignIn::SignedOut {
-        return Some(sign_in);
+    let is_own_service =
+        |held| matches!(settings, Ok(settings) if reading::is_own_service(settings, held));
+    match settings {
+        _ if is_own_service(held(Some(&sign_in))) => return Some(reading::OWN_SERVICE),
+        _ if sign_in != CodexSignIn::SignedOut => return Some(sign_in),
+        // It goes by none of them then, and they may well name a service that needs no sign-in.
+        Err(Some(_)) => return None,
+        _ => {}
     }
-    // Without these two it would answer with a token.
-    let asked = json!({ "includeToken": false, "refreshToken": false });
-    let status = link.ask("getAuthStatus", asked).await.ok()?;
-    Some(if reading::holds_sign_in(&status)? {
+    Some(if holds_sign_in(link).await? {
         CodexSignIn::Ended { email: None }
+    } else if is_own_service(Held::Nothing) {
+        reading::OWN_SERVICE
     } else {
         CodexSignIn::SignedOut
     })
@@ -169,8 +274,13 @@ fn has_ended_for(before: &CodexSignIn, now: Option<&CodexSignIn>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use bytes::Bytes;
+    use tokio::sync::{broadcast, mpsc};
+    use tokio::time::Instant;
+
     use super::super::link::testing::{Asked, scripted};
     use super::*;
+    use crate::mcp::GuestPipe;
 
     const UNREAD: CodexSignIn = CodexSignIn::Unread;
 
@@ -229,6 +339,7 @@ mod tests {
             email: Some("zoe@example.com".into()),
             plan: Some("plus".into()),
             is_key: false,
+            is_own_service: false,
         }
     }
 
@@ -238,25 +349,54 @@ mod tests {
         }
     }
 
+    /// The settings of an account that nobody touched.
+    fn plain() -> Value {
+        json!({ "config": { "model": null, "model_provider": null, "model_providers": {} } })
+    }
+
+    /// Those that name a gateway, which asks for a sign-in of OpenAI's, and `more` of it.
+    fn relay(more: &Value) -> Value {
+        let mut relay = json!({
+            "name": "relay", "base_url": "https://gateway.example/v1",
+            "requires_openai_auth": true, "env_key": null, "experimental_bearer_token": null,
+        });
+        let fields = relay.as_object_mut().unwrap();
+        fields.extend(more.as_object().unwrap().clone());
+        json!({ "config": { "model_provider": "relay", "model_providers": { "relay": relay } } })
+    }
+
     /// What a brief look finds, and what it asked, where each answer is given in turn.
     async fn find(
         before: &CodexSignIn,
         cause: Cause,
         answers: Vec<(&'static str, Result<Value, Value>)>,
     ) -> (Found, Vec<Asked>) {
+        find_by(Ok(plain()), before, cause, answers).await
+    }
+
+    /// The same by what Codex says of its settings, which it is asked once.
+    async fn find_by(
+        settings: Result<Value, Value>,
+        before: &CodexSignIn,
+        cause: Cause,
+        mut answers: Vec<(&'static str, Result<Value, Value>)>,
+    ) -> (Found, Vec<Asked>) {
+        answers.push(("config/read", settings));
         let (link, asked) = scripted(answers).await;
         let cause = Cause {
             is_brief: true,
             ..cause
         };
         let found = look(&link, before, cause).await;
-        let asked = asked.lock().unwrap().clone();
+        let mut asked = asked.lock().unwrap().clone();
+        asked.retain(|asked| asked.0 != "config/read");
         (found, asked)
     }
 
     #[tokio::test]
     async fn a_look_reads_who_it_is_the_quota_and_the_models() {
         let (link, asked) = scripted(vec![
+            ("config/read", Ok(plain())),
             ("account/read", Ok(signed_in())),
             ("account/rateLimits/read", Ok(limits())),
             ("model/list", Ok(page(&["one", "two"], Some("2")))),
@@ -406,14 +546,219 @@ mod tests {
 
     #[tokio::test]
     async fn a_key_has_no_quota() {
-        let key = json!({ "account": { "type": "apiKey" }, "requiresOpenaiAuth": true });
-        let answers = vec![("account/read", Ok(key))];
+        let answers = vec![("account/read", Ok(api_key()))];
         let (found, asked) = find(&UNREAD, Cause::default(), answers).await;
         let expected = CodexSignIn::SignedIn {
             email: None,
             plan: None,
             is_key: true,
+            is_own_service: false,
         };
         assert_eq!((found.sign_in, asked.len()), (Some(expected), 1));
+    }
+
+    /// Nor is Codex asked whether it holds a sign-in that ended.
+    #[tokio::test]
+    async fn a_gateway_the_settings_name_has_no_quota_either() {
+        let gateway = json!({ "account": null, "userId": null, "requiresOpenaiAuth": false });
+        let answers = vec![("account/read", Ok(gateway))];
+        let (found, asked) = find(&UNREAD, Cause::default(), answers).await;
+        let expected = CodexSignIn::SignedIn {
+            email: None,
+            plan: None,
+            is_key: true,
+            is_own_service: true,
+        };
+        assert_eq!((found.sign_in, asked.len()), (Some(expected), 1));
+    }
+
+    /// Such a gateway asks for OpenAI's sign-in, but the key it has goes before any.
+    #[tokio::test]
+    async fn a_gateway_with_a_key_needs_no_sign_in_even_where_it_asks_for_one() {
+        let by_name = || relay(&json!({ "env_key": "RELAY_KEY" }));
+        for (settings, answer) in [
+            (by_name(), nobody()),
+            (by_name(), signed_in()),
+            (
+                relay(&json!({ "experimental_bearer_token": "made-up" })),
+                nobody(),
+            ),
+            // The gateway gets the key Codex was signed in with.
+            (relay(&json!({})), api_key()),
+        ] {
+            let answers = vec![("account/read", Ok(answer.clone()))];
+            let (found, asked) = find_by(Ok(settings), &UNREAD, Cause::default(), answers).await;
+            let own_service = Some(reading::OWN_SERVICE);
+            assert_eq!((found.sign_in, asked.len()), (own_service, 1), "{answer}");
+            assert_eq!(found.settings, Some(Ok(())));
+        }
+    }
+
+    fn api_key() -> Value {
+        json!({ "account": { "type": "apiKey" }, "requiresOpenaiAuth": true })
+    }
+
+    /// Those that send what is for OpenAI to `address`.
+    fn sent_to(address: &str) -> Value {
+        json!({ "config": {
+            "model_provider": null, "model_providers": {}, "openai_base_url": address,
+        }})
+    }
+
+    #[tokio::test]
+    async fn a_key_the_settings_send_elsewhere_is_not_openais_to_replace() {
+        for (address, is_own_service) in [
+            ("https://gateway.example/v1", true),
+            ("https://api.openai.com/v1/", false),
+        ] {
+            let answers = vec![("account/read", Ok(api_key()))];
+            let settings = Ok(sent_to(address));
+            let (found, asked) = find_by(settings, &UNREAD, Cause::default(), answers).await;
+            let expected = CodexSignIn::SignedIn {
+                email: None,
+                plan: None,
+                is_key: true,
+                is_own_service,
+            };
+            assert_eq!((found.sign_in, asked.len()), (Some(expected), 1));
+        }
+        // Of somebody's ChatGPT account it says as much as before.
+        let answers = vec![
+            ("account/read", Ok(signed_in())),
+            ("account/rateLimits/read", Ok(limits())),
+        ];
+        let settings = Ok(sent_to("https://gateway.example/v1"));
+        let (found, _) = find_by(settings, &UNREAD, Cause::default(), answers).await;
+        assert_eq!(found.sign_in, Some(zoe()));
+    }
+
+    #[tokio::test]
+    async fn before_a_sign_in_codex_is_asked_once_whether_it_would_go_to_another_service() {
+        use Destination::{Elsewhere, OpenAi, OwnService};
+        let gateway = || json!({ "account": null, "requiresOpenaiAuth": false });
+        let by_name = || Ok(relay(&json!({ "env_key": "RELAY_KEY" })));
+        let elsewhere = || Ok(sent_to("https://gateway.example/v1"));
+        let by_header = || {
+            Ok(relay(
+                &json!({ "http_headers": { "Authorization": "Bearer made-up" } }),
+            ))
+        };
+        let keyless = || Ok(relay(&json!({})));
+        let at_openai = || Ok(relay(&json!({ "base_url": "https://api.openai.com/v1" })));
+        let unread = || refusal("unknown method");
+        for (settings, account, holds, expected) in [
+            (elsewhere(), Ok(api_key()), Some("apikey"), OwnService),
+            (by_name(), Ok(nobody()), None, OwnService),
+            (by_name(), refusal("no"), None, OwnService),
+            (by_header(), Ok(nobody()), None, OwnService),
+            // It is asked to sign in again, and that is sent there.
+            (by_header(), Ok(nobody()), Some("chatgpt"), Elsewhere),
+            (by_header(), Ok(signed_in()), Some("chatgpt"), Elsewhere),
+            (keyless(), Ok(nobody()), None, Elsewhere),
+            (keyless(), Ok(signed_in()), Some("chatgpt"), Elsewhere),
+            (keyless(), refusal("no"), None, Elsewhere),
+            (keyless(), Ok(api_key()), Some("apikey"), OwnService),
+            (at_openai(), Ok(nobody()), None, OpenAi),
+            (unread(), Ok(gateway()), None, OwnService),
+            (elsewhere(), Ok(signed_in()), Some("chatgpt"), Elsewhere),
+            (elsewhere(), Ok(nobody()), None, Elsewhere),
+            (elsewhere(), refusal("no"), None, Elsewhere),
+            (Ok(plain()), Ok(api_key()), Some("apikey"), OpenAi),
+            (Ok(plain()), Ok(nobody()), None, OpenAi),
+            // Nobody knows: signing in goes on as ever.
+            (unread(), Ok(api_key()), Some("apikey"), OpenAi),
+        ] {
+            let case = format!("{settings:?} {account:?}");
+            let answers = vec![
+                ("config/read", settings),
+                ("account/read", account),
+                ("getAuthStatus", Ok(keeps(json!(holds)))),
+            ];
+            let (link, asked) = scripted(answers).await;
+            assert_eq!(destination(&link).await, expected, "{case}");
+            assert_eq!(asked.lock().unwrap().len(), 3, "{case}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nobody_waits_to_sign_in_for_a_codex_that_does_not_answer() {
+        let (input, _inputs) = mpsc::channel(16);
+        let (outputs, output) = mpsc::channel(16);
+        let ready = Bytes::from_static(b"{\"type\":\"ready\"}\n");
+        outputs.send(ready).await.unwrap();
+        let heard = broadcast::channel(8).0;
+        let link = Link::open(GuestPipe { input, output }, heard).await;
+        let link = link.ok().unwrap();
+        let began = Instant::now();
+        assert_eq!(destination(&link).await, Destination::OpenAi);
+        assert_eq!(began.elapsed(), AT_ONCE);
+    }
+
+    #[tokio::test]
+    async fn a_gateway_without_a_key_needs_the_sign_in_it_asks_for() {
+        for (kept, expected) in [
+            (Value::Null, CodexSignIn::SignedOut),
+            (json!("chatgpt"), CodexSignIn::Ended { email: None }),
+        ] {
+            let answers = vec![
+                ("account/read", Ok(nobody())),
+                ("getAuthStatus", Ok(keeps(kept))),
+            ];
+            let settings = Ok(relay(&json!({})));
+            let (found, _) = find_by(settings, &UNREAD, Cause::default(), answers).await;
+            assert_eq!(found.sign_in, Some(expected));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_key_among_the_headers_works_until_somebody_signs_in() {
+        for (kept, expected) in [
+            (Value::Null, reading::OWN_SERVICE),
+            (json!("chatgpt"), CodexSignIn::Ended { email: None }),
+        ] {
+            let answers = vec![
+                ("account/read", Ok(nobody())),
+                ("getAuthStatus", Ok(keeps(kept))),
+            ];
+            let headers = json!({ "env_http_headers": { "api-key": "RELAY_KEY" } });
+            let settings = Ok(relay(&headers));
+            let (found, _) = find_by(settings, &UNREAD, Cause::default(), answers).await;
+            assert_eq!(found.sign_in, Some(expected));
+        }
+    }
+
+    #[tokio::test]
+    async fn settings_that_cannot_be_read_sign_nobody_out_and_say_why() {
+        for words in [
+            "failed to read configuration layers: /home/lab/.codex/config.toml:1:6: key with no value, expected `=`",
+            "invalid configuration: invalid type: integer `5`, expected a string",
+            "failed to resolve feature override precedence: Model provider `relay` not found",
+        ] {
+            let answers = vec![("account/read", Ok(nobody()))];
+            let settings = refusal(words);
+            let (found, _) = find_by(settings, &UNREAD, Cause::default(), answers).await;
+            assert_eq!(found.sign_in, None, "it goes by none of them");
+            let error = found.settings.unwrap().unwrap_err();
+            assert_eq!(error.code, ErrorCode::CodexSettingsBroken);
+            assert_eq!(error.param("reason"), Some(words));
+            assert!(!error.message.contains("config.toml"), "it may be logged");
+        }
+    }
+
+    #[tokio::test]
+    async fn settings_that_are_not_told_change_nothing() {
+        for words in [
+            "unknown method",
+            "failed to read configuration layers: Failed to load cloud config bundle (workspace-managed policies).",
+        ] {
+            let answers = vec![
+                ("account/read", Ok(nobody())),
+                ("getAuthStatus", Ok(keeps(Value::Null))),
+            ];
+            let settings = refusal(words);
+            let (found, _) = find_by(settings, &zoe(), Cause::default(), answers).await;
+            assert_eq!(found.sign_in, Some(CodexSignIn::SignedOut), "{words}");
+            assert_eq!(found.settings, None, "{words}");
+        }
     }
 }

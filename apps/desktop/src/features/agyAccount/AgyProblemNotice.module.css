@@ -1,0 +1,19 @@
+.says {
+  display: grid;
+  gap: 1px;
+  margin: 5px 0 6px;
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--color-separator);
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.says q {
+  overflow-wrap: anywhere;
+  quotes: none;
+}
+
+.whose {
+  color: var(--color-text-tertiary);
+}

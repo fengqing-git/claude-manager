@@ -1,4 +1,4 @@
-import { Check, CircleDashed } from 'lucide-react';
+import { Check, CircleDashed, CircleSlash, CircleX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Collapse } from '@/lib/motion/Collapse';
@@ -12,6 +12,8 @@ import { useTurnPlan } from './useTurnPlan';
 const NO_PLAN: readonly PlanItem[] = [];
 /** The gap between the transcript column's children (ChatTranscript.module.css). */
 const COLUMN_GAP = '12px';
+/** The steps that are not under way and did not get done. */
+const NOT_DONE = { pending: CircleDashed, skipped: CircleSlash, failed: CircleX } as const;
 
 function StatusMark({ status }: { status: PlanItem['status'] }) {
   const { t } = useTranslation();
@@ -26,9 +28,10 @@ function StatusMark({ status }: { status: PlanItem['status'] }) {
   if (status === 'in_progress') {
     return <span ref={stillWhenUnseen} className={styles.progress} role="img" aria-label={label} />;
   }
+  const Mark = NOT_DONE[status];
   return (
-    <span className={styles.pending} role="img" aria-label={label}>
-      <CircleDashed {...ICON_SM} />
+    <span className={styles[status]} role="img" aria-label={label}>
+      <Mark {...ICON_SM} />
     </span>
   );
 }

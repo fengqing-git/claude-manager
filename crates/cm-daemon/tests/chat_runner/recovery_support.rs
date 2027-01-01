@@ -162,11 +162,14 @@ pub async fn queue_after(tab: &mut ChatWatch, snapshot: &ChatSnapshot, wanted: &
     }
 }
 
+/// How often `text` was put into the box, without the looks at what it holds.
 pub fn fills(served: &Served, host: &str, text: &str) -> usize {
     let bytes = std::fs::read(served.run.bridge(host).join("commands.jsonl")).unwrap_or_default();
     parse_lines(&bytes)
         .iter()
-        .filter(|command| command["type"] == "fill_prompt" && command["text"] == text)
+        .filter(|command| {
+            command["type"] == "fill_prompt" && command["over"].is_null() && command["text"] == text
+        })
         .count()
 }
 

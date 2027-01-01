@@ -104,12 +104,26 @@ describe('who an account is signed in as, on its card', () => {
     expect(screen.queryByText('hello@example.net')).toBeNull();
   });
 
+  it.each(['signedInKey', 'ownService', 'ownServiceDown'] as const)(
+    'says of an account with Codex alone that it is signed in with an API (%s)',
+    async (which) => {
+      const alone = codexAlone(sampleInstance('personal'), which);
+      const { container, unmount } = renderWithProviders(<AccountSignIns view={alone} />);
+      dispose = unmount;
+      expect((await screen.findAllByText('用 API 登入'))[0]).toBeVisible();
+      expect(container.querySelector('p')).toHaveAttribute('data-signed-in');
+      expect(screen.queryByText(/尚未|不確定|重新登入/)).toBeNull();
+    },
+  );
+
   it.each([
     ['signedOut', '尚未登入'],
     ['leftBehind', '需要重新登入 Codex'],
     ['installing', '正在安裝'],
     ['serverFailed', '已安裝'],
-    ['signedInKey', '用 API 金鑰登入'],
+    ['signedInKey', '用 API 登入'],
+    ['ownService', '用 API 登入'],
+    ['ownServiceDown', '用 API 登入'],
   ] as const)('says how Codex stands where it names nobody (%s)', async (which, said) => {
     await show(which);
     expect(lines()).toEqual(['Claude: hello@example.net', `Codex: ${said}`]);

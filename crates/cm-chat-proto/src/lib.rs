@@ -28,6 +28,7 @@ mod lenient;
 pub mod limits;
 mod list;
 mod provider;
+mod provider_block;
 mod redact;
 mod request;
 mod rights;
@@ -68,6 +69,7 @@ pub use list::{
     ChatListPage, ChatListQuery, ItemTextPage, ItemTextQuery, MarkChatSeen,
 };
 pub use provider::Provider;
+pub use provider_block::{ProviderBlock, ProviderTrouble};
 pub use redact::{StreamRedaction, sees_desktop_fields};
 pub use request::{RequestError, ViewerRequest, parse_request};
 pub use rights::is_slash_command;

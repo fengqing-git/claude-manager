@@ -16,6 +16,7 @@ const facts = (patch: Partial<ConversationFacts> = {}): ConversationFacts => ({
   hasTranscript: true,
   isPinned: false,
   tab: null,
+  hasTerminalBeside: false,
   hasOpenSubSessions: false,
   tabCount: 2,
   isAccountRunning: true,
@@ -66,6 +67,16 @@ describe('a conversation’s menu', () => {
       ['reveal', 'copyPath', 'copySession'],
       ['close', 'closeWithSubSessions', 'closeOthers'],
       ['delete'],
+    ]);
+  });
+
+  it('closes the terminal alone where it goes on in one beside its chat', () => {
+    const beside = facts({ tab: 'live', hasTerminalBeside: true, hasOpenSubSessions: true });
+    expect(names(conversationGroups(beside)).at(-2)).toEqual([
+      'close',
+      'closeTerminal',
+      'closeWithSubSessions',
+      'closeOthers',
     ]);
   });
 

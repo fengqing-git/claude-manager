@@ -68,6 +68,16 @@ fn share_links_and_url_credentials_and_queries_go() {
 }
 
 #[test]
+fn both_kinds_of_google_keys_are_masked() {
+    let key = "Zz9Yy8Xx7Ww6Vv5Uu4Tt3Ss2Rr1Qq0Pp-_Oo";
+    for begins in ["AIza", "AQ."] {
+        let (output, _) = clean(&format!("agy says {begins}{key} was refused\n"));
+        assert!(!output.contains(key), "{output}");
+        assert!(output.contains("was refused"), "{output}");
+    }
+}
+
+#[test]
 fn tokens_and_secret_fields_are_masked() {
     let input = concat!(
         "Authorization: Bearer abcDEF123456.ghiJKL789\n",

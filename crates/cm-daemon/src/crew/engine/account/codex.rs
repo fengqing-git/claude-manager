@@ -179,4 +179,4 @@ pub(in crate::crew) fn of_ended(
 
 #[cfg(test)]
 #[path = "codex_tests.rs"]
-mod tests;
+pub(super) mod tests;

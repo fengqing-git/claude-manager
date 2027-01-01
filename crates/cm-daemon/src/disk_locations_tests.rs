@@ -45,6 +45,7 @@ pub(super) async fn account(locations: &DiskLocations, place: Option<DiskLocatio
         disk_location: place,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
         created_at: Timestamp::UNIX_EPOCH,
     };
     locations

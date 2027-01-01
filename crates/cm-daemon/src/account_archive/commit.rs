@@ -248,6 +248,7 @@ pub(super) fn apply_for(
     if manifest.instance.has_codex {
         crate::codex::save_left_behind(&mut staged, id)?;
     }
+    crate::providers::accounts::save_left_behind(&mut staged, &manifest.instance)?;
     let stage = stage.keep();
     write_journal(&stage, &journal)?;
     let outcome = (|| {

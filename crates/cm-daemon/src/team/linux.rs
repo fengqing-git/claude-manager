@@ -7,7 +7,10 @@ use std::time::Duration;
 
 use cm_instance::ClearedScratch;
 use cm_model::{FolderId, InstanceId, Provider, SessionId};
-use cm_proto::{ClientKind, InstanceState, Program, SessionKind, SetupState, TerminalEnv};
+use cm_proto::{
+    ClaudeEngineStanding, ClaudeEngines, ClaudeSignInKind, ClientKind, InstanceState, Program,
+    SessionKind, SetupState, TerminalEnv,
+};
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 use tokio::sync::mpsc;
@@ -62,6 +65,17 @@ pub(crate) trait Linux: Send + Sync + 'static {
     /// (`InstanceStatus::sign_in_ended`): nothing works there until someone signs in again.
     fn is_sign_in_ended(&self, account: InstanceId) -> bool;
 
+    /// Claude Code in the account's Linux works with an API, paid for by use: it has no usage
+    /// limits, and what was read of an account signed in there before says nothing of it.
+    fn is_paid_by_use(&self, _account: InstanceId) -> bool {
+        false
+    }
+
+    /// Claude Code in the account's Linux was read to work with a plan (`works_with_plan`).
+    fn is_on_plan(&self, _account: InstanceId) -> bool {
+        false
+    }
+
     /// The account's seat is reported to its organisation (`InstanceStatus::monitored`): the
     /// crew board routes nothing to it by itself (`docs/crew-board.md`).
     fn is_monitored(&self, _account: InstanceId) -> bool {
@@ -77,8 +91,8 @@ pub(crate) trait Linux: Send + Sync + 'static {
         None
     }
 
-    /// The MCP connections the account's conversations hold open now; none while its Linux
-    /// does not run.
+    /// How many of the account's places for MCP connections (`mcp::limits::MAX_CONNECTIONS`) its
+    /// conversations hold, or this computer could start no program for.
     fn mcp_connections(&self, account: InstanceId) -> usize;
 
     /// Has the account read again who Claude Code is signed in as: one of its runs failed
@@ -118,6 +132,16 @@ pub(crate) trait Linux: Send + Sync + 'static {
     fn host_memory(&self) -> Option<super::scheduler::host::HostMemory> {
         None
     }
+}
+
+/// Whether Claude Code's own sign-in is a subscription's, as it was read: one that may be anything
+/// (`ClaudeSignInKind::Unsure`) or that does not work says nothing of a plan.
+pub(crate) fn works_with_plan(engines: &ClaudeEngines) -> bool {
+    engines.cli.state == ClaudeEngineStanding::Ready
+        && matches!(
+            engines.cli.sign_in_kind,
+            None | Some(ClaudeSignInKind::Token)
+        )
 }
 
 /// Most of `/usage`'s output read, and how long it may take.
@@ -180,6 +204,27 @@ impl Linux for Accounts {
         self.daemon()
             .and_then(|daemon| daemon.instances.get(account))
             .is_some_and(|handle| handle.with_status(|status| status.sign_in_ended))
+    }
+
+    fn is_paid_by_use(&self, account: InstanceId) -> bool {
+        self.daemon()
+            .and_then(|daemon| daemon.instances.get(account))
+            .is_some_and(|handle| {
+                handle.with_status(|status| {
+                    status
+                        .engines
+                        .as_deref()
+                        .is_some_and(|engines| engines.cli.is_api())
+                })
+            })
+    }
+
+    fn is_on_plan(&self, account: InstanceId) -> bool {
+        self.daemon()
+            .and_then(|daemon| daemon.instances.get(account))
+            .is_some_and(|handle| {
+                handle.with_status(|status| status.engines.as_deref().is_some_and(works_with_plan))
+            })
     }
 
     fn is_monitored(&self, account: InstanceId) -> bool {

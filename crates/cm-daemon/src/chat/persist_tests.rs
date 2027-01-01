@@ -7,6 +7,7 @@ use cm_proto::chat::{ChatImage, ImageType, PermissionModeId};
 use super::*;
 use crate::chat::launch::claude_args;
 use crate::chat::runner::config::{SavedImage, WorktreeBase, WorktreeLaunch};
+use crate::chat_host::fixture;
 use crate::mcp::codex::Conversations;
 
 const SESSION: &str = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
@@ -37,6 +38,7 @@ fn saved() -> SavedConversation {
         }],
         is_held: false,
         is_handed: false,
+        in_vain: 0,
     }];
     SavedConversation::new(&config)
 }
@@ -161,6 +163,67 @@ fn a_switch_that_waits_is_kept_and_one_in_words_unknown_here_let_go_alone() {
     assert_eq!((read.switch, read.queue), (None, kept.queue));
 }
 
+fn copied() -> AccountCopy {
+    AccountCopy {
+        from: SESSION.into(),
+        session: NEXT.into(),
+        made_title: Some("第一則 (Branch)".into()),
+    }
+}
+
+#[test]
+fn a_copy_on_its_way_is_kept_and_one_that_names_no_other_session_let_go_alone() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let file = dir.path().join(FILE);
+    let mut kept = saved();
+    save(dir.path(), &kept).unwrap();
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("copied"));
+    kept.copied = vec![copied()];
+    save(dir.path(), &kept).unwrap();
+    let config = load(dir.path()).unwrap().resume_config().unwrap();
+    assert_eq!(config.copied, [copied()]);
+    assert_eq!(SavedConversation::new(&config).copied, [copied()]);
+
+    let mut written = serde_json::to_value(&kept).unwrap();
+    let mut read = |copied: serde_json::Value| {
+        written["copied"] = copied;
+        std::fs::write(&file, written.to_string()).unwrap();
+        load(dir.path()).unwrap()
+    };
+    let whole = serde_json::to_value(copied()).unwrap();
+    for odd in [
+        serde_json::json!({"from": "../notes", "session": NEXT}),
+        serde_json::json!({"from": SESSION, "session": SESSION}),
+    ] {
+        let read = read(serde_json::json!([odd, whole]));
+        assert_eq!(read.copied, [copied()], "{odd}");
+    }
+    let read = read(serde_json::json!({"later": true}));
+    assert!(read.copied.is_empty());
+    assert_eq!(read.queue, kept.queue);
+}
+
+/// What is told elsewhere of a conversation waits for this: a restart then goes on with it.
+#[tokio::test]
+async fn says_when_what_it_kept_last_is_on_disk() {
+    let fixture = fixture::empty();
+    let host = &fixture.host;
+    std::fs::create_dir_all(&host.folder).unwrap();
+    let (persister, _flushed) = Persister::start(Arc::clone(host));
+    let mut last = saved();
+    persister.save(last.clone());
+    let held = host.saving.lock().await;
+    last.copied = vec![copied()];
+    persister.save(last.clone());
+    let mut written = Box::pin(persister.kept().wait());
+    let soon = std::time::Duration::from_millis(50);
+    let early = tokio::time::timeout(soon, &mut written).await;
+    assert!(early.is_err(), "nothing can be written yet");
+    drop(held);
+    written.await;
+    assert_eq!(load(&host.folder), Some(last));
+}
+
 #[test]
 fn a_message_taken_back_is_kept_by_its_key_and_an_older_file_has_none() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -224,6 +287,7 @@ fn reads_back_more_of_the_longest_messages_than_a_queue_takes() {
             images: Vec::new(),
             is_held: false,
             is_handed: false,
+            in_vain: 0,
         })
         .collect();
     save(dir.path(), &kept).unwrap();

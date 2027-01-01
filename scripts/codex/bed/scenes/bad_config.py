@@ -59,6 +59,16 @@ def heard(client, method="thread/start", **params):
     return "the settings are broken" if error["message"].startswith("failed to load configuration: ") else error
 
 
+def reads(client):
+    """Whether it can read its settings; if not, whether it says so in the words the app knows."""
+    error = client.ask("config/read", {"includeLayers": False}).get("error")
+    if not error:
+        return "it reads them"
+    known = ("failed to read configuration layers", "invalid configuration",
+             "failed to resolve feature override precedence")
+    return "the settings are broken" if error["message"].startswith(known) else error
+
+
 def tells(client, *methods):
     return all("result" in client.ask(method, {}) for method in methods)
 
@@ -78,7 +88,7 @@ for number, (title, words) in enumerate(CASES.items(), 1):
     s.check("the open conversation goes on", turn and turn["status"] == "completed")
     s.same("what a new one hears", heard(a), opens)
     s.check("who is signed in and the models are told all the same", tells(a, "account/read", "model/list"))
-    a.ask("config/read", {"includeLayers": False})
+    s.same("what it says of the settings", reads(a), "it reads them" if title == FINE else opens)
     stop(program)
     program, client = start(f"n{number}")
     if client is None:

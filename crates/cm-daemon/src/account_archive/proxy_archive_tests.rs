@@ -272,6 +272,7 @@ fn a_saved_node_is_exported_with_its_secret() {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::now(),
         })
         .unwrap();

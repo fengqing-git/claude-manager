@@ -97,7 +97,7 @@ pub(super) fn spawn(
             instructions: settings::instructions(&config),
         },
     );
-    let chain = config
+    let chain: Vec<ChatRef> = config
         .chain
         .iter()
         .map(|session| ChatRef {
@@ -110,11 +110,13 @@ pub(super) fn spawn(
         host: host.id.clone(),
         is_linked: false,
         stuck: None,
+        asks_whose: false,
         last_words: None,
         is_compacting: false,
+        is_relaunching: false,
         is_cleared: false,
         chat: chat.clone(),
-        chain: Vec::new(),
+        chain: chain.clone(),
         epoch: conversation.log().epoch().to_owned(),
         status: shown_status.clone(),
         but_for_own_card: None,

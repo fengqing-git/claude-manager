@@ -14,6 +14,7 @@ use jiff::Timestamp;
 use super::card::{Card, Owner, account};
 use super::chats::{label_speaks_against, shown_label, sign_in};
 use super::sight::About;
+use super::stopped::{cards_of, stops_of};
 use super::{allow, text};
 
 /// What is known around an item, as it stands now.
@@ -84,7 +85,7 @@ fn question(item: &CrewInboxItem, around: &Around) -> Card {
         let worker = around.task.as_ref().map(|task| &task.worker);
         let body = match worker.and_then(TeamMemberRef::provider) {
             // It has no terminal.
-            Some(Provider::Codex) => DeskNoticeBody::Waits {
+            Some(Provider::Codex | Provider::Antigravity) => DeskNoticeBody::Waits {
                 what: CrewInboxKind::ChatCard,
                 text: None,
             },
@@ -347,7 +348,10 @@ pub(super) fn trouble(
 ) -> Card {
     let instance = worker.account();
     if let (Some(instance), CrewProblem::SignedOut) = (instance, problem) {
-        return sign_in(instance, worker.provider().unwrap_or_default(), at, None);
+        let provider = worker.provider().unwrap_or_default();
+        // The crew says so of a refused key too, which signing in does not mend.
+        let told_by = stops_of(instance, provider);
+        return sign_in(instance, provider, at, None).unless_told_by(told_by);
     }
     let source = DeskNoticeSource {
         account: instance.map(account),
@@ -358,7 +362,11 @@ pub(super) fn trouble(
         }),
         ..DeskNoticeSource::default()
     };
-    down(worker_id(worker), worker.provider(), problem, detail, at).of(source, About::default())
+    let told_by = instance.zip(worker.provider());
+    let told_by = told_by.map(|(instance, provider)| cards_of(instance, provider));
+    down(worker_id(worker), worker.provider(), problem, detail, at)
+        .of(source, About::default())
+        .unless_told_by(told_by.unwrap_or_default())
 }
 
 fn down(

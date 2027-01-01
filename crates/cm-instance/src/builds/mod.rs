@@ -15,6 +15,7 @@
 //!   an earlier version wrote there is taken away.
 //! - Codex has the same hooks in its managed settings ([`codex_hooks`]), `codex` in a terminal
 //!   too. What its commands may use together is up to its service (`codex/service.rs`).
+//! - agy has a hook in the app's own plugin, which keeps plan mode as well ([`agy`]).
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -28,6 +29,10 @@ use serde_json::{Map, Value, json};
 use crate::error::{InstanceError, Result};
 use crate::machine::Machine;
 use crate::runtime::Inner;
+
+pub(crate) mod agy;
+#[cfg(all(test, unix))]
+mod agy_tests;
 
 const INSTALL: &str = include_str!("install.py");
 const GUARD: &str = include_str!("guard.py");

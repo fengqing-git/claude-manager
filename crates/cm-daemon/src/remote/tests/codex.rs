@@ -52,7 +52,7 @@ fn of_codexs(account: InstanceId, state: ConversationState) -> ChatListEntry {
     listed
 }
 
-fn start(account: InstanceId, key: &str, more: Value) -> Value {
+pub(super) fn start(account: InstanceId, key: &str, more: Value) -> Value {
     let mut start = json!({"account": account, "folder": "f-app", "key": key, "text": "hi"});
     let more = more.as_object().unwrap().clone();
     start.as_object_mut().unwrap().extend(more);
@@ -60,13 +60,13 @@ fn start(account: InstanceId, key: &str, more: Value) -> Value {
 }
 
 /// What the apps from before Codex say is done at the computer.
-fn at_the_computer() -> Result<Value, ApiError> {
+pub(super) fn at_the_computer() -> Result<Value, ApiError> {
     Err(ApiError::Busy {
         reason: BusyReason::InTerminal,
     })
 }
 
-fn unsupported(what: &str) -> Result<Value, ApiError> {
+pub(super) fn unsupported(what: &str) -> Result<Value, ApiError> {
     Err(ApiError::Unsupported {
         what: what.to_owned(),
     })
@@ -274,9 +274,9 @@ async fn the_speeds_of_a_model_are_told_and_picked_where_the_phone_knows_codex()
     }
 }
 
-const TOKENS: [&str; 2] = ["The old one", "A new one"];
+pub(super) const TOKENS: [&str; 2] = ["The old one", "A new one"];
 
-fn asks_for_a_token(is_secret: bool, options: &[&str]) -> WaitingCard {
+pub(super) fn asks_for_a_token(is_secret: bool, options: &[&str]) -> WaitingCard {
     WaitingCard {
         id: "request-1".to_owned(),
         card: Card {
@@ -505,7 +505,7 @@ impl Api {
             .await
     }
 
-    async fn notified_of_one_with(
+    pub(super) async fn notified_of_one_with(
         &mut self,
         provider: Provider,
         whose: InstanceId,

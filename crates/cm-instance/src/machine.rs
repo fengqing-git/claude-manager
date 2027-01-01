@@ -19,6 +19,7 @@ use crate::desktop::{DESKTOP_END_LIMIT, OpenDesktops};
 use crate::error::{InstanceError, Result};
 use crate::guest_queries::QueryHelper;
 use crate::lifecycle;
+use crate::mcp_connections::McpConnections;
 use crate::runtime::Inner;
 use crate::spec::{Project, StopMode};
 use crate::store::UserRecord;
@@ -86,6 +87,7 @@ pub(crate) struct Machine {
     pub shares: Arc<dyn FileShareProvider>,
     link: Mutex<Option<LinkHandle>>,
     client: Mutex<Option<GuestClient>>,
+    pub mcp: McpConnections,
     auth: GuestAuth,
     pub user: UserRecord,
     run: watch::Receiver<VmRun>,
@@ -128,6 +130,7 @@ impl Machine {
             shares: parts.shares,
             link: Mutex::new(Some(parts.link)),
             client: Mutex::new(None),
+            mcp: McpConnections::default(),
             auth: parts.auth,
             user: parts.user,
             run,
@@ -160,7 +163,7 @@ impl Machine {
         &self.auth
     }
 
-    /// The SSH connection, if it is up.
+    /// The SSH connection that all but MCP connections share, if it is up.
     pub(crate) fn client(&self) -> Option<GuestClient> {
         self.client
             .lock()

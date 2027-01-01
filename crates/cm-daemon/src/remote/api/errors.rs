@@ -4,6 +4,7 @@
 use cm_chat_proto::limits::cut_bytes;
 use cm_chat_proto::{
     CannotStart, CodexBlock, CodexProblem, EngineBlock, EngineId, EngineObstacle, EngineStanding,
+    ProviderBlock, ProviderTrouble,
 };
 use cm_model::Provider;
 use cm_proto::ErrorCode;
@@ -13,7 +14,7 @@ use cm_remote::api::{ApiError, BusyReason, Missing, OpenPlace, mask_email};
 const SERVER_NAME_BYTES: usize = 128;
 
 /// [`to_phone`] for what was asked of `account`: a sign-in of its own that waits for the person
-/// is named, and so is what keeps its Codex from it.
+/// is named, and so is what keeps another of its agents from it.
 pub(crate) fn to_phone_of(
     error: &cm_proto::ApiError,
     account: cm_chat_proto::InstanceId,
@@ -23,6 +24,9 @@ pub(crate) fn to_phone_of(
     }
     if let Some(block) = codex_block(error, account) {
         return ApiError::CodexBlocked { block };
+    }
+    if let Some(block) = provider_block(error, account) {
+        return ApiError::ProviderBlocked { block };
     }
     match to_phone(error) {
         // Some errors name the account in words of the computer's.
@@ -71,7 +75,7 @@ pub(super) fn codex_block(
 ) -> Option<CodexBlock> {
     let problem = match error.code {
         ErrorCode::CodexNotInstalled => CodexProblem::NotInstalled,
-        ErrorCode::ProviderMissing if missing_provider(error) == Some(Provider::Codex) => {
+        ErrorCode::ProviderMissing if named_provider(error) == Some(Provider::Codex) => {
             CodexProblem::NotInstalled
         }
         ErrorCode::CodexSignedOut => CodexProblem::SignedOut,
@@ -88,11 +92,41 @@ pub(super) fn codex_block(
     })
 }
 
-/// Whom the account does not have, as a `provider_missing` names it.
-fn missing_provider(error: &cm_proto::ApiError) -> Option<Provider> {
+/// What keeps one of `account`'s other agents from a conversation, when that is what `error` says;
+/// none of its words.
+pub(super) fn provider_block(
+    error: &cm_proto::ApiError,
+    account: cm_chat_proto::InstanceId,
+) -> Option<ProviderBlock> {
+    let provider = match named_provider(error)? {
+        Provider::Claude | Provider::Codex => return None,
+        provider @ Provider::Antigravity => cm_proto::provider::wire(provider),
+    };
+    let problem = match error.code {
+        ErrorCode::ProviderMissing | ErrorCode::ProviderNotInstalled => {
+            ProviderTrouble::NotInstalled
+        }
+        ErrorCode::ProviderSignedOut => ProviderTrouble::SignedOut,
+        ErrorCode::ProviderKeyRefused => ProviderTrouble::KeyRefused,
+        ErrorCode::ProviderSuspended => ProviderTrouble::Suspended,
+        ErrorCode::ProviderQuotaReached => ProviderTrouble::QuotaReached,
+        ErrorCode::ProviderSettingsBroken => ProviderTrouble::SettingsBroken,
+        ErrorCode::ProviderFolderNotTrusted => ProviderTrouble::FolderNotTrusted,
+        ErrorCode::ProviderFailed => ProviderTrouble::Failed,
+        _ => return None,
+    };
+    Some(ProviderBlock {
+        account,
+        provider,
+        problem,
+    })
+}
+
+/// Whose agent `error` is about, by either of its names.
+fn named_provider(error: &cm_proto::ApiError) -> Option<Provider> {
     let name = error.param("provider")?;
     let mut all = Provider::ALL.into_iter();
-    all.find(|provider| provider.name() == name)
+    all.find(|provider| provider.name() == name || provider.as_str() == name)
 }
 
 /// What its account's Linux lacked for a conversation to start, when that is what `error` says.
@@ -114,6 +148,9 @@ pub(super) fn to_phone_of_a_read(
 ) -> ApiError {
     if let Some(block) = codex_block(error, account) {
         return ApiError::CodexBlocked { block };
+    }
+    if let Some(block) = provider_block(error, account) {
+        return ApiError::ProviderBlocked { block };
     }
     match error.code {
         ErrorCode::GuestUnreachable => ApiError::Busy {
@@ -174,8 +211,14 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
         },
         // It is brought back at the computer alone.
         ErrorCode::CodexConversationArchived => ApiError::ChatArchived,
-        ErrorCode::CodexConversationMissing => ApiError::NotFound {
-            what: Missing::Conversation,
+        ErrorCode::CodexConversationMissing | ErrorCode::ProviderConversationMissing => {
+            ApiError::NotFound {
+                what: Missing::Conversation,
+            }
+        }
+        // The computer alone asks the person whether it may work there.
+        ErrorCode::ProviderFolderNotTrusted => ApiError::Busy {
+            reason: BusyReason::InTerminal,
         },
         ErrorCode::ProviderMissing => ApiError::Invalid {
             field: "provider".to_owned(),
@@ -237,6 +280,8 @@ fn is_name(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use cm_remote::api::KnownProviders;
+
     use super::*;
 
     #[test]
@@ -487,6 +532,31 @@ mod tests {
         assert_eq!(in_two_ways("tools").as_deref(), Some("tools"));
         let long = in_two_ways(&"x".repeat(2 * SERVER_NAME_BYTES));
         assert_eq!(long.unwrap().len(), SERVER_NAME_BYTES);
+    }
+
+    /// Which folder stays at the computer, where the person is asked about it. A phone that does
+    /// not know whose agent it is hears that this is done there.
+    #[test]
+    fn a_folder_the_person_has_not_allowed_yet_is_no_fault_of_the_apps() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let asked = cm_proto::ApiError::new(ErrorCode::ProviderFolderNotTrusted, "/home/me/app")
+            .with_param("folder", "/home/me/app");
+        let at_the_computer = ApiError::Busy {
+            reason: BusyReason::InTerminal,
+        };
+        assert_eq!(to_phone_of(&asked, account), at_the_computer);
+        let named = asked.with_param("provider", Provider::Antigravity.as_str());
+        let told = to_phone_of(&named, account);
+        let block = ProviderBlock {
+            account,
+            provider: cm_proto::provider::wire(Provider::Antigravity),
+            problem: ProviderTrouble::FolderNotTrusted,
+        };
+        assert_eq!(told, ApiError::ProviderBlocked { block });
+        assert!(!told.to_remote().message.contains("/home"));
+        for older in KnownProviders::FEWER {
+            assert_eq!(told.clone().for_known(older), at_the_computer);
+        }
     }
 
     #[test]

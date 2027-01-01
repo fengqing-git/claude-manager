@@ -1,12 +1,13 @@
 import { RotateCcw } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { showToast } from '@/ui/Toast';
-import type { Draft } from '../branch/branchActions';
+import type { ReadDraft } from '../branch/branchActions';
+import { tellNotBranched } from '../branch/notBranched';
 import { useChatStore } from '../chatStore';
 import { ChatButton } from '../kit/ChatButton';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
 import { ICON } from '../kit/icons';
+import { useAgentName } from '../tabProvider';
 import styles from './RewindFollowUp.module.css';
 import { promptExcerpt } from './RewindMenu';
 import { useRunningTasks } from './RewindQuestion';
@@ -22,7 +23,7 @@ export function RewindFollowUp({
   onClosed,
 }: {
   tabId: string;
-  readDraft: () => Draft | null;
+  readDraft: ReadDraft;
   /** Where the keyboard goes when it is put away. */
   onClosed: () => void;
 }) {
@@ -30,6 +31,7 @@ export function RewindFollowUp({
   const text = useId();
   const point = useChatStore((state) => state.chats[tabId]?.pendingRewind ?? null);
   const runningTasks = useRunningTasks(tabId);
+  const name = useAgentName(tabId);
   const [isWorking, setIsWorking] = useState(false);
   const [confirmsTasks, setConfirmsTasks] = useState(false);
   if (!point) return null;
@@ -37,13 +39,7 @@ export function RewindFollowUp({
   const finish = async () => {
     setIsWorking(true);
     try {
-      if ((await finishRewind(tabId, readDraft())) === 'failed') {
-        showToast({
-          title: t('chat.branch.failed'),
-          description: t('chat.branch.failedLead'),
-          tone: 'warn',
-        });
-      }
+      tellNotBranched(await finishRewind(tabId, readDraft), t);
     } finally {
       setIsWorking(false);
     }
@@ -79,7 +75,7 @@ export function RewindFollowUp({
       <ConfirmDialog
         isOpen={confirmsTasks}
         title={t('chat.branch.rewindTitle')}
-        body={t('chat.branch.rewindBody', { count: runningTasks })}
+        body={t('chat.branch.rewindBody', { count: runningTasks, name })}
         confirmLabel={t('chat.branch.rewindConfirm')}
         isDanger
         onOpenChange={setConfirmsTasks}

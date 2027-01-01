@@ -64,14 +64,14 @@ impl Crew {
             if task.live.run.as_ref().map(|found| found.id) != Some(run) {
                 return;
             }
-            let (was_ending, sign_in) = match task.live.run.take() {
+            let (was_ending, sign_in, is_on_plan) = match task.live.run.take() {
                 Some(run) => {
                     if run.is_accepted && !run.is_replaced {
                         task.live.last = Some(run.sign_in.clone());
                     }
-                    (run.is_ending, run.sign_in)
+                    (run.is_ending, run.sign_in, run.is_on_plan)
                 }
-                None => (false, SignIn::from(&task.worker)),
+                None => (false, SignIn::from(&task.worker), false),
             };
             // What it was given and did not read waits for the next run.
             for message in &mut task.live.unread {
@@ -95,9 +95,9 @@ impl Crew {
             {
                 found.text = framed;
             }
-            (task.state, sign_in, was_ending)
+            (task.state, sign_in, was_ending, is_on_plan)
         };
-        let (state, sign_in, was_ending) = found;
+        let (state, sign_in, was_ending, is_on_plan) = found;
         self.grants.revoke_task(id);
         self.flush_transcript(id).await;
         tracing::debug!(task = id, end = name(&end), "a run of the crew ended");
@@ -114,7 +114,7 @@ impl Crew {
         // What an end says of its worker holds whatever became of the task.
         match &end {
             End::Limit { until, detail } if !was_ending => {
-                self.limited(id, &sign_in, *until, detail).await;
+                self.limited(id, &sign_in, *until, detail, is_on_plan).await;
             }
             End::Unavailable { problem, detail } if !was_ending => {
                 self.unavailable(id, &sign_in, *problem, detail).await;
@@ -318,11 +318,13 @@ impl Crew {
         sign_in: &SignIn,
         until: Option<Timestamp>,
         detail: &str,
+        is_of_plan: bool,
     ) {
         let detail = shown(detail);
         // A reset that passed is none to wait for: what it resumed would only be limited again.
         let until = until.filter(|until| *until > Timestamp::now() + SOON);
-        self.worker_limited(sign_in, until, &detail).await;
+        self.worker_limited(sign_in, until, &detail, is_of_plan)
+            .await;
         if self.is_working(id) {
             let _ = self.apply(id, Event::Wait).await;
             self.note(id, CrewEventKind::Rested, None, Some(detail))

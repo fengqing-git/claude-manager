@@ -18,6 +18,9 @@ export const TAKE_OVER: Capability = 'takeOver';
 /** Conversations with Codex: the daemon says it runs them only to an app that says it shows them. */
 export const CODEX: Capability = 'codex';
 
+/** Those with Antigravity, in the same way. */
+export const ANTIGRAVITY: Capability = 'antigravity';
+
 /** What a desktop tab can do beyond the base contract. */
 export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   'images',
@@ -35,6 +38,7 @@ export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   RETRY,
   TAKE_OVER,
   CODEX,
+  ANTIGRAVITY,
 ];
 
 export interface ChatContract {

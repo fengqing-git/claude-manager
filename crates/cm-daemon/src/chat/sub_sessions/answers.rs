@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use cm_chat::translate::SubSessionOutcome;
 use cm_chat::wire::{BridgeCommand, Decision};
+use cm_chat_proto::Timestamp;
 use serde_json::{Map, Value};
 
 use super::calls::Answered;
@@ -119,15 +120,19 @@ async fn failed_switch(live: &Live) -> Option<String> {
 }
 
 /// A sub-session's turn ended, or the sub-session itself did: its parent hears of it, once it can
-/// take a message.
+/// take a message. `heard_by` is the one that heard of it then.
 pub(super) async fn report_turn(
     rules: &SubSessions,
     live: &Arc<Live>,
     outcome: TurnOutcome,
     reply: Option<(String, String, bool)>,
+    heard_by: Option<String>,
 ) {
     let now = live.runner.status().borrow().clone();
-    if now.parent.is_none() {
+    let is_sub_session = rules
+        .service()
+        .is_some_and(|service| family::parent_session(&service, live, &now).is_some());
+    if !is_sub_session && heard_by.is_none() {
         return;
     }
     let reply = match reply {
@@ -142,6 +147,7 @@ pub(super) async fn report_turn(
         reply,
         switch: failed_switch(live).await,
         agent: None,
+        at: Some(Timestamp::now()),
     };
-    delivery::post_to_parent(rules, live, &now, report);
+    delivery::post_to_parent(rules, live, &now, report, heard_by);
 }

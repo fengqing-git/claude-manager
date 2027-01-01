@@ -23,6 +23,7 @@ fn engine(state: ClaudeEngineStanding, email: &str) -> ClaudeEngineState {
         email: Some(email.to_owned()),
         authorized_as: None,
         organization: None,
+        sign_in_kind: None,
     }
 }
 
@@ -69,6 +70,8 @@ fn the_second_place_is_read_only_while_conversations_can_work_there() {
             is_one_sign_in,
             second_email: None,
             desktop_sign_in: None,
+            terminal_sign_in: None,
+            api_key: None,
         };
         let status = InstanceStatus {
             engines: Some(Box::new(engines)),

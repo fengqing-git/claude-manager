@@ -39,6 +39,19 @@ pub enum ExportFound<'a> {
     ClaudeSignIn(Option<&'a str>),
     /// How many folders of `codex --worktree` hold files, which the copy leaves out; never 0.
     CodexWorktrees(u32),
+    /// How many worktrees agy made for its subagents hold files; never 0.
+    AgyWorktrees(u32),
+    /// The sign-in to somebody's own agy ([`WhoseAgy::Theirs`]), in the keyring or in a file.
+    AgySignInGoesAlong,
+}
+
+/// Whose agy is in the account's Linux, if there is one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhoseAgy {
+    /// The app's, or it was: its sign-in, conversations and worktrees stay behind.
+    Ours,
+    /// The app never put one there: what is of agy goes along, as all else of the person's does.
+    Theirs,
 }
 
 /// Asked of each thing found whether the copy may be made; nothing is copied before it answers.
@@ -73,6 +86,7 @@ pub(crate) async fn run(
     workspace: PathBuf,
     cancel: &CancellationToken,
     progress: Option<ExportProgress>,
+    agy: WhoseAgy,
     gate: ExportGate<'_>,
 ) -> Result<ExportedDisk> {
     let _lifecycle = inner.lifecycle.lock().await;
@@ -91,13 +105,16 @@ pub(crate) async fn run(
     let mut plan = diagnostic::at("prepare-worker", plan)?;
     let copied = diagnostic::at(
         "copy-worker",
-        worker::copy(&inner, &plan, cancel, progress, gate).await,
+        worker::copy(&inner, &plan, cancel, progress, agy, gate).await,
     )
     // Asked before the worker's disk is removed, which would hide a disk that filled up.
     .map_err(|error| match error {
         InstanceError::CopyRestricted
         | InstanceError::CodexWorktreesLeftOut(_)
-        | InstanceError::CodexSignInInKeyring => error,
+        | InstanceError::CodexSignInInKeyring
+        | InstanceError::AgyWorktreesLeftOut(_)
+        | InstanceError::AgySignInInKeyring
+        | InstanceError::AgySignInGoesAlong => error,
         error if cancel.is_cancelled() || export_found_damaged_disk(&error) => error,
         error => plan.room.after_failure(error),
     });

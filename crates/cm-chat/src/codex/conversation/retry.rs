@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::CodexConversation;
 use super::emit::with_detail;
+use crate::codex::address::without_address;
 use crate::codex::wire::text;
 use crate::codex::words;
 
@@ -38,7 +39,7 @@ impl CodexConversation {
         if !self.goes_on(&main, turn) {
             return;
         }
-        let detail = text(error, "message").unwrap_or_default().to_owned();
+        let detail = without_address(text(error, "message").unwrap_or_default());
         if let Some(retrying) = &self.retrying {
             let (row, words) = (
                 retrying.row.clone(),

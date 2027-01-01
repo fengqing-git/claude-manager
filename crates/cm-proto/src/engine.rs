@@ -47,6 +47,43 @@ pub struct ClaudeEngines {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub desktop_sign_in: Option<DesktopSignIn>,
+    /// With `cli` not `ready`: what only a `claude` typed in a terminal works with, because it is
+    /// set where a terminal's shell alone reads it. No conversation can start with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub terminal_sign_in: Option<ClaudeSignInKind>,
+    /// The `ANTHROPIC_API_KEY` set for Claude Code is not one the person agreed to: it asks before
+    /// it works with one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub api_key: Option<ApiKeyAnswer>,
+}
+
+/// What the person answered when Claude Code asked whether to work with the key that is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ApiKeyAnswer {
+    /// Nothing yet. `cli` is `ready` with it: Claude Code asks as its next conversation starts.
+    Unasked,
+    /// No. `cli` is not `ready`: Claude Code has nothing else to work with.
+    Refused,
+    #[serde(other)]
+    Unknown,
+}
+
+/// What Claude Code works with where that is not an account it is signed in to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum ClaudeSignInKind {
+    /// An API, paid for by use: Anthropic's own, a gateway's or a cloud's.
+    Api,
+    /// The long-lived token of a subscription.
+    Token,
+    /// Something, though not what; a kind newer than this program reads as this too.
+    #[serde(other)]
+    Unsure,
 }
 
 /// How Claude Desktop is signed in where it named no account. Claude Code cannot be authorized for
@@ -81,6 +118,18 @@ pub struct ClaudeEngineState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub organization: Option<ClaudeOrganization>,
+    /// `cli`, `ready`: what it works with instead of an account. Absent with an account, and as
+    /// read by a version that did not tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub sign_in_kind: Option<ClaudeSignInKind>,
+}
+
+impl ClaudeEngineState {
+    /// Whether it is paid for by use: such a sign-in has no plan, and so no usage limits.
+    pub fn is_api(&self) -> bool {
+        self.sign_in_kind == Some(ClaudeSignInKind::Api)
+    }
 }
 
 /// An organization of Claude accounts, as Claude Code records the one it is signed in to.
@@ -340,6 +389,7 @@ mod tests {
             email: email.map(str::to_owned),
             authorized_as: None,
             organization: None,
+            sign_in_kind: None,
         }
     }
 
@@ -352,6 +402,8 @@ mod tests {
             is_one_sign_in: false,
             second_email: None,
             desktop_sign_in: None,
+            terminal_sign_in: None,
+            api_key: None,
         };
         let resolve = |choice, setting| engines.resolve(choice, setting);
         assert_eq!(
@@ -383,6 +435,8 @@ mod tests {
             is_one_sign_in: false,
             second_email: None,
             desktop_sign_in,
+            terminal_sign_in: None,
+            api_key: None,
         };
         let plain = json!({"cli": {"state": "signed_out"}, "desktop": {"state": "signed_out"}});
         for (known, word) in [
@@ -399,6 +453,70 @@ mod tests {
             let read: ClaudeEngines = serde_json::from_value(expected).unwrap();
             assert_eq!(read, sent);
         }
+    }
+
+    #[test]
+    fn what_claude_code_works_with_comes_beside_the_state_older_clients_take() {
+        for (kind, word) in [
+            (ClaudeSignInKind::Api, "api"),
+            (ClaudeSignInKind::Token, "token"),
+            (ClaudeSignInKind::Unsure, "unsure"),
+        ] {
+            let sent = ClaudeEngineState {
+                sign_in_kind: Some(kind),
+                ..state(ClaudeEngineStanding::Ready, None)
+            };
+            let shape = json!({"state": "ready", "signInKind": word});
+            assert_eq!(serde_json::to_value(&sent).unwrap(), shape);
+            let read: ClaudeEngineState = serde_json::from_value(shape).unwrap();
+            assert_eq!(read, sent);
+        }
+        let later = json!({"state": "ready", "signInKind": "passkey"});
+        let read: ClaudeEngineState = serde_json::from_value(later).unwrap();
+        assert_eq!(read.sign_in_kind, Some(ClaudeSignInKind::Unsure));
+        let out = state(ClaudeEngineStanding::SignedOut, None);
+        let engines = ClaudeEngines {
+            cli: out.clone(),
+            desktop: out,
+            auto: None,
+            is_one_sign_in: false,
+            second_email: None,
+            desktop_sign_in: None,
+            terminal_sign_in: Some(ClaudeSignInKind::Api),
+            api_key: None,
+        };
+        let shape = json!({
+            "cli": {"state": "signed_out"},
+            "desktop": {"state": "signed_out"},
+            "terminalSignIn": "api",
+        });
+        assert_eq!(serde_json::to_value(&engines).unwrap(), shape);
+        let read: ClaudeEngines = serde_json::from_value(shape).unwrap();
+        assert_eq!(read, engines);
+    }
+
+    #[test]
+    fn a_key_the_person_did_not_agree_to_comes_beside_the_state_older_clients_take() {
+        for (answer, word) in [
+            (ApiKeyAnswer::Unasked, "unasked"),
+            (ApiKeyAnswer::Refused, "refused"),
+        ] {
+            let shape = json!({
+                "cli": {"state": "ended"},
+                "desktop": {"state": "signed_out"},
+                "apiKey": word,
+            });
+            let read: ClaudeEngines = serde_json::from_value(shape.clone()).unwrap();
+            assert_eq!(read.api_key, Some(answer));
+            assert_eq!(serde_json::to_value(&read).unwrap(), shape);
+        }
+        let later = json!({
+            "cli": {"state": "ended"},
+            "desktop": {"state": "signed_out"},
+            "apiKey": "postponed",
+        });
+        let read: ClaudeEngines = serde_json::from_value(later).unwrap();
+        assert_eq!(read.api_key, Some(ApiKeyAnswer::Unknown));
     }
 
     #[test]

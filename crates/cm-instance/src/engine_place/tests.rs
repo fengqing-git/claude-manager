@@ -247,6 +247,113 @@ mod in_linux {
         );
     }
 
+    const LOCK: &str = ".claude.json.lock";
+
+    impl Home {
+        fn finish_first_start(&self) -> Value {
+            self.run(&json!({"action": "finishFirstStart", "place": "own", "check": false}))
+        }
+
+        /// What stands beside the folders of the home folder.
+        fn files(&self) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(self.0.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .filter(|name| name.starts_with(".claude."))
+                .collect();
+            names.sort();
+            names
+        }
+    }
+
+    #[test]
+    fn the_first_screens_are_over_and_the_rest_of_the_file_stays_to_the_letter() {
+        let done = "\n  \"hasCompletedOnboarding\": true";
+        for (before, after) in [
+            (None, format!("{{{done}\n}}\n")),
+            (Some("{}"), format!("{{{done}\n}}")),
+            (Some(" { } "), format!(" {{{done}\n }} ")),
+            (
+                Some("{\n  \"a\": 1.50,\n  \"b\": \"\\u4f60\\/\",\n  \"c\": 1e3\n}\n"),
+                format!("{{{done},\n  \"a\": 1.50,\n  \"b\": \"\\u4f60\\/\",\n  \"c\": 1e3\n}}\n"),
+            ),
+            // Another one's word, deeper in the file, is not Claude Code's.
+            (
+                Some(r#"{"projects":{"/w":{"hasCompletedOnboarding":false}}}"#),
+                format!(r#"{{{done},"projects":{{"/w":{{"hasCompletedOnboarding":false}}}}}}"#),
+            ),
+            // Signed out in a conversation or a terminal.
+            (
+                Some(r#"{"a" : [1, {"b": "}"}], "hasCompletedOnboarding" : false, "c":2.0}"#),
+                r#"{"a" : [1, {"b": "}"}], "hasCompletedOnboarding" : true, "c":2.0}"#.to_owned(),
+            ),
+        ] {
+            let home = Home::new();
+            if let Some(before) = before {
+                home.write(".claude.json", before);
+            }
+            assert_eq!(home.finish_first_start(), json!({"env": {}}), "{before:?}");
+            assert_eq!(home.text(".claude.json"), after, "{before:?}");
+            assert_eq!(mode(&home.path(".claude.json")), 0o600);
+            let written = std::fs::metadata(home.path(".claude.json")).unwrap();
+            home.finish_first_start();
+            let again = std::fs::metadata(home.path(".claude.json")).unwrap();
+            assert_eq!(written.modified().unwrap(), again.modified().unwrap());
+            assert_eq!(home.files(), [".claude.json"], "nothing is left beside it");
+        }
+    }
+
+    #[test]
+    fn a_file_nobody_can_read_or_that_is_being_written_is_left_alone() {
+        for broken in ["", "{\"a\":", "[]", "{\"a\":1} x"] {
+            let home = Home::new();
+            home.write(".claude.json", broken);
+            assert_eq!(home.finish_first_start(), json!({"refused": "config"}));
+            assert_eq!(home.text(".claude.json"), broken);
+            assert_eq!(home.files(), [".claude.json"]);
+        }
+        let home = Home::new();
+        home.write("elsewhere.json", "{}");
+        symlink(home.path("elsewhere.json"), home.path(".claude.json")).unwrap();
+        assert_eq!(home.finish_first_start(), json!({"refused": "config"}));
+        assert_eq!(home.text("elsewhere.json"), "{}");
+
+        let home = Home::new();
+        home.write(".claude.json", "{}");
+        std::fs::create_dir(home.path(LOCK)).unwrap();
+        assert_eq!(home.finish_first_start(), json!({"refused": "busy"}));
+        assert_eq!(home.text(".claude.json"), "{}");
+        assert_eq!(home.files(), [".claude.json", LOCK], "it is another's");
+        // Left by a Claude Code that was killed: it takes no notice of it either.
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        std::fs::File::open(home.path(LOCK))
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+        assert_eq!(home.finish_first_start(), json!({"env": {}}));
+        assert_eq!(home.json(".claude.json")["hasCompletedOnboarding"], true);
+        assert_eq!(home.files(), [".claude.json", LOCK]);
+    }
+
+    #[test]
+    fn what_another_claude_code_writes_meanwhile_is_kept() {
+        let home = Home::new();
+        home.write(".claude.json", "{}");
+        std::fs::create_dir(home.path(LOCK)).unwrap();
+        let answer = std::thread::scope(|scope| {
+            let ours = scope.spawn(|| home.finish_first_start());
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            home.write(".claude.json", r#"{"numStartups":7}"#);
+            std::fs::remove_dir(home.path(LOCK)).unwrap();
+            ours.join().unwrap()
+        });
+        assert_eq!(answer, json!({"env": {}}));
+        assert_eq!(
+            home.json(".claude.json"),
+            json!({"hasCompletedOnboarding": true, "numStartups": 7})
+        );
+    }
+
     #[test]
     fn a_folder_that_is_something_else_is_left_alone() {
         let home = Home::new();

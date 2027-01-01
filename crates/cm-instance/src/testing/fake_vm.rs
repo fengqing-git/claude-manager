@@ -110,6 +110,10 @@ impl Hypervisor for FakeHypervisor {
             refuses_shares: AtomicBool::new(false),
             usage_reads: AtomicUsize::new(0),
             connections: Mutex::new(Vec::new()),
+            asked_ssh: AtomicUsize::new(0),
+            stands_still: AtomicBool::new(false),
+            refuses_ssh: AtomicBool::new(false),
+            refused_ssh: AtomicUsize::new(0),
             os: Arc::clone(&self.os),
             host_key,
             client_key: seed.client_key,
@@ -184,11 +188,27 @@ pub struct FakeVm {
     pub refuses_shares: AtomicBool,
     /// How many times usage was read; each read finds the disk 1 MiB further on.
     pub usage_reads: AtomicUsize,
-    connections: Mutex<Vec<AbortHandle>>,
+    connections: Mutex<Vec<Connection>>,
+    /// How many connections to its sshd were asked for, whatever became of them.
+    pub asked_ssh: AtomicUsize,
+    /// New connections are answered only once this is over; those that are there live on.
+    pub stands_still: AtomicBool,
+    /// Its sshd takes no new connection; those that are there live on.
+    pub refuses_ssh: AtomicBool,
+    /// How many it refused so.
+    pub refused_ssh: AtomicUsize,
     pub os: Arc<Mutex<GuestOs>>,
     pub host_key: PrivateKey,
     pub client_key: PublicKey,
     pub user: String,
+}
+
+/// One SSH connection to Linux.
+struct Connection {
+    /// Carries its bytes: aborted, both ends find the connection broken. russh runs its server
+    /// on a task of its own, which does not end with the one that waits for it.
+    line: AbortHandle,
+    attached: Arc<AtomicUsize>,
 }
 
 impl FakeVm {
@@ -213,8 +233,24 @@ impl FakeVm {
     /// Every connection to Linux drops, as when its sshd restarts; new ones work.
     pub fn drop_connections(&self) {
         for connection in self.connections.lock().unwrap().drain(..) {
-            connection.abort();
+            connection.line.abort();
         }
+    }
+
+    /// Of the SSH connections that are up, the one made first at the front: how many
+    /// `cm-mcp attach` each carries.
+    pub fn attached(&self) -> Vec<usize> {
+        let mut connections = self.connections.lock().unwrap();
+        connections.retain(|connection| !connection.line.is_finished());
+        let attached = connections.iter();
+        attached
+            .map(|connection| connection.attached.load(Ordering::SeqCst))
+            .collect()
+    }
+
+    /// Breaks the connection at `index` of [`Self::attached`]; the others live on.
+    pub fn drop_connection(&self, index: usize) {
+        self.connections.lock().unwrap()[index].line.abort();
     }
 
     fn end(&self, event: Option<VmEvent>) {
@@ -416,6 +452,10 @@ impl GuestChannel for FakeGuestChannel {
             message: message.into(),
         };
         let vm = &self.0;
+        vm.asked_ssh.fetch_add(1, Ordering::SeqCst);
+        while vm.stands_still.load(Ordering::SeqCst) && !vm.is_stopped() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         if port != 22 || vm.is_stopped() {
             return Err(refuse("nothing listens"));
         }
@@ -424,9 +464,23 @@ impl GuestChannel for FakeGuestChannel {
         if vm.behavior.ssh_never || !is_up {
             return Err(refuse("Connection reset by peer"));
         }
-        let (client_io, server_io) = tokio::io::duplex(1 << 16);
-        let task = tokio::spawn(fake_guest::serve(Arc::clone(vm), server_io));
-        vm.connections.lock().unwrap().push(task.abort_handle());
+        if vm.refuses_ssh.load(Ordering::SeqCst) {
+            vm.refused_ssh.fetch_add(1, Ordering::SeqCst);
+            // A real one takes a moment too; others may come to wait for it meanwhile.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            return Err(refuse("Connection reset by peer"));
+        }
+        let (client_io, mut near) = tokio::io::duplex(1 << 16);
+        let (mut far, server_io) = tokio::io::duplex(1 << 16);
+        let attached = Arc::new(AtomicUsize::new(0));
+        let serving = fake_guest::serve(Arc::clone(vm), server_io, Arc::clone(&attached));
+        tokio::spawn(serving);
+        let line = tokio::spawn(async move {
+            let _ = tokio::io::copy_bidirectional(&mut near, &mut far).await;
+        });
+        let line = line.abort_handle();
+        let connection = Connection { line, attached };
+        vm.connections.lock().unwrap().push(connection);
         Ok(GuestStream::new(client_io))
     }
 }

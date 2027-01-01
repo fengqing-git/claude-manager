@@ -22,6 +22,7 @@ fn create(store: &mut Store) -> cm_model::Instance {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: jiff::Timestamp::UNIX_EPOCH,
         })
         .unwrap()

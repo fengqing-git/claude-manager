@@ -152,11 +152,8 @@ impl Conversation {
     ) -> Effects {
         self.now = now;
         if let Some(successor) = &mut self.successor {
-            // Its log is handed out once it is named, as `forward` does.
             let theirs = successor.restore(now, waiting, limit, is_unseen);
-            let mut effects = self.take_effects();
-            effects.requests.extend(theirs.requests);
-            return effects;
+            return self.tell_next(theirs);
         }
         if self.is_ended() {
             return self.take_effects();

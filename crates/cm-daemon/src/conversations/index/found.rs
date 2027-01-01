@@ -1,15 +1,15 @@
 //! One conversation as read from its transcript, before the list places it: the same shape for
-//! this computer's copies, for those Linux keeps and for those the account's Codex lists, so all
-//! are placed alike, and a list Linux gave can be saved and served while it is stopped.
+//! this computer's copies, for those Linux keeps and for those another agent lists, so all are placed alike, and a list Linux gave can be saved and served while it is stopped.
 
 use std::collections::HashMap;
 
-use cm_conversations::{MAX_CWD, MAX_TITLE, Transcript};
+use cm_conversations::{MAX_CWD, MAX_TITLE, Rules, Transcript};
 use cm_model::Provider;
-use cm_store::CodexThreadRecord;
+use cm_store::{CodexThreadRecord, ConversationCopyRecord, ProviderConversation};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::super::copies::{listed_cwd, shown_title};
 use super::super::is_session;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,7 +36,7 @@ pub(super) struct Found {
     /// Kept in this computer's library, where who started it is recorded.
     #[serde(skip)]
     pub(super) is_library: bool,
-    /// Whom it is with. Those with Codex are never saved with a list Linux gave.
+    /// Whom it is with. Those with another than Claude are never saved with a list Linux gave.
     #[serde(skip)]
     pub(super) provider: Provider,
 }
@@ -56,6 +56,25 @@ impl From<CodexThreadRecord> for Found {
             is_headless: thread.is_headless,
             is_library: false,
             provider: Provider::Codex,
+        }
+    }
+}
+
+impl From<ProviderConversation> for Found {
+    fn from(noted: ProviderConversation) -> Self {
+        Self {
+            session: noted.conversation,
+            cwd: noted.cwd,
+            updated_at: noted.updated_at,
+            created_at: Some(noted.created_at),
+            // The provider made it up; what the person calls it is a label of the app's.
+            is_title_custom: false,
+            title: noted.title,
+            is_paste_only: noted.preview.as_deref() == Some(""),
+            prompt: noted.preview.filter(|preview| !preview.is_empty()),
+            is_headless: noted.is_headless,
+            is_library: false,
+            provider: noted.provider,
         }
     }
 }
@@ -90,6 +109,13 @@ impl Found {
             is_library,
             provider: Provider::Claude,
         })
+    }
+
+    /// `copy` is what is kept of it as one: it is listed as the conversation it goes on from.
+    pub(super) fn goes_on_from(&mut self, copy: &ConversationCopyRecord, rules: &Rules) {
+        let title = self.title.take();
+        (self.title, self.is_title_custom) = shown_title(copy, title, self.is_title_custom);
+        self.cwd = listed_cwd(copy, &self.cwd, rules).to_owned();
     }
 
     /// Whether what was read back from a saved list is one the list could have made.
@@ -219,6 +245,23 @@ mod tests {
         };
         assert_eq!(found, expected);
         assert!(found.is_valid());
+        // agy makes its titles up.
+        let with_agy = Found::from(ProviderConversation {
+            conversation: thread.thread.clone(),
+            provider: Provider::Antigravity,
+            cwd: thread.cwd.clone(),
+            title: thread.title.clone(),
+            preview: thread.preview.clone(),
+            is_headless: true,
+            created_at: thread.created_at,
+            updated_at: thread.updated_at,
+        });
+        let expected = Found {
+            is_title_custom: false,
+            provider: Provider::Antigravity,
+            ..expected
+        };
+        assert_eq!(with_agy, expected);
         for (preview, is_paste_only) in [(None, false), (Some(String::new()), true)] {
             let unnamed = CodexThreadRecord {
                 title: None,

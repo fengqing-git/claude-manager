@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::Mutex;
 
 use bytes::Bytes;
 use cm_model::{Environment, InstanceName, Locale, Resources, Timezone};
@@ -45,6 +46,7 @@ fn account(store: &mut Store, name: &str) -> InstanceId {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();

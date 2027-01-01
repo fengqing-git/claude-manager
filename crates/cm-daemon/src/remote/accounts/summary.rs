@@ -9,7 +9,7 @@ use cm_chat_proto::EngineStanding;
 use cm_model::Language;
 use cm_proto::{
     BootPhase, ClaudeEngine, ClaudeEngineStanding, CodexQuota, ErrorCode, InstanceState,
-    InstanceView, ProxyHealth, SetupState,
+    InstanceView, ProviderQuota, ProxyHealth, SetupState,
 };
 use cm_remote::api::{
     AccountFault, AccountIdentity, AccountProxy, AccountQuota, AccountRun, AccountSeat,
@@ -19,6 +19,7 @@ use cm_remote::api::{
 use jiff::Timestamp;
 
 use super::codex::codex_of;
+use super::providers::summary_of_provider;
 use super::quota::quota_of;
 use crate::chat_host::HostWork;
 use crate::team::UsageWindow;
@@ -32,6 +33,8 @@ pub(super) struct Facts<'a> {
     pub(super) windows: &'a [UsageWindow],
     /// What its Codex used, as last read.
     pub(super) codex_quota: Option<CodexQuota>,
+    /// The same of its agents that have no fields of their own.
+    pub(super) quotas: Vec<ProviderQuota>,
     pub(super) work: HostWork,
     /// Why it may not start, as the member's pass says.
     pub(super) start_blocked: Option<cm_proto::ApiError>,
@@ -47,6 +50,11 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
     let status = &view.status;
     // What was read of a Claude that it had says nothing any more.
     let has_claude = view.instance.has_claude;
+    // Nor does the account its files still name, once it works without one.
+    let is_nameless = status
+        .engines
+        .as_deref()
+        .is_some_and(|engines| engines.cli.sign_in_kind.is_some());
     AccountSummary {
         id: cm_chat_proto::InstanceId::from(view.instance.id.as_uuid()),
         name: cm_remote::fit_text(view.instance.name.as_str(), cm_remote::MAX_NAME_LEN),
@@ -75,7 +83,7 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
         identity: status
             .signed_in_as
             .as_deref()
-            .filter(|_| has_claude)
+            .filter(|_| has_claude && !is_nameless)
             .map(|email| AccountIdentity {
                 masked: mask_email(email),
             }),
@@ -89,6 +97,15 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
             .codex
             .as_ref()
             .map(|codex| codex_of(codex, facts.codex_quota.as_ref(), facts.now)),
+        providers: status
+            .providers
+            .iter()
+            .map(|status| {
+                let mut quotas = facts.quotas.iter();
+                let quota = quotas.find(|quota| quota.provider == status.provider);
+                summary_of_provider(status, quota, facts.now)
+            })
+            .collect(),
     }
 }
 

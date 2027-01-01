@@ -1,6 +1,7 @@
 // A chat tab whose conversation has no terminal (`claudeChat/provider.ts`): it is ready once the
 // daemon's link with its agent runs, and over once its host is. A link that fails while the host
-// lives is being made again (`ChatHost.recovery`), so the tab stays ready through that.
+// lives is being made again (`ChatHost.recovery`), so the tab stays ready through that, and while
+// the program made room for another conversation's.
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { hasTerminal } from '@/features/claudeChat/provider';
 import { logChatTab } from '@/features/claudeChat/sessionLog';
@@ -11,6 +12,7 @@ import { worktreeLaunchEnded } from '@/features/claudeChat/worktree/worktreeLaun
 import type { ChatHost, ChatHostEndedBy } from '@/ipc/types';
 import { chatHostOf, onHeldHostChange, watchChatHost } from './chatHosts';
 import { failureOf } from './hostFailure';
+import { isResting } from './hostRuns';
 import { type HeldState, useTerminalStore } from './terminalStore';
 
 const followed = new Map<string, () => void>();
@@ -20,7 +22,8 @@ const isLiveWithoutTerminal = (host: ChatHost) =>
 
 /** Whether a tab in `host` can be used already: no terminal is to come. */
 export function isUpWithoutTerminal(host: ChatHost): boolean {
-  return isLiveWithoutTerminal(host) && host.bridge?.state.kind === 'running';
+  if (!isLiveWithoutTerminal(host)) return false;
+  return host.bridge?.state.kind === 'running' || isResting(host);
 }
 
 /** Whether a tab in `host` is over: no terminal's end is to say so. */

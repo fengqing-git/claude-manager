@@ -19,6 +19,7 @@ fn engines(desktop: ClaudeEngineStanding) -> ClaudeEngines {
         email: Some(email.to_owned()),
         authorized_as: None,
         organization: None,
+        sign_in_kind: None,
     };
     ClaudeEngines {
         cli: state(ClaudeEngineStanding::Ready, "cli@example.com"),
@@ -27,12 +28,14 @@ fn engines(desktop: ClaudeEngineStanding) -> ClaudeEngines {
         is_one_sign_in: false,
         second_email: None,
         desktop_sign_in: None,
+        terminal_sign_in: None,
+        api_key: None,
     }
 }
 
 impl Fixture {
     /// Front's account has both sign-ins; `desktop` is how the second stands.
-    fn has_both(&self, desktop: ClaudeEngineStanding) {
+    pub(super) fn has_both(&self, desktop: ClaudeEngineStanding) {
         self.linux
             .engines
             .lock()
@@ -40,7 +43,7 @@ impl Fixture {
             .insert(self.other, (ClaudeEngineSetting::Auto, engines(desktop)));
     }
 
-    async fn front_works_with(&self, engine: Option<ClaudeEngine>) {
+    pub(super) async fn front_works_with(&self, engine: Option<ClaudeEngine>) {
         let front = {
             let project = self.crew.project(&self.project).unwrap();
             project.member_named("Front").unwrap().clone()
@@ -58,7 +61,7 @@ impl Fixture {
             .unwrap();
     }
 
-    async fn front_worker(&self) -> CrewWorker {
+    pub(super) async fn front_worker(&self) -> CrewWorker {
         let worker = TeamMemberRef::Account(self.other);
         let workers = self.crew.workers().await.unwrap();
         workers
@@ -215,6 +218,7 @@ async fn a_task_goes_on_with_the_sign_in_it_ran_with_and_waits_for_it() {
             email: None,
             authorized_as: None,
             organization: None,
+            sign_in_kind: None,
         },
         auto: Some(ClaudeEngine::Desktop),
         ..engines(ClaudeEngineStanding::Ready)
@@ -257,6 +261,7 @@ async fn an_account_signed_in_to_claude_desktop_alone_is_shown_as_that() {
             email: None,
             authorized_as: None,
             organization: None,
+            sign_in_kind: None,
         },
         auto: Some(ClaudeEngine::Desktop),
         ..engines(ClaudeEngineStanding::Ready)

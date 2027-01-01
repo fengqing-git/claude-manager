@@ -9,6 +9,7 @@ const ENDED_KEYS = {
   idle: 'chat.host.ended.idle',
   daemon_restarted: 'chat.host.ended.daemonRestarted',
   claude_desktop: 'chat.host.ended.claudeDesktop',
+  terminal: 'chat.host.ended.terminal',
 } as const satisfies Record<ChatHostEndedBy, string>;
 
 const RESUMED_KEYS = {
@@ -17,6 +18,7 @@ const RESUMED_KEYS = {
   idle: 'chat.host.resumed.idle',
   daemon_restarted: 'chat.host.resumed.daemonRestarted',
   claude_desktop: 'chat.host.resumed.claudeDesktop',
+  terminal: 'chat.host.resumed.terminal',
 } as const satisfies Record<ChatHostEndedBy, string>;
 
 const ENDED_BY = Object.keys(ENDED_KEYS) as ChatHostEndedBy[];

@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use super::CodexConversation;
 use super::lines::Ask;
 use super::mcp::Servers;
+use crate::codex::address::without_address;
 use crate::codex::wire::{list, text};
 use crate::conversation::keys::Kept;
 use crate::conversation::tasks::desktop_tasks;
@@ -70,7 +71,8 @@ impl Desktop {
 
 /// Why not, within its bounds; nothing where nothing is said.
 pub(super) fn reason_of(words: &str) -> Option<String> {
-    let words = cut_chars(words.trim(), MAX_REASON_CHARS);
+    let words = without_address(words.trim());
+    let words = cut_chars(&words, MAX_REASON_CHARS);
     (!words.is_empty()).then(|| words.to_owned())
 }
 
@@ -325,6 +327,7 @@ impl CodexConversation {
             outcomes: desktop.outcomes.clone(),
             cards: Vec::new(),
             is_clearing: false,
+            next_from: None,
             compacting_since: desktop.compacting_since,
             usage_limit: self.limit.clone(),
             engine: None,

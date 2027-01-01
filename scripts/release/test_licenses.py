@@ -131,6 +131,34 @@ class Downloaded(Folder):
         with self.assertRaisesRegex(licenses.Failure, "no release or no NOTICE"):
             licenses.codex(self.folder)
 
+    def test_agy_is_googles_and_not_passed_on(self):
+        made = licenses.agy(ROOT)
+        self.assertEqual((made.expression, made.standard), (licenses.GOOGLES, []))
+        self.assertTrue(made.origin.startswith("https://storage.googleapis.com/antigravity-public/"))
+        self.assertIn(f"/{made.version}-", made.origin)
+        terms = dict(made.files)["TERMS"]
+        for words in ("downloads it from Google", "proprietary", "https://antigravity.google/terms"):
+            self.assertIn(words, terms)
+        self.assertNotIn(licenses.GOOGLES, licenses.ACCEPTED)
+
+    def test_agys_notice_has_to_be_about_the_release_the_app_goes_with(self):
+        notices = (ROOT / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
+        release = "crates/cm-instance/src/agy/release.rs"
+        self.write("THIRD-PARTY-NOTICES.md", notices)
+        self.write(release, 'pub(crate) const VERSION: &str = "0.0.1";\n')
+        with self.assertRaisesRegex(licenses.Failure, "and 0.0.1 in release.rs"):
+            licenses.agy(self.folder)
+        self.write("THIRD-PARTY-NOTICES.md", "### OpenAI Codex\n\n## More\n")
+        with self.assertRaisesRegex(licenses.Failure, "no release or no license"):
+            licenses.agy(self.folder)
+
+    def test_the_folder_of_agys_packages_opens_no_page_and_is_no_link(self):
+        notices = (ROOT / "THIRD-PARTY-NOTICES.md").read_text(encoding="utf-8")
+        folder = licenses.agy(ROOT).origin
+        self.write("THIRD-PARTY-NOTICES.md", notices.replace(f"`{folder}`", f"<{folder}>"))
+        with self.assertRaisesRegex(licenses.Failure, "no release or no license"):
+            licenses.agy(self.folder)
+
 
 class Npm(Folder):
     def package_folder(self, store_name, name, manifest):

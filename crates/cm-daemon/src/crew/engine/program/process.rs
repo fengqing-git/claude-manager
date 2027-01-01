@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
+use cm_chat::codex::without_address;
 use cm_proto::{ExitStatus, Signal, TeamJobItem, TeamOutputStream};
 use tokio::time::Instant;
 
@@ -124,9 +125,10 @@ impl Program {
 }
 
 fn stderr_item(line: &[u8]) -> TeamJobItem {
+    let line = without_address(&String::from_utf8_lossy(line));
     TeamJobItem::Output {
         stream: TeamOutputStream::Stderr,
-        text: bound::output(&String::from_utf8_lossy(line), bound::MAX_LINE),
+        text: bound::output(&line, bound::MAX_LINE),
     }
 }
 
@@ -143,5 +145,22 @@ pub(in crate::crew::engine) fn status_words(status: Option<ExitStatus>) -> Strin
         Some(ExitStatus::Code(code)) => format!("exit code {code}"),
         Some(status) => format!("signal, exit code {}", status.shell_code()),
         None => "no exit code".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_of_its_errors_does_not_name_the_service_it_asked() {
+        let line = b"ERROR: no answer, url: http://127.0.0.1:8123/made-up/v1/responses";
+        assert_eq!(
+            stderr_item(line),
+            TeamJobItem::Output {
+                stream: TeamOutputStream::Stderr,
+                text: "ERROR: no answer".into(),
+            }
+        );
     }
 }

@@ -43,6 +43,7 @@ use super::runner::config::WorktreeLaunch;
 use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
 use super::service::{ChatService, Found, Live, in_use, unknown_chat};
 use super::take_up::ModeFor;
+use crate::providers::traits;
 
 /// Pages of items looked through, newest first, for the message after a reply.
 const MAX_PAGES: usize = 40;
@@ -203,7 +204,7 @@ impl ChatService {
             }),
             None => None,
         };
-        let left = is_rewind.then(|| entry(&live, &status));
+        let left = is_rewind.then(|| entry(self, &live, &status));
         if is_rewind {
             tracing::info!(host = %live.host.id, "a phone went back in a conversation: it ends");
             self.end_and_remove(&live).await;
@@ -436,11 +437,7 @@ fn is_turn_running(state: ConversationState, provider: Provider) -> bool {
         ConversationState::Replying
         | ConversationState::NeedsApproval
         | ConversationState::NeedsAnswer => true,
-        ConversationState::NeedsPlanReview => match provider {
-            Provider::Claude => true,
-            // Its plan is ready once its turn is over, and the yes opens another.
-            Provider::Codex => false,
-        },
+        ConversationState::NeedsPlanReview => !traits(provider).plan_ends_turn,
         ConversationState::Idle
         | ConversationState::Finished
         | ConversationState::Failed
@@ -457,10 +454,11 @@ mod tests {
     #[test]
     fn a_plan_that_waits_is_a_turn_of_claudes_alone() {
         let runs = |state| Provider::ALL.map(|provider| is_turn_running(state, provider));
-        assert_eq!(Provider::ALL, [Provider::Claude, Provider::Codex]);
-        assert_eq!(runs(ConversationState::NeedsPlanReview), [true, false]);
-        assert_eq!(runs(ConversationState::NeedsAnswer), [true, true]);
-        assert_eq!(runs(ConversationState::Idle), [false, false]);
+        assert_eq!(Provider::ALL[0], Provider::Claude);
+        let needs_review = runs(ConversationState::NeedsPlanReview);
+        assert_eq!(needs_review, [true, false, false]);
+        assert_eq!(runs(ConversationState::NeedsAnswer), [true; 3]);
+        assert_eq!(runs(ConversationState::Idle), [false; 3]);
     }
 
     /// One put into a turn that ran opened none, and no other notice has a turn to go back to.

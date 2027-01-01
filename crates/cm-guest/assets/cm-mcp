@@ -11,12 +11,12 @@
 # stdout ({"open": ...}) and the host answers by running `attach`, which receives the
 # connection's descriptor from the hub and carries its bytes over its own stdin and stdout.
 # A link to open is one request ({"browse": url}) that the hub passes on as it is.
-import asyncio
-import hmac
+#
+# `connect` and `attach` run once for each connection and stay as long as it does, hundreds of
+# them at times, so what only the hub needs is loaded by `load_for_hub` alone.
 import json
 import os
 import re
-import secrets
 import socket
 import stat
 import sys
@@ -27,8 +27,18 @@ PROTOCOL = 1
 SOCKET_NAME = "hub.sock"
 MAX_LINE = 64 * 1024
 MAX_HEADER = 8 * 1024
-MAX_PENDING = 64
-MAX_CLIENTS = 64
+# As many as an account may hold (MAX_CONNECTIONS in cm-daemon's mcp/limits.rs): all of its
+# conversations may come back at once.
+MAX_PENDING = 512
+# Of these, one conversation's: twice what it may hold (MAX_CONVERSATION_CONNECTIONS there), so
+# that the host is the one to refuse, and one that keeps coming leaves room for the others.
+MAX_PENDING_OF_ONE = 32
+# And those for one server that name no conversation (MAX_SERVER_CONNECTIONS there).
+MAX_PENDING_OF_SERVER = 128
+# Every connection reaches the hub twice, as `connect` and as `attach`.
+BACKLOG = 2 * MAX_PENDING
+# Local clients that have not said yet what they want.
+MAX_SILENT = 64
 MAX_LISTENERS = 64
 CLAIM_TIMEOUT = 30.0
 HEADER_TIMEOUT = 10.0
@@ -94,6 +104,27 @@ def read_line(sock, limit):
             return bytes(data)
         data += byte
     return None
+
+
+def reach_hub(request, wait_for_hub, wait_at_door):
+    """A connection to the hub, which has `request`. Tried again for so many seconds while there
+    is none, as when it starts, and while too many are at its door."""
+    path = socket_path()
+    started = time.monotonic()
+    while True:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        # A blocking socket would wait at a full door for ever.
+        sock.settimeout(HEADER_TIMEOUT)
+        try:
+            sock.connect(path)
+            sock.sendall(request)
+            return sock
+        except (FileNotFoundError, ConnectionError, BlockingIOError) as error:
+            sock.close()
+            is_full = isinstance(error, BlockingIOError)
+            if time.monotonic() - started >= (wait_at_door if is_full else wait_for_hub):
+                raise
+            time.sleep(0.1 if is_full else 0.25)
 
 
 def pump(sock, infd, outfd, wait_for_both):
@@ -171,19 +202,13 @@ def connect(server):
         cwd = os.getcwd()
     except OSError:
         cwd = "/"
-    path = socket_path()
-    deadline = time.monotonic() + CONNECT_WAIT
-    while True:
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        try:
-            sock.connect(path)
-            break
-        except (FileNotFoundError, ConnectionRefusedError):
-            sock.close()
-            if time.monotonic() >= deadline:
-                fail("Claude Manager's MCP bridge is not running in this account")
-            time.sleep(0.25)
-    sock.sendall(encode({"connect": server, "cwd": cwd, "caller": caller()}))
+    request = encode({"connect": server, "cwd": cwd, "caller": caller()})
+    try:
+        sock = reach_hub(request, CONNECT_WAIT, CONNECT_WAIT)
+    except BlockingIOError:
+        fail("Claude Manager's MCP bridge has too many connections waiting; try again")
+    except OSError:
+        fail("Claude Manager's MCP bridge is not running in this account")
     sock.settimeout(CLAIM_TIMEOUT + HEADER_TIMEOUT)
     try:
         line = read_line(sock, MAX_HEADER)
@@ -203,11 +228,12 @@ def connect(server):
 
 
 def attach(conn, nonce):
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    sock.settimeout(HEADER_TIMEOUT)
+    # Another hub would not know this connection, so it waits for none.
     try:
-        sock.connect(socket_path())
-        sock.sendall(encode({"attach": conn, "nonce": nonce}))
+        sock = reach_hub(encode({"attach": conn, "nonce": nonce}), 0, HEADER_TIMEOUT)
+    except OSError as error:
+        fail("cannot reach the hub: %s" % error)
+    try:
         _, fds, _, _ = socket.recv_fds(sock, 1, 1)
         if fds:
             sock.sendall(b"\x01")
@@ -300,12 +326,31 @@ def open_url(url):
 # --- hub -------------------------------------------------------------------------------
 
 
+def load_for_hub():
+    global asyncio, hmac, resource, secrets
+    import asyncio
+    import hmac
+    import resource
+    import secrets
+
+
+def allow_open_files():
+    """More than sshd's 1,024: all that wait may be handed over at once, two files for each."""
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = 4 * MAX_PENDING
+    if hard != resource.RLIM_INFINITY:
+        wanted = min(wanted, hard)
+    if soft != resource.RLIM_INFINITY and soft < wanted:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
+
+
 class Pending:
-    def __init__(self, sock, nonce, is_local, timer):
+    def __init__(self, sock, nonce, is_local, timer, holder=None):
         self.sock = sock
         self.nonce = nonce
         self.is_local = is_local
         self.timer = timer
+        self.holder = holder
 
 
 class Hub:
@@ -314,6 +359,8 @@ class Hub:
         self.pending = {}
         self.next_conn = 0
         self.clients = set()
+        # Those of them that have not said what they want, the longest silent first.
+        self.silent = {}
         # server id -> (port, [sockets], [tasks])
         self.listeners = {}
 
@@ -332,16 +379,33 @@ class Hub:
             await self.reply(entry.sock, {"error": reason})
         entry.sock.close()
 
-    def open(self, server, cwd, sock, is_local, caller=None):
+    def refusal(self, holder):
+        """Why one more of `holder`'s cannot wait: a conversation, or a server where there is
+        none to name."""
         if len(self.pending) >= MAX_PENDING:
-            entry = Pending(sock, "", is_local, None)
-            self.loop.create_task(self.refuse(entry, "too many connections are waiting"))
+            return "too many connections are waiting"
+        waiting = sum(entry.holder == holder for entry in self.pending.values())
+        if holder[0] == "server":
+            if waiting >= MAX_PENDING_OF_SERVER:
+                return "too many connections to this server are waiting"
+        elif waiting >= MAX_PENDING_OF_ONE:
+            return "too many connections of this conversation are waiting"
+        return None
+
+    def open(self, server, cwd, sock, is_local, caller=None):
+        if caller is None:
+            holder = ("server", server)
+        else:
+            holder = ("conversation", caller.get("conversation") or caller.get("session") or caller["pid"])
+        refusal = self.refusal(holder)
+        if refusal is not None:
+            self.loop.create_task(self.refuse(Pending(sock, "", is_local, None), refusal))
             return
         self.next_conn += 1
         conn = self.next_conn
         nonce = secrets.token_hex(16)
         timer = self.loop.call_later(CLAIM_TIMEOUT, self.expire, conn)
-        self.pending[conn] = Pending(sock, nonce, is_local, timer)
+        self.pending[conn] = Pending(sock, nonce, is_local, timer, holder)
         message = {"open": conn, "nonce": nonce, "server": server, "cwd": cwd}
         if caller is not None:
             message["caller"] = caller
@@ -395,6 +459,8 @@ class Hub:
                 message = json.loads(line) if line is not None else None
             except (OSError, ValueError, asyncio.TimeoutError):
                 return
+            finally:
+                self.silent.pop(asyncio.current_task(), None)
             if not isinstance(message, dict):
                 return
             if isinstance(message.get("connect"), str):
@@ -410,6 +476,18 @@ class Hub:
             if not handed_over:
                 sock.close()
 
+    def hear(self, sock):
+        """Finds out what a local client wants. Where too many keep silent the one that has done
+        so the longest goes, so that they can keep nobody else out."""
+        if len(self.silent) >= MAX_SILENT:
+            oldest = next(iter(self.silent))
+            del self.silent[oldest]
+            oldest.cancel()
+        client = self.loop.create_task(self.local_client(sock))
+        self.silent[client] = None
+        self.clients.add(client)
+        client.add_done_callback(self.clients.discard)
+
     async def serve(self, listener, server):
         while True:
             try:
@@ -421,14 +499,11 @@ class Hub:
                 continue
             sock.setblocking(False)
             if server is None:
-                if len(self.clients) >= MAX_CLIENTS:
-                    sock.close()
-                    continue
-                client = self.loop.create_task(self.local_client(sock))
-                self.clients.add(client)
-                client.add_done_callback(self.clients.discard)
+                self.hear(sock)
             else:
                 self.open(server, None, sock, False)
+            # Accepting never pauses while more wait at the door: each is heard before the next.
+            await asyncio.sleep(0)
 
     def listen(self, wanted):
         """Replaces the forwarded servers' listeners; keeps the ports of those that stay."""
@@ -471,6 +546,7 @@ class Hub:
         for client in self.clients:
             client.cancel()
         self.clients.clear()
+        self.silent.clear()
         for server in list(self.listeners):
             self.close_listener(server)
         for entry in self.pending.values():
@@ -499,7 +575,7 @@ def open_tcp(preferred):
         first.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             first.bind(("127.0.0.1", port))
-            first.listen(64)
+            first.listen(BACKLOG)
         except OSError:
             first.close()
             continue
@@ -512,7 +588,7 @@ def open_tcp(preferred):
             second.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
             second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             second.bind(("::1", port))
-            second.listen(64)
+            second.listen(BACKLOG)
             second.setblocking(False)
             sockets.append(second)
         except OSError:
@@ -534,7 +610,7 @@ def bind_hub(path):
         listener.bind(path)
     finally:
         os.umask(previous)
-    listener.listen(64)
+    listener.listen(BACKLOG)
     listener.setblocking(False)
     return listener, os.stat(path).st_ino
 
@@ -577,6 +653,8 @@ def main(argv):
     if len(argv) == 3 and argv[1] == "connect":
         connect(argv[2])
     elif len(argv) == 2 and argv[1] == "hub":
+        load_for_hub()
+        allow_open_files()
         try:
             asyncio.run(run_hub())
         except BrokenPipeError:

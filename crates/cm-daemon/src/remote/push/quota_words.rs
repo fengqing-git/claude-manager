@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::words::Language;
-use crate::remote::accounts::{AlertEvent, WORKSPACE, whose};
+use crate::remote::accounts::{AlertEvent, WORKSPACE, shared_window, whose};
 
 /// A usage window as a sentence names it.
 #[derive(Debug, Clone, Copy)]
@@ -16,7 +16,7 @@ pub(crate) struct Window<'a> {
     /// Whose it is, where that is to be said.
     pub(crate) provider: Option<Provider>,
     /// Its plain name, such as `five_hour`; [`WORKSPACE`] is what the company or the workspace
-    /// allows.
+    /// allows. Of Antigravity's as [`shared_window`] reads it.
     pub(crate) name: &'a str,
 }
 
@@ -85,6 +85,32 @@ pub(crate) fn line(
     }
 }
 
+/// [`line`], in fewer words where it has more than `most` characters: cut, it would lose the time.
+pub(crate) fn line_within(
+    most: usize,
+    window: Window<'_>,
+    event: AlertEvent,
+    language: Language,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> String {
+    let whole = line(window, event, language, now, zone);
+    let group = match window.provider {
+        Some(Provider::Antigravity) => shared_window(window.name).0,
+        Some(Provider::Claude | Provider::Codex) | None => None,
+    };
+    match (event, window.provider, group, language) {
+        (AlertEvent::Reached { until }, Some(provider), Some(group), Language::English)
+            if whole.chars().count() > most =>
+        {
+            let (whose, models) = (provider.name(), shown_group(group, language));
+            let at = when(until, now, zone, language);
+            format!("{whose} ({models}) limited, back {at}")
+        }
+        _ => whole,
+    }
+}
+
 /// No window of the person's own ran out, and nobody says when this one is over.
 fn workspace_line(provider: Option<Provider>, event: AlertEvent, language: Language) -> String {
     let is_over = event == AlertEvent::Restored;
@@ -111,7 +137,10 @@ fn workspace_line(provider: Option<Provider>, event: AlertEvent, language: Langu
 }
 
 pub(crate) fn window_name(window: Window<'_>, language: Language) -> String {
-    let named = plain_name(window.name, language);
+    let named = match window.provider {
+        Some(Provider::Antigravity) => shared_name(window.name, language),
+        Some(Provider::Claude | Provider::Codex) | None => plain_name(window.name, language),
+    };
     let Some(provider) = window.provider.map(Provider::name) else {
         return named;
     };
@@ -128,7 +157,37 @@ pub(crate) fn window_name(window: Window<'_>, language: Language) -> String {
 
 fn plain_name(window: &str, language: Language) -> String {
     let model = quota_model(window).map(|model| shown_model(&model));
-    match (QuotaSpan::of_kind(window), model, language) {
+    span_name(QuotaSpan::of_kind(window), model, language)
+}
+
+/// One that some models share, with which those are.
+fn shared_name(window: &str, language: Language) -> String {
+    let (group, span) = shared_window(window);
+    let named = span_name(span, None, language);
+    let Some(group) = group else {
+        return named;
+    };
+    let models = shown_group(group, language);
+    match language {
+        Language::English => format!("{named} ({models})"),
+        _ => format!("{named}（{models}）"),
+    }
+}
+
+/// The models of `group`, as [`shared_window`] calls it.
+fn shown_group(group: &str, language: Language) -> String {
+    match (group, language) {
+        ("other", Language::TraditionalChinese | Language::SimplifiedChinese) => {
+            "其他模型".to_owned()
+        }
+        ("other", Language::Japanese) => "ほかのモデル".to_owned(),
+        ("other", Language::English) => "other models".to_owned(),
+        _ => shown_model(group),
+    }
+}
+
+fn span_name(span: QuotaSpan, model: Option<String>, language: Language) -> String {
+    match (span, model, language) {
         (QuotaSpan::FiveHour, _, Language::TraditionalChinese) => "5 小時額度".to_owned(),
         (QuotaSpan::FiveHour, _, Language::SimplifiedChinese) => "5 小时额度".to_owned(),
         (QuotaSpan::FiveHour, _, Language::Japanese) => "5 時間の利用枠".to_owned(),
@@ -198,6 +257,46 @@ fn when(at: Timestamp, now: Timestamp, zone: &TimeZone, language: Language) -> S
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_line_with_no_room_for_all_of_it_keeps_the_time() {
+        let zone = TimeZone::get("Asia/Taipei").unwrap();
+        let now = at("2026-11-22T04:00:00Z");
+        let (soon, later) = ("2026-11-22T06:20:00Z", "2026-11-26T01:00:00Z");
+        let said = |provider: Provider, name: &str, until_when: &str| {
+            let provider = Some(provider);
+            let window = Window { provider, name };
+            line_within(60, window, until(until_when), Language::English, now, &zone)
+        };
+        for (provider, name, until_when, words) in [
+            (
+                Provider::Antigravity,
+                "gemini_five_hour",
+                soon,
+                "Antigravity 5-hour limit (Gemini) reached, back at 14:20",
+            ),
+            (
+                Provider::Antigravity,
+                "gemini_weekly",
+                later,
+                "Antigravity (Gemini) limited, back on 11/26 at 09:00",
+            ),
+            (
+                Provider::Antigravity,
+                "other_weekly",
+                later,
+                "Antigravity (other models) limited, back on 11/26 at 09:00",
+            ),
+            (
+                Provider::Codex,
+                "codex_weekly",
+                later,
+                "Codex weekly limit reached, back on 11/26 at 09:00",
+            ),
+        ] {
+            assert_eq!(said(provider, name, until_when), words);
+        }
+    }
+
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
     }
@@ -262,6 +361,51 @@ mod tests {
             ("codex_other", "zh-Hans", "Codex 的额度恢复了，可以继续使用"),
         ] {
             assert_eq!(said(window, AlertEvent::Restored, language), words);
+        }
+    }
+
+    /// Its models have limits apart: which ran out is part of what is said.
+    #[test]
+    fn says_of_antigravitys_which_models_they_are_for() {
+        let zone = TimeZone::get("Asia/Taipei").unwrap();
+        let now = at("2026-11-22T04:00:00Z");
+        let soon = until("2026-11-22T06:20:00Z");
+        let back = AlertEvent::Restored;
+        for (window, event, language, words) in [
+            (
+                "gemini_five_hour",
+                soon,
+                "zh-Hant-TW",
+                "Antigravity 的 5 小時額度（Gemini）用完了，14:20 恢復",
+            ),
+            (
+                "gemini_weekly",
+                back,
+                "zh-Hans",
+                "Antigravity 的本周额度（Gemini）恢复了，可以继续使用",
+            ),
+            (
+                "other_five_hour",
+                soon,
+                "ja",
+                "Antigravity の 5 時間の利用枠（ほかのモデル）を使い切りました。14:20 に回復します",
+            ),
+            (
+                "other_weekly",
+                back,
+                "en",
+                "Antigravity weekly limit (other models) is back",
+            ),
+            (
+                "five_hour",
+                soon,
+                "en",
+                "Antigravity 5-hour limit reached, back at 14:20",
+            ),
+            ("other", back, "en", "Antigravity usage limit is back"),
+        ] {
+            let kind = format!("antigravity_{window}");
+            assert_eq!(fallback(&kind, event, language, "", now, &zone), words);
         }
     }
 

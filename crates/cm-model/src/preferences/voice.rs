@@ -19,6 +19,7 @@ pub use hotkey::{
 pub use services::{
     VOICE_ANTHROPIC_BASE_URL, VOICE_ASR_ENDPOINT, VOICE_ASR_RESOURCE_ID, VOICE_ASR_RESOURCE_IDS,
     VOICE_OPENAI_BASE_URL, VoiceAsr, VoiceLlm, VoiceLlmProtocol, VoiceProxy, VoiceTemperature,
+    is_service_url,
 };
 pub use styles::{VOICE_STYLE_LIGHT, VOICE_STYLE_PROMPT, VOICE_STYLE_RAW, VoiceStyle};
 

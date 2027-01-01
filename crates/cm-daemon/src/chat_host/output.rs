@@ -14,6 +14,7 @@ use super::roles::RoleLog;
 use super::screen::TerminalSize;
 use super::signals::HostSignal;
 use super::turns::Effect;
+use crate::providers::traits;
 use crate::streams::attach::clipboard::Decision;
 
 /// A terminal viewer's full queue: the keeper waits for it before reading on.
@@ -86,7 +87,8 @@ impl Host {
         }
         for effect in effects {
             match effect {
-                Effect::Usage(_) if self.is_second_sign_in() || !self.provider.is_claude() => {}
+                Effect::Usage(_)
+                    if self.is_second_sign_in() || traits(self.provider).is_read_by_account => {}
                 Effect::Usage(limits) => self.signals.send(HostSignal::Usage {
                     instance: self.instance,
                     limits,

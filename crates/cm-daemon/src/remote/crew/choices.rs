@@ -5,6 +5,7 @@
 use cm_proto::chat::ModelChoice;
 use cm_proto::{
     AgentOptions, ClaudeEngine, ClaudeEngineStanding, CodexModels, HostAgent, HostAgentKind,
+    ProviderModels,
 };
 use cm_proto::{CrewProblem, InstanceView};
 use cm_remote::api::{CrewChoices, CrewEngineChoice, CrewModelChoice, CrewTierChoice};
@@ -89,6 +90,16 @@ pub(crate) fn of_codex(offered: CodexModels) -> CrewChoices {
         models: models_of(models),
         ..CrewChoices::default()
     }
+}
+
+/// The same of one of its other agents.
+pub(crate) fn of_provider(offered: ProviderModels) -> CrewChoices {
+    of_codex(CodexModels {
+        instance: offered.instance,
+        models: offered.models,
+        default_model: offered.default_model,
+        read_at: offered.read_at,
+    })
 }
 
 /// `options`: what it answered when asked; `None` when it could not be.

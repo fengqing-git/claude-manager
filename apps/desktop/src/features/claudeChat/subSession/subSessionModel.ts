@@ -35,6 +35,10 @@ export const REFUSALS: readonly Refusal[] = [
   'serverFailed',
   'noWorktree',
   'nearLimit',
+  'suspended',
+  'keyRefused',
+  'providerLimit',
+  'folderNotTrusted',
 ];
 
 /** What a start card asks, and what became of it once answered. */
@@ -49,7 +53,7 @@ export interface StartAsk {
   session: string | null;
   /** Why it did not start; `unknown` for a reason this app has no words for. */
   refusal: Refusal | 'unknown' | null;
-  /** With `chatLimit`: how many of the person's conversations may run at once. */
+  /** With `chatLimit` and `providerLimit`: how many conversations may run at once. */
   limit: number | null;
   /** Whose agent it is with, where that is not this conversation's own. */
   provider?: Provider;
@@ -66,7 +70,7 @@ function refusalOf(refusal: unknown, limit: number | null): StartAsk['refusal'] 
   if (refusal === undefined || refusal === null) return null;
   const known = REFUSALS.find((each) => each === refusal);
   // Its words need the number.
-  if (known === 'chatLimit' && limit === null) return 'unknown';
+  if (limit === null && (known === 'chatLimit' || known === 'providerLimit')) return 'unknown';
   return known ?? 'unknown';
 }
 

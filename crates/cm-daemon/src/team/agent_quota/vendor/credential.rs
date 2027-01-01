@@ -49,15 +49,6 @@ pub(super) fn read_small(path: &Path, cap: u64) -> Result<Option<Zeroizing<Vec<u
     Ok(Some(bytes))
 }
 
-/// Where a token file keeps its expiry.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum Expiry {
-    /// Kimi Code: `expires_at`.
-    ExpiresAt,
-    /// Gemini CLI: `expiry_date`.
-    ExpiryDate,
-}
-
 /// An OAuth access token and the time it stops working.
 pub(super) struct Token {
     pub(super) access: SecretString,
@@ -65,12 +56,12 @@ pub(super) struct Token {
 }
 
 impl Token {
-    /// The token in `path` under `access_token`, with its expiry (epoch seconds, or milliseconds
-    /// above 1e11). `Missing` without one, `Expired` once it passed.
-    pub(super) async fn read(path: PathBuf, expiry: Expiry) -> Result<Self, Failure> {
+    /// The token in `path` under `access_token`, with its `expires_at` (epoch seconds, or
+    /// milliseconds above 1e11). `Missing` without one, `Expired` once it passed.
+    pub(super) async fn read(path: PathBuf) -> Result<Self, Failure> {
         let token = tokio::task::spawn_blocking(move || {
             let bytes = read_small(&path, MAX_FILE_BYTES)?.ok_or(Failure::Missing)?;
-            Self::parse(&bytes, expiry).ok_or(Failure::Missing)
+            Self::parse(&bytes).ok_or(Failure::Missing)
         })
         .await
         .map_err(|_| Failure::Failed)??;
@@ -83,12 +74,11 @@ impl Token {
         Ok(token)
     }
 
-    pub(super) fn parse(bytes: &[u8], expiry: Expiry) -> Option<Self> {
+    pub(super) fn parse(bytes: &[u8]) -> Option<Self> {
         #[derive(Deserialize)]
         struct File {
             access_token: Option<String>,
             expires_at: Option<Value>,
-            expiry_date: Option<Value>,
         }
         let file: File = serde_json::from_slice(bytes).ok()?;
         let access = file.access_token.map(Zeroizing::new)?;
@@ -96,13 +86,9 @@ impl Token {
         if access.is_empty() {
             return None;
         }
-        let expiry = match expiry {
-            Expiry::ExpiresAt => file.expires_at,
-            Expiry::ExpiryDate => file.expiry_date,
-        };
         Some(Self {
             access: SecretString::from(access.to_owned()),
-            expires_at: expiry.as_ref().and_then(time_of),
+            expires_at: file.expires_at.as_ref().and_then(time_of),
         })
     }
 }
@@ -117,7 +103,6 @@ mod tests {
     fn takes_the_access_token_and_its_expiry_in_seconds_or_milliseconds() {
         let seconds = Token::parse(
             br#"{"access_token":"tok","refresh_token":"never","expires_at":1900000000}"#,
-            Expiry::ExpiresAt,
         )
         .unwrap();
         assert_eq!(seconds.access.expose_secret(), "tok");
@@ -125,18 +110,15 @@ mod tests {
             seconds.expires_at,
             Timestamp::from_second(1_900_000_000).ok()
         );
-        let milliseconds = Token::parse(
-            br#"{"access_token":"tok","expiry_date":1900000000123}"#,
-            Expiry::ExpiryDate,
-        )
-        .unwrap();
+        let milliseconds =
+            Token::parse(br#"{"access_token":"tok","expires_at":1900000000123}"#).unwrap();
         assert_eq!(
             milliseconds.expires_at,
             Timestamp::from_millisecond(1_900_000_000_123).ok()
         );
-        assert!(Token::parse(br#"{"access_token":"  "}"#, Expiry::ExpiresAt).is_none());
-        assert!(Token::parse(br#"{"api_key":"x"}"#, Expiry::ExpiresAt).is_none());
-        assert!(Token::parse(b"not json", Expiry::ExpiresAt).is_none());
+        assert!(Token::parse(br#"{"access_token":"  "}"#).is_none());
+        assert!(Token::parse(br#"{"api_key":"x"}"#).is_none());
+        assert!(Token::parse(b"not json").is_none());
     }
 
     #[test]

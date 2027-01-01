@@ -22,6 +22,7 @@ fn signed_in() -> CodexSignIn {
         email: None,
         plan: Some("plus".into()),
         is_key: false,
+        is_own_service: false,
     }
 }
 
@@ -61,16 +62,22 @@ fn failed(words: &str, limit: Option<UsedUp>) -> Failure {
     Failure {
         words: words.into(),
         limit,
+        ..Failure::default()
     }
 }
 
-fn conversation(refused: Option<ErrorCode>, last_words: Option<&str>) -> RunnerStatus {
+pub(in crate::crew::engine::account) fn conversation(
+    refused: Option<ErrorCode>,
+    last_words: Option<&str>,
+) -> RunnerStatus {
     RunnerStatus {
         host: "h".into(),
         is_linked: false,
         stuck: None,
+        asks_whose: false,
         last_words: last_words.map(str::to_owned),
         is_compacting: false,
+        is_relaunching: false,
         is_cleared: false,
         chat: ChatRef {
             instance: cm_proto::chat::InstanceId::from(uuid::Uuid::nil()),
@@ -90,6 +97,7 @@ fn conversation(refused: Option<ErrorCode>, last_words: Option<&str>) -> RunnerS
             engine_block: None,
             cannot_start: None,
             codex_block: None,
+            provider_block: None,
         },
         but_for_own_card: None,
         title: String::new(),

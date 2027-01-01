@@ -8,7 +8,6 @@ use cm_proto::{CrewProblem, TeamMemberRef};
 use jiff::{SignedDuration, Timestamp};
 use tokio::time::Instant;
 
-use super::sign_in::is_persons;
 use super::{Kind, SignIn};
 use crate::crew::{Crew, State};
 
@@ -54,7 +53,7 @@ pub(in crate::crew) fn trouble(state: &State, sign_in: &SignIn) -> Option<Troubl
     };
     let recovers = match problem {
         CrewProblem::OrgSettings => Recovers::MaybeByItself,
-        problem if is_persons(problem) => Recovers::NeedsPerson,
+        problem if sign_in.needs_person_for(problem) => Recovers::NeedsPerson,
         _ => Recovers::ByItself,
     };
     let next_try = if is_trying {

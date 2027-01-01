@@ -5,7 +5,8 @@
       "about": {
         "what": "Codex は OpenAI のコーディングアシスタントです。このアカウントのサンドボックスで動き、アカウントの共有フォルダを使います。",
         "login": "ChatGPT のアカウントでサインインし、利用枠もそのアカウントのものを使います。",
-        "key": "API キーを使うには、サインイン済みなら先にサインアウトします。それから、このアカウントのターミナルで <code>codex</code> を開き、<code>Sign in another way</code>、<code>Use an OpenAI API key</code> の順に選びます。"
+        "key": "API キーを使うには、サインイン済みなら先にサインアウトします。それから、このアカウントのターミナルで <code>codex</code> を開き、<code>Sign in another way</code>、<code>Use an OpenAI API key</code> の順に選びます。",
+        "service": "中継サービスを使う場合は、<code>~/.codex/config.toml</code> に設定します。ここには「{shown}」と表示されます。"
       },
       "setup": {
         "waiting": "まだインストールされていません",
@@ -27,12 +28,12 @@
       "version": "バージョン {version}",
       "leftBehind": "サインイン情報はアカウントのコピーに含まれません",
       "who": {
-        "key": "API キーでサインイン",
         "unnamed": "ChatGPT でサインイン"
       },
       "with": {
         "chatgpt": "ChatGPT アカウント",
-        "key": "API キー",
+        "ownService": "config.toml に設定したサービスを使用",
+        "backToChatgpt": "ChatGPT アカウントに切り替えるには、先に ~/.codex/config.toml の model_provider と openai_base_url を外してください。",
         "later": "Codex の準備ができるとサインインできます"
       },
       "state": {
@@ -47,6 +48,7 @@
         "title": "{name} の Codex にサインイン",
         "button": "Codex にサインイン",
         "again": "もう一度サインイン",
+        "looking": "サインイン済みか確認中",
         "steps": "サインインの進み具合",
         "finish": "このアカウントの Chrome でサインインを完了",
         "byItself": "サインインが済むと、ここは自動で完了します。",
@@ -58,6 +60,8 @@
         "codeFirst": "先に ChatGPT のセキュリティ設定で、コードでのサインインを許可してください。会社や学校のアカウントでは管理者が有効にします。",
         "useCode": "コードでサインイン",
         "useChrome": "Chrome でサインイン",
+        "elsewhere": "config.toml で Codex の接続先が変更されています",
+        "elsewhereHint": "サインイン後のトークンはそこに送られます。自分で設定したものでなければ、先に config.toml を確認してください。",
         "failed": "Codex にサインインできませんでした",
         "stopped": "サインインが中断されました"
       },

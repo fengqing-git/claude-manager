@@ -16,6 +16,7 @@
       "started": "已开始子对话 {title}",
       "waiting": "子对话 {title} 在等你",
       "waitingHow": "打开它，在终端里回答要不要信任这个文件夹，答完它会自己开始。",
+      "apiKeyHow": "打开它，在终端里选要不要用设好的 API 密钥，要用就选 Yes。答完它会自己开始。",
       "stuckHow": "它停在终端里，还没有开始。打开它，看看终端里问了什么。",
       "skipped": "已跳过子对话 {title}",
       "refused": "无法开始子对话 {title}",
@@ -38,7 +39,11 @@
         "signedOut": "这个账号的 {agent} 还没登录。",
         "serverFailed": "这个账号的 {agent} 没能启动。",
         "noWorktree": "{agent} 还不能在新的 worktree 中开始。",
-        "nearLimit": "{agent} 的用量快到上限了。"
+        "nearLimit": "{agent} 的用量快到上限了。",
+        "suspended": "这个账号的 {agent} 被服务商停用了。",
+        "keyRefused": "这个账号的 {agent} 密钥不能用了。",
+        "providerLimit": "这个账号的 {agent} 最多同时进行 {limit} 段对话，现在都在忙。等其中一段做完，或关掉一段。",
+        "folderNotTrusted": "你还没有允许 {agent} 在这个文件夹里工作。先在这个文件夹开一段 {agent} 对话并允许，再让它试一次。"
       },
       "nearLimitUntil": "{agent} 的用量快到上限了，{time} 恢复。",
       "signIn": "登录 {agent}"
@@ -57,6 +62,7 @@
         "cut": "{title} 还没做完就被关掉了。打开它可以接着做",
         "closed": "{title} 已经关闭。留着的话没丢，打开它就会送进去",
         "waiting": "{title} 要等你回答一件事才开始：打开它，在终端里选要不要信任这个文件夹",
+        "asksKey": "{title} 要等你回答一件事才开始：打开它，在终端里选要不要用设好的 API 密钥，要用就选 Yes",
         "stuck": "{title} 停在终端里，还没有开始。打开它，看看终端里问了什么",
         "unstarted": "{title} 还没拿到任务就关闭了，没有开始做",
         "plain": "{title} 改在终端里运行了，之后不会再回报到这里。你可以在那里接着用它",

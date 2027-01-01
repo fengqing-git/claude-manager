@@ -1,0 +1,265 @@
+{
+  "agy": {
+    "account": {
+      "aboutLabel": "About Antigravity",
+      "notReported": "Claude Manager reports nothing of Antigravity’s sessions or usage.",
+      "about": {
+        "what": "Antigravity is Google’s coding agent. It runs in this account’s sandbox and works in the account’s shared folders.",
+        "signIn": "Use a Gemini API key and pay for what you use, or a Google account, whose plan it then draws on.",
+        "onComputer": "It’s separate from an Antigravity installed on this computer: they share no sign-in, settings, or conversations."
+      },
+      "setup": {
+        "waiting": "Not installed yet",
+        "nextStart": "Installs the next time the account starts",
+        "thenSignIn": "Installs when the account starts; then sign in here",
+        "startNow": "Start the sandbox",
+        "preparing": "Getting ready to install",
+        "installing": "Downloading from Google and installing",
+        "meanwhile": "You can keep using {others}",
+        "progress": "Antigravity installation progress",
+        "failed": "Couldn’t install Antigravity",
+        "again": "Install again",
+        "installed": "Installed",
+        "notStarted": "Antigravity didn’t start",
+        "stillNotStarted": "Antigravity still didn’t start",
+        "triesOnStart": "It tries again once the account starts."
+      },
+      "version": "Version {version}",
+      "leftBehind": "The sign-in didn’t come with the backup or account copy",
+      "who": {
+        "unnamed": "Signed in with a Google account"
+      },
+      "later": "You can sign in once Antigravity is ready",
+      "state": {
+        "signedOut": "Not signed in",
+        "signedIn": "Signed in",
+        "ended": "Needs to sign in again",
+        "leftBehind": "Needs to sign in to Antigravity again",
+        "unsure": "Sign-in unknown",
+        "signingIn": "Signing in",
+        "suspended": "Turned off by Google",
+        "suspendedByHost": "Turned off",
+        "keyRefused": "Key refused",
+        "settingsBroken": "Settings file broken"
+      },
+      "key": {
+        "name": "API key",
+        "pays": "Pay for what you use",
+        "direct": "One key stored · straight to Google",
+        "toHost": "One key stored · goes to {host}",
+        "add": "Paste a key",
+        "replace": "Replace the key",
+        "use": "Use an API key",
+        "before": {
+          "label": "Before you paste it",
+          "pays": "You pay for what you use, billed to this key.",
+          "limit": "Consider setting a spending limit on it first.",
+          "readable": "Commands Antigravity runs in the sandbox can read it."
+        },
+        "label": "API key",
+        "placeholder": "Paste it here",
+        "where": "Create one in Google AI Studio",
+        "address": "Custom address (optional)",
+        "addressEmpty": "Leave it empty to go straight to Google",
+        "addressTo": "The key and your conversations go to {host}",
+        "save": "Save the key",
+        "saving": "Saving the key…",
+        "startsFirst": "The sandbox starts first, then the key is saved.",
+        "saved": "Key saved",
+        "notSaved": "The key wasn’t saved",
+        "problems": {
+          "empty": "Paste a key first",
+          "spaces": "There’s a space or line break in it. Copy it again",
+          "characters": "It has characters a key can’t have. Copy it again",
+          "tooLong": "Too long. A key has at most 512 characters"
+        },
+        "addressProblems": {
+          "notAddress": "Enter a full address that starts with https://",
+          "notSecure": "Use https://. Only 127.0.0.1 and localhost can use http://",
+          "extra": "The address can’t have a user name, “?” or “#”",
+          "tooLong": "Too long. An address has at most 2048 characters"
+        },
+        "addressBefore": "The current key goes to {host}. To keep that, enter the address again"
+      },
+      "google": {
+        "name": "Google account",
+        "draws": "Draws on that Google account’s plan",
+        "signIn": "Sign in…",
+        "use": "Use a Google account…"
+      },
+      "risks": {
+        "title": "Before you sign in with a Google account",
+        "suspended": "Google may turn off Antigravity if its terms are broken. Some people also say it was turned off for them though they only used the official program, and that they weren’t told why.",
+        "thirdParty": "Google’s terms allow the official program to run behind a third-party interface. But its appeal form still lists using third-party software to access Antigravity as a violation, and doesn’t mention that exception.",
+        "shared": "Google’s terms don’t allow several people to share one person’s access to Antigravity. While someone gives you remote support, they can use yours too.",
+        "appeal": "Replies on Google’s official forum say that each account gets one appeal. The appeal form says that breaking the terms again after Antigravity comes back leads to a permanent suspension.",
+        "family": "Replies on the forum also say that if a family group’s manager loses Antigravity, everyone sharing that plan loses it until the manager gets it back.",
+        "others": "Google’s terms say a suspension has no impact on your broader Google account.",
+        "region": "The proxy this account uses should come out in the region where you normally use Google.",
+        "advice": "We suggest an API key first. So far we haven’t seen Google turn off Antigravity for using one.",
+        "useKey": "Use an API key",
+        "goOn": "I understand, sign in",
+        "keepKey": "Keep using the API key"
+      },
+      "signIn": {
+        "title": "Sign in to Antigravity in {name}",
+        "button": "Sign in to Antigravity",
+        "again": "Sign in again…",
+        "startOver": "Sign in again",
+        "steps": "Sign-in progress",
+        "finish": "Sign in to Google in this account’s Chrome",
+        "byItself": "Once you’re signed in, this finishes by itself. If it takes longer than ten minutes, it’s cancelled.",
+        "enterCode": "After signing in, paste the page’s code here",
+        "code": "Code",
+        "codePlaceholder": "Paste the code from the page",
+        "codeEmpty": "Paste the code first",
+        "submit": "Submit",
+        "checking": "Confirm the sign-in",
+        "useCode": "Not finishing by itself? Use a code",
+        "useAutomatic": "Finish without a code",
+        "failed": "Couldn’t sign in to Antigravity",
+        "stopped": "Sign-in stopped",
+        "why": {
+          "timedOut": "It took longer than ten minutes, so it was cancelled.",
+          "code": "This code isn’t from this sign-in, or it has expired. Close the old sign-in page and sign in again.",
+          "slow": "Google took too long to answer, so you’re not signed in. Try again.",
+          "refused": "Google didn’t accept this sign-in.",
+          "browser": "This account’s Chrome couldn’t open the sign-in page."
+        }
+      },
+      "signOut": {
+        "button": "Sign out",
+        "title": "Sign out of Antigravity?",
+        "body": "This signs out {who}. Conversations stay, and using Antigravity again needs a new sign-in.",
+        "bodyUnnamed": "Conversations stay, and using Antigravity again needs a new sign-in.",
+        "bodyKey": "The key stored in the sandbox is deleted; the key itself stays valid. Conversations stay."
+      },
+      "usage": {
+        "title": "Usage",
+        "none": "No usage to show",
+        "noneHint": "Keys are pay-as-you-go. See what you’ve used where the key came from",
+        "unread": "Not read yet. It shows after the next reply",
+        "gemini": "Gemini",
+        "other": "Other models",
+        "others": "Others",
+        "all": "All models"
+      },
+      "chats": {
+        "title": "Conversations open at once",
+        "label": "At most",
+        "hint": "At the limit, opening another puts away the one that’s been idle longest",
+        "whyLabel": "Why {count} by default",
+        "why": "There’s no sign that having more open makes Google turn off Antigravity. This is only to be careful. Each takes about 180 MB of memory.",
+        "usual": "Back to {count}"
+      },
+      "problem": {
+        "suspended": "Google turned off Antigravity in {name}",
+        "suspendedByHost": "{host} says this account is turned off",
+        "googleSays": "In Google’s words",
+        "hostSays": "In {host}’s words",
+        "serviceSays": "In the service’s words",
+        "appealOnce": "Replies on Google’s official forum say that each account gets one appeal. Until it’s back, nothing more is sent to Google from here.",
+        "untilBack": "Until it’s back, nothing more is sent there from here.",
+        "appeal": "Open the appeal page",
+        "back": "It’s back, try again",
+        "keyRefused": "Google refused this key",
+        "keyRefusedBy": "{host} refused this key",
+        "keyHint": "It may be incomplete, turned off, or have no billing set up yet.",
+        "settingsBroken": "Antigravity’s settings file has a mistake and can’t be read",
+        "settingsHint": "Fix {file} in a terminal, then try again.",
+        "openTerminal": "Open a terminal"
+      },
+      "notice": {
+        "ended": "Antigravity in {name} needs to sign in again.",
+        "suspended": "Google turned off Antigravity in {name}.",
+        "suspendedByHost": "{host} says {name}’s account is turned off.",
+        "keyRefused": "The Antigravity key in {name} was refused.",
+        "settingsBroken": "Antigravity’s settings file in {name} has a mistake.",
+        "show": "Show",
+        "othersFine": "This doesn’t affect {others}."
+      },
+      "copy": {
+        "goes": "Leaves out the sign-in, the API key, conversations, worktrees, and any MCP servers and plugins you added in Antigravity, so sign in to Antigravity again after importing. Under ~/.gemini/config, workflows (global_workflows/), automatic tasks (sidecars/), and rules in config.json and projects/ stay behind too, even rules that deny something. Add them again after importing. A Google sign-in in the account’s Chrome goes along with Chrome’s data."
+      }
+    },
+    "chat": {
+      "folder": {
+        "title": "Let {name} work in “{folder}”?",
+        "body": "It hasn’t worked in this folder before. Hooks (commands that run by themselves) and MCP tools that others set up in the folder will start without asking. Allow it only if you trust what’s inside.",
+        "allow": "Allow",
+        "goBack": "Switch back to {name}",
+        "once": "Once allowed, this account won’t ask about this folder again."
+      },
+      "card": {
+        "withoutLimits": "This command runs outside Antigravity’s own limits: it can change any file this account can change, and go online.",
+        "subagent": "The subagent “{agent}” wants to do this.",
+        "someSubagent": "A subagent wants to do this.",
+        "overwrites": "This replaces everything already in the file.",
+        "appends": "This is added after what’s already in the file.",
+        "keepsRunning": "It keeps running in the background.",
+        "sameCommand": "With “{always}”, exactly the same command won’t ask again.",
+        "editsBelow": "With “{always}”, changing files in {folder} won’t ask again.",
+        "readsBelow": "With “{always}”, reading files in {folder} won’t ask again.",
+        "sameTool": "With “{always}”, using {tool} won’t ask again.",
+        "forConversation": "Allow in this conversation",
+        "keptUntil": "Only in this conversation",
+        "allowed": "won’t ask again in this conversation"
+      },
+      "denial": {
+        "note": "Denying ends this turn, and your words go out as the next message.",
+        "send": "Deny and send",
+        "stopped": "You denied it, so the turn ended here. To carry on, just send another message."
+      },
+      "notice": {
+        "questionSkipped": "{name} asked a question. It can’t be answered here yet, so it was skipped for you.",
+        "pluginOff": "Claude Manager’s tools and “{mode}” aren’t available here, because its plugin isn’t active. If it was turned off, run agy plugin enable claude-manager in a terminal of this account. If the project’s .agents folder blocks it, change the settings there. Otherwise, wait until this account has finished its work, then restart it. Once it’s back on, send your message again, and “{mode}” comes back by itself.",
+        "pluginUnsure": "This computer was too busy to check that “{mode}” is in effect, so your message wasn’t sent. Send it again.",
+        "writtenBeside": "This conversation went on somewhere else, such as in a terminal. What was said there is now shown here too."
+      },
+      "failed": {
+        "keyRefused": "Google didn’t accept the key, so this turn wasn’t finished.",
+        "keyRefusedBy": "{host} didn’t accept the key, so this turn wasn’t finished.",
+        "keyWasRefused": "The key didn’t work, so this turn wasn’t finished.",
+        "suspended": "Google turned off {name} in {account}, so this turn wasn’t finished.",
+        "suspendedByHost": "{host} says this account is turned off, so this turn wasn’t finished.",
+        "wasSuspended": "{name} in {account} was turned off at the time, so this turn wasn’t finished.",
+        "quotaOf": "{group} usage limit reached",
+        "quotaOfOthers": "Usage limit reached for the other models",
+        "quotaUnknown": "{used}. There’s no word on when it resets.",
+        "quotaBack": "{used}. It should have reset by now.",
+        "unreadable": "The service kept answering in a format that couldn’t be read. It was stopped before it used up more for nothing.",
+        "unreadableHint": "Try again with another model.",
+        "unreadableHintAt": "Check the service at {host}, or try again with another model."
+      },
+      "task": {
+        "outputAtEnd": "Running. Its output shows once it’s done.",
+        "stopAll": "Stop all",
+        "stopAllHint": "All background tasks stop together. You can’t stop just one."
+      },
+      "mode": {
+        "planDetail": "Research and propose a plan without changing files, except through MCP tools you allow",
+        "autoDetail": "Edits don’t ask; Antigravity decides which commands do",
+        "bypassBody": "Antigravity can change files and run any command without asking, including in shared folders this account can write to. Every request is allowed automatically, commands that delete files too. Only this tab is affected, starting with your next message."
+      },
+      "usage": {
+        "afterFirst": "Shown after you send a message"
+      },
+      "place": {
+        "waits": "Waiting for a free place. Your message goes out by itself.",
+        "hint": "{limit, plural, =0 {This account runs as many {name} conversations as it can} one {This account runs only # {name} conversation at a time, and it’s busy} other {This account runs at most # {name} conversations at once, and all are busy}} (those in Collaboration count too). To make room sooner, answer one that’s waiting for you, stop background tasks, or close one.",
+        "which": "See which ones",
+        "queue": "{count, plural, one {# waiting} other {# waiting}} · sent once there’s a free place"
+      },
+      "branch": {
+        "inTerminal": "Quit it in that terminal first, then try again. The conversation is unchanged."
+      },
+      "past": {
+        "tooLong": "This conversation is too long to show here",
+        "tooLongDetail": "{name} still has all of it. You can go on with it in the terminal."
+      }
+    },
+    "crew": {
+      "unattended": "It keeps working while nobody is watching. Google hasn’t clearly said whether third-party software may use a Google account this way, so we suggest an API key."
+    }
+  }
+}

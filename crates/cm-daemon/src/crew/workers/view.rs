@@ -154,6 +154,12 @@ impl Crew {
         let account = match &sign_in.worker {
             TeamMemberRef::Account(account) => account,
             TeamMemberRef::Codex(account) => return self.codex.problem(*account),
+            TeamMemberRef::Antigravity(account) => {
+                return self
+                    .antigravity
+                    .problem(*account)
+                    .map(|unfit| unfit.problem);
+            }
             TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => return None,
         };
         let engine = if sign_in.is_second {
@@ -162,6 +168,19 @@ impl Crew {
             ClaudeEngine::Cli
         };
         self.linux.engine(*account, Some(engine))?.problem
+    }
+
+    /// What an account itself says of what keeps `sign_in` from working, before any task met it.
+    pub(super) fn detail_of(&self, sign_in: &SignIn) -> Option<String> {
+        match sign_in.worker {
+            TeamMemberRef::Antigravity(account) => {
+                self.antigravity.problem(account).map(|unfit| unfit.detail)
+            }
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Agent(_)
+            | TeamMemberRef::Unknown => None,
+        }
     }
 
     fn second_windows(&self, state: &State, account: InstanceId) -> Vec<TeamQuotaReading> {
@@ -187,6 +206,9 @@ impl Crew {
             TeamMemberRef::Account(account) => self.team.standing(*account).windows,
             TeamMemberRef::Codex(account) => self.codex_stood(*account, now).windows,
             TeamMemberRef::Agent(agent) => self.team.agent_standing(agent, now).windows,
+            TeamMemberRef::Antigravity(account) => {
+                self.antigravity_stood(*account, None, now).windows
+            }
             TeamMemberRef::Unknown => Vec::new(),
         };
         let leading = self.lead().map(|lead| lead.leading(&worker));
@@ -243,6 +265,7 @@ impl Crew {
                     )
                 })
                 .map(|found| found.detail.clone())
+                .or_else(|| self.detail_of(&own))
                 .filter(|detail| !detail.is_empty()),
             windows,
             running,
@@ -280,6 +303,7 @@ impl Crew {
         let mut accounts = self.team.accounts_usage();
         let mut agents = self.team.agents_usage();
         let mut codex = self.codex.changes();
+        let mut antigravity = self.antigravity.changes();
         tokio::spawn(async move {
             loop {
                 // The readings' book outlives this.
@@ -289,6 +313,10 @@ impl Crew {
                     Ok(()) = accounts.changed() => None,
                     Ok(()) = agents.changed() => None,
                     changed = codex.recv() => match changed {
+                        Ok(_) | Err(RecvError::Lagged(_)) => None,
+                        Err(RecvError::Closed) => return,
+                    },
+                    changed = antigravity.recv() => match changed {
                         Ok(_) | Err(RecvError::Lagged(_)) => None,
                         Err(RecvError::Closed) => return,
                     },

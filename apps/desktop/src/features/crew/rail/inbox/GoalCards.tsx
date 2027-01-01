@@ -15,14 +15,15 @@ import { useTranslation } from 'react-i18next';
 import type { TeamMemberName } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { useStartAnyway } from '../../lineup/useStartAnyway';
-import { fullName } from '../../model/words';
+import type { SignInReading } from '../../model/signIns';
+import { fullName, problemWords, signInHint } from '../../model/words';
 import { isAccount, workerKey } from '../../model/workers';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
 import { GiveFolder } from '../../project/GiveFolder';
 import { EngineFixButton } from '../../ui/EngineFixButton';
 import { TalkButton } from '../../ui/TalkButton';
-import { useEngineOf } from '../../useWorkers';
+import { useEngineOf, useWorkers } from '../../useWorkers';
 import { AskBody } from './AskBody';
 import { CardHead, CardText, Mark } from './CardParts';
 import type { CardProps } from './cardSetting';
@@ -86,11 +87,23 @@ export function LeadAskCard({ item, task, setting }: CardProps) {
 }
 
 /** A card whose way on is a button or two. */
-function Notice({ head, text, children }: { head: ReactNode; text: string; children: ReactNode }) {
+function Notice({
+  head,
+  text,
+  hint,
+  children,
+}: {
+  head: ReactNode;
+  text: string;
+  /** What helps, where that is more than the buttons under it. */
+  hint?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <>
       {head}
       <CardText text={text} />
+      {hint && <CardText text={hint} />}
       <div className={styles.actions}>{children}</div>
     </>
   );
@@ -193,23 +206,32 @@ function WorkerHead({
 export function SignInCard({ item, setting }: CardProps) {
   const { t } = useTranslation();
   const engineOf = useEngineOf();
+  const { workerFor } = useWorkers();
   const worker = item.worker;
   if (!worker) return null;
   const key = workerKey(worker.worker);
   const member = setting.project.members.find((each) => workerKey(each.worker) === key);
   const isAuthorize = item.kind === 'authorize';
+  const signIn: SignInReading =
+    (isAuthorize ? null : workerFor({ worker: worker.worker, engine: member?.engine })) ?? {};
   const lineup = (
     <TalkButton size="small" onPress={setting.onLineup}>
       {t('crewRail.tray.toLineup')}
     </TalkButton>
   );
-  const name = spacedName(fullName(t, worker));
+  const name = fullName(t, worker);
+  const text = signIn.trouble
+    ? problemWords(t, 'signed_out', name, signIn.trouble)
+    : tightenPunctuation(
+        t(isAuthorize ? 'crewRail.tray.authorizeText' : 'crewRail.tray.signedOutText', {
+          name: spacedName(name),
+        }),
+      );
   return (
     <Notice
       head={<WorkerHead item={item} setting={setting} worker={worker} />}
-      text={tightenPunctuation(
-        t(isAuthorize ? 'crewRail.tray.authorizeText' : 'crewRail.tray.signedOutText', { name }),
-      )}
+      text={text}
+      hint={signInHint(t, signIn)}
     >
       {isAccount(worker.worker) ? (
         <EngineFixButton

@@ -30,6 +30,7 @@ mod mcp_reconnect;
 pub(crate) mod memory;
 mod menu;
 mod modes;
+mod next_shown;
 pub(crate) mod own_card;
 mod plan;
 mod print;
@@ -85,6 +86,7 @@ use delivery::Delivery;
 use desktop_command::DesktopSwitches;
 use items::Items;
 use keys::Keys;
+use next_shown::BeforeNext;
 use plan::PlanFollow;
 use queue::Queue;
 use reach::Reach;
@@ -171,8 +173,9 @@ pub struct Conversation {
     attention: Option<Attention>,
     /// A dialog the chat would not answer waits in the terminal.
     is_dialog_waiting: bool,
-    /// The CLI asks in the terminal whether to trust the folder, or stays there at something that
-    /// could not be read; its plugin runs only then.
+    /// What the CLI asks in the terminal before it begins, whether to trust the folder or to work
+    /// with an API key, or that it stays there at something that could not be read; its plugin
+    /// runs only then.
     trust: Option<TerminalPrompt>,
     menu: Option<menu::Menu>,
     /// The queue's entry a menu closed with Esc turned away, which goes again in a moment.
@@ -195,6 +198,8 @@ pub struct Conversation {
     worktree: Option<SessionWorktree>,
     has_announced_worktree: bool,
     successor: Option<Box<Conversation>>,
+    /// This log before it told of the successor.
+    before_next: Option<BeforeNext>,
 }
 
 impl Conversation {
@@ -258,6 +263,7 @@ impl Conversation {
             worktree: None,
             has_announced_worktree: false,
             successor: None,
+            before_next: None,
         };
         conversation.announce();
         let effects = conversation.take_effects();
@@ -266,6 +272,9 @@ impl Conversation {
 
     pub fn handle(&mut self, now: Timestamp, input: Input) -> Effects {
         self.now = now;
+        if let Input::Fact(Fact::GoesOnInCopy(session)) = &input {
+            return self.goes_on_in_copy(session);
+        }
         if self.successor.is_some() {
             return self.forward(input);
         }

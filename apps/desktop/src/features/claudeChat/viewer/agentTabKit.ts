@@ -1,4 +1,4 @@
-// Test support: a chat tab with either agent and its conversation, opened from a log the test
+// Test support: a chat tab with one of the agents and its conversation, opened from a log the test
 // writes, so that what a view shows of one can be held against the other. A test that imports
 // this mocks `@/features/terminal/terminalRegistry`. Only tests import this.
 import { act } from '@testing-library/react';
@@ -26,6 +26,16 @@ const FIRST: Record<Provider, Partial<typeof CONTROLS>> = {
     models: [
       { id: 'gpt-lab', label: 'GPT Lab' },
       { id: 'gpt-lab-mini', label: 'GPT Lab mini' },
+    ],
+    effort: 'medium',
+    efforts: ['low', 'medium', 'high'],
+  },
+  antigravity: {
+    modes: ['default', 'acceptEdits', 'plan', 'bypass'],
+    model: 'gemini-lab',
+    models: [
+      { id: 'gemini-lab', label: 'Gemini Lab' },
+      { id: 'gemini-lab-mini', label: 'Gemini Lab mini' },
     ],
     effort: 'medium',
     efforts: ['low', 'medium', 'high'],
@@ -66,7 +76,8 @@ export async function openAgentTab(
   log.controls = { ...CONTROLS, ...FIRST[provider] };
   before?.(log);
   await act(async () => {
-    await startDaemonTab(id, fake as never, host, {});
+    const { resume, fork } = options;
+    await startDaemonTab(id, fake as never, host, resume && fork ? { resume, fork } : {});
     updateTab(id, { phase: 'ready' });
     fake.watch.watching('main:tab').push('opened', { ...log.opened(), ...said });
   });

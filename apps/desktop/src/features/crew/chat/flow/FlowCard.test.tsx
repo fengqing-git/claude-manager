@@ -280,6 +280,19 @@ describe('the flow card', () => {
     view.unmount();
   });
 
+  it('says that an account is paid by use in place of its week', async () => {
+    const view = await open({ answer: () => flowOf() });
+    act(() => view.connection.scenarios.engines(2, 'cliApi'));
+    const quota = await within(await findCard()).findByRole('region', { name: '各帳號週額度' });
+    await waitFor(() => {
+      const rows = within(quota).getAllByRole('listitem');
+      const personal = rows.find((row) => row.textContent?.startsWith('Personal'));
+      expect(personal).toHaveTextContent('用的是 API，沒有方案額度');
+      expect(personal).not.toHaveTextContent('%');
+    });
+    view.unmount();
+  });
+
   it('lists the first three things to decide about the goal, and how many more', async () => {
     const view = await open({ isShowcase: true });
     const { client } = view.connection;

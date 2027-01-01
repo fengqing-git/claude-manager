@@ -13,7 +13,7 @@ use cm_proto::{
 use jiff::{SignedDuration, Timestamp};
 
 use super::SignIn;
-use crate::crew::lead_port::LeadUsage;
+use crate::crew::lead_port::{LeadChoice, LeadUsage};
 use crate::crew::news::News;
 use crate::crew::{Crew, State};
 use crate::team::quota::book::nearly_full_at;
@@ -153,6 +153,7 @@ fn quota_of(windows: Vec<TeamQuotaReading>) -> InstanceQuota {
         weekly: window(TeamQuotaWindow::Weekly),
         read_at,
         codex: None,
+        providers: Vec::new(),
     }
 }
 
@@ -232,6 +233,7 @@ impl Crew {
         let looking = Arc::clone(&self.state().capacity.quota.looking);
         let _looking = looking.lock().await;
         self.keep_codex_read();
+        self.keep_antigravity_read();
         let now = Timestamp::now();
         let sign_ins = self.state().crew_sign_ins();
         let mut held = HashMap::new();
@@ -300,6 +302,14 @@ impl Crew {
             TeamMemberRef::Codex(account) => {
                 fullest(self.codex_stood(*account, now).windows.into_iter())
             }
+            TeamMemberRef::Antigravity(account) => {
+                let family = sign_in.family.as_deref();
+                fullest(
+                    self.antigravity_stood(*account, family, now)
+                        .windows
+                        .into_iter(),
+                )
+            }
             TeamMemberRef::Unknown => Vec::new(),
             TeamMemberRef::Agent(agent) => {
                 let standing = self
@@ -320,9 +330,9 @@ impl Crew {
     pub(in crate::crew) fn lead_usage(
         &self,
         worker: &TeamMemberRef,
-        choice: Option<cm_proto::ClaudeEngine>,
+        choice: LeadChoice<'_>,
     ) -> Vec<LeadUsage> {
-        let sign_in = self.state().sign_in_of(worker, choice);
+        let sign_in = self.state().lead_sign_in(worker, choice);
         self.used_of(&sign_in, Timestamp::now())
             .into_iter()
             .map(|used| LeadUsage {

@@ -12,12 +12,15 @@ mod answers;
 pub(crate) mod asker;
 mod asks;
 mod board;
+mod consent;
 pub(crate) mod convert;
 mod dashboard;
 mod diff;
 mod digest;
 mod directory;
 pub(crate) mod engine;
+#[cfg(all(test, unix))]
+mod fake_agy;
 mod folder;
 mod git;
 mod goal_base;
@@ -56,6 +59,7 @@ pub(crate) mod threads;
 mod tools;
 mod transcript;
 mod waits;
+mod window;
 pub(crate) mod words;
 mod workers;
 mod worktrees;
@@ -82,6 +86,7 @@ use crate::chat::Left;
 use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::events::EventBus;
+use crate::providers::accounts::ProviderAccounts;
 use crate::store_handle::StoreHandle;
 use crate::team::{Linux, Team};
 
@@ -187,6 +192,8 @@ struct State {
     second_windows: HashMap<cm_model::InstanceId, Vec<cm_proto::TeamQuotaReading>>,
     /// How the accounts' engines stand.
     linux: Option<Arc<dyn Linux>>,
+    /// Which models the accounts' Antigravity picks where nobody names one.
+    antigravity: Option<Arc<dyn ProviderAccounts>>,
     /// What the crew calls the accounts' agents and those of this computer, as they are now.
     names: HashMap<TeamMemberRef, String>,
     /// The accounts' own names.
@@ -241,8 +248,11 @@ pub(crate) struct Setup {
     pub(crate) team: Arc<Team>,
     pub(crate) linux: Arc<dyn Linux>,
     pub(crate) codex: Arc<dyn CodexAccounts>,
+    pub(crate) antigravity: Arc<dyn ProviderAccounts>,
     /// The daemon's data folder.
     pub(crate) data: PathBuf,
+    /// The person's home folder.
+    pub(crate) home: PathBuf,
     pub(crate) language: Box<dyn Fn() -> Language + Send + Sync>,
 }
 
@@ -253,10 +263,12 @@ pub(crate) struct Crew {
     team: Arc<Team>,
     linux: Arc<dyn Linux>,
     codex: workers::Codex,
+    antigravity: workers::Antigravity,
     repos: Arc<dyn Repos>,
     /// `<data>/teams`: members' pictures, tasks' transcripts.
     pictures: PathBuf,
     language: Box<dyn Fn() -> Language + Send + Sync>,
+    consents: consent::Consents,
     engine: OnceLock<Arc<dyn Engine>>,
     /// Held by the daemon: it holds the crew.
     lead: OnceLock<Weak<dyn LeadSteps>>,
@@ -330,13 +342,16 @@ impl Crew {
             team: setup.team,
             linux: Arc::clone(&setup.linux),
             codex: workers::Codex::new(setup.codex),
+            antigravity: workers::Antigravity::new(Arc::clone(&setup.antigravity)),
             repos,
             pictures: setup.data.join("teams"),
             language: setup.language,
+            consents: consent::Consents::new(&setup.data, &setup.home),
             engine: OnceLock::new(),
             lead: OnceLock::new(),
             state: Mutex::new(State {
                 linux: Some(Arc::clone(&setup.linux)),
+                antigravity: Some(setup.antigravity),
                 ..State::default()
             }),
             writing: tokio::sync::Mutex::new(()),
@@ -465,6 +480,7 @@ impl Crew {
     /// Reads what the store keeps, once, as the daemon starts.
     pub(crate) async fn load(&self) -> Result<(), ApiError> {
         self.reload_projects().await?;
+        self.take_up_consents().await;
         self.reload_names().await?;
         self.reload_agents().await?;
         let read = self

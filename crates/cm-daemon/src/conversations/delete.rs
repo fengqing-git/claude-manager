@@ -9,7 +9,8 @@
 //! Linux goes first and records go last on each side, so a failure leaves the conversation in
 //! the list and deleting it again finishes.
 //!
-//! One with Codex is deleted by Codex (`codex`).
+//! One with Codex is deleted by Codex (`codex`), and one with agy by agy (`agy`), for which Linux
+//! may be off.
 
 use std::collections::{HashMap, HashSet};
 
@@ -63,6 +64,13 @@ pub(crate) async fn delete(
     let session = checked_session(params.session)?;
     let instance = resolve::instance(daemon, &params.instance).await?;
     let id = instance.id;
+    let is_with_codex = match daemon.chat.provider_of(id, &session).await {
+        Provider::Claude => false,
+        Provider::Codex => true,
+        Provider::Antigravity => {
+            return super::agy::delete(daemon, &instance, session, params.stop).await;
+        }
+    };
     let handle = daemon.instances.get(id);
     let is_running = handle.as_ref().is_some_and(|handle| {
         handle.with_status(|status| matches!(status.state, InstanceState::Running))
@@ -74,11 +82,11 @@ pub(crate) async fn delete(
                 .with_param("account", instance.command()),
         );
     };
-    match daemon.chat.provider_of(id, &session).await {
-        // Those that Claude left there are looked at again once the account has it back.
-        Provider::Claude => cm_proto::provider::require(&instance, Provider::Claude)?,
-        Provider::Codex => return super::codex::delete(daemon, id, session, params.stop).await,
+    if is_with_codex {
+        return super::codex::delete(daemon, id, session, params.stop).await;
     }
+    // Those that Claude left there are looked at again once the account has it back.
+    cm_proto::provider::require(&instance, Provider::Claude)?;
     let session = daemon.chat.id_now(id, session);
 
     let mut open = open_elsewhere(daemon, id, &session).await;

@@ -5,17 +5,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::teams::TeamMemberRef;
 
-/// A kind of worker a task may go to. Which of an account's two it is, `worker` says.
+/// A kind of worker a task may go to. Which of an account's it is, `worker` says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum TeamWorkerKind {
-    /// A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex there.
+    /// A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex or Google's
+    /// Antigravity there.
     Account,
     /// This computer's own Codex.
     Codex,
     ClaudeCode,
     Gemini,
+    /// This computer's own Antigravity.
     Antigravity,
     Custom,
     /// Any agent CLI from the catalog (`HostAgentKind::Cli`).
@@ -32,8 +34,8 @@ pub enum TeamRestReason {
     MemoryLow,
 }
 
-/// Parameters of `crew.endRest`: an account's Claude, an account's Codex or an agent on this
-/// computer, one of the three.
+/// Parameters of `crew.endRest`: an account's Claude, Codex or Antigravity, or an agent on this
+/// computer, one of the four.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -49,15 +51,20 @@ pub struct EndTeamRest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub codex: Option<InstanceId>,
+    /// The account whose Antigravity it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub antigravity: Option<InstanceId>,
 }
 
 impl EndTeamRest {
     /// The one it names; `None` for none, several, or one nobody knows.
     pub fn worker(&self) -> Option<TeamMemberRef> {
-        match (self.helper, self.codex, &self.agent) {
-            (Some(account), None, None) => Some(TeamMemberRef::Account(account)),
-            (None, Some(account), None) => Some(TeamMemberRef::Codex(account)),
-            (None, None, Some(agent)) => Some(TeamMemberRef::Agent(agent.clone())),
+        match (self.helper, self.codex, self.antigravity, &self.agent) {
+            (Some(account), None, None, None) => Some(TeamMemberRef::Account(account)),
+            (None, Some(account), None, None) => Some(TeamMemberRef::Codex(account)),
+            (None, None, Some(account), None) => Some(TeamMemberRef::Antigravity(account)),
+            (None, None, None, Some(agent)) => Some(TeamMemberRef::Agent(agent.clone())),
             _ => None,
         }
     }
@@ -69,10 +76,12 @@ impl From<TeamMemberRef> for EndTeamRest {
             helper: None,
             agent: None,
             codex: None,
+            antigravity: None,
         };
         match worker {
             TeamMemberRef::Account(account) => named.helper = Some(account),
             TeamMemberRef::Codex(account) => named.codex = Some(account),
+            TeamMemberRef::Antigravity(account) => named.antigravity = Some(account),
             TeamMemberRef::Agent(agent) => named.agent = Some(agent),
             TeamMemberRef::Unknown => {}
         }
@@ -97,6 +106,10 @@ mod tests {
                 serde_json::json!({"helper": null, "agent": null, "codex": account}),
             ),
             (
+                TeamMemberRef::Antigravity(account),
+                serde_json::json!({"helper": null, "agent": null, "antigravity": account}),
+            ),
+            (
                 TeamMemberRef::Agent("a0001".to_owned()),
                 serde_json::json!({"helper": null, "agent": "a0001"}),
             ),
@@ -110,6 +123,7 @@ mod tests {
             serde_json::json!({}),
             serde_json::json!({"helper": account, "codex": account}),
             serde_json::json!({"codex": account, "agent": "a0001"}),
+            serde_json::json!({"codex": account, "antigravity": account}),
         ] {
             let read: EndTeamRest = serde_json::from_value(refused).unwrap();
             assert_eq!(read.worker(), None);

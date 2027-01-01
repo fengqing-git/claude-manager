@@ -125,6 +125,7 @@ fn reports_quote_each_last_reply_and_the_start_and_end_of_a_long_one() {
             reply: "Done.\n\nSee @notes.md".to_owned(),
             switch: None,
             agent: None,
+            at: None,
         },
         Report {
             id: "tab-2".to_owned(),
@@ -133,6 +134,7 @@ fn reports_quote_each_last_reply_and_the_start_and_end_of_a_long_one() {
             reply: String::new(),
             switch: None,
             agent: None,
+            at: None,
         },
         Report {
             id: "tab-3".to_owned(),
@@ -141,6 +143,7 @@ fn reports_quote_each_last_reply_and_the_start_and_end_of_a_long_one() {
             reply: "Done.".to_owned(),
             switch: Some("model Opus 5.6: not switched, Claude Code said \"no @opus\"".to_owned()),
             agent: None,
+            at: None,
         },
     ]);
     assert_eq!(
@@ -170,6 +173,7 @@ fn one_that_was_stopped_or_closed_is_told_of_with_what_comes_next() {
             reply: String::new(),
             switch: None,
             agent: Some(Provider::Codex),
+            at: None,
         }])
     };
     let expected = [
@@ -186,6 +190,12 @@ fn one_that_was_stopped_or_closed_is_told_of_with_what_comes_next() {
             TurnOutcome::Closed,
             "is closed, so what you sent it last waits: it goes in by itself once the person \
              opens that conversation again. Tell them so.",
+        ),
+        (
+            TurnOutcome::AsksKey,
+            "waits for the person and has not begun: Claude Code asks in its terminal whether to \
+             use the API key that is set for it. Tell them to open it and answer there; its task \
+             then goes in by itself.",
         ),
         (
             TurnOutcome::Stuck,
@@ -225,6 +235,7 @@ fn nothing_written_opens_with_what_the_box_would_act_on() {
             reply: "/y".to_owned(),
             switch: None,
             agent: None,
+            at: None,
         }]),
         parent_message("/x", "/y"),
     ];
@@ -358,6 +369,7 @@ fn a_report_from_one_with_another_agent_names_it_after_the_id_and_no_other_does(
         reply: "Done.".to_owned(),
         switch: None,
         agent,
+        at: None,
     };
     assert_eq!(
         report_message(&[report(Some(Provider::Codex)), report(None)]),

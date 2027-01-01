@@ -1,9 +1,11 @@
 import { Plus } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 import { Button, Dialog, DialogTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import type { TeamMemberRef } from '@/ipc/types';
 import { PopoverSurface } from '@/ui/Popover';
 import { Tooltip } from '@/ui/Tooltip';
+import { AntigravityNote, isAntigravity } from '../people/AntigravityNote';
 import { MemberAvatar } from '../people/MemberAvatar';
 import styles from './AddMember.module.css';
 import { PRESET_IDS, PRESET_LOOK, type PresetId } from './presets';
@@ -50,17 +52,22 @@ export function PresetGrid({ onPick }: { onPick: (preset: PresetId) => void }) {
 /** 「＋」 and the duties behind it. */
 export function AddMember({
   onPick,
+  worker,
   children,
   className,
   isDisabled,
 }: {
   onPick: (preset: PresetId) => void;
+  /** Who has the new card at once, where picking a duty is all it takes. */
+  worker?: TeamMemberRef;
   children?: ReactNode;
   className?: string;
   isDisabled?: boolean;
 }) {
   const { t } = useTranslation();
   const [isOpen, setOpen] = useState(false);
+  const noteId = useId();
+  const them = worker ? [worker] : [];
   return (
     <DialogTrigger isOpen={isOpen} onOpenChange={setOpen}>
       <Button
@@ -71,13 +78,18 @@ export function AddMember({
         {children ?? <Plus aria-hidden="true" />}
       </Button>
       <PopoverSurface className={styles.popover} placement="bottom" data-crew-glass="">
-        <Dialog className={styles.dialog} aria-label={t('crewLineup.add')}>
+        <Dialog
+          className={styles.dialog}
+          aria-label={t('crewLineup.add')}
+          aria-describedby={them.some(isAntigravity) ? noteId : undefined}
+        >
           <PresetGrid
             onPick={(preset) => {
               setOpen(false);
               onPick(preset);
             }}
           />
+          <AntigravityNote id={noteId} offered={them} chosen={them} className={styles.note} />
         </Dialog>
       </PopoverSurface>
     </DialogTrigger>

@@ -487,6 +487,7 @@ async fn new_account(
         claude_version: None,
         has_claude: true,
         has_codex,
+        has_antigravity: false,
     };
     let created = client.call::<method::InstanceCreate>(new).await.unwrap();
     let saved = Saved {

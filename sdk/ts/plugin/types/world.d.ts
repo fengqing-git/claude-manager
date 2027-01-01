@@ -313,8 +313,10 @@ declare module 'claude-manager:plugin/chats@1.0.0' {
    */
   export function conversationsArrangeProjects(params: ArrangeProjects): Promise<void>;
   /**
-   * Records which conversation a sub-session was started from, or forgets it.
-   * `invalid_request` for ids that are not Claude Code session ids, or a link to itself.
+   * Puts a conversation under another as its sub-session, or takes it out from under any.
+   * The latest counts, for conversations that run too. `invalid_request` for ids that are not
+   * Claude Code session ids, a link to itself or one that closes a circle (`parent: loop`),
+   * and for a conversation a plugin runs, which stands by itself (`reason`).
    * 
    * Needs `chat.send`.
    *
@@ -1592,9 +1594,9 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   /**
    * An account's display name.
    * 
-   * Names are never all digits, never look like a command such as `claudeN` or `codexN`, and never
+   * Names are never all digits, never look like a command such as `claudeN` or `agyN`, and never
    * parse as a UUID, so an `InstanceRef` always resolves unambiguously. One
-   * given before `codexN` was a command stays (`InstanceName::kept`). Uniqueness
+   * given before `codexN` or `agyN` was a command stays (`InstanceName::kept`). Uniqueness
    * (case-insensitive) is enforced by the store.
    */
   export type AccountName = string;
@@ -1668,6 +1670,19 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     question: string,
     answer: string,
   }
+  /**
+   * What the person answered when Claude Code asked whether to work with the key that is set.
+   * # Variants
+   * 
+   * ## `"unasked"`
+   * 
+   * Nothing yet. `cli` is `ready` with it: Claude Code asks as its next conversation starts.
+   * ## `"refused"`
+   * 
+   * No. `cli` is not `ready`: Claude Code has nothing else to work with.
+   * ## `"unknown"`
+   */
+  export type ApiKeyAnswer = "unasked" | "refused" | "unknown";
   /**
    * # Variants
    * 
@@ -1961,7 +1976,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     count: number,
   }
   /**
-   * Claude Code or OpenAI's Codex: a conversation keeps its own for good. Where it is left out it
+   * Claude Code, OpenAI's Codex or Google's Antigravity: a conversation keeps its own for good. Where it is left out it
    * is Claude, which is never written, so that what is said of Claude's conversations reads as it
    * always did. In TypeScript it is `chat-provider`, beside the model's `provider` in the same
    * bindings.
@@ -1971,9 +1986,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"codex"`
    * 
+   * ## `"antigravity"`
+   * 
    * ## `"unknown"`
    */
-  export type ChatProvider = "claude" | "codex" | "unknown";
+  export type ChatProvider = "claude" | "codex" | "antigravity" | "unknown";
   /**
    * One conversation: an account and Claude Code's session id in it, in lower case.
    */
@@ -2265,6 +2282,24 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     name?: string,
   }
+  /**
+   * What Claude Code works with where that is not an account it is signed in to.
+   * # Variants
+   * 
+   * ## `"api"`
+   * 
+   * An API, paid for by use: Anthropic's own, a gateway's or a cloud's.
+   * ## `"token"`
+   * 
+   * The long-lived token of a subscription.
+   * ## `"unsure"`
+   * 
+   * Something, though not what; a kind newer than this program reads as this too.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type ClaudeSignInKind = "api" | "token" | "unsure" | "unknown";
   export interface ClaudeEngineState {
     state: ClaudeEngineStanding,
     /**
@@ -2282,6 +2317,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * when it recorded none (`docs/cross-account.md`). Never shown to plugins.
      */
     organization?: ClaudeOrganization,
+    /**
+     * `cli`, `ready`: what it works with instead of an account. Absent with an account, and as
+     * read by a version that did not tell.
+     */
+    signInKind?: ClaudeSignInKind,
   }
   /**
    * A Claude Code release an account is held to (`docs/instance.md`〈Claude Code 的版本〉):
@@ -2350,6 +2390,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * With an API key, which names nobody.
      */
     isKey: boolean,
+    /**
+     * Beside `isKey`: Codex works with a service its own settings name (`config.toml`), and
+     * not with a sign-in. There is nothing to sign out of, and signing in changes nothing.
+     */
+    isOwnService?: boolean,
   }
   /**
    * Who is signed in to Codex, as it said itself.
@@ -3260,6 +3305,9 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"code-mode"`
    * 
    * `claude_not_ready`: it asks whether to turn on Code Mode.
+   * ## `"api-key"`
+   * 
+   * `claude_not_ready`: it asks whether to work with the API key that is set.
    * ## `"timed-out"`
    * 
    * `claude_not_ready`: it took too long.
@@ -3291,7 +3339,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewGoalWaitWhy = "trust-prompt" | "code-mode" | "timed-out" | "gone" | "wider-folder" | "not-the-projects" | "not-shared" | "records-not-mounted" | "record-not-found" | "records-account-stopped" | "unknown";
+  export type CrewGoalWaitWhy = "trust-prompt" | "code-mode" | "api-key" | "timed-out" | "gone" | "wider-folder" | "not-the-projects" | "not-shared" | "records-not-mounted" | "record-not-found" | "records-account-stopped" | "unknown";
   /**
    * The commands the person set for handing work in. They run on this computer as the person,
    * with the task given only in environment variables.
@@ -4382,6 +4430,16 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Absent when nobody is signed in to it.
      */
     desktopSignIn?: DesktopSignIn,
+    /**
+     * With `cli` not `ready`: what only a `claude` typed in a terminal works with, because it is
+     * set where a terminal's shell alone reads it. No conversation can start with it.
+     */
+    terminalSignIn?: ClaudeSignInKind,
+    /**
+     * The `ANTHROPIC_API_KEY` set for Claude Code is not one the person agreed to: it asks before
+     * it works with one.
+     */
+    apiKey?: ApiKeyAnswer,
   }
   /**
    * # Variants
@@ -4719,6 +4777,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"codex-sign-in-in-keyring"`
    * 
+   * ## `"provider-worktrees-left-out"`
+   * 
+   * ## `"provider-sign-in-in-keyring"`
+   * 
+   * ## `"provider-sign-in-goes-along"`
+   * 
    * ## `"file-in-use"`
    * 
    * ## `"file-name-invalid"`
@@ -4905,13 +4969,37 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"codex-conversation-missing"`
    * 
+   * ## `"provider-not-installed"`
+   * 
+   * ## `"provider-signed-out"`
+   * 
+   * ## `"provider-key-refused"`
+   * 
+   * ## `"provider-suspended"`
+   * 
+   * ## `"provider-quota-reached"`
+   * 
+   * ## `"provider-settings-broken"`
+   * 
+   * ## `"provider-failed"`
+   * 
+   * ## `"provider-sign-in-failed"`
+   * 
+   * ## `"provider-sign-in-timed-out"`
+   * 
+   * ## `"provider-not-removed"`
+   * 
+   * ## `"provider-folder-not-trusted"`
+   * 
+   * ## `"provider-conversation-missing"`
+   * 
    * ## `"worktree-failed"`
    * 
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "disk-missing" | "disk-location-unusable" | "disk-move-failed" | "disk-move-in-progress" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "codex-worktrees-left-out" | "codex-sign-in-in-keyring" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "conversations-not-mounted" | "provider-missing" | "codex-not-installed" | "codex-server-failed" | "codex-signed-out" | "codex-settings-broken" | "codex-sign-in-timed-out" | "codex-device-code-off" | "codex-not-removed" | "claude-not-removed" | "codex-conversation-archived" | "codex-conversation-missing" | "worktree-failed" | "unknown";
+  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "disk-missing" | "disk-location-unusable" | "disk-move-failed" | "disk-move-in-progress" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "codex-worktrees-left-out" | "codex-sign-in-in-keyring" | "provider-worktrees-left-out" | "provider-sign-in-in-keyring" | "provider-sign-in-goes-along" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "conversations-not-mounted" | "provider-missing" | "codex-not-installed" | "codex-server-failed" | "codex-signed-out" | "codex-settings-broken" | "codex-sign-in-timed-out" | "codex-device-code-off" | "codex-not-removed" | "claude-not-removed" | "codex-conversation-archived" | "codex-conversation-missing" | "provider-not-installed" | "provider-signed-out" | "provider-key-refused" | "provider-suspended" | "provider-quota-reached" | "provider-settings-broken" | "provider-failed" | "provider-sign-in-failed" | "provider-sign-in-timed-out" | "provider-not-removed" | "provider-folder-not-trusted" | "provider-conversation-missing" | "worktree-failed" | "unknown";
   /**
    * An error as sent over the wire.
    * 
@@ -5498,15 +5586,15 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type LanguagePreference = "system" | "en" | "zh-tw" | "zh-cn" | "ja" | "unknown";
   /**
-   * Records that a conversation was started from another as a sub-session, or with no `parent`
-   * forgets it.
+   * Puts a conversation under another as its sub-session, or with no `parent` takes it out: the
+   * latest counts, in lists and for what the two may ask of each other.
    */
   export interface LinkConversation {
     account: string,
     session: string,
     parent?: string,
     /**
-     * The title it was started with.
+     * The title it was started with; without one it keeps the title it has.
      */
     title?: string,
   }
@@ -6046,20 +6134,180 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     percent?: number,
   }
   /**
-   * Whose agent a conversation is with: Claude Code, or OpenAI's Codex. A conversation keeps its
-   * own for good. An account has one of the two or both (`account.hasClaude`,
-   * `account.hasCodex`).
+   * Whose agent a conversation is with: Claude Code, OpenAI's Codex, or Google's Antigravity. A
+   * conversation keeps its own for good. An account has at least one of them.
    * # Variants
    * 
    * ## `"claude"`
    * 
    * ## `"codex"`
    * 
+   * ## `"antigravity"`
+   * 
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type Provider = "claude" | "codex" | "unknown";
+  export type Provider = "claude" | "codex" | "antigravity" | "unknown";
+  export interface ProviderChatLimit {
+    limit: number,
+    /**
+     * Where nobody chose.
+     */
+    usual: number,
+  }
+  export interface ProviderProblemSettingsBroken {
+    file: string,
+    words?: string,
+  }
+  export interface ProviderSetupFailed {
+    error: Failure,
+  }
+  export interface ProviderSetupInstalling {
+    /**
+     * Of the download; absent while it is not known.
+     */
+    percent?: number,
+  }
+  /**
+   * How far it is in the account's Linux.
+   */
+  export type ProviderSetup =
+    | ProviderSetupWaiting
+    | {
+      tag: 'installing',
+      val: ProviderSetupInstalling,
+    }
+    | ProviderSetupReady
+    | {
+      tag: 'failed',
+      val: ProviderSetupFailed,
+    }
+    | ProviderSetupUnknown;
+  /**
+   * It is installed at the next start of Linux, or once what comes before it is done.
+   */
+  export interface ProviderSetupWaiting {
+    tag: 'waiting',
+  }
+  export interface ProviderSetupReady {
+    tag: 'ready',
+  }
+  export interface ProviderSetupUnknown {
+    tag: 'unknown',
+  }
+  export interface ProviderSignInAccount {
+    email?: string,
+    /**
+     * The plan in the provider's own word.
+     */
+    plan?: string,
+  }
+  export interface ProviderSignInApiKey {
+    /**
+     * Whose address it goes to, where that is not the provider's own: the host alone, and
+     * its port where it names one.
+     */
+    host?: string,
+  }
+  export interface ProviderSignInEnded {
+    email?: string,
+  }
+  /**
+   * Who is signed in to it.
+   */
+  export type ProviderSignIn =
+    | ProviderSignInUnread
+    | ProviderSignInSignedOut
+    | {
+      /**
+       * A key is kept in the account's Linux. That says nothing of whether the service takes it.
+       */
+      tag: 'api-key',
+      val: ProviderSignInApiKey,
+    }
+    | {
+      tag: 'account',
+      val: ProviderSignInAccount,
+    }
+    | ProviderSignInLeftBehind
+    | {
+      /**
+       * The account's sign-in is over: somebody has to sign in again.
+       */
+      tag: 'ended',
+      val: ProviderSignInEnded,
+    }
+    | ProviderSignInUnknown;
+  /**
+   * Not read yet.
+   */
+  export interface ProviderSignInUnread {
+    tag: 'unread',
+  }
+  export interface ProviderSignInSignedOut {
+    tag: 'signed-out',
+  }
+  /**
+   * The account came from a copy, which no sign-in is ever part of. The daemon notes it when it
+   * takes the copy in: Linux cannot tell.
+   */
+  export interface ProviderSignInLeftBehind {
+    tag: 'left-behind',
+  }
+  export interface ProviderSignInUnknown {
+    tag: 'unknown',
+  }
+  /**
+   * `provider-sign-in-way` without what it carries.
+   * # Variants
+   * 
+   * ## `"api-key"`
+   * 
+   * ## `"browser"`
+   * 
+   * ## `"code"`
+   * 
+   * ## `"unknown"`
+   */
+  export type ProviderSignInKind = "api-key" | "browser" | "code" | "unknown";
+  export interface ProviderSignInStepFailed {
+    error: Failure,
+  }
+  export interface ProviderSignInStepStarting {
+    isPreparingBrowser: boolean,
+  }
+  export type ProviderSignInStep =
+    | {
+      /**
+       * Linux starts, the program starts, or the account's browser is installed first.
+       */
+      tag: 'starting',
+      val: ProviderSignInStepStarting,
+    }
+    | ProviderSignInStepWaiting
+    | ProviderSignInStepChecking
+    | {
+      tag: 'failed',
+      val: ProviderSignInStepFailed,
+    }
+    | ProviderSignInStepUnknown;
+  /**
+   * The page is open in the account's own browser; with `provider-sign-in-kind.code` it shows
+   * a code, which the person hands in here.
+   */
+  export interface ProviderSignInStepWaiting {
+    tag: 'waiting',
+  }
+  /**
+   * The code is on its way to the provider.
+   */
+  export interface ProviderSignInStepChecking {
+    tag: 'checking',
+  }
+  export interface ProviderSignInStepUnknown {
+    tag: 'unknown',
+  }
   /**
    * How an account's connections through its proxy are going.
    * # Variants
@@ -6319,6 +6567,20 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   /**
    * # Variants
    * 
+   * ## `"five-hour"`
+   * 
+   * ## `"weekly"`
+   * 
+   * ## `"other"`
+   * 
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type QuotaWindowKind = "five-hour" | "weekly" | "other" | "unknown";
+  /**
+   * # Variants
+   * 
    * ## `"installing"`
    * 
    * ## `"installed"`
@@ -6495,13 +6757,17 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     claudeVersion?: string,
     /**
-     * Whether the account has Claude; it does unless told otherwise. One of the two at least.
+     * Whether the account has Claude; it does unless told otherwise. One of the three at least.
      */
     hasClaude?: boolean,
     /**
      * Whether the account has OpenAI's Codex, which its Linux then installs.
      */
     hasCodex?: boolean,
+    /**
+     * Whether the account has Google's Antigravity, which its Linux then installs.
+     */
+    hasAntigravity?: boolean,
   }
   /**
    * A saved conversation to go on with, by Claude Code's session id.
@@ -6949,7 +7215,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     commands: Array<CommandStatus>,
   }
   /**
-   * The `N` in `claudeN` and `codexN`, which are one account. Starts at 1 and is never reused.
+   * The `N` in `claudeN`, `codexN` and `agyN`, which are one account. Starts at 1 and is never reused.
    */
   export type Slot = number;
   export interface Source {
@@ -7264,9 +7530,21 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"near-limit"`
    * 
    * That agent's limits are nearly used up; the card's `resetsAt` says until when.
+   * ## `"suspended"`
+   * 
+   * The agent's provider switched it off for whoever is signed in.
+   * ## `"key-refused"`
+   * 
+   * The key kept for that agent in the account was refused.
+   * ## `"provider-limit"`
+   * 
+   * As many of that agent's conversations work at once as may; the card's `limit` says how many.
+   * ## `"folder-not-trusted"`
+   * 
+   * The person did not say yet that the agent may work in that folder.
    * ## `"unknown"`
    */
-  export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chat-limit" | "provider-missing" | "not-installed" | "signed-out" | "server-failed" | "no-worktree" | "near-limit" | "unknown";
+  export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chat-limit" | "provider-missing" | "not-installed" | "signed-out" | "server-failed" | "no-worktree" | "near-limit" | "suspended" | "key-refused" | "provider-limit" | "folder-not-trusted" | "unknown";
   export interface SystemIdentity {
     manufacturer: string,
     product: string,
@@ -7550,12 +7828,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type TeamLineupState = "pending" | "applied" | "dismissed" | "superseded" | "unknown";
   /**
-   * One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in
-   * the same Linux) or an agent on this computer (`host-agent.id`). On the wire
-   * `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An account with both is
-   * two workers, each with tasks and usage of its own.
+   * One worker: an account's Claude (Claude Code in its Linux), its Codex (OpenAI's) or its
+   * Antigravity (Google's), both in the same Linux, or an agent on this computer
+   * (`host-agent.id`). On the wire `{"account": "<uuid>"}`, `{"codex": "<uuid>"}`,
+   * `{"antigravity": "<uuid>"}` or `{"agent": "a7k2"}`. An account with several is as many workers,
+   * each with tasks and usage of its own.
    */
-  export type TeamMemberRef = TeamMemberRefAccount | TeamMemberRefCodex | TeamMemberRefAgent | TeamMemberRefUnknown;
+  export type TeamMemberRef = TeamMemberRefAccount | TeamMemberRefCodex | TeamMemberRefAntigravity | TeamMemberRefAgent | TeamMemberRefUnknown;
   /**
    * The account's Claude.
    */
@@ -7568,6 +7847,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export interface TeamMemberRefCodex {
     tag: 'codex',
+    val: AccountId,
+  }
+  /**
+   * The account's Antigravity.
+   */
+  export interface TeamMemberRefAntigravity {
+    tag: 'antigravity',
     val: AccountId,
   }
   export interface TeamMemberRefAgent {
@@ -7835,12 +8121,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     dataUrl: string,
   }
   /**
-   * A kind of worker a task may go to. Which of an account's two it is, `worker` says.
+   * A kind of worker a task may go to. Which of an account's it is, `worker` says.
    * # Variants
    * 
    * ## `"account"`
    * 
-   * A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex there.
+   * A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex or Google's
+   * Antigravity there.
    * ## `"codex"`
    * 
    * This computer's own Codex.
@@ -7850,6 +8137,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"antigravity"`
    * 
+   * This computer's own Antigravity.
    * ## `"custom"`
    * 
    * ## `"cli"`
@@ -8099,6 +8387,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     way: CodexSignInWay,
     step: CodexSignInStep,
     startedAt: Timestamp,
+    /**
+     * Codex's own settings (`openai_base_url` in `config.toml`) name another address for
+     * OpenAI's service: what it is signed in with goes there.
+     */
+    goesElsewhere?: boolean,
   }
   /**
    * An account's Codex as last seen; part of `account-status`, and kept while Linux is stopped.
@@ -9570,6 +9863,151 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     title?: string,
     body?: string,
   }
+  /**
+   * The app's own notice window (`docs/daemon-chat/remote.md`〈桌面的通知小窗〉).
+   */
+  export interface NoticePreferences {
+    /**
+     * Off: no cards at all, whatever the rest says.
+     */
+    isOn: boolean,
+    needsYou: boolean,
+    finished: boolean,
+    failed: boolean,
+    /**
+     * Usage limits, and this computer's own troubles.
+     */
+    computer: boolean,
+    plugins: boolean,
+    /**
+     * Off: a card says only which account it is about, and nothing can be answered on it.
+     */
+    showsContent: boolean,
+    sound: boolean,
+    /**
+     * No cards until then; only the app's own windows change it, and it is gone once past.
+     */
+    quietUntil?: Timestamp,
+  }
+  export interface ProviderProblemKeyRefused {
+    words: string,
+    at: Timestamp,
+  }
+  export interface ProviderProblemSuspended {
+    words: string,
+    appealPage?: string,
+    at: Timestamp,
+  }
+  /**
+   * What keeps everybody from working with it until the person does something. `words` are the
+   * provider's own, without any key.
+   */
+  export type ProviderProblem =
+    | {
+      /**
+       * The provider switched it off for whoever is signed in. Nothing goes to it until the person
+       * says so.
+       */
+      tag: 'suspended',
+      val: ProviderProblemSuspended,
+    }
+    | {
+      /**
+       * Over with another key, or once a turn goes through.
+       */
+      tag: 'key-refused',
+      val: ProviderProblemKeyRefused,
+    }
+    | {
+      /**
+       * Its own settings file cannot be read.
+       */
+      tag: 'settings-broken',
+      val: ProviderProblemSettingsBroken,
+    }
+    | ProviderProblemUnknown;
+  export interface ProviderProblemUnknown {
+    tag: 'unknown',
+  }
+  export interface ProviderQuotaWindow {
+    kind: QuotaWindowKind,
+    /**
+     * Share used, 0–100; a reached limit reads as 100.
+     */
+    percent: number,
+    /**
+     * When the window starts afresh, if the reading said.
+     */
+    resetsAt?: Timestamp,
+    /**
+     * How long the window is, if the reading said.
+     */
+    minutes?: number,
+  }
+  /**
+   * Models that share their limits.
+   */
+  export interface ProviderQuotaGroup {
+    /**
+     * Such as `gemini`; empty where the provider has one set of limits for all its models.
+     */
+    id: string,
+    /**
+     * The provider's own name for it.
+     */
+    name?: string,
+    windows: Array<ProviderQuotaWindow>,
+    /**
+     * Nothing more goes to these models until a window starts afresh.
+     */
+    isReached: boolean,
+  }
+  /**
+   * The usage limits of whoever is signed in, as the provider last said; part of `account-quota`.
+   */
+  export interface ProviderQuota {
+    provider: Provider,
+    groups: Array<ProviderQuotaGroup>,
+    /**
+     * The plan in the provider's own word.
+     */
+    plan?: string,
+    readAt?: Timestamp,
+  }
+  /**
+   * A sign-in under way.
+   */
+  export interface ProviderSigningIn {
+    way: ProviderSignInKind,
+    step: ProviderSignInStep,
+    startedAt: Timestamp,
+  }
+  /**
+   * One of an account's agents as last seen; part of `account-status`, and kept while Linux is
+   * stopped. Claude's and Codex's are not among them (`InstanceStatus.engines`,
+   * `InstanceStatus.codex`).
+   */
+  export interface ProviderStatus {
+    provider: Provider,
+    setup: ProviderSetup,
+    /**
+     * The release in the account's Linux; absent until it was first read.
+     */
+    version?: string,
+    signIn: ProviderSignIn,
+    /**
+     * A sign-in under way, or the last one that failed.
+     */
+    signingIn?: ProviderSigningIn,
+    /**
+     * Why nobody can work with it now, though it is installed and somebody is signed in.
+     */
+    problem?: ProviderProblem,
+    /**
+     * How many of its conversations run at once, where that is limited apart from the others'.
+     */
+    chatLimit?: ProviderChatLimit,
+  }
   export interface AccountStatus {
     state: AccountState,
     /**
@@ -9662,32 +10100,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * `signed_in_as` and `engines` are Claude's alone.
      */
     codex?: CodexStatus,
-  }
-  /**
-   * The app's own notice window (`docs/daemon-chat/remote.md`〈桌面的通知小窗〉).
-   */
-  export interface NoticePreferences {
     /**
-     * Off: no cards at all, whatever the rest says.
+     * The account's other agents as last seen, Linux stopped or not: one for each it has beside
+     * Claude and Codex.
      */
-    isOn: boolean,
-    needsYou: boolean,
-    finished: boolean,
-    failed: boolean,
-    /**
-     * Usage limits, and this computer's own troubles.
-     */
-    computer: boolean,
-    plugins: boolean,
-    /**
-     * Off: a card says only which account it is about, and nothing can be answered on it.
-     */
-    showsContent: boolean,
-    sound: boolean,
-    /**
-     * No cards until then; only the app's own windows change it, and it is gone once past.
-     */
-    quietUntil?: Timestamp,
+    providers?: Array<ProviderStatus>,
   }
   /**
    * A proxy server. Credentials and protocol secrets live in the Keychain, never here.
@@ -9744,6 +10161,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * are Claude's alone; only where the account has Codex and it was read.
      */
     codex?: CodexQuota,
+    /**
+     * The same of the account's other agents, each only where it was read.
+     */
+    providers?: Array<ProviderQuota>,
   }
   /**
    * A terminal session attached to an account.
@@ -10592,14 +11013,18 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     engine: ClaudeEngineSetting,
     /**
-     * Whether the account has Claude. It has Claude, Codex or both; one that does not say is
-     * from before Codex, and has Claude alone.
+     * Whether the account has Claude. It has that, Codex or Antigravity, or more of them; one that
+     * does not say is from before Codex, and has Claude alone.
      */
     hasClaude?: boolean,
     /**
      * Whether the account has OpenAI's Codex.
      */
     hasCodex?: boolean,
+    /**
+     * Whether the account has Google's Antigravity.
+     */
+    hasAntigravity?: boolean,
     /**
      * Version of the account's picture (`avatar.png` in its folder): a short hash of the
      * file, so clients know when to fetch it again. `null` shows its initial on its color.
@@ -11278,8 +11703,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * `chats.start`: a new conversation in `folder`, its first message `text`. The key is the
    * account's, not a conversation's.
    * 
-   * `host`, `resume`, `size`, `parent` and `worktreeStart` are the desktop's, for a tab (they
-   * need `terminal`); with `host` the first message may be empty, and the tab waits for one.
+   * `host`, `resume`, `size`, `parent`, `worktreeStart` and `trustsFolder` are the desktop's, for a
+   * tab (they need `terminal`); with `host` the first message may be empty, and the tab waits for one.
    */
   export interface StartChat {
     account: ChatAccountId,
@@ -11328,11 +11753,16 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     engine?: ClaudeEngine,
     /**
-     * Whom a new conversation is with; without it, Claude where the account has it, else Codex.
-     * One taken up stays with its own, and a tab's is with its host's: naming another refuses
-     * it. Anything but Claude needs `codex`.
+     * Whom a new conversation is with; without it, the first the account has, Claude before
+     * Codex before Antigravity. One taken up stays with its own, and a tab's is with its host's:
+     * naming another refuses it. Anything but Claude needs its capability, which has its name.
      */
     provider?: ChatProvider,
+    /**
+     * The person said, after `provider_folder_not_trusted`, that this provider may work in this
+     * folder: from then on it may in every conversation of the account.
+     */
+    trustsFolder?: boolean,
   }
 }
 

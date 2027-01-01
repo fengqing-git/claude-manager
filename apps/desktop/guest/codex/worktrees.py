@@ -119,6 +119,9 @@ def last_words(said):
 
 
 class OwnTree:
+    # Whose session holds the lock, as git shows it to people.
+    OWNER = "codex"
+
     def __init__(self, folder):
         # The tab's: what the app asks is meant from there, wherever the conversation works.
         self.folder = folder
@@ -303,7 +306,7 @@ class OwnTree:
         self.repository, self.name, self.path = repository, name, path
 
     def reason(self, name):
-        return f"codex session {name} (pid {self.relay[0]} start {self.relay[1]})"
+        return f"{self.OWNER} session {name} (pid {self.relay[0]} start {self.relay[1]})"
 
     def note(self, repository):
         """Notes the relay as every `claude` is noted, so that a lock it leaves when Linux is stopped

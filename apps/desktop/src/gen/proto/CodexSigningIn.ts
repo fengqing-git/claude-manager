@@ -5,4 +5,9 @@ import type { CodexSignInWay } from "./CodexSignInWay";
 /**
  * A sign-in to Codex under way.
  */
-export type CodexSigningIn = { way: CodexSignInWay, step: CodexSignInStep, startedAt: string, };
+export type CodexSigningIn = { way: CodexSignInWay, step: CodexSignInStep, startedAt: string, 
+/**
+ * Codex's own settings (`openai_base_url` in `config.toml`) name another address for
+ * OpenAI's service: what it is signed in with goes there.
+ */
+goesElsewhere?: boolean, };

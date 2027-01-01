@@ -118,6 +118,24 @@
             "other": "{name} usage limit is nearly used up"
           }
         },
+        "shared": {
+          "reached": {
+            "fiveHour": "{name} 5-hour limit ({models}) reached",
+            "weekly": "{name} weekly limit ({models}) reached",
+            "other": "{name} usage limit ({models}) reached"
+          },
+          "restored": {
+            "fiveHour": "{name} 5-hour limit ({models}) has reset",
+            "weekly": "{name} weekly limit ({models}) has reset",
+            "other": "{name} usage limit ({models}) has reset"
+          },
+          "nearlyFull": {
+            "fiveHour": "{name} 5-hour limit ({models}) is nearly used up",
+            "weekly": "{name} weekly limit ({models}) is nearly used up",
+            "other": "{name} usage limit ({models}) is nearly used up"
+          }
+        },
+        "otherModels": "other models",
         "workspace": {
           "reached": "{name}: company or workspace limit reached",
           "restored": "{name}: company or workspace limit lifted"
@@ -140,6 +158,10 @@
           "org_settings": "{name} can’t load the organization’s settings",
           "plain": "{name} can’t work right now"
         }
+      },
+      "stopped": {
+        "suspended": "{name} was turned off by its provider",
+        "keyRefused": "The {name} key doesn’t work"
       },
       "hidden": {
         "needsYou": "Needs you",
@@ -205,6 +227,10 @@
         "goBack": "The original files are still there, so you can move it back"
       },
       "signIn": "Conversations that stopped can go on once it signs in",
+      "stopped": {
+        "suspended": "Its conversations are on hold. Open the account to see why and what you can do",
+        "keyRefused": "Add another key in the account, and conversations that stopped can go on"
+      },
       "until": "Resets {time}",
       "unsent": "{count, plural, one {# message was kept and hasn’t} other {# messages were kept and haven’t}} been sent yet",
       "used": "{percent}% used",
@@ -278,6 +304,10 @@
         "serverFailed": "Not started: that agent didn’t start",
         "noWorktree": "Not started: that agent can’t start in a new worktree yet",
         "nearLimit": "Not started: that agent is close to its usage limit",
+        "suspended": "Not started: that agent has been turned off by its provider",
+        "keyRefused": "Not started: that agent’s key was refused",
+        "providerLimit": "Not started: that agent runs as many conversations at once as it can",
+        "folderNotTrusted": "Not started: you haven’t let that agent work in this folder yet",
         "unknown": "Not started: look at it in the app",
         "unsure": "Not sure whether it started: look at it in the app"
       },
@@ -287,7 +317,11 @@
         "signedOut": "Not started: {agent} isn’t signed in yet",
         "serverFailed": "Not started: {agent} didn’t start",
         "noWorktree": "Not started: {agent} can’t start in a new worktree yet",
-        "nearLimit": "Not started: {agent} is close to its usage limit"
+        "nearLimit": "Not started: {agent} is close to its usage limit",
+        "suspended": "Not started: {agent} has been turned off by its provider",
+        "keyRefused": "Not started: the {agent} key was refused",
+        "providerLimit": "Not started: {agent} runs as many conversations at once as it can",
+        "folderNotTrusted": "Not started: you haven’t let {agent} work in this folder yet"
       },
       "paused": {
         "merge": "All work is paused; resume it first",

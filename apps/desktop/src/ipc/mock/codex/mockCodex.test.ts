@@ -146,6 +146,18 @@ describe('the simulated Codex', () => {
     });
   });
 
+  it('goes on with a service its settings name, whoever signs in or out', async () => {
+    vi.useFakeTimers();
+    const { client, scenarios } = connect();
+    scenarios.codex.play(2, 'ownService');
+    const own = { kind: 'signedIn', isKey: true, isOwnService: true };
+    const instance = ids.personal;
+    expect((await settled(client.call('codex.signOut', { instance }))).signIn).toEqual(own);
+    await settled(client.call('codex.signIn', { instance, way: 'browser' }));
+    expect(await settled(statusOf(instance))).toMatchObject({ signIn: own });
+    expect(scenarios.codex.chatRefusal(instance)).toBeNull();
+  });
+
   it('is taken out of a stopped account once that was started, which goes on running', async () => {
     vi.useFakeTimers();
     const { client, scenarios } = connect();

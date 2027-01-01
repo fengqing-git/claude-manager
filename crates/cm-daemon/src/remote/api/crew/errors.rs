@@ -34,6 +34,9 @@ pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
         if let Some(block) = errors::codex_block(error, account) {
             return ApiError::CodexBlocked { block };
         }
+        if let Some(block) = errors::provider_block(error, account) {
+            return ApiError::ProviderBlocked { block };
+        }
     }
     match (error.code, error.param("what").and_then(missing)) {
         (ErrorCode::NotFound, Some(what)) => ApiError::NotFound { what },

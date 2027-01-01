@@ -7,6 +7,7 @@ mod codex;
 mod crew;
 mod member;
 mod moves;
+mod providers;
 #[cfg(test)]
 mod testing;
 mod workers;

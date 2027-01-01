@@ -25,7 +25,7 @@ use cm_chat_proto::InstanceId;
 use cm_proto::{CrewTask, TeamMemberRef, TeamsPauseState};
 use cm_remote::api::{
     CrewFolder, CrewPause, CrewWiderFolder, CrewWorkerName, CrewWorkerRef, ForCrew2Phone,
-    ForOlderPhone,
+    ForOlderPhone, KnownProviders,
 };
 
 use self::text::Places;
@@ -61,9 +61,9 @@ pub(crate) struct View {
     /// The phone asked for `crew4` (`docs/crew-board.md`): without it, a board thread for the
     /// person and a wait for an answer read as kinds it does not know.
     pub(crate) crew4: bool,
-    /// The phone was given `codex` (remote.md, Codex): without it, an account's Codex is a worker
-    /// it does not know, told by its name alone.
-    pub(crate) codex: bool,
+    /// Which agents of an account the phone knows (remote.md, Codex): another is a worker it does
+    /// not know, told by its name alone.
+    pub(crate) known: KnownProviders,
 }
 
 /// What of 協作 a phone asked for and was given.
@@ -72,7 +72,7 @@ pub(crate) struct Sight {
     pub(crate) crew2: bool,
     pub(crate) crew3: bool,
     pub(crate) crew4: bool,
-    pub(crate) codex: bool,
+    pub(crate) known: KnownProviders,
 }
 
 pub(crate) fn account(id: cm_model::InstanceId) -> InstanceId {
@@ -84,11 +84,12 @@ pub(crate) fn account_from(id: InstanceId) -> cm_model::InstanceId {
 }
 
 /// `None` for a kind this version does not know, which strict reading refused already, as it did
-/// an account's Codex from a phone that was not given `codex`.
+/// an account's agent from a phone that does not know it.
 pub(crate) fn worker_from(worker: &CrewWorkerRef) -> Option<TeamMemberRef> {
     match worker {
         CrewWorkerRef::Account(id) => Some(TeamMemberRef::Account(account_from(*id))),
         CrewWorkerRef::Codex(id) => Some(TeamMemberRef::Codex(account_from(*id))),
+        CrewWorkerRef::Antigravity(id) => Some(TeamMemberRef::Antigravity(account_from(*id))),
         CrewWorkerRef::Agent(id) => Some(TeamMemberRef::Agent(id.clone())),
         CrewWorkerRef::Unknown => None,
     }
@@ -122,26 +123,33 @@ impl View {
         self.crew2 = sight.crew2;
         self.crew3 = sight.crew2 && sight.crew3;
         self.crew4 = self.crew3 && sight.crew4;
-        self.codex = sight.codex;
+        self.known = sight.known;
     }
 
     /// `worker` as this phone names it.
     pub(crate) fn worker_ref(&self, worker: &TeamMemberRef) -> CrewWorkerRef {
         match worker {
             TeamMemberRef::Account(id) => CrewWorkerRef::Account(account(*id)),
-            TeamMemberRef::Codex(id) if self.codex => CrewWorkerRef::Codex(account(*id)),
+            TeamMemberRef::Codex(id) if self.lists(worker) => CrewWorkerRef::Codex(account(*id)),
+            TeamMemberRef::Antigravity(id) if self.lists(worker) => {
+                CrewWorkerRef::Antigravity(account(*id))
+            }
             TeamMemberRef::Agent(id) => CrewWorkerRef::Agent(id.clone()),
-            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => CrewWorkerRef::Unknown,
+            TeamMemberRef::Codex(_) | TeamMemberRef::Antigravity(_) | TeamMemberRef::Unknown => {
+                CrewWorkerRef::Unknown
+            }
         }
     }
 
-    /// Whether this phone may open what `worker` said: one without `codex` hears nothing of an
-    /// account that has Codex alone (remote.md, Codex).
+    /// Whether this phone may open what `worker` said: it hears nothing of an account that has
+    /// none of the agents it knows (remote.md, Codex).
     fn hears_of(&self, worker: &TeamMemberRef) -> bool {
         match worker {
-            TeamMemberRef::Codex(id) => {
-                let claude = TeamMemberRef::Account(*id);
-                self.codex || self.crew.name_of(&claude).is_some()
+            TeamMemberRef::Codex(id) | TeamMemberRef::Antigravity(id) => {
+                let others = [TeamMemberRef::Account(*id), TeamMemberRef::Codex(*id)];
+                let is_named =
+                    |other: &TeamMemberRef| self.lists(other) && self.crew.name_of(other).is_some();
+                self.lists(worker) || others.iter().any(is_named)
             }
             TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => true,
         }
@@ -232,6 +240,9 @@ fn name_of(name: &str) -> String {
     cm_chat_proto::limits::cut_bytes(name, MAX_NAME_BYTES).to_owned()
 }
 
+#[cfg(all(test, unix))]
+#[path = "antigravity_tests.rs"]
+mod antigravity_tests;
 #[cfg(all(test, unix))]
 #[path = "codex_tests.rs"]
 mod codex_tests;

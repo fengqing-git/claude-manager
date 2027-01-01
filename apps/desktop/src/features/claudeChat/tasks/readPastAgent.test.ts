@@ -84,6 +84,7 @@ describe('a subagent of an earlier turn', () => {
   it.each<[ErrorCode, AgentProblem]>([
     ['instance_not_running', 'accountOff'],
     ['codex_conversation_missing', 'gone'],
+    ['provider_conversation_missing', 'gone'],
     ['guest_unreachable', 'unread'],
     ['internal', 'unread'],
   ])('says why it cannot be shown after %s, and is asked for anew', async (code, why) => {

@@ -39,7 +39,7 @@ pub(super) fn checked_projects(projects: Vec<String>) -> Result<Vec<String>, Api
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Link {
     pub(super) session: String,
-    /// `None` forgets the link.
+    /// `None` takes it out from under any.
     pub(super) parent: Option<String>,
     pub(super) title: Option<String>,
 }

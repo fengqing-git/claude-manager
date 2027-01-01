@@ -1,5 +1,5 @@
 import { Folder, Plus, Star, X } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useFolderPick } from '@/features/workspace/useFolderPick';
@@ -14,18 +14,22 @@ import { showToast } from '@/ui/Toast';
 import type { CrewEdits } from '../lineup/edits/useCrewEdits';
 import { MAX_FOLDERS } from '../lineup/model/limits';
 import { accountOf } from '../model/workers';
+import { AntigravityNote, isAntigravity } from '../people/AntigravityNote';
 import styles from './ProjectSheet.module.css';
 import { Section } from './Section';
 
+interface AddProps {
+  isDisabled: boolean;
+  /** What there is to know before a folder is added. */
+  'aria-describedby'?: string;
+  onPicked: (path: string) => void;
+}
+
 function AddFolder({
   pick,
-  isDisabled,
   onPicked,
-}: {
-  pick: () => Promise<string | null>;
-  isDisabled: boolean;
-  onPicked: (path: string) => void;
-}) {
+  ...props
+}: AddProps & { pick: () => Promise<string | null> }) {
   const { t } = useTranslation();
   const [isPicking, setPicking] = useState(false);
   return (
@@ -33,7 +37,7 @@ function AddFolder({
       label={t('crewLineup.project.addFolder')}
       icon={<Plus />}
       size="small"
-      isDisabled={isDisabled}
+      {...props}
       isPending={isPicking}
       onPress={async () => {
         setPicking(true);
@@ -49,18 +53,11 @@ function AddFolder({
 }
 
 /** Shares the folder with the account first when it is not yet. */
-function AddShared({
-  view,
-  ...props
-}: {
-  view: InstanceView;
-  isDisabled: boolean;
-  onPicked: (path: string) => void;
-}) {
+function AddShared({ view, ...props }: AddProps & { view: InstanceView }) {
   return <AddFolder {...props} pick={useFolderPick(view)} />;
 }
 
-function AddPlain(props: { isDisabled: boolean; onPicked: (path: string) => void }) {
+function AddPlain(props: AddProps) {
   const host = useHost();
   return <AddFolder {...props} pick={() => host.pickFolder()} />;
 }
@@ -76,12 +73,13 @@ export function FoldersSection({ project, edits }: { project: CrewProject; edits
   const holder = (lead && accountOf(lead.worker)) ?? project.fromAccount;
   const view = instances?.find((each) => each.instance.id === holder);
   const isFull = folders.length >= MAX_FOLDERS;
+  const noteId = useId();
+  const members = project.members.map(({ worker }) => worker);
+  const isTold = members.some(isAntigravity);
+  const refuse = (error: unknown) => setRefusal(toApiError(error));
   const save = (next: string[]) => {
     setRefusal(null);
-    void edits.update({ folders: next }, (error) => setRefusal(toApiError(error)));
-  };
-  const add = (path: string) => {
-    if (!folders.includes(path)) save([...folders, path]);
+    void edits.update({ folders: next }, refuse);
   };
   const remove = (folder: string) => {
     const before = folders;
@@ -91,13 +89,22 @@ export function FoldersSection({ project, edits }: { project: CrewProject; edits
       action: { label: t('crewLineup.undo'), onAction: () => save([...before]) },
     });
   };
-  const props = { isDisabled: isFull, onPicked: add };
+  const props = {
+    isDisabled: isFull,
+    'aria-describedby': isTold ? noteId : undefined,
+    // As it stood when the button was pressed: the project may change while they pick.
+    onPicked: (path: string) => {
+      setRefusal(null);
+      void edits.addFolder(path, isTold, refuse);
+    },
+  };
   return (
     <Section
       title={t('crewLineup.project.folders')}
       about={t('crewLineup.project.foldersAbout')}
       action={view ? <AddShared view={view} {...props} /> : <AddPlain {...props} />}
     >
+      <AntigravityNote id={noteId} offered={members} className={styles.note} />
       {refusal && (
         <div role="alert">
           <ErrorNotice error={refusal} title={t('crewLineup.project.foldersRefused')} />

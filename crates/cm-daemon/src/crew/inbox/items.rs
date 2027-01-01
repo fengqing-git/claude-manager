@@ -144,7 +144,7 @@ impl State {
         if worker.lacks_org_settings() {
             return Some(CrewInboxKind::OrgSettings);
         }
-        if !worker.needs_person() {
+        if !worker.needs_person(sign_in) {
             return None;
         }
         match worker.kind {

@@ -27,13 +27,16 @@ const CAPABILITIES: Capability[] = [
   'retry',
   'takeOver',
   'codex',
+  'antigravity',
 ];
+
+const ONLY_ASKED: ReadonlySet<string> = new Set(['codex', 'antigravity']);
 
 export function chatHelloHandlers(): Partial<Record<MethodName, AnyHandler>> {
   const hello = (params: unknown): ChatHelloReply => {
     const { capabilities: asked } = params as ChatHello;
-    // Codex is there only for a window that knows it.
-    const isSaid = (each: Capability) => each !== 'codex' || asked.includes(each);
+    // Codex and Antigravity are there only for a window that knows them.
+    const isSaid = (each: Capability) => !ONLY_ASKED.has(each) || asked.includes(each);
     return { protocol: 1, minProtocol: 1, capabilities: CAPABILITIES.filter(isSaid) };
   };
   return { 'chat.hello': hello };

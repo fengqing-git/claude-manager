@@ -56,6 +56,7 @@
       "vendor": "廠商查詢"
     },
     "of": "{provider} 的額度",
+    "paidByUse": "用的是 API，沒有方案額度",
     "limit": {
       "workspace": "公司或工作區的上限到了",
       "unnamed": "額度用完了"

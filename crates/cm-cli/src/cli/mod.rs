@@ -33,7 +33,7 @@ fn task_limit(text: &str) -> Result<cm_proto::TaskLimitChange, String> {
         .ok_or_else(|| format!("expected auto or 1 to {}", cm_model::MAX_TASK_LIMIT))
 }
 
-/// One of the agents an account can have, by its name: `claude` or `codex`.
+/// One of the agents an account can have, by its name, such as `codex`.
 fn provider() -> impl TypedValueParser<Value = Provider> {
     PossibleValuesParser::new(Provider::ALL.map(Provider::as_str))
         .try_map(|name| name.parse::<Provider>())
@@ -68,7 +68,7 @@ pub(crate) enum Command {
         /// Proxy server for all of the account's traffic (name or id).
         #[arg(long)]
         proxy: String,
-        /// What the account is to have: Claude, Codex, or both by giving this twice. Only Claude if it isn't given.
+        /// What the account is to have: Claude, Codex, or Antigravity, giving this once for each. Only Claude if it isn't given.
         #[arg(long, value_name = "PROVIDER", value_parser = provider())]
         with: Vec<Provider>,
         #[command(flatten)]
@@ -84,10 +84,10 @@ pub(crate) enum Command {
         /// Proxy server (name or id).
         #[arg(long)]
         proxy: Option<String>,
-        /// Add Claude or Codex to the account.
+        /// Add Claude, Codex, or Antigravity to the account.
         #[arg(long, value_name = "PROVIDER", value_parser = provider())]
         add: Option<Provider>,
-        /// Remove Claude or Codex from the account, after asking. Its conversations, sign-in, settings, and skills stay in the account; to delete them too, remove it in the app.
+        /// Remove Claude, Codex, or Antigravity from the account, after asking. Its conversations, settings, and skills stay in the account, and so does a sign-in to Claude or Codex; to delete them too, remove it in the app.
         #[arg(long, value_name = "PROVIDER", value_parser = provider(), conflicts_with = "add")]
         remove: Option<Provider>,
         /// With --remove: the command that goes with it, such as claude2 or codex2, to skip the prompt.
@@ -698,7 +698,7 @@ mod tests {
         assert_eq!(made_with(&[]), Ok(Vec::new()));
         assert_eq!(
             made_with(&["--with", "claude", "--with", "codex"]),
-            Ok(Provider::ALL.to_vec())
+            Ok(vec![Provider::Claude, Provider::Codex])
         );
         assert_eq!(
             made_with(&["--with", "Codex"]),

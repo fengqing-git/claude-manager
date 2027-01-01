@@ -6,7 +6,7 @@ use cm_chat_proto::{ChatEventBody, ChatItem, ItemBody};
 
 use super::items::Entry;
 use super::timers::Purpose;
-use super::{Conversation, Effects, Request, TimerId, new_item};
+use super::{Conversation, Effects, Request, Shown, TimerId, new_item};
 use crate::typed_bytes;
 
 /// How long streamed text waits to be merged with the pieces after it.
@@ -113,7 +113,7 @@ impl Conversation {
     }
 
     /// The desktop's state holds the waiting cards' inputs.
-    fn note_card(&mut self, item: &ChatItem) {
+    pub(super) fn note_card(&mut self, item: &ChatItem) {
         if matches!(item.body, ItemBody::Card(_)) {
             self.desktop_revision += 1;
         }
@@ -123,20 +123,32 @@ impl Conversation {
     pub(super) fn refresh(&mut self) {
         self.tasks.fit();
         if self.successor.is_some() {
+            self.show_next_standing();
             return;
         }
         self.settle_limit();
-        let status = self.status();
+        self.show(Shown {
+            status: self.status(),
+            controls: self.controls.view(),
+            queue: self.queue_view(),
+        });
+    }
+
+    /// The log says of `now` what it has not said yet.
+    pub(super) fn show(&mut self, now: Shown) {
+        let Shown {
+            status,
+            controls,
+            queue,
+        } = now;
         if status != self.shown.status {
             self.shown.status = status.clone();
             self.emit(ChatEventBody::StatusChanged { status });
         }
-        let controls = self.controls.view();
         if controls != self.shown.controls {
             self.shown.controls = controls.clone();
             self.emit(ChatEventBody::ControlsChanged { controls });
         }
-        let queue = self.queue_view();
         if queue != self.shown.queue {
             self.shown.queue = queue.clone();
             self.emit(ChatEventBody::QueueChanged { queue });

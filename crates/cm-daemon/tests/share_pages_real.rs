@@ -467,6 +467,7 @@ async fn create_account(client: &Client) -> cm_model::InstanceId {
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap()

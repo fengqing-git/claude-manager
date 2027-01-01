@@ -1,12 +1,11 @@
 //! Vendors' usage endpoints, asked with the sign-in the agent keeps on this computer
-//! (agent-speed `spec/QUOTAS.md` 9.5–9.10): Gemini CLI's Google sign-in, Kimi Code's token,
-//! Factory Droid's API key and Qoder's browser session. A credential is read right before its
-//! request, used for it alone and dropped; only the vendor's own hosts are ever asked.
+//! (agent-speed `spec/QUOTAS.md` 9.5–9.10): Kimi Code's token, Factory Droid's API key and
+//! Qoder's browser session. A credential is read right before its request, used for it alone and
+//! dropped; only the vendor's own hosts are ever asked.
 
 mod cookies;
 mod credential;
 mod droid;
-mod gemini;
 mod http;
 mod kimi;
 mod qoder;
@@ -18,13 +17,11 @@ use std::path::PathBuf;
 use cm_proto::{HostAgentKind, TeamQuotaSource};
 use jiff::Timestamp;
 
-pub(in crate::team) use self::gemini::family as gemini_family;
 use super::window::{Failure, Fingerprint, Snapshot, Window};
 
 /// Which vendor reads an agent's usage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(in crate::team) enum Vendor {
-    Gemini,
     Kimi,
     Droid,
     Qoder,
@@ -85,7 +82,6 @@ impl Vendor {
     /// `None` for kinds read another way.
     pub(in crate::team) fn of(kind: HostAgentKind, cli: Option<&str>) -> Option<Self> {
         match (kind, cli) {
-            (HostAgentKind::Gemini, _) => Some(Self::Gemini),
             (HostAgentKind::Cli, Some("kimi")) => Some(Self::Kimi),
             (HostAgentKind::Cli, Some("droid")) => Some(Self::Droid),
             (HostAgentKind::Cli, Some("qoder")) => Some(Self::Qoder),
@@ -96,7 +92,6 @@ impl Vendor {
     /// The only hosts it ever talks to.
     pub(in crate::team) fn hosts(self) -> &'static [&'static str] {
         match self {
-            Self::Gemini => gemini::HOSTS,
             Self::Kimi => kimi::HOSTS,
             Self::Droid => droid::HOSTS,
             Self::Qoder => &qoder::SITES,
@@ -107,7 +102,6 @@ impl Vendor {
     /// user; `None` when there is no credential at all. Blocking.
     pub(in crate::team) fn fingerprint(self, place: &Place) -> Option<Fingerprint> {
         match self {
-            Self::Gemini => Fingerprint::of_file(&gemini::credential_path(place)),
             Self::Kimi => Fingerprint::of_file(&kimi::credential_path(place)?),
             Self::Droid => droid::fingerprint(place),
             Self::Qoder => cookies::fingerprint(&place.home, &qoder::SITES),
@@ -118,7 +112,6 @@ impl Vendor {
     /// Qoder's may make macOS ask for a browser's keychain item.
     pub(in crate::team) async fn read(self, place: &Place) -> Result<Snapshot, Failure> {
         match self {
-            Self::Gemini => gemini::read(place).await,
             Self::Kimi => kimi::read(place).await,
             Self::Droid => droid::read(place).await,
             Self::Qoder => qoder::read(place, cookies::system_unlock()).await,
@@ -128,7 +121,6 @@ impl Vendor {
     /// For logs.
     fn name(self) -> &'static str {
         match self {
-            Self::Gemini => "gemini",
             Self::Kimi => "kimi",
             Self::Droid => "droid",
             Self::Qoder => "qoder",

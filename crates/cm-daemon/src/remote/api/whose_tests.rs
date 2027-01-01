@@ -1,7 +1,9 @@
 use std::sync::Mutex;
 
 use cm_chat_proto::{ChatListEntry, ConversationState, Provider as Named};
-use cm_remote::api::{AccountCodex, ComputerPlatform, ComputerSummary, PhoneListEntry};
+use cm_remote::api::{
+    AccountCodex, AccountProvider, ComputerPlatform, ComputerSummary, PhoneListEntry,
+};
 
 use super::*;
 use crate::remote::testing::accounts::summary;
@@ -29,9 +31,28 @@ fn accounts() -> [Account; 3] {
     [work(), both, codex]
 }
 
+const BOTH: [PhoneFeature; 2] = [PhoneFeature::Codex, PhoneFeature::Antigravity];
+
+/// The same, with Antigravity too; the one with Codex alone has it instead.
+fn with_antigravity(standing: ProviderStanding) -> [Account; 3] {
+    let mut all = accounts();
+    all[2].codex = None;
+    for account in &mut all {
+        account.providers = vec![AccountProvider {
+            provider: Named::Antigravity,
+            standing,
+        }];
+    }
+    all
+}
+
 fn ears(features: &[PhoneFeature]) -> Ears {
+    ears_of(&accounts(), features)
+}
+
+fn ears_of(accounts: &[Account], features: &[PhoneFeature]) -> Ears {
     let machine = FakeMachine::default();
-    machine.have(accounts().to_vec());
+    machine.have(accounts.to_vec());
     let given = Granted::new(&[], &[], features, features);
     Ears::new(Arc::new(machine), Arc::new(Mutex::new(given)))
 }
@@ -239,5 +260,99 @@ fn a_new_conversation_that_would_only_end_with_why_does_not_begin() {
         };
         let started_first = check_can_begin(Some(&stopped), Provider::Codex);
         assert_eq!(started_first, Ok(()), "{standing:?}");
+    }
+}
+
+#[test]
+fn an_accounts_antigravity_is_told_only_to_a_phone_that_knows_it() {
+    let all = with_antigravity(ProviderStanding::Ready);
+    let [claude, both, alone] = &all;
+    let without = |account: &Account| Account {
+        providers: Vec::new(),
+        ..account.clone()
+    };
+    for (features, told) in [
+        (&[][..], [Some(claude.clone()), Some(as_before(both)), None]),
+        (
+            &[PhoneFeature::Codex],
+            [Some(claude.clone()), Some(both.clone()), None],
+        ),
+    ] {
+        let older = ears_of(&all, features);
+        let told = told.map(|account| account.as_ref().map(without));
+        assert_eq!(all.clone().map(|account| older.account(account)), told);
+        assert_eq!(older.check(alone.id), Err(no_account()), "{features:?}");
+        let mut hearing = Hearing::new(older);
+        assert_eq!(hearing.hears(changed(alone)), None, "never heard of");
+        assert_eq!(hearing.hears(removed(alone)), None);
+        // It got Claude as well, and loses it again.
+        let more = Account {
+            has_claude: true,
+            ..alone.clone()
+        };
+        let heard = hearing.hears(changed(&more));
+        assert_eq!(heard, Some(changed(&without(&more))), "{features:?}");
+        assert_eq!(hearing.hears(changed(alone)), Some(removed(alone)));
+    }
+    let newer = ears_of(&all, &BOTH);
+    assert_eq!(newer.check(alone.id), Ok(()));
+    for account in all {
+        assert_eq!(newer.account(account.clone()), Some(account.clone()));
+        let mut hearing = Hearing::new(ears_of(&[], &BOTH));
+        assert_eq!(hearing.hears(changed(&account)), Some(changed(&account)));
+    }
+}
+
+#[test]
+fn a_new_conversation_with_antigravity_begins_only_where_it_can() {
+    let [_, _, alone] = with_antigravity(ProviderStanding::Ready);
+    assert_eq!(settle(Some(&alone), None), Provider::Antigravity);
+    let [claude, both, _] = accounts();
+    for account in [&claude, &both] {
+        assert_eq!(
+            settle(Some(account), Some(Named::Antigravity)),
+            Provider::Antigravity
+        );
+        let missing = blocked_by(
+            account.id,
+            Provider::Antigravity,
+            ProviderTrouble::NotInstalled,
+        );
+        assert_eq!(
+            check_can_begin(Some(account), Provider::Antigravity),
+            Err(missing)
+        );
+    }
+    for (standing, problem) in [
+        (ProviderStanding::Ready, None),
+        (ProviderStanding::SettingUp, None),
+        (ProviderStanding::Unread, None),
+        (ProviderStanding::Unknown, None),
+        (ProviderStanding::Failed, Some(ProviderTrouble::Failed)),
+        (
+            ProviderStanding::SignedOut,
+            Some(ProviderTrouble::SignedOut),
+        ),
+        (
+            ProviderStanding::SignInEnded,
+            Some(ProviderTrouble::SignInEnded),
+        ),
+        (
+            ProviderStanding::KeyRefused,
+            Some(ProviderTrouble::KeyRefused),
+        ),
+        (
+            ProviderStanding::Suspended,
+            Some(ProviderTrouble::Suspended),
+        ),
+    ] {
+        let [_, both, _] = with_antigravity(standing);
+        let begins = problem.map_or(Ok(()), |problem| {
+            Err(blocked_by(both.id, Provider::Antigravity, problem))
+        });
+        let can_begin = |provider| check_can_begin(Some(&both), provider);
+        assert_eq!(can_begin(Provider::Antigravity), begins, "{standing:?}");
+        assert_eq!(can_begin(Provider::Claude), Ok(()), "{standing:?}");
+        assert_eq!(can_begin(Provider::Codex), Ok(()), "{standing:?}");
     }
 }

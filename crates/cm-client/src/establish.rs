@@ -16,7 +16,7 @@ use cm_platform::{ProcessIdentity, reap_in_background, spawn_detached};
 use cm_proto::method::{self, Method};
 use cm_proto::{
     ApiError, ClientHello, ClientKind, ErrorCode, Frame, FrameCodec, HANDSHAKE_TIMEOUT, Hello,
-    Mismatch, PROTOCOL_VERSION, Request, ServerHello, ShutdownParams, VERSION, Welcome,
+    Mismatch, PROTOCOL_VERSION, Request, ServerHello, ShutdownParams, Welcome,
 };
 use futures::{SinkExt, StreamExt};
 use tokio::time::Instant;
@@ -268,11 +268,7 @@ pub(crate) async fn handshake(
     connection: &mut Connection,
     client: ClientKind,
 ) -> Result<Option<ServerHello>, ApiError> {
-    let hello = ClientHello::Hello(Hello {
-        protocol: PROTOCOL_VERSION,
-        client,
-        version: VERSION.to_owned(),
-    });
+    let hello = ClientHello::Hello(Hello::new(client));
     send(connection, &hello).await?;
     let Ok(reply) = tokio::time::timeout(HANDSHAKE_TIMEOUT, connection.next()).await else {
         return Ok(None);

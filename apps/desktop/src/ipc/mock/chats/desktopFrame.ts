@@ -7,6 +7,7 @@ import type {
   DesktopMcpServer,
   DesktopModes,
   DesktopOutcome,
+  DesktopPlanItem,
   DesktopSlashCommand,
 } from '@/gen/proto';
 import type { MockChatSwitchState } from '../chatSwitches';
@@ -161,6 +162,29 @@ export function codexFrame(
     sessionCwd: cwd,
     tasks,
     ...(outcomes.length > 0 ? { outcomes } : {}),
+    ...(cards.length > 0 ? { cards } : {}),
+  };
+}
+
+/** Antigravity's says little: no commands, no servers, and no quota of the account's. */
+export function agyFrame(
+  chat: ChatRef,
+  cwd: string,
+  { cards, tasks }: Required<Pick<ChatDesktop, 'cards' | 'tasks'>>,
+  plan: DesktopPlanItem[] = [],
+): ChatDesktop {
+  return {
+    ...readyFrame(chat),
+    plan,
+    tasks,
+    org: { usesPluginDir: false, hasSkippedPrompt: false },
+    usage: {
+      contextTokens: 31_200,
+      contextWindow: 1_000_000,
+      contextPercent: 3,
+      rateLimits: [],
+    },
+    sessionCwd: cwd,
     ...(cards.length > 0 ? { cards } : {}),
   };
 }

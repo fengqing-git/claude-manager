@@ -149,6 +149,17 @@ impl Items {
         self.trim();
     }
 
+    /// Lets go of what was added at `order` or later.
+    pub(crate) fn drop_from(&mut self, order: u64) {
+        let is_later = |entry: &Entry| entry.item.order >= order;
+        while self.entries.back().is_some_and(is_later) {
+            if let Some(dropped) = self.entries.pop_back() {
+                self.full_bytes -= dropped.full.as_ref().map_or(0, String::len);
+                self.bytes -= dropped.bytes;
+            }
+        }
+    }
+
     /// Lets every whole text go; the bytes that freed.
     pub(crate) fn drop_full(&mut self) -> usize {
         let before = self.bytes;

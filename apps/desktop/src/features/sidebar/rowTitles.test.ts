@@ -74,10 +74,18 @@ describe('the title of a terminal', () => {
       tabKey('tab'),
     );
 
+  const continues = { provider: 'codex', session: ORIGINAL, folder: `${APP}/tree` } as const;
+
   it('is Shell, or 終端機 for one a conversation goes on in, with its project’s folder', () => {
-    const continues = { provider: 'codex', session: ORIGINAL, folder: `${APP}/tree` } as const;
     expect(titleOf({})).toMatchObject({ title: 'Shell', place: 'app' });
     expect(titleOf({ continues })).toMatchObject({ title: '終端機', place: 'app' });
+  });
+
+  it('is the conversation’s own where that is listed, its chat open or not', () => {
+    const open = { tab: tab({ kind: 'shell', chat: false, continues }), session: null };
+    const titles = titlesOf([conversation({ title: '首頁載入速度' })], open);
+    expect(titles.get(ORIGINAL)).toMatchObject({ title: '首頁載入速度', isNamed: true });
+    expect([...titles.keys()]).toEqual([ORIGINAL]);
   });
 });
 

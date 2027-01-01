@@ -32,7 +32,8 @@ use crate::chat::service::{ChatService, Live, gone, refused};
 /// How long a sub-session may take to be reached: longer only while its runner is made anew,
 /// which hears of the switch once it is there.
 const REACH_WAIT: Duration = Duration::from_secs(5);
-/// Longer than every step a switch may take in the engine, which gives each its time.
+/// Longer than every step a switch may take in the engine, which gives each its time. Only a
+/// `claude` that is started again may take longer: the switch is said to wait then.
 const ANSWER_WAIT: Duration = Duration::from_secs(100);
 /// How long one may take to say what it runs with.
 const LOOK_WAIT: Duration = Duration::from_secs(2);

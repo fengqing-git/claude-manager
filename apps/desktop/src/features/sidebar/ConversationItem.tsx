@@ -6,11 +6,12 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
 import { providerName } from '@/features/claudeChat/provider';
 import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
-import { type TabActivity, useTabActivity } from '@/features/claudeChat/tabActivity';
+import { type TabActivity, tabActivityOf } from '@/features/claudeChat/tabActivity';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { useFoldedActivity } from '@/features/terminal/foldedActivity';
-import { needsCodexSignIn, useEngineRefusal } from '@/features/terminal/hostRefusal';
+import { useEngineRefusal, waitsForPerson } from '@/features/terminal/hostRefusal';
+import type { TerminalTab } from '@/features/terminal/terminalStore';
 import {
   contentStart,
   guidePath,
@@ -33,7 +34,7 @@ import {
 } from './RowParts';
 import type { RowTitle } from './rowTitles';
 import styles from './SidebarRow.module.css';
-import type { ConversationNode, ShellNode } from './sidebarTree';
+import { type ConversationNode, isLiveTab, type ShellNode, tabsOf } from './sidebarTree';
 import type { BackgroundRun } from './useBackgroundRuns';
 
 const ACTIVITY_WORDS = {
@@ -82,31 +83,50 @@ export interface ConversationItemProps {
   children?: ReactNode;
 }
 
-function statusOf(
+/**
+ * Of a conversation's chat and its terminal, the row says what presses most. The chat goes on
+ * without a terminal that could not open: what it does and what it ended come before that.
+ */
+const PRESSING: readonly (RowStatus | 'terminalFailed')[] = [
+  'waiting',
+  'failed',
+  'working',
+  'unseen',
+  'terminalFailed',
+  'tasks',
+  'starting',
+  'live',
+  'ended',
+];
+
+/** What a tab's phase says of it; null for one opened only to be read, in which nothing ran. */
+function phaseStatus({ phase, isPast }: TerminalTab): RowStatus {
+  if (phase === 'ready') return 'live';
+  if (phase === 'failed') return 'failed';
+  if (phase === 'exited') return isPast ? null : 'ended';
+  return 'starting';
+}
+
+/** What its own tab says, else the conversation itself. */
+function ownStatus(
   node: ConversationNode | ShellNode,
   activity: TabActivity | null,
   isUnseen: boolean,
   run: BackgroundRun | undefined,
 ): RowStatus {
-  const phase = node.tab?.phase;
-  if (phase === 'connecting' || phase === 'starting') return 'starting';
-  if (phase === 'failed') return 'failed';
-  if (phase === 'ready') return activity ?? 'live';
+  const said = node.tab && phaseStatus(node.tab);
+  if (said === 'live') return activity ?? 'live';
+  if (said === 'starting' || said === 'failed') return said;
   if (run) return run.activity ?? 'live';
   if (node.kind === 'conversation' && node.indexed?.isOpen) return 'live';
-  if (isUnseen) return 'unseen';
-  return hasEnded(node) ? 'ended' : null;
-}
-
-/** Its tab is over with what ran in it, which one opened only to be read never had. */
-function hasEnded({ tab }: ConversationNode | ShellNode): boolean {
-  return tab?.phase === 'exited' && !tab.isPast;
+  return isUnseen ? 'unseen' : said;
 }
 
 /**
  * One conversation or shell. Its mark says whether it runs and what it is doing, or that it ended
  * and its tab is still open; one that is not running reads quieter, and has none when no tab holds
- * it, unless it changed since the person last looked.
+ * it, unless it changed since the person last looked. A conversation that goes on in a terminal too
+ * runs while either does.
  */
 export function ConversationItem({
   node,
@@ -132,7 +152,12 @@ export function ConversationItem({
 }: ConversationItemProps) {
   const { t } = useTranslation();
   const originTextOf = useOriginText();
-  const activity = useTabActivity(node.tab?.id ?? '');
+  const tabs = tabsOf(node);
+  const [firstTab] = tabs;
+  // Current with its terminal on screen too, where what ended in the chat is no news either.
+  const activity = useChatStore((state) =>
+    tabActivityOf(state.chats[node.tab?.id ?? ''], isCurrent),
+  );
   // A card nobody answered in time moved to the terminal, which now waits on the person.
   const hasTabMoved = useChatStore(
     (state) => state.chats[node.tab?.id ?? '']?.attention?.isExpired === true,
@@ -143,18 +168,17 @@ export function ConversationItem({
   const tabWorktree = useTabWorktree(node.tab?.id ?? '');
   const worktree =
     tabWorktree?.name ?? (node.kind === 'conversation' ? (node.indexed?.worktree ?? null) : null);
-  // A sign-in that is missing waits on the person, who finishes it in the conversation's place.
-  const isRefused = useEngineRefusal(node.tab) !== null || needsCodexSignIn(node.tab);
-  const status: RowStatus = isChecking
-    ? 'starting'
-    : isRefused
-      ? 'waiting'
-      : statusOf(node, node.tab?.phase === 'ready' ? activity : null, isUnseen, run);
-  const phase = node.tab?.phase;
+  // What is missing waits on the person, who gives it in the conversation's place.
+  const isRefused = useEngineRefusal(node.tab) !== null || waitsForPerson(node.tab);
+  const own = isRefused ? 'waiting' : ownStatus(node, activity, isUnseen, run);
+  const terminal = node.kind === 'conversation' ? node.terminal : undefined;
+  const terminalStatus = terminal ? phaseStatus(terminal) : null;
+  const beside = terminalStatus === 'failed' ? 'terminalFailed' : terminalStatus;
+  const pressing = PRESSING.find((one) => one === own || one === beside) ?? null;
+  const shown = pressing === 'terminalFailed' ? 'failed' : pressing;
+  const status: RowStatus = isChecking ? 'starting' : shown;
   const isRunning =
-    phase === 'connecting' ||
-    phase === 'starting' ||
-    phase === 'ready' ||
+    tabs.some(isLiveTab) ||
     run !== undefined ||
     (node.kind === 'conversation' && node.indexed?.isOpen === true);
   const foldedActivity = useFoldedActivity(folded.tabs, folded.runs);
@@ -166,21 +190,23 @@ export function ConversationItem({
   const isShell = node.kind === 'shell';
   const hasMoved = node.tab?.phase === 'ready' ? hasTabMoved : run?.isExpired === true;
   const terminalWords =
-    status !== 'waiting'
-      ? null
-      : hasMoved
-        ? t('sidebar.row.movedToTerminal')
-        : run?.isAtTerminal || asksToBegin
-          ? t('sidebar.row.atTerminal')
-          : null;
+    status === 'failed' && own !== 'failed'
+      ? t('sidebar.row.terminalFailed')
+      : status !== 'waiting'
+        ? null
+        : hasMoved
+          ? t('sidebar.row.movedToTerminal')
+          : run?.isAtTerminal || asksToBegin
+            ? t('sidebar.row.atTerminal')
+            : null;
 
   const statusWords = isChecking
     ? t('sidebar.row.opening')
     : status === 'starting'
       ? t('tabs.starting')
       : status === 'failed'
-        ? t('tabs.failed')
-        : status === 'unseen' && !isRunning
+        ? (terminalWords ?? t('tabs.failed'))
+        : status === 'unseen' && isUnseen
           ? t('sidebar.row.unseen')
           : (terminalWords ??
             (status === 'waiting' ||
@@ -189,7 +215,8 @@ export function ConversationItem({
             status === 'tasks'
               ? t(ACTIVITY_WORDS[status])
               : null));
-  const endedWords = hasEnded(node) && !isRunning ? t('sidebar.row.ended') : null;
+  const hasEnded = tabs.some((tab) => phaseStatus(tab) === 'ended');
+  const endedWords = hasEnded && !isRunning ? t('sidebar.row.ended') : null;
   const runWords =
     endedWords ??
     (isShell ? null : isRunning ? t('sidebar.row.running') : t('sidebar.row.notRunning'));
@@ -236,7 +263,7 @@ export function ConversationItem({
       textValue={title.title}
       className={styles.row}
       data-key={node.key}
-      data-tab={node.tab?.id}
+      data-tab={firstTab?.id}
       data-current={isCurrent || undefined}
       data-holds-current={holdsCurrent || undefined}
       data-running={isRunning || undefined}
@@ -251,7 +278,7 @@ export function ConversationItem({
         } as CSSProperties
       }
       onAuxClick={(event) => {
-        if (event.button === 1 && node.tab) requestCloseTab(node.tab.id);
+        if (event.button === 1 && firstTab) requestCloseTab(firstTab.id);
       }}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -339,7 +366,7 @@ export function ConversationItem({
           >
             <Ellipsis />
           </span>
-          {node.tab && (
+          {firstTab && (
             <span
               className={styles.tool}
               aria-hidden="true"
@@ -348,7 +375,7 @@ export function ConversationItem({
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
-                if (node.tab) requestCloseTab(node.tab.id);
+                requestCloseTab(firstTab.id);
               }}
             >
               <X />

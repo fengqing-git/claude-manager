@@ -44,6 +44,11 @@ impl AccountModels {
         let daemon = self.0.upgrade();
         daemon.map_or_else(Vec::new, |daemon| daemon.codex.models(account).models)
     }
+
+    fn of_antigravity(&self, account: InstanceId) -> Vec<ModelChoice> {
+        let daemon = self.0.upgrade();
+        daemon.map_or_else(Vec::new, |daemon| daemon.antigravity.models(account).models)
+    }
 }
 
 impl View {
@@ -53,6 +58,7 @@ impl View {
                 (self.claude.of(*id, self.crew.engine_of_card(task)), None)
             }
             TeamMemberRef::Codex(id) => (self.claude.of_codex(*id), None),
+            TeamMemberRef::Antigravity(id) => (self.claude.of_antigravity(*id), None),
             TeamMemberRef::Agent(id) => {
                 let reading = self.crew.agent_reading(id).unwrap_or_default();
                 (Vec::new(), Some(reading))

@@ -127,6 +127,7 @@ pub fn new_account(name: &str, proxy: Option<ProxyId>) -> NewInstance {
         claude_version: None,
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
     }
 }
 

@@ -131,7 +131,7 @@ fn command_name(program: &str) -> String {
 /// `claude2` (as a symlink to cm) means `cm claude 2`, and `codex2` means `cm codex 2`.
 fn shortcut_of(program: &OsString) -> Option<(Provider, Slot)> {
     let name = Path::new(program).file_name()?.to_str()?;
-    parse_command(name).filter(|(provider, _)| name.starts_with(provider.as_str()))
+    parse_command(name).filter(|(provider, _)| name.starts_with(provider.command()))
 }
 
 fn report(texts: &i18n::Texts, failure: Failure) -> i32 {
@@ -166,7 +166,7 @@ mod tests {
 
         let second = Slot::new(2);
         for provider in Provider::ALL {
-            let name = format!("/Users/me/.local/bin/{provider}2");
+            let name = format!("/Users/me/.local/bin/{}2", provider.command());
             assert_eq!(opened(&name), second.map(|slot| (provider, slot)));
         }
         for other in ["codex", "codex0", "Codex2", "codex2x"] {

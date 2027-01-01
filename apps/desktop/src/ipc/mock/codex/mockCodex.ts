@@ -2,6 +2,7 @@
 // account's Chrome or with a code, signing out, and taking it out again. Their Claude is added and
 // taken out by the same requests, so those are answered here for both.
 import { providersOf } from '@/features/claudeChat/provider';
+import { isOwnService } from '@/features/codexAccount/codexModel';
 import { apiError, DaemonError } from '../../errors';
 import type { Methods } from '../../methods';
 import type {
@@ -142,7 +143,7 @@ export class MockCodex {
       'codex.signOut': ({ instance }) => {
         const entry = this.find(instance);
         this.refuseStopped(entry);
-        return this.put(entry, { signIn: OUT, signingIn: undefined });
+        return this.put(entry, { signIn: this.after(entry, OUT), signingIn: undefined });
       },
       'codex.refresh': ({ instance }) => {
         const entry = this.find(instance);
@@ -240,6 +241,8 @@ export class MockCodex {
       add: (entry) => this.add(entry),
       remove: (entry, deletesRecords) => this.takeOut(entry, deletesRecords),
     },
+    // Answered by a mock of its own, before it gets here (`agy/mockAgy`).
+    antigravity: { add: () => {}, remove: () => {} },
   };
 
   private add(entry: MockInstance): void {
@@ -375,7 +378,7 @@ export class MockCodex {
         if (this.next === 'failed') fail(signInFailed(entry.instance.name));
         else if (this.next === 'expired') fail(SIGN_IN_EXPIRED);
         else if (this.isCurrent(entry, round)) {
-          this.put(entry, { signIn: SIGNED_IN, signingIn: undefined });
+          this.put(entry, { signIn: this.after(entry, SIGNED_IN), signingIn: undefined });
         }
       });
     };
@@ -393,6 +396,12 @@ export class MockCodex {
       this.later(5000, () => (this.next === 'installFails' ? fail(CHROME_NOT_INSTALLED) : wait()));
     });
     return this.statusOf(entry);
+  }
+
+  /** What signing in or out comes to: nothing, where its settings name a service of their own. */
+  private after(entry: MockInstance, signIn: CodexSignIn): CodexSignIn {
+    const known = this.statusOf(entry).signIn;
+    return isOwnService(known) ? known : signIn;
   }
 
   // ── Plumbing ──

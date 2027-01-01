@@ -4,6 +4,7 @@
 //! leaves.
 
 mod answers;
+mod beside;
 mod checks;
 pub(crate) mod clipboard;
 mod held;
@@ -23,17 +24,19 @@ use futures::stream::{SplitSink, SplitStream};
 use tokio::sync::watch;
 use tokio_util::codec::Framed;
 
+use self::beside::Beside;
 use self::checks::validate;
 use self::clipboard::ClipboardGate;
-use self::opening::{EarlyInput, await_codex, await_ready, bring_up};
+use self::opening::{EarlyInput, await_agy, await_codex, await_let_go, await_ready, bring_up};
 use self::relay::relay;
 use super::send;
 use crate::chat::guest_folder;
+use crate::client_knows::ClientKnows;
 use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::handlers::folders;
-use crate::instance::{InstanceHandle, SessionOpen};
+use crate::instance::{InstanceHandle, SessionOpen, not_running};
 use crate::resolve;
 use crate::runtime::SessionRequest;
 
@@ -60,13 +63,15 @@ pub(super) async fn serve(
     id: u32,
     params: AttachTerminal,
     client: ClientKind,
+    knows: ClientKnows,
 ) {
     let AttachTerminal {
         session: params,
         host,
+        stops_work,
     } = params;
     if let Some(slot) = host {
-        held::serve(daemon, framed, id, params, slot, client).await;
+        held::serve(daemon, framed, id, params, slot, client, knows).await;
         return;
     }
     let (mut sink, frames) = framed.split();
@@ -74,7 +79,8 @@ pub(super) async fn serve(
     let prepared = match prepare(&daemon, params, client).await {
         Ok(prepared) => prepared,
         Err(error) => {
-            let _ = send(&mut sink, &Response::new(id, Err(error))).await;
+            let refused = knows.response(Response::new(id, Err(error)));
+            let _ = send(&mut sink, &refused).await;
             return;
         }
     };
@@ -84,15 +90,31 @@ pub(super) async fn serve(
             .claim_for_app(prepared.instance.id, session)
             .await
     {
-        let _ = send(&mut sink, &Response::new(id, Err(error))).await;
+        let refused = knows.response(Response::new(id, Err(error)));
+        let _ = send(&mut sink, &refused).await;
         return;
     }
+    let Prepared {
+        instance, request, ..
+    } = &prepared;
+    let mut beside = match beside::claim(&daemon, instance, &request.program, stops_work).await {
+        Ok(beside) => beside,
+        Err(error) => {
+            let refused = knows.response(Response::new(id, Err(error)));
+            let _ = send(&mut sink, &refused).await;
+            return;
+        }
+    };
     let session_id = SessionId::generate();
     let accepted = serde_json::to_value(Attached { session_id }).map_err(api);
     if send(&mut sink, &Response::new(id, accepted)).await.is_err() {
         return;
     }
-    run(&daemon, sink, frames, prepared, session_id, client).await;
+    let session = (session_id, client, knows);
+    run(&daemon, sink, frames, prepared, beside.as_mut(), session).await;
+    if let Some(beside) = beside {
+        beside.give_back(&daemon).await;
+    }
 }
 
 async fn prepare(
@@ -160,13 +182,21 @@ async fn codex_ready(
     }
 }
 
+/// Has the account's agy installed, which its own program signs in where nobody is.
+async fn agy_ready(prepared: &Prepared) -> Result<(), ApiError> {
+    match prepared.handle.account() {
+        Some(account) => account.agy_ready().await,
+        None => Err(not_running(&prepared.instance)),
+    }
+}
+
 async fn run(
     daemon: &Daemon,
     mut sink: Sink,
     mut frames: Frames,
     prepared: Prepared,
-    session_id: SessionId,
-    client: ClientKind,
+    beside: Option<&mut Beside>,
+    (session_id, client, knows): (SessionId, ClientKind, ClientKnows),
 ) {
     let mut early = EarlyInput::default();
     let mut waited = bring_up(&prepared.handle, &mut sink, &mut frames, &mut early).await;
@@ -179,11 +209,25 @@ async fn run(
         let ready = codex_ready(&*daemon.codex, prepared.instance.id, cwd);
         waited = await_codex(ready, &prepared.handle, &mut sink, &mut frames, &mut early).await;
     }
+    if waited.is_ok()
+        && program.provider() == Some(Provider::Antigravity)
+        && prepared.instance.has(Provider::Antigravity)
+    {
+        let ready = agy_ready(&prepared);
+        waited = await_agy(ready, &prepared.handle, &mut sink, &mut frames, &mut early).await;
+    }
+    // Last: the app keeps the conversation where the terminal cannot open anyway.
+    if waited.is_ok()
+        && let Some(beside) = beside
+    {
+        let let_go = beside.let_go(daemon);
+        waited = await_let_go(let_go, &prepared.handle, &mut sink, &mut frames, &mut early).await;
+    }
     match waited {
         Ok(()) => {}
         Err(Interrupted::ClientLeft) => return,
         Err(Interrupted::Failed(error)) => {
-            let _ = send(&mut sink, &StreamEvent::Error(error)).await;
+            let _ = send(&mut sink, &StreamEvent::Error(knows.error(error))).await;
             return;
         }
     }
@@ -199,7 +243,7 @@ async fn run(
     let mut opened = match prepared.handle.open_session(open).await {
         Ok(opened) => opened,
         Err(error) => {
-            let _ = send(&mut sink, &StreamEvent::Error(error)).await;
+            let _ = send(&mut sink, &StreamEvent::Error(knows.error(error))).await;
             return;
         }
     };
@@ -218,7 +262,7 @@ async fn run(
             // Dropping the session ends it.
             Err(Interrupted::ClientLeft) => return,
             Err(Interrupted::Failed(error)) => {
-                let _ = send(&mut sink, &StreamEvent::Error(error)).await;
+                let _ = send(&mut sink, &StreamEvent::Error(knows.error(error))).await;
                 return;
             }
         }

@@ -51,7 +51,6 @@ async fn no_credential_reaches_a_log_line_or_a_failure() {
 
     let home = tempfile::tempdir().unwrap();
     kimi_credential(home.path(), TOKEN, later());
-    gemini_credential(home.path(), TOKEN, later() * 1000);
     let blob = encrypt_cbc(COOKIE, "safe", Some(".qoder.com"));
     chrome_store(
         home.path(),
@@ -76,7 +75,6 @@ async fn no_credential_reaches_a_log_line_or_a_failure() {
         let plain = place(home.path(), &server, &[]);
         let keyed = place(home.path(), &server, &[("FACTORY_API_KEY", DROID_KEY)]);
         outcomes.push(format!("{:?}", Vendor::Kimi.read(&plain).await));
-        outcomes.push(format!("{:?}", Vendor::Gemini.read(&plain).await));
         outcomes.push(format!("{:?}", Vendor::Droid.read(&keyed).await));
         let (unlock, _) = Password::new("safe");
         outcomes.push(format!("{:?}", qoder::read(&plain, Box::new(unlock)).await));

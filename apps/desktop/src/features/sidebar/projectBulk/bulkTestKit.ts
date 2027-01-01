@@ -23,6 +23,16 @@ export const tabOf = (
   ...patch,
 });
 
+/** The tab in which the conversation `session` goes on as a terminal. */
+export const terminalTab = (
+  id: string,
+  session: string,
+  phase: TabPhase = 'ready',
+): TerminalTab => {
+  const continues = { provider: 'codex', session, folder: FOLDER } as const;
+  return tabOf(id, phase, { kind: 'shell', chat: false, continues });
+};
+
 export const conversation = (
   key: string,
   patch: Partial<ConversationNode> = {},

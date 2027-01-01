@@ -1,6 +1,8 @@
 // An account's Codex in words.
 import type { TFunction } from 'i18next';
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
+import { joinNames } from '@/features/accounts/settings/useNames';
+import { signInKindText } from '@/features/engines/engineText';
 import { currentLanguage } from '@/i18n';
 import type { ErrorText } from '@/i18n/errorText';
 import type { ApiError, CodexSignIn, InstanceView } from '@/ipc/types';
@@ -37,11 +39,11 @@ export function planName(plan: string): string {
   return name ? `ChatGPT ${name}` : 'ChatGPT';
 }
 
-/** Whose sign-in it is, or was; a key names nobody. Null where there is none. */
+/** Whose sign-in it is, or was; with an API, which names nobody. Null where there is none. */
 export function codexWho(t: TFunction, signIn: CodexSignIn): string | null {
   if (signIn.kind === 'ended') return signIn.email ?? t('codex.account.who.unnamed');
   if (signIn.kind !== 'signedIn') return null;
-  if (signIn.isKey) return t('codex.account.who.key');
+  if (signIn.isKey) return signInKindText(t, 'api');
   return signIn.email ?? t('codex.account.who.unnamed');
 }
 
@@ -58,8 +60,8 @@ export function othersText(
   view: InstanceView,
   key: 'codex.account.setup.meanwhile' | 'codex.account.othersFine',
 ): string | undefined {
-  const others = besideCodex(view).join(t('common.listSeparator'));
-  return others ? t(key, { others }) : undefined;
+  const others = besideCodex(view);
+  return others.length > 0 ? t(key, { others: joinNames(t, others) }) : undefined;
 }
 
 /** What the card says once OpenAI would not renew the sign-in. */

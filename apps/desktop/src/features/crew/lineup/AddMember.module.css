@@ -57,6 +57,11 @@
   white-space: nowrap;
 }
 
+.note {
+  max-width: 342px;
+  padding: 8px 8px 4px;
+}
+
 .round {
   display: inline-flex;
   align-items: center;

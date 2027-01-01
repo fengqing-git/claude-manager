@@ -1,21 +1,32 @@
 use cm_model::{
     BuildPlace, ClaudeEngineSetting, ClaudeVersion, Color, DiskLocationId, Environment,
-    HardwareProfile, Instance, InstanceId, InstanceName, Locale, ProxyId, Resources, Slot,
-    Timezone,
+    HardwareProfile, Instance, InstanceId, InstanceName, Locale, Provider, ProxyId, Resources,
+    Slot, Timezone,
 };
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::Store;
 use crate::convert::{converted, millis, parsed, parsed_optional, timestamp};
+use crate::copies_left::leave_copies;
 use crate::error::StoreError;
+use crate::links_left::{Heir, leave_links};
 use crate::region::{Region, RegionFollow};
 
 pub(crate) const COLUMNS: &str = "id, slot, name, color, proxy_id, timezone, locale, cpus, \
      memory_mib, disk_gib, share_sessions, sort_order, created_at, updated_at, \
      proxy_location_override, sync_host_sessions, hardware, lan_access, claude_options, \
      task_limit, avatar, build_place, claude_version, engine, disk_location_id, region_follow, \
-     has_claude, has_codex, region_proxy_id, region_before";
+     has_claude, has_codex, has_antigravity, region_proxy_id, region_before";
+
+/// Where `instances` says whether an account has `provider`.
+pub(crate) const fn has_column(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Claude => "has_claude",
+        Provider::Codex => "has_codex",
+        Provider::Antigravity => "has_antigravity",
+    }
+}
 
 /// An account to create; the store assigns its slot and position.
 #[derive(Debug, Clone)]
@@ -35,9 +46,10 @@ pub struct NewInstanceRecord {
     pub claude_version: Option<ClaudeVersion>,
     /// The folder its Linux disk goes in; `None` is the data folder.
     pub disk_location: Option<DiskLocationId>,
-    /// Of Claude and Codex, at least one.
+    /// At least one of the three.
     pub has_claude: bool,
     pub has_codex: bool,
+    pub has_antigravity: bool,
     pub created_at: Timestamp,
 }
 
@@ -122,6 +134,7 @@ impl Store {
             engine: ClaudeEngineSetting::default(),
             has_claude: record.has_claude,
             has_codex: record.has_codex,
+            has_antigravity: record.has_antigravity,
             avatar: None,
             disk_location: record.disk_location,
             sort_order,
@@ -152,6 +165,17 @@ impl Store {
         id: InstanceId,
         delete_unused_proxy: bool,
     ) -> Result<Option<ProxyId>, StoreError> {
+        self.delete_instance_leaving(id, delete_unused_proxy, &[])
+    }
+
+    /// The same, where `heirs`, the accounts that stay, go on by what this one was told, and what
+    /// was copied in it, of the conversations they can see too.
+    pub fn delete_instance_leaving(
+        &mut self,
+        id: InstanceId,
+        delete_unused_proxy: bool,
+        heirs: &[Heir],
+    ) -> Result<Option<ProxyId>, StoreError> {
         let tx = self.conn.transaction()?;
         let proxy_id = tx
             .query_row(
@@ -167,6 +191,8 @@ impl Store {
             None => false,
         };
         crate::teams::forget_account(&tx, id)?;
+        leave_links(&tx, id, heirs)?;
+        leave_copies(&tx, id, heirs)?;
         tx.execute("DELETE FROM instances WHERE id = ?1", [id.to_string()])?;
         let mut deleted_proxy = None;
         if (delete_unused_proxy || is_hidden)
@@ -238,7 +264,7 @@ pub(crate) fn update(conn: &Connection, instance: &Instance) -> Result<(), Store
          sort_order = ?11, updated_at = ?12, proxy_location_override = ?13, \
          sync_host_sessions = ?14, hardware = ?15, lan_access = ?16, claude_options = ?17, \
          task_limit = ?18, build_place = ?19, claude_version = ?20, engine = ?21, \
-         has_claude = ?22, has_codex = ?23 WHERE id = ?1",
+         has_claude = ?22, has_codex = ?23, has_antigravity = ?24 WHERE id = ?1",
         params![
             instance.id.to_string(),
             instance.name.as_str(),
@@ -263,6 +289,7 @@ pub(crate) fn update(conn: &Connection, instance: &Instance) -> Result<(), Store
             instance.engine.as_str(),
             instance.has_claude,
             instance.has_codex,
+            instance.has_antigravity,
         ],
     )?;
     if changed == 0 {
@@ -283,7 +310,8 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
          proxy_location_override = ?13, sync_host_sessions = ?14, hardware = ?15, \
          lan_access = ?16, claude_options = ?17, task_limit = ?18, build_place = ?19, \
          claude_version = ?20, engine = ?21, region_follow = ?22, has_claude = ?23, \
-         has_codex = ?24, region_proxy_id = NULL, region_before = NULL WHERE id = ?1",
+         has_codex = ?24, has_antigravity = ?25, region_proxy_id = NULL, region_before = NULL \
+         WHERE id = ?1",
         params![
             instance.id.to_string(),
             instance.name.as_str(),
@@ -309,6 +337,7 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
             RegionFollow::said(instance.follow_proxy_region).as_str(),
             instance.has_claude,
             instance.has_codex,
+            instance.has_antigravity,
         ],
     )?;
     if changed == 0 {
@@ -333,7 +362,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
         &format!(
             "INSERT INTO instances ({COLUMNS}) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, NULL, NULL)"
+             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, NULL, NULL)"
         ),
         params![
             instance.id.to_string(),
@@ -364,6 +393,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
             RegionFollow::said(instance.follow_proxy_region).as_str(),
             instance.has_claude,
             instance.has_codex,
+            instance.has_antigravity,
         ],
     )?;
     Ok(())
@@ -496,6 +526,7 @@ pub(crate) fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
         engine: parsed(row, "engine", str::parse::<ClaudeEngineSetting>)?,
         has_claude: row.get("has_claude")?,
         has_codex: row.get("has_codex")?,
+        has_antigravity: row.get("has_antigravity")?,
         avatar: row.get("avatar")?,
         disk_location: parsed_optional(row, "disk_location_id", str::parse::<DiskLocationId>)?,
         sort_order: row.get("sort_order")?,

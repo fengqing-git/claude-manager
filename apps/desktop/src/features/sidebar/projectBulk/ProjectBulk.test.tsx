@@ -86,6 +86,14 @@ function openHere(session: string, patch: Parameters<typeof showChat>[1] = {}) {
   return id;
 }
 
+/** The conversation goes on in a terminal, beside its chat where a tab has that. */
+function goesOnInTerminal(session: string) {
+  const continues = { provider: 'codex', session, folder: LEGACY } as const;
+  const id = terminal().openTab(1, 'shell', LEGACY, { continues });
+  terminal().updateTab(id, { phase: 'ready' });
+  return id;
+}
+
 afterEach(() => {
   vi.useRealTimers();
   useSidebarStore.setState({ projects: {}, folded: {}, seen: {}, more: {}, query: {} });
@@ -335,6 +343,21 @@ describe('closing all of a folder’s conversations', () => {
     unmount();
   });
 
+  it('closes one that goes on in a terminal with that, and counts it once', async () => {
+    openHere(ENDPOINTS);
+    goesOnInTerminal(ENDPOINTS);
+    // Of this one the terminal is all there is.
+    goesOnInTerminal(PAGING);
+    const { user, menuOf, unmount } = render();
+    await screen.findByRole('row', { name: /^修正分頁參數/ }, SLOW);
+    const menu = await menuOf(/^legacy-api，/);
+    await user.click(menu.getByRole('menuitem', { name: '關閉全部對話，共 2 段' }));
+    expect(await screen.findByText('已關閉 2 段對話')).toBeInTheDocument();
+    expect(question()).toBeNull();
+    expect(order()).toEqual([]);
+    unmount();
+  });
+
   it('asks once about the busy ones, and can leave those open', async () => {
     const busy = openHere(ENDPOINTS, { isRunning: true });
     openHere(PAGING);
@@ -496,6 +519,18 @@ describe('closing every tab but one', () => {
     const menu = await menuOf(/^舊 API 的 v1 端點下線計畫/);
     await user.click(menu.getByRole('menuitem', { name: closeOthers }));
     await waitFor(() => expect(open()).toEqual(new Set([kept, under])));
+    expect(question()).toBeNull();
+    unmount();
+  });
+
+  it('keeps one of which only the terminal is left, and closes both sides of another', async () => {
+    const kept = goesOnInTerminal(ENDPOINTS);
+    openHere(PAGING);
+    goesOnInTerminal(PAGING);
+    const { user, menuOf, unmount } = render();
+    const menu = await menuOf(/^舊 API 的 v1 端點下線計畫/);
+    await user.click(menu.getByRole('menuitem', { name: closeOthers }));
+    await waitFor(() => expect(order()).toEqual([kept]));
     expect(question()).toBeNull();
     unmount();
   });

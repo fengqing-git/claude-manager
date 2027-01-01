@@ -1,4 +1,4 @@
-//! Interactive (PTY) and exec sessions on the shared guest connection.
+//! Interactive (PTY) and exec sessions on a guest connection, which many of them share.
 //!
 //! Every session runs through the guest's `session` launcher, which enters
 //! the working directory, sets the environment we pass and `exec`s the command.
@@ -96,23 +96,14 @@ impl GuestClient {
         let token = request.pty.as_ref().map(|_| osc::new_token()).transpose()?;
         let command = session_command(&request, token.as_deref())?;
         let mut channel = self.open_session().await?;
-        let mut early = Vec::new();
-        if let Some(pty) = &request.pty {
-            channel
-                .request_pty(
-                    true,
-                    &pty.term,
-                    pty.cols,
-                    pty.rows,
-                    0,
-                    0,
-                    &[(russh::Pty::VERASE, DEL), (russh::Pty::IUTF8, 1)],
-                )
-                .await?;
-            early.extend(wait_for_reply(&mut channel, "pty").await?);
-        }
-        channel.exec(true, command).await?;
-        early.extend(wait_for_reply(&mut channel, "exec").await?);
+        let early = match start(&mut channel, request.pty.as_ref(), command).await {
+            Ok(early) => early,
+            Err(error) => {
+                // sshd keeps the session it started nothing in, and a connection has only so many.
+                let _ = channel.close().await;
+                return Err(error);
+            }
+        };
 
         let (reader, writer) = channel.split();
         let writer = Arc::new(writer);
@@ -130,6 +121,33 @@ impl GuestClient {
             events: receiver,
         })
     }
+}
+
+/// Runs `command` on a channel just opened, in a terminal if it wants one. Returns what came
+/// before the replies.
+async fn start(
+    channel: &mut russh::Channel<Msg>,
+    pty: Option<&Pty>,
+    command: String,
+) -> Result<Vec<ChannelMsg>, GuestError> {
+    let mut early = Vec::new();
+    if let Some(pty) = pty {
+        channel
+            .request_pty(
+                true,
+                &pty.term,
+                pty.cols,
+                pty.rows,
+                0,
+                0,
+                &[(russh::Pty::VERASE, DEL), (russh::Pty::IUTF8, 1)],
+            )
+            .await?;
+        early.extend(wait_for_reply(channel, "pty").await?);
+    }
+    channel.exec(true, command).await?;
+    early.extend(wait_for_reply(channel, "exec").await?);
+    Ok(early)
 }
 
 /// `exec <launcher> [-t token] [-e NAME=VALUE]... -- <cwd> [argv...]`, every word quoted.

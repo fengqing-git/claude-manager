@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Text } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { meterSentence, runOutShort } from '@/features/quota/barWords';
@@ -7,8 +7,10 @@ import { barsOf, cardBars, runsOutSoon } from '@/features/quota/quotaBars';
 import { useHostAgents } from '@/ipc/queries';
 import type { CrewMember, CrewWorker, HostAgent } from '@/ipc/types';
 import { useFormat, useNow } from '@/lib/useFormat';
+import type { ShownWorker } from '../../model/signIns';
 import { placeWord, untoldWords, workerWords } from '../../model/words';
 import { hasEngines, isAccount, sortOf, workerKey, workerOf } from '../../model/workers';
+import { AntigravityNote, isAntigravity } from '../../people/AntigravityNote';
 import { type FaceDot, FacesTogether, WorkerFace } from '../../people/WorkerFace';
 import { WorkerName } from '../../people/WorkerName';
 import { AgentSheet } from '../../project/agents/AgentSheet';
@@ -24,14 +26,14 @@ export const faceDot = (worker: CrewWorker): FaceDot => worker.state;
 
 /**
  * One of `among` to choose: who, how it stands, and its fullest window, with a stale reading's age
- * by it or about when it runs out at this rate.
+ * by it or about when it runs out at this rate; or that it is paid by use.
  */
 function WorkerRow({
   worker,
   among,
   now,
 }: {
-  worker: CrewWorker;
+  worker: ShownWorker;
   among: readonly CrewWorker[];
   now: number;
 }) {
@@ -39,6 +41,7 @@ function WorkerRow({
   const format = useFormat();
   const { clock } = useWhen();
   const words = workerWords(t, worker, now, clock);
+  const standing = [words.text, ...(worker.isPaidByUse ? [t('quota.paidByUse')] : [])];
   const name = `${worker.name}${untoldWords(t, worker.worker, among)}`;
   const [bar] = cardBars(barsOf(worker, now));
   const relative = (at: number) => format.relative(at, now);
@@ -47,7 +50,7 @@ function WorkerRow({
     <ListBoxItem
       id={workerKey(worker.worker)}
       textValue={worker.name}
-      aria-label={`${name}${t('crewLineup.join')}${words.text}`}
+      aria-label={[name, ...standing].join(t('crewLineup.join'))}
       className={styles.item}
     >
       {({ isSelected }) => (
@@ -58,7 +61,7 @@ function WorkerRow({
           <span className={styles.text}>
             <WorkerName worker={worker.worker} name={worker.name} className={styles.name} />
             <span className={styles.state} data-tone={words.tone}>
-              {words.text}
+              {standing.join(' · ')}
             </span>
           </span>
           {bar && (
@@ -129,6 +132,8 @@ export function WhoPanel({
   // Only an account leads, so a lead has no agents to choose from.
   const agents = member.isLead ? [] : (workers ?? []).filter((worker) => !isAccount(worker.worker));
   const current = workerKey(member.worker);
+  const offered = accounts.map(({ worker }) => worker);
+  const noteId = useId();
   const pick = (key: string) => {
     const found = workers?.find((worker) => workerKey(worker.worker) === key);
     if (!found) return;
@@ -157,6 +162,7 @@ export function WhoPanel({
       </header>
       <ListBox
         aria-label={t('crewLineup.editor.who')}
+        aria-describedby={offered.some(isAntigravity) ? noteId : undefined}
         className={styles.list}
         autoFocus
         selectionMode="single"
@@ -182,6 +188,13 @@ export function WhoPanel({
           </ListBoxSection>
         )}
       </ListBox>
+      {/* Picking one is all it takes, so it is read before. */}
+      <AntigravityNote
+        id={noteId}
+        offered={offered}
+        chosen={[member.worker]}
+        className={styles.note}
+      />
       {isAdding && <AgentSheet isOpen onOpenChange={setAdding} />}
     </div>
   );

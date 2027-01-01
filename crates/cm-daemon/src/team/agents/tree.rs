@@ -132,14 +132,15 @@ mod tests {
         assert!(tree.signal(Signal::SIGKILL) >= 2, "the sleep and the perl");
         root.kill().unwrap();
         root.wait().unwrap();
+        // Each ends when its turn on the processor comes, in any order.
         for _ in 0..200 {
-            if ProcessIdentity::of(grandchild).unwrap().is_none() {
-                tree.refresh(None);
+            tree.refresh(None);
+            if tree.known.is_empty() && ProcessIdentity::of(grandchild).unwrap().is_none() {
                 assert_eq!(tree.signal(Signal::SIGKILL), 0);
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        panic!("the grandchild in its own session survived");
+        panic!("survived: {:?}", tree.known);
     }
 }

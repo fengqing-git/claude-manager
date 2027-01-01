@@ -339,7 +339,8 @@
       "lead": {
         "alone": {
           "claude": "and no other pilot card can take over: add or free another pilot card",
-          "codex": "and once it runs out the goal waits for the reset: add a Claude pilot card to keep going"
+          "codex": "and once it runs out the goal waits for the reset: add a Claude pilot card to keep going",
+          "antigravity": "and once it runs out the goal waits for the reset: add a pilot card of another agent to keep going"
         },
         "fiveHour": "{name} has used {percent}% of its 5-hour usage",
         "title": "The pilot of “{title}” is nearly out of usage",

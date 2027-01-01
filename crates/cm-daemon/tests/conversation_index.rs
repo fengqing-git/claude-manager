@@ -1,12 +1,12 @@
 //! `conversations.index`, `conversations.arrangeProjects` and `conversations.link` through the
 //! protocol, with the simulated runtime and a temporary home folder whose Claude Code
 //! conversation library the tests write: a stopped account's list read on this computer, the
-//! person's order and sub-session links kept across restarts with their event, deleting
-//! forgetting links and what waited for the conversation, the list Linux gave kept while sync is
-//! off, conversations that ran headless flagged until taken up interactively, and refusals. How
-//! transcripts are read and placed is tested in `src/conversations/index/` and
-//! `cm-conversations`; the helper that lists Linux's own conversations in `cm-instance`'s
-//! `conversation_list`.
+//! person's order and sub-session links kept across restarts with their event, the latest link
+//! counting over what a window remembers, deleting forgetting links and what waited for the
+//! conversation, the list Linux gave kept while sync is off, conversations that ran headless
+//! flagged until taken up interactively, and refusals. How transcripts are read and placed is
+//! tested in `src/conversations/index/` and `cm-conversations`; the helper that lists Linux's
+//! own conversations in `cm-instance`'s `conversation_list`.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -16,10 +16,12 @@ use std::path::{Path, PathBuf};
 
 use cm_daemon::{Endpoints, Options, RuntimeChoice};
 use cm_model::InstanceId;
+use cm_proto::chat::ChatListQuery;
 use cm_proto::{
     ArrangeProjects, ConversationIndex, ConversationIndexSource, ConversationStart,
-    DeleteConversation, ErrorCode, Event, IndexedConversation, InstancePatch, InstanceTarget,
-    LinkConversation, StartInstance, UpdateInstance, method,
+    DeleteConversation, DeleteInstance, ErrorCode, Event, FillInLinks, IndexedConversation,
+    InstancePatch, InstanceTarget, KeptLink, LinkConversation, StartInstance, UpdateInstance,
+    method,
 };
 use common::{TestDaemon, canonical, fast_timing, next_event, project_dir, ready_instance, share};
 use tempfile::TempDir;
@@ -430,14 +432,304 @@ async fn sub_sessions_are_linked_and_deleting_forgets_their_links() {
     daemon.stop().await;
 }
 
+/// A link is the latest word on whose sub-session a conversation is, its title stays until
+/// another is given, and what a window remembers counts only where nobody ever said.
+#[tokio::test]
+async fn the_latest_link_counts_and_what_a_window_remembers_only_fills_in() {
+    let Fixture {
+        daemon, _project, ..
+    } = fixture().await;
+    let client = daemon.client().await;
+    let link = async |session: &str, parent: Option<&str>, title: Option<&str>| {
+        client
+            .call::<method::ConversationsLink>(LinkConversation {
+                instance: "Work".into(),
+                session: session.into(),
+                parent: parent.map(str::to_owned),
+                title: title.map(str::to_owned),
+            })
+            .await
+    };
+    let fill_in = async |links: Vec<(&str, &str, Option<&str>)>| {
+        let kept = |(session, parent, title): (&str, &str, Option<&str>)| KeptLink {
+            session: session.into(),
+            parent: parent.into(),
+            title: title.map(str::to_owned),
+        };
+        client
+            .call::<method::ConversationsFillInLinks>(FillInLinks {
+                instance: "Work".into(),
+                links: links.into_iter().map(kept).collect(),
+            })
+            .await
+    };
+    let of_second = async || {
+        let index = client
+            .call::<method::ConversationsIndex>(target("Work"))
+            .await
+            .unwrap();
+        let second = conversation(&index, SECOND);
+        (second.parent.clone(), second.given_title.clone())
+    };
+    let is = |parent: Option<&str>, title: Option<&str>| {
+        (parent.map(str::to_owned), title.map(str::to_owned))
+    };
+
+    // One that is not well formed keeps none of the others out.
+    let links = vec![("../x", FIRST, None), (SECOND, FIRST, Some("Review"))];
+    fill_in(links).await.unwrap();
+    assert_eq!(of_second().await, is(Some(FIRST), Some("Review")));
+    link(SECOND, Some(THIRD), None).await.unwrap();
+    assert_eq!(of_second().await, is(Some(THIRD), Some("Review")));
+    fill_in(vec![(SECOND, FIRST, Some("As it was"))])
+        .await
+        .unwrap();
+    assert_eq!(of_second().await, is(Some(THIRD), Some("Review")));
+
+    // No conversation is under one that is under it.
+    let refused = link(THIRD, Some(SECOND), None).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::InvalidRequest);
+    assert_eq!(refused.param("parent"), Some("loop"));
+    fill_in(vec![(THIRD, SECOND, None)]).await.unwrap();
+
+    link(SECOND, None, None).await.unwrap();
+    assert_eq!(of_second().await, is(None, None));
+    fill_in(vec![(SECOND, FIRST, Some("Review"))])
+        .await
+        .unwrap();
+    assert_eq!(of_second().await, is(None, None), "it was taken out");
+
+    let many = vec![(SECOND, FIRST, None); cm_proto::MAX_FILLED_IN_LINKS + 1];
+    let refused = fill_in(many).await.unwrap_err();
+    assert_eq!(refused.param("links"), Some("tooMany"));
+    daemon.stop().await;
+}
+
+/// Two accounts share the folder, and only one was told whose sub-session a conversation is: the
+/// other goes by that, as far as it can see the two, until it is told itself.
+#[tokio::test]
+async fn an_account_never_told_goes_by_what_another_with_the_same_folder_was() {
+    let Fixture {
+        daemon,
+        home,
+        _project,
+        ..
+    } = fixture().await;
+    let client = daemon.client().await;
+    sync(&client, home, true).await;
+    share(&client, _project.path(), home).await;
+    let link = async |account: &str, parent: Option<&str>| {
+        let link = LinkConversation {
+            instance: account.into(),
+            session: SECOND.into(),
+            parent: parent.map(str::to_owned),
+            title: parent.map(|_| "Review".to_owned()),
+        };
+        let linked = client.call::<method::ConversationsLink>(link).await;
+        linked.unwrap();
+    };
+    // By the account's list in the app, and by both kinds of the phone's.
+    let seen_at_home = async || {
+        let index = client.call::<method::ConversationsIndex>(target("Home"));
+        let index = index.await.unwrap();
+        let of_second = conversation(&index, SECOND).clone();
+        let mut told = vec![serde_json::to_string(&index).unwrap()];
+        for instance in [None, Some(home.as_uuid().into())] {
+            let query = ChatListQuery {
+                instance,
+                ..ChatListQuery::default()
+            };
+            let mut recent = client.call::<method::ChatList>(query).await.unwrap().recent;
+            recent.retain(|entry| entry.chat.instance.as_uuid() == home.as_uuid());
+            let entry = recent.iter().find(|entry| entry.chat.session == SECOND);
+            assert_eq!(entry.unwrap().parent, of_second.parent);
+            told.push(serde_json::to_string(&recent).unwrap());
+        }
+        let title = of_second.given_title.as_deref();
+        assert_eq!(title, of_second.parent.as_ref().map(|_| "Review"));
+        // Not even the id of what only the other account has.
+        assert!(told.iter().all(|told| !told.contains(THIRD)));
+        of_second.parent
+    };
+    let under_first = Some(FIRST.to_owned());
+
+    assert_eq!(seen_at_home().await, None);
+    link("Work", Some(FIRST)).await;
+    assert_eq!(seen_at_home().await, under_first);
+    link("Work", Some(THIRD)).await;
+    assert_eq!(seen_at_home().await, None, "it can't see that one");
+    let remembered = FillInLinks {
+        instance: "Home".into(),
+        links: vec![KeptLink {
+            session: SECOND.into(),
+            parent: FIRST.into(),
+            title: Some("Review".into()),
+        }],
+    };
+    let filled_in = client.call::<method::ConversationsFillInLinks>(remembered);
+    filled_in.await.unwrap();
+    assert_eq!(seen_at_home().await, None, "nor does a memory count");
+    link("Work", Some(FIRST)).await;
+    assert_eq!(seen_at_home().await, under_first);
+
+    link("Home", None).await;
+    link("Work", Some(THIRD)).await;
+    link("Work", Some(FIRST)).await;
+    assert_eq!(seen_at_home().await, None, "its own word counts first");
+    link("Home", Some(FIRST)).await;
+    link("Work", None).await;
+    assert_eq!(seen_at_home().await, under_first);
+    daemon.stop().await;
+}
+
+/// The one that was told is deleted. The other goes on by what it said, of what it can see too:
+/// what the deleted one alone had is gone with it, and what waits for a conversation the other
+/// has a record of stays.
+#[tokio::test]
+async fn what_a_deleted_account_said_is_left_to_those_that_go_by_it() {
+    let Fixture {
+        daemon,
+        work,
+        home,
+        _project,
+        ..
+    } = fixture().await;
+    let client = daemon.client().await;
+    sync(&client, home, true).await;
+    share(&client, _project.path(), home).await;
+    let links = [
+        (SECOND, FIRST, "Review"),
+        (FIRST, THIRD, "Login"),
+        (THIRD, ELSEWHERE, "Only there"),
+    ];
+    for (session, parent, title) in links {
+        let link = LinkConversation {
+            instance: "Work".into(),
+            session: session.into(),
+            parent: Some(parent.into()),
+            title: Some(title.into()),
+        };
+        let linked = client.call::<method::ConversationsLink>(link).await;
+        linked.unwrap();
+    }
+    let kept = daemon.paths.data_dir().join("sub_sessions");
+    std::fs::create_dir_all(&kept).unwrap();
+    let waits = [SECOND, THIRD].map(|session| kept.join(format!("{session}.json")));
+    for waits in &waits {
+        std::fs::write(waits, "{}").unwrap();
+    }
+
+    let delete = DeleteInstance {
+        id: work,
+        confirm: "claude1".into(),
+        delete_proxy: false,
+    };
+    let deleted = client.call::<method::InstanceDelete>(delete).await;
+    deleted.unwrap();
+    assert_eq!(waits.map(|waits| waits.exists()), [true, false]);
+    let database = daemon.paths.state_db();
+    let dir = daemon.stop().await;
+    let database = rusqlite::Connection::open(database).unwrap();
+    let kept: i64 = database
+        .query_row(
+            "SELECT count(*) FROM conversation_links \
+             WHERE session_id = ?1 OR parent_id = ?1 OR title = 'Only there'",
+            [THIRD],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 0, "nothing of what the other never saw");
+    drop(database);
+
+    let daemon = start(dir).await;
+    let client = daemon.client().await;
+    let index = client.call::<method::ConversationsIndex>(target("Home"));
+    let index = index.await.unwrap();
+    let second = conversation(&index, SECOND);
+    assert_eq!(second.parent.as_deref(), Some(FIRST));
+    assert_eq!(second.given_title.as_deref(), Some("Review"));
+    assert_eq!(conversation(&index, FIRST).parent, None);
+    daemon.stop().await;
+}
+
+/// A link closes a circle where the account's list shows one, by whosever word, and nowhere else.
+#[tokio::test]
+async fn a_circle_is_one_the_list_shows() {
+    let Fixture {
+        daemon,
+        home,
+        _project,
+        ..
+    } = fixture().await;
+    let client = daemon.client().await;
+    sync(&client, home, true).await;
+    share(&client, _project.path(), home).await;
+    let link = async |account: &str, session: &str, parent: Option<&str>| {
+        let link = LinkConversation {
+            instance: account.into(),
+            session: session.into(),
+            parent: parent.map(str::to_owned),
+            title: None,
+        };
+        client.call::<method::ConversationsLink>(link).await
+    };
+    link("Work", SECOND, Some(FIRST)).await.unwrap();
+    let refused = link("Home", FIRST, Some(SECOND)).await.unwrap_err();
+    assert_eq!(refused.param("parent"), Some("loop"));
+
+    link("Work", SECOND, None).await.unwrap();
+    link("Home", FIRST, Some(SECOND)).await.unwrap();
+    daemon.stop().await;
+}
+
+/// Earlier versions put conversations under each other in a circle where they were asked to: of
+/// one the oldest link goes as the daemon starts.
+#[tokio::test]
+async fn a_circle_an_earlier_version_left_is_undone_as_the_daemon_starts() {
+    let Fixture {
+        daemon,
+        work,
+        _project,
+        ..
+    } = fixture().await;
+    let database = daemon.paths.state_db();
+    let dir = daemon.stop().await;
+    let database = rusqlite::Connection::open(database).unwrap();
+    for (session, parent, at) in [(FIRST, SECOND, 1), (SECOND, THIRD, 2), (THIRD, FIRST, 3)] {
+        let link = "INSERT INTO conversation_links (instance_id, session_id, parent_id, linked_at) \
+                    VALUES (?1, ?2, ?3, ?4)";
+        let link = database.execute(link, (work.to_string(), session, parent, at));
+        assert_eq!(link.unwrap(), 1);
+    }
+    drop(database);
+
+    let daemon = start(dir).await;
+    let client = daemon.client().await;
+    let index = client
+        .call::<method::ConversationsIndex>(target("Work"))
+        .await
+        .unwrap();
+    let parent = |session: &str| conversation(&index, session).parent.as_deref();
+    assert_eq!(parent(FIRST), None);
+    assert_eq!(parent(SECOND), Some(THIRD));
+    assert_eq!(parent(THIRD), Some(FIRST));
+    daemon.stop().await;
+}
+
 /// What waits for a conversation is kept by its session alone. Another account's copy may be the
 /// one it is for: it goes with the last of them.
 #[tokio::test]
 async fn what_waits_for_a_conversation_goes_with_the_last_copy_of_it() {
     let Fixture {
-        daemon, _project, ..
+        daemon,
+        project,
+        _project,
+        ..
     } = fixture().await;
     let client = daemon.client().await;
+    let worktree = cm_conversations::project_key(&format!("{project}/.claude/worktrees/fix-login"));
+    let record = library(&daemon).join(worktree);
+    let record = record.join(format!("{SECOND}.jsonl"));
     let kept = daemon.paths.data_dir().join("sub_sessions");
     std::fs::create_dir_all(&kept).unwrap();
     let waits = kept.join(format!("{SECOND}.json"));
@@ -470,6 +762,10 @@ async fn what_waits_for_a_conversation_goes_with_the_last_copy_of_it() {
             .await
             .unwrap();
         assert_eq!(waits.exists(), is_left, "deleted in {account}");
+        if is_left {
+            // The simulated Linux leaves this computer's records alone.
+            std::fs::remove_file(&record).unwrap();
+        }
     }
     daemon.stop().await;
 }

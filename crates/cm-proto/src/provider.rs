@@ -9,6 +9,7 @@ pub fn known(provider: chat::Provider) -> Option<cm_model::Provider> {
     match provider {
         chat::Provider::Claude => Some(cm_model::Provider::Claude),
         chat::Provider::Codex => Some(cm_model::Provider::Codex),
+        chat::Provider::Antigravity => Some(cm_model::Provider::Antigravity),
         chat::Provider::Unknown => None,
     }
 }
@@ -18,6 +19,7 @@ pub fn wire(provider: cm_model::Provider) -> chat::Provider {
     match provider {
         cm_model::Provider::Claude => chat::Provider::Claude,
         cm_model::Provider::Codex => chat::Provider::Codex,
+        cm_model::Provider::Antigravity => chat::Provider::Antigravity,
     }
 }
 

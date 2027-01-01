@@ -27,6 +27,12 @@ const ENDS: readonly (readonly [ReportOutcome, string])[] = [
       'the folder. Tell them to open it and answer there; its task then goes in by itself',
   ],
   [
+    'asksKey',
+    'waits for the person and has not begun: Claude Code asks in its terminal whether to use the ' +
+      'API key that is set for it. Tell them to open it and answer there; its task then goes in ' +
+      'by itself',
+  ],
+  [
     'stuck',
     'has not begun and stays in its terminal, at something Claude Manager cannot read. Tell the ' +
       'person to open it and look there; its task goes in by itself once it goes on',

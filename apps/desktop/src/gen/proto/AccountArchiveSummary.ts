@@ -26,6 +26,11 @@ hasClaude?: boolean,
  */
 hasCodex?: boolean, 
 /**
+ * Whether the account has Google's Antigravity, which somebody has to sign in to
+ * once more.
+ */
+hasAntigravity?: boolean, 
+/**
  * `excluded`; legacy schema 1 uses `guest-disk-only`.
  */
 conversationScope: string, 

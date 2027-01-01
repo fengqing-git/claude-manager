@@ -42,6 +42,7 @@ function RowOpener({ view, node }: { view: InstanceView; node: ConversationNode 
       <CantStartDialog view={view} isOpen={opener.isBlocked} onClose={opener.dismissBlocked} />
       <InUseDialog
         places={opener.places}
+        provider={opener.placesOf}
         onFork={opener.forkInstead}
         onTakeOver={opener.takeOver}
         onDismiss={opener.dismissPlaces}

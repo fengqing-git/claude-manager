@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from bed.client import PATIENCE
 from bed.events import message
 from bed.model import Reply
-from bed.scene import Scene
+from bed.scene import CODEX_HOME, WORK, Scene
 
 PORT = 8124
 HOST = f"http://127.0.0.1:{PORT}"
@@ -59,6 +59,7 @@ class OpenAI:
         self.is_up = True  # whether anything but the sign-in itself is answered
         self.is_taken = True  # whether what it signed in with is still good
         self.usage = {}
+        self.given = None  # the last it signed anybody in with
         server = ThreadingHTTPServer(("127.0.0.1", PORT), self._handler())
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -67,8 +68,9 @@ class OpenAI:
         who = {"chatgpt_plan_type": self.plan, "chatgpt_user_id": "user-made-up",
                "chatgpt_account_id": "account-made-up"}
         end = int(time.time()) + 3600
+        self.given = token(exp=end, **{"https://api.openai.com/auth": who})
         return {"id_token": token(email=self.email, exp=end, **{"https://api.openai.com/auth": who}),
-                "access_token": token(exp=end, **{"https://api.openai.com/auth": who}), "refresh_token": "made-up"}
+                "access_token": self.given, "refresh_token": "made-up"}
 
     def _handler(openai):
         class Handler(BaseHTTPRequestHandler):
@@ -245,6 +247,24 @@ s.say(a, s.thread(a), "one")
 told = [told_limits(note["rateLimits"]) for note in s.named(a, since, "account/rateLimits/updated")]
 s.same("the window the model's answer named, and nothing else", told[-1:],
        [[(44, 300, SOON), None, None, None, None, None]])
+
+s.step("where the settings send it")
+s.model.reply(message("fine", "m2"))
+s.say(a, s.thread(a), "two")
+s.check("a service that asks for the sign-in gets it", s.model.headers[-1].get("authorization") == f"Bearer {openai.given}")
+with open(f"{CODEX_HOME}/config.toml") as file:
+    settings = file.read()
+with open(f"{CODEX_HOME}/config.toml", "w") as file:
+    file.write(f'model = "gpt-5.5"\nchatgpt_base_url = "{HOST}/backend-api"\n'
+               f'openai_base_url = "http://127.0.0.1:{s.model.port}/v1"\n')
+s.model.reply(message("fine", "m3"))
+asked = len(s.model.headers)
+thread = a.result("thread/start", {"cwd": WORK, "approvalPolicy": "never", "sandbox": "danger-full-access"})
+s.say(a, thread["thread"]["id"], "three")
+got = [headers.get("authorization") for headers in s.model.headers[asked:]]
+s.check("so does another address for OpenAI's own service", got == [f"Bearer {openai.given}"])
+with open(f"{CODEX_HOME}/config.toml", "w") as file:
+    file.write(settings)
 
 s.step("a renewal that fails for a while")
 openai.refusal = (500, "server_error")

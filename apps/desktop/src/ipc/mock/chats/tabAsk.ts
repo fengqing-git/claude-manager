@@ -11,6 +11,7 @@ import { createChatFiles } from '../scripts/chatFiles';
 import { createHistoryAnswers } from '../scripts/historyAnswers';
 import { createWorktreeAnswers } from '../scripts/worktreeAnswers';
 import type { MockWorktrees } from '../worktrees';
+import { agyNotCopied } from './agySteps';
 import { recordedAgent } from './codexAgents';
 import type { CodexRecords } from './codexRecords';
 import type { TabChat } from './tabChat';
@@ -58,7 +59,8 @@ function copied(tab: TabChat, at: string | null): Line {
     type: 'session_copied',
     id: hasPast ? crypto.randomUUID() : null,
     prompt: at === null ? '' : (said[index]?.text ?? ''),
-    images: 0,
+    // Claude's are read from its record, which has none here.
+    images: tab.provider === 'antigravity' ? (said[index]?.images.length ?? 0) : 0,
   };
 }
 
@@ -89,6 +91,8 @@ export class TabAsk {
     if (question.type === 'notes_member') return { replies: [] };
     if (question.type === 'copy_session') {
       await this.runtime.sleep(COPY_MS);
+      const why = tab.provider === 'antigravity' ? agyNotCopied(tab.items) : null;
+      if (why) throw new DaemonError(why);
       return { replies: [copied(tab, question.at)] };
     }
     this.count += 1;

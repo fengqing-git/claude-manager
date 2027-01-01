@@ -4,6 +4,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { recentlyWentOn } from '@/features/claudeChat/subSession/subSessionPlaces';
 import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
 import { pinRanks, sessionOf } from '@/features/terminal/conversationLabels';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -21,7 +22,7 @@ import { type ProjectName, projectNames } from './projectPaths';
 import { type ChatFacts, type RowTitle, rowTitles } from './rowTitles';
 import { type SearchResult, searchTree } from './searchedTree';
 import { useShowHeadless, useSidebarStore } from './sidebarStore';
-import { buildSidebarTree, isTaskRow, type OpenTab, type SidebarTree } from './sidebarTree';
+import { buildSidebarTree, type OpenTab, type SidebarTree, tabsOf } from './sidebarTree';
 import { useChatTaskRefs } from './useChatTaskRefs';
 
 /**
@@ -34,7 +35,7 @@ export function visibleConversations(
   showHeadless: boolean,
 ): readonly IndexedConversation[] {
   if (showHeadless || !conversations.some((item) => item.isHeadless)) return conversations;
-  const held = new Set(tabs.flatMap(({ session }) => (session ? [session] : [])));
+  const held = new Set(tabs.flatMap(({ tab, session }) => session ?? tab.continues?.session ?? []));
   return conversations.filter((item) => !item.isHeadless || held.has(item.session));
 }
 
@@ -52,10 +53,12 @@ export interface SidebarData {
   names: ReadonlyMap<string, ProjectName>;
   labels: ReadonlyMap<string, ConversationLabel>;
   index: ConversationIndex | null;
+  /** When `index` came, by this window's clock. */
+  readAt: number;
   isLoading: boolean;
   isFailed: boolean;
   refetch(): void;
-  /** The row on screen: its tab's conversation. */
+  /** The row on screen: the conversation of the tab there, its chat or its terminal. */
   current: string | null;
   isThisComputer(path: string): boolean;
   /** Whether the account has anything to list at all. */
@@ -101,8 +104,11 @@ export function useSidebarData(view: InstanceView): SidebarData {
   );
   const links = useSubSessionStore((state) => state.links);
   const givenTitles = useSubSessionStore((state) => state.titles);
+  const allWentOn = useSubSessionStore((state) => state.wentOn);
   const indexQuery = useConversationIndex(instance);
   const index = indexQuery.data?.instance === instance ? indexQuery.data : null;
+  const { dataUpdatedAt: readAt } = indexQuery;
+  const wentOn = useMemo(() => recentlyWentOn(allWentOn, readAt), [allWentOn, readAt]);
   const labelList = useConversationLabels(instance).data?.labels ?? NO_LABELS;
   const chatTabs = useMemo(
     () => tabs.flatMap((tab) => (tab.kind === 'claude' ? [tab.id] : [])),
@@ -145,11 +151,12 @@ export function useSidebarData(view: InstanceView): SidebarData {
       conversations,
       projects: index?.projects ?? [],
       links: linked,
+      wentOn,
       pins: pinRanks(labelList),
       chatTasks,
     });
     return { latest, hiddenHeadless: all.length - conversations.length };
-  }, [tabs, facts, links, index, labelList, showHeadless, chatTasks]);
+  }, [tabs, facts, links, wentOn, index, labelList, showHeadless, chatTasks]);
   const { tree, isHeld } = useHeldOrder(latest, index);
 
   const isHere = useMemo(() => (path: string) => isThisComputer(path, folders), [folders]);
@@ -198,7 +205,7 @@ export function useSidebarData(view: InstanceView): SidebarData {
   const current = useMemo(() => {
     if (!active) return null;
     for (const node of tree.byKey.values()) {
-      if (!isTaskRow(node) && node.tab?.id === active) return node.key;
+      if (tabsOf(node).some((tab) => tab.id === active)) return node.key;
     }
     return null;
   }, [tree, active]);
@@ -213,6 +220,7 @@ export function useSidebarData(view: InstanceView): SidebarData {
     names,
     labels,
     index,
+    readAt,
     isLoading: indexQuery.isPending,
     isFailed: indexQuery.isError && !index,
     refetch: () => void refetch(),

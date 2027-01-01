@@ -22,7 +22,7 @@ use super::super::program::process::until;
 use super::super::{End, Input, Output, RunSpec, Start, TerminalHold};
 use super::launch::Launched;
 use super::sent::{Held, Sent};
-use super::turns::{Question, Turns};
+use super::turns::{CutShort, Question, Turns};
 use super::{Accounts, program};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::RunnerEvent;
@@ -44,6 +44,9 @@ const PICTURES_WAIT: Duration = Duration::from_secs(8);
 const STOP_WAIT: Duration = Duration::from_secs(3);
 /// A message that left the queue this long ago went in, whatever its row says.
 const TAKEN_AFTER: Duration = Duration::from_secs(10);
+/// So many turns in a row that broke off with its program end the run, which goes on at once after
+/// fewer: the crew waits before it tries again, and gives up in the end.
+const MAX_BROKEN_OFF: u8 = 3;
 
 pub(super) struct Run<'a> {
     accounts: &'a dyn Accounts,
@@ -88,6 +91,10 @@ pub(super) struct Run<'a> {
     turn_over: Option<(Instant, Option<String>)>,
     /// A turn someone stopped by hand, said once nobody watches.
     is_stopped_by_hand: bool,
+    /// What cut its last turn short, though nobody stopped it; it has heard nothing since.
+    cut_short: Option<CutShort>,
+    /// How many turns in a row broke off with its program, since whoever it works for last spoke.
+    broken_off: u8,
     /// Claude Manager interrupted the turn under way.
     is_interrupted: bool,
     interrupted_at: Option<Timestamp>,
@@ -115,7 +122,7 @@ pub(super) fn is_turn(provider: Provider, state: ConversationState) -> bool {
         ConversationState::NeedsPlanReview => match provider {
             Provider::Claude => true,
             // The turn that came to the plan is over before the person is asked about it.
-            Provider::Codex => false,
+            Provider::Codex | Provider::Antigravity => false,
         },
         _ => false,
     }
@@ -168,6 +175,8 @@ impl<'a> Run<'a> {
             hold: None,
             turn_over: None,
             is_stopped_by_hand: false,
+            cut_short: None,
+            broken_off: 0,
             is_interrupted: false,
             interrupted_at: None,
             pause_at: None,
@@ -376,6 +385,7 @@ impl<'a> Run<'a> {
             }
             ChatOpened::Snapshot(snapshot) => {
                 self.controls(&snapshot.controls).await;
+                self.turns.past(&snapshot.items);
                 let is_again = self.next_seq.is_some();
                 self.next_seq = Some((snapshot.epoch.clone(), snapshot.next));
                 if is_again && self.is_turn_on && !is_turn(self.provider, snapshot.status.state) {
@@ -412,14 +422,17 @@ impl<'a> Run<'a> {
     }
 
     /// Its program has words of ours and nothing is in its way, yet it began no turn with them in
-    /// time (a box that does not take them, a hook that turns them away).
+    /// time (a box that does not take them, a hook that turns them away). One that is started
+    /// again has its own time for that.
     fn turn_overdue(&mut self) -> Option<End> {
         let owes = self.owes_turn || !self.sent.is_empty() || !self.held.is_empty();
-        let is_free = self.went_live
-            && !self.is_in_turn
-            && !self.waits()
-            && !self.is_watched
-            && !self.launched.live.runner.status().borrow().is_compacting;
+        let is_at_work = {
+            let status = self.launched.live.runner.status();
+            let now = status.borrow();
+            now.is_compacting || now.is_relaunching
+        };
+        let is_free =
+            self.went_live && !self.is_in_turn && !self.waits() && !self.is_watched && !is_at_work;
         if !owes || !is_free {
             self.turn_due = None;
             return None;
@@ -470,6 +483,9 @@ fn not_ready(stuck: ClaudeStuck) -> End {
         }
         ClaudeStuck::CodeMode => {
             "Claude Code asks whether to turn on Code Mode: open a conversation of that account and choose there"
+        }
+        ClaudeStuck::ApiKey => {
+            "Claude Code asks whether to use the API key that is set for it: open a conversation of that account and choose there"
         }
         ClaudeStuck::NotReady => NOT_READY_DETAIL,
         ClaudeStuck::NoTools => TOOLS_LATE,

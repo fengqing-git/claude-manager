@@ -111,6 +111,9 @@
       "long": "At most {max} characters",
       "taken": "“{name}” is taken; try another name"
     },
+    "antigravity": {
+      "startsThere": "When Antigravity starts work, hooks (commands that run by themselves) and MCP tools that others set up in the project’s folders start without asking. Choose it only if you trust what’s inside."
+    },
     "editor": {
       "label": "Settings for “{name}”",
       "name": "Name",

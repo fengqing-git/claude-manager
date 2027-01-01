@@ -17,7 +17,8 @@ mod steps;
 mod testing;
 
 pub(in crate::crew) use self::account::{
-    Failure, READY, codex as account_codex, program as program_name, ready_wait,
+    Failure, READY, antigravity as account_antigravity, codex as account_codex,
+    program as program_name, ready_wait,
 };
 pub(in crate::crew) use self::ends::{
     LINUX_BUSY_DETAIL, NOT_READY_DETAIL, OPEN_FILES_DETAIL, ORG_SETTINGS_DETAIL, cause_of,
@@ -66,6 +67,9 @@ pub(crate) struct RunSpec {
     pub(crate) tools: ToolsGrant,
     /// Variables its program gets besides its own: a git identity, where git has none.
     pub(crate) env: Vec<(String, String)>,
+    /// The person let its program work in `worktree`, where that has to be said
+    /// (`crew::consent`).
+    pub(crate) trusts_folder: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -296,4 +300,18 @@ pub(crate) trait Engine: Send + Sync {
     fn chat_room(&self) -> usize {
         usize::MAX
     }
+
+    /// The places of `worker`'s conversations, where its account lets only so many of them run
+    /// at once. Says nothing of the account's other programs.
+    fn places(&self, _worker: &TeamMemberRef) -> Option<Places> {
+        None
+    }
+}
+
+/// How many conversations of one of an account's programs run at once.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Places {
+    pub(crate) limit: usize,
+    /// The hosts of those at work: whoever only rests makes room by itself.
+    pub(crate) at_work: Vec<String>,
 }

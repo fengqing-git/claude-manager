@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import { Checkbox, CheckboxGroup } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useSupportedProviders } from '@/features/claudeChat/engine/useSupportedProviders';
 import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
-import { PROVIDERS, providerName } from '@/features/claudeChat/provider';
-import { useCodexSupport } from '@/features/codexAccount/useCodexSupport';
+import { providerName } from '@/features/claudeChat/provider';
 import type { Provider } from '@/ipc/types';
 import { ChoiceMark } from '@/ui/ChoiceMark';
 import { classNames } from '@/ui/classNames';
@@ -25,10 +25,13 @@ export function ProviderChoice({
   const { t } = useTranslation();
   const labelId = useId();
   const noteId = useId();
-  if (!useCodexSupport()) return null;
+  const offered = useSupportedProviders();
+  if (offered.length < 2) return null;
   const [first] = value;
   return (
     <SettingsRow
+      // More than two names have no room beside the label.
+      {...(offered.length > 2 ? { layout: 'stacked' } : {})}
       label={t('codex.chat.agent.label')}
       labelId={labelId}
       descriptionId={noteId}
@@ -44,10 +47,10 @@ export function ProviderChoice({
         aria-labelledby={labelId}
         aria-describedby={noteId}
         value={[...value]}
-        onChange={(chosen) => onChange(PROVIDERS.filter((each) => chosen.includes(each)))}
-        className={classNames(fields.control, styles.choices)}
+        onChange={(chosen) => onChange(offered.filter((each) => chosen.includes(each)))}
+        className={classNames(offered.length > 2 ? styles.wide : fields.control, styles.choices)}
       >
-        {PROVIDERS.map((provider) => (
+        {offered.map((provider) => (
           <Checkbox key={provider} value={provider} className={styles.choice}>
             {({ isSelected }) => (
               <>

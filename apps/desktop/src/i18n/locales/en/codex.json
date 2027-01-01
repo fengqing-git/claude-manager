@@ -5,7 +5,8 @@
       "about": {
         "what": "Codex is OpenAI’s coding agent. It works in this account’s sandbox, with the account’s shared folders.",
         "login": "It signs in with a ChatGPT account, and its usage counts there.",
-        "key": "To use an API key, sign out first if someone is signed in. Then open <code>codex</code> in this account’s terminal, choose <code>Sign in another way</code>, then <code>Use an OpenAI API key</code>."
+        "key": "To use an API key, sign out first if someone is signed in. Then open <code>codex</code> in this account’s terminal, choose <code>Sign in another way</code>, then <code>Use an OpenAI API key</code>.",
+        "service": "If you use a gateway, set it up in <code>~/.codex/config.toml</code>. It shows here as “{shown}”."
       },
       "setup": {
         "waiting": "Not installed yet",
@@ -14,7 +15,7 @@
         "startNow": "Start the sandbox",
         "preparing": "Getting ready to install",
         "installing": "Installing",
-        "meanwhile": "{others} keeps working",
+        "meanwhile": "You can keep using {others}",
         "progress": "Codex installation progress",
         "failed": "Couldn’t install Codex",
         "again": "Install again",
@@ -27,12 +28,12 @@
       "version": "Version {version}",
       "leftBehind": "The sign-in didn’t come with the account copy",
       "who": {
-        "key": "Signed in with an API key",
         "unnamed": "Signed in with ChatGPT"
       },
       "with": {
         "chatgpt": "ChatGPT account",
-        "key": "API key",
+        "ownService": "Uses the service set in config.toml",
+        "backToChatgpt": "To use a ChatGPT account instead, first remove model_provider and openai_base_url from ~/.codex/config.toml.",
         "later": "You can sign in once Codex is ready"
       },
       "state": {
@@ -47,6 +48,7 @@
         "title": "Sign in to Codex in {name}",
         "button": "Sign in to Codex",
         "again": "Sign in again",
+        "looking": "Checking whether you’re signed in",
         "steps": "Sign-in progress",
         "finish": "Finish signing in in this account’s Chrome",
         "byItself": "Once you’re signed in, this finishes by itself.",
@@ -58,6 +60,8 @@
         "codeFirst": "ChatGPT’s security settings must allow signing in with a code first. For a work or school account, an admin turns it on.",
         "useCode": "Use a code",
         "useChrome": "Use Chrome",
+        "elsewhere": "This account’s config.toml points Codex to another address",
+        "elsewhereHint": "Once you sign in, your token goes there. If you didn’t set this up yourself, check config.toml first.",
         "failed": "Couldn’t sign in to Codex",
         "stopped": "Sign-in stopped"
       },
@@ -68,7 +72,7 @@
         "bodyUnnamed": "Conversations stay, and using Codex again needs a new sign-in."
       },
       "endedNotice": "Codex in {name} needs to sign in again.",
-      "othersFine": "{others} isn’t affected."
+      "othersFine": "This doesn’t affect {others}."
     },
     "chat": {
       "newTab": "New {name} conversation",

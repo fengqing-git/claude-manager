@@ -71,6 +71,14 @@ describe('a card’s one line', () => {
     expect(lineWords(t, look({ kind: 'condition', more: 0 }), clock, list).text).toBe('等條件成立');
   });
 
+  it('says what its sign-in lacks where that has not ended', () => {
+    const out: CardLine = { kind: 'problem', problem: 'signed_out' };
+    expect(lineWords(t, look(out), clock, list).text).toBe('要重新登入');
+    expect(lineWords(t, look({ ...out, trouble: 'desktop_api' }), clock, list).text).toBe(
+      '只在桌面版用 API 登入',
+    );
+  });
+
   it('says it all to a screen reader', () => {
     const card = look({ kind: 'approval' });
     expect(cardSentence(t, member, card, lineWords(t, card, clock, list), [])).toBe(

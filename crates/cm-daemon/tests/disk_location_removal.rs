@@ -328,6 +328,7 @@ async fn a_leftover_stays_while_an_account_has_its_disk_there_again() {
             disk_location: account.disk_location,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: jiff::Timestamp::now(),
         })
         .unwrap();
@@ -363,6 +364,7 @@ async fn a_leftover_stays_while_a_move_goes_there() {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: jiff::Timestamp::now(),
         })
         .unwrap();

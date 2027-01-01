@@ -10,8 +10,9 @@ import { ChatButton } from '../kit/ChatButton';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_SM } from '../kit/icons';
 import { isShown } from '../kit/isShown';
+import { providerName } from '../provider';
 import { ReadOnlyContext } from '../stopped/readOnly';
-import { useAgentName, useHasTabTerminal } from '../tabProvider';
+import { useHasTabTerminal, useTabProvider } from '../tabProvider';
 import { closePreview, previewSession, tabHolding } from './historyActions';
 import { NO_SESSIONS, type SessionPreview, useHistoryStore } from './historyStore';
 import { InUseDialog } from './InUseDialog';
@@ -111,7 +112,8 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
   const { place } = useConversationLabel(useTerminalStore((state) => state.tabs[tabId] ?? null));
   const title = session.title || place;
   const holder = tabHolding(tabId, session.id);
-  const name = useAgentName(tabId);
+  const provider = useTabProvider(tabId);
+  const name = providerName(provider);
   const { keptUntil, isMissing = false } = preview;
   const isOver = isMissing && holder === null;
   const canContinue = preview.state !== 'loading' && !isOver;
@@ -191,6 +193,7 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
       </div>
       <InUseDialog
         places={continuing.places}
+        provider={provider}
         onFork={continuing.fork}
         onTakeOver={continuing.takeOver}
         onDismiss={continuing.dismiss}

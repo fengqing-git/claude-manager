@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Archive } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { providerName } from '@/features/claudeChat/provider';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
@@ -17,9 +18,11 @@ import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
 import { isCopyRestrictedError } from '../copyRestriction';
+import { useNames } from '../settings/useNames';
 import styles from './AccountArchiveSheets.module.css';
 import { ArchiveProgress } from './ArchiveProgress';
 import { CopyRestrictedNotice } from './CopyRestrictedNotice';
+import { agentNames, agentsToSignIn } from './leftBehind';
 import { useArchiveProgress } from './useArchiveProgress';
 
 const INSPECT_STAGES: ArchiveStage[] = ['reading'];
@@ -33,18 +36,20 @@ const IMPORT_STAGES: ArchiveStage[] = ['extracting', 'finishing'];
  */
 export function ImportAccountArchiveSheet(props: ModalProps) {
   const { t } = useTranslation();
+  const names = useNames();
   const format = useFormat();
   const host = useHost();
   const cache = useQueryClient();
   const [path, setPath] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [summary, setSummary] = useState<AccountArchiveSummary | null>(null);
-  const withCodex = summary?.hasCodex === true;
-  const projectLinksExcluded = withCodex
-    ? 'accountTransfer.codex.projectLinksExcluded'
-    : isWindows()
-      ? 'accountTransfer.windows.projectLinksExcluded'
-      : 'accountTransfer.projectLinksExcluded';
+  const agents = agentsToSignIn(summary);
+  const projectLinksExcluded =
+    agents.length > 0
+      ? 'accountTransfer.codex.projectLinksExcluded'
+      : isWindows()
+        ? 'accountTransfer.windows.projectLinksExcluded'
+        : 'accountTransfer.projectLinksExcluded';
   const [error, setError] = useState<ApiError | null>(null);
   const checking = useArchiveProgress(INSPECT_STAGES);
   const importing = useArchiveProgress(IMPORT_STAGES);
@@ -76,7 +81,10 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
       props.onOpenChange(false);
       showToast({
         title: t('accountTransfer.imported', { name: result.name }),
-        description: t(withCodex ? 'accountTransfer.codex.imported' : projectLinksExcluded),
+        description:
+          agents.length > 0
+            ? t('providers.copy.imported', { names: names(agentNames(agents)) })
+            : t(projectLinksExcluded),
         tone: 'success',
       });
     },
@@ -223,17 +231,17 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
                 {t(
                   summary.conversationScope !== 'excluded'
                     ? 'accountTransfer.historyLegacy'
-                    : withCodex
+                    : agents.length > 0
                       ? 'accountTransfer.codex.historyExcluded'
                       : 'accountTransfer.historyExcluded',
                 )}
               </span>
             </SettingsRow>
-            {withCodex && (
-              <SettingsRow label="Codex">
+            {agents.map((agent) => (
+              <SettingsRow key={agent} label={providerName(agent)}>
                 <span className={styles.value}>{t('accountTransfer.codex.signInAgain')}</span>
               </SettingsRow>
-            )}
+            ))}
           </SettingsGroup>
         )}
         {summary && !pending && <p className={styles.note}>{t(projectLinksExcluded)}</p>}

@@ -14,6 +14,8 @@ s.server()
 one, two = project("one"), project("two")
 a, b = relay(s, "a", one), relay(s, "b", two)
 account = relay(s, "account", HOME, role="account")
+# Joined, or what is told before that is not for it.
+account.until("remoteControl/status/changed")
 
 s.step("both speak at the same time")
 threads = [s.thread(client, cwd=folder) for client, folder in ((a, one), (b, two))]

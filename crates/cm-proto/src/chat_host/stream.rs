@@ -19,6 +19,11 @@ pub struct AttachTerminal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub host: Option<ChatHostSlot>,
+    /// The program goes on with a conversation that only one at a time may have open, and the
+    /// person agreed that what the app has at work in it ends for that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub stops_work: bool,
 }
 
 impl From<AttachParams> for AttachTerminal {
@@ -26,6 +31,7 @@ impl From<AttachParams> for AttachTerminal {
         Self {
             session,
             host: None,
+            stops_work: false,
         }
     }
 }
@@ -132,6 +138,7 @@ mod tests {
                     id: "h1".into(),
                     role: ChatHostRole::Bridge,
                 }),
+                stops_work: false,
             }
         );
         assert_eq!(serde_json::to_value(&params).unwrap(), wire);
@@ -143,6 +150,11 @@ mod tests {
             serde_json::from_value::<AttachTerminal>(wire).unwrap(),
             plain
         );
+        let agreed = AttachTerminal {
+            stops_work: true,
+            ..plain
+        };
+        assert_eq!(serde_json::to_value(agreed).unwrap()["stopsWork"], true);
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! `/clear`: the same `claude` goes on as a new conversation under a new session id, which the CLI
 //! reports with the next turn. Until then a successor takes what is live (the queue, the modes,
-//! what still runs) and every input; once named, this log ends with `Cleared {next}` and the
-//! successor, whose own log holds what happened since, is handed out (`protocol.md`, 已決定 3).
+//! what still runs) and every input, and this log tells of it too (`next_shown.rs`); once named,
+//! this log ends with `Cleared {next}` and the successor, whose own log holds what happened since,
+//! is handed out (`protocol.md`, 已決定 3).
 
 use cm_chat_proto::{ChatEventBody, ChatRef};
 
@@ -107,12 +108,49 @@ impl Conversation {
             worktree: self.worktree.clone(),
             has_announced_worktree: true,
             successor: None,
+            before_next: None,
         };
         successor.announce();
         successor.out.events.clear();
         // What was taken back went nowhere, whichever of the two is asked.
         successor.take_up_withdrawn(self.now, self.keys.withdrawn(self.now));
         self.successor = Some(Box::new(successor));
+        self.next_begins();
+    }
+
+    /// `claude` goes on in a copy of this conversation that goes by `session`: the same one to
+    /// the person, with its past and its title, in a log of its own. Nothing changes where this
+    /// is that session already, has ended or is still unnamed.
+    pub(super) fn goes_on_in_copy(&mut self, session: &str) -> Effects {
+        let is_itself = self.chat.session.eq_ignore_ascii_case(session);
+        if is_itself || !self.is_named || self.is_ended() || self.successor.is_some() {
+            return self.take_effects();
+        }
+        // What the question itself turned away goes in once that is off the screen.
+        let menu = self.menu.take();
+        self.begin_successor();
+        if let Some(copy) = self.successor.as_mut() {
+            copy.chat.session = session.to_ascii_lowercase();
+            copy.is_named = true;
+            copy.alias = None;
+            copy.has_past = true;
+            copy.title.clone_from(&self.title);
+            copy.menu = menu;
+        }
+        self.hand_out_successor()
+    }
+
+    /// The successor has its name: this log ends with it, and it goes on by itself.
+    fn hand_out_successor(&mut self) -> Effects {
+        let Some(next) = self.successor.as_ref().map(|next| next.chat.clone()) else {
+            return self.take_effects();
+        };
+        self.next_is_named();
+        self.phase = Phase::Cleared;
+        self.emit(ChatEventBody::Cleared { next });
+        let mut effects = self.take_effects();
+        effects.successor = self.successor.take();
+        effects
     }
 
     /// Hands an input to the successor; this log ends once the successor knows its name.
@@ -131,6 +169,7 @@ impl Conversation {
             // It never got a name: this conversation is the one the viewers know, and what still
             // waited is its again, as are what was taken back and a turn cut off.
             if let Some(mut unnamed) = self.successor.take() {
+                self.next_is_this(&unnamed);
                 unnamed.abandon_delivery();
                 self.take_up_withdrawn(now, unnamed.withdrawn(now));
                 self.queue = unnamed.queue;
@@ -142,17 +181,10 @@ impl Conversation {
             self.refresh();
             return self.take_effects();
         }
-        let is_named = successor.is_named;
-        let mut effects = if is_named {
-            let next = successor.chat.clone();
-            self.phase = Phase::Cleared;
-            self.emit(ChatEventBody::Cleared { next });
-            let mut effects = self.take_effects();
-            effects.successor = self.successor.take();
-            effects
-        } else {
-            self.take_effects()
-        };
+        if !successor.is_named {
+            return self.tell_next(theirs);
+        }
+        let mut effects = self.hand_out_successor();
         effects.requests.extend(theirs.requests);
         effects.reply = theirs.reply;
         effects

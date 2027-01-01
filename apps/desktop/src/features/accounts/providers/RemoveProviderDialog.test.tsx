@@ -184,6 +184,37 @@ it.each([
   expect(alert.getByText(title)).toBeVisible();
 });
 
+describe('taking Antigravity out', () => {
+  const askAgy = (hasStrangeFiles: boolean) =>
+    ask({
+      provider: 'antigravity',
+      prepare: ({ scenarios }) => {
+        scenarios.agy.play(2, 'apiKey');
+        if (hasStrangeFiles) scenarios.agy.hasStrangeFiles();
+      },
+    });
+
+  it('says where files nobody knows went, until that is put away', async () => {
+    const { user, dialog } = await askAgy(true);
+    await user.click(dialog.getByRole('button', { name: '移除' }));
+    const toast = await screen.findByRole('alertdialog', {
+      name: '已從 Personal 移除 Antigravity',
+    });
+    expect(toast).toHaveAccessibleDescription(
+      '有些檔案認不出是誰的，沒有刪，搬到了帳號裡的 ~/.gemini/removed-antigravity-cli。',
+    );
+    await waitFor(() => expect(screen.getAllByRole('alertdialog')).toEqual([toast]));
+    expect(toastQueue.visibleToasts.map(({ timeout }) => timeout)).toEqual([0]);
+  });
+
+  it('says nothing more where there were none', async () => {
+    const { user, dialog } = await askAgy(false);
+    await user.click(dialog.getByRole('button', { name: '移除' }));
+    await isGone();
+    expect(toastQueue.visibleToasts).toEqual([]);
+  });
+});
+
 describe('an account that does not come up for it', () => {
   /** Research is stopped, and `error` keeps it from starting; `answer` lets it say so. */
   async function askStopped(error: ApiError) {

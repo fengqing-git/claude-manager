@@ -352,6 +352,7 @@ export function WorktreeListRow({
       />
       <InUseDialog
         places={resuming.places}
+        provider={row.provider}
         onFork={resuming.fork}
         onTakeOver={resuming.takeOver}
         onDismiss={resuming.dismiss}

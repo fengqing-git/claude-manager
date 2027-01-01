@@ -20,7 +20,7 @@ import { ChatIconButton } from '../kit/ChatButton';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_XS } from '../kit/icons';
 import { Markdown } from '../Markdown';
-import { tellsOutput } from '../provider';
+import { canDo, commandOutputOf } from '../provider';
 import { ReadOnlyContext } from '../stopped/readOnly';
 import { ToolRow } from '../ToolGroup';
 import { useHasTabTerminal, useTabProvider } from '../tabProvider';
@@ -87,14 +87,14 @@ export function TaskBranch({ branch, className }: { branch: string; className?: 
 /** What a running command has written so far, read again while its row is open. */
 function useLiveOutput(tabId: string, task: BackgroundTask, isExpanded: boolean): void {
   const { cliId, kind, state } = task;
-  const isTold = tellsOutput(useTabProvider(tabId));
+  const isAsked = commandOutputOf(useTabProvider(tabId)) === 'asked';
   useEffect(() => {
-    if (isTold || !isExpanded || kind !== 'shell' || state !== 'running' || !cliId) return;
+    if (!isAsked || !isExpanded || kind !== 'shell' || state !== 'running' || !cliId) return;
     const read = () => send(tabId, { type: 'read_task_output', task: cliId });
     read();
     const timer = window.setInterval(read, OUTPUT_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [tabId, cliId, kind, state, isExpanded, isTold]);
+  }, [tabId, cliId, kind, state, isExpanded, isAsked]);
 }
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
@@ -169,7 +169,9 @@ export function TaskDetails({
   const isCommand = task.kind === 'shell';
   const isEmpty = !task.command && steps.length === 0 && !task.result && !ending;
   const nothing = hasTerminal ? 'chat.tasks.noDetails' : 'codex.chat.tasks.noDetails';
-  const noOutput = task.isUnreadable ? t('chat.tasks.unreadable') : t('chat.tasks.noOutput');
+  const isAtEnd = commandOutputOf(useTabProvider(tabId)) === 'atEnd';
+  const notYet = isAtEnd && isCommand ? 'agy.chat.task.outputAtEnd' : 'chat.tasks.noOutput';
+  const noOutput = t(task.isUnreadable ? 'chat.tasks.unreadable' : notYet);
   return (
     <div className={styles.details} data-in-place={isInPlace || undefined}>
       {(!isInPlace || run) && (
@@ -358,7 +360,8 @@ export function TaskCard({
   const title = words.title(told);
   const duration = taskDuration(task, now);
   const isReadOnly = useContext(ReadOnlyContext);
-  const canStop = !isReadOnly && canStopTask(task);
+  const provider = useTabProvider(tabId);
+  const canStop = !isReadOnly && canDo(provider, 'stopTask') && canStopTask(task);
   useLiveOutput(tabId, task, isExpanded);
   useFocusHandOff(tabId, task.id, row, head);
 

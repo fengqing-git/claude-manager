@@ -33,6 +33,25 @@ async fn sent(served: &Served, host: &str, kind: &str, count: usize) -> Vec<Valu
     found
 }
 
+/// The words put into the box so far, without what was only asked again when nothing was heard.
+async fn filled(served: &Served, host: &str, count: usize) -> Vec<Value> {
+    let bridge = served.run.bridge(host);
+    let is_fill = |command: &Value| command["type"] == "fill_prompt" && command["over"].is_null();
+    let is_enough =
+        |commands: &[Value]| commands.iter().filter(|one| is_fill(one)).count() >= count;
+    let mut found = Vec::new();
+    eventually(|| {
+        found = crate::support::parse_lines(
+            &std::fs::read(bridge.join("commands.jsonl")).unwrap_or_default(),
+        );
+        let is_enough = is_enough(&found);
+        async move { is_enough }
+    })
+    .await;
+    found.retain(is_fill);
+    found
+}
+
 fn start_request(id: &str, input: Value) -> Value {
     json!({"type": "permission", "id": id, "kind": "session", "tool": "mcp__cm__start_session",
         "input": input})
@@ -437,7 +456,7 @@ async fn claude_lists_its_sub_sessions_and_a_message_goes_to_one_from_the_parent
             event(json!({"kind": "turn_end", "turn": "t1", "reason": "end_turn", "detail": ""})),
         ],
     );
-    let fills = sent(&served, &opened.id, "fill_prompt", 2).await;
+    let fills = filled(&served, &opened.id, 2).await;
     let text = fills[1]["text"].as_str().unwrap();
     assert!(
         text.starts_with("[Message from the conversation that started this one,")

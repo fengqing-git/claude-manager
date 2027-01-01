@@ -9,6 +9,7 @@ const clock = () => '14:30';
 const WHYS: Record<CrewGoalWaitWhy, CrewGoalWaitReason> = {
   trust_prompt: 'claude_not_ready',
   code_mode: 'claude_not_ready',
+  api_key: 'claude_not_ready',
   timed_out: 'claude_not_ready',
   gone: 'unavailable',
   wider_folder: 'folder_not_shared',
@@ -41,6 +42,19 @@ describe('what a goal’s wait comes to', () => {
       expect(words).not.toMatch(/[{}]|goalWait/);
     }
     expect(new Set(said).size).toBe(said.length);
+  });
+
+  it.each([
+    ['zh-TW', 'Claude Code 在問要不要使用設好的 API 金鑰。', '選一次 Yes，再試一次。'],
+    ['zh-CN', 'Claude Code 在问要不要使用设好的 API 密钥。', '选一次 Yes，再试一次。'],
+    ['en', 'Claude Code asks whether to use the API key that’s set.', 'Answer Yes once'],
+    ['ja', 'Claude Code が設定済みの API キーを使うか尋ねています。', '一度 Yes と答えてから'],
+  ])('says how to answer where it is asked about a key, in %s', async (language, asked, answer) => {
+    await i18n.changeLanguage(language);
+    const said = goalWaitDetail(waiting('api_key'), clock, t);
+    expect(said).toContain(asked);
+    expect(said).toContain(answer);
+    expect(said).toContain('Work');
   });
 
   it('is what the programs said where that is all there is', () => {
@@ -78,6 +92,17 @@ describe('a goal whose lead’s sandbox was too busy to start it', () => {
     const busy = { ...waiting('timed_out'), until: '2026-12-23T05:30:00Z' };
     expect(goalWaitWords(busy, clock, t)).toBe(title);
     expect(goalWaitDetail(busy, clock, t)).toBe(detail);
+  });
+});
+
+describe('a goal whose lead cannot be signed in as an account is', () => {
+  it('says what its sign-in comes to instead of asking for it again', () => {
+    const out: CrewGoalWaiting = { ...waiting(), reason: 'signed_out' };
+    expect(goalWaitWords(out, clock, t)).toBe('Work 的 Claude 要重新登入');
+    expect(goalWaitWords(out, clock, t, undefined, 'terminal_api')).toBe(
+      'Work 的 Claude 只在終端機裡用 API 登入，協作讀不到',
+    );
+    expect(goalWaitWords(out, clock, t, undefined, 'refused')).toBe('Work 的 Claude 的登入沒通過');
   });
 });
 
@@ -198,5 +223,15 @@ describe('a goal that waits while all work is paused', () => {
     const plugin = { id: 'p1', slug: 'tidy', name: 'Tidy' };
     expect(goalWaitWords(paused, clock, t)).toBe('全部暫停中');
     expect(goalWaitWords(paused, clock, t, plugin)).toBe('插件「Tidy」暫停了全部工作');
+  });
+
+  it('names a time for a rest only where somebody said one', () => {
+    const rests: CrewGoalWaiting = {
+      reason: 'resting',
+      worker: { worker: { antigravity: '1' }, name: 'Work · Antigravity' },
+    };
+    expect(goalWaitWords(rests, clock, t)).toBe('Work · Antigravity 休息中');
+    const until = '2026-12-24T06:30:00Z';
+    expect(goalWaitWords({ ...rests, until }, clock, t)).toBe('Work · Antigravity 休息到 14:30');
   });
 });

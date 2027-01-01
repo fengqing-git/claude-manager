@@ -8,6 +8,7 @@
 //! idle goal; the person opening it always does.
 
 mod account;
+mod antigravity;
 pub(in crate::crew) mod code_mode;
 mod files;
 mod follow;
@@ -394,12 +395,28 @@ impl Leads {
         }
     }
 
+    /// The person opened `goal`: how the accounts that may lead it are signed in is read anew
+    /// before one is passed over for that.
+    fn look_at_sign_ins(&self, goal: &LeadGoal) {
+        let Some(daemon) = self.daemon.upgrade() else {
+            return;
+        };
+        for card in self.core.leads(&goal.project) {
+            if let TeamMemberRef::Account(account) = card.worker {
+                daemon.team.look_at_sign_ins(account);
+            }
+        }
+    }
+
     /// The goal's slot, made and its task started when it has none; `settled` hears once its
     /// task decided who runs it, or that nobody can.
     fn ensure_slot(&self, goal: &LeadGoal, settled: Option<oneshot::Sender<()>>, by: By) {
         let Some(me) = self.me.upgrade() else {
             return;
         };
+        if by == By::Person {
+            self.look_at_sign_ins(goal);
+        }
         let mut slots = self.slots();
         if let Some(slot) = slots.get(&goal.id) {
             if by == By::Person {

@@ -237,6 +237,7 @@ async fn hand(account: &Account, folder: &Path, handing: &Handing) -> Result<(),
     let is_theirs = match handing.to {
         Provider::Claude => other.provider == chat::Provider::Claude,
         Provider::Codex => other.provider == chat::Provider::Codex,
+        Provider::Antigravity => other.provider == chat::Provider::Antigravity,
     };
     report.check(
         "the other agent got the task whole, and did it",

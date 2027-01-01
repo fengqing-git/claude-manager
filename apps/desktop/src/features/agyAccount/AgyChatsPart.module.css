@@ -1,0 +1,9 @@
+.limit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.number {
+  width: 92px;
+}

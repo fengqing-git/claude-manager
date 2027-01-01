@@ -2,8 +2,8 @@
 //! one it runs as (`docs/cross-account.md`). Where both accounts are of one organization and the
 //! person agreed for it, the runner chooses `Copy to … and continue`, then `Continue`, reading
 //! the screen again before every key; Claude Code then goes on in a copy of the conversation
-//! under a new id, which the runner resumes from then on. Anything else, and any screen or step
-//! that is not exactly as expected, it leaves to the person, saying why in the desktop state.
+//! under a new id (`account_copy.rs`). Anything else, and any screen or step that is not exactly
+//! as expected, it leaves to the person, saying why in the desktop state.
 
 use std::time::Duration;
 
@@ -104,6 +104,8 @@ struct Plan {
 /// Watches a resumed conversation's terminal for the dialog, and answers it where agreed.
 #[derive(Debug)]
 pub(crate) struct AccountSwitch {
+    /// The conversation taken up, whose the question is about.
+    session: String,
     step: Step,
     /// When the screen was last read.
     looked_at: Option<Instant>,
@@ -113,7 +115,7 @@ pub(crate) struct AccountSwitch {
     names: (Option<String>, Option<String>),
     /// What the desktop state says while the person is to choose.
     shown: Option<DesktopAccountDialog>,
-    /// The dialog appeared in this run: a new session id after it is the copy's.
+    /// The dialog appeared in this run: a new session id after it may be a copy's.
     has_appeared: bool,
     /// The runner may answer where agreed; else it only says what happened.
     answers: bool,
@@ -122,7 +124,11 @@ pub(crate) struct AccountSwitch {
 impl AccountSwitch {
     /// Only a resumed conversation can be another account's.
     pub(crate) fn for_start(start: &LaunchStart, answers: bool) -> Option<Self> {
-        matches!(start, LaunchStart::Resume { .. }).then(|| Self {
+        let LaunchStart::Resume { session } = start else {
+            return None;
+        };
+        Some(Self {
+            session: session.clone(),
             step: Step::Watching,
             looked_at: None,
             was_unreadable: false,
@@ -139,6 +145,12 @@ impl AccountSwitch {
 
     pub(crate) fn has_appeared(&self) -> bool {
         self.has_appeared
+    }
+
+    /// The question showed and is gone from the screen again: whoever answered it, Claude Code
+    /// goes by the answer now.
+    pub(crate) fn is_behind(&self) -> bool {
+        self.has_appeared && matches!(self.step, Step::Watching | Step::Done)
     }
 
     /// The conversation got going in its session: the question is behind it.
@@ -488,8 +500,8 @@ impl Runner {
         match action {
             Action::Wait => {}
             Action::Ask => {
-                let session = self.config.start.session().to_owned();
-                let answer = opener.account_standing(&self.host, &session, self.engine.used);
+                let used = self.engine.used;
+                let answer = opener.account_standing(&self.host, &switch.session, used);
                 switch.asked(answer);
             }
             Action::Press(keys) => {
@@ -499,6 +511,7 @@ impl Runner {
                 }
             }
         }
+        let is_behind = switch.is_behind();
         if switch.shown != before {
             if let Some(shown) = &switch.shown {
                 tracing::info!(host = %self.host.id, reason = ?shown.reason, "Claude Code's question about another account is left to the person");
@@ -506,21 +519,7 @@ impl Runner {
             self.desktop_shown = None;
             self.after_input();
         }
-    }
-
-    /// The plugin named the session `claude` runs in: after the question, a new one is the copy,
-    /// which is resumed from then on.
-    pub(crate) fn account_switch_session(&mut self, session: &str) {
-        let Some(switch) = &self.account_switch else {
-            return;
-        };
-        if switch.has_appeared()
-            && cm_proto::chat::is_session_id(session)
-            && session != self.config.start.session()
-        {
-            self.own_session = Some(session.to_owned());
-            tracing::info!(host = %self.host.id, "the conversation goes on in its copy for this account");
-        }
+        self.copy_watch.question(is_behind);
     }
 }
 

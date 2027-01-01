@@ -1,12 +1,15 @@
 // Test support for sub-sessions, the parts that need no conversation: what tests read of the app's
-// stores, the hosts a stand-in daemon makes for the sub-sessions it starts (as `chatHost.list`
-// gives them and `chatHost.update` writes a tab's record into them), and a start card as the
+// stores, the account's list with its open tabs, the hosts a stand-in daemon makes for the
+// sub-sessions it starts (as `chatHost.list` gives them, `chatHost.update` writes a tab's record
+// into them, and `chat.list` says what their conversations went by before), and a start card as the
 // daemon answers it. Only tests import this.
 import { vi } from 'vitest';
+import { buildSidebarTree, type SidebarTree } from '@/features/sidebar/sidebarTree';
+import { sessionOf } from '@/features/terminal/conversationLabels';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { CardAsk, ChatHost, ChatRef, ItemBody } from '@/gen/proto';
 import { DaemonError } from '@/ipc/errors';
-import type { Provider } from '@/ipc/types';
+import type { IndexedConversation, Provider } from '@/ipc/types';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { type SaidProvider, saidProvider } from '../provider';
@@ -49,6 +52,38 @@ export const childrenOf = (tabId: string) =>
   Object.values(terminal().tabs).filter((tab) => tab.parent === tabId);
 export const userTexts = (tabId: string) =>
   chat(tabId).items.flatMap((item) => (item.kind === 'user' ? [item.text] : []));
+
+/** A conversation as the daemon lists it. */
+export function listed(
+  session: string,
+  patch: Partial<IndexedConversation> = {},
+): IndexedConversation {
+  return {
+    session,
+    project: '/work/app',
+    cwd: '/work/app',
+    isTitleCustom: false,
+    isPasteOnly: false,
+    updatedAt: iso(START_MS),
+    isOpen: false,
+    isHeadless: false,
+    ...patch,
+  };
+}
+
+/** The list of the account in `slot`: what the daemon has of it, with the tabs open there. */
+export function listIn(slot: number, conversations: readonly IndexedConversation[]): SidebarTree {
+  const { order, tabs } = terminal();
+  const { chats } = useChatStore.getState();
+  const open = (order[slot] ?? []).flatMap((id) => tabs[id] ?? []);
+  return buildSidebarTree({
+    tabs: open.map((tab) => ({ tab, session: sessionOf(tab, chats[tab.id]) })),
+    conversations,
+    projects: [],
+    links: new Map(),
+    pins: new Map(),
+  });
+}
 
 const RUNNING: ChatHost['terminal'] = {
   state: { kind: 'running' },
@@ -99,6 +134,8 @@ export function answeredCard(ask: SubSessionAsk, isStarted: boolean): ItemBody {
 
 export function standInHosts() {
   const hosts: ChatHost[] = [];
+  /** What the conversation in each host went by before, by host. */
+  const previous = new Map<string, string[]>();
   let count = 0;
   const hostOf = (session: string) => hosts.find((host) => host.chat?.session === session);
 
@@ -116,6 +153,14 @@ export function standInHosts() {
       });
     },
 
+    /** Its agent named the conversation that went by `session`: it is `chat` from now on. */
+    named(session: string, chat: ChatRef): void {
+      const host = hostOf(session);
+      if (!host) throw new Error(`no host runs ${session}`);
+      previous.set(host.id, [...(previous.get(host.id) ?? []), session]);
+      host.chat = chat;
+    },
+
     /** The session's `claude` ended: its host no longer runs it. */
     exited(session: string): void {
       const host = hostOf(session);
@@ -128,10 +173,14 @@ export function standInHosts() {
       if (host) host.state = { kind: 'ended', endedBy: 'exited' };
     },
 
-    /** The client answers `chatHost.list` and `chatHost.update` for these hosts. */
+    /** The client answers `chatHost.list`, `chatHost.update` and `chat.list` for these hosts. */
     serve(client: FakeChatClient): FakeChatClient {
       return client
         .answer('chatHost.list', () => hosts.map((host) => ({ ...host })))
+        .answer('chat.list', () => {
+          const live = hosts.filter((host) => host.state.kind === 'live');
+          return { live: live.map(({ id, chat }) => ({ chat, previous: previous.get(id) })) };
+        })
         .answer('chatHost.update', (params) => {
           const { host: id, record } = params as { host: string; record: ChatHost['record'] };
           const host = hosts.find((each) => each.id === id);
@@ -144,6 +193,7 @@ export function standInHosts() {
 
     clear(): void {
       hosts.length = 0;
+      previous.clear();
     },
   };
 }

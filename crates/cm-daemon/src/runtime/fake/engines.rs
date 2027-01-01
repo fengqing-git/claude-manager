@@ -5,8 +5,7 @@ use cm_model::Instance;
 use cm_proto::{ApiError, ClaudeEngine, ClaudeEngineStanding, ClaudeEngines};
 
 use super::{FakeAccount, lock};
-use crate::engines::SessionEngine;
-use crate::engines::choice::{refusal, view};
+use crate::engines::{Reading, SessionEngine};
 use crate::runtime::{RuntimeUpdate, SessionRequest};
 
 /// Stands in for the second place, for what a simulated session gets.
@@ -17,6 +16,19 @@ impl FakeAccount {
     pub(crate) fn set_sign_ins(&self, sign_ins: SignIns) {
         lock(&self.runtime.sign_ins).insert(self.id, sign_ins);
         let _ = self.read_engines();
+    }
+
+    /// Says how the account is found to be signed in once somebody has it looked at again.
+    pub(crate) fn set_next_sign_ins(&self, sign_ins: SignIns) {
+        lock(&self.runtime.next_sign_ins).insert(self.id, sign_ins);
+    }
+
+    /// As a real account does, where a test said that there is something new to find.
+    pub(crate) fn refresh_signed_in(&self) {
+        let next = lock(&self.runtime.next_sign_ins).remove(&self.id);
+        if let Some(sign_ins) = next {
+            self.set_sign_ins(sign_ins);
+        }
     }
 
     fn sign_ins(&self) -> Option<SignIns> {
@@ -45,22 +57,34 @@ impl FakeAccount {
         tokio::spawn(async move { unverified.verified(id).await });
     }
 
+    /// As a real account reads them: without an answer, what was said before stands.
+    fn reading(&self, sign_ins: &SignIns) -> Reading {
+        let mut last = lock(&self.runtime.last_engines);
+        let reading = Reading::new(sign_ins, last.get(&self.id));
+        last.insert(self.id, reading.engines.clone());
+        reading
+    }
+
     pub(crate) fn read_engines(&self) -> Result<ClaudeEngines, ApiError> {
-        let engines = view(&self.sign_ins().unwrap_or_default());
-        (self.report)(RuntimeUpdate::Engines(engines.clone()));
-        Ok(engines)
+        Ok(self.reread_engines().engines)
+    }
+
+    pub(crate) fn reread_engines(&self) -> Reading {
+        let reading = self.reading(&self.sign_ins().unwrap_or_default());
+        (self.report)(RuntimeUpdate::Engines(reading.engines.clone()));
+        reading
     }
 
     pub(crate) fn engine_place(
         &self,
         engine: ClaudeEngine,
     ) -> Result<(EnginePlace, ClaudeEngines), ApiError> {
-        let sign_ins = self.sign_ins().unwrap_or_default();
+        let reading = self.reading(&self.sign_ins().unwrap_or_default());
         let place = match engine {
             ClaudeEngine::Cli => EnginePlace::Own,
-            ClaudeEngine::Desktop => sign_ins.engines().desktop_place,
+            ClaudeEngine::Desktop => reading.desktop_place,
         };
-        Ok((place, view(&sign_ins)))
+        Ok((place, reading.engines))
     }
 
     pub(crate) fn engine_signed_in(&self, place: EnginePlace) -> SignedInPlace {
@@ -105,16 +129,16 @@ impl FakeAccount {
             used.set(choice.unwrap_or(ClaudeEngine::Cli), false);
             return Ok(Vec::new());
         };
-        let engines = view(&sign_ins);
-        let kept = last.map(|last| engines.goes_on_with(last));
-        let engine = engines.resolve(choice.or(kept), instance.engine);
-        let _ = self.read_engines();
-        if let Some(error) = refusal(&engines, engine, &instance.command()) {
+        let reading = self.reading(&sign_ins);
+        let kept = last.map(|last| reading.engines.goes_on_with(last));
+        let engine = reading.engines.resolve(choice.or(kept), instance.engine);
+        (self.report)(RuntimeUpdate::Engines(reading.engines.clone()));
+        if let Some(error) = reading.refusal(engine, &instance.command()) {
             return Err(error);
         }
         let is_second = engine == ClaudeEngine::Desktop
-            && sign_ins.engines().desktop_place == EnginePlace::Second
-            && engines.desktop.state == ClaudeEngineStanding::Ready;
+            && reading.desktop_place == EnginePlace::Second
+            && reading.engines.desktop.state == ClaudeEngineStanding::Ready;
         used.set(engine, is_second);
         Ok(if is_second {
             vec![("CLAUDE_CONFIG_DIR".to_owned(), SECOND.to_owned())]

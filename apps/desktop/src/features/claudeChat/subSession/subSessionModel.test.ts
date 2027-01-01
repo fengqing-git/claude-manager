@@ -54,12 +54,14 @@ describe('what a start card asks', () => {
     expect(startAskOf({ title: 7, prompt: 'B' })).toBeNull();
     expect(startAskOf({ title: 'A', prompt: 'B', session: '../etc' })?.session).toBeNull();
     expect(startAskOf({ title: 'A', prompt: 'B', refusal: 'newer' })?.refusal).toBe('unknown');
-    // Its words need the number.
-    for (const limit of [undefined, 0, -1, 1.5, '32']) {
-      expect(startAskOf({ title: 'A', prompt: 'B', refusal: 'chatLimit', limit })).toMatchObject({
-        refusal: 'unknown',
-        limit: null,
-      });
+    // Their words need the number.
+    for (const refusal of ['chatLimit', 'providerLimit']) {
+      for (const limit of [undefined, 0, -1, 1.5, '32']) {
+        expect(startAskOf({ title: 'A', prompt: 'B', refusal, limit })).toMatchObject({
+          refusal: 'unknown',
+          limit: null,
+        });
+      }
     }
   });
 });

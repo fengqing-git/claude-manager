@@ -112,6 +112,15 @@ describe('what closing a conversation would cut off', () => {
     });
   });
 
+  it('is nothing with its terminal alone open, whatever it still runs: it goes on without', () => {
+    const continues = { provider: 'codex', session: 's1', folder: FOLDER } as const;
+    const id = terminal().openTab(1, 'shell', FOLDER, { continues });
+    terminal().updateTab(id, { phase: 'ready' });
+    useRunningTasksStore.setState({ chats: { [chatKey('work', 's1')]: [{} as never] } });
+    const row = conversation('s1', { terminal: terminal().tabs[id] as never });
+    expect(unfinishedIn('work', row)).toBeNull();
+  });
+
   it('is no turn once its program ended', () => {
     const { id, found } = openRow();
     showChat(id, { isRunning: true });

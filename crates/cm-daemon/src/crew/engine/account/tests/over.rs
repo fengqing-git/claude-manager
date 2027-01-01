@@ -9,7 +9,7 @@ use super::*;
 const CALLS: usize = 20;
 
 /// A member in the first turn of its task: an account's `provider`.
-async fn at_work(provider: Provider) -> (Member, Running, ScriptedConversation) {
+pub(super) async fn at_work(provider: Provider) -> (Member, Running, ScriptedConversation) {
     let member = Member::new();
     let worker = TeamMemberRef::of(member.account, provider);
     let spec = member.lab.spec(worker, fresh("Do it"));
@@ -76,7 +76,7 @@ async fn a_turn_it_was_not_through_with_is_not() {
 
 #[tokio::test]
 async fn a_limit_its_last_turn_ran_into_is_why_it_ended() {
-    for provider in Provider::ALL {
+    for provider in [Provider::Claude, Provider::Codex] {
         let (_member, run, conversation) = at_work(provider).await;
         for call in 0..CALLS {
             let id = format!("call{call}");

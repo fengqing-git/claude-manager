@@ -22,6 +22,8 @@ const PERSON_ONLY: &str = "only the person can answer this, where Claude Code sh
 /// The same of a member that is an account's Codex, which has no terminal.
 const PERSON_ONLY_CODEX: &str =
     "only the person can answer this, on the card in its conversation, where Codex asks it";
+const PERSON_ONLY_ANTIGRAVITY: &str =
+    "only the person can answer this, on the card in its conversation, where Antigravity asks it";
 
 /// A question for a menu of Claude Code's own that holds the task's terminal.
 pub(in crate::crew) fn is_menu(question: &CrewQuestion) -> bool {
@@ -103,6 +105,7 @@ impl Crew {
             let why = match provider {
                 _ if is_menu => MENU_ONLY,
                 Some(Provider::Codex) => PERSON_ONLY_CODEX,
+                Some(Provider::Antigravity) => PERSON_ONLY_ANTIGRAVITY,
                 Some(Provider::Claude) | None => PERSON_ONLY,
             };
             return Some(Err(invalid("answer", "in_terminal", why)));

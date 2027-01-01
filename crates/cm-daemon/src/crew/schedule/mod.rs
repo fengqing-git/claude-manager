@@ -5,6 +5,7 @@
 mod memory;
 mod moved;
 mod next_account;
+mod places;
 pub(super) mod plan;
 mod queue;
 pub(super) mod stuck;
@@ -76,9 +77,12 @@ impl Crew {
     /// Starts what can start; when to look again by itself.
     pub(super) async fn pass(self: &Arc<Self>) -> Option<Instant> {
         let crew = Arc::clone(self);
-        self.finish(async move { crew.pass_now().await })
+        let next = self
+            .finish(async move { crew.pass_now().await })
             .await
-            .flatten()
+            .flatten();
+        self.wake_goals_in_line();
+        next
     }
 
     async fn pass_now(self: &Arc<Self>) -> Option<Instant> {
@@ -257,6 +261,7 @@ impl Crew {
             .collect();
         let accounts: Vec<InstanceId> = accounts.into_iter().collect();
         plan::Room {
+            places: self.read_places(&workers),
             git,
             wider: self.read_wider().await,
             ..self.memory.read(self, &accounts, None).await

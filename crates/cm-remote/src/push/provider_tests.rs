@@ -47,7 +47,10 @@ fn claude_is_never_written_and_codex_is_one_field_more() {
     one_more.extend([IGNORABLE | 0x30, 0, 1, 1]);
     assert_eq!(after, one_more);
     assert_eq!(codex.len(), PADDING_BLOCK, "nor is the message any longer");
-    for provider in [Provider::Claude, Provider::Codex] {
+    let antigravity = finished(Provider::Antigravity).encode().unwrap();
+    *one_more.last_mut().unwrap() = 2;
+    assert_eq!(fields(&antigravity), one_more);
+    for provider in [Provider::Claude, Provider::Codex, Provider::Antigravity] {
         let message = finished(provider);
         assert_eq!(
             PushMessage::decode(&message.encode().unwrap()).unwrap(),

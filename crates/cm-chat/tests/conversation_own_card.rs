@@ -152,20 +152,28 @@ fn a_clear_or_the_end_settles_it() {
     assert_eq!(puts_up(&mut harness), 0, "an ended log says no more");
 }
 
-/// Until the CLI names the conversation that goes on, nobody sees it: what is asked meanwhile
-/// shows then, also when it was cleared once more before.
+/// It asks at once, though the CLI has not named the conversation that goes on, and goes along into
+/// that, also when it was cleared once more before.
 #[test]
-fn one_put_up_after_a_clear_shows_in_the_conversation_that_goes_on() {
+fn one_put_up_after_a_clear_shows_at_once_and_in_the_conversation_that_goes_on() {
     let clear =
         || event(json!({ "kind": "command_output", "name": "clear", "args": "", "text": "" }));
     let mut harness = Harness::started();
     harness.lines(vec![turn_start("t1"), turn_end("t1", "answer"), clear()]);
-    assert_eq!(puts_up(&mut harness), 0, "the one before it is over");
-    harness.line(clear());
+    puts_up(&mut harness);
+    let asks = (ConversationState::NeedsAnswer, ONE_QUESTION);
+    for _ in 0..2 {
+        assert_eq!(card_state(&harness, OWN), Some(CardState::Pending));
+        let (state, need, _) = stands(&harness);
+        assert_eq!((state, need), asks);
+        harness.line(clear());
+    }
     harness.line(event(
         json!({ "kind": "turn_start", "turn": "t2", "session": NEXT_SESSION }),
     ));
     assert_eq!(harness.cleared.len(), 1);
+    let cleared = harness.cleared[0].0.snapshot().items;
+    assert_eq!(state_in(&cleared, OWN), None, "it is not that one's");
     assert_eq!(card_state(&harness, OWN), Some(CardState::Pending));
     let at_work = Some(ConversationState::Replying);
     assert_eq!(

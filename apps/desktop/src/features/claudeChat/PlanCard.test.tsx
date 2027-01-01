@@ -42,6 +42,19 @@ describe('PlanCard', () => {
     expect(marksUnderWay()).toEqual([]);
   });
 
+  it('tells a step left out, and one that did not work, from one still to come', async () => {
+    running(true);
+    plan('completed', 'skipped', 'failed', 'pending');
+    renderWithProviders(<PlanCard tabId={TAB} />);
+    const marks = await screen.findAllByRole('img');
+    expect(marks.map((mark) => mark.getAttribute('aria-label'))).toEqual([
+      '已完成',
+      '已略過',
+      '沒做成',
+      '尚未開始',
+    ]);
+  });
+
   it('shows nothing for a plan an earlier turn left unfinished', async () => {
     plan('completed', 'in_progress', 'pending');
     renderWithProviders(

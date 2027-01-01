@@ -53,6 +53,10 @@
     "showCodexSetup": "看安裝進度",
     "openCodexSettings": "前往 Codex 設定",
     "signInToCodex": "登入 Codex",
+    "showProviderSetup": "看安裝進度",
+    "openProviderSettings": "前往 {provider} 設定",
+    "signInToProvider": "登入 {provider}",
+    "replaceProviderKey": "更換金鑰",
     "openShell": "打開終端機去改"
   },
   "errorReason": {
@@ -90,6 +94,11 @@
     },
     "codexLinked": "~/.codex 連到了別的資料夾，所以沒有動它。先把連結拿掉，或者不勾「一起刪掉」，再移除一次。",
     "claudeLinked": "Claude 自己的資料夾（例如 ~/.claude）連到了別的資料夾，所以沒有動它。先把連結拿掉，或者不勾「一起刪掉」，再移除一次。",
+    "providerLinked": "放 {provider} 對話的資料夾連到了別的資料夾，所以什麼都沒有動。先把連結拿掉，或者不勾「一起刪掉」，再移除一次。",
+    "agentChatLimit": {
+      "title": "{provider} 的對話已經開滿",
+      "hint": "這個帳號最多同時開 {limit} 段 {provider} 對話，現在都在忙。等一段做完再試，或者到設定裡調高。"
+    },
     "codexSameServer": {
       "title": "Codex 的設定合不起來",
       "hint": "這個資料夾自己的 .codex/config.toml 和帳號裡都有叫「{server}」的 MCP 伺服器，連接的方式卻不一樣。請再試一次；還是不行，就把其中一個換個名字。"
@@ -167,9 +176,21 @@
     "phonePairings": {
       "title": "無法讀取或儲存手機的配對"
     },
+    "conversationChanged": {
+      "title": "這段對話在終端機裡倒回過",
+      "hint": "這裡顯示的已經不是它現在的樣子。關掉這個分頁再打開，然後再試一次。什麼都沒有改動。"
+    },
     "inTerminal": {
       "title": "這段對話正在終端機裡執行",
       "hint": "請等它跑完，再打開。"
+    },
+    "goesOnInTerminal": {
+      "title": "這段對話正在終端機裡繼續",
+      "hint": "請先回到對話，或在那個終端機裡結束它，再試一次。"
+    },
+    "notLetGo": {
+      "title": "{provider} 還沒有從這段對話退出",
+      "hint": "對話還在這裡，什麼都沒有少。請再試一次。"
     },
     "chromeKeyring": {
       "title": "無法讀取或儲存保護 Google Chrome 登入資料的密碼"

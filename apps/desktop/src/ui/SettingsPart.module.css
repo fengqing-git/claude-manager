@@ -29,8 +29,10 @@
   margin-inline-start: auto;
 }
 
+/* Never wider than its card, whatever a row says on one line. */
 .rows {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 }
 

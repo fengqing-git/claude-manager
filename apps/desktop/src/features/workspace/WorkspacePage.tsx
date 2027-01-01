@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { DiskMissingNotice } from '@/features/accounts/disk/DiskMissingNotice';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import { ChatFindBar } from '@/features/claudeChat/find/ChatFindBar';
+import { useFreshEngines } from '@/features/engines/useFreshEngines';
 import { FindBar } from '@/features/terminal/FindBar';
 import { useShownChat } from '@/features/terminal/shownChat';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
@@ -103,6 +104,7 @@ function Workspace({ view }: { view: InstanceView }) {
 
   useWorkspaceShortcuts({ view, actions, tabs, openFind: () => setFindOpen(true) });
   useNewTabInMenuBar(tabs.usual);
+  useFreshEngines(view);
 
   const { pendingRestart, state } = view.status;
   return (

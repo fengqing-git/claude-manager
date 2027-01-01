@@ -25,14 +25,29 @@
       "needsAuthorization": "要授權一次",
       "ended": "登入已結束",
       "signedOut": "未登入",
-      "api": "用 API 登入",
       "unsure": "不確定是否登入"
+    },
+    "with": {
+      "api": "用 API 登入",
+      "token": "用長期權杖登入",
+      "unsure": "已登入，看不出是哪一種"
+    },
+    "terminal": {
+      "api": "只在終端機裡用 API 登入",
+      "token": "只在終端機裡用長期權杖登入"
     },
     "authorizedAs": "授權過 {email}",
     "noEmail": "已登入的帳號",
     "known": {
       "api": "對話用不了桌面版的 API 登入，要另外登入 Claude 帳號。",
-      "unsure": "在桌面版的 Code 分頁開始一段對話後，才看得到它有沒有登入。"
+      "unsure": "在桌面版的 Code 分頁開始一段對話後，才看得到它有沒有登入。",
+      "cli": "要改用 Claude 帳號，先拿掉 settings.json 或環境變數裡的金鑰。",
+      "terminal": "對話讀不到 ~/.bashrc 這類檔案裡的設定。把同樣的設定寫進 ~/.claude/settings.json 的 env，對話就能用。",
+      "declinedKey": "這個帳號設了 API 金鑰（ANTHROPIC_API_KEY），但你沒有同意 Claude Code 使用它。要用的話，在終端機裡打開 claude，輸入 /config，開啟「Use custom API key」。",
+      "still": {
+        "api": "如果還是這樣，請檢查 ~/.claude/settings.json 或環境變數裡的金鑰和閘道網址。",
+        "token": "如果還是這樣，請檢查 ~/.claude/settings.json 或環境變數裡的長期權杖，過期了就換一個新的。"
+      }
     },
     "action": {
       "authorize": "授權",
@@ -54,7 +69,9 @@
       "titleCli": "登出 CLI 的 {email}？",
       "bodyDesktop": "之後要再用桌面版這一邊，得重新授權。桌面版本身的登入不受影響。",
       "bodyCli": "之後要再用 CLI 這一邊，得重新登入。",
-      "needsRunning": "帳號執行中才能做"
+      "needsRunning": "帳號執行中才能做",
+      "titleCliKind": "登出 CLI 儲存的登入？",
+      "bodyCliKind": "settings.json 或環境變數裡的金鑰不受影響：它還在，對話就繼續用它。"
     },
     "need": {
       "region": "對話引擎",
@@ -179,8 +196,17 @@
         "both": "兩邊不同帳號，都能用",
         "bothUnauthorized": "兩邊不同帳號，桌面版還沒授權",
         "changed": "桌面版換了帳號",
+        "cliApi": "只用 API，沒登入過帳號",
+        "cliApiBefore": "用 API，以前登入過的帳號已失效",
         "cliEnded": "CLI 登入已結束",
+        "cliEndedKeyDeclined": "CLI 登入已結束，也沒同意使用 API 金鑰",
+        "cliEndedTerminal": "CLI 登入已結束，金鑰只寫在 .bashrc",
+        "cliKeyDeclined": "沒登入，也沒同意使用 API 金鑰",
+        "cliKeyUnasked": "有 API 金鑰，Claude Code 還沒問要不要用",
         "cliOnly": "只登入 CLI",
+        "cliTerminal": "金鑰只寫在 .bashrc",
+        "cliToken": "用長期權杖",
+        "cliUnsure": "登入了，看不出是哪一種",
         "desktopApi": "只有桌面版，用 API 登入",
         "desktopEnded": "桌面版的授權已失效",
         "desktopOnly": "只登入桌面版，還沒授權",

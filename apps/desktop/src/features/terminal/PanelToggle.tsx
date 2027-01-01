@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { tabActivityOf } from '@/features/claudeChat/tabActivity';
+import { mainSide } from './conversationSides';
 import { useWaitsForSignIn } from './foldedActivity';
 import { type PanelSignal, PanelSignalDot, PanelToggleButton } from './PanelToggleButton';
 import { useTerminalStore } from './terminalStore';
@@ -15,10 +16,18 @@ export function focusPanelToggle(): void {
   );
 }
 
+/** `mainSide` of the tab, as it is now: either store may change it. */
+function useMainSide(tabId: string | null): string | null {
+  const side = () => (tabId ? mainSide(tabId) : null);
+  useTerminalStore(side);
+  return useChatStore(side);
+}
+
 /** What the other conversations of the account ask for most: an answer or a sign-in, or a look. */
 function useOthersActivity(slot: number, active: string | null): PanelSignal | null {
+  const own = useMainSide(active);
   const ids = useTerminalStore(
-    useShallow((state) => (state.order[slot] ?? []).filter((id) => id !== active)),
+    useShallow((state) => (state.order[slot] ?? []).filter((id) => id !== active && id !== own)),
   );
   const waitsForSignIn = useWaitsForSignIn(ids);
   return useChatStore((state) => {

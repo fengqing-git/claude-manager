@@ -118,6 +118,8 @@ async fn page_cache_goes_back_once_per_quiet_stretch() {
     let vm = fixture.hypervisor.last_vm();
     let trims = || vm.os.lock().unwrap().count(IDLE_TRIM);
     tokio::time::pause();
+    // Lets the trimmer see that Linux is set up before the clock moves.
+    tokio::time::sleep(Duration::from_millis(10)).await;
     tokio::time::advance(Duration::from_secs(9 * 60)).await;
     assert_eq!(trims(), 0, "not before ten idle minutes");
     tokio::time::advance(Duration::from_secs(2 * 60)).await;

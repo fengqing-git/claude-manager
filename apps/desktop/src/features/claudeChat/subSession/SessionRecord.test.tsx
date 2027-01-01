@@ -8,6 +8,7 @@ import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import type { MockCodexCase } from '@/ipc/mock/codex/cases';
 import type { MockEngineCase } from '@/ipc/mock/engines';
 import type { Provider } from '@/ipc/types';
+import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -23,9 +24,11 @@ import { WORDS } from '../viewer/fixtures/desktopFrame';
 import { activateView, INITIAL_VIEW } from '../viewer/viewState';
 import { SessionRecord } from './SessionRecord';
 import { REPORT_HEAD } from './subSessionModel';
-import { noteAdopting, useSubSessionStore } from './subSessionStore';
+import { noteAdopting, noteFormer, useSubSessionStore } from './subSessionStore';
 
 const SESSION = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+/** What it went by until its agent named it. */
+const STAND_IN = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
 const ASK = { kind: 'subSession', title: 'Docs', prompt: 'Write the docs.' } as const;
 
 /** The row the daemon's item reads as in the conversation. */
@@ -82,7 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   terminal().closeAll();
   useChatStore.setState({ chats: {} });
-  useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
+  useSubSessionStore.setState({ links: {}, former: {}, titles: {}, adopting: {} });
 });
 
 describe('the line a start card leaves', () => {
@@ -100,6 +103,20 @@ describe('the line a start card leaves', () => {
     act(() => terminal().closeTab(child));
     expect(await screen.findByText('已關閉')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '開啟子對話 Docs' })).toBeNull();
+  });
+
+  it('says how its tab stands, whichever of its ids the card has', async () => {
+    const options = { chat: true, parent, isBackground: true, resume: SESSION };
+    const child = terminal().openTab(1, 'claude', '/Users/me/app', options);
+    showChat(child, { sessionId: SESSION, isRunning: true });
+    noteFormer(STAND_IN, SESSION);
+    for (const session of [STAND_IN, SESSION]) {
+      const { container, unmount } = draw(parent, answered({ session }, true));
+      expect(await screen.findByRole('button', { name: '開啟子對話 Docs' })).toBeInTheDocument();
+      expect(container.querySelector('[data-activity="working"]')).not.toBeNull();
+      expect(screen.queryByText('已關閉')).toBeNull();
+      unmount();
+    }
   });
 
   it('says that one is being started, with nothing to press, until it has a session', async () => {
@@ -143,6 +160,11 @@ describe('the line a start card leaves', () => {
     act(() => patchChat(child, { phase: 'active', pane: 'chat', startPrompt: null }));
     expect(line.textContent).toBe('已開始子對話 Docs 交給 Claude');
     expect(screen.getByRole('button', { name: '開啟子對話 Docs' })).toBeInTheDocument();
+    const keyQuestion = { title: 'Do you want to use this API key?' };
+    act(() => patchChat(child, { phase: 'starting', startPrompt: keyQuestion }));
+    expect(line.textContent).toBe(
+      '子對話 Docs 在等你 交給 Claude · 打開它，在終端機裡選要不要用設好的 API 金鑰，要用就選 Yes。答完它會自己開始。',
+    );
     // What its terminal asks may be nothing this app can read.
     act(() => patchChat(child, { phase: 'starting', startPrompt: { title: '' } }));
     expect(line.textContent).toBe(
@@ -184,6 +206,19 @@ describe('the line a start card leaves', () => {
     const resetsAt = '2099-12-26T04:30:00Z';
     expect(await said({ ...other, refusal: 'nearLimit', resetsAt })).toMatch(
       /Codex 的用量快到上限了，.+ 恢復。/,
+    );
+    const third = { provider: 'antigravity' } as const;
+    expect(await said({ ...third, refusal: 'suspended' })).toContain(
+      '這個帳號的 Antigravity 被服務商停用了。',
+    );
+    expect(await said({ ...third, refusal: 'keyRefused' })).toContain(
+      '這個帳號的 Antigravity 金鑰不能用了。',
+    );
+    expect(await said({ ...third, refusal: 'providerLimit', limit: 2 })).toContain(
+      'Antigravity 最多同時進行 2 段對話',
+    );
+    expect(await said({ ...third, refusal: 'folderNotTrusted' })).toContain(
+      '你還沒有允許 Antigravity 在這個資料夾裡工作。',
     );
     // One that names none is about this conversation's own.
     expect(await said({ refusal: 'serverFailed' })).toContain('這個帳號的 Claude 沒能啟動。');
@@ -246,6 +281,56 @@ describe('the line a start card leaves', () => {
       const sheet = within(await screen.findByRole('dialog'));
       expect(sheet.getByRole('heading', { name: '登入 CLI' })).toBeInTheDocument();
       other.unmount();
+    });
+
+    it.each<[MockEngineCase, string]>([
+      ['desktopApi', '對話用不了桌面版的 API 登入，要另外登入 Claude 帳號。'],
+      ['cliTerminal', '對話讀不到 ~/.bashrc 這類檔案裡的設定。'],
+    ])('says what the account has that no conversation can use: %s', async (which, words) => {
+      const { user } = draw(tabWith('codex', 2), signedOut('claude'), {
+        connection: account('signedIn', which),
+      });
+      await waitFor(() => expect(screen.getByText(/無法開始子對話/)).toHaveTextContent(words));
+      expect(screen.queryByText(/還沒登入/)).toBeNull();
+      await user.click(screen.getByRole('button', { name: '登入 Claude' }));
+      const sheet = within(await screen.findByRole('dialog'));
+      expect(sheet.getByRole('heading', { name: '登入 CLI' })).toBeInTheDocument();
+    });
+
+    it.each<MockEngineCase>(['cliKeyDeclined', 'cliEndedKeyDeclined'])(
+      'says besides that they declined the key that is set: %s',
+      async (which) => {
+        const { user } = draw(tabWith('codex', 2), signedOut('claude'), {
+          connection: account('signedIn', which),
+        });
+        await waitFor(() =>
+          expect(screen.getByText(/無法開始子對話/)).toHaveTextContent(
+            '這個帳號的 Claude 還沒登入。這個帳號設了 API 金鑰（ANTHROPIC_API_KEY），但你沒有同意',
+          ),
+        );
+        await user.click(screen.getByRole('button', { name: '登入 Claude' }));
+        const sheet = within(await screen.findByRole('dialog'));
+        expect(sheet.getByRole('heading', { name: '登入 CLI' })).toBeInTheDocument();
+      },
+    );
+
+    it('leads to the account’s sign-ins where it works with a Claude Desktop nobody is signed in to', async () => {
+      const connection = account('signedIn', 'desktopApi');
+      const patch = { engine: 'desktop' } as const;
+      await connection.client.call('instance.update', { id: ids.personal, patch });
+      const { user } = draw(tabWith('codex', 2), signedOut('claude'), { connection });
+      await user.click(await screen.findByRole('button', { name: '登入 Claude' }));
+      expect(await screen.findByRole('dialog', { name: /Personal/ })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: '授權桌面版的帳號' })).toBeNull();
+    });
+
+    it('has no way there for one that works with an API', async () => {
+      const { queryClient } = draw(tabWith('codex', 2), signedOut('claude'), {
+        connection: account('signedIn', 'cliApi'),
+      });
+      expect(await screen.findByText(/無法開始子對話/)).toBeInTheDocument();
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      expect(screen.queryByRole('button', { name: /登入/ })).toBeNull();
     });
 
     it('is the way of its own agent where the card names none', async () => {

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use cm_chat::codex::CodexRefusal;
+use cm_chat::codex::{CodexRefusal, without_address};
 use cm_conversations::is_uuid;
 use cm_instance::CodexInstall;
 use cm_model::plain_text::plain_line;
@@ -522,7 +522,7 @@ pub(super) fn refused(error: &Value) -> ApiError {
             "the account's Codex refused a request",
         ),
     };
-    ApiError::new(code, message).with_param("reason", plain_line(said(error), MAX_WORDS))
+    ApiError::new(code, message).with_param("reason", said(error))
 }
 
 /// Another program of the account's Linux is at work in the conversation, such as `codex exec` in
@@ -533,9 +533,11 @@ pub(crate) fn busy_elsewhere() -> ApiError {
     ApiError::new(ErrorCode::ConversationInUse, words).with_param("place", "terminal")
 }
 
-/// What the official program says of an error it answered with.
-pub(super) fn said(error: &Value) -> &str {
-    error["message"].as_str().unwrap_or("unknown")
+/// What the official program says of an error it answered with, on one line and without the
+/// address of a service.
+pub(super) fn said(error: &Value) -> String {
+    let words = error["message"].as_str().unwrap_or("unknown");
+    plain_line(&without_address(words), MAX_WORDS)
 }
 
 #[cfg(test)]
@@ -565,6 +567,8 @@ mod tests {
             let error = refused(words);
             assert_eq!((error.code, error.param("reason")), (code, Some(words)));
         }
+        let named = refused("no answer, url: http://127.0.0.1:8123/v1/responses");
+        assert_eq!(named.param("reason"), Some("no answer"));
         let busy = refused("thread 01a2 already has an active writer");
         assert_eq!(busy.code, ErrorCode::ConversationInUse);
         assert_eq!(busy.param("place"), Some("terminal"));

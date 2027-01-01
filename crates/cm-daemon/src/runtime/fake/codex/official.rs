@@ -34,6 +34,10 @@ pub enum CodexPerson {
     Ended(String),
     /// An API key.
     Key,
+    /// The same, which the settings send to this address and not to OpenAI's.
+    KeyTo(String),
+    /// Nobody, and whatever somebody signs in with would go to this address.
+    NobodyTo(String),
 }
 
 /// What does not work for a simulated account's Codex.
@@ -216,13 +220,14 @@ impl Official {
             "account/read" => self.read(params["refreshToken"] == true),
             "getAuthStatus" => Ok(json!({
                 "authMethod": match self.person {
-                    CodexPerson::Nobody => None,
+                    CodexPerson::Nobody | CodexPerson::NobodyTo(_) => None,
                     CodexPerson::SignedIn(_) | CodexPerson::Ended(_) => Some("chatgpt"),
-                    CodexPerson::Key => Some("apikey"),
+                    CodexPerson::Key | CodexPerson::KeyTo(_) => Some("apikey"),
                 },
                 "authToken": null,
                 "requiresOpenaiAuth": true,
             })),
+            "config/read" => self.settings(),
             "account/rateLimits/read" => self.limits(),
             "model/list" => Ok(models(params["cursor"].as_str())),
             "account/login/start" => self.start_login(params["type"].as_str()),
@@ -258,7 +263,7 @@ impl Official {
                     "type": "chatgpt", "email": email, "planType": "plus", "workspaceName": null,
                 })
             }
-            CodexPerson::Key => json!({ "type": "apiKey" }),
+            CodexPerson::Key | CodexPerson::KeyTo(_) => json!({ "type": "apiKey" }),
             _ => Value::Null,
         };
         Ok(json!({
@@ -269,11 +274,25 @@ impl Official {
         }))
     }
 
+    /// Not told unless something is in them.
+    fn settings(&self) -> Result<Value, Value> {
+        let (CodexPerson::KeyTo(address) | CodexPerson::NobodyTo(address)) = &self.person else {
+            return Err(refusal(-32601, "unknown method"));
+        };
+        Ok(json!({ "config": {
+            "model_provider": null, "model_providers": {}, "openai_base_url": address,
+        }}))
+    }
+
     fn limits(&self) -> Result<Value, Value> {
         let needed = "authentication required to read rate limits";
         match self.person {
-            CodexPerson::Nobody => Err(refusal(-32600, &format!("codex account {needed}"))),
-            CodexPerson::Key => Err(refusal(-32600, &format!("chatgpt {needed}"))),
+            CodexPerson::Nobody | CodexPerson::NobodyTo(_) => {
+                Err(refusal(-32600, &format!("codex account {needed}")))
+            }
+            CodexPerson::Key | CodexPerson::KeyTo(_) => {
+                Err(refusal(-32600, &format!("chatgpt {needed}")))
+            }
             _ if self.troubles.is_offline => Err(refusal(
                 -32603,
                 "failed to fetch codex rate limits: error sending request",

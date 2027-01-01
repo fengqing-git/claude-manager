@@ -6,11 +6,13 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
 use cm_model::{InstanceId, Provider};
-use cm_proto::{CodexQuota, CrewProblem, TeamHandoverCause, TeamMemberRef, TeamQuotaWindow};
+use cm_proto::{
+    CodexQuota, CrewProblem, ProviderQuota, TeamHandoverCause, TeamMemberRef, TeamQuotaWindow,
+};
 use jiff::{SignedDuration, Timestamp};
 
 use super::lock;
-use crate::crew::engine::{self, End, Failure, account_codex};
+use crate::crew::engine::{self, End, Failure, account_antigravity, account_codex};
 use crate::crew::lead_port::LeadUsage;
 
 /// The share of a usage window past which a goal moves to another lead card ahead.
@@ -24,12 +26,19 @@ const SIGNED_OUT_AWAY: SignedDuration = SignedDuration::from_mins(10);
 const UNAVAILABLE_AWAY: SignedDuration = SignedDuration::from_mins(2);
 /// One whose Claude Code refuses the conversation until the person changes something.
 const REFUSED_AWAY: SignedDuration = SignedDuration::from_mins(15);
+/// One that had no place left for another conversation, though one seemed free.
+const FULL_AWAY: SignedDuration = SignedDuration::from_secs(20);
+/// One nothing tries again by itself: the person opens the goal, or has the worker tried again.
+pub(super) const UNTIL_THE_PERSON: Timestamp = Timestamp::MAX;
 
 /// What ended a turn, as far as a change of leads goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Trouble {
     Limit(TeamHandoverCause),
     SignedOut,
+    /// The service of an account's Antigravity turned it down, for what the problem says: only
+    /// the person ends that.
+    TurnedDown(CrewProblem),
 }
 
 impl Trouble {
@@ -37,6 +46,16 @@ impl Trouble {
         match self {
             Self::Limit(cause) => cause,
             Self::SignedOut => TeamHandoverCause::SignInEnded,
+            Self::TurnedDown(_) => TeamHandoverCause::Unavailable,
+        }
+    }
+
+    /// What the workers say of it; none of a limit.
+    pub(super) fn problem(self) -> Option<CrewProblem> {
+        match self {
+            Self::Limit(_) => None,
+            Self::SignedOut => Some(CrewProblem::SignedOut),
+            Self::TurnedDown(problem) => Some(problem),
         }
     }
 
@@ -46,6 +65,8 @@ impl Trouble {
             Self::Limit(TeamHandoverCause::WeeklyLimit) => WEEKLY_AWAY,
             Self::Limit(_) => LIMIT_AWAY,
             Self::SignedOut => SIGNED_OUT_AWAY,
+            // `CrewForLead::turned_down` holds it from then on.
+            Self::TurnedDown(_) => UNAVAILABLE_AWAY,
         }
     }
 }
@@ -138,6 +159,39 @@ pub(super) fn of_codex(
     }
 }
 
+/// The same of a turn of an account's Antigravity; `has_key`: it goes by an API key, to which
+/// nobody signs in again.
+pub(super) fn of_antigravity(
+    failure: &Failure,
+    quota: Option<&ProviderQuota>,
+    has_key: bool,
+) -> Option<(Trouble, Option<Timestamp>)> {
+    match account_antigravity::of_turn(failure, quota) {
+        End::Limit { until, .. } => {
+            let window = failure.limit.and_then(|limit| limit.window);
+            Some((Trouble::Limit(cause_of_window(window)), until))
+        }
+        End::Unavailable { problem, .. } => Some((turned_down(problem, has_key), None)),
+        _ => None,
+    }
+}
+
+pub(super) fn turned_down(problem: CrewProblem, has_key: bool) -> Trouble {
+    if problem == CrewProblem::SignedOut && !has_key {
+        Trouble::SignedOut
+    } else {
+        Trouble::TurnedDown(problem)
+    }
+}
+
+fn cause_of_window(window: Option<TeamQuotaWindow>) -> TeamHandoverCause {
+    match window {
+        Some(TeamQuotaWindow::FiveHour) => TeamHandoverCause::FiveHourLimit,
+        Some(TeamQuotaWindow::Weekly) => TeamHandoverCause::WeeklyLimit,
+        None => TeamHandoverCause::UsageLimit,
+    }
+}
+
 /// When a limit Claude Code's words name resets, read as the tasks' limits are
 /// (`team/cause.rs`): only when the words say; this computer's time zone unless they name one.
 pub(super) fn reset_of(detail: &str, now: Timestamp) -> Option<Timestamp> {
@@ -149,10 +203,13 @@ pub(super) fn reset_of(detail: &str, now: Timestamp) -> Option<Timestamp> {
 /// An account passed over until `until`, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Away {
+    /// [`UNTIL_THE_PERSON`]: until they come.
     pub(super) until: Timestamp,
     pub(super) cause: TeamHandoverCause,
     /// In plain words, when the cause alone does not say.
     pub(super) detail: Option<String>,
+    /// As many conversations as its account runs at once were at work.
+    pub(super) is_full: bool,
 }
 
 /// A lead's sign-in: an account's, whose agent it is for, and whether it is a second one there.
@@ -186,6 +243,13 @@ impl Book {
         self.keep_away(key, until, TeamHandoverCause::Unavailable, detail);
     }
 
+    /// `account`'s Antigravity did not take a goal, as `detail` says: nothing tries it again by
+    /// itself.
+    pub(super) fn failed(&self, key: Key, detail: String) {
+        let cause = TeamHandoverCause::Unavailable;
+        self.keep_away(key, UNTIL_THE_PERSON, cause, Some(detail));
+    }
+
     /// `account`'s Claude Code refused a goal's conversation at `now`, in these words.
     pub(super) fn refused(&self, key: Key, words: String, now: Timestamp) {
         let until = now.saturating_add(REFUSED_AWAY).unwrap_or(now);
@@ -201,6 +265,16 @@ impl Book {
         });
     }
 
+    /// The person spoke: what nothing tries again by itself is tried again for them.
+    pub(super) fn forget_failed<'a>(&self, workers: impl Iterator<Item = &'a TeamMemberRef>) {
+        let mut book = self.lock();
+        for worker in workers {
+            book.retain(|(account, provider, _), away| {
+                away.until < UNTIL_THE_PERSON || *worker != TeamMemberRef::of(*account, *provider)
+            });
+        }
+    }
+
     fn keep_away(
         &self,
         key: Key,
@@ -212,6 +286,18 @@ impl Book {
             until,
             cause,
             detail,
+            is_full: false,
+        };
+        self.lock().insert(key, away);
+    }
+
+    /// Another conversation of `account`'s took the last place just before a goal's.
+    pub(super) fn found_no_place(&self, key: Key, now: Timestamp) {
+        let away = Away {
+            until: now.saturating_add(FULL_AWAY).unwrap_or(now),
+            cause: TeamHandoverCause::Unavailable,
+            detail: None,
+            is_full: true,
         };
         self.lock().insert(key, away);
     }
@@ -466,6 +552,69 @@ mod tests {
         ]);
         let (_, until) = of_codex(&failure, Some(&quota)).unwrap();
         assert_eq!(until, Some(later(2)));
+    }
+
+    #[test]
+    fn reads_what_the_notice_of_a_turn_with_antigravity_says_of_whose_trouble_it_is() {
+        let at = "2026-11-02T08:00:00Z";
+        let of = |params: &[(&str, &str)], has_key| of_antigravity(&failed(params), None, has_key);
+        let limit = [
+            (notice::KIND, notice::USAGE_LIMIT),
+            (notice::GROUP, "gemini"),
+            (notice::WINDOW, "seven_day"),
+            (notice::RESETS_AT, at),
+            (notice::DETAIL, "RESOURCE_EXHAUSTED"),
+        ];
+        let (trouble, until) = of(&limit, false).unwrap();
+        assert_eq!(trouble, Trouble::Limit(TeamHandoverCause::WeeklyLimit));
+        assert!(until.is_some());
+        let signed_out = [(notice::KIND, notice::SIGNED_OUT)];
+        assert_eq!(of(&signed_out, false), Some((Trouble::SignedOut, None)));
+        // Nobody signs in to a key again.
+        let refused = Trouble::TurnedDown(CrewProblem::SignedOut);
+        assert_eq!(of(&signed_out, true), Some((refused, None)));
+        assert_eq!(
+            of(&[(notice::KIND, notice::KEY_REFUSED)], true),
+            Some((refused, None))
+        );
+        let suspended = Trouble::TurnedDown(CrewProblem::CannotStart);
+        assert_eq!(
+            of(&[(notice::KIND, notice::SUSPENDED)], false),
+            Some((suspended, None))
+        );
+        for trouble in [refused, suspended] {
+            assert_eq!(trouble.cause(), TeamHandoverCause::Unavailable);
+        }
+        // Its words may quote anything.
+        let quoting = [(notice::DETAIL, "You've hit your limit · Please run /login")];
+        assert_eq!(of(&quoting, false), None);
+    }
+
+    #[test]
+    fn what_nothing_tries_again_by_itself_waits_for_the_person() {
+        let book = Book::default();
+        let account = InstanceId::generate();
+        let agy = (account, Provider::Antigravity, false);
+        let claude = (account, Provider::Claude, false);
+        let now = Timestamp::now();
+        let much_later = now.saturating_add(SignedDuration::from_hours(900)).unwrap();
+        book.failed(agy, "It did not start.".into());
+        book.unavailable(claude, None, now);
+        let away = book.away(agy, much_later).expect("nothing ends it");
+        assert_eq!(away.detail.as_deref(), Some("It did not start."));
+        book.unavailable(claude, None, now);
+        let workers = [
+            TeamMemberRef::Account(account),
+            TeamMemberRef::Antigravity(account),
+        ];
+        book.forget_failed(workers.iter());
+        assert_eq!(book.away(agy, now), None, "the person spoke");
+        assert!(book.away(claude, now).is_some(), "over by itself soon");
+
+        book.found_no_place(agy, now);
+        assert!(book.away(agy, now).unwrap().is_full);
+        let soon = now.saturating_add(FULL_AWAY).unwrap();
+        assert_eq!(book.away(agy, soon), None);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! Live usage readings of the agents on this computer (`docs/delegation.md`〈本機 agent 的額度〉):
 //! each kind read from its own official or local source where it has one (Codex's records and `app-server`, a host Claude Code's runs and `/usage`, `agy -p /usage`), and
-//! from its vendor with the sign-in the agent keeps here where it has none (Gemini CLI, Kimi
-//! Code, Droid, Qoder). Only agents that are registered and on a card of the crew are read;
-//! nothing runs otherwise. An agent with readings is scheduled as an account is: a limit
+//! from its vendor with the sign-in the agent keeps here where it has none (Kimi Code, Droid,
+//! Qoder). Gemini CLI is never read: Google's terms forbid other software its sign-in. Only
+//! agents that are registered and on a card of the crew are read; nothing runs otherwise. An agent with readings is scheduled as an account is: a limit
 //! reached rests it until the window resets.
 
 pub(super) mod agy;

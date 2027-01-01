@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
 import type { MockCodexCase } from '@/ipc/mock/codex/cases';
 import type { MockEngineCase } from '@/ipc/mock/engines';
-import type { TeamMemberRef } from '@/ipc/types';
+import type { ClaudeEngine, TeamMemberRef } from '@/ipc/types';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { workerKey } from '../model/workers';
@@ -26,7 +26,7 @@ const WORKERS: readonly TeamMemberRef[] = [
 ];
 const NOTHING = '沒有要做的';
 
-function open(claude: MockEngineCase, codex: MockCodexCase) {
+function open(claude: MockEngineCase, codex: MockCodexCase, engine: ClaudeEngine = 'cli') {
   const connection = createMockConnection({ live: false, latency: 0 });
   connection.scenarios.engines(2, claude);
   connection.scenarios.codex.play(2, codex);
@@ -35,7 +35,7 @@ function open(claude: MockEngineCase, codex: MockCodexCase) {
     <ul>
       {WORKERS.map((worker) => (
         <li key={workerKey(worker)}>
-          <EngineFixButton worker={worker} engine="cli" onDone={onDone} fallback={NOTHING} />
+          <EngineFixButton worker={worker} engine={engine} onDone={onDone} fallback={NOTHING} />
         </li>
       ))}
     </ul>,
@@ -55,9 +55,21 @@ describe('what to do before a member can work', () => {
     ['nobody signed in to Codex yet', 'cliOnly', 'signedOut', [NOTHING, '登入 Codex', '', '']],
     ['Codex came without its sign-in', 'cliOnly', 'leftBehind', [NOTHING, '登入 Codex', '', '']],
     ['neither is signed in', 'cliEnded', 'ended', ['登入 CLI', '登入 Codex', '', '']],
+    ['both work with an API', 'cliApi', 'signedInKey', [NOTHING, NOTHING, '', '']],
+    ['a terminal alone has Claude’s key', 'cliTerminal', 'signedIn', ['登入 CLI', NOTHING, '', '']],
+    ['Claude Desktop alone has an API', 'desktopApi', 'signedIn', ['登入 CLI', NOTHING, '', '']],
   ])('is each agent’s own where %s', async (_, claude, codex, words) => {
     open(claude, codex);
     await waitFor(() => expect(said()).toEqual(words));
+  });
+
+  it.each<[MockEngineCase, string]>([
+    ['nobody', '開桌面版登入'],
+    // Somebody is signed in there already.
+    ['desktopApi', '開啟桌面版'],
+  ])('opens Claude Desktop where a card works with that: %s', async (claude, words) => {
+    open(claude, 'signedIn', 'desktop');
+    await waitFor(() => expect(said()).toEqual([words, NOTHING, '', '']));
   });
 
   it('is done for its Codex once that is signed in', async () => {

@@ -9,7 +9,6 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { patchChat, showChat } from '@/features/claudeChat/chatTestKit';
 import { forgetFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
 import { providerToStart, rememberProvider } from '@/features/claudeChat/prefs/startProvider';
-import { keepLink, useSubSessionStore } from '@/features/claudeChat/subSession/subSessionStore';
 import { holdChatHost, resetChatHosts } from '@/features/terminal/chatHosts';
 import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { TerminalArea } from '@/features/terminal/TerminalArea';
@@ -141,23 +140,26 @@ describe('a sub-session with the other agent', () => {
   const CLAUDES = { title: WITH_CLAUDE, session: personalConversation(1), name: 'Claude' };
   const CODEXS = { title: WITH_CODEX, session: personalConversation(10), name: 'Codex' };
 
-  afterEach(() => useSubSessionStore.setState({ links: {} }));
-
   it.each([
     ['Claude', CLAUDES, CODEXS],
     ['Codex', CODEXS, CLAUDES],
   ])(
     'stands under the conversation that started it, by its own mark: one of %s',
     async (_, parent, child) => {
-      const { tree, unmount } = await show({ hasCodex: true });
+      const { connection, tree, unmount } = await show({ hasCodex: true });
       await rowOf(tree, child.title);
-      act(() => keepLink(child.session, { parent: parent.session, title: child.title, at: 1 }));
+      const { session, title } = child;
+      const link = { instance: ids.personal, session, parent: parent.session, title };
+      await act(() => connection.client.call('conversations.link', link));
+      const level = async (title: string) =>
+        Number((await rowOf(tree, title)).getAttribute('aria-level'));
+      await waitFor(async () =>
+        expect(await level(child.title)).toBe((await level(parent.title)) + 1),
+      );
       const above = await rowOf(tree, parent.title);
       const under = await rowOf(tree, child.title);
       const rows = tree.getAllByRole('row');
       expect(rows.indexOf(under)).toBe(rows.indexOf(above) + 1);
-      const level = (row: HTMLElement) => Number(row.getAttribute('aria-level'));
-      expect(level(under)).toBe(level(above) + 1);
       for (const [row, { title, name }] of [
         [above, parent],
         [under, child],
@@ -244,9 +246,9 @@ describe('one that goes on in a terminal beside its chat', () => {
   const APP = '/Users/me/Developer/app';
   const TREE = `${APP}/.claude/worktrees/fix`;
 
-  /** Its terminal, working in a worktree of the project, beside its chat. */
-  async function goOn(connection?: Parameters<typeof show>[1]) {
-    const shown = await show({ hasCodex: true }, connection);
+  /** Its terminal, working in a worktree of the project, beside its chat; the row is of both. */
+  async function goOn() {
+    const shown = await show({ hasCodex: true });
     await shown.user.click(await shown.tree.findByText(WITH_CODEX));
     await waitFor(() => expect(tabs()).toHaveLength(1));
     const session = tabs()[0]?.resume ?? '';
@@ -255,20 +257,18 @@ describe('one that goes on in a terminal beside its chat', () => {
         continues: { provider: 'codex', session, folder: TREE },
       });
     });
-    const row = await shown.tree.findByRole('row', { name: /^終端機/ });
-    return { ...shown, session, row };
+    return { ...shown, session, row: await rowOf(shown.tree, WITH_CODEX) };
   }
 
-  it('has the folder it works in to copy, and nothing that is the conversation’s own', async () => {
-    const connection = createMockConnection({ live: false, latency: 0, sampleConversations: true });
-    const copyText = vi.spyOn(connection.host, 'copyText').mockResolvedValue();
-    const { user, row, menuOf, unmount } = await goOn(connection);
+  it('is on screen as the conversation, whose own row and menu it has', async () => {
+    const { tree, row, menuOf, unmount } = await goOn();
+    expect(tree.queryByRole('row', { name: /^終端機/ })).toBeNull();
+    expect(row).toHaveAttribute('data-current', 'true');
+    expect(said(row).slice(0, 2)).toEqual([WITH_CODEX, 'Codex']);
     const menu = await menuOf(row);
     for (const name of ['重新命名', '複製工作階段 ID', /^刪除對話/]) {
-      expect(menu.queryByRole('menuitem', { name })).toBeNull();
+      expect(menu.getByRole('menuitem', { name })).toBeInTheDocument();
     }
-    await user.click(menu.getByRole('menuitem', { name: '複製資料夾路徑' }));
-    expect(copyText).toHaveBeenCalledWith(TREE);
     unmount();
   });
 

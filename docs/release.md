@@ -185,6 +185,12 @@ CM_SIGN_IDENTITY="<Apple Development 憑證的 SHA-1>" ./release.sh <版本> --p
 
 `--check` 只檢查這台 Mac 能不能發版：逐項列出缺的工具、憑證、公證設定檔、發行金鑰與 Windows 的材料（`scripts/release/preflight.sh`；`gh` 登入的帳號不在〈金鑰與身分〉的允許清單裡時另外提醒），齊全時以 0 結束，缺東西時以 1 結束，什麼都不建置、不改。
 
+它另外說兩句，都不算缺東西：帳號的 Codex 比官方最新的舊幾天（`scripts/codex/bump.py --behind`），和帳號的 agy 是哪一版（`scripts/agy/pin.py`）。Codex 換版本照 `docs/codex.md`〈跟著官方換版本〉。agy 還沒有這樣的程式，要自己做：
+
+1. 改 `crates/cm-instance/src/agy/release.rs`（舊的那一版還能用就加進 `EARLIER`），和 `THIRD-PARTY-NOTICES.md` 裡它的那一節。
+2. 用新版跑離線試驗台的全部場景，`--compare` 列出新舊兩版說的有什麼不同（`docs/agy.md`〈離線試驗台〉）。
+3. **重看移除的名單**（`crates/cm-instance/src/agy/remove.sh`）：新版可能寫出沒看過的檔案。試驗台說出的每個陌生名字，都要決定移除時怎麼辦、帳號副本帶不帶（`crates/cm-instance/assets/cm-archive-copy.py`）。
+
 ### 預設：建置、簽章、公證、檢查（不上傳）
 
 1. 算出新版本（不能比目前的舊；等於目前版本時不改版本號），改 `Cargo.toml` 與 `package.json`，`cargo update --workspace --offline` 更新 `Cargo.lock`。
@@ -497,7 +503,7 @@ git 一律在隔離的環境執行：`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG
 
 **`THIRD-PARTY-LICENSES.txt`**（約 2.9 MB）：`scripts/release/licenses.py generate`，只用 Python 標準函式庫、離線執行。
 
-- 內容：Claude Manager 的 `LICENSE`、`NOTICE`；QEMU 與兩個平台連結進它的一切（見下）；Rust 標準函式庫（工具鏈的 `COPYRIGHT-library.html`）與 musl libc（Zig 所附 musl 原始碼的 `COPYRIGHT`）；每個出貨程式所含的 Rust crate；介面在執行時用到的 npm 套件；最後是不在 App 裡、由帳號的 Linux 自己下載的 Codex（照 `THIRD-PARTY-NOTICES.md` 裡的那一節）。每一項寫名稱、版本、授權（SPDX）與來源，以及套件本身帶的授權與 notice 檔（含它的版權行）；沒有這種檔案的套件，附上它的作者與 `scripts/release/license-texts/` 裡該授權的標準全文。多個套件一字不差的全文只印一次，放在檔案最後的 Shared texts。
+- 內容：Claude Manager 的 `LICENSE`、`NOTICE`；QEMU 與兩個平台連結進它的一切（見下）；Rust 標準函式庫（工具鏈的 `COPYRIGHT-library.html`）與 musl libc（Zig 所附 musl 原始碼的 `COPYRIGHT`）；每個出貨程式所含的 Rust crate；介面在執行時用到的 npm 套件；最後是不在 App 裡、由帳號的 Linux 自己下載的 Codex 與 Google 的 Antigravity CLI（照 `THIRD-PARTY-NOTICES.md` 裡的那兩節；Antigravity 不是自由軟體，沒有可轉載的授權全文，只寫明是誰的、從哪裡下載；那一節的版本和 `release.rs` 不同就停下）。每一項寫名稱、版本、授權（SPDX）與來源，以及套件本身帶的授權與 notice 檔（含它的版權行）；沒有這種檔案的套件，附上它的作者與 `scripts/release/license-texts/` 裡該授權的標準全文。多個套件一字不差的全文只印一次，放在檔案最後的 Shared texts。
 - Rust 的範圍：`cargo tree --frozen -e normal,build` 照實際的目標與 feature 列出（`licenses.py` 的 `BUILDS`）：macOS 的 `cm-cli`、`cm-daemon`、`cm-hostctl`、`cm-plugin-host`、`cm-plugin-cli`、`cm-vmhelper`（`helper`）、`cm-desktop`（`tauri/custom-protocol`）；Windows 的 `cm-cli`、`cm-desktop`、`cm-daemon`、`cm-hostctl`、`cm-plugin-host`、`cm-plugin-cli`、`cm-runtime-service`；兩種 Linux（musl）的 `cm-guest-bridge`（`guest`）與 `cm-desktop-display`。包含 build script 與 procedural macro 用的 crate，不含 workspace 自己的 crate；`vendor/russh` 照列。`test_licenses.py` 檢查 `BUILDS` 與 `release.sh`、`justfile`、`vm-assets.sh`、`package.py` 實際建的一致。
 - QEMU 的範圍（`scripts/release/qemu_licenses.py`）：QEMU 本身（`LICENSE`、`COPYING`、`COPYING.LIB`）、libfdt（dtc）、keycodemapdb、glib、gvdb、pcre2、proxy-libintl、libffi、pixman、zlib，全文逐字取自 `qemu_source.py` 快取裡核對過的原始碼（`--qemu-cache`，預設 `target/qemu-source`；只讀快取、不連網，缺檔或雜湊不符就停下）；另加 Windows 版靜態連結的 mingw-w64 與 GCC 執行階段，全文在 `scripts/release/license-texts/qemu/`（mingw-w64 的取自鎖檔版本的 Homebrew mingw-w64，`test_qemu_licenses.py` 在有安裝時比對）。`stage-binaries.sh` 先以 `qemu_source.py fetch` 補齊快取（第一次要連網），`release.sh` 用組原始碼封存時的同一份快取。QEMU 鎖檔或 wrap 多了 `COMPONENTS` 沒列的元件時會停下。
 - npm 的範圍：從 `apps/desktop/package.json` 的 `dependencies` 出發，沿著各套件的 `dependencies`、已安裝的 `optionalDependencies` 與非選用的 `peerDependencies`，以 Node 的解析方式走 `node_modules`（pnpm 的連結）。
@@ -608,6 +614,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | `python3 -I -m unittest discover -s scripts/release -p 'test_mac_release.py'` | 以替身 `xcrun`（notarytool、stapler）、`spctl`、`security` 與建置工具跑 `macos.sh`：照舊的路徑等 Apple、staple、要求票證與 `Notarized Developer ID`，不另外送件；`--without-notarization` 接受這個 team 尚未或已經公證的 Developer ID，其他判定（沒有簽章、別的 team、Apple Development）停下、演練列為「a real run stops here」；zip 只送一次、不帶 `--wait`、不 staple、記下送件，已公證或演練時不送；沒有認證或上傳失敗只警告，但缺 Developer ID 憑證照樣停下；建置與沿用的檔案走同一段檢查；說明在最新版是 0.1.58 以前時加上重新安裝的提醒（每種語言、只加一次、沒有說明時三種語言都有），之後的版本照原樣 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_kit.py'` | `kit.sh`（〈兩人發版〉）：用 OpenSSL 產生的假憑證（team `6ZFGXDJSXR`）與臨時鑰匙圈，`notarytool` 與 `release.sh` 用替身，結束時還原鑰匙圈搜尋清單並刪除臨時鑰匙圈，不碰登入鑰匙圈。匯出的映像、輸出與 `kit.json` 裡沒有密碼與金鑰內容；匯入到另一個鑰匙圈與發行資料夾後身分、檔案、權限、公證 profile 都對；密碼錯誤時什麼都不變；已有不同檔案時在任何改動之前停下；不覆蓋已存在的輸出；拒絕太短的密碼與以參數傳入的密碼；有兩個身分時要求指定 |
 | `python3 -I -B -m unittest discover -s scripts/codex -p 'test_*.py'` | 換 Codex 版本的程式（`docs/codex.md`〈跟著官方換版本〉），離線，不需要官方的程式：下載核對（大小、SHA-256、兩種壓縮裡的東西相同）；兩份協定的比較；從原始碼找出我們用到的方法、欄位與設定；少了一項時什麼都不寫；`release.rs` 照原樣重寫；每個場景都說它看什麼、哪些檔案靠它，而且那些檔案都在；現在的原始碼用到的，寫死的那一版都有 |
+| `python3 -I -B -m unittest discover -s scripts/agy -p 'test_*.py'` | Antigravity 的離線試驗台（`docs/agy.md`〈離線試驗台〉），不需要官方的程式：下載核對、斷了接著來、不對就刪掉；`release.rs` 裡釘住的版本讀得到；移除的名單認得每個名字，沒看過的名字會說出來；名單上的對話和 agy 自己的檔案，帳號副本也不帶；樣本去掉每次不同的東西；每個場景都說它看什麼、哪些檔案靠它，錯一次再跑、錯兩次才算；隔間沒有網路 |
 
 發布流程的演練不寫入 GitHub、不用正式金鑰，也不需要真的建置：
 

@@ -43,6 +43,21 @@ fn a_warning_stands_in_the_conversation_once() {
     assert_eq!(warnings(&bed), [IGNORED, "The disk is nearly full."]);
 }
 
+/// The same but for the address of the service is the same.
+#[test]
+fn a_warning_that_names_the_service_stands_there_once_and_without_it() {
+    let said =
+        "Falling back from WebSockets to HTTPS transport. unexpected status 404 Not Found: no";
+    let mut bed = Bed::open();
+    for asked in [
+        "ws://127.0.0.1:8123/v1/responses",
+        "wss://gateway.example/v1/responses",
+    ] {
+        warn(&mut bed, MAIN, &format!("{said}, url: {asked}"));
+    }
+    assert_eq!(warnings(&bed), [said]);
+}
+
 /// Some come before the answer that opens the conversation.
 #[test]
 fn a_warning_from_before_it_was_open_is_not_lost() {

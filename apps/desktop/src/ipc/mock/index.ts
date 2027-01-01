@@ -1,11 +1,13 @@
 import { isWithin } from '@/lib/paths';
-import type { DaemonClient, TerminalHandlers } from '../client';
+import type { DaemonClient, OpenTerminal, TerminalHandlers } from '../client';
 import { provideDesktopApp } from '../desktopApp';
 import { apiError, DaemonError } from '../errors';
 import type { MethodName, Methods, ParamsOf, ResultOf } from '../methods';
-import type { ApiError, AttachParams, SessionInfo } from '../types';
+import type { ApiError, SessionInfo } from '../types';
 import { MockArchives } from './accountArchives';
 import { MockQuotas } from './accountQuota';
+import { MockAgy } from './agy/mockAgy';
+import { agyInTerminal } from './agyInTerminal';
 import { MockAppLocation } from './appLocation';
 import { AppStreams } from './appStreams';
 import { MockAuth } from './auth/mockAuth';
@@ -196,8 +198,12 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   const archives = new MockArchives(runtime);
   const sharePages = new MockSharePages(runtime, () => auth.status(), sharePagesMode());
   const remote = new MockRemote(runtime, () => auth.status(), phoneRemoteFromUrl());
-  const openSession = (params: AttachParams, terminalHandlers: TerminalHandlers) =>
-    attachTerminal(runtime, lifecycle, worktrees, params, terminalHandlers);
+  const takeForTerminal = agyInTerminal(
+    () => tabChats,
+    () => chatHosts,
+  );
+  const openSession = (params: OpenTerminal, terminalHandlers: TerminalHandlers) =>
+    attachTerminal(runtime, lifecycle, worktrees, params, terminalHandlers, takeForTerminal);
   const chatHosts = new MockChatHosts(runtime, openSession, () => host.appVersion);
   const phoneTerminals = new MockPhoneTerminals(
     runtime,
@@ -229,6 +235,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
       crewOf(runtime).readCodex(instance);
     },
   });
+  const agy = new MockAgy({ runtime, startAccount });
   const claudeModels = new MockClaudeModels(runtime, engines);
   const tabChats = new MockTabChats({
     runtime,
@@ -238,7 +245,15 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     engines,
     models: claudeModels,
     startAccount,
-    codexRefusal: (instance) => codex.chatRefusal(instance),
+    agentRefusal: (provider, instance) =>
+      provider === 'antigravity' ? agy.chatRefusal(instance) : codex.chatRefusal(instance),
+    folderRefusal: (provider, start) =>
+      provider === 'antigravity' ? agy.folderRefusal(start) : null,
+    chatLimit: (provider, instance) =>
+      provider === 'antigravity' ? agy.chatLimit(instance) : null,
+    turnFailed: (provider, instance, cause) => {
+      if (provider === 'antigravity') agy.turnFailed(instance, cause);
+    },
     codexPast: () => codex.past,
     onSessionEnd: (listener) => void lifecycle.onSessionEnd(listener),
   });
@@ -343,6 +358,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   } as Partial<Record<MethodName, AnyHandler>>;
   Object.assign(handlers, phoneChats.handlers({ ...handlers }));
   Object.assign(handlers, pluginChats.handlers({ ...handlers }));
+  Object.assign(handlers, agy.handlers({ ...handlers }));
   const leadChats = leadChatsOf(runtime);
   Object.assign(handlers, leadChats.handlers({ ...handlers }));
   Object.assign(handlers, toolRuns.handlers({ ...handlers }));
@@ -442,6 +458,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     disks,
     codex,
     quotas,
+    agy,
   );
   const scene = disksFromUrl();
   if (scene) disks.play(scene, lifecycle);

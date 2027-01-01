@@ -69,11 +69,11 @@ pub(crate) fn check_card(given: &Granted, ask: &CardAsk) -> Result<(), ApiError>
 }
 
 /// Whether the words and pictures of whoever holds this session's phone may go to `provider`. One
-/// not given `codex` told them, before the first message, that Claude is who gets those, and shows
-/// no conversation to be with another. `inTerminal` tells such an app only that this is done at
+/// that does not know it told them, before the first message, that Claude is who gets those, or
+/// that it cannot say who. `inTerminal` tells such an app only that this is done at
 /// the computer, which every one of them says of it: the conversation is in no terminal.
 pub(crate) fn check_reader(given: &Granted, provider: Provider) -> Result<(), ApiError> {
-    if provider.is_claude() || knows_codex(given) {
+    if given.knows(cm_proto::provider::wire(provider)) {
         Ok(())
     } else {
         Err(ApiError::Busy {
@@ -147,11 +147,11 @@ fn capability_word(capability: Capability) -> &'static str {
 }
 
 /// A message a phone sends to a conversation with `provider`, or starts or takes one up with.
-/// Codex has no screens of its own here: what is no command of the app's it takes for words.
+/// Another than Claude has no screens of its own here: what is no command of the app's it takes for words.
 pub(crate) fn check_message(provider: Provider, text: &str) -> Result<(), ApiError> {
     match provider {
         Provider::Claude => check_slash(text),
-        Provider::Codex => Ok(()),
+        Provider::Codex | Provider::Antigravity => Ok(()),
     }
 }
 

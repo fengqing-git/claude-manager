@@ -14,6 +14,7 @@ import type {
 import { triedAgainAt } from '../model/goalWait';
 import { isSetAside } from '../model/landing';
 import { pluginName } from '../model/plugins';
+import type { SignInTrouble } from '../model/signIns';
 import {
   type Clock,
   fullName,
@@ -25,18 +26,23 @@ import {
 } from '../model/words';
 import { plainName, providerOfWorker, workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
+import { useLeadTrouble } from './useLeadTrouble';
 
 /** What runs a goal's conversation where `lead` leads it: Claude Code unless it is known not to. */
 export function leadProgram(lead: TeamMemberName | undefined): string {
   return programName(lead && providerOfWorker(lead.worker));
 }
 
-/** Why no lead runs a goal now; `pausedBy` is the plugin that paused all work, if one did. */
+/**
+ * Why no lead runs a goal now; `pausedBy` is the plugin that paused all work, if one did, and
+ * `trouble` what its lead's sign-in comes to.
+ */
 export function goalWaitWords(
   waiting: CrewGoalWaiting | undefined,
   clock: Clock,
   t: TFunction,
   pausedBy?: PluginActor,
+  trouble?: SignInTrouble,
 ): string {
   const name = waiting?.worker?.name ?? t('crew.lead.name');
   const agent = waiting?.worker ? fullName(t, waiting.worker) : name;
@@ -48,7 +54,7 @@ export function goalWaitWords(
     case 'resting':
       return restWords(t, waiting.until, clock, name);
     case 'signed_out':
-      return problemWords(t, 'signed_out', agent);
+      return problemWords(t, 'signed_out', agent, trouble);
     case 'needs_authorization':
       return problemWords(t, 'needs_authorization', agent);
     case 'held':
@@ -142,9 +148,11 @@ export function useGoalWords(): (goal: CrewGoal) => StateWords {
   const { t } = useTranslation();
   const { clock } = useWhen();
   const { data: pause } = useCrewPause();
+  const troubleOf = useLeadTrouble();
   return (goal) => {
     if (goal.state === 'waiting') {
-      return { text: goalWaitWords(goal.waiting, clock, t, pause?.plugin), tone: 'rest' };
+      const text = goalWaitWords(goal.waiting, clock, t, pause?.plugin, troubleOf(goal));
+      return { text, tone: 'rest' };
     }
     if (goal.menuSince !== undefined) return { text: t('crew.goals.menu'), tone: 'you' };
     const { needsYou, working, forLead, waiting, unlanded } = goal.counts;

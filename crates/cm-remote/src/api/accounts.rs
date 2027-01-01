@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::codec::{DecodeError, PhoneRequest, parse};
 use super::codex::AccountCodex;
 use super::computer::{AccountState, ChatStartBlock, ComputerPlatform};
+use super::providers::ProviderSummary;
 use super::quota::AccountQuota;
 
 /// `accounts.overview`: every account with how it stands, and the computer.
@@ -161,6 +162,10 @@ pub struct AccountSummary {
     /// none, and from an older computer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub codex: Option<AccountCodex>,
+    /// Its other agents, each apart from everything above. Empty, and left out, when it has none,
+    /// and from an older computer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<ProviderSummary>,
 }
 
 /// Where the account's Linux stands.

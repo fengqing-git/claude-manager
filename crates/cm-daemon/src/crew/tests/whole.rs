@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::fixture;
 use crate::crew::engine::{End, Input, Output, Start};
-use crate::crew::lead_port::{CrewForLead, LeadUpdate};
+use crate::crew::lead_port::{CrewForLead, LeadChoice, LeadUpdate};
 
 #[tokio::test(start_paused = true)]
 async fn after_a_restart_what_worked_goes_on_in_its_conversation() {
@@ -261,12 +261,17 @@ async fn the_lead_step_keeps_what_a_goal_shows() {
     assert_eq!(goal.lead.unwrap().name, "Boss");
     let known = CrewForLead::goal(fixture.crew.as_ref(), &fixture.goal).unwrap();
     assert_eq!(known.lead, Some(boss.clone()));
-    assert_eq!(fixture.crew.resting(&boss, None), None);
-    fixture.crew.observed(&boss, None, None, None);
+    assert_eq!(fixture.crew.resting(&boss, LeadChoice::default()), None);
+    fixture
+        .crew
+        .observed(&boss, LeadChoice::default(), None, None);
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(fixture.crew.resting(&boss, None), Some(None));
+    assert_eq!(
+        fixture.crew.resting(&boss, LeadChoice::default()),
+        Some(None)
+    );
     fixture.crew.end_rest(boss.clone().into()).await.unwrap();
-    assert_eq!(fixture.crew.resting(&boss, None), None);
+    assert_eq!(fixture.crew.resting(&boss, LeadChoice::default()), None);
     let leads = fixture.crew.leads(&fixture.project);
     assert_eq!(leads.len(), 1);
     let brief = fixture.crew.brief(&fixture.goal);

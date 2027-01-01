@@ -137,6 +137,7 @@
       "why": {
         "trust_prompt": "Claude Code 在問要不要信任這個資料夾，Claude Manager 沒能替你回答。",
         "code_mode": "Claude Code 在問要不要開啟 Code Mode。先在{name}的對話裡回答一次，再試一次。",
+        "api_key": "Claude Code 在問要不要使用設好的 API 金鑰。先在{name}的對話裡選一次 Yes，再試一次。",
         "timed_out": "{program} 啟動後太久沒有準備好。",
         "gone": "{name}已經不在了。",
         "wider_folder": "專案在更大的共用資料夾裡面，要你同意才給。",
@@ -765,6 +766,12 @@
       "restingUntilNamed": "{name}休息到 {time}",
       "problem": {
         "signed_out": "要重新登入",
+        "desktop_api": "只在桌面版用 API 登入",
+        "terminal_api": "只在終端機裡用 API 登入",
+        "terminal_token": "只在終端機裡用長期權杖登入",
+        "refused": "登入沒通過",
+        "refused_key": "金鑰沒有被接受",
+        "refused_token": "長期權杖沒有被接受",
         "needs_authorization": "要授權一次",
         "program_missing": "找不到程式",
         "version_not_allowed": "組織不允許這個版本",
@@ -774,11 +781,24 @@
       },
       "problemNamed": {
         "signed_out": "{name}要重新登入",
+        "desktop_api": "{name}在桌面版用 API 登入，協作用不了",
+        "terminal_api": "{name}只在終端機裡用 API 登入，協作讀不到",
+        "terminal_token": "{name}只在終端機裡用長期權杖登入，協作讀不到",
+        "refused": "{name}的登入沒通過",
+        "refused_key": "{name}的金鑰沒有被接受",
+        "refused_token": "{name}的長期權杖沒有被接受",
         "needs_authorization": "{name}要授權一次",
         "program_missing": "找不到{name}的程式",
         "version_not_allowed": "組織不允許{name}用這個版本",
         "cannot_start": "{name}啟動不了",
         "plain": "{name}現在不能用"
+      },
+      "startFirst": "如果已經在 settings.json 裡設好金鑰，先啟動這個帳號，就會重新讀取。",
+      "mend": {
+        "api": "請檢查 ~/.claude/settings.json 或環境變數裡的金鑰和閘道網址。",
+        "token": "請檢查 ~/.claude/settings.json 或環境變數裡的權杖，過期了就換一個新的。",
+        "service": "請檢查 ~/.codex 裡 config.toml 或 auth.json 寫的金鑰。",
+        "signedInKey": "請在帳號設定裡登出 Codex，再用 ChatGPT 帳號或新的金鑰登入。"
       },
       "whose": "{name}的 {provider}"
     },

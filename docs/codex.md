@@ -1,23 +1,23 @@
 # Codex：和 Claude 在同一個帳號
 
-一個帳號的 Linux 最多有一個 Claude、一個 Codex（OpenAI 的），至少要有一個；要第二個 Claude 或 Codex，就另開帳號。兩家在同一個 Linux 裡，登入、版本、模型、額度與對話各自分開。登記在這台電腦上的 agent 是另一回事（`docs/delegation.md`〈這台電腦上的 agent〉），那裡的 Codex 照舊。
+一個帳號的 Linux 最多有一個 Claude、一個 Codex（OpenAI 的）、一個 Antigravity（Google 的，自己的部分見 `docs/agy.md`），至少要有一個；要第二個一樣的，就另開帳號。幾家在同一個 Linux 裡，登入、版本、模型、額度與對話各自分開。登記在這台電腦上的 agent 是另一回事（`docs/delegation.md`〈這台電腦上的 agent〉），那裡的 Codex 照舊。
 
-現在有的是兩家共用的底（一段對話是哪一家、由誰來跑，和協定、資料庫要用的型別）、帳號的 Codex 本身（裝好、啟動它的服務、登入、讀模型與額度、加入與移除），一段對話怎麼跑，以及協作裡當成員與駕駛員（`docs/crew.md`〈帳號的 Codex〉）。還沒有的見〈還沒有的〉。
+現在有的是各家共用的底（一段對話是哪一家、由誰來跑，和協定、資料庫要用的型別）、帳號的 Codex 本身（裝好、啟動它的服務、登入、讀模型與額度、加入與移除），一段對話怎麼跑，以及協作裡當成員與駕駛員（`docs/crew.md`〈帳號的 Codex〉）。還沒有的見〈還沒有的〉。
 
 ## 帳號有哪一家
 
-- `Instance.hasClaude`、`Instance.hasCodex`（資料庫的 `instances.has_claude`、`has_codex`）：至少一個是 `true`，`instance.create` 與資料庫的 `CHECK` 都不收兩個都沒有的。以前的帳號都只有 Claude。
+- `Instance.hasClaude`、`Instance.hasCodex`、`Instance.hasAntigravity`（資料庫的 `instances.has_claude`、`has_codex`、`has_antigravity`）：至少一個是 `true`，`instance.create` 與資料庫的 `CHECK` 都不收一個都沒有的。以前的帳號都只有 Claude。
 - 帳號只說有沒有，不說「現在用哪一家」：那是每段對話自己的事。
-- 說 Claude 的欄位不放 Codex 的：`signedInAs`（會拿去比對團隊納管的席位）、`engines`（Claude Code 的兩個登入）、`fiveHour`／`weekly` 與 `team_quota`（協作照它決定派不派工給帳號的 Claude）。Codex 的只放在 `InstanceStatus.codex` 與 `InstanceQuota.codex`（`docs/protocol.md`〈Claude 與 Codex〉）。
+- 說 Claude 的欄位不放 Codex 的：`signedInAs`（會拿去比對團隊納管的席位）、`engines`（Claude Code 的兩個登入）、`fiveHour`／`weekly` 與 `team_quota`（協作照它決定派不派工給帳號的 Claude）。Codex 的只放在 `InstanceStatus.codex` 與 `InstanceQuota.codex`，Antigravity 的在這兩處的 `providers`（`docs/protocol.md`〈帳號有哪幾家〉）。
 - 協定與資料庫都不帶 Codex 的權杖；登入頁的網址不寫進 log。
 
 ### 只有 Codex 的帳號
 
-新增時只選 Codex，或從兩家都有的帳號移除 Claude。和有 Claude 的帳號差在這裡，其他都一樣：
+新增時只選 Codex，或從 Claude 與 Codex 都有的帳號移除 Claude。和有 Claude 的帳號差在這裡，其他都一樣：
 
 | 什麼 | 只有 Codex 時 |
 |---|---|
-| 名字 | 指令、`ssh` 的主機名、錯誤與 `cm` 印的表都寫 `codexN`（`Instance::command()`）。兩家都有的帳號一個名字時寫 `claudeN`，兩個指令都能用。連線用的檔案與主機金鑰一直照 `claudeN` 記，加入或移除哪一家都不必搬 |
+| 名字 | 指令、`ssh` 的主機名、錯誤與 `cm` 印的表都寫 `codexN`（`Instance::command()`）。不只一家的帳號只寫得下一個名字時，寫第一家的（次序是 Claude、Codex、Antigravity），每一家的指令都能用。連線用的檔案與主機金鑰一直照 `claudeN` 記，加入或移除哪一家都不必搬 |
 | 開機與安裝 | 系統與套件，接著是 Codex；沒有一步是 Claude 的（`docs/instance.md`〈沒有 Claude 的帳號〉） |
 | 沒說哪一家的新對話、新專案的駕駛員 | 是 Codex |
 | 代理的出口 | 一般網站看到的那一個，不問 `claude.ai`（`docs/proxies.md`〈以 Claude 看到的出口為準〉） |
@@ -67,9 +67,11 @@ Codex 與它的服務說的話可能引到使用者設定裡的一行，所以�
 進度在 `InstanceStatus.codex.signingIn`：
 
 1. 帳號不准啟動的，馬上回錯誤；其他的馬上回 `starting`，需要時在背後啟動 Linux、等 Codex 能用。
-2. 輪到人登入時是 `waiting`。這段時間 Linux 不會因為閒置而停。
-3. 官方說成了，就讀是誰；`signIn` 變成 `signedIn` 和拿掉 `signingIn` 是同一次狀態更新。
-4. 沒成就停在 `failed`，直到再登入一次、按取消，或在別處登入成功。
+2. 請官方開始以前，再問一次登入會送到哪裡（`look::destination`；`config/read`、`account/read` 和 `getAuthStatus` 同時問，最多等 3 秒）：畫面看到的可能是改 `config.toml` 以前的樣子，這時登入了，那份登入會送到那個服務去。是的話不開始，也不算失敗：拿掉 `signingIn`，`signIn` 同時變成自己設的服務（`isOwnService`），畫面照它說明。問不到就照常開始。
+   有兩種情形登入照常進行，但 ChatGPT 的登入權杖會送到 OpenAI 以外的網址（0.180.0 實測），這時 `goesElsewhere` 是 `true`，畫面在旁邊提醒，不說是哪個網址：`config.toml` 用 `openai_base_url` 替 OpenAI 自己的服務換了網址；或 `model_provider` 指的服務寫了 `requires_openai_auth`，自己卻沒有能用的金鑰。
+3. 輪到人登入時是 `waiting`。這段時間 Linux 不會因為閒置而停。
+4. 官方說成了，就讀是誰；`signIn` 變成 `signedIn` 和拿掉 `signingIn` 是同一次狀態更新。
+5. 沒成就停在 `failed`，直到再登入一次、按取消，或在別處登入成功。
 
 | 沒成的原因 | 錯誤碼 |
 |---|---|
@@ -81,6 +83,9 @@ Codex 與它的服務說的話可能引到使用者設定裡的一行，所以�
 - 取消不算失敗，馬上就不顯示。再按一次登入會取代正在進行的那一次，`startedAt` 跟著變。Linux 停了或 daemon 重新啟動時，進行中的登入就沒了，也不顯示失敗。
 - 登入一結束，不管是取消、沒成、登入好了、換成另一次還是 Codex 被移除，還在等 Google Chrome 打開的登入頁就跟著拿掉：之後為了別的事打開瀏覽器，不會冒出一頁用不了的登入頁。Chrome 已經開著的那一頁不動，留給使用者自己關。
 - 使用者在帳號的終端機自己打 `codex login` 時，沒有誰會通知 daemon。所以 Linux 裡有程式要開 OpenAI 的授權頁時，接下來十分鐘每 5 秒看一次是誰登入了。自己打 `codex logout` 則要等服務下次重新啟動才看得到。
+- **自己設的服務**：`config.toml` 的 `model_provider` 指到自己的服務（中轉閘道多半這樣設）、Bedrock 或這台電腦上的模型時，官方說沒有帳號、也不需要登入（`requiresOpenaiAuth: false`），對話照常能開。這算「用 API 登入」（`isKey` 加上 `isOwnService`），登入畫面不再要求登入，也沒有「登出」：要換回 ChatGPT，先拿掉 `model_provider`（或下面說的 `openai_base_url`）。服務設了 `requires_openai_auth = true` 時官方照樣說要登入，但它自己有金鑰（`env_key` 或 `experimental_bearer_token`）就先用那一把，對話也能開，所以同樣算自己設的服務；它自己沒有金鑰、Codex 是用 API 金鑰登入的，送過去的就是那一把，也算。兩樣都沒有才要登入。只用 `openai_base_url` 換掉 OpenAI 網址的，官方仍然叫它 `openai`、照樣說要登入；Codex 是用 API 金鑰登入、網址又不是 OpenAI 的，那一把就是送到那裡去，也算。空的，或 `openai.com`、`chatgpt.com` 底下的 `https` 網址，都算 OpenAI 自己的（官方 0.180.0 內建的是 `https://api.openai.com/v1`、`https://chatgpt.com/backend-api/codex` 和各自的 `gov.`）。用 ChatGPT 登入的不受 `openai_base_url` 影響，照樣顯示那個帳號。金鑰被拒時請人檢查金鑰，不叫人登入 ChatGPT：登入了，那份登入會送到這個服務去。改了 `config.toml`，執行中的服務馬上照新的，不用重新啟動帳號。官方報錯與警告的原文帶著服務的網址，顯示、保存與寫 log 以前先拿掉（`cm_chat::codex::without_address`），原文裡再提到同一個主機的也拿掉。MCP 工具報錯是工具自己的話，裡面可能有要人打開的網頁（例如 -32042 先登入），所以走較窄的 `without_address_in_answer`：只憑前面寫著 `url` 不拿掉，連不上的、帶著金鑰的、看起來像服務的照樣拿掉。`elicitations` 裡的 `url` 就是給人打開的，讀得出來就整條留著，帶不帶參數都一樣；伺服器的話不可信，一段話最多認 32 個，其餘照一般規則（`codex/elicited.rs`）。指令的輸出、網頁內容和工具成功的回覆原樣顯示。
+- **`config.toml` 在執行中寫壞了**：官方退回預設值，`account/read` 就說沒有人登入。每次讀帳號時另外問 `config/read`：官方說讀不了設定（`failed to read configuration layers`、`invalid configuration`、`failed to resolve feature override precedence`，`model_provider` 的名字寫錯也是），就顯示 `codex_settings_broken` 與它的原話，登入維持上次的樣子，改好以後再讀一次就恢復。
+- `env_key` 指到的變數要是 Codex 的服務看得到的：`/etc/environment` 或 `~/.profile`（重新啟動帳號後）。只寫在 `~/.bashrc` 的看不到，第一輪就以 `Missing environment variable` 失敗，對話裡說明搬到哪裡。
 - `codex.signOut` 只登出 Codex。Claude 的兩個登入，和 Codex 的互不影響。
 - 信箱、授權頁的網址、代碼都不寫進 log。
 
@@ -88,21 +93,21 @@ Codex 與它的服務說的話可能引到使用者設定裡的一行，所以�
 
 ## 額度
 
-兩家的額度各算各的：分開讀、分開顯示、分開提醒，一家用完時另一家照常。
+各家的額度各算各的：分開讀、分開顯示、分開提醒，一家用完時別家照常。
 
-- **顯示**：帳號總覽每一列、兩家各一行（`features/accounts/quota/`，`docs/ux/screens.md`〈帳號總覽〉）。官方給幾個視窗就是幾個，不補空的：Pro 只有每週，用 API 金鑰登入的一個都沒有。量表與說法和協作的陣容共用（`features/quota/`）。協作怎麼照它派工、休息，見 `docs/crew.md`〈帳號的 Codex〉。
+- **顯示**：帳號總覽每一列、一家一行（`features/accounts/quota/`，`docs/ux/screens.md`〈帳號總覽〉）。官方給幾個視窗就是幾個，不補空的：Pro 只有每週，用 API 登入的一個都沒有，畫面寫明用的是 API、沒有方案額度。量表與說法和協作的陣容共用（`features/quota/`）。協作怎麼照它派工、休息，見 `docs/crew.md`〈帳號的 Codex〉。
 - **什麼時候問新的**：畫面平常只看上次讀到的。只有視窗在前面、讀數滿十分鐘，才替一個帳號叫一次 `codex.refresh`：游標或鍵盤停在哪一列就是哪個帳號；只有一個帳號問得到時就是它（`useAccountInFront.ts`、`useFreshQuota.ts`）。替清單上每個帳號定時問，會讓它們的 Codex 服務一直歇不下來，每個佔兩百多 MB 的記憶體。Linux 停著時不問，也不為此啟動，寫明是什麼時候讀到的。
 - **到了上限**：`CodexQuota.isReached`。到的是公司或工作區給的上限時另有 `isWorkspaceLimit`：那不是自己哪個視窗用完，也沒有人知道幾時解除，所以寫「公司或工作區的上限到了」，不寫恢復時間。
-- **提醒**（`remote/accounts/alerts.rs`，電腦的小窗與手機共用同一份判斷）：用完與恢復各說一次。兩家分開比，讀到一家的，不說另一家的事。Codex 的視窗在 `remote_quota_alerts` 裡叫 `codex_five_hour`、`codex_weekly`、`codex_other`、`codex_workspace`。時間到了就算恢復，不必等官方再說一次；Linux 停著也一樣。換了人登入或登出時，先前說過的不再說恢復。
-- **寫明是哪一家**：Codex 的一律寫；Claude 的只有帳號兩家都有時才寫，只有 Claude 的帳號一個字都沒變。恢復時數留著的話（「有 2 則訊息還沒送出」），也只數那一家的對話。
+- **提醒**（`remote/accounts/alerts.rs`，電腦的小窗與手機共用同一份判斷）：用完與恢復各說一次。每一家分開比，讀到一家的，不說別家的事。Codex 的視窗在 `remote_quota_alerts` 裡叫 `codex_five_hour`、`codex_weekly`、`codex_other`、`codex_workspace`。時間到了就算恢復，不必等官方再說一次；Linux 停著也一樣。換了人登入或登出時，先前說過的不再說恢復。
+- **寫明是哪一家**：Claude 以外的一律寫；Claude 的只有帳號不只一家時才寫，只有 Claude 的帳號一個字都沒變。恢復時數留著的話（「有 2 則訊息還沒送出」），也只數那一家的對話。
 - **對話裡**：官方說的是額度用完、又知道是哪個視窗時，寫「Codex 的 5 小時額度用完了，上午11:00 恢復」，排著的話先留著。方案不含 Codex、點數用完、公司的上限，官方用的是同一個錯誤名稱（`usageLimitExceeded`），這些照官方那句原樣顯示，不說成額度用完（`cm-chat/src/codex/ending.rs`、`features/claudeChat/limit/`）。哪裡都不提議換帳號。
 - **自己換到下一個帳號**：只有協作有，每個專案一個開關，平常關著，使用者看過條款自己打開才會換（`docs/crew.md`〈額度用完自動換帳號〉）。平常的對話不會。
 
 ## 加入與移除
 
-一個已有的帳號可以加入它沒有的那一家，也可以拿掉一家，至少留一家（`instance.addProvider`、`instance.removeProvider`）。兩家照同一份規則（`providers/mod.rs`），各自的做法在 `codex/change.rs` 與 `providers/claude.rs`。帳號有哪一家以資料庫為準；中途失敗時資料庫不變，再做一次會接著做。
+一個已有的帳號可以加入它沒有的那一家，也可以拿掉一家，至少留一家（`instance.addProvider`、`instance.removeProvider`）。每一家照同一份規則（`providers/mod.rs`），各自的做法在 `codex/change.rs`、`providers/claude.rs` 與 `agy/change.rs`；Antigravity 移除什麼、留什麼見 `docs/agy.md`〈移除〉。帳號有哪一家以資料庫為準；中途失敗時資料庫不變，再做一次會接著做。
 
-- **從哪裡**：App 的帳號設定，或命令列，插件不能。`cm create <名稱> --proxy <代理> --with claude --with codex` 新建時就說要哪一家（沒寫是只有 Claude）；`cm edit <帳號> --add codex` 加入，接著說裝到哪、怎麼登入；`cm edit <帳號> --remove codex` 移除，先說清楚什麼會留著，要打出跟著消失的那個指令（`codexN`）才做，`--confirm codexN` 就不問。命令列一律留著對話、登入與設定，要一起刪（`deletesRecords`）只能在 App 裡。不能移除的原因，`cm` 說的和 App 一字不差（`commands/providers.rs` 的測試比對兩邊）。
+- **從哪裡**：App 的帳號設定，或命令列，插件不能。`cm create <名稱> --proxy <代理> --with claude --with codex` 新建時就說要哪一家（`claude`、`codex`、`antigravity`，要幾家就寫幾次；沒寫是只有 Claude）；`cm edit <帳號> --add codex` 加入，接著說裝到哪、怎麼登入；`cm edit <帳號> --remove codex` 移除，先說清楚什麼會留著，要打出跟著消失的那個指令（`codexN`）才做，`--confirm codexN` 就不問。命令列一律留著對話、設定與技能，Claude 和 Codex 的登入也留著（Antigravity 的登入與金鑰移除時一律刪，`docs/agy.md`〈移除〉），要一起刪（`deletesRecords`）只能在 App 裡。不能移除的原因，`cm` 說的和 App 一字不差（`commands/providers.rs` 的測試比對兩邊）。
 - **加入**：不啟動 Linux。Linux 在執行就在背後裝，停著的等下次啟動。已經有、但上次沒裝成的，再試一次。公司管理的帳號也能加；回報給公司的仍然只有 Claude 的部分（`docs/monitoring.md`）。
 - **移除**依序：
   1. 它是唯一的一家（`reason: only_provider`），它的協作成員卡還有沒做完的任務（`crew_member`），它當駕駛員正在回合中、正要開始、正要自己接著做（`crew_lead`，`goalTitle` 是哪一個目標），或有和它的對話正在回答或等人回答（`conversations_running`），就不移除，也不啟動 Linux。Claude 還要問執行中的 Linux：終端機、SSH 與桌面版裡有沒有 Claude Code 正在做事；五秒內問不到就不移除。
@@ -137,22 +142,22 @@ App 用哪一版 Codex 是寫死的（`crates/cm-instance/src/codex/release.rs`�
 
 ## 一段對話是哪一家
 
-每段對話自己記得是 `claude` 還是 `codex`（`provider`），開始時決定，之後不變。`chat.start` 依序看（`chat/start.rs`，規則在 `chat/provider.rs`）：
+每段對話自己記得是 `claude`、`codex` 還是 `antigravity`（`provider`），開始時決定，之後不變。`chat.start` 依序看（`chat/start.rs`，規則在 `chat/provider.rs`）：
 
 1. **接續或分岔**（`resume`）：原來那段的。`provider` 寫了另一家就回 `invalid_request`（`reason: other_provider`、`field: provider`）。
 2. **在分頁的 host 裡**（`host`）：建立 host 時定的。和 `provider` 或原來那段不同就回 `conflict`。
-3. **其他**：`provider` 寫的；沒寫是 Claude，帳號沒有 Claude 才是 Codex。
-4. 插件開的只能是 Claude，不是就回 `invalid_request`（`reason: unsupported`）。所以帳號只有 Codex 時，插件開不了對話。
-5. 帳號沒有這樣決定出來的那一家：`provider_missing`（`provider`：`Claude` 或 `Codex`）。
+3. **其他**：`provider` 寫的；沒寫是帳號有的第一家，次序是 Claude、Codex、Antigravity。
+4. 插件開的只能是 Claude，不是就回 `invalid_request`（`reason: unsupported`）。所以帳號沒有 Claude 時，插件開不了對話。
+5. 帳號沒有這樣決定出來的那一家：`provider_missing`（`provider` 是它的名字，例如 `Codex`）。
 
-- 原來那段是哪一家，依序看：它還在 daemon 手上時，它的 host；這個帳號裡 Codex 的 host 留下的紀錄（跑過的對話與分岔的來源）；daemon 這次啟動以來 Codex 在這裡開過或分出來的（剛分出來的一段馬上就會打開，那時列表還沒有它）；`codex_threads`；留在這台電腦上的那一份。都沒有就是 Claude。
+- 原來那段是哪一家，依序看：它還在 daemon 手上時，它的 host；daemon 這次啟動以來 Codex 在這裡開過或分出來的（剛分出來的一段馬上就會打開，那時列表還沒有它）；`codex_threads`；Codex 的對話留在這台電腦上的那一份；`provider_conversations`（Antigravity 的對話都寫在這裡）；這個帳號裡不是 Claude 的 host 留下的紀錄（跑過的對話與分岔的來源）。都沒有就是 Claude。
 - host 是哪一家由 `chatHost.create` 的 `provider` 決定，沒給是帳號預設的那一家（同第 3 條沒寫時）。所以要在分頁接續 Codex 的對話，建立 host 時就要給 `codex`。
-- `provider` 寫 `codex` 的檢視者要有能力 `codex`（`docs/daemon-chat/protocol.md`〈對話是哪一家〉）。
+- `provider` 寫 `codex` 的檢視者要有能力 `codex`，寫 `antigravity` 的要有 `antigravity`（`docs/daemon-chat/protocol.md`〈對話是哪一家〉）。
 - 是 Codex 的對話時，`chat.start` 不做只和 Claude 有關的事：不查 Claude Desktop 是不是開著它，也不沿用上次的引擎（`docs/engines.md`）。
 
 ## 由誰來跑
 
-- `ByProvider`（`chat/by_provider.rs`）照對話的 `provider`，交給 Claude 的 `DaemonStarter` 或 Codex 的 `CodexStarter`。分頁、手機、插件、子對話與協作開的對話都在這裡分；Claude 的那條路沒有改。
+- `ByProvider`（`chat/by_provider.rs`）照對話的 `provider`，交給 Claude 的 `DaemonStarter`、Codex 的 `CodexStarter` 或 Antigravity 的 `AgyStarter`（`docs/agy.md`〈對話的程式〉）。分頁、手機、插件、子對話與協作開的對話都在這裡分；Claude 的那條路沒有改。
 - 聊天這邊只從 `CodexAccounts`（`crates/cm-daemon/src/codex/mod.rs`）認識帳號的 Codex：上次看到的狀態（`status`）與模型（`models`）、哪個帳號的變了（`changes`）、Linux 是不是正在執行（`is_up`）、等它能用（`ready`，需要時啟動 Linux）、在帳號自己的連線上送一個官方的請求（`call`）與聽官方的通知（`heard`）、登入被拒時請它再看一眼（`doubt_sign_in`）。實作是 `Accounts`，見〈帳號的 Codex 現在怎樣〉。`call` 不啟動 Linux：沒在執行回 `instance_not_running`，連不上服務回 `codex_server_failed`。Linux 剛開起來、還沒看過 Codex 裝好沒有時先等一下，最多 5 秒；還在下載或沒裝成就馬上回 `codex_not_installed`。
 - Codex 自己替每段對話取 id，開始前不知道。所以新對話和分岔一樣，先用 daemon 產生的代用名：命名前不進列表，命名後看著它的檢視者跟到新的 id，之後送給代用名的指令照樣收下（Claude 的分岔回 `otherChat`，見 `docs/protocol.md`〈daemon 執行的對話〉；手機見 `docs/daemon-chat/remote.md`〈對話的編號〉）。命名前取的標題與置頂跟著它到新的 id；用代用名改名、置頂或刪除的，做在現在的那一段上。
 - App 裡只有 `features/claudeChat/provider.ts` 比較是哪一家，其他檔案都問它。
@@ -213,7 +218,7 @@ App 用哪一版 Codex 是寫死的（`crates/cm-instance/src/codex/release.rs`�
 新對話可以開在新的或已有的 worktree 裡，和 Claude 的一樣。`claude --worktree` 由 Claude Code 自己建；官方的常駐服務不會建，所以由對話的中轉來（`guest/codex/worktrees.py`）：`init` 帶著 `worktree {name, base, isExisting}`，先建好或打開，再接上服務，對話從一開始就在那個資料夾裡。
 
 - **建在哪裡**：地方和名字都和 Claude Code 的一樣：`<儲存庫>/.claude/worktrees/<名稱>`，分支 `worktree-<名稱>`；沒給名稱就取一個沒人用過的。起點 `fresh` 是這個儲存庫上次看到的遠端預設分支（不去遠端拿新的），沒有遠端就是現在的 commit；`head` 是分頁的資料夾現在的 commit。同名的已經在了，就直接打開它。大的儲存庫在慢的共用資料夾上要好幾分鐘，最多等 15 分鐘。
-- **同一份清單**：清單、狀態、移除、忽略用的都是原來那一套（`guest/claude-gui/worktrees.py`），不管是和哪一家的對話建的。那一套只找得到 Claude 的對話紀錄，所以每個 worktree 最後一段對話由 daemon 補上 Codex 的（`chat/codex/in_worktrees.rs`，從 `codex_threads`）：兩家裡最近說過話的那一段算數。
+- **同一份清單**：清單、狀態、移除、忽略用的都是原來那一套（`guest/claude-gui/worktrees.py`），不管是和哪一家的對話建的。那一套只找得到 Claude 的對話紀錄，所以每個 worktree 最後一段對話由 daemon 補上 Codex 的（`chat/codex/in_worktrees.rs`，從 `codex_threads`）：兩家裡最近說過話的那一段算數，和 Antigravity 的還不算在內。
 - **有人在用**：對話的指令由共用的服務跑，兩個指令之間沒有任何程式站在 worktree 裡。所以中轉自己站進去，再替它上 git 的鎖（`codex session <名稱> (pid … start …)`，寫法和 Claude Code 的一樣，別的帳號的 Linux 也認得），對話結束才放開；有對話開著就不能移除。反過來，服務替對話開的 MCP 程式一直站在那裡，對話結束了也不走，那不算有人在用。
 - **關分頁時一起移除**：App 把移除交給正在結束的那段對話。執行者先請引擎停掉還在跑的，才把移除交給中轉（`lifecycle.rs` 的 `say_last_words`）；中轉離開 worktree，等裡面沒有人了再移除，回答完就結束。
 - **接續與分岔**：官方記得每段對話在哪個資料夾，接續時不寫資料夾，它就留在原處，中轉跟過去站好、上鎖。寫了別的資料夾，官方會把它搬走，所以只有分岔到選定的 worktree 時才寫。它的 worktree 已經被移除的，改在分頁的資料夾裡接著做，對話裡寫一行「離開 worktree …」。
@@ -258,7 +263,7 @@ App 用哪一版 Codex 是寫死的（`crates/cm-instance/src/codex/release.rs`�
 
 官方自己的程式在帳號的終端機裡照樣能用，用的是同一個服務，所以和 App 看的是同一段對話：一邊說的話，另一邊馬上看得到；一邊答掉的卡片，另一邊的跟著收掉；關掉終端機，正在跑的那一輪照樣做完。都在離線試驗台上用真的 Codex 0.180.0 看過。
 
-- **App 開的**（桌面的［在終端機繼續］，`features/terminal/besideChat.ts`）：一個 Shell 分頁，跑 `codex resume <編號>`。協定沒有為它多一種程式：舊的視窗讀不出沒見過的種類。它是哪一家寫在 `SessionInfo.provider`。
+- **App 開的**（桌面的［在終端機繼續］，`features/terminal/besideChat.ts`）：一個 Shell 分頁，跑 `codex resume <編號>`。協定沒有為它多一種程式：舊的視窗讀不出沒見過的種類。它是哪一家寫在 `SessionInfo.provider`。畫面上它是那段對話的另一面，不在列表另佔一列，見 `docs/ux/screens.md`〈和 Codex 的對話〉。
   - 在對話自己的資料夾裡開（對話在 worktree 裡就是那個 worktree）。從別的資料夾開，官方會先問要用哪一個。
   - 還沒說過話的對話接不起來，官方說找不到，所以那時沒有這個按鈕。
 - **先等什麼**：帳號有 Codex 時，要開的指令是 `codex` 就先等 `CodexAccounts::ready`（`streams/attach/opening.rs` 的 `await_codex`），等的是 Codex 裝好，不是 Claude Code 裝好；等的時候打的字留著。沒裝成就說是哪裡沒裝成。服務起不來、設定寫壞了照樣開，官方的程式最會說是哪裡不對；沒登入也照樣開，它有自己的登入畫面。
@@ -368,7 +373,7 @@ App 收到的是 `codex_settings_broken`，帶著那個名字（`server`）：�
 
 `codex/reading.rs` 與 `codex/reading/` 把 `codex app-server` 的回答讀成協定的型別：只看收到的 JSON，不連線、不碰帳號，也不寫 log。欄位少了、多了、型別不對時，只不要讀不懂的那一項。
 
-- **誰登入了**（`sign_in`，`account/read`）：沒有登入、用 ChatGPT（信箱與方案；方案是 `unknown` 算沒有說）、用 API 金鑰。登入過期時，官方的回答和沒有登入一模一樣，要再問 `getAuthStatus`（`holds_sign_in`）：`authMethod` 還有值是過期，`null` 才是沒有登入。官方回錯誤時（連不上 OpenAI 也是）不能當成登出，維持上次的樣子。
+- **誰登入了**（`sign_in`，`account/read`；`is_own_service`，`config/read`）：沒有登入、用 ChatGPT（信箱與方案；方案是 `unknown` 算沒有說）、用 API 金鑰。登入過期時，官方的回答和沒有登入一模一樣，要再問 `getAuthStatus`（`holds_sign_in`）：`authMethod` 還有值是過期，`null` 才是沒有登入。`requiresOpenaiAuth` 是 `false` 時用的是自己設的服務，排在存著的登入前面；是 `true` 時再看 `config/read`：`model_provider` 指的那個服務自己有沒有金鑰（寫在 `http_headers`、`env_http_headers` 的 `Authorization`、`api-key`、`x-api-key` 也算，但只在官方什麼登入都沒存著時：有登入時官方送的是那份登入）；沒有指到別的服務時，看用金鑰登入的 `openai_base_url` 是不是 OpenAI 的網址。服務叫什麼、金鑰與網址是什麼都不留下，也不寫 log（離線實測在 `scripts/codex/bed/scenes/own_service.py`）。官方回錯誤時（連不上 OpenAI 也是）不能當成登出，維持上次的樣子。
 - **模型**（`models`，`model/list`）：照官方的順序，各頁接在一起（`next_cursor`），重複的只留第一個，`hidden` 的不列，`persistent` 那檔強度拿掉。每個模型自己的預設強度是 `ModelChoice.defaultEffort`（Claude 不寫），比標準快的檔是 `ModelChoice.tiers`。
 - **額度**（`Limits`，`account/rateLimits/read` 與 `account/rateLimits/updated`）：視窗照分鐘數認（300 是 5 小時，10080 是一週），不看排第幾個，沒見過的長度也留著；只算 `codex` 自己的那一份。`updated` 只帶變了的欄位，併進上一份：寫了長度的照長度找，沒寫的是上次在同一個位置的那個。官方說到了上限之後，要重新讀一整份才算恢復。`rateLimitReachedType` 以 `workspace_` 開頭，或 `spendControlReached` 是真，是公司或工作區給的上限（`is_workspace_limit`），還有點數也過不了。讀欄位的方式和這台電腦的 Codex（`team/agent_quota/codex_server.rs`）共用。
 - **授權頁**（`login/urls.rs` 的 `is_openai_authorization`）：使用者在終端機裡自己打 `codex login` 時打開的頁面，只認 `https://auth.openai.com/oauth/authorize`。它不算 Claude 的登入頁。

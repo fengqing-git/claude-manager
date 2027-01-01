@@ -12,7 +12,7 @@ use crate::daemon::Daemon;
 pub(crate) fn go_by_claude(providers: &[Provider]) -> bool {
     providers.iter().any(|provider| match provider {
         Provider::Claude => true,
-        Provider::Codex => false,
+        Provider::Codex | Provider::Antigravity => false,
     })
 }
 

@@ -7,7 +7,7 @@ use super::*;
 const CASES: &str = include_str!("../../../cm-model/src/heavy_command/cases.json");
 
 /// Runs `body` with `source` loaded as `module` and `folder` set, returning its output.
-fn python(source: &str, folder: &Path, body: &str, input: &[u8]) -> String {
+pub(super) fn python(source: &str, folder: &Path, body: &str, input: &[u8]) -> String {
     let script = folder.join("module_under_test.py");
     std::fs::write(&script, source).unwrap();
     let harness = format!(

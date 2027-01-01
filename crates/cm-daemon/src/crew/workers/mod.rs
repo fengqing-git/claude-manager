@@ -2,6 +2,7 @@
 //! (`docs/crew.md`〈失敗〉). Their tasks wait meanwhile and go on by themselves.
 
 mod agents;
+mod antigravity;
 mod back;
 mod chats;
 mod choice;
@@ -19,22 +20,24 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cm_model::{Instance, Provider};
-use cm_proto::{
-    ApiError, ClaudeEngine, CrewProblem, CrewWorker, EndTeamRest, TeamMemberRef, TeamQuotaReading,
-};
+use cm_proto::{ApiError, CrewProblem, CrewWorker, EndTeamRest, TeamMemberRef, TeamQuotaReading};
 use cm_store::CrewWorkerStateRecord;
 use jiff::{SignedDuration, Timestamp};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::agents::AgentReading;
+pub(in crate::crew) use self::antigravity::{
+    Antigravity, family_of_group as agy_family, limited_until as agy_limited_until,
+};
 pub(in crate::crew) use self::choice::Given;
 pub(in crate::crew) use self::codex::{Codex, limited_until as codex_limited_until};
 pub(crate) use self::sign_in::SignIn;
-use self::sign_in::is_persons;
+use self::sign_in::own_account;
 pub(in crate::crew) use self::trouble::{Recovers, trouble};
 use super::board::record::{from_word, word};
 use super::engine::ORG_SETTINGS_DETAIL;
+use super::lead_port::LeadChoice;
 use super::{Crew, State};
 use crate::team::quota::Standing;
 
@@ -46,6 +49,8 @@ const READ_AGAIN: SignedDuration = SignedDuration::from_mins(30);
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const LAST_CHECK: Duration = Duration::from_secs(30 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(15);
+/// Kept with a rest that is of an account's plan.
+const OF_PLAN: &str = "plan";
 
 /// What a 駕駛員's `wake` did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +103,9 @@ pub(super) enum Kind {
         until: Timestamp,
         shown: Option<Timestamp>,
         since: Timestamp,
+        /// It is of the plan an account worked with, for certain: over once the account works
+        /// with an API, whose own rests are not.
+        is_of_plan: bool,
     },
     /// It rested for a limit whose end nobody named: one of its tasks tries first, and the rest
     /// go on once that got somewhere.
@@ -145,15 +153,15 @@ impl Worker {
         )
     }
 
-    /// Only a person ends it.
-    pub(super) fn needs_person(&self) -> bool {
+    /// Only a person ends it, the state of `sign_in`.
+    pub(super) fn needs_person(&self, sign_in: &SignIn) -> bool {
         matches!(
             self.kind,
             Kind::Unavailable {
                 problem,
                 is_trying: false,
                 ..
-            } if is_persons(problem)
+            } if sign_in.needs_person_for(problem)
         )
     }
 }
@@ -174,6 +182,7 @@ pub(super) fn recall(records: Vec<CrewWorkerStateRecord>) -> HashMap<SignIn, Wor
                     until: record.until.unwrap_or(record.since + UNKNOWN_REST),
                     shown: record.until,
                     since: record.since,
+                    is_of_plan: record.problem.as_deref() == Some(OF_PLAN),
                 }
             } else {
                 Kind::Unavailable {
@@ -257,6 +266,9 @@ impl Crew {
                 .team
                 .agent_limits(agent, sign_in.family.as_deref(), now)
                 .into(),
+            TeamMemberRef::Antigravity(account) => {
+                self.antigravity_stood(*account, sign_in.family.as_deref(), now)
+            }
             TeamMemberRef::Unknown => Stood::default(),
         }
     }
@@ -272,14 +284,26 @@ impl Crew {
         stood.limited.is_none() && windows.any(|reading| reading.observed_at > since)
     }
 
-    /// The worker is at its usage limit, until it resets when that is known.
+    /// Whether `sign_in` is an account's Claude Code that was read to work with its plan.
+    pub(super) fn works_with_plan(&self, sign_in: &SignIn) -> bool {
+        own_account(sign_in).is_some_and(|account| self.team.is_on_plan(account))
+    }
+
+    /// Whether `sign_in` is an account's Claude Code that works with an API now.
+    fn works_with_api(&self, sign_in: &SignIn) -> bool {
+        own_account(sign_in).is_some_and(|account| self.team.is_paid_by_use(account))
+    }
+
+    /// The worker is at its usage limit, until it resets when that is known. `is_of_plan`: what
+    /// met it began with its account's plan, whatever the account works with by now.
     pub(super) async fn worker_limited(
         &self,
         sign_in: &SignIn,
         until: Option<Timestamp>,
         detail: &str,
+        is_of_plan: bool,
     ) {
-        let record = self.note_limited(sign_in, until, detail);
+        let record = self.note_limited(sign_in, until, detail, is_of_plan);
         // It reached its service, so it is signed in: its usage is read while it rests.
         self.team.note_agent_sign_in(&sign_in.worker, true);
         self.keep_worker(record).await;
@@ -290,8 +314,10 @@ impl Crew {
         sign_in: &SignIn,
         until: Option<Timestamp>,
         detail: &str,
+        is_of_plan: bool,
     ) -> CrewWorkerStateRecord {
         let now = Timestamp::now();
+        let is_of_plan = is_of_plan || self.works_with_plan(sign_in);
         let record = {
             let mut state = self.state();
             let kept = state.workers.get(sign_in).cloned();
@@ -307,6 +333,7 @@ impl Crew {
                     until: until.unwrap_or(now + UNKNOWN_REST),
                     shown: until,
                     since: now,
+                    is_of_plan,
                 },
                 detail: detail.to_owned(),
                 told,
@@ -316,7 +343,7 @@ impl Crew {
                 worker: sign_in.key(),
                 state: "resting".into(),
                 until,
-                problem: None,
+                problem: is_of_plan.then(|| OF_PLAN.to_owned()),
                 detail: Some(detail.to_owned()),
                 since: now,
             }
@@ -379,7 +406,7 @@ impl Crew {
                         since,
                         check_at: Instant::now() + wait,
                         wait,
-                        is_seen_ended: false,
+                        is_seen_ended: self.antigravity.turned_down(sign_in, problem),
                         is_trying: false,
                     },
                     detail: detail.to_owned(),
@@ -402,7 +429,10 @@ impl Crew {
             match &sign_in.worker {
                 TeamMemberRef::Account(account) => self.linux.recheck_sign_in(*account),
                 TeamMemberRef::Codex(account) => self.codex.doubt(*account),
-                TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {}
+                // Its account heard so from the conversation itself.
+                TeamMemberRef::Antigravity(_)
+                | TeamMemberRef::Agent(_)
+                | TeamMemberRef::Unknown => {}
             }
         }
         if problem == CrewProblem::SignedOut {
@@ -521,6 +551,7 @@ impl Crew {
         let mut sign_ins = vec![SignIn::from(&worker)];
         if let TeamMemberRef::Account(account) = worker {
             sign_ins.push(SignIn::second_of(account));
+            self.team.look_at_sign_ins(account);
         }
         sign_ins.extend(self.state().capacity.quota.families_of(&worker));
         // "Start anyway" for what is nearly full, noted from the readings before they lift.
@@ -550,10 +581,19 @@ impl Crew {
         self.workers().await
     }
 
+    /// The person has `task` go on: how its account is signed in is read anew before it starts.
+    pub(super) fn look_at_sign_in_of(&self, task: &str) {
+        let worker = self.state().tasks.get(task).map(|task| task.worker.clone());
+        if let Some(TeamMemberRef::Account(account)) = worker {
+            self.team.look_at_sign_ins(account);
+        }
+    }
+
     /// `worker`'s readings at a limit, or close to one, read as not yet read.
     async fn lift_readings(&self, worker: &TeamMemberRef) {
         match worker {
             TeamMemberRef::Codex(account) => self.codex.lift(*account),
+            TeamMemberRef::Antigravity(account) => self.antigravity.lift(*account),
             TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {
                 self.team.lift_readings(worker).await;
             }
@@ -573,7 +613,10 @@ impl Crew {
         }
         let now = Timestamp::now();
         let is_read_limited = match worker {
-            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Antigravity(_)
+            | TeamMemberRef::Unknown => {
                 let own = SignIn::from(worker);
                 self.read_limits(&own, now).limited.is_some()
             }
@@ -637,12 +680,14 @@ impl Crew {
     pub(super) fn start_worker_checks(self: &Arc<Self>, shutdown: CancellationToken) {
         let crew = Arc::clone(self);
         let mut codex = self.codex.changes();
+        let mut antigravity = self.antigravity.changes();
         tokio::spawn(async move {
             loop {
                 tokio::select! {
                     () = shutdown.cancelled() => return,
                     // Its sign-in may have ended, or somebody signed in again.
                     Ok(_) = codex.recv() => {}
+                    Ok(_) = antigravity.recv() => {}
                     () = tokio::time::sleep(CHECK_EVERY) => {}
                 }
                 crew.check_workers_now().await;
@@ -666,7 +711,18 @@ impl Crew {
                     } if *until <= now => rested.push(worker.clone()),
                     Kind::Resting {
                         until, shown: None, ..
-                    } if *until <= now => {
+                    } if *until <= now && worker.tries_by_itself() => {
+                        found.kind = Kind::Trying;
+                        trying.push(worker.clone());
+                    }
+                    // One of its tasks tries: a limit it meets now is the API's.
+                    Kind::Resting {
+                        is_of_plan: true, ..
+                    } if self.works_with_api(worker) => {
+                        tracing::info!(
+                            worker = %worker.key(),
+                            "a worker that rests for its plan works with an API now"
+                        );
                         found.kind = Kind::Trying;
                         trying.push(worker.clone());
                     }
@@ -697,11 +753,15 @@ impl Crew {
                             TeamMemberRef::Codex(account) => {
                                 self.codex.problem(*account) == Some(CrewProblem::SignedOut)
                             }
+                            TeamMemberRef::Antigravity(account) => {
+                                self.antigravity.problem(*account).is_some()
+                            }
                             TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => false,
                         };
                         let is_signed_in_again = *is_seen_ended && !is_ended;
                         *is_seen_ended = is_ended;
-                        if *check_at <= clock || is_signed_in_again {
+                        let is_due = *check_at <= clock && !self.antigravity.stays_down(worker);
+                        if is_due || is_signed_in_again {
                             due.push(worker.clone());
                         }
                     }
@@ -809,18 +869,22 @@ impl Crew {
     pub(super) fn lead_observed(
         &self,
         worker: &TeamMemberRef,
-        choice: Option<ClaudeEngine>,
+        choice: LeadChoice<'_>,
         until: Option<Timestamp>,
         problem: Option<CrewProblem>,
+        is_of_plan: bool,
     ) {
-        let sign_in = self.state().sign_in_of(worker, choice);
+        let sign_in = self.state().lead_sign_in(worker, choice);
         let until = until.filter(|until| *until > Timestamp::now());
         let record = match problem {
             Some(CrewProblem::OrgSettings) => {
                 self.note_unavailable(&sign_in, CrewProblem::OrgSettings, ORG_SETTINGS_DETAIL)
             }
-            Some(problem) => self.note_unavailable(&sign_in, problem, ""),
-            None => self.note_limited(&sign_in, until, ""),
+            Some(problem) => {
+                let detail = self.detail_of(&sign_in).unwrap_or_default();
+                self.note_unavailable(&sign_in, problem, &detail)
+            }
+            None => self.note_limited(&sign_in, until, "", is_of_plan),
         };
         let Some(crew) = self.arc() else { return };
         tokio::spawn(async move {

@@ -83,7 +83,8 @@ impl StartChat {
             || self.resume.is_some()
             || self.size.is_some()
             || self.parent.is_some()
-            || self.worktree_start.is_some();
+            || self.worktree_start.is_some()
+            || self.trusts_folder;
         if is_tab {
             require(granted, Capability::Terminal, "host")?;
         }
@@ -96,8 +97,13 @@ impl StartChat {
         if self.mode == Some(PermissionModeId::Bypass) {
             require(granted, Capability::FullAccess, "fullAccess")?;
         }
-        if self.provider.unwrap_or_default() != Provider::Claude {
-            require(granted, Capability::Codex, "provider")?;
+        match self.provider.unwrap_or_default() {
+            Provider::Unknown => return Err(RequestError::Unsupported("provider")),
+            known => {
+                if let Some(needed) = Capability::of(known) {
+                    require(granted, needed, "provider")?;
+                }
+            }
         }
         check_message_rights(&self.text, &self.images, granted)
     }

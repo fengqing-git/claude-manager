@@ -128,6 +128,22 @@ pub struct ChatHostPhone {
     pub typed_at: Option<Timestamp>,
 }
 
+/// Reads the answer of `chatHost.list` without the hosts this version does not know, such as one
+/// with an agent added later: as Claude's it would be offered what its conversation cannot do.
+pub(crate) fn known_hosts(answer: Value) -> serde_json::Result<Vec<ChatHost>> {
+    let values: Vec<Value> = serde_json::from_value(answer)?;
+    let next = values.iter().find_map(|host| host.get("next")?.as_str());
+    let next = next.map(str::to_owned);
+    let mut hosts: Vec<ChatHost> = crate::lenient::known_of(values);
+    // Whichever host said it, the older ones are still there to be asked for.
+    if hosts.iter().all(|host| host.next.is_none())
+        && let Some(last) = hosts.last_mut()
+    {
+        last.next = next;
+    }
+    Ok(hosts)
+}
+
 fn app_engine() -> ChatEngine {
     ChatEngine::App
 }
@@ -186,6 +202,9 @@ pub enum ChatRecoveryState {
     Rebuilding,
     /// It broke too often in a short while: it stays ended until the person continues it.
     Stopped,
+    /// Nothing broke: as many conversations of the account run as may, and each is needed. This one,
+    /// which was open before, goes on once there is a place, with what was said here.
+    WaitingForPlace,
     #[serde(other)]
     Unknown,
 }
@@ -248,6 +267,9 @@ pub enum ChatHostEndedBy {
     DaemonRestarted,
     /// The person went on with the conversation in the account's Claude Desktop.
     ClaudeDesktop,
+    /// The conversation goes on in a terminal of the account, which only one program at a time
+    /// may have open. Once that terminal is over, the host says `exited` instead.
+    Terminal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -569,6 +591,45 @@ mod tests {
     }
 
     #[test]
+    fn a_list_reads_without_the_hosts_only_a_later_version_knows() {
+        let said = |id: &str, provider: Option<&str>, next: Option<&str>| {
+            let mut wire = serde_json::to_value(host()).unwrap();
+            wire["id"] = json!(id);
+            for (field, value) in [("provider", provider), ("next", next)] {
+                if let Some(value) = value {
+                    wire[field] = json!(value);
+                }
+            }
+            wire
+        };
+        let read = |answer: Value| -> Vec<(String, Option<String>)> {
+            let hosts = known_hosts(answer).unwrap();
+            hosts.into_iter().map(|host| (host.id, host.next)).collect()
+        };
+        let place = "h0@2026-12-01T08:00:00Z";
+        let left = |id: &str, next: Option<&str>| (id.to_owned(), next.map(str::to_owned));
+        assert_eq!(
+            read(json!([
+                said("h1", None, Some(place)),
+                said("h2", Some("later"), None),
+                said("h3", Some("antigravity"), None),
+            ])),
+            [left("h1", Some(place)), left("h3", None)]
+        );
+        // The older hosts can still be asked for.
+        assert_eq!(
+            read(json!([
+                said("h1", None, None),
+                said("h2", Some("later"), Some(place)),
+                said("h3", Some("codex"), None),
+            ])),
+            [left("h1", None), left("h3", Some(place))]
+        );
+        assert_eq!(read(json!([said("h1", Some("later"), None)])), []);
+        known_hosts(json!({"hosts": []})).unwrap_err();
+    }
+
+    #[test]
     fn phones_at_the_terminal_are_told_only_while_there_are_some() {
         let mut watched = host();
         watched.phone_terminals = vec![
@@ -659,6 +720,9 @@ mod tests {
         let plain = serde_json::to_value(host()).unwrap();
         assert!(plain.get("recovery").is_none(), "absent when there is none");
 
+        let waits = serde_json::to_value(ChatRecoveryState::WaitingForPlace).unwrap();
+        assert_eq!(waits, "waitingForPlace");
+
         let later = json!({"state": "paused", "cause": "somethingElse", "attempt": 1,
             "at": "2026-11-21T08:00:00Z"});
         let read: ChatHostRecovery = serde_json::from_value(later).unwrap();
@@ -688,6 +752,12 @@ mod tests {
                     ended_by: ChatHostEndedBy::ClaudeDesktop,
                 },
                 json!({"kind": "ended", "endedBy": "claude_desktop"}),
+            ),
+            (
+                ChatHostState::Ended {
+                    ended_by: ChatHostEndedBy::Terminal,
+                },
+                json!({"kind": "ended", "endedBy": "terminal"}),
             ),
         ];
         for (state, wire) in cases {

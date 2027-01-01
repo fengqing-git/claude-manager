@@ -4,10 +4,11 @@ use crate::provider::Provider;
 
 /// How a user or client refers to an account.
 ///
-/// Text is resolved in this order: UUID, slot number (`2`), command name (`claude2`, `codex2`),
-/// then name (case-insensitive). Every command of a slot means its account, whichever agents that
-/// has. Name rules forbid the first three shapes, so at most one account can match; only an account
-/// named before `codexN` was a command may still be called one, and is then meant first.
+/// Text is resolved in this order: UUID, slot number (`2`), command name (`claude2`, `codex2`,
+/// `agy2`), then name (case-insensitive). Every command of a slot means its account, whichever
+/// agents that has. Name rules forbid the first three shapes, so at most one account can match;
+/// only an account named before `codexN` or `agyN` was a command may still be called one, and is
+/// then meant first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstanceRef {
     Id(InstanceId),
@@ -34,13 +35,13 @@ impl InstanceRef {
     }
 }
 
-/// Parses `claudeN` or `codexN` (case-insensitive) into whom it opens and its slot.
+/// Parses `claudeN`, `codexN` or `agyN` (case-insensitive) into whom it opens and its slot.
 pub fn parse_command(text: &str) -> Option<(Provider, Slot)> {
     let (provider, digits) = command_parts(text)?;
     Some((provider, parse_slot(digits)?))
 }
 
-/// Whether `text` has the shape of a `claudeN` or `codexN` command, even with an impossible slot.
+/// Whether `text` has the shape of an agent's command, even with an impossible slot.
 pub fn is_command_name(text: &str) -> bool {
     command_parts(text).is_some()
 }
@@ -50,16 +51,16 @@ pub(crate) fn is_reserved_name(text: &str) -> bool {
     command_parts(text).is_some_and(|(provider, _)| is_reserved(provider))
 }
 
-/// Whether names never had the shape of `provider`'s commands. Codex's came later.
+/// Whether names never had the shape of `provider`'s commands. The others' came later.
 fn is_reserved(provider: Provider) -> bool {
     provider.is_claude()
 }
 
 fn command_parts(text: &str) -> Option<(Provider, &str)> {
     Provider::ALL.into_iter().find_map(|provider| {
-        let (prefix, digits) = text.split_at_checked(provider.as_str().len())?;
+        let (prefix, digits) = text.split_at_checked(provider.command().len())?;
         let is_digits = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
-        (prefix.eq_ignore_ascii_case(provider.as_str()) && is_digits).then_some((provider, digits))
+        (prefix.eq_ignore_ascii_case(provider.command()) && is_digits).then_some((provider, digits))
     })
 }
 
@@ -105,9 +106,21 @@ mod tests {
         assert_eq!(command("claude3"), Some((Provider::Claude, 3)));
         assert_eq!(command("codex3"), Some((Provider::Codex, 3)));
         assert_eq!(command("CODEX12"), Some((Provider::Codex, 12)));
+        assert_eq!(command("Agy3"), Some((Provider::Antigravity, 3)));
         for other in [
-            "claude", "claude-3", "claude0", "cläude3", "codex", "codex 3", "codex0", "codexx3",
+            "claude",
+            "claude-3",
+            "claude0",
+            "cläude3",
+            "codex",
+            "codex 3",
+            "codex0",
+            "codexx3",
             "codéx3",
+            "agy",
+            "agy0",
+            "agy 3",
+            "antigravity3",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }
@@ -128,6 +141,11 @@ mod tests {
             InstanceRef::parse("codex"),
             InstanceRef::Name("codex".into())
         );
-        assert!(is_reserved_name("claude2") && !is_reserved_name("codex2"));
+        assert_eq!(
+            InstanceRef::parse("agy2"),
+            InstanceRef::NameOrSlot("agy2".into(), Slot::new(2).unwrap())
+        );
+        assert!(is_reserved_name("claude2"));
+        assert!(!is_reserved_name("codex2") && !is_reserved_name("agy2"));
     }
 }

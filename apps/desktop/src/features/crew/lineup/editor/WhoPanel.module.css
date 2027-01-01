@@ -54,6 +54,12 @@
   outline: none;
 }
 
+.note {
+  flex: none;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--crew-line);
+}
+
 .header {
   padding: 8px 8px 4px;
   color: var(--crew-text-4);

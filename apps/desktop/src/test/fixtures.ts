@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { MockConnection } from '@/ipc/mock';
+import { agyCase, type MockAgyCase } from '@/ipc/mock/agy/cases';
 import { codexCase, type MockCodexCase } from '@/ipc/mock/codex/cases';
 import { createInitialState, ids } from '@/ipc/mock/fixtures';
 import type { InstanceView, ShortcutStatus, Snapshot } from '@/ipc/types';
@@ -74,6 +75,29 @@ export function codexBeside(view: InstanceView, which: MockCodexCase = 'signedIn
     ...view,
     instance: { ...view.instance, hasClaude: true, hasCodex: true },
     status: { ...view.status, codex: codexCase(which, view.status.since) ?? undefined },
+  };
+}
+
+/** The account with Antigravity beside whatever it has, or with that alone. */
+export function withAgy(
+  view: InstanceView,
+  which: MockAgyCase = 'apiKey',
+  isAlone = false,
+): InstanceView {
+  const status = agyCase(which, view.status.since);
+  const before = isAlone ? codexAlone(view) : view;
+  return {
+    ...before,
+    instance: {
+      ...before.instance,
+      hasAntigravity: status !== null,
+      ...(isAlone ? { hasCodex: false } : {}),
+    },
+    status: {
+      ...before.status,
+      ...(isAlone ? { codex: undefined } : {}),
+      providers: status ? [status] : undefined,
+    },
   };
 }
 

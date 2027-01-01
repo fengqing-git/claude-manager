@@ -11,8 +11,10 @@ use jiff::Timestamp;
 
 use super::super::State;
 use super::super::board::Task;
+use super::super::engine::Places;
 use super::super::handin;
 use super::super::workers::{Kind, SignIn, Worker};
+use super::places::Lines;
 use crate::team::scheduler::health::{Connections, room_hold};
 use crate::team::scheduler::host::{AGENT_MEMORY, HostRoom};
 use crate::team::scheduler::plan::WorkerKey;
@@ -45,6 +47,8 @@ pub(in crate::crew) struct Room {
     pub(super) git: HashMap<String, InstanceId>,
     /// The waiting tasks it was read for, with their workers; `None` is any.
     pub(super) tasks: Option<HashMap<String, TeamMemberRef>>,
+    /// Of the workers whose account lets only so many of their conversations run at once.
+    pub(super) places: HashMap<TeamMemberRef, Places>,
     /// By goal and account, the folder wider than the project the account would need.
     pub(super) wider: HashMap<(String, InstanceId), CrewWiderFolder>,
 }
@@ -64,7 +68,10 @@ impl Room {
         };
         let program = match task.worker {
             TeamMemberRef::Agent(_) => AGENT_MEMORY,
-            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => 0,
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Antigravity(_)
+            | TeamMemberRef::Unknown => 0,
         };
         self.boots(task)
             .filter(|(account, _)| booted.insert(*account))
@@ -192,6 +199,7 @@ pub(super) fn decide(
     }
     // In each account's Linux, of both that work there.
     let mut starting: HashMap<InstanceId, usize> = HashMap::new();
+    let mut lines = Lines::new(state, &room.places);
     let mut decisions = Vec::with_capacity(waiting.len());
     for task in waiting {
         let account = task.worker.account();
@@ -203,6 +211,10 @@ pub(super) fn decide(
                 tried
                     .contains(&sign_in)
                     .then(|| CrewWait::of(CrewWaitReason::Resting))
+            })
+            .or_else(|| {
+                let is_full = lines.is_full_for(task);
+                is_full.then(|| CrewWait::of(CrewWaitReason::Chats))
             })
             .or_else(|| {
                 if task.usable_run().is_some() {
@@ -230,6 +242,7 @@ pub(super) fn decide(
                 (is_ending || !has_engine).then(|| CrewWait::of(CrewWaitReason::Seat))
             });
         if wait.is_none() {
+            lines.took(task);
             if is_trying(&sign_in) {
                 tried.insert(sign_in);
             }
@@ -248,6 +261,7 @@ pub(super) fn decide(
         }
         decisions.push((task.id.clone(), wait));
     }
+    lines.describe(&mut decisions);
     decisions
 }
 

@@ -1,0 +1,18 @@
+.state {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+  animation: var(--motion-fade-in);
+}
+
+.path {
+  display: block;
+  margin-top: 10px;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}

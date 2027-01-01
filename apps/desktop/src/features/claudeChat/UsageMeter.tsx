@@ -4,18 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { ContextBreakdown } from './ContextBreakdown';
 import { refreshContext, refreshMcp, refreshUsage } from './chatActions';
 import { useChatStore } from './chatStore';
+import { usePaidByUse } from './engine/keyInUse';
 import { formatTokens } from './format';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { McpServers } from './mcp/McpServers';
+import { measuresWhenAsked } from './provider';
 import { useTabProvider } from './tabProvider';
 import styles from './UsageMeter.module.css';
-import {
-  contextFigures,
-  limitName,
-  limitReached,
-  resetCountdown,
-  usageAtLimit,
-} from './usageLimits';
+import { contextFigures, limitName, limitReached, resetCountdown } from './usageLimits';
+import { useAtLimit } from './useAtLimit';
 import { useNow } from './useNow';
 
 const RING_RADIUS = 6;
@@ -82,7 +79,15 @@ export function UsagePanel({
   const provider = useTabProvider(tabId);
   const usage = useChatStore((state) => state.chats[tabId]?.usage ?? null);
   const context = useChatStore((state) => state.chats[tabId]?.context ?? null);
+  const isPaidByUse = usePaidByUse(tabId);
   const now = useNow(true, COUNTDOWN_TICK_MS);
+  // Paid by use there is no quota to wait for, and one still told is of an account before.
+  const limits = isPaidByUse ? [] : (usage?.rateLimits ?? []);
+  const isUnread = usage === null && context === null;
+  const awaited = measuresWhenAsked(provider)
+    ? t('chat.usage.loading')
+    : t('agy.chat.usage.afterFirst');
+  const status = isPaidByUse ? t('quota.paidByUse') : isUnread && awaited;
   const figures = contextFigures(usage, context);
   const buffer = context?.categories.find((category) => category.kind === 'buffer')?.tokens;
 
@@ -111,10 +116,8 @@ export function UsagePanel({
       <Heading slot="title" className={styles.title}>
         {t('chat.usage.title')}
       </Heading>
-      {usage === null && context === null && (
-        <p className={styles.status}>{t('chat.usage.loading')}</p>
-      )}
-      {usage?.rateLimits.map((limit) => (
+      {status && <p className={styles.status}>{status}</p>}
+      {limits.map((limit) => (
         <UsageRow
           key={limit.kind}
           label={limitName(limit.kind, provider, t)}
@@ -167,7 +170,7 @@ export function UsageMeter({
   const context = useChatStore((state) => state.chats[tabId]?.context ?? null);
   const figures = contextFigures(usage, context);
   const percent = Math.min(100, Math.max(0, figures.percent ?? 0));
-  const isAtLimit = usageAtLimit(usage);
+  const isAtLimit = useAtLimit(tabId);
   const tip =
     figures.window != null
       ? t('chat.usage.ringTip', {

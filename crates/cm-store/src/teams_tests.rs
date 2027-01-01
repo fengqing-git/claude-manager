@@ -24,6 +24,7 @@ pub(crate) fn account(store: &mut Store, name: &str) -> InstanceId {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -480,6 +481,12 @@ fn holds_are_kept_once_and_go_with_their_account() {
     let codex = TeamWorkerRecord::Codex(work);
     assert_eq!(codex.key(), format!("account:{work}#codex"));
     assert_eq!(TeamWorkerRecord::from_key(&codex.key()), Some(codex));
+    let antigravity = TeamWorkerRecord::Antigravity(work);
+    assert_eq!(antigravity.key(), format!("account:{work}#antigravity"));
+    assert_eq!(
+        TeamWorkerRecord::from_key(&antigravity.key()),
+        Some(antigravity)
+    );
     for broken in [
         "agent:",
         "account:nope",
@@ -487,6 +494,10 @@ fn holds_are_kept_once_and_go_with_their_account() {
         "account:#codex",
         &format!("account:{work}#desktop"),
         &format!("account:{work}#codex#codex"),
+        &format!("account:{work}#codex#antigravity"),
+        &format!("account:{work}#claude"),
+        &format!("account:{work}#agy"),
+        &format!("account:{work}#"),
     ] {
         assert_eq!(TeamWorkerRecord::from_key(broken), None, "{broken}");
     }

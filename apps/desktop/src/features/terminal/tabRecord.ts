@@ -3,6 +3,7 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { type SaidProvider, saidProvider } from '@/features/claudeChat/provider';
 import type { WorktreeBase, WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import type { Provider } from '@/ipc/types';
+import { mainSide } from './conversationSides';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 /** What a chat tab's host keeps of the tab itself, to put it back as it was. */
@@ -12,7 +13,7 @@ export interface TabRecord {
   /** Its place among its account's tabs, from 0. */
   order: number;
   parent?: string;
-  /** The account's tab on screen. */
+  /** The account's tab on screen, or the chat of the terminal there, which ends with the app. */
   isActive?: true;
   title: string;
   /** Whose agent its conversation is with; none is Claude. */
@@ -80,7 +81,7 @@ export function currentTabRecord(tabId: string): TabRecord | null {
   if (!tab) return null;
   return tabRecordOf(tab, {
     order: Math.max(0, (state.order[tab.slot] ?? []).indexOf(tabId)),
-    isActive: state.active[tab.slot] === tabId,
+    isActive: mainSide(state.active[tab.slot] ?? '') === tabId,
     pane: useChatStore.getState().chats[tabId]?.pane,
   });
 }

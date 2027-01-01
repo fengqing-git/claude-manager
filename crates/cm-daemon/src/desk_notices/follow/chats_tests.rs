@@ -2,13 +2,14 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use cm_chat_proto::{AttentionReason, ChatNeed, SubSessionRefusal};
-use cm_proto::{DeskNoticeBody, DeskNoticeGroup, DeskNotices};
+use cm_chat_proto::{AttentionReason, ChatNeed, ProviderBlock, ProviderTrouble, SubSessionRefusal};
+use cm_proto::{DeskNotice, DeskNoticeBody, DeskNoticeGroup, DeskNotices};
 use tokio::sync::broadcast;
 
 use super::super::testing::{Watched, ids, last_left, only};
 use super::*;
-use crate::desk_notices::samples::{asks, chat, glance, instance};
+use crate::desk_notices::samples::{asks, at, chat, glance, instance};
+use crate::desk_notices::stopped::{Stop, stopped};
 
 const SECOND: Duration = Duration::from_secs(1);
 const FIVE: Duration = Duration::from_secs(5);
@@ -405,6 +406,67 @@ async fn one_with_codex_that_lost_its_sign_in_asks_for_codex_s() {
             },
         ]
     );
+}
+
+/// Where a refused key is kept for a service of the person's own, the next message goes all the
+/// same, and what it fails for may be something else: only the conversation knows.
+#[tokio::test(start_paused = true)]
+async fn a_failure_with_antigravity_is_left_to_the_account_s_card_unless_it_is_another_matter() {
+    let of = |block: Option<ProviderTrouble>| {
+        let mut glance = failed_with("s", "API Error: 503 · overloaded");
+        let block = block.map(|problem| ProviderBlock {
+            account: chat("s").instance,
+            provider: cm_chat_proto::Provider::Antigravity,
+            problem,
+        });
+        glance.status.provider_block = block.map(Box::new);
+        glance
+    };
+    let mut never_began = of(None);
+    never_began.status.is_live = false;
+    let cases = [
+        ("another matter", of(None), true, true),
+        (
+            "the key",
+            of(Some(ProviderTrouble::KeyRefused)),
+            true,
+            false,
+        ),
+        ("never began", never_began, true, false),
+        ("not to be read", of(None), false, false),
+    ];
+    for (what, glance, is_readable, is_told) in cases {
+        for is_put_away in [false, true] {
+            let kit = Kit::start(vec![replying("s")]);
+            let agy = cm_model::Provider::Antigravity;
+            let refused = stopped(instance(), agy, Stop::KeyRefused, at());
+            let id = refused.notice.id.clone();
+            let owner = Owner::AccountProvider(instance(), agy);
+            let window = &kit.watched.window;
+            window.set(&owner, vec![refused], |_| DeskNoticeEnd::Over);
+            assert_eq!(ids(&kit.after(SECOND * 6).await), [&*id]);
+            if is_put_away {
+                window.dismiss(std::slice::from_ref(&id));
+            }
+            let entry = ChatListEntry {
+                provider: cm_chat_proto::Provider::Antigravity,
+                ..entry_of(&glance)
+            };
+            if is_readable {
+                kit.source.put(glance.clone());
+            } else {
+                kit.source.glances.lock().unwrap().remove("s");
+            }
+            kit.chats.send(ChatChange::Listed(Box::new(entry))).unwrap();
+            let list = kit.after(SECOND * 3).await;
+            let is_failure =
+                |notice: &DeskNotice| matches!(notice.body, DeskNoticeBody::ChatFailed { .. });
+            let told = list.notices.iter().filter(|one| is_failure(one)).count();
+            assert_eq!(told, usize::from(is_told), "{what}, {is_put_away}");
+            let accounts = list.notices.iter().filter(|one| one.id == id).count();
+            assert_eq!(accounts, usize::from(!is_put_away), "{what}, {is_put_away}");
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

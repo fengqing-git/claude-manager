@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type ChatAction,
   canDo,
   canSyncConversations,
+  commandOutputOf,
   copiesConversations,
   defaultProvider,
   forksWhileBusy,
@@ -10,6 +12,7 @@ import {
   makesWorktrees,
   namedInLimits,
   namedInList,
+  namesFailures,
   offersDesktopApp,
   offersOtherAccounts,
   type ProvidersOfAccount,
@@ -17,11 +20,13 @@ import {
   providerOf,
   providersOf,
   readsQuotaWhenAsked,
+  restsWhenIdle,
   resumeCommand,
   rewindsOf,
   type SaidProvider,
   saidName,
   saidProviders,
+  stopsBackground,
 } from './provider';
 
 const CLAUDE = { provider: 'claude', name: 'Claude', terminal: true };
@@ -93,10 +98,13 @@ describe('a new conversation in a worktree', () => {
 });
 
 describe('what can be done with a past conversation', () => {
-  it.each(['claude', 'codex'] as const)('is branched and deleted with %s', (provider) => {
-    expect(canDo(provider, 'branch')).toBe(true);
-    expect(canDo(provider, 'delete')).toBe(true);
-  });
+  it.each(['claude', 'codex', 'antigravity'] as const)(
+    'is branched and deleted with %s',
+    (provider) => {
+      expect(canDo(provider, 'branch')).toBe(true);
+      expect(canDo(provider, 'delete')).toBe(true);
+    },
+  );
 
   it('is what each agent has', () => {
     const answers = (said: SaidProvider) => ({
@@ -117,6 +125,46 @@ describe('what can be done with a past conversation', () => {
       isForkedWhileBusy: true,
       isReadAnytime: true,
     });
+    expect(answers('antigravity')).toEqual({
+      goesBack: ['conversation'],
+      isCopiedByIt: true,
+      isForkedWhileBusy: false,
+      isReadAnytime: true,
+    });
+  });
+});
+
+describe('what Antigravity has, and what it does not', () => {
+  const has = (action: ChatAction) => canDo('antigravity', action);
+
+  it('offers nothing it cannot do: no speed, no extras, no stop for one task alone', () => {
+    const never = ['fast', 'ultracode', 'outputStyle', 'modelById', 'stopTask'] as const;
+    expect(never.filter(has)).toEqual([]);
+    expect(has('tellNow')).toBe(true);
+  });
+
+  it('stops all in the background at once, as each of the others stops one thing alone', () => {
+    const all = ['claude', 'codex', 'antigravity'] as const;
+    expect(all.map(stopsBackground)).toEqual([false, false, true]);
+    expect(all.map((each) => canDo(each, 'stopTask'))).toEqual([true, true, false]);
+  });
+
+  it('has a program of Antigravity’s make room for another while there is nothing to do', () => {
+    const all = ['claude', 'codex', 'antigravity'] as const;
+    expect(all.map(restsWhenIdle)).toEqual([false, false, true]);
+  });
+
+  it('gives what a command wrote once it is over, and names why a turn failed', () => {
+    expect((['claude', 'codex', 'antigravity'] as const).map(commandOutputOf)).toEqual([
+      'asked',
+      'told',
+      'atEnd',
+    ]);
+    expect((['claude', 'codex', 'antigravity'] as const).map(namesFailures)).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });
 

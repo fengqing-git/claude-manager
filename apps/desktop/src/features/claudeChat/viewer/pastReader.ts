@@ -1,13 +1,13 @@
 // What was said in a conversation that runs nowhere, for a tab that only shows it: the snapshot
 // `chat.watch` begins with, after which nothing is watched. No sandbox is started for it: while
 // the account is stopped, the daemon answers with what it kept.
-import type { ChatOpened, ChatRef } from '@/gen/proto';
+import type { ApiError, ChatOpened, ChatRef } from '@/gen/proto';
 import { whyUnopened } from './chatViewer';
 import { type DaemonLink, readerOf } from './daemonLink';
 import { createDaemonChat } from './daemonState';
 import { putDaemonChat } from './daemonStore';
 import { firstView } from './providerStart';
-import type { ViewerInput } from './viewerTypes';
+import type { Refusal, ViewerInput } from './viewerTypes';
 import { endView } from './viewState';
 
 const tokens = new WeakMap<DaemonLink, object>();
@@ -20,9 +20,14 @@ export function beginPast(tabId: string, chat: ChatRef): void {
 /** Whether `input` says more than a tab that only tells how its conversation ended. */
 export function saysMore(input: ViewerInput): boolean {
   if (input.kind !== 'unopened') return true;
-  const why = whyUnopened(input.code);
+  const why = whyUnopened(input);
   return why !== 'nothing' && why !== 'asleep';
 }
+
+export const refusalOf = ({ code, params }: ApiError): Refusal => ({
+  code,
+  reason: params?.reason,
+});
 
 /** Shown as it is, one in which nothing was found would pass for a new conversation. */
 function pastIn(opened: ChatOpened): ViewerInput {
@@ -53,7 +58,7 @@ export function readPast(tabId: string, take: (input: ViewerInput) => void): voi
       },
       onEvents: () => {},
       onEnd: (error) => {
-        if (isAwaited()) take({ kind: 'unopened', code: error.code });
+        if (isAwaited()) take({ kind: 'unopened', ...refusalOf(error) });
       },
     },
   );

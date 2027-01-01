@@ -1,0 +1,27 @@
+/* The note of a conversation that waits in its terminal, with nothing in it for the person alone. */
+.note {
+  composes: note from "../startPrompt/StartPromptNote.module.css";
+}
+
+.body {
+  composes: body from "../startPrompt/StartPromptNote.module.css";
+}
+
+.words {
+  composes: words from "../startPrompt/StartPromptNote.module.css";
+}
+
+.what {
+  composes: what from "../startPrompt/StartPromptNote.module.css";
+}
+
+.hint {
+  composes: hint from "../startPrompt/StartPromptNote.module.css";
+}
+
+/* Level with the first line. */
+.glyph {
+  flex: none;
+  margin-top: 1.5px;
+  color: var(--cc-icon);
+}

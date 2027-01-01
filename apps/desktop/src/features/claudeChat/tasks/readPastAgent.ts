@@ -9,6 +9,7 @@ import { isFinished } from './taskModel';
 const PROBLEMS: Partial<Record<ErrorCode, AgentProblem>> = {
   instance_not_running: 'accountOff',
   codex_conversation_missing: 'gone',
+  provider_conversation_missing: 'gone',
 };
 const failed = (why: AgentProblem): PastAgent => ({ state: 'failed', why });
 

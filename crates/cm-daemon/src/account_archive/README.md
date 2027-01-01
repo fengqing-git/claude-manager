@@ -5,13 +5,14 @@ copy one stopped account. The source account remains in place and can be used
 again after export. This is independent of the settings-only `.cmbackup` format.
 
 Supported pairs are macOS/aarch64 to macOS/aarch64 and Windows/x86_64 to
-Windows/x86_64. The App accepts archive schemas 1 to 6 made by an App of the same
+Windows/x86_64. The App accepts archive schemas 1 to 7 made by an App of the same
 major and minor version at most ten releases older or newer (0.1.18 to 0.1.38 for
 0.1.28). A change that an older App cannot import bumps the schema or the minor
 version. Schema 4 is schema 3 whose proxy is not SOCKS5, and schema 5 is schema 3 whose
 proxy is a SOCKS5 server behind a front node (see "Proxies that run in Xray"); copies with
 any other SOCKS5 proxy or none stay schema 2 or 3. Schema 6 is an account with Codex alone,
-whatever its proxy (see "Codex"). A prepared Linux account already contains its complete
+whatever its proxy (see "Codex"), and schema 7 one that has neither Claude nor Codex (see
+"Antigravity"). A prepared Linux account already contains its complete
 raw disk and does not need its original base-image download to be present during
 import.
 
@@ -30,10 +31,10 @@ import.
   time zone (`isTimezoneSettled`) counts for nothing in a copy: only a time zone the person
   chose is right on arrival. Archives from before import with nothing said.
 - App state and other persistent data inside those virtual disks, excluding the
-  Linux Claude Code conversation stores described below, and of Codex all but what the
-  person wrote (see "Codex").
-- Which agents the account has (`hasClaude`, `hasCodex`); archives from before there was a
-  choice have Claude alone.
+  Linux Claude Code conversation stores described below, and of Codex and Antigravity all but
+  what the person wrote (see "Codex" and "Antigravity").
+- Which agents the account has (`hasClaude`, `hasCodex`, `hasAntigravity`); archives from before
+  there was a choice have Claude alone. `hasAntigravity` is only written where it is true.
 
 New archives keep `external_folders: []` for reader compatibility and omit all
 external host-folder references and contents. Older archives
@@ -295,6 +296,61 @@ An import records in the same transaction that the sign-in stayed behind
 (`codex_accounts.sign_in`: `leftBehind`), so the account says 「需要重新登入 Codex」 before it was
 ever started. Codex itself only says that nobody is signed in, which changes nothing; the first
 sign-in ends it. Nothing else of the old computer's records comes along.
+
+## Antigravity
+
+A copy never has the sign-in of Google's `agy`, nor the API key the person gave it, so whoever
+imports one signs in to Antigravity again.
+
+`agy`, the Gemini CLI and the Antigravity app share `~/.gemini`. Of every user's only what the
+person wrote goes along, by name (`GEMINI_FILES` and `GEMINI_FOLDERS` in `cm-archive-copy.py`):
+instructions, skills, rules, agents, hooks, commands, themes and the settings of each. Whatever
+else is there stays behind, and so does what a later release may add, as nobody promised where
+the sign-ins are.
+
+- `config/config.json` and `config/projects/` stay behind, where rules stand among other things:
+  one that denies something is gone in the copy. The sheet that exports and
+  `cm account-archive export` say so. Rules in `antigravity-cli/settings.json` go along.
+- `config/mcp_config.json` and `config/plugins/` stay behind, for the addresses, tokens and keys
+  in them, and so do `config/global_workflows/` and `config/sidecars/`. Both places say so.
+- Google's sign-in on the web is Chrome's, in the account's browser data, and goes along with it.
+- A link in there is never copied, and a file that is a sign-in by its name
+  (`antigravity-oauth-token…`) stays behind wherever it was put, as does everything it is linked
+  to.
+- What Claude Manager itself puts there is installed anew at the first start: the program in
+  `/usr/local/lib/cm/agy`, the launchers and `/var/lib/cm/agy`, which has the key.
+- Conversations kept on the computer (`agy-conversations/`) are not among the entries above.
+
+The worker counts the worktrees agy made for its subagents, which are in
+`~/.gemini/antigravity-cli/worktrees/<conversation>/`, when it reads who is signed in. Where there
+are any with files in them the export ends with `provider_worktrees_left_out` (`provider`, `count`,
+`folder`); with `withoutAntigravityWorktrees` it goes on without them. Those of Codex are asked
+about first and on their own.
+
+The launcher has agy keep its sign-in in a file. An `agy` that was started without it, or the
+Antigravity app installed in that Linux, puts it in the login keyring, where nothing can be left
+out: the export ends with `provider_sign_in_in_keyring` until somebody signs out there.
+
+All of that is about an account that has our Antigravity, or once had it (`whose_agy`): its row in
+`provider_accounts` stays when it is taken out. What was put aside then, in
+`~/.gemini/removed-antigravity-cli*`, goes along with no copy, nor does `/var/lib/cm/agy`, where
+only the App writes: an older database that was put back does not say whose `agy` it was. Where the
+App never put one there, what is of `agy` is somebody's own and goes along whole, as it did before
+0.1.74. Only a sign-in is mentioned first, be it in the keyring or in a file: the export ends with
+`provider_sign_in_goes_along`, and goes on with `withAntigravitySignIn`. The worker looks for the
+name it has in the keyring, and for a file `antigravity-oauth-token…` that is not empty, and reads
+neither.
+
+A window that does not know Antigravity (`knowsProviders` of its hello) cannot read those codes and
+would wait for ever. It is told `account_archive_unsupported` instead, with the reason in the
+message, and is not asked about a sign-in that goes along: it gets the copy it always got.
+
+An account that has neither Claude nor Codex is schema 7, with any proxy or none: an App from
+before would show it as one with Claude. One that has either keeps the schema it had; an older
+App imports it without Antigravity.
+
+An import records in the same transaction that the sign-in stayed behind
+(`provider_accounts.sign_in`: `leftBehind`), as with Codex.
 
 ## Copies on macOS and Windows
 

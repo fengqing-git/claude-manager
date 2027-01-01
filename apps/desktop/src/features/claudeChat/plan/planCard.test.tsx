@@ -21,6 +21,7 @@ const PLAN = '1. Read it\n2. Change it';
 const THEN: Record<Provider, PermissionModeId[]> = {
   claude: ['auto', 'acceptEdits', 'default'],
   codex: ['acceptEdits', 'default'],
+  antigravity: ['acceptEdits', 'default'],
 };
 const AGENTS = [
   { provider: 'claude', name: 'Claude' },

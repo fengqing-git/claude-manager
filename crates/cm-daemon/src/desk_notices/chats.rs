@@ -17,6 +17,7 @@ use jiff::Timestamp;
 
 use super::card::{Card, Lasts, account};
 use super::sight::About;
+use super::stopped::cards_of;
 use super::{allow, text};
 use crate::chat::Glance;
 use crate::chat::current::WaitingCard;
@@ -180,7 +181,8 @@ fn asked(chat: &ChatRef, waiting: &WaitingCard, mode: PermissionModeId) -> Optio
                     hides_characters(tool)
                         .then_some(DeskNoticeOpenFor::HiddenCharacters)
                         .or_else(|| allow::of_text(&shown, detail_total.is_none(), &fitted))
-                });
+                })
+                .or_else(|| allow::of_words(&waiting.words));
             Some(
                 card(DeskNoticeBody::Approval {
                     tool: Some(text::title(tool)),
@@ -363,7 +365,8 @@ pub(super) fn finished(glance: &Glance, source: &DeskNoticeSource, at: Timestamp
 }
 
 /// A turn failed, or `provider`'s program ended by itself, at `at`. The account's sign-in has a
-/// card of its own, whichever of its conversations stopped for it.
+/// card of its own, whichever of its conversations stopped for it, and so has what its provider
+/// stopped.
 pub(super) fn failed(
     chat: &ChatRef,
     provider: Provider,
@@ -373,9 +376,11 @@ pub(super) fn failed(
 ) -> Card {
     let about = About::chat(&chat.session);
     let instance = InstanceId::from(chat.instance.as_uuid());
-    let has_to_sign_in = match provider {
+    let has_to_sign_in: fn(&str) -> bool = match provider {
         Provider::Claude => says_signed_out,
         Provider::Codex => says_codex_ended,
+        // Its account says so itself (`crate::providers::accounts`).
+        Provider::Antigravity => |_| false,
     };
     if failure.is_some_and(has_to_sign_in) {
         return sign_in(instance, provider, at, Some(chat))
@@ -392,9 +397,16 @@ pub(super) fn failed(
         opens(chat),
     )
     .of(source.clone(), about)
-    .after(SEEN_AFTER);
+    .after(SEEN_AFTER)
+    .unless_told_by(cards_of(instance, provider));
     card.lasts = Lasts::UntilSeen;
     card
+}
+
+/// Whether the turn that failed says that its account is not why. A conversation that is over
+/// does not: one that could not begin knows no more than that.
+pub(super) fn is_its_own_failure(glance: &Glance) -> bool {
+    glance.status.is_live && glance.status.provider_block.is_none()
 }
 
 /// Whether a Codex conversation stopped because the sign-in is over, in OpenAI's own words. One
@@ -408,7 +420,9 @@ fn says_codex_ended(said: &str) -> bool {
 pub(super) fn sign_in_id(instance: InstanceId, provider: Provider) -> String {
     match provider {
         Provider::Claude => format!("sign_in:{instance}"),
-        Provider::Codex => format!("sign_in:codex:{instance}"),
+        Provider::Codex | Provider::Antigravity => {
+            format!("sign_in:{}:{instance}", provider.as_str())
+        }
     }
 }
 

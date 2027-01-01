@@ -48,7 +48,17 @@ pub(super) fn apply(
         Err(error) => return Ok(Err(error)),
     };
     let existing: HashSet<ProxyId> = current.proxies.iter().map(|proxy| proxy.id).collect();
-    let staged = store.stage_restore(&plan.records)?;
+    let known: HashSet<InstanceId> = current
+        .instances
+        .iter()
+        .map(|instance| instance.id)
+        .collect();
+    let mut staged = store.stage_restore(&plan.records)?;
+    for instance in &plan.records.instances {
+        if !known.contains(&instance.id) {
+            crate::providers::accounts::save_left_behind(&mut staged, instance)?;
+        }
+    }
     let written = match store_secrets(secrets, &plan.secrets, &existing) {
         Ok(written) => written,
         Err(error) => return Ok(Err(api(error))),
@@ -76,11 +86,6 @@ pub(super) fn apply(
     instances.retain(|instance| instance_ids.contains(&instance.id));
     let mut folders = store.list_folders()?;
     folders.retain(|record| paths.contains(record.folder.path.as_str()));
-    let known: HashSet<InstanceId> = current
-        .instances
-        .iter()
-        .map(|instance| instance.id)
-        .collect();
     Ok(Ok(Applied {
         created: instance_ids.difference(&known).copied().collect(),
         stale_credentials: plan

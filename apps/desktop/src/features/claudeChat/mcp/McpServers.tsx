@@ -9,7 +9,7 @@ import { reconnectMcp, showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_XS } from '../kit/icons';
-import { reconnectsInTurn } from '../provider';
+import { reconnectsInTurn, tellsMcpServers } from '../provider';
 import { useHasTabTerminal, useTabProvider } from '../tabProvider';
 import styles from './McpServers.module.css';
 import type { McpServerState } from './mcpProtocol';
@@ -252,7 +252,8 @@ export function McpServers({
   const navigate = useNavigate();
   const servers = useChatStore((state) => state.chats[tabId]?.mcpServers ?? null);
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
-  const waitsForTurn = !reconnectsInTurn(useTabProvider(tabId)) && isRunning;
+  const provider = useTabProvider(tabId);
+  const waitsForTurn = !reconnectsInTurn(provider) && isRunning;
   const reconnects = useReconnects(tabId);
   const hasTerminal = useHasTabTerminal(tabId);
   // Null until the person opens or closes it: it opens by itself while a server needs a look.
@@ -281,6 +282,7 @@ export function McpServers({
     void navigate({ to: '/mcp' });
   };
 
+  if (servers === null && !tellsMcpServers(provider)) return null;
   return (
     <section className={styles.section} aria-label={t('chat.mcp.title')}>
       <Button

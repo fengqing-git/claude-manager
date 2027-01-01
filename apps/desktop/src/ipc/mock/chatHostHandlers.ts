@@ -5,7 +5,7 @@ import type { MethodName } from '../methods';
 import type { ChatRecord, Provider } from '../types';
 import { checkRecord, imageType, MAX_CHAT_HOSTS } from './chatHostLimits';
 import { hostState, hostView, type MockHost, newHost } from './chatHostModel';
-import { requireProvider } from './chats/codexStart';
+import { requireProvider } from './chats/linkedStart';
 import { isLabelled } from './conversations';
 import { sharedFolderFor } from './folderHandlers';
 import type { MockRuntime } from './runtime';

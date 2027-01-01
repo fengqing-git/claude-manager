@@ -20,6 +20,7 @@ pub(crate) fn modes_of(provider: Provider) -> AccountOptions {
     let modes = match provider {
         Provider::Claude => &CLAUDES_MODES[..],
         Provider::Codex => &cm_chat::codex::MODES[..],
+        Provider::Antigravity => &CLAUDES_MODES[..1],
     };
     AccountOptions {
         models: Vec::new(),

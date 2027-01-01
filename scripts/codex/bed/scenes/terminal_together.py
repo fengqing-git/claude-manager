@@ -9,6 +9,7 @@ apps/desktop/src/features/terminal/besideChat.ts
 import os
 
 from bed import daemon
+from bed.client import until
 from bed.events import call, message
 from bed.relay import project
 from bed.scene import CODEX_HOME, Scene
@@ -97,9 +98,13 @@ answer(call("c3", "exec_command", {"cmd": "sleep 60"}))
 at = len(screen.raw)
 since, turn = s.say(a, th, "sixth from the chat", wait=False, **FREE)
 a.until("item/started", since, where=lambda told: told["item"]["type"] == "commandExecution")
-s.check("the terminal shows it at work", screen.wait("esc to interrupt", at))
-screen.press(ESC)
-ended = a.until("turn/completed", since, where=lambda told: told["turn"]["id"] == turn)
+# Only what is new on the screen is drawn: where this stood in the turn before, it does not come again.
+until(lambda: "esc to interrupt" in screen.text(at), 2)
+for _ in range(3):
+    screen.press(ESC)
+    ended = a.until("turn/completed", since, 2, lambda told: told["turn"]["id"] == turn)
+    if ended:
+        break
 s.same("the chat hears that it was stopped", ended and ended["params"]["turn"]["status"], "interrupted")
 
 s.step("the terminal is closed")

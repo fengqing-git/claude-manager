@@ -6,6 +6,7 @@ import { useDaemon } from '@/ipc/DaemonProvider';
 import { useInstanceBySlot } from '@/ipc/queries';
 import type { ClaudeEngines } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
+import { signInRequest } from '../engine/keyInUse';
 import { ReadOnlyContext } from '../stopped/readOnly';
 
 export interface SignInAgain {
@@ -54,11 +55,11 @@ export function useSignInAgain(tabId: string | undefined, isLast: boolean): Sign
     if (isNeeded) setWasNeeded(true);
   }, [isNeeded]);
 
-  if (!instance || !engine) return null;
+  if (!instance || !engines || !engine) return null;
   const isFound = !isLast || wasNeeded || (read !== null && needOf(read, engine) === null);
   return {
     isNeeded,
     isReady: !isNeeded && isFound,
-    signIn: () => dialogs.open({ kind: 'engineSignIn', instanceId: instance, engine }),
+    signIn: () => dialogs.open(signInRequest(engines, engine, instance)),
   };
 }

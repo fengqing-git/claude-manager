@@ -111,6 +111,7 @@ export function pressesOf(notice: DeskNotice, sight: Sight): Presses {
       // Only told, such as a new goal: having read it is all there is to it.
       return { field: null, presses: answer?.kind === 'crewAsk' ? ['gotIt', 'open'] : ['open'] };
     case 'terminal':
+    case 'providerStopped':
     case 'memberDown':
     case 'diskMoved':
     case 'diskNotMoved':

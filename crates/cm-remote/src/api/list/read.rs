@@ -280,6 +280,7 @@ impl fmt::Debug for ListChat {
 pub enum AskedBy {
     Claude,
     Codex,
+    Antigravity,
     /// The computer itself, on a card that no agent knows of: whether two conversations with
     /// different agents go on.
     ClaudeManager,
@@ -293,6 +294,7 @@ impl From<Provider> for AskedBy {
         match agent {
             Provider::Claude => Self::Claude,
             Provider::Codex => Self::Codex,
+            Provider::Antigravity => Self::Antigravity,
             Provider::Unknown => Self::Unknown,
         }
     }

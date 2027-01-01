@@ -38,11 +38,14 @@ pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
     }
 }
 
-/// [`to_phone`] for what was asked of a conversation of `account`'s, which its Codex may have to
+/// [`to_phone`] for what was asked of a conversation of `account`'s, which its agent may have to
 /// carry out.
 fn to_phone_of(error: &cm_proto::ApiError, account: InstanceId) -> ApiError {
-    match errors::codex_block(error, account) {
-        Some(block) => ApiError::CodexBlocked { block },
+    if let Some(block) = errors::codex_block(error, account) {
+        return ApiError::CodexBlocked { block };
+    }
+    match errors::provider_block(error, account) {
+        Some(block) => ApiError::ProviderBlocked { block },
         None => to_phone(error),
     }
 }

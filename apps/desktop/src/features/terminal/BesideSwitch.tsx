@@ -7,6 +7,9 @@ import { PANE_SWITCH_KEYS, usePaneSwitchKeys } from '@/features/claudeChat/paneS
 import { Tooltip } from '@/ui/Tooltip';
 import styles from './BesideSwitch.module.css';
 import { goBackToChat, goOnInTerminal, useCanGoOnInTerminal } from './besideChat';
+import { StopAsk } from './inTerminal/StopAsk';
+import { useGoBackOnceOver } from './inTerminal/useGoBackOnceOver';
+import { useIsInTerminal, useOwnTerminal } from './inTerminal/whereabouts';
 import { useShownChat } from './shownChat';
 import type { TerminalTab } from './terminalStore';
 
@@ -20,21 +23,33 @@ export function BesideSwitch({ tab }: { tab: TerminalTab }) {
   const button = useRef<HTMLButtonElement>(null);
   const isActive = useChatStore((state) => state.chats[tab.id]?.phase === 'active');
   const { isOver, isShown } = useShownChat(tab);
-  const canGoOn = useCanGoOnInTerminal(tab) && (isActive || isOver || isShown);
+  // Open in a terminal that is not this window's, it would only be refused.
+  const own = useOwnTerminal(tab);
+  const isElsewhere = useIsInTerminal(tab) && own === null;
+  const canGoOn = useCanGoOnInTerminal(tab) && !isElsewhere && (isActive || isOver || isShown);
   const go = tab.continues ? goBackToChat : canGoOn ? goOnInTerminal : null;
   usePaneSwitchKeys(button, () => go?.(tab.id));
+  useGoBackOnceOver(tab);
   if (!go) return null;
   const label = t(tab.continues ? 'chat.backToChat' : 'chat.goOnInTerminal');
   return (
-    <Tooltip content={label} shortcut={PANE_SWITCH_KEYS}>
-      <Button ref={button} className={styles.button} aria-label={label} onPress={() => go(tab.id)}>
-        {tab.continues ? (
-          <MessageCircle aria-hidden="true" />
-        ) : (
-          <SquareTerminal aria-hidden="true" />
-        )}
-        <span className={styles.label}>{label}</span>
-      </Button>
-    </Tooltip>
+    <>
+      <Tooltip content={label} shortcut={PANE_SWITCH_KEYS}>
+        <Button
+          ref={button}
+          className={styles.button}
+          aria-label={label}
+          onPress={() => go(tab.id)}
+        >
+          {tab.continues ? (
+            <MessageCircle aria-hidden="true" />
+          ) : (
+            <SquareTerminal aria-hidden="true" />
+          )}
+          <span className={styles.label}>{label}</span>
+        </Button>
+      </Tooltip>
+      <StopAsk tab={tab} />
+    </>
   );
 }

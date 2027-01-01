@@ -15,6 +15,7 @@ import type {
   ClaudeEngine,
   ClaudeEngineState,
   ClaudeEngines,
+  ClaudeSignInKind,
   EngineAuthorization,
   EngineAuthorizationState,
   EngineOffer,
@@ -28,12 +29,26 @@ import type { MockRuntime } from './runtime';
 import { CHROME_NOT_INSTALLED } from './signIns';
 
 /**
- * How an account's two sign-ins can stand. The `offer…` ones are right after somebody signed in to
- * Claude Desktop, with the question about it open: `offerUnnamed` before anyone knows as whom,
- * `offerReturned` before anyone knows whether it is the same account as last time.
+ * How an account's two sign-ins can stand. `cliApi` and those after it have no account: a key or a
+ * gateway in `settings.json`, in `cliApiBefore` with an account that was signed in before and has
+ * ended; `cliTerminal` has one that only a terminal sees, `cliEndedTerminal` beside a sign-in that
+ * ended. Claude Code has yet to ask about the one of `cliKeyUnasked`; the person declined that of
+ * `cliKeyDeclined`, and in `cliEndedKeyDeclined` the account's sign-in ended besides. The `offer…`
+ * ones are right after somebody signed in to Claude Desktop, with the question about it open:
+ * `offerUnnamed` before anyone knows as whom, `offerReturned` before anyone knows whether it is the
+ * same account as last time.
  */
 export const MOCK_ENGINE_CASES = [
   'cliOnly',
+  'cliApi',
+  'cliApiBefore',
+  'cliToken',
+  'cliUnsure',
+  'cliTerminal',
+  'cliEndedTerminal',
+  'cliKeyUnasked',
+  'cliKeyDeclined',
+  'cliEndedKeyDeclined',
   'desktopOnly',
   'desktopReady',
   'both',
@@ -94,6 +109,10 @@ function made(cli: ClaudeEngineState, desktop: ClaudeEngineState): ClaudeEngines
   return { cli, desktop, ...(auto ? { auto } : {}) };
 }
 
+/** Claude Code works with something else than an account. */
+const without = (signInKind: ClaudeSignInKind): KnownEngines =>
+  made({ state: 'ready', signInKind }, OUT);
+
 /** Claude Desktop named no account. */
 const unnamed = (cli: ClaudeEngineState, desktopSignIn: DesktopSignIn): KnownEngines => ({
   ...made(cli, OUT),
@@ -102,6 +121,15 @@ const unnamed = (cli: ClaudeEngineState, desktopSignIn: DesktopSignIn): KnownEng
 
 const CASES: Readonly<Record<MockEngineCase, KnownEngines>> = {
   cliOnly: made(ready(CLI_EMAIL), OUT),
+  cliApi: without('api'),
+  cliApiBefore: without('api'),
+  cliToken: without('token'),
+  cliUnsure: without('unsure'),
+  cliTerminal: { ...made(OUT, OUT), terminalSignIn: 'api' },
+  cliEndedTerminal: { ...made(ended(CLI_EMAIL), OUT), terminalSignIn: 'api' },
+  cliKeyUnasked: { ...without('api'), apiKey: 'unasked' },
+  cliKeyDeclined: { ...made(OUT, OUT), apiKey: 'refused' },
+  cliEndedKeyDeclined: { ...made(ended(CLI_EMAIL), OUT), apiKey: 'refused' },
   desktopOnly: made(OUT, unauthorized(DESKTOP_EMAIL)),
   desktopReady: made(OUT, ready(DESKTOP_EMAIL)),
   both: made(ready(CLI_EMAIL), ready(DESKTOP_EMAIL)),
@@ -235,6 +263,8 @@ export class MockEngines {
     const entry = this.runtime.state.instances.find((each) => each.instance.slot === slot);
     if (!entry) return;
     this.put(entry, structuredClone(CASES[which]));
+    // Whom its files still name, as the daemon passes it on.
+    if (which === 'cliApiBefore') this.runtime.setStatus(entry, { signedInAs: CLI_EMAIL });
     const { id } = entry.instance;
     const offer = OFFERS[which];
     this.ask(id, offer && { instance: id, ...offer });

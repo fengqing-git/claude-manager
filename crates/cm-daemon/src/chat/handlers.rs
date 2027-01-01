@@ -47,6 +47,7 @@ pub(crate) fn offered(client: ClientKind) -> Vec<Capability> {
         ClientKind::Gui => {
             offered.extend_from_slice(Capability::DESKTOP);
             offered.push(Capability::Codex);
+            offered.push(Capability::Antigravity);
         }
         ClientKind::Plugin => offered.retain(|capability| *capability != Capability::FullAccess),
         ClientKind::Cli => {}

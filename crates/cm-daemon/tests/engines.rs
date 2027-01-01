@@ -9,18 +9,19 @@ mod common;
 
 use std::time::Duration;
 
-use cm_client::{Client, Session, attach};
+use cm_client::{Client, ConnectOptions, Session, attach};
 use cm_daemon::Endpoints;
 use cm_daemon::auth::fake::FakeAccountServer;
 use cm_model::{ClaudeEngineSetting, InstanceId};
 use cm_proto::{
-    AttachParams, ClaudeEngineStanding, InstancePatch, InstanceStatus, InstanceTarget, Program,
-    StartInstance, TerminalEnv, TtyRequest, UpdateInstance, method,
+    AttachParams, ChatRecord, ClaudeEngineStanding, ClientKind, InstancePatch, InstanceStatus,
+    InstanceTarget, NewChatHost, Program, StartInstance, TerminalEnv, TtyRequest, UpdateInstance,
+    method,
 };
 use common::membership::{self, EMAIL};
 use common::real::{RealDaemon, exit_ip_service};
-use common::{eventually, project_dir, share};
-use serde_json::Value;
+use common::{eventually, patience, project_dir, share};
+use serde_json::{Value, json};
 
 const SEAT: &str = "seat@example.com";
 const SECOND_SEAT: &str = "second@example.com";
@@ -94,6 +95,35 @@ async fn claude(daemon: &RealDaemon, project: &std::path::Path) -> Session {
         sub_session: false,
     };
     attach(&daemon.daemon.options(), params).await.unwrap()
+}
+
+/// A conversation of the app's own, in a tab.
+async fn converse(app: &Client, work: InstanceId, project: &std::path::Path) {
+    let new = NewChatHost {
+        instance: work.to_string(),
+        cwd: project.to_str().unwrap().into(),
+        record: ChatRecord(json!({"v": 1})),
+        provider: None,
+    };
+    let host = app.call::<method::ChatHostCreate>(new).await.unwrap().id;
+    let start = json!({
+        "instance": work, "folder": project, "key": host, "text": "", "host": host,
+        "size": {"cols": 100, "rows": 30},
+    });
+    let start = serde_json::from_value(start).unwrap();
+    app.call::<method::ChatStart>(start).await.unwrap();
+}
+
+/// Whether each `claude` opened with its first screens, once `count` did or nobody waits longer.
+async fn opened(daemon: &RealDaemon, count: usize) -> Vec<bool> {
+    let limit = tokio::time::Instant::now() + patience();
+    loop {
+        let opened = daemon.hypervisor.os.lock().unwrap().claudes_opened.clone();
+        if opened.len() >= count || tokio::time::Instant::now() > limit {
+            return opened;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
 
 fn events(server: &FakeAccountServer) -> Vec<Value> {
@@ -238,5 +268,39 @@ async fn a_sign_in_left_unverified_is_verified_after_a_restart_before_anything_u
         })
         .unwrap();
     assert_eq!(left, 0);
+    daemon.stop().await;
+}
+
+/// From the app's `chat.start` to what is written in Linux.
+#[tokio::test]
+async fn a_conversation_never_opens_with_claude_codes_first_screens() {
+    let Setup {
+        server: _server,
+        daemon,
+        client,
+        work,
+    } = setup().await;
+    {
+        let mut os = daemon.hypervisor.os.lock().unwrap();
+        os.signed_in_email = Some(OTHER.to_owned());
+        os.is_before_first_start = true;
+        os.claudes_stay = true;
+    }
+    start(&client).await;
+    let project = project_dir();
+    share(&client, project.path(), work).await;
+    let options = ConnectOptions::existing(ClientKind::Gui, daemon.daemon.paths.socket());
+    let app = Client::connect(&options).await.unwrap();
+
+    // Somebody at a terminal goes through them.
+    let _terminal = claude(&daemon, project.path()).await;
+    assert_eq!(opened(&daemon, 1).await, [true]);
+    converse(&app, work, project.path()).await;
+    assert_eq!(opened(&daemon, 2).await, [true, false]);
+    converse(&app, work, project.path()).await;
+    assert_eq!(opened(&daemon, 3).await, [true, false, false]);
+    let finished = r#""action":"finishFirstStart""#;
+    let times = daemon.hypervisor.os.lock().unwrap().count(finished);
+    assert_eq!(times, 1, "once is enough");
     daemon.stop().await;
 }

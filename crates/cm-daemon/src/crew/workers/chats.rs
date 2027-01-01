@@ -116,7 +116,7 @@ impl Crew {
         for id in &look.again {
             self.publish_task(id);
         }
-        if !look.again.is_empty() {
+        if !look.again.is_empty() || self.has_place_again() {
             self.kick();
         }
         for (goal, tasks) in look.tell {

@@ -195,7 +195,18 @@ const NODE_SCHEMA: u32 = 4;
 const FRONT_NODE_SCHEMA: u32 = 5;
 /// The schema of an account with Codex alone, whatever its proxy. An older App reads the account's
 /// record leniently and would make one with Claude of it, so it has to refuse the copy.
-pub(super) const CODEX_ALONE_SCHEMA: u32 = 6;
+const CODEX_ALONE_SCHEMA: u32 = 6;
+/// The schema of an account with neither Claude nor Codex, for the same reason.
+const NEITHER_SCHEMA: u32 = 7;
+
+/// The one schema of an account without Claude, whatever its proxy; `None` for one with Claude.
+pub(super) const fn schema_without_claude(instance: &Instance) -> Option<u32> {
+    match (instance.has_claude, instance.has_codex) {
+        (true, _) => None,
+        (false, true) => Some(CODEX_ALONE_SCHEMA),
+        (false, false) => Some(NEITHER_SCHEMA),
+    }
+}
 
 /// The account's proxy. The node of one that runs in Xray travels inside the proxy record as
 /// `core`: Apps before schema 4 read that record leniently, so they reach the schema check and
@@ -465,12 +476,12 @@ impl ArchivedProxy {
         Ok(Some(spec))
     }
 
-    /// Only the schema made for its kind of node carries one, and it always does; that of an
-    /// account with Codex alone carries any.
+    /// Only the schema made for its kind of node carries one, and it always does; those of an
+    /// account without Claude carry any.
     fn validate_protocol(&self, schema: u32) -> Result<()> {
         self.node()?;
         require(
-            schema == CODEX_ALONE_SCHEMA
+            schema > FRONT_NODE_SCHEMA
                 || self
                     .needed_schema()
                     .map_or(schema < NODE_SCHEMA, |needed| schema == needed),
@@ -492,12 +503,8 @@ impl Manifest {
         if self.platform != host || self.architecture != architecture {
             return Err(ArchiveError::Platform);
         }
-        let has_claude = self.instance.has_claude;
-        let newest = if has_claude {
-            FRONT_NODE_SCHEMA
-        } else {
-            CODEX_ALONE_SCHEMA
-        };
+        let without_claude = schema_without_claude(&self.instance);
+        let newest = without_claude.unwrap_or(FRONT_NODE_SCHEMA);
         if !(1..=newest).contains(&self.schema)
             || !compatible_app_version(&self.app_version, cm_proto::VERSION)
             || (self.schema == 1 && self.instance.share_sessions)
@@ -505,7 +512,8 @@ impl Manifest {
             return Err(ArchiveError::Platform);
         }
         require(
-            has_claude || (self.instance.has_codex && self.schema == CODEX_ALONE_SCHEMA),
+            self.instance.providers().next().is_some()
+                && without_claude.is_none_or(|schema| self.schema == schema),
             "what the account has does not match archive schema",
         )?;
         require(
@@ -559,7 +567,7 @@ impl Manifest {
         } else {
             require(
                 self.instance.proxy_id.is_none()
-                    && (self.schema < NODE_SCHEMA || self.schema == CODEX_ALONE_SCHEMA),
+                    && (self.schema < NODE_SCHEMA || self.schema > FRONT_NODE_SCHEMA),
                 "missing proxy",
             )?;
         }
@@ -679,6 +687,7 @@ impl Manifest {
             includes_browser: false,
             has_claude: self.instance.has_claude,
             has_codex: self.instance.has_codex,
+            has_antigravity: self.instance.has_antigravity,
             conversation_scope: if self.schema >= 2 {
                 "excluded"
             } else {

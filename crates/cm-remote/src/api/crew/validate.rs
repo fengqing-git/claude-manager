@@ -19,7 +19,7 @@ use super::{
     UpdateCrewProject, WatchCrew,
 };
 use crate::api::codec::{DecodeError, PhoneRequest, parse};
-use crate::api::codex::{check_provider, require_codex};
+use crate::api::codex::{check_provider, require_provider};
 use crate::api::error::ApiError;
 use crate::api::granted::Granted;
 use crate::api::limits::{
@@ -346,8 +346,8 @@ impl PhoneRequest for CreateCrewProject {
     }
 }
 
-/// As [`reads`], for what names workers: an account's Codex is one only for a session given
-/// [`PhoneFeature::Codex`](crate::api::PhoneFeature::Codex).
+/// As [`reads`], for what names workers: an agent of an account's is one only for a session given
+/// its feature ([`PhoneFeature::of`](crate::api::PhoneFeature::of)).
 macro_rules! reads_workers {
     ($($request:ty { $name:ident: $workers:expr => $check:expr })*) => {$(
         impl PhoneRequest for $request {
@@ -359,8 +359,8 @@ macro_rules! reads_workers {
                 let $name: Self = parse(body)?;
                 let checked: Result<(), ApiError> = $check;
                 checked?;
-                if $workers.any(|worker| matches!(worker, CrewWorkerRef::Codex(_))) {
-                    require_codex(granted)?;
+                for provider in $workers.filter_map(CrewWorkerRef::provider) {
+                    require_provider(provider, granted)?;
                 }
                 Ok($name)
             }

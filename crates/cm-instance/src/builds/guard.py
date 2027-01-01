@@ -22,6 +22,10 @@ MAX_DEPTH = 4
 SHARED_TYPES = ("virtiofs", "fuse.sshfs")
 SHARE_ROOT = "/mnt/cm"
 HOSTS = {"macos": "Mac", "windows": "Windows PC"}
+AGY_WHERE = (
+    " Here these are tools of the MCP server claude-manager_host: call them with call_mcp_tool, as "
+    "ToolName run, job_start and job_read."
+)
 #: How each agent is spoken to: its name, what it runs commands with, where the host tools are
 #: when it does not see them, and whether a refusal names the command first. Codex tells the
 #: person nothing of a command that was turned away but the reason.
@@ -34,6 +38,7 @@ AGENTS = {
         "tool_search, or in ALL_TOOLS.",
         "names_command": True,
     },
+    "agy": {"name": "agy", "shell": "run_command", "where": AGY_WHERE, "names_command": True},
 }
 MAX_NAMED = 200
 SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -81,6 +86,13 @@ def judge_bash(request, state, table, agent="claude"):
             "permissionDecisionReason": refusal(state, *found, agent),
         }
     }
+
+
+def agy_refusal(command, cwd):
+    """Why agy's own hook (agy_guard.py) turns this command away; None when it may run."""
+    request = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd}
+    answer = judge_bash(request, read_json(STATE), read_json(TABLE), "agy")
+    return answer and answer["hookSpecificOutput"]["permissionDecisionReason"]
 
 
 def heavy_command(rules, line, cwd):

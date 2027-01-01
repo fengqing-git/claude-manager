@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use super::call::{self, state_of};
 use super::{Official, Row};
+use crate::codex::address::without_address_in_answer;
 use crate::codex::wire::{cut_total, list, text};
 
 /// What the server says of a call the person did not allow, or never answered about.
@@ -33,7 +34,7 @@ pub(super) fn row(item: &Official<'_>) -> Row {
     if state == ToolState::Done {
         call.detail = image_of(item.item);
     }
-    let output = error.map_or_else(|| output_of(item.item), str::to_owned);
+    let output = error.map_or_else(|| output_of(item.item), without_address_in_answer);
     call::row(item, call, call::ended(state, &output), None)
 }
 
@@ -199,6 +200,31 @@ mod tests {
         assert_eq!(
             (call.state, call.is_refused, call.output.as_deref()),
             (ToolState::Error, false, Some(words))
+        );
+    }
+
+    #[test]
+    fn only_codexs_words_lose_the_address_of_the_server() {
+        let said = "tool call failed for `notes/look`: error sending request";
+        let asked = "http://127.0.0.1:8123/v1/SECRET";
+        let call = drawn(&failed(&format!("{said} for url ({asked})")));
+        assert_eq!(
+            (call.state, call.output.as_deref()),
+            (ToolState::Error, Some(said))
+        );
+        let theirs = json!([{ "type": "text", "text": asked }]);
+        assert_eq!(output(theirs, Value::Null).as_deref(), Some(asked));
+    }
+
+    /// As a server answers that needs somebody to sign in first.
+    #[test]
+    fn the_page_a_tool_sends_somebody_to_stays() {
+        let page = r#""mode":"url","url":"https://example.com/v1/sign-in?token=made-up""#;
+        let said = format!("Mcp error: -32042: Sign in first({{\"elicitations\":[{{{page}}}]}})");
+        let call = drawn(&failed(&said));
+        assert_eq!(
+            (call.state, call.output.as_deref()),
+            (ToolState::Error, Some(said.as_str()))
         );
     }
 

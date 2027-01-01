@@ -15,6 +15,7 @@ import { CodexSteps } from './CodexSteps';
 import { codexStage, codexStatusOf } from './codexModel';
 import { codexWho } from './codexText';
 import { useCodexSignIn } from './useCodexSignIn';
+import { useFirstLook } from './useFirstLook';
 import { useKeptFocus } from './useKeptFocus';
 
 /** Long enough to read that it went well. */
@@ -22,7 +23,7 @@ const DONE_MS = 1200;
 
 /**
  * Signing an account's Codex in, asked for anywhere else than in its settings: its card, or a
- * conversation that could not open. It starts at once, and goes once it is done.
+ * conversation that could not open. It starts by itself, and goes once somebody is signed in.
  */
 export function CodexSignInSheet({ instanceId, ...props }: ModalProps & CodexSignInRequest) {
   const view = useInstanceById(instanceId);
@@ -39,19 +40,16 @@ function SignInSheet({
   const signIn = useCodexSignIn(view);
   const { way, step, error, isStopped, start } = signIn;
   const isRunning = step !== null;
-  const who = codexWho(t, codexStatusOf(view).signIn);
 
   // Asked for by opening it; one under way goes on.
-  const isAsked = useRef(false);
-  useEffect(() => {
-    if (isAsked.current || !isOpen) return;
-    isAsked.current = true;
-    if (!isRunning) start('browser');
-  }, [isOpen, isRunning, start]);
+  const { isLooking, found } = useFirstLook(view, isOpen, signIn);
+  const who = codexWho(t, found ?? codexStatusOf(view).signIn);
 
   const wasRunning = useRef(false);
   if (isRunning) wasRunning.current = true;
-  const isDone = wasRunning.current && !isRunning && !error && codexStage(view) === 'signedIn';
+  const isDone =
+    found !== null ||
+    (wasRunning.current && !isRunning && !error && codexStage(view) === 'signedIn');
   // Heard once, though closing it brings new handlers.
   const finished = useRef({ onDone, onOpenChange });
   finished.current = { onDone, onOpenChange };
@@ -89,6 +87,10 @@ function SignInSheet({
               </p>
             ) : isRunning ? (
               <CodexSteps view={view} signIn={signIn} onCancel={cancel} />
+            ) : isLooking ? (
+              <div className={styles.starting}>
+                <Spinner label={t('codex.account.signIn.looking')} />
+              </div>
             ) : error ? (
               <CodexSignInFailure view={view} signIn={signIn} onCancel={cancel} />
             ) : isStopped ? (

@@ -38,8 +38,19 @@ pub fn answer_in_linux(
     words: &[&str],
     answer: &str,
 ) -> Option<()> {
+    answer_late_in_linux(data, instance, words, answer, Duration::ZERO)
+}
+
+/// The same, where it takes the program `time`.
+pub fn answer_late_in_linux(
+    data: &Path,
+    instance: InstanceId,
+    words: &[&str],
+    answer: &str,
+    time: Duration,
+) -> Option<()> {
     let words = words.iter().map(|word| (*word).to_owned()).collect();
-    simulated(data, instance)?.set_answer(words, answer.to_owned());
+    simulated(data, instance)?.set_answer(words, answer.to_owned(), time);
     Some(())
 }
 

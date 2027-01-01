@@ -5,7 +5,9 @@ import type {
   ChatControls,
   ChatListEntry,
   ChatRef,
+  ChatRunningTasks,
   DesktopEngine,
+  DesktopPlanItem,
   DesktopTask,
   ModelChoice,
   PermissionModeId,
@@ -27,6 +29,8 @@ export interface Turn {
   reply: Reply | null;
   /** With Codex: what it says last is a plan, which the person is asked about. */
   isPlan?: true;
+  /** With Antigravity: what there is to do, step by step. */
+  list?: DesktopPlanItem[];
   /** With Codex: the speed it goes at; null for the standard one. */
   tier?: string | null;
   /** With Codex: the command it carries out, during which nothing the person says is read. */
@@ -162,5 +166,17 @@ export function listEntryOf(tab: TabChat): ChatListEntry {
     isLinuxOnly: false,
     ...(tab.parent ? { parent: tab.parent } : {}),
     isHeadless: false,
+  };
+}
+
+/** What it runs now, as `chat.runningTasks` and `chat.tasks` tell the sidebar. */
+export function runningTasksOf({ chat, tasks }: TabChat): ChatRunningTasks {
+  const running = tasks.filter(({ state }) => state === 'running');
+  return {
+    chat,
+    tasks: running.map(({ id, kind, title, detail, isBackground, startedAt, cliId }) => {
+      const task = { id, kind, title, detail, isBackground, startedAt };
+      return cliId === undefined ? task : { ...task, cliId };
+    }),
   };
 }

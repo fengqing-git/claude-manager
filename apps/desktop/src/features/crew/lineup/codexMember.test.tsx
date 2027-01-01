@@ -139,6 +139,17 @@ describe('a card an account’s Codex does', () => {
     expect(cardLabel('串接')).not.toContain('休息到');
   });
 
+  it('has no usage limits to tell with an API', async () => {
+    const view = open('signedInKey', 'working');
+    await findCard('串接');
+    await waitFor(() => expect(cardLabel('串接')).toContain('用的是 API，沒有方案額度'));
+    expect(cardLabel('串接')).not.toMatch(/額度已用|要重新登入/);
+    expect(cardLabel('前端')).toContain('額度已用');
+    const box = await openCard(view, '串接');
+    expect(box.getByText('用的是 API，沒有方案額度')).toBeVisible();
+    expect(box.queryByRole('meter')).toBeNull();
+  });
+
   it('signs in to Codex where nobody is, and not to Claude', async () => {
     const view = open('ended', 'working');
     await findCard('串接');

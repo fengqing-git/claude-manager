@@ -19,8 +19,11 @@ use uuid::Uuid;
 
 use super::config::OwnServer;
 use crate::chat::KeptRecord;
+use crate::chat::account_copy::{self, AccountCopy, Candidate, Listed};
 use crate::chat::claims::gone_on_from;
+use crate::chat::persist::Kept;
 use crate::chat_host::{HeldStart, Host, Owned};
+use crate::conversations::Copies;
 use crate::cross_account::Standing;
 use crate::daemon::Daemon;
 use crate::handlers::folders;
@@ -36,7 +39,6 @@ pub(crate) struct RoleSpec {
     pub(crate) tty: Option<TtySize>,
     pub(crate) env: TerminalEnv,
     pub(crate) clipboard: bool,
-    pub(crate) sub_session: bool,
     /// The server of a conversation the daemon runs.
     pub(crate) server: Option<OwnServer>,
     /// Variables the daemon sets for such a conversation's session.
@@ -62,9 +64,9 @@ pub(crate) trait RoleOpener: Send + Sync {
         None
     }
 
-    /// Claude Code in `host`'s account said a turn failed for its sign-in, which may have just
-    /// ended: the account reads who is signed in again. Nothing without an account behind it.
-    fn sign_in_failed(&self, _host: &Host) {}
+    /// What Claude Code in `host`'s account works with may be another now, for `why`: the account
+    /// reads who is signed in again. Nothing without an account behind it.
+    fn read_sign_ins(&self, _host: &Host, _why: &'static str) {}
 
     /// The `claude` of a conversation in `host`'s account said its version, which may be another
     /// than the account's list of models is from. Nothing without an account behind it.
@@ -109,6 +111,37 @@ pub(crate) trait RoleOpener: Send + Sync {
     fn has_agreed(&self, _organization: Uuid) -> bool {
         false
     }
+    /// The copy for another account that the conversation `original` of `host` goes on in, where
+    /// `candidate` is one (`chat::account_copy`), answered on the channel as Linux is asked.
+    /// Without an account behind it, none.
+    fn account_copy(
+        &self,
+        _host: &Host,
+        _original: &str,
+        _candidate: Candidate,
+    ) -> oneshot::Receiver<Option<AccountCopy>> {
+        let (sender, answer) = oneshot::channel();
+        let _ = sender.send(None);
+        answer
+    }
+    /// `copies` take over what is kept of the conversations they go on from, once `host` has them
+    /// on disk (`kept`). The channel says when all is done, and closes where it could not be.
+    /// Without an account behind it, nothing is kept.
+    fn carry_copies(
+        &self,
+        _host: &Host,
+        _copies: Vec<AccountCopy>,
+        _known: Listed,
+        _kept: Kept,
+    ) -> oneshot::Receiver<()> {
+        let (sender, done) = oneshot::channel();
+        let _ = sender.send(());
+        done
+    }
+    /// The conversations of `host`'s account that are copies. None without an account behind it.
+    async fn copies(&self, _host: &Host) -> Copies {
+        Copies::default()
+    }
 }
 
 /// Opens roles in the daemon's own accounts.
@@ -138,9 +171,6 @@ impl RoleOpener for DaemonOpener {
             Program::Claude { .. } => SessionKind::Claude,
             Program::Shell { .. } => SessionKind::Shell,
         };
-        let sub_session = spec
-            .sub_session
-            .then(|| daemon.team.open_sub_session(instance.id));
         let (lead_tools, task_tools) = match spec.server {
             Some(OwnServer::Lead(id)) => (Some(id), None),
             Some(OwnServer::Member(id)) => (None, Some(id)),
@@ -176,7 +206,8 @@ impl RoleOpener for DaemonOpener {
             handle,
             open,
             clipboard: spec.clipboard,
-            sub_session,
+            // The account's links say whether it is one, now and later (`sub_sessions_in`).
+            sub_session: None,
             record,
         };
         tracing::info!(host = %host.id, session = %start.open.id, ?role, "starting a chat's own session");
@@ -237,7 +268,7 @@ impl RoleOpener for DaemonOpener {
             .is_some_and(|daemon| crate::cross_account::has_agreed(&daemon, organization))
     }
 
-    fn sign_in_failed(&self, host: &Host) {
+    fn read_sign_ins(&self, host: &Host, why: &'static str) {
         let Some(daemon) = self.daemon.upgrade() else {
             return;
         };
@@ -246,7 +277,7 @@ impl RoleOpener for DaemonOpener {
             .get(host.instance)
             .and_then(|handle| handle.account().cloned());
         if let Some(account) = account {
-            tracing::info!(host = %host.id, "a chat's turn failed for its sign-in; reading the sign-in again");
+            tracing::info!(host = %host.id, why, "reading an account's sign-ins again");
             account.refresh_signed_in(1);
         }
     }
@@ -272,6 +303,59 @@ impl RoleOpener for DaemonOpener {
     async fn session_agents(&self, host: &Host) -> Option<BridgeCommand> {
         let daemon = self.daemon.upgrade()?;
         daemon.chat.sub_sessions.greeting(host).await
+    }
+
+    fn account_copy(
+        &self,
+        host: &Host,
+        original: &str,
+        candidate: Candidate,
+    ) -> oneshot::Receiver<Option<AccountCopy>> {
+        let (sender, answer) = oneshot::channel();
+        let linux = self.daemon.upgrade().and_then(|daemon| {
+            let handle = daemon.instances.get(host.instance)?;
+            handle.account().cloned()
+        });
+        let original = original.to_owned();
+        tokio::spawn(async move {
+            let copy = match linux {
+                Some(linux) => account_copy::find(&linux, &original, &candidate).await,
+                None => None,
+            };
+            let _ = sender.send(copy);
+        });
+        answer
+    }
+
+    fn carry_copies(
+        &self,
+        host: &Host,
+        copies: Vec<AccountCopy>,
+        known: Listed,
+        kept: Kept,
+    ) -> oneshot::Receiver<()> {
+        let (sender, done) = oneshot::channel();
+        let (daemon, instance) = (self.daemon.clone(), host.instance);
+        tokio::spawn(async move {
+            kept.wait().await;
+            if account_copy::carry_over(&daemon, instance, &copies, &known).await {
+                let _ = sender.send(());
+            }
+        });
+        done
+    }
+
+    async fn copies(&self, host: &Host) -> Copies {
+        let Some(daemon) = self.daemon.upgrade() else {
+            return Copies::default();
+        };
+        match Copies::of(&daemon.store, host.instance).await {
+            Ok(copies) => copies,
+            Err(error) => {
+                tracing::warn!(host = %host.id, code = %error.code, "which conversations are copies could not be read");
+                Copies::default()
+            }
+        }
     }
 }
 

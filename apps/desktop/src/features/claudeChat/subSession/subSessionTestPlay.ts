@@ -377,6 +377,26 @@ export function playSubSessions() {
       return next.chat.session;
     },
 
+    /** Its agent names the conversation that went by `standIn`; a tab that watches it follows. */
+    async name(standIn: string): Promise<string> {
+      const played = playedOf(standIn);
+      const watch = watchOf(standIn);
+      const named = { instance: INSTANCE, session: crypto.randomUUID() };
+      hosts.named(standIn, named);
+      sessions.delete(standIn);
+      sessions.set(named.session, played);
+      const before = played.chat;
+      played.chat = named;
+      played.log.chat = named;
+      if (watch) {
+        followed.set(named.session, watch);
+        watch.push('followed', { previous: before, chat: named });
+        watch.push('opened', { ...played.log.opened(), provider: 'codex' });
+      }
+      await pass(100);
+      return named.session;
+    },
+
     /** The conversation ends, as when its `claude` exited or the engine failed. */
     async end(tabId: string, reason: 'exited' | 'failed' = 'exited'): Promise<void> {
       const played = onTab(tabId);
@@ -408,7 +428,7 @@ export function playSubSessions() {
       resetHostRecords();
       forgetStarts();
       useChatStore.setState({ chats: {}, viewers: {} });
-      useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
+      useSubSessionStore.setState({ links: {}, former: {}, titles: {}, adopting: {} });
       vi.useRealTimers();
     },
   };

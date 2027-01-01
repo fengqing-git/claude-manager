@@ -1,6 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { createMockConnection } from '@/ipc/mock';
+import type { MockEngineCase } from '@/ipc/mock/engines';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { announce } from '@/ui/LiveRegion';
 import { toastQueue } from '@/ui/Toast';
@@ -616,6 +619,48 @@ function setModes(patch: Partial<SessionModes>) {
 }
 
 const startTurn = () => setRunning(TAB, true);
+
+describe('ModelPicker, with a limit of the plan reached', () => {
+  let opened = '';
+  let dispose = () => {};
+
+  afterEach(() => {
+    dispose();
+    dispose = () => {};
+    useTerminalStore.getState().closeTab(opened);
+  });
+
+  async function warns(which: MockEngineCase) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.engines(2, which);
+    opened = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true });
+    showChat(opened);
+    const rateLimits = [{ kind: 'seven_day', percentUsed: 100, resetsAt: null }];
+    const usage = { contextTokens: null, contextWindow: null, contextPercent: null, costUsd: null };
+    patchChat(opened, { usage: { ...usage, rateLimits } as never });
+    const view = renderWithProviders(
+      <ModelPicker tabId={opened} isOpen={false} onOpenChange={vi.fn()} />,
+      { connection },
+    );
+    dispose = view.unmount;
+    const button = await screen.findByRole('button', { name: /Opus 5\.5/ });
+    // Which account the tab is of is read first.
+    await waitFor(() => expect(view.queryClient.getQueryCache().getAll()).not.toHaveLength(0));
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+    return () => button.querySelector('.lucide-triangle-alert') !== null;
+  }
+
+  it.each<[MockEngineCase, boolean]>([
+    ['cliOnly', true],
+    // A long-lived token is a plan's.
+    ['cliToken', true],
+    ['cliApi', false],
+    ['cliApiBefore', false],
+  ])('warns only where it works with a plan: %s', async (which, isWarned) => {
+    const isWarning = await warns(which);
+    await waitFor(() => expect(isWarning()).toBe(isWarned));
+  });
+});
 
 describe('ModelPicker, fast mode and the output style', () => {
   beforeEach(() => {

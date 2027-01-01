@@ -27,8 +27,8 @@ impl Team {
                 self.observe_quota(*account, readings).await;
             }
             TeamMemberRef::Agent(agent) => self.observe_agent_readings(agent, readings).await,
-            // Read by the account's own Codex (`crate::codex`).
-            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {}
+            // Read by the account's own (`crate::codex`, `crate::agy`).
+            TeamMemberRef::Codex(_) | TeamMemberRef::Antigravity(_) | TeamMemberRef::Unknown => {}
         }
     }
 
@@ -117,7 +117,7 @@ impl Team {
         match worker {
             TeamMemberRef::Account(account) => self.lift_limit(*account).await,
             TeamMemberRef::Agent(agent) => self.lift_agent_limit(agent),
-            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {}
+            TeamMemberRef::Codex(_) | TeamMemberRef::Antigravity(_) | TeamMemberRef::Unknown => {}
         }
     }
 
@@ -200,7 +200,8 @@ impl Team {
                 cm_store::TeamWorkerRecord::Account(account) => accounts.push(account),
                 cm_store::TeamWorkerRecord::Agent(agent) => agents.push(agent),
                 // What it has left is not Claude's, which is all that is asked for here.
-                cm_store::TeamWorkerRecord::Codex(_) => {}
+                cm_store::TeamWorkerRecord::Codex(_)
+                | cm_store::TeamWorkerRecord::Antigravity(_) => {}
             }
         }
         (accounts, agents)

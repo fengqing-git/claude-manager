@@ -75,6 +75,7 @@ fn runtime(
         build_place: Default::default(),
         has_claude: true,
         has_codex: false,
+        has_antigravity: false,
         claude_version: None,
         guest_browser: false,
         projects: Vec::new(),

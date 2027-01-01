@@ -1,20 +1,24 @@
 //! The crew's side of `lead_port`.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_model::{InstanceId, Language, Provider};
 use cm_proto::{
-    ApiError, ClaudeEngine, CrewGoal, CrewHandInState, CrewLandingState, CrewMember, CrewProblem,
-    CrewShortage, Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
+    ApiError, CrewGoal, CrewHandInState, CrewLandingState, CrewMember, CrewProblem, CrewShortage,
+    Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
 use super::Crew;
 use super::board::Task;
+use super::engine::Unfit;
 use super::goals::Goal;
-use super::lead_port::{CrewForLead, LeadGoal, LeadGrant, LeadNews, LeadUpdate, LeadUsage};
+use super::lead_port::{
+    CrewForLead, LeadChoice, LeadGoal, LeadGrant, LeadNews, LeadUpdate, LeadUsage,
+};
 
 /// Whether `task` is merged or closed now, or handed in by the command that runs now.
 fn is_merged_now(task: &Task) -> bool {
@@ -67,8 +71,12 @@ impl CrewForLead for Crew {
                 .any(|task| task.goal == goal && is_merged_now(task))
     }
 
-    fn usage(&self, worker: &TeamMemberRef, choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+    fn usage(&self, worker: &TeamMemberRef, choice: LeadChoice<'_>) -> Vec<LeadUsage> {
         self.lead_usage(worker, choice)
+    }
+
+    fn turned_down(&self, worker: &TeamMemberRef) -> Option<Unfit> {
+        self.stays_down(worker)
     }
 
     fn lead_alone(&self, goal: &str, worker: &TeamMemberRef, usage: LeadUsage) {
@@ -135,6 +143,10 @@ impl CrewForLead for Crew {
             .project(project)
             .map(|project| project.view.folders.clone())
             .unwrap_or_default()
+    }
+
+    fn is_let_work(&self, project: &str, worker: &TeamMemberRef, folder: &Path) -> bool {
+        self.lets_work(project, worker, folder)
     }
 
     fn handbook(&self, project: &str) -> String {
@@ -217,13 +229,9 @@ impl CrewForLead for Crew {
         self.state().paused.is_some()
     }
 
-    fn resting(
-        &self,
-        worker: &TeamMemberRef,
-        choice: Option<ClaudeEngine>,
-    ) -> Option<Option<Timestamp>> {
+    fn resting(&self, worker: &TeamMemberRef, choice: LeadChoice<'_>) -> Option<Option<Timestamp>> {
         let state = self.state();
-        let sign_in = state.sign_in_of(worker, choice);
+        let sign_in = state.lead_sign_in(worker, choice);
         self.limit_of(&state, &sign_in, Timestamp::now())
     }
 
@@ -260,11 +268,21 @@ impl CrewForLead for Crew {
     fn observed(
         &self,
         worker: &TeamMemberRef,
-        choice: Option<ClaudeEngine>,
+        choice: LeadChoice<'_>,
         until: Option<Timestamp>,
         problem: Option<CrewProblem>,
     ) {
-        self.lead_observed(worker, choice, until, problem);
+        self.lead_observed(worker, choice, until, problem, false);
+    }
+
+    fn limited(
+        &self,
+        worker: &TeamMemberRef,
+        choice: LeadChoice<'_>,
+        until: Option<Timestamp>,
+        is_of_plan: bool,
+    ) {
+        self.lead_observed(worker, choice, until, None, is_of_plan);
     }
 
     fn grant(&self, goal: &str, account: InstanceId, session: &str) -> LeadGrant {

@@ -28,6 +28,7 @@ fn run(is_in_turn: bool) -> Run {
         input: tokio::sync::mpsc::channel(1).0,
         began: tokio::time::Instant::now(),
         sign_in: SignIn::from(&TeamMemberRef::Agent("a0001".into())),
+        is_on_plan: false,
         is_started: true,
         is_accepted: true,
         session: None,

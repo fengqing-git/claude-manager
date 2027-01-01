@@ -270,6 +270,44 @@ fn a_limit_says_until_when_if_its_words_do() {
     }
 }
 
+/// As its result event has them, from a Gemini CLI signed in with Google.
+#[test]
+fn gemini_clis_own_words_say_its_quota_is_used_up_and_until_when() {
+    const MORE: &str = "\nPossible quota limitations in place or slow response times detected. \
+         Switching to the gemini-2.5-flash model for the rest of this session.";
+    let zone = jiff::tz::TimeZone::UTC;
+    let now: Timestamp = "2026-12-01T02:00:00Z".parse().unwrap();
+    let capacity = "You have exhausted your capacity on this model.";
+    for (message, until) in [
+        (
+            format!("{capacity} Your quota will reset after 7h38m7s."),
+            Some("2026-12-01T09:39:07Z"),
+        ),
+        (
+            format!("{capacity} Your quota will reset after 45s."),
+            Some("2026-12-01T02:01:45Z"),
+        ),
+        (capacity.to_owned(), None),
+        (
+            "You have exhausted your daily quota on this model.".to_owned(),
+            None,
+        ),
+    ] {
+        for said in [
+            message.clone(),
+            format!("[API Error: {message}]"),
+            format!("[API Error: {message}]{MORE}"),
+        ] {
+            assert_eq!(kind(&of_turn(&said)), "limit", "{said}");
+            assert_eq!(
+                reset_of(&said, now, &zone).map(|until| until.to_string()),
+                until.map(str::to_owned),
+                "{said}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_program_that_ended_says_why_when_it_did() {
     assert_eq!(
@@ -414,6 +452,19 @@ fn the_words_shown_are_short_and_out_of_their_json() {
     assert_eq!(detail("one\n\n two\nthree"), "one two");
     assert!(detail(&"x".repeat(5000)).chars().count() <= MAX_DETAIL_CHARS);
     assert!(!detail("a\u{1b}[31mb").contains('\u{1b}'));
+}
+
+#[test]
+fn a_gateways_address_stays_out_of_why_a_turn_failed() {
+    let end = of_codex(
+        "unexpected status 401 Unauthorized: no such key, url: https://relay.example.com/v1",
+        &json!({"httpConnectionFailed": {"httpStatusCode": 401}}),
+        "",
+    );
+    let End::Unavailable { detail, .. } = end else {
+        panic!("a refused key is a sign-in's trouble");
+    };
+    assert_eq!(detail, "unexpected status 401 Unauthorized: no such key");
 }
 
 #[test]

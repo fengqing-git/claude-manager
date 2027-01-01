@@ -12,6 +12,8 @@ pub const MAX_INDEXED_CONVERSATIONS: usize = 5000;
 pub const MAX_ARRANGED_PROJECTS: usize = 500;
 /// Longest project path accepted in `conversations.arrangeProjects`, in bytes.
 pub const MAX_PROJECT_PATH: usize = 4096;
+/// Most links one `conversations.fillInLinks` may hand over.
+pub const MAX_FILLED_IN_LINKS: usize = 300;
 
 /// Where an index came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -127,6 +129,7 @@ pub struct ConversationIndex {
     /// activity, then the ones the person dragged, in that order.
     pub projects: Vec<IndexedProject>,
     /// The newest first.
+    #[serde(deserialize_with = "crate::lenient::known")]
     pub conversations: Vec<IndexedConversation>,
     /// The person dragged the projects into an order of their own.
     pub is_arranged: bool,
@@ -147,8 +150,8 @@ pub struct ArrangeProjects {
     pub projects: Vec<String>,
 }
 
-/// Records that a conversation was started from another as a sub-session, or with no `parent`
-/// forgets it.
+/// Puts a conversation under another as its sub-session, or with no `parent` takes it out: the
+/// latest counts, in lists and for what the two may ask of each other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -157,6 +160,27 @@ pub struct LinkConversation {
     pub session: String,
     #[serde(default)]
     pub parent: Option<String>,
+    /// The title it was started with; without one it keeps the title it has.
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// Links a window kept by itself, for an account that may never have heard of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FillInLinks {
+    pub instance: String,
+    pub links: Vec<KeptLink>,
+}
+
+/// One of [`FillInLinks`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptLink {
+    pub session: String,
+    pub parent: String,
     /// The title it was started with.
     #[serde(default)]
     pub title: Option<String>,
@@ -203,6 +227,44 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<IndexedConversation>(codexs).unwrap(),
             conversation
+        );
+    }
+
+    #[test]
+    fn an_index_reads_without_the_conversations_only_a_later_version_knows() {
+        let conversation = |session: &str, provider: &str| {
+            json!({
+                "session": session,
+                "provider": provider,
+                "project": "/Users/me/app",
+                "cwd": "/Users/me/app",
+                "isTitleCustom": false,
+                "isPasteOnly": false,
+                "updatedAt": "2026-12-01T08:00:00Z",
+                "isOpen": false,
+            })
+        };
+        let index: ConversationIndex = serde_json::from_value(json!({
+            "instance": "11111111-2222-4333-8444-555555555555",
+            "source": "live",
+            "projects": [],
+            "conversations": [
+                conversation("s1", "claude"),
+                conversation("s2", "later"),
+                conversation("s3", "antigravity"),
+            ],
+            "isArranged": false,
+            "isPartial": false,
+            "readAt": "2026-12-01T08:00:00Z",
+        }))
+        .unwrap();
+        let read = index.conversations.iter();
+        let read: Vec<_> = read
+            .map(|conversation| (conversation.session.as_str(), conversation.provider))
+            .collect();
+        assert_eq!(
+            read,
+            [("s1", Provider::Claude), ("s3", Provider::Antigravity)]
         );
     }
 }

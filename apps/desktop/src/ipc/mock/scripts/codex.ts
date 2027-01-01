@@ -1,4 +1,5 @@
-// A stand-in for Codex's own program in the mock's terminal: its box, a prompt, a short answer.
+// A stand-in for Codex's own program in the mock's terminal, and for Antigravity's: its box, a
+// prompt, a short answer.
 // Output text is program output, not interface copy.
 import { tildePath } from '@/lib/paths';
 import { BOLD, DIM, displayWidth, RESET } from './ansi';
@@ -18,12 +19,28 @@ function boxed(rows: readonly string[]): string {
 /** `args` is what follows `codex`: `resume` and a session goes on with that conversation. */
 export function createCodexProgram(
   context: ProgramContext,
-  args: readonly string[],
+  [command, session]: readonly string[],
+): ScriptProgram {
+  return createProgram(context, 'OpenAI Codex', command === 'resume' ? session : undefined);
+}
+
+/** `args` is what follows `agy`: `--conversation` and an id goes on with that one. */
+export function createAgyProgram(
+  context: ProgramContext,
+  [command, session]: readonly string[],
+): ScriptProgram {
+  const goesOn = command === '--conversation' ? session : undefined;
+  return createProgram(context, 'Antigravity CLI', goesOn);
+}
+
+function createProgram(
+  context: ProgramContext,
+  title: string,
+  session: string | undefined,
 ): ScriptProgram {
   let line = '';
   let isLeaving = false;
   let disposed = false;
-  const [command, session] = args;
   const write = (text: string) => {
     if (!disposed) context.write(text);
   };
@@ -64,8 +81,8 @@ export function createCodexProgram(
 
   return {
     start() {
-      write(boxed(['>_ OpenAI Codex', '', `directory: ${tildePath(context.cwd)}`]));
-      if (command === 'resume' && session) {
+      write(boxed([`>_ ${title}`, '', `directory: ${tildePath(context.cwd)}`]));
+      if (session) {
         write(`${NEWLINE}${NEWLINE}${DIM}  Resumed ${session}${RESET}`);
       }
       write(NEWLINE);

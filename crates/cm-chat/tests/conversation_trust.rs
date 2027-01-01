@@ -1,11 +1,13 @@
-//! In a folder it was never in, the CLI asks in its terminal whether to trust it, before its plugin
-//! runs: for as long as it does, the conversation needs the person there.
+//! In a folder it was never in, the CLI asks in its terminal whether to trust it, and whether to
+//! work with an API key it was never told of, before its plugin runs: for as long as it does, the
+//! conversation needs the person there.
 
 mod support;
 
-use cm_chat::conversation::{Fact, Observation};
+use cm_chat::conversation::{Fact, Observation, Request};
 use cm_chat_proto::{AttentionReason, ChatNeed, ConversationState, TerminalOption, TerminalPrompt};
 use pretty_assertions::assert_eq;
+use serde_json::json;
 use support::typing::state;
 use support::{Harness, hello, ready};
 
@@ -68,4 +70,40 @@ fn one_that_ended_at_the_question_needs_nobody() {
     harness.fact(Fact::ProgramExited { is_failure: false });
     assert_eq!(need(&harness), None);
     assert_ne!(state(&harness), ConversationState::NeedsAnswer);
+}
+
+/// It asks again as `claude` starts anew on the conversation, which the person may leave for as long
+/// as they like: only once they answered does its time go on, all of it.
+#[test]
+fn started_again_it_waits_there_for_the_person_and_not_for_its_time() {
+    let its_time = 300_000;
+    let mut harness = Harness::started();
+    let full_access = json!({ "kind": "setMode", "mode": "bypass", "confirmDangerous": true });
+    harness.command("k1", full_access).ok();
+    harness.fact(Fact::ProgramExited { is_failure: true });
+    harness.advance(its_time - 1);
+    harness.screen(Observation::Trust(Some(asked())));
+    assert_eq!(state(&harness), ConversationState::NeedsAnswer);
+    harness.advance(10 * its_time);
+    harness.screen(Observation::Trust(Some(asked())));
+    assert_eq!(harness.conversation.trust_asked(), Some(&asked()));
+    assert!(harness.conversation.is_relaunching());
+
+    harness.screen(Observation::Trust(None));
+    assert_eq!(need(&harness), None);
+    harness.advance(its_time - 1);
+    assert_eq!(relaunches(&harness), 1, "it has all its time again");
+    harness.advance(1);
+    assert_eq!(relaunches(&harness), 2, "and no more: the way back");
+
+    harness.screen(Observation::Trust(Some(asked())));
+    harness.line(hello());
+    assert_eq!(need(&harness), None);
+    harness.advance(10 * its_time);
+    assert!(!harness.conversation.is_ended());
+}
+
+fn relaunches(harness: &Harness) -> usize {
+    let asked = |request: &&Request| matches!(request, Request::Relaunch { .. });
+    harness.requests.iter().filter(asked).count()
 }

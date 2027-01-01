@@ -115,6 +115,9 @@ impl Crews for DaemonCrews {
                 Ok(choices::of_account(view, engines.flat_map(of).collect()))
             }
             TeamMemberRef::Codex(id) => Ok(choices::of_codex(daemon.codex.models(*id))),
+            TeamMemberRef::Antigravity(id) => {
+                Ok(choices::of_provider(daemon.antigravity.models(*id)))
+            }
             TeamMemberRef::Unknown => Err(ApiError::invalid_request("no such worker")),
             TeamMemberRef::Agent(id) => {
                 let agents = daemon.team.agents().await?;

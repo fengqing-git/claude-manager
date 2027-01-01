@@ -46,3 +46,15 @@ export function useIsUntouchedTab(tabId: string): boolean {
   });
   return isPlainTab && isFresh;
 }
+
+/** A new tab that was refused its start: nothing of it ever ran, and nothing waits to go in. */
+export function isUnbegunTab(tabId: string): boolean {
+  const tab = useTerminalStore.getState().tabs[tabId];
+  const chat = useChatStore.getState().chats[tabId];
+  const hasWords =
+    chat !== undefined &&
+    (chat.waiting.length > 0 || chat.items.some((item) => item.kind === 'user'));
+  return (
+    tab?.phase === 'failed' && !tab.resume && !tab.worktree && !hasWords && !areWordsUnderWay(tabId)
+  );
+}

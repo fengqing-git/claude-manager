@@ -391,6 +391,7 @@ fn the_overview_says_unknown_when_nothing_was_read() {
     assert_eq!(QuotaSpan::of_kind("five_hour"), QuotaSpan::FiveHour);
     assert_eq!(QuotaSpan::of_kind("seven_day_sonnet"), QuotaSpan::Weekly);
     assert_eq!(QuotaSpan::of_kind("spend_limit"), QuotaSpan::Unknown);
+    assert_eq!(QuotaSpan::of_kind("other_weekly"), QuotaSpan::Unknown);
     assert_eq!(QuotaSpan::FiveHour.nearly_full_percent(), Some(90));
     assert_eq!(QuotaSpan::Weekly.nearly_full_percent(), Some(95));
     assert_eq!(cm_remote::api::quota_model("seven_day"), None);

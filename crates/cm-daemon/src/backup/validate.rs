@@ -91,9 +91,9 @@ impl Payload {
                     BackupError::invalid("an account's hardware profile is invalid")
                 })?;
             }
-            if !instance.has_claude && !instance.has_codex {
+            if !instance.has_claude && !instance.has_codex && !instance.has_antigravity {
                 return Err(BackupError::invalid(
-                    "an account has neither Claude nor Codex",
+                    "an account has none of Claude, Codex and Antigravity",
                 ));
             }
             if instance.needed_version() > self.version {

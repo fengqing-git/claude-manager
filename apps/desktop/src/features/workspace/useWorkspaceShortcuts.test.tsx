@@ -2,6 +2,8 @@ import { act, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SHORTCUTS, triggerShortcut } from '@/app/shortcuts';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
+import { useChatStore } from '@/features/claudeChat/chatStore';
+import { showChat } from '@/features/claudeChat/chatTestKit';
 import { forgetFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
 import { rememberProvider } from '@/features/claudeChat/prefs/startProvider';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
@@ -36,6 +38,7 @@ const press = (chord: string) =>
 
 afterEach(() => {
   useTerminalStore.getState().closeAll();
+  useChatStore.setState({ chats: {} });
   forgetFolderPrefs();
   vi.mocked(requestCloseTab).mockClear();
 });
@@ -66,6 +69,67 @@ describe('⌘1–9 and the keys that step through tabs', () => {
     for (const stop of stops) stop();
     pane.remove();
     unmount();
+  });
+});
+
+describe('the keys that go to tabs, at a conversation with a terminal beside its chat', () => {
+  const APP = '/Users/me/Developer/app';
+  const SESSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const store = () => useTerminalStore.getState();
+  const shown = () => store().active[1];
+
+  /** That conversation, a shell and one with Claude, in this order; the last is on screen. */
+  async function open() {
+    pretendPlatform('mac');
+    const chat = store().openTab(1, 'claude', APP, { chat: true, provider: 'codex' });
+    showChat(chat, { sessionId: SESSION });
+    const terminal = store().openTab(1, 'shell', APP, {
+      continues: { provider: 'codex', session: SESSION, folder: APP },
+    });
+    const shell = store().openTab(1, 'shell', APP);
+    const claude = store().openTab(1, 'claude', APP, { chat: true });
+    renderWithProviders(<Workspace view={sampleInstance('work')} />);
+    await waitFor(() => expect(triggerShortcut(SHORTCUTS.closeTab)).toBe(true));
+    return { chat, terminal, shell, claude };
+  }
+
+  it('stop there once, at the side looked at last', async () => {
+    const { chat, terminal, shell, claude } = await open();
+    await press('⌘1');
+    expect(shown()).toBe(terminal);
+    await press('⌘2');
+    expect(shown()).toBe(shell);
+    await press('⌘3');
+    expect(shown()).toBe(claude);
+    act(() => store().activateTab(1, chat));
+    await press('⌘2');
+    await press('⌘1');
+    expect(shown()).toBe(chat);
+  });
+
+  it('step over it as one, from either side and around the ends', async () => {
+    const { chat, terminal, shell, claude } = await open();
+    await press('⇧⌘]');
+    expect(shown()).toBe(terminal);
+    await press('⇧⌘[');
+    expect(shown()).toBe(claude);
+    await press('⇧⌘[');
+    expect(shown()).toBe(shell);
+    act(() => store().activateTab(1, chat));
+    await press('⇧⌘]');
+    expect(shown()).toBe(shell);
+    await press('⇧⌘[');
+    expect(shown()).toBe(chat);
+  });
+
+  it('go to its chat once the terminal has ended', async () => {
+    const { chat, terminal, shell } = await open();
+    act(() => {
+      store().updateTab(terminal, { phase: 'exited' });
+      store().activateTab(1, shell);
+    });
+    await press('⇧⌘[');
+    expect(shown()).toBe(chat);
   });
 });
 

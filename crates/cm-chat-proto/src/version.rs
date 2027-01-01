@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::card::ViewerRef;
+use crate::provider::Provider;
 
 /// The chat contract's own version, apart from the IPC handshake's: the phone and the daemon are
 /// updated independently. Raised only for a change that is not an addition.
@@ -61,11 +62,24 @@ pub enum Capability {
     /// phone asks for it in a hello: the computer gives it to one whose remote session was given
     /// the feature `codex`, which reads a card's [`crate::CardWords`] and hides what is secret.
     Codex,
+    /// A conversation may be with Google's Antigravity as well, given as `codex` is: a phone has
+    /// it only beside that one.
+    Antigravity,
     #[serde(other)]
     Unknown,
 }
 
 impl Capability {
+    /// What a viewer needs for conversations with `provider`; none for Claude, and for one this
+    /// build does not know.
+    pub const fn of(provider: Provider) -> Option<Self> {
+        match provider {
+            Provider::Codex => Some(Self::Codex),
+            Provider::Antigravity => Some(Self::Antigravity),
+            Provider::Claude | Provider::Unknown => None,
+        }
+    }
+
     /// What version 1 gives every viewer.
     pub const V1: &[Capability] = &[
         Capability::Images,

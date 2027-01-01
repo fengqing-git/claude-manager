@@ -85,6 +85,24 @@ describe('the place the app opens at next', () => {
     expect(lastPlace()).toEqual({ account, tab: shell });
   });
 
+  it('is the chat whose terminal is on screen, or the account alone once it is closed', async () => {
+    const chat = store().openTab(slot, 'claude', '/work', {
+      chat: true,
+      provider: 'codex',
+      resume: SESSION,
+    });
+    store().openTab(slot, 'shell', '/work', {
+      continues: { provider: 'codex', session: SESSION, folder: '/work' },
+    });
+    open(`/accounts/${slot}`);
+    await onScreen();
+    await pass(SETTLE_MS);
+    expect(lastPlace()).toEqual({ account, tab: chat });
+    act(() => store().closeTab(chat));
+    await pass(SETTLE_MS);
+    expect(lastPlace()).toEqual({ account, tab: null });
+  });
+
   it('is the account alone at a new conversation, which does not come back', async () => {
     store().openTab(slot, 'claude', '/work', { chat: true });
     open(`/accounts/${slot}`);

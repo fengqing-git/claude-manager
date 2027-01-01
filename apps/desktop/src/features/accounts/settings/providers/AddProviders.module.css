@@ -47,11 +47,34 @@
   margin-block: -3px;
 }
 
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+/* With several, each has its line and its button side by side below the title. */
+.add[data-several] {
+  align-items: start;
+}
+
+.add[data-several] .words {
+  grid-column: 2 / -1;
+}
+
+.several {
+  display: grid;
   gap: 6px;
+  margin-top: 4px;
+}
+
+.several li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
+.several .names {
+  min-width: 0;
+}
+
+.several li > button {
+  flex-shrink: 0;
 }
 
 .error {

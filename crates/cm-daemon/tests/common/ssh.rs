@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use bytes::Bytes;
 use cm_client::Client;
 use cm_proto::{
-    ApiError, ClientHello, ClientKind, Frame, FrameCodec, Hello, InstanceTarget, PROTOCOL_VERSION,
-    Request, Response, ServerHello, SshAccess, StreamCommand, StreamEvent, method,
+    ApiError, ClientHello, ClientKind, Frame, FrameCodec, Hello, InstanceTarget, Request, Response,
+    ServerHello, SshAccess, StreamCommand, StreamEvent, method,
 };
 use futures::{SinkExt, StreamExt};
 use tokio::net::UnixStream;
@@ -122,9 +122,8 @@ impl SshStream {
         let stream = UnixStream::connect(daemon.paths.socket()).await.unwrap();
         let mut connection = Framed::new(stream, FrameCodec::new());
         let hello = ClientHello::Hello(Hello {
-            protocol: PROTOCOL_VERSION,
-            client: ClientKind::Cli,
             version: "9.9.9".into(),
+            ..Hello::new(ClientKind::Cli)
         });
         connection
             .send(Frame::control(&hello).unwrap())

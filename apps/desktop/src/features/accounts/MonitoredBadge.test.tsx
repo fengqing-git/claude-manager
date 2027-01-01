@@ -57,7 +57,7 @@ describe('the team-managed badge', () => {
     const details = await screen.findByRole('dialog', { name: '只回報桌面版的對話' });
     expect(
       within(details).getByText(
-        '這個帳號的桌面版登入了團隊席位；Claude Code 登入的是別的帳號，不歸提供方管理。',
+        '這個帳號的桌面版登入了團隊席位；Claude Code 用的不是這個席位，不歸提供方管理。',
       ),
     ).toBeVisible();
     expect(

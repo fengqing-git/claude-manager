@@ -1,7 +1,7 @@
 //! `conversations.labels`, `conversations.rename` and `conversations.pin`: the titles the person
 //! gives an account's conversations and which of them stay at the top of its list. Kept in the
-//! store by the conversation's id; Claude Code's own files are never written for them, and Codex
-//! is told of the titles (`codex`).
+//! store by the conversation's id; Claude Code's own files are never written for them, nor agy's,
+//! and Codex is told of the titles (`codex`).
 
 use std::sync::Arc;
 
@@ -35,7 +35,7 @@ pub(crate) async fn rename(
     let id = instance.id;
     let is_named = title.is_some();
     match daemon.chat.provider_of(id, &session).await {
-        Provider::Claude => {
+        Provider::Claude | Provider::Antigravity => {
             let chats = Arc::clone(&daemon.chat);
             daemon
                 .store
@@ -89,7 +89,7 @@ pub(crate) async fn carry(
         return Ok(());
     }
     match daemon.chat.provider_of(id, session).await {
-        Provider::Claude => {}
+        Provider::Claude | Provider::Antigravity => {}
         Provider::Codex => daemon.codex.renamed(id, session),
     }
     changed(daemon, id).await.map(drop)

@@ -6,6 +6,8 @@ import { apiError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import type { MockEngineCase } from '@/ipc/mock/engines';
 import type { ClaudeEngine } from '@/ipc/types';
+import { daemonFeed } from '@/test/daemonFeed';
+import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import type { SessionEngine } from '../chatModel';
@@ -122,6 +124,30 @@ describe('choosing the other', () => {
     expect(setEngine).not.toHaveBeenCalled();
     await user.click(within(ask).getByRole('button', { name: '改用' }));
     expect(setEngine).toHaveBeenCalledWith(tab, 'desktop');
+  });
+
+  it('names nobody where the other works with an API', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const feed = daemonFeed(connection);
+    showChat(tab, { engine: engine('desktop', { choice: 'desktop' }) });
+    const { user, unmount } = renderWithProviders(<Picker />, { connection });
+    dispose = unmount;
+    await feed.ready;
+    const account = await connection.client.call('instance.get', { instance: ids.personal });
+    feed.status(account, {
+      engines: {
+        cli: { state: 'ready', signInKind: 'api' },
+        desktop: { state: 'ready', email: 'studio@example.com' },
+        auto: 'cli',
+      },
+    });
+    act(() => setRunning(tab, true));
+    await user.click(await control('桌面版'));
+    expect(await row('CLI')).toHaveAccessibleDescription('用 API 登入');
+    await user.click(await row('CLI'));
+    const ask = await screen.findByRole('alertdialog', { name: '改用 CLI 繼續這段對話？' });
+    expect(ask).toHaveTextContent('這一輪結束後，Claude Code 會重新啟動，接續同一段對話。');
+    expect(ask).not.toHaveTextContent('用 API 登入');
   });
 
   it('shows where it is going until the conversation runs there', async () => {

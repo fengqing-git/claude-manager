@@ -16,6 +16,7 @@
       "started": "Started the sub-session {title}",
       "waiting": "The sub-session {title} is waiting for you",
       "waitingHow": "Open it and answer in its terminal whether to trust the folder. It then starts by itself.",
+      "apiKeyHow": "Open it and choose in its terminal whether to use the API key that’s set; to use it, choose Yes. It then starts by itself.",
       "stuckHow": "It has not started and stays in its terminal. Open it to see what it asks there.",
       "skipped": "Skipped the sub-session {title}",
       "refused": "Couldn’t start the sub-session {title}",
@@ -38,7 +39,11 @@
         "signedOut": "This account’s {agent} isn’t signed in yet.",
         "serverFailed": "{agent} didn’t start in this account.",
         "noWorktree": "{agent} can’t start in a new worktree yet.",
-        "nearLimit": "{agent} is close to its usage limit."
+        "nearLimit": "{agent} is close to its usage limit.",
+        "suspended": "This account’s {agent} has been turned off by its provider.",
+        "keyRefused": "The {agent} key in this account was refused.",
+        "providerLimit": "{agent} runs at most {limit, plural, one {# conversation} other {# conversations}} at once in this account, and none is free now. Wait for one to finish, or close one.",
+        "folderNotTrusted": "You haven’t let {agent} work in this folder yet. Open a conversation with {agent} there and allow it, then have this tried again."
       },
       "nearLimitUntil": "{agent} is close to its usage limit, which resets {time}.",
       "signIn": "Sign in to {agent}"
@@ -57,6 +62,7 @@
         "cut": "{title} was closed before it was finished. Open it to have it go on",
         "closed": "{title} is closed. The message it was about to get is kept and goes in once you open it",
         "waiting": "{title} starts once you answer one question: open it and choose in its terminal whether to trust the folder",
+        "asksKey": "{title} starts once you answer one question: open it and choose in its terminal whether to use the API key that’s set; to use it, choose Yes",
         "stuck": "{title} has not started and stays in its terminal: open it to see what it asks there",
         "unstarted": "{title} closed before it got its task, so it never started on it",
         "plain": "{title} runs in a plain terminal now and no longer reports back here. You can carry on in it",

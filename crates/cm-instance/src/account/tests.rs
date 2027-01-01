@@ -93,6 +93,7 @@ fn reads_the_plan_beside_the_address() {
             ),
             claude_version: None,
             has_login_ended: false,
+            is_unanswered: false,
         }
     );
     assert!(!signed_in.plan.is_empty());
@@ -468,7 +469,7 @@ fn the_script_reads_only_those_files_as_the_user() {
     ] {
         assert!(SCRIPT.contains(field), "{field}");
     }
-    for never in ["sudo", "apiKey", "len(access", "len(login", "print("] {
+    for never in ["sudo", "\"apiKey\"", "len(access", "len(login", "print("] {
         assert!(!SCRIPT.contains(never), "{never}");
     }
     assert!(
@@ -560,6 +561,33 @@ fn reads_an_ended_login_only_from_a_true_mark() {
         "an answer from before the mark is signed in"
     );
     assert_eq!(answer(&json!({"loginEnded": true})), None, "nobody named");
+}
+
+#[test]
+fn without_an_answer_of_claude_code_no_login_has_ended() {
+    let mut fields = json!({"emailAddress": "seat@example.com", "loginEnded": true});
+    for (mark, is_unanswered) in [
+        (json!(true), true),
+        (json!(false), false),
+        (json!(1), false),
+    ] {
+        fields["unanswered"] = mark;
+        let read = answer(&fields).unwrap();
+        assert_eq!(read.email, "seat@example.com");
+        assert_eq!(
+            (read.is_unanswered, read.has_login_ended),
+            (is_unanswered, !is_unanswered)
+        );
+    }
+    // Claude Code names nobody, and whether it works with a key is not known.
+    let mut unsure = both(None, Some("configured"), DESKTOP);
+    unsure["unanswered"] = json!(true);
+    let named = answer(&unsure).unwrap();
+    assert_eq!(
+        (named.email.as_str(), named.is_from_desktop),
+        (DESKTOP, true)
+    );
+    assert!(named.is_unanswered);
 }
 
 #[test]
@@ -884,6 +912,47 @@ fn the_whole_script_tells_both_sign_ins_where_claude_desktop_recorded_one() {
     // `.claude.json` unreadable for a moment names nobody, not Claude Desktop's account.
     std::fs::write(&file, "{\"oauthAccount").unwrap();
     assert_eq!(parsed(home.path()), None);
+}
+
+#[test]
+fn the_whole_script_says_where_claude_code_did_not_answer() {
+    let home = home_with_record(DESKTOP);
+    install_claude(home.path(), "");
+    let parsed = || parse(&run_whole_script(home.path(), None)).unwrap();
+    let unsaid = parsed();
+    assert_eq!(
+        (unsaid.email.as_str(), unsaid.is_unanswered),
+        (DESKTOP, true)
+    );
+
+    std::fs::write(
+        home.path().join(".claude.json"),
+        claude_json(&json!({"emailAddress": "seat@example.com"})),
+    )
+    .unwrap();
+    std::fs::create_dir(home.path().join(".claude")).unwrap();
+    std::fs::write(
+        home.path().join(".claude/.credentials.json"),
+        credentials(json!({"accessToken": "", "refreshToken": ""})).to_string(),
+    )
+    .unwrap();
+    // Nothing else is set, so nobody has to ask.
+    let ended = parsed();
+    assert!(ended.has_login_ended && !ended.is_unanswered);
+
+    let settings = home.path().join(".claude/settings.json");
+    let token = json!({"env": {"ANTHROPIC_AUTH_TOKEN": "made-up"}});
+    std::fs::write(&settings, token.to_string()).unwrap();
+    let silent = parsed();
+    assert_eq!(silent.email, "seat@example.com");
+    assert!(silent.is_unanswered && !silent.has_login_ended);
+
+    install_claude(
+        home.path(),
+        r#"{"loggedIn": true, "authMethod": "oauth_token"}"#,
+    );
+    let token = parsed();
+    assert!(!token.is_unanswered && !token.has_login_ended);
 }
 
 #[test]

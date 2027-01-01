@@ -8,6 +8,8 @@ use url::{Host, Url};
 const SIGN_IN_SITES: &[&str] = &["claude.ai", "claude.com", "anthropic.com"];
 /// Where OpenAI signs people in: this host alone.
 const OPENAI_HOST: &str = "auth.openai.com";
+/// The same of Google.
+const GOOGLE_HOST: &str = "accounts.google.com";
 pub(crate) const MAX_PAGE_LEN: usize = 4 * 1024;
 /// Where a sign-in without a listener sends the browser: a page that shows the code to paste into
 /// Claude Code.
@@ -52,6 +54,13 @@ pub(crate) fn is_openai_authorization(url: &Url) -> bool {
     is_plain_page(url)
         && url.host() == Some(Host::Domain(OPENAI_HOST))
         && url.path() == "/oauth/authorize"
+}
+
+/// The page a program asks for that signs in to Google.
+pub(crate) fn is_google_authorization(url: &Url) -> bool {
+    is_plain_page(url)
+        && url.host() == Some(Host::Domain(GOOGLE_HOST))
+        && url.path().starts_with("/o/oauth2/")
 }
 
 fn is_sign_in_site(host: &str) -> bool {

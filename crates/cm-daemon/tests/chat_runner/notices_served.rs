@@ -9,8 +9,8 @@ use cm_client::{Client, ConnectOptions, EventStream};
 use cm_proto::chat::{ChatRef, ConversationState, Timestamp};
 use cm_proto::{
     ClientHello, ClientKind, DeskNotice, DeskNoticeAnswer, DeskNoticeBody, DeskNoticeEnd,
-    DeskNoticeGroup, DeskNoticePlace, DeskNotices, Event, Frame, FrameCodec, Hello,
-    PROTOCOL_VERSION, Request, Response, method,
+    DeskNoticeGroup, DeskNoticePlace, DeskNotices, Event, Frame, FrameCodec, Hello, Request,
+    Response, method,
 };
 use futures::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -148,11 +148,7 @@ async fn window_on(served: &Served, chat: &ChatRef) -> Framed<UnixStream, FrameC
     let socket = served.run.daemon.paths.socket();
     let stream = UnixStream::connect(socket).await.unwrap();
     let mut window = Framed::new(stream, FrameCodec::new());
-    let hello = ClientHello::Hello(Hello {
-        protocol: PROTOCOL_VERSION,
-        client: ClientKind::Gui,
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-    });
+    let hello = ClientHello::Hello(Hello::new(ClientKind::Gui));
     let looks = Request {
         id: 1,
         method: "deskNotice.setSight".to_owned(),

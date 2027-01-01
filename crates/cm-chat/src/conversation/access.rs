@@ -91,11 +91,8 @@ impl Conversation {
     pub fn seen(&mut self, now: Timestamp) -> Effects {
         self.now = now;
         if let Some(successor) = &mut self.successor {
-            // Its log is handed out once it is named, as `forward` does.
             let theirs = successor.seen(now);
-            let mut effects = self.take_effects();
-            effects.requests.extend(theirs.requests);
-            return effects;
+            return self.tell_next(theirs);
         }
         self.turn.has_unseen_end = false;
         self.refresh();

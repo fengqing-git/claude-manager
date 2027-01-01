@@ -33,7 +33,7 @@ impl Follow<'_> {
     pub(super) fn measure_record(&self) {
         let account = match self.started.lead.provider {
             Provider::Claude => self.started.lead.account,
-            Provider::Codex => return,
+            Provider::Codex | Provider::Antigravity => return,
         };
         let Some(daemon) = self.daemon() else {
             return;

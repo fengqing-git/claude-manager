@@ -134,7 +134,9 @@ impl Leads {
             ClaudeStuck::NotReady => had,
             // Its tools had longer, and only a busy Linux needs that.
             ClaudeStuck::NoTools => had + CREW_LIMIT,
-            ClaudeStuck::TrustPrompt | ClaudeStuck::CodeMode => return Again::Never,
+            ClaudeStuck::TrustPrompt | ClaudeStuck::CodeMode | ClaudeStuck::ApiKey => {
+                return Again::Never;
+            }
         };
         if !self.is_off(lead.account)
             && let Some(wait) = self.core.starts_again_in(lead.account, had, tries).await
@@ -194,6 +196,14 @@ impl Leads {
                 format!(
                     "{}'s Claude Code asks whether to turn on Code Mode; answer it once in a \
                  conversation of that account, then open the goal",
+                    lead.worker_name
+                ),
+            ),
+            ClaudeStuck::ApiKey => (
+                CrewGoalWaitWhy::ApiKey,
+                format!(
+                    "{}'s Claude Code asks whether to use the API key that is set for it; answer \
+                 it once in a conversation of that account, then open the goal",
                     lead.worker_name
                 ),
             ),

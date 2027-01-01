@@ -5,9 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::ParseEnumError;
 
-/// Whose agent a conversation is with: Claude Code, or OpenAI's Codex. A conversation keeps its
-/// own for good. An account has one of the two or both ([`crate::Instance::has_claude`],
-/// [`crate::Instance::has_codex`]).
+/// Whose agent a conversation is with: Claude Code, OpenAI's Codex, or Google's Antigravity. A
+/// conversation keeps its own for good. An account has at least one of them.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
@@ -17,15 +16,29 @@ pub enum Provider {
     #[default]
     Claude,
     Codex,
+    Antigravity,
 }
 
 impl Provider {
-    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    /// Also the order in which they are listed, and in which one is picked where nobody chose.
+    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Antigravity];
 
+    /// The word in the protocol, the database and settings.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Antigravity => "antigravity",
+        }
+    }
+
+    /// Its own program, by which people start it: `claude2`, `codex2` and `agy2` open it in the
+    /// account of that slot.
+    pub const fn command(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Antigravity => "agy",
         }
     }
 
@@ -34,6 +47,7 @@ impl Provider {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
         }
     }
 
@@ -86,12 +100,22 @@ mod tests {
         assert_eq!(Provider::default(), Provider::Claude);
         assert!(Provider::Claude.is_claude() && !Provider::Codex.is_claude());
         assert!("openai".parse::<Provider>().is_err());
+        assert!("agy".parse::<Provider>().is_err(), "that is its command");
+    }
+
+    #[test]
+    fn a_command_is_the_name_of_the_program() {
+        let commands = Provider::ALL.map(Provider::command);
+        assert_eq!(commands, ["claude", "codex", "agy"]);
     }
 
     #[test]
     fn of_an_account_with_several_each_says_which_it_is() {
         let names = |has_other| Provider::ALL.map(|own| own.worker_name("Work", has_other));
-        assert_eq!(names(true), ["Work · Claude", "Work · Codex"]);
-        assert_eq!(names(false), ["Work", "Work"]);
+        assert_eq!(
+            names(true),
+            ["Work · Claude", "Work · Codex", "Work · Antigravity"]
+        );
+        assert_eq!(names(false), ["Work"; 3]);
     }
 }

@@ -1,9 +1,10 @@
-use cm_chat_proto::{ChatHello, ChatHelloReply, InstanceId};
+use cm_chat_proto::{ChatHello, ChatHelloReply, InstanceId, Provider};
 use serde::{Deserialize, Serialize};
 
 use super::capability::PhoneCapabilities;
 use super::codex::CodexStanding;
 use super::method::Method;
+use super::providers::AccountProvider;
 
 /// `computer.get`: the phone's side of the chat contract's hello. Unlike every other request it
 /// is read leniently, so that any two versions can at least tell each other apart.
@@ -60,6 +61,12 @@ pub enum PhoneFeature {
     /// ([`PushMessage::is_quiet`](crate::PushMessage::is_quiet)). It comes with no other and
     /// brings none. A phone without it is told that a command waits, not which.
     QuickApprove,
+    /// Accounts and conversations with Google's Antigravity, in all that `codex` is for
+    /// Codex's: the accounts' `providers`, `provider` when a conversation starts, its members in
+    /// 協作 and its name in notifications. Given only along with `codex`. A phone without it is
+    /// not told of an account that has nothing it knows, and reads a conversation with it as one
+    /// with somebody it does not know, or, without `codex` too, with Claude.
+    Antigravity,
     /// One a newer phone or computer added.
     #[serde(other)]
     Unknown,
@@ -75,12 +82,38 @@ impl PhoneFeature {
         PhoneFeature::ChatTerminalFit,
         PhoneFeature::Codex,
         PhoneFeature::QuickApprove,
+        PhoneFeature::Antigravity,
     ];
+
+    /// The one that brings `provider`; none for Claude, which every phone knows, and for one this
+    /// version does not know.
+    pub const fn of(provider: Provider) -> Option<Self> {
+        match provider {
+            Provider::Codex => Some(Self::Codex),
+            Provider::Antigravity => Some(Self::Antigravity),
+            Provider::Claude | Provider::Unknown => None,
+        }
+    }
+
+    /// Its name in this contract.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Crew2 => "crew2",
+            Self::Crew3 => "crew3",
+            Self::Crew4 => "crew4",
+            Self::ChatTerminal => "chatTerminal",
+            Self::ChatTerminalFit => "chatTerminalFit",
+            Self::Codex => "codex",
+            Self::QuickApprove => "quickApprove",
+            Self::Antigravity => "antigravity",
+            Self::Unknown => "unknown",
+        }
+    }
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
     /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`. Asking for `crew3` asks for
     /// `crew2` too, and `crew4` for both; each is given only along with those it includes;
-    /// `chatTerminalFit` only along with `chatTerminal`.
+    /// `chatTerminalFit` only along with `chatTerminal`, and `antigravity` with `codex`.
     pub fn granted(asked: &[PhoneFeature], served: &[PhoneFeature]) -> Vec<PhoneFeature> {
         let is_asked = |feature: PhoneFeature| {
             let crew4 = asked.contains(&PhoneFeature::Crew4);
@@ -97,14 +130,16 @@ impl PhoneFeature {
         let has_crew2 = given.contains(&PhoneFeature::Crew2);
         let has_crew3 = has_crew2 && given.contains(&PhoneFeature::Crew3);
         let has_terminal = given.contains(&PhoneFeature::ChatTerminal);
+        let has_codex = given.contains(&PhoneFeature::Codex);
         given
             .into_iter()
             .filter(|feature| match feature {
                 PhoneFeature::Crew3 => has_crew2,
                 PhoneFeature::Crew4 => has_crew3,
+                PhoneFeature::ChatTerminalFit => has_terminal,
+                PhoneFeature::Antigravity => has_codex,
                 _ => true,
             })
-            .filter(|feature| *feature != PhoneFeature::ChatTerminalFit || has_terminal)
             .collect()
     }
 }
@@ -178,8 +213,8 @@ pub struct Account {
         deserialize_with = "super::lenient::or_unknown"
     )]
     pub chat_start_blocked: Option<ChatStartBlock>,
-    /// Whether it has Claude: an account has Claude, Codex or both. Left out where it does, and by
-    /// an older computer.
+    /// Whether it has Claude: an account has Claude, Codex, one of `providers`, or several. Left
+    /// out where it does, and by an older computer.
     #[serde(
         default = "super::codex::has_it",
         skip_serializing_if = "super::codex::is_had"
@@ -192,6 +227,10 @@ pub struct Account {
         deserialize_with = "super::lenient::or_unknown"
     )]
     pub codex: Option<CodexStanding>,
+    /// How its other agents stand. Empty, and left out, when it has none, and from an older
+    /// computer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<AccountProvider>,
 }
 
 /// Why a phone cannot start a conversation on this computer now. The same word is the `what` of
@@ -304,6 +343,31 @@ mod tests {
             PhoneFeature::granted(&[PhoneFeature::Crew3], all),
             [PhoneFeature::Crew2, PhoneFeature::Crew3]
         );
+    }
+
+    #[test]
+    fn each_goes_by_its_word() {
+        for feature in PhoneFeature::ALL {
+            assert_eq!(serde_json::to_value(feature).unwrap(), feature.word());
+        }
+    }
+
+    #[test]
+    fn antigravity_comes_only_with_codex() {
+        let both = [PhoneFeature::Codex, PhoneFeature::Antigravity];
+        let all = PhoneFeature::ALL;
+        assert_eq!(PhoneFeature::granted(&both, all), both);
+        assert_eq!(PhoneFeature::granted(&both[..1], all), both[..1]);
+        assert_eq!(PhoneFeature::granted(&both[1..], all), []);
+        assert_eq!(PhoneFeature::granted(all, &both[1..]), []);
+        for (provider, feature) in [
+            (Provider::Claude, None),
+            (Provider::Codex, Some(both[0])),
+            (Provider::Antigravity, Some(both[1])),
+            (Provider::Unknown, None),
+        ] {
+            assert_eq!(PhoneFeature::of(provider), feature);
+        }
     }
 
     #[test]

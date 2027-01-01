@@ -26,6 +26,7 @@ const NOT_AUTHORIZED = apiError('engine_not_authorized', 'no', {
 const signedOut = (engine: ClaudeEngine) => apiError('engine_signed_out', 'no', { engine });
 /** Going on with Claude Desktop's account, where the CLI is signed out. */
 const DESKTOPS = '用桌面版的帳號，按一次同意';
+const DECLINED = /^這個帳號設了 API 金鑰（ANTHROPIC_API_KEY），但你沒有同意 .*\/config/;
 
 interface Seen {
   onReady: () => void;
@@ -387,6 +388,34 @@ describe('a conversation nobody is signed in for', () => {
     expect(screen.queryByText(why)).toBeNull();
   });
 
+  it('says why a key that only terminals read is no sign-in for it, and starts once it is', async () => {
+    const { connection, onReady } = open('cliTerminal', signedOut('cli'));
+    expect(await screen.findByRole('heading', { name: '這個帳號還沒有能用的登入' })).toBeVisible();
+    expect(
+      screen.getByText(/^只在終端機裡用 API 登入。.*寫進 ~\/\.claude\/settings\.json 的 env/),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'CLI 登入' })).toBeVisible();
+    act(() => connection.scenarios.engines(2, 'cliApi'));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  });
+
+  it('says that they declined its key, and starts once they agreed to it', async () => {
+    const { connection, onReady } = open('cliKeyDeclined', signedOut('cli'));
+    expect(await screen.findByRole('heading', { name: '這個帳號還沒有能用的登入' })).toBeVisible();
+    expect(screen.getByText(DECLINED)).toBeVisible();
+    expect(screen.getByRole('button', { name: '桌面版登入' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'CLI 登入' })).toBeVisible();
+    act(() => connection.scenarios.engines(2, 'cliApi'));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  });
+
+  it('starts by itself where an API works in place of a sign-in that ended', async () => {
+    const { connection, onReady } = open('cliEnded', signedOut('cli'), 'cli');
+    await screen.findByRole('heading', { name: 'CLI 的登入已結束' });
+    act(() => connection.scenarios.engines(2, 'cliApiBefore'));
+    await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  });
+
   it('opens Claude Desktop where somebody may be signed in to it already', async () => {
     open('desktopUnsure', signedOut('desktop'), 'desktop');
     expect(await screen.findByRole('heading', { name: '桌面版還沒有能用的登入' })).toBeVisible();
@@ -438,12 +467,20 @@ describe('a conversation nobody is signed in for', () => {
     expect(onReady).toHaveBeenCalledTimes(1);
   });
 
-  it('signs in again where the CLI’s sign-in ended', async () => {
-    const { user } = open('cliEnded', apiError('engine_sign_in_ended', 'no', { engine: 'cli' }));
-    expect(await screen.findByRole('heading', { name: 'CLI 的登入已結束' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: '登入 CLI' }));
-    expect(await screen.findByRole('textbox', { name: '驗證碼' })).toBeVisible();
-  });
+  it.each<[MockEngineCase, boolean]>([
+    ['cliEnded', false],
+    ['cliEndedKeyDeclined', true],
+  ])(
+    'signs in again where the CLI’s sign-in ended (%s; says that its key was declined: %s)',
+    async (which, isDeclined) => {
+      const { user } = open(which, apiError('engine_sign_in_ended', 'no', { engine: 'cli' }));
+      expect(await screen.findByRole('heading', { name: 'CLI 的登入已結束' })).toBeVisible();
+      expect(screen.getByText('hello@example.net')).toBeVisible();
+      expect(screen.queryAllByText(DECLINED)).toHaveLength(isDeclined ? 1 : 0);
+      await user.click(screen.getByRole('button', { name: '登入 CLI' }));
+      expect(await screen.findByRole('textbox', { name: '驗證碼' })).toBeVisible();
+    },
+  );
 });
 
 describe('a conversation right after somebody signed in to Claude Desktop', () => {

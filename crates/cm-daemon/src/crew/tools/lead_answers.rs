@@ -605,7 +605,7 @@ fn held_next(task: &CrewTask) -> &'static str {
         return HELD_BY_MENU;
     }
     match task.worker.provider() {
-        Some(Provider::Codex) => HELD_ON_CARD,
+        Some(Provider::Codex | Provider::Antigravity) => HELD_ON_CARD,
         Some(Provider::Claude) | None => HELD_FOR_PERSON,
     }
 }
@@ -633,9 +633,17 @@ pub(super) fn not_answered_held(task: &CrewTask, why: &str) -> Value {
 /// `is_left`: it was sent without waking the task.
 pub(super) fn sent(sent: &CrewSent, is_left: bool) -> Value {
     if sent.task.held_since.is_some() {
+        let when = match sent.task.worker.provider() {
+            Some(Provider::Antigravity) => {
+                "a card in its conversation waits for the user: it reads this once they answered"
+            }
+            Some(Provider::Claude | Provider::Codex) | None => {
+                "Claude Code's terminal holds its conversation: it reads this once that frees up"
+            }
+        };
         return json!({
             "sent": "held",
-            "when": "Claude Code's terminal holds its conversation: it reads this once that frees up",
+            "when": when,
             "task": row(&sent.task),
             "next": held_next(&sent.task),
         });

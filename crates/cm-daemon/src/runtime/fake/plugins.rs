@@ -98,6 +98,7 @@ mod tests {
             setup: watch::Sender::new(Some(SetupState::Done)),
             has_claude: watch::Sender::new(true),
             codex: crate::runtime::fake::codex::Now::new(false),
+            agy: crate::runtime::fake::agy::Now::new(false),
         }
     }
 

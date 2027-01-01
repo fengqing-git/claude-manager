@@ -108,6 +108,15 @@ describe('the way to the app', () => {
     expect(pressesOf(notice, SIGHT)).toEqual({ field: null, presses: ['open'] });
   });
 
+  it('leads to the account of an agent that its provider stopped', () => {
+    const notice = noticeOf(
+      'stopped',
+      { kind: 'providerStopped', provider: 'antigravity', problem: 'suspended' },
+      { group: 'failed', answer: undefined, openFor: 'appOnly' },
+    );
+    expect(pressesOf(notice, SIGHT)).toEqual({ field: null, presses: ['open'] });
+  });
+
   it('is there beside a reply', () => {
     expect(pressesOf(finished('f'), SIGHT)).toEqual({ field: 'reply', presses: ['open'] });
   });

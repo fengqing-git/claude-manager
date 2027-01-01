@@ -1,7 +1,12 @@
 import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { rewindsOf, type SaidProvider } from '@/features/claudeChat/provider';
+import {
+  programName,
+  rewindsOf,
+  type SaidProvider,
+  sharesConversations,
+} from '@/features/claudeChat/provider';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { dismissMove } from '@/features/continueInDesktop/moveFlow';
 import { moveKey } from '@/features/continueInDesktop/moves';
@@ -20,6 +25,8 @@ export interface DeleteConversationDialogProps {
   view: InstanceView;
   /** The tab holding it, if one is open. */
   tab: TerminalTab | null;
+  /** The terminal it goes on in beside that, if one is open. */
+  terminal?: TerminalTab | undefined;
   /** It started in a worktree, which stays; known without a tab from the conversation list. */
   isInWorktree?: boolean;
   title: string;
@@ -40,6 +47,7 @@ type InUseKey =
   | 'tabs.delete.inUse.thisComputer'
   | 'tabs.delete.inUse.account'
   | 'tabs.delete.inUse.terminal'
+  | 'tabs.delete.inUse.elsewhere'
   | 'tabs.delete.inUse.linux';
 
 /** What the dialog says when the daemon finds the conversation open; null for other errors. */
@@ -52,6 +60,8 @@ export function inUseKey(error: ApiError): InUseKey | null {
       return 'tabs.delete.inUse.account';
     case 'terminal':
       return 'tabs.delete.inUse.terminal';
+    case 'elsewhere':
+      return 'tabs.delete.inUse.elsewhere';
     default:
       return 'tabs.delete.inUse.linux';
   }
@@ -59,14 +69,16 @@ export function inUseKey(error: ApiError): InUseKey | null {
 
 /**
  * Asks before a conversation goes for good, saying what goes with it and what stays. One that
- * runs in this tab is ended first; one open anywhere else is never ended from here, except
+ * runs in its tabs is ended first; one open anywhere else is never ended from here, except
  * elsewhere in this account's own Linux after the person agrees. One that a terminal's command
- * works in cannot be ended from here at all, only waited for. One that others were forked from
- * may only be off the list until those are gone too, which is said then.
+ * works in, that a terminal has to itself, or that another program there has open, cannot be ended
+ * from here at all. One that others were forked from may only be off the list until those are gone
+ * too, which is said then.
  */
 export function DeleteConversationDialog({
   view,
   tab,
+  terminal,
   isInWorktree = false,
   title,
   session,
@@ -79,11 +91,21 @@ export function DeleteConversationDialog({
   const worktree = useTabWorktree(tab?.id ?? '');
   const [error, setError] = useState<ApiError | null>(null);
   const [isPending, setPending] = useState(false);
-  const isRunning = tab !== null && isRunningHere(tab);
-  const inUse = error ? inUseKey(error) : null;
-  const place = inUse && error?.params?.place;
+  const sides = [tab, terminal].filter((side) => side != null);
+  // A terminal that has it to itself is ended there, or by going back to the chat.
+  const isTerminals = !sharesConversations(provider) && !!terminal && isRunningHere(terminal);
+  const isRunning = !isTerminals && sides.some(isRunningHere);
+  const place = error?.code === 'conversation_in_use' ? error.params?.place : null;
+  const isRefused = place === 'terminal' && !sharesConversations(provider);
+  const inUse = error && !isRefused ? inUseKey(error) : null;
+  // Found by looking in Linux, it does not say whose conversation it is.
+  const refusal =
+    error && isRefused
+      ? { ...error, params: { ...error.params, provider: programName(provider) } }
+      : error;
   // Elsewhere in this account's Linux it can be ended too, once the person says so.
-  const mayStop = (isRunning && place !== 'terminal') || place === 'linux';
+  const isOthers = place === 'terminal' || place === 'elsewhere';
+  const mayStop = (isRunning && !isOthers) || place === 'linux';
   // One that can take files back keeps them, and its to-dos, beside the record.
   const hasMoreThanRecords = rewindsOf(provider).includes('files');
 
@@ -100,7 +122,7 @@ export function DeleteConversationDialog({
         stop: mayStop,
       });
       leave();
-      if (tab) closeTab(tab.id);
+      for (const side of sides) closeTab(side.id);
       forgetDeletedSession(session);
       onOpenChange(false);
       showToast(
@@ -142,7 +164,7 @@ export function DeleteConversationDialog({
       {subSessions > 0 && <p>{t('tabs.delete.subSessions', { count: subSessions })}</p>}
       {(worktree || isInWorktree) && <p>{t('tabs.delete.worktree')}</p>}
       {inUse && <p role="alert">{t(inUse, { name: error?.params?.name ?? '' })}</p>}
-      {error && !inUse && <ErrorNotice error={error} instanceId={view.instance.id} />}
+      {refusal && !inUse && <ErrorNotice error={refusal} instanceId={view.instance.id} />}
     </AlertDialog>
   );
 }

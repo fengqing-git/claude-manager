@@ -1,9 +1,9 @@
-// The workers' live usage readings as the browser preview shows them: Personal near its 5-hour limit with a Fable window too, Research with
-// room, Client A at its weekly limit (a reading two hours old), Work at its 5-hour limit; Codex
-// from its records, Gemini's model families by the day from Google, Antigravity's model groups
-// from `agy` (its Claude/GPT 5 hours used up), Qoder's credit pool. Agents with no source
-// (Aider, Goose) have none. At the rate they are used, Personal's 5 hours run out within the
-// hour and Research's in about 3, both before they reset.
+// The workers' live usage readings as the browser preview shows them: Personal near its 5-hour
+// limit with a Fable window too, Research with room, Client A at its weekly limit (a reading two
+// hours old), Work at its 5-hour limit; Codex from its records, Antigravity's model groups from
+// `agy` (its Claude/GPT 5 hours used up), Qoder's credit pool. Agents with no source (Gemini,
+// Aider, Goose) have none. At the rate they are used, Personal's 5 hours run out within the hour
+// and Research's in about 3, both before they reset.
 import type { TeamQuotaReading } from '../../types';
 import { ids } from '../fixtures';
 
@@ -59,15 +59,6 @@ const SAMPLES: Readonly<Record<string, readonly Sample[]>> = {
     { ...five(41, 2 * HOUR + 14 * MINUTE, 3 * MINUTE), source: 'codex_records' },
     { ...week(63, 3 * DAY + 5 * HOUR, 3 * MINUTE), source: 'codex_records' },
   ],
-  'agent:a5gm': ['Pro', 'Flash', 'Flash Lite'].map((name, index) => ({
-    window: 'five_hour',
-    minutes: 1440,
-    name,
-    source: 'vendor',
-    usedPercent: [92, 35, 6][index],
-    resetsIn: 9 * HOUR + 40 * MINUTE,
-    readAgo: 4 * MINUTE,
-  })),
   'agent:a6ag': [
     { ...five(20, 3 * HOUR, 2 * MINUTE), name: 'Gemini', source: 'agent_command' },
     { ...week(45, 5 * DAY, 2 * MINUTE), name: 'Gemini', source: 'agent_command' },

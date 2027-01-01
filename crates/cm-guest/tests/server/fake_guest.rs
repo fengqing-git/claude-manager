@@ -1,6 +1,6 @@
 //! The fake guest: a russh server that runs `sh -s` scripts with the local
 //! `/bin/sh` and scripts the session launcher's trailing command (`emit`,
-//! `exit`, `signal`, `lost`, `cat`, `osc`, `wait`, `resize`).
+//! `exit`, `signal`, `lost`, `cat`, `osc`, `wait`, `resize`), or refuses it (`refuse`).
 //!
 //! `cat` echoes through the channel's own window, as OpenSSH does: russh's server stops
 //! sending on every channel while one has data the window does not allow yet.
@@ -26,6 +26,8 @@ pub struct Recorded {
     pub window_changes: Vec<(u32, u32)>,
     pub signals: Vec<String>,
     pub tcpip: Vec<(String, u32)>,
+    /// How many channels the client closed.
+    pub closed: usize,
 }
 
 #[derive(Clone)]
@@ -139,6 +141,9 @@ impl server::Handler for FakeGuest {
     ) -> Result<(), Self::Error> {
         let command = String::from_utf8_lossy(data).into_owned();
         self.recorded.lock().unwrap().commands.push(command.clone());
+        if command.ends_with(" 'refuse'") {
+            return session.channel_failure(channel);
+        }
         session.channel_success(channel)?;
         if command == "sh -s" || command == "sudo -n sh -s" {
             self.channels.insert(channel, Behavior::Script(Vec::new()));
@@ -237,6 +242,15 @@ impl server::Handler for FakeGuest {
             Some(Behavior::HalfClosed(input)) => input.extend_from_slice(data),
             _ => {}
         }
+        Ok(())
+    }
+
+    async fn channel_close(
+        &mut self,
+        _channel: ChannelId,
+        _session: &mut ServerSession,
+    ) -> Result<(), Self::Error> {
+        self.recorded.lock().unwrap().closed += 1;
         Ok(())
     }
 

@@ -139,6 +139,58 @@ fn a_whole_command_may_be_allowed() {
     assert_eq!(notice.open_for, None);
 }
 
+/// `command` as its card comes, with what the daemon says beside it: `lines`, each by its code.
+fn said_of(command: &str, lines: &[(&str, &str)]) -> DeskNotice {
+    let mut card = wants("c1", "Bash", command);
+    let texts: Vec<&str> = lines.iter().map(|(_, text)| *text).collect();
+    let CardAsk::Permission { description, .. } = &mut card.ask else {
+        unreachable!();
+    };
+    *description = Some(texts.join("\n"));
+    let line = |(code, text): &(&str, &str)| CardWords {
+        code: Some((*code).to_owned()),
+        text: (*text).to_owned(),
+        ..CardWords::default()
+    };
+    card.words = lines.iter().map(line).collect();
+    shown(card)
+}
+
+/// It is refused on the card all the same, and says why it is not allowed there.
+fn assert_only_in_the_app(notice: &DeskNotice, says: &str) {
+    assert_eq!(
+        (notice.can_allow, notice.open_for),
+        (false, Some(DeskNoticeOpenFor::AppOnly))
+    );
+    assert!(notice.answer.is_some());
+    let DeskNoticeBody::Approval { why: Some(why), .. } = &notice.body else {
+        panic!("{:?}", notice.body);
+    };
+    assert!(why.contains(says), "{why}");
+}
+
+#[test]
+fn a_command_outside_antigravitys_own_limits_is_allowed_in_the_app() {
+    let who = ("agy_card_subagent", "子代理要做这件事。");
+    let always = ("agy_card_session_command", "这条命令不再问。");
+    assert!(said_of("npm test", &[who, always]).can_allow);
+    let outside = "这条命令要跳出 Antigravity 自己的限制来跑。";
+    let lines = [("agy_card_outside_sandbox", outside), who];
+    assert_only_in_the_app(&said_of("npm test", &lines), outside);
+    let hiding = said_of("rm a\u{200b}b", &lines);
+    assert_eq!(hiding.open_for, Some(DeskNoticeOpenFor::HiddenCharacters));
+}
+
+#[test]
+fn a_command_outside_codexs_own_limits_is_allowed_in_the_app() {
+    let who = ("codex_card_runs", "子代理要跑一条命令。");
+    let always = ("codex_card_rule_same", "以后都不再问。");
+    assert!(said_of("npm test", &[who, always]).can_allow);
+    let outside = "这次会不受限制地再跑一次。";
+    let lines = [who, ("codex_card_outside_sandbox", outside), always];
+    assert_only_in_the_app(&said_of("npm test", &lines), outside);
+}
+
 #[test]
 fn what_is_not_all_there_to_see_is_allowed_in_the_app() {
     let too_long = command(&"make\n".repeat(30));
@@ -436,6 +488,22 @@ fn a_failure_stays_until_it_is_seen_and_a_lost_sign_in_is_the_account_s() {
         }
     );
     assert_eq!(one.lasts, Lasts::Standing);
+}
+
+/// Claude's and Codex's failures show beside whatever stands, as they always did.
+#[test]
+fn only_a_failure_of_antigravity_leaves_it_to_a_card_of_the_account() {
+    let of = |provider| failed(&chat("s"), provider, Some("403"), &source(), at());
+    assert_eq!(of(Provider::Claude).told_by, Vec::<String>::new());
+    assert_eq!(of(Provider::Codex).told_by, Vec::<String>::new());
+    let ids = ["sign_in", "suspended", "key_refused"]
+        .map(|what| format!("{what}:antigravity:{}", instance()));
+    let card = of(Provider::Antigravity);
+    assert_eq!(card.told_by, ids);
+    assert!(matches!(
+        card.notice.body,
+        DeskNoticeBody::ChatFailed { .. }
+    ));
 }
 
 const CODEX_ENDED: &str = "Your access token could not be refreshed because your refresh token \

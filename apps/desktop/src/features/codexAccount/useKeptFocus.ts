@@ -24,6 +24,14 @@ export function buttonToStartAt(root: HTMLElement | null): HTMLElement | undefin
   );
 }
 
+/** Put on what the keyboard waits at while something runs, where the only button calls that off. */
+export const RESTS = { tabIndex: -1, 'data-focus-rests': true } as const;
+
+function placeToRest(root: HTMLElement | null): HTMLElement | undefined {
+  const all = [...(root?.querySelectorAll<HTMLElement>('[data-focus-rests]') ?? [])];
+  return all.find((place) => place.closest('[inert]') === null);
+}
+
 /**
  * A button pressed here often goes away with what it did. Where the keyboard was in `ref`'s
  * element, it goes on at the button that matters most there now, each time `shown` changes.
@@ -32,7 +40,8 @@ export function useKeptFocus<T extends HTMLElement>(shown: string) {
   const ref = useRef<T>(null);
   const had = useRef(false);
   const focusNext = useCallback(
-    () => buttonToStartAt(ref.current)?.focus({ preventScroll: true }),
+    () =>
+      (placeToRest(ref.current) ?? buttonToStartAt(ref.current))?.focus({ preventScroll: true }),
     [],
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: each time something else is shown

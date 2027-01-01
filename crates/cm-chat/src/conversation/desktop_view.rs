@@ -160,12 +160,14 @@ fn outcome_of(outcome: &DesktopOutcome) -> ProtoOutcome {
 impl Conversation {
     /// `chat.desktop`: everything only the desktop shows, the task panel's tasks with it. After
     /// `/clear`, until the conversation that goes on is named, it is already that one's, said
-    /// to be so (`isClearing`); the cards are still this log's.
+    /// to be so (`isClearing`, with where in this log its items begin); the cards are still this
+    /// log's.
     pub fn chat_desktop(&self) -> ChatDesktop {
         match &self.successor {
             Some(successor) => {
                 let mut view = successor.desktop_view(self);
                 view.is_clearing = true;
+                view.next_from = self.next_from();
                 view
             }
             None => self.desktop_view(self),
@@ -236,6 +238,7 @@ impl Conversation {
             outcomes: desktop.outcomes.iter().map(outcome_of).collect(),
             cards: Vec::new(),
             is_clearing: false,
+            next_from: None,
             compacting_since: self.reach.compacting_since(),
             usage_limit: self.limit.clone(),
             engine: None,

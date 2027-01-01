@@ -2,6 +2,7 @@
 //! nothing more. The core owns goals, news and tasks; the lead step owns the conversation that
 //! runs a goal, and says what of it a goal shows.
 
+use std::path::Path;
 use std::time::Duration;
 
 use cm_model::{InstanceId, Language, Provider};
@@ -14,6 +15,7 @@ use cm_proto::{
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 
+use super::engine::Unfit;
 use crate::team::live::images::Image;
 
 /// News of a goal's tasks for its lead, as one text (`crew::news` words it).
@@ -74,6 +76,15 @@ pub(crate) struct LeadUsage {
     pub(crate) resets_at: Option<Timestamp>,
 }
 
+/// What of a lead's card its worker's limits and troubles go by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct LeadChoice<'a> {
+    /// Whose sign-in a Claude works with.
+    pub(crate) engine: Option<ClaudeEngine>,
+    /// Where an agent's models have limits of their own; none: the one it picks.
+    pub(crate) model: Option<&'a str>,
+}
+
 /// What the lead step keeps of a goal's handovers: its leads' notes, newest first, and the
 /// switch it plans now.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,6 +103,11 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn leads(&self, project: &str) -> Vec<CrewMember>;
     /// Folders of the project: one it no longer has is given to nobody.
     fn folders(&self, project: &str) -> Vec<String>;
+    /// Whether the person let `worker`'s program work in `folder` for the project, where that has
+    /// to be said (`crew::consent`).
+    fn is_let_work(&self, _project: &str, _worker: &TeamMemberRef, _folder: &Path) -> bool {
+        false
+    }
     fn handbook(&self, project: &str) -> String;
     /// The project's 討論板 (`docs/crew-board.md`): the pilot hears of the board only where it
     /// is not off.
@@ -145,8 +161,13 @@ pub(crate) trait CrewForLead: Send + Sync {
         false
     }
     /// The windows of `worker`'s usage its latest fresh readings tell of.
-    fn usage(&self, _worker: &TeamMemberRef, _choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+    fn usage(&self, _worker: &TeamMemberRef, _choice: LeadChoice<'_>) -> Vec<LeadUsage> {
         Vec::new()
+    }
+    /// What the service of `worker` turned it down for, as long as nothing changed since that
+    /// only the person changes: it is not tried again by itself.
+    fn turned_down(&self, _worker: &TeamMemberRef) -> Option<Unfit> {
+        None
     }
     /// The goal's lead, `worker`, has nearly used up a window and no other lead card can take
     /// over: the person hears of it.
@@ -160,11 +181,7 @@ pub(crate) trait CrewForLead: Send + Sync {
     /// Until when `worker` rests at a usage limit (`None` inside: not known), or `None` when it
     /// does not: what members met, and what its readings say, count too. `recheck` follows when
     /// it changes.
-    fn resting(
-        &self,
-        worker: &TeamMemberRef,
-        choice: Option<ClaudeEngine>,
-    ) -> Option<Option<Timestamp>>;
+    fn resting(&self, worker: &TeamMemberRef, choice: LeadChoice<'_>) -> Option<Option<Timestamp>>;
     /// What there is too little of for `goal`'s lead on `account` to start now, by the tasks' own
     /// rules; with `None` it may, and what it takes is counted. The person's own goes before all
     /// that waits.
@@ -196,10 +213,21 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn observed(
         &self,
         worker: &TeamMemberRef,
-        choice: Option<ClaudeEngine>,
+        choice: LeadChoice<'_>,
         until: Option<Timestamp>,
         problem: Option<CrewProblem>,
     );
+    /// The same for a usage limit. `is_of_plan`: the conversation that met it began with its
+    /// account's plan, whatever the account works with by now.
+    fn limited(
+        &self,
+        worker: &TeamMemberRef,
+        choice: LeadChoice<'_>,
+        until: Option<Timestamp>,
+        _is_of_plan: bool,
+    ) {
+        self.observed(worker, choice, until, None);
+    }
     /// A run's hold on the lead tools: its server's id (`builtin:crew/lead/<goal>/<token>`).
     fn grant(&self, goal: &str, account: InstanceId, session: &str) -> LeadGrant;
 }
@@ -252,6 +280,9 @@ pub(crate) trait LeadSteps: Send + Sync {
     fn end<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, ()>;
     /// Members, holds, sign-ins, limits or the pause changed.
     fn recheck(&self);
+    /// A place may be free again in an account that lets only so many conversations run at once:
+    /// the goals that wait for one look for it.
+    fn look_in_line(&self);
     /// The person had `worker` tried again (`crew.endRest`): it is passed over no more for what
     /// it could not do a moment ago.
     fn try_again(&self, _worker: &TeamMemberRef) {}

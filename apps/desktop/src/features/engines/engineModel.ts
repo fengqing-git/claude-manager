@@ -6,6 +6,7 @@ import type {
   ClaudeEngineSetting,
   ClaudeEngineState,
   ClaudeEngines,
+  ClaudeSignInKind,
   InstanceStatus,
   InstanceView,
 } from '@/ipc/types';
@@ -25,6 +26,30 @@ export type KnownEngines = ClaudeEngines & { desktopSignIn?: DesktopSignIn };
 /** Why 桌面版 is not simply signed out; undefined where it is, or somebody is signed in. */
 export function desktopSignInOf(engines: KnownEngines): DesktopSignIn | undefined {
   return isSignedIn(engines.desktop) ? undefined : engines.desktopSignIn;
+}
+
+/** What the CLI works with where that is not an account; undefined for an account, or nobody. */
+export function cliSignInKind(engines: ClaudeEngines): ClaudeSignInKind | undefined {
+  return engines.cli.state === 'ready' ? engines.cli.signInKind : undefined;
+}
+
+/**
+ * A key is set for the CLI, and the person declined it when Claude Code asked, as Enter alone does.
+ * They sign in, or agree to it after all in Claude Code's `/config`. False while the CLI works.
+ */
+export function isKeyDeclined(engines: ClaudeEngines): boolean {
+  return engines.cli.state !== 'ready' && engines.apiKey === 'refused';
+}
+
+/**
+ * What only a `claude` typed in a terminal works with, set where a terminal's shell alone reads
+ * it: conversations cannot use it. Undefined while the CLI works, where there is none, and where a
+ * declined key says more.
+ */
+export function terminalSignInOf(engines: ClaudeEngines): 'api' | 'token' | undefined {
+  const isMoot = engines.cli.state === 'ready' || isKeyDeclined(engines);
+  const kind = isMoot ? undefined : engines.terminalSignIn;
+  return kind === 'unsure' ? undefined : kind;
 }
 
 /** An account's sign-ins; what a daemon from before engines says of them otherwise. */

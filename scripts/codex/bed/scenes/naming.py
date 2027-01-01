@@ -67,8 +67,10 @@ def is_at_work(thread):
 s.step("a name")
 one = begin("Fix the login page")
 s.same("one that nobody named has no name", name(one), None)
-since = line.mark()
+since, since_talks = line.mark(), talks.mark()
 talks.result("thread/name/set", {"threadId": one, "name": "By somebody else"})
+# Heard there too, or it is taken for the next name below.
+hears(talks, "thread/name/updated", one, since_talks)
 s.check("the line hears of a name somebody else gives", hears(line, "thread/name/updated", one, since))
 since = talks.mark()
 s.same("one of two hundred letters is taken, and the list has them all",

@@ -40,6 +40,7 @@ const NO_WORKTREE = {
 const FAILED = link({ kind: 'failed', error: NO_WORKTREE });
 const SAID: ChatItem = { kind: 'user', id: 'u1', text: 'hello', images: [] };
 const AT = '2026-01-01T00:00:00Z';
+const BROKEN = { cause: 'bridgeEnded', attempt: 1, at: AT } as const;
 
 /** What the daemon says of a host with Codex in it: no terminal, ever. */
 function codexHost(over: Partial<ChatHost> = {}): ChatHost {
@@ -191,6 +192,26 @@ describe('a chat tab without a terminal', () => {
     expect(tab().phase).toBe('ready');
     says(codexHost({ bridge: RUNNING }));
     expect(tab().phase).toBe('ready');
+  });
+
+  it('is ready while its program made room for another, as Antigravity’s does, and stays so', async () => {
+    const resting = link({ kind: 'exited' });
+    await open(codexHost({ provider: 'antigravity', bridge: resting }));
+    expect(tab()).toMatchObject({ phase: 'ready', error: null });
+    says(codexHost({ provider: 'antigravity', bridge: RUNNING }));
+    says(codexHost({ provider: 'antigravity', bridge: resting }));
+    expect(tab().phase).toBe('ready');
+  });
+
+  it.each([
+    ['Codex, whose link ends with it', { provider: 'codex' as const }],
+    ['one that is being made again', { recovery: { ...BROKEN, state: 'rebuilding' as const } }],
+    ['one that broke too often', { recovery: { ...BROKEN, state: 'stopped' as const } }],
+  ])('is not ready for an ended link of %s', async (_whose, over) => {
+    const exited = link({ kind: 'exited' });
+    void open(codexHost({ provider: 'antigravity', bridge: exited, ...over }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(tab().phase).toBe('connecting');
   });
 
   it('goes by the host it is in now, not by one it was in before', async () => {

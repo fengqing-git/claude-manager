@@ -37,3 +37,8 @@ fn the_copier_keeps_its_contract() {
 fn a_copy_has_no_codex_sign_in_and_no_codex_conversations() {
     passes("python/archive_copy_codex_test.py");
 }
+
+#[test]
+fn a_copy_has_no_agy_sign_in_no_key_and_no_agy_conversations() {
+    passes("python/archive_copy_agy_test.py");
+}

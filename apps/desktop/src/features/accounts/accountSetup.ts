@@ -1,5 +1,6 @@
 // An account's first-time setup: what its Linux needs, then the program of the agent it goes by,
 // without which the account is of no use yet. Another agent beside that one comes in its own time.
+import { agyStatusOf } from '@/features/agyAccount/agyModel';
 import { defaultProvider, type ProvidersOfAccount } from '@/features/claudeChat/provider';
 import type { ApiError, InstanceStatus, Provider } from '@/ipc/types';
 
@@ -34,10 +35,25 @@ function codexLeft({ codex }: InstanceStatus): Left | null {
   }
 }
 
+function agyLeft(status: InstanceStatus): Left | null {
+  const { setup } = agyStatusOf({ status });
+  switch (setup.kind) {
+    case 'waiting':
+      return { error: null };
+    case 'installing':
+      return { error: null, percent: setup.percent };
+    case 'failed':
+      return setup.error.code === 'provider_not_installed' ? { error: setup.error } : null;
+    default:
+      return null;
+  }
+}
+
 const LEFT: Record<Provider, (status: InstanceStatus) => Left | null> = {
   // Claude Code is the last of the steps Linux tells of.
   claude: linuxLeft,
   codex: (status) => linuxLeft(status) ?? codexLeft(status),
+  antigravity: (status) => linuxLeft(status) ?? agyLeft(status),
 };
 
 /** What is left of it; null once all is there. */

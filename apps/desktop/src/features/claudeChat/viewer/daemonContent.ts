@@ -230,6 +230,22 @@ export async function fetchImage(tabId: string, image: string): Promise<Blob | n
   return typeof file === 'string' ? null : file;
 }
 
+/** The pictures of the message that `ref` names, as far as they can be had. */
+export async function imagesAt(tabId: string, ref: string): Promise<Blob[]> {
+  const chat = daemonChatOf(tabId);
+  const files: Blob[] = [];
+  for (const { item } of chat?.viewer.entries ?? []) {
+    if (item.body.kind !== 'user' || item.body.ref !== ref) continue;
+    for (const { id } of item.body.images) {
+      const file = chat?.view.sentImages[id]?.file ?? (await fetchImage(tabId, id));
+      if (file && file.size > 0) files.push(file);
+    }
+    // Of several that went into one turn the first began it.
+    break;
+  }
+  return files;
+}
+
 /** A picture of a message as the box takes it: this window's own copy, else the original. */
 export async function pendingImageOf(
   tabId: string,

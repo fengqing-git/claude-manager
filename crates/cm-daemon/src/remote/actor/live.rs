@@ -5,13 +5,13 @@
 //! came to need the person last, or that nothing does any more, is asked to be shown at once; a
 //! notification that waits for it is asked to ring there (`actor/alerts.rs`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat_proto::ChatRef;
 use cm_remote::DeviceId;
-use cm_remote::api::{PhoneCapability, SeenDigest};
+use cm_remote::api::{KnownProviders, PhoneCapability, SeenDigest};
 use cm_remote::live::{LiveKey, LivePhase, LiveSummary};
 use tokio::time::Instant;
 
@@ -38,6 +38,9 @@ pub(super) const IOS: &str = "ios";
 
 /// What summaries say, and the conversations among it that are read first.
 type Prepared = (LiveInputs, Vec<Option<ChatRef>>);
+
+/// The same for the phones that know fewer agents, where that is less.
+type PreparedLess = BTreeMap<KnownProviders, Prepared>;
 
 /// One iPhone the summaries go to.
 struct Target {
@@ -152,7 +155,6 @@ impl Actor {
         }
         let crew = self.shared.crews.view().ok();
         let accounts = self.shared.machine.known().unwrap_or_default();
-        let is_split = accounts.iter().any(|account| !account.has_claude);
         let sources = Sources {
             entries: &self.pushes.entries,
             desk: self.desk.as_ref(),
@@ -162,14 +164,10 @@ impl Actor {
             languages: &languages,
             chat_tag: &chat_tag,
             crew_tag: &crew_tag,
-            is_told_to_all: false,
+            known: KnownProviders::ALL,
             policy: &self.pushes.policy,
             crew_policy: &self.pushes.crew,
             audience,
-        };
-        let told_to_all = Sources {
-            is_told_to_all: true,
-            ..sources
         };
         let may_hurry = self.live.may_hurry(now);
         let track = match audience {
@@ -177,24 +175,32 @@ impl Actor {
             Audience::Quick => &mut self.live.quick,
         };
         let mut stretch = std::mem::take(&mut track.stretch);
-        // Until there was such an account, one phone was told what any other was.
-        let before = track.stretch_told_to_all.take();
-        let mut stretch_told_to_all = is_split.then(|| before.unwrap_or_else(|| stretch.clone()));
+        // Until there was an account some do not hear of, one phone was told what any other was.
+        let mut before = std::mem::take(&mut track.stretches_less);
+        let mut stretches_less: BTreeMap<_, _> = KnownProviders::FEWER
+            .into_iter()
+            .filter(|known| accounts.iter().any(|account| !account.is_told_to(*known)))
+            .map(|known| {
+                let stretch = before.remove(&known).unwrap_or_else(|| stretch.clone());
+                (known, stretch)
+            })
+            .collect();
         let wall = wall_seconds();
         let ranked = gather(&sources, &mut stretch, now, wall);
-        let ranked_told_to_all = stretch_told_to_all
-            .as_mut()
-            .map(|stretch| gather(&told_to_all, stretch, now, wall));
+        let ranked_less: BTreeMap<_, _> = stretches_less
+            .iter_mut()
+            .map(|(&known, stretch)| {
+                let sources = Sources { known, ..sources };
+                (known, gather(&sources, stretch, now, wall))
+            })
+            .collect();
         let said = Said {
             active: !ranked.is_empty(),
             urgent: ranked.iter().any(|item| item.is_you),
         };
         let mut news = None;
         for target in &targets {
-            let ranked = match &ranked_told_to_all {
-                Some(told_to_all) if !target.view.knows_codex => told_to_all,
-                _ => &ranked,
-            };
+            let ranked = ranked_less.get(&target.view.known).unwrap_or(&ranked);
             let top = ranked.first().and_then(|item| item.top.as_ref());
             let top = top.map(|top| target.told(top, sources.tag(&top.asker).as_ref()));
             match track.news(target.phone, top.as_ref(), |told| {
@@ -226,17 +232,21 @@ impl Actor {
                 is_grace: false,
             } => {
                 let name = crate::remote::computer_name(&self.shared.machine.name());
-                let is_told_less = targets.iter().any(|target| !target.view.knows_codex);
-                let less = ranked_told_to_all
-                    .filter(|_| is_told_less)
-                    .zip(stretch_told_to_all.as_ref())
-                    .map(|(ranked, stretch)| prepare(ranked, &told_to_all, stretch, &name));
+                let less: PreparedLess = ranked_less
+                    .into_iter()
+                    .filter(|(known, _)| targets.iter().any(|target| target.view.known == *known))
+                    .map(|(known, ranked)| {
+                        let sources = Sources { known, ..sources };
+                        let stretch = &stretches_less[&known];
+                        (known, prepare(ranked, &sources, stretch, &name))
+                    })
+                    .collect();
                 Some((prepare(ranked, &sources, &stretch, &name), less, always))
             }
             _ => None,
         };
         track.stretch = stretch;
-        track.stretch_told_to_all = stretch_told_to_all;
+        track.stretches_less = stretches_less;
         match (step, prepared) {
             (Step::Done, _) => self.say_live_to(audience, LivePhase::Done, now),
             (
@@ -275,13 +285,12 @@ impl Actor {
         }
     }
 
-    /// Reads where the listed conversations stand, then sends; `less` is what phones are told
-    /// that do not hear of every account, where that is less.
+    /// Reads where the listed conversations stand, then sends.
     fn read_live(
         &mut self,
         audience: Audience,
         all: Prepared,
-        less: Option<Prepared>,
+        less: PreparedLess,
         said: Said,
         always: bool,
     ) {
@@ -291,8 +300,9 @@ impl Actor {
         let internal = self.internal.clone();
         tokio::spawn(async move {
             let mut inputs = read(chats.as_ref(), all).await;
-            if let Some(less) = less {
-                inputs.told_to_all = Some(Box::new(read(chats.as_ref(), less).await));
+            for (known, less) in less {
+                let less = read(chats.as_ref(), less).await;
+                inputs.less.insert(known, less);
             }
             let looked = Box::new(Looked {
                 inputs,
@@ -332,8 +342,10 @@ impl Actor {
         let name = crate::remote::computer_name(&self.shared.machine.name());
         let quiet = |stretch: &Stretch| LiveInputs::quiet(phase, &name, stretch);
         let mut inputs = quiet(&track.stretch);
-        let less = track.stretch_told_to_all.as_ref();
-        inputs.told_to_all = less.map(|stretch| Box::new(quiet(stretch)));
+        let less = track.stretches_less.iter();
+        inputs.less = less
+            .map(|(known, stretch)| (*known, quiet(stretch)))
+            .collect();
         let looked = Looked {
             inputs,
             said: Said::default(),
@@ -358,7 +370,7 @@ impl Actor {
         let mut alerts: HashMap<PhoneId, String> = HashMap::new();
         let mut news: Vec<PhoneId> = Vec::new();
         for target in &targets {
-            let need = inputs.told_to(target.view.knows_codex).top();
+            let need = inputs.told_to(target.view.known).top();
             if let Some(need) = need
                 && let Some(tag) = &need.tag
                 && self
@@ -383,9 +395,10 @@ impl Actor {
         let wall = wall_seconds();
         // Phones that do not hear of every account go on their own: the server ends an activity
         // once nothing works that its phone is told of.
-        let less = inputs.told_to_all.as_deref().map(LiveInputs::said);
-        let mut phones = Vec::with_capacity(targets.len());
-        let mut told_less = Vec::new();
+        let mut submissions = BTreeMap::from([(None, (*said, Vec::new()))]);
+        for (known, less) in &inputs.less {
+            submissions.insert(Some(*known), (less.said(), Vec::new()));
+        }
         for target in &targets {
             let Some(summary) = summaries.get(&target.phone) else {
                 continue;
@@ -401,10 +414,9 @@ impl Actor {
             }
             let mut sealed = summary.clone();
             sealed.t = wall;
-            let told = if less.is_some() && !target.view.knows_codex {
-                &mut told_less
-            } else {
-                &mut phones
+            let less = Some(target.view.known).filter(|known| inputs.less.contains_key(known));
+            let Some((_, told)) = submissions.get_mut(&less) else {
+                continue;
             };
             let alert = alerts.remove(&target.phone);
             let hurry = match &alert {
@@ -426,9 +438,8 @@ impl Actor {
         let track = self.live.track_mut(audience);
         track.sent = summaries;
         track.pace.sent(now, *said);
-        self.submit_live(Some(audience), *said, phones, now);
-        if let Some(less) = less {
-            self.submit_live(Some(audience), less, told_less, now);
+        for (said, phones) in submissions.into_values() {
+            self.submit_live(Some(audience), said, phones, now);
         }
         self.pass_over(audience, looked.at);
     }
@@ -573,7 +584,7 @@ impl Actor {
                     view: PhoneView {
                         language: Language::of(Some(&prefs.language)),
                         is_detailed: prefs.is_detailed,
-                        knows_codex: self.knows_codex(*phone),
+                        known: self.known(*phone),
                         capabilities,
                         cards: self.live.cards.of(*phone),
                     },

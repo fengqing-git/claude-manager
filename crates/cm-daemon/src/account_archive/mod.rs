@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod antigravity_tests;
 mod avatar;
 #[cfg(test)]
 mod avatar_tests;
@@ -52,8 +54,8 @@ mod workspace;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use cm_instance::ExportFound;
-use cm_model::BackupPassword;
+use cm_instance::{ExportFound, WhoseAgy};
+use cm_model::{BackupPassword, Provider};
 use cm_proto::{
     AccountArchiveCreated, AccountArchiveImported, AccountArchiveSummary, ApiError,
     ArchiveOperation, ArchiveOperationTarget, ArchiveStage, BrowserLeftOut, CreateAccountArchive,
@@ -67,6 +69,7 @@ use self::files::Source;
 use self::folders::{AccountFolders, OwnFolders};
 use self::progress::Progress;
 
+use crate::client_knows::ClientKnows;
 use crate::daemon::Daemon;
 use crate::errors::api;
 
@@ -83,8 +86,11 @@ fn admit() -> Result<SemaphorePermit<'static>, ApiError> {
 
 pub(crate) async fn create(
     daemon: Arc<Daemon>,
-    params: CreateAccountArchive,
+    mut params: CreateAccountArchive,
+    knows: ClientKnows,
 ) -> Result<AccountArchiveCreated, ApiError> {
+    // An older window cannot be asked. It gets the copy it always got.
+    params.with_antigravity_sign_in |= !knows.has(Provider::Antigravity);
     let admission = admit()?;
     refuse_restricted(&daemon, params.instance_id)?;
     params.password.validate_new().map_err(api)?;
@@ -133,6 +139,18 @@ fn refuse_restricted(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(), Ap
         return Err(crate::seat_copies::refused());
     }
     Ok(())
+}
+
+/// What agy left in Linux is the app's where the account has it from the app, or once had.
+async fn whose_agy(daemon: &Daemon, id: cm_model::InstanceId) -> Result<WhoseAgy, ApiError> {
+    let is_ours = daemon
+        .store
+        .call(move |store| store.ever_had_antigravity(id));
+    Ok(if is_ours.await? {
+        WhoseAgy::Ours
+    } else {
+        WhoseAgy::Theirs
+    })
 }
 
 /// Names the chosen folder in a failure that is about it, as its text needs.
@@ -329,9 +347,12 @@ async fn copy_linux(
     progress: &Progress,
 ) -> Result<(files::DiskOverride, Option<String>), ApiError> {
     let copies = daemon.auth.copies();
+    let agy = whose_agy(daemon, params.instance_id).await?;
     let gate = |found: ExportFound<'_>| match found {
         ExportFound::ClaudeSignIn(email) => email.is_none_or(|email| !copies.is_restricted(email)),
         ExportFound::CodexWorktrees(_) => params.without_codex_worktrees,
+        ExportFound::AgyWorktrees(_) => params.without_antigravity_worktrees,
+        ExportFound::AgySignInGoesAlong => params.with_antigravity_sign_in,
     };
     let account = daemon
         .instances
@@ -357,6 +378,7 @@ async fn copy_linux(
             workspace.to_owned(),
             token,
             Some(linux_progress(progress)),
+            agy,
             &gate,
         )
         .await;
@@ -603,7 +625,11 @@ async fn import_with(
             daemon.regions.way_changed([&proxy.id]);
             daemon.events.publish(Event::ProxyChanged(proxy));
         }
-        daemon.instances.spawn(instance.clone());
+        let seen = crate::instance::LastSeen {
+            providers: crate::providers::accounts::left_behind(&instance),
+            ..Default::default()
+        };
+        daemon.instances.spawn_seen(instance.clone(), seen);
         if instance.has_codex {
             daemon.codex.came_in_a_copy(&daemon, instance.id);
         }

@@ -20,6 +20,7 @@ use cm_proto::chat::{
 use cm_proto::{ApiError, ErrorCode, PluginActor, TtySize};
 use tokio::time::Instant;
 
+use super::account_copy::keep_its_id;
 use super::handlers::check;
 use super::keys::Remembered;
 use super::plugin_chats;
@@ -28,7 +29,9 @@ use super::provider::Said;
 use super::runner::config::WorktreeBase;
 use super::runners::{DeliveredImage, LaunchChoice, LaunchStart, RunnerConfig, WorktreeLaunch};
 use super::service::{ChatRefStart, ChatService, Found, Live};
+use super::sub_sessions::{hear_others, place_start};
 use super::viewers::Viewer;
+use crate::providers::traits;
 
 pub(crate) type Starts = HashMap<cm_model::InstanceId, Remembered<ChatRefStart>>;
 
@@ -85,6 +88,9 @@ impl ChatService {
             Some(resume) => Some(self.provider_of(model_id(instance), &resume.session).await),
             None => None,
         };
+        if let (Some(chat), Some(provider)) = (&resumed, by_saved) {
+            self.refuse_what_is_in_terminal(chat, provider).await?;
+        }
         // A disk takes its time to answer: the starts of other accounts do not wait for it. Where
         // the conversation is open is asked last: that it is open nowhere holds for seconds only.
         let ready = self
@@ -92,8 +98,11 @@ impl ChatService {
             .archive
             .check_ready(model_id(instance))
             .await;
+        if let Some(chat) = &resumed {
+            hear_others(self, model_id(instance), &chat.session).await;
+        }
         let ahead = match &resumed {
-            Some(chat) if !takes_over && by_saved == Some(Provider::Claude) => {
+            Some(chat) if !takes_over && by_saved.is_some_and(syncs) => {
                 self.ahead(chat, self.open_in_desktop(chat)).await
             }
             _ => None,
@@ -145,16 +154,17 @@ impl ChatService {
             .providers(model_id(instance))
             .await;
         let provider = said.settle(&has, plugin.is_some())?;
-        // Claude Desktop and the app's own engine run conversations with Claude alone.
-        let is_claudes = provider.is_claude();
+        // Whether Claude Desktop and the app's own engine may run it as well.
+        let is_shared = syncs(provider);
         let mut left = None;
         if let Some(chat) = &resumed {
-            if is_claudes {
+            if is_shared {
                 self.refuse_what_goes_to_desktop(&chat.session)?;
             }
+            self.refuse_what_is_claimed(chat)?;
             // One `claude` for one conversation, under whichever account sees it: the app's own
             // engine may run this one.
-            if is_claudes && self.surroundings.hosts.app_runs_claude(&chat.session) {
+            if is_shared && self.surroundings.hosts.app_runs_claude(&chat.session) {
                 return Err(super::claims::runs_on_app());
             }
             let ended = match self.find(&self.resolve(chat)) {
@@ -164,7 +174,7 @@ impl ChatService {
                 Found::Live(live) => Some(live),
                 Found::Ended { .. } | Found::Closed => None,
             };
-            if is_claudes
+            if is_shared
                 && !takes_over
                 && let Some(found) = self.still(ahead, self.open_in_desktop(chat)).await
             {
@@ -207,7 +217,7 @@ impl ChatService {
             config.launch.plugin = Some(PluginLaunch::new(PluginActor::clone(plugin)));
             config.launch.mode = Some(plugin_tier::mode(start.mode));
         }
-        if is_claudes {
+        if traits(provider).has_two_sign_ins {
             self.inherit_engine(&start, &mut config.launch).await;
         }
         if let Some(kept) = &kept
@@ -215,6 +225,8 @@ impl ChatService {
         {
             config = taken_up(saved, config);
         }
+        place_start(self, host.instance, &mut config);
+        keep_its_id(self, host.instance, &mut config).await;
         config.recovery = self.recovery();
         let is_stand_in = config.has_stand_in();
         let runner = match self.starter().start(Arc::clone(&host), config) {
@@ -337,6 +349,11 @@ fn model_id(instance: InstanceId) -> cm_model::InstanceId {
     cm_model::InstanceId::from(instance.as_uuid())
 }
 
+/// Whether one with `provider` may be open in Claude Desktop or on the app's own engine.
+fn syncs(provider: Provider) -> bool {
+    traits(provider).syncs_conversations
+}
+
 fn config(start: &StartChat, provider: Provider) -> RunnerConfig {
     let launch = match &start.resume {
         Some(resume) if resume.is_fork => LaunchStart::Fork {
@@ -367,6 +384,7 @@ fn config(start: &StartChat, provider: Provider) -> RunnerConfig {
     });
     config.parent.clone_from(&start.parent);
     config.brings_back = start.resume.as_ref().is_some_and(|resume| resume.unarchive);
+    config.trusts_folder = start.trusts_folder;
     // A tab another conversation started is Claude's own: it counts toward the task limit.
     config.is_sub_session = start.parent.is_some();
     config
@@ -404,6 +422,7 @@ fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
         parent,
         is_sub_session,
         brings_back,
+        trusts_folder,
         ..
     } = asked;
     let kept_mode = match kept.launch.mode {
@@ -421,6 +440,7 @@ fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
     kept.parent = parent.or(kept.parent);
     kept.is_sub_session |= is_sub_session;
     kept.brings_back = brings_back;
+    kept.trusts_folder = trusts_folder;
     kept
 }
 

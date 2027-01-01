@@ -9,14 +9,15 @@ use serde_json::Value;
 
 use crate::chat::handlers::{self as chat, ChatConnection};
 use crate::chat_host::handlers as chat_host;
-use crate::crew::asker::{Asker, asking};
+use crate::client_knows::ClientKnows;
+use crate::crew::asker::{Asker, asking, asking_in_window};
 use crate::crew::handlers as crew;
 use crate::daemon::Daemon;
 use crate::desk_notices::handlers as desk_notices;
 use crate::errors::api;
 use crate::handlers::{
     auth, browser, codex, components, engine, folders, hardware, instances, instructions, login,
-    mcp, preferences, proxies, storage, system, update,
+    mcp, preferences, providers, proxies, storage, system, update,
 };
 use crate::plugins::install::handlers as installs;
 use crate::remote::handlers as remote;
@@ -40,6 +41,9 @@ pub(crate) async fn dispatch(
             Ok(call) => {
                 let work = run(daemon, call, caller, client_version, chat);
                 match caller.client {
+                    ClientKind::Gui if caller.knows == ClientKnows::ALL => {
+                        asking_in_window(work).await
+                    }
                     ClientKind::Cli | ClientKind::Gui => asking(Asker::Person, work).await,
                     // Its host said which plugin it is (`plugins::host`); none said is refused.
                     ClientKind::Plugin => work.await,
@@ -325,6 +329,39 @@ async fn run(
         Call::CodexInstructionsSet(params) => reply::<method::CodexInstructionsSet>(
             instructions::save_codex(daemon, client, params).await,
         ),
+        Call::ProviderSignInStart(params) => {
+            reply::<method::ProviderSignInStart>(providers::sign_in(daemon, client, params).await)
+        }
+        Call::ProviderOpenSignInPage(params) => reply::<method::ProviderOpenSignInPage>(
+            providers::open_sign_in_page(daemon, client, params).await,
+        ),
+        Call::ProviderSubmitCode(params) => reply::<method::ProviderSubmitCode>(
+            providers::submit_code(daemon, client, params).await,
+        ),
+        Call::ProviderCancelSignIn(params) => reply::<method::ProviderCancelSignIn>(
+            providers::cancel_sign_in(daemon, client, params).await,
+        ),
+        Call::ProviderSignOut(params) => {
+            reply::<method::ProviderSignOut>(providers::sign_out(daemon, client, params).await)
+        }
+        Call::ProviderRefresh(params) => {
+            reply::<method::ProviderRefresh>(providers::refresh(daemon, client, params).await)
+        }
+        Call::ProviderTryAgain(params) => {
+            reply::<method::ProviderTryAgain>(providers::try_again(daemon, client, params).await)
+        }
+        Call::ProviderModelsGet(params) => {
+            reply::<method::ProviderModelsGet>(providers::models(daemon, client, params).await)
+        }
+        Call::ProviderSetChatLimit(params) => reply::<method::ProviderSetChatLimit>(
+            providers::set_chat_limit(daemon, client, params).await,
+        ),
+        Call::ProviderInstructionsGet(params) => reply::<method::ProviderInstructionsGet>(
+            providers::instructions(daemon, client, params).await,
+        ),
+        Call::ProviderInstructionsSet(params) => reply::<method::ProviderInstructionsSet>(
+            providers::save_instructions(daemon, client, params).await,
+        ),
         Call::BrowserOpen(params) => {
             reply::<method::BrowserOpen>(browser::open(daemon, params).await)
         }
@@ -435,7 +472,7 @@ async fn run(
             reply::<method::DiskLocationRelocate>(storage::relocate(daemon, params).await)
         }
         Call::AccountArchiveCreate(params) => reply::<method::AccountArchiveCreate>(
-            account_archive::create(Arc::clone(daemon), params).await,
+            account_archive::create(Arc::clone(daemon), params, caller.knows).await,
         ),
         Call::AccountArchiveInspect(params) => {
             reply::<method::AccountArchiveInspect>(account_archive::inspect(daemon, params).await)
@@ -571,7 +608,8 @@ async fn run(
             )
         }
         Call::ConversationsIndex(params) => {
-            reply::<method::ConversationsIndex>(crate::conversations::index(daemon, params).await)
+            let index = crate::conversations::index(daemon, params).await;
+            reply::<method::ConversationsIndex>(index.map(|index| caller.knows.index(index)))
         }
         Call::ConversationsArrangeProjects(params) => {
             reply::<method::ConversationsArrangeProjects>(
@@ -579,8 +617,14 @@ async fn run(
             )
         }
         Call::ConversationsLink(params) => {
-            reply::<method::ConversationsLink>(crate::conversations::link(daemon, params).await)
+            let linking = crate::conversations::Linking::of(client, client_version);
+            reply::<method::ConversationsLink>(
+                crate::conversations::link(daemon, params, linking).await,
+            )
         }
+        Call::ConversationsFillInLinks(params) => reply::<method::ConversationsFillInLinks>(
+            crate::conversations::fill_in_links(daemon, params).await,
+        ),
         Call::TeamAgents(()) => reply::<method::TeamAgents>(team::agents(daemon).await),
         Call::TeamDetectAgents(()) => {
             reply::<method::TeamDetectAgents>(Ok(team::detect_agents(daemon).await))
@@ -837,11 +881,11 @@ async fn run(
             reply::<method::SshServerCloseForward>(daemon.ssh_servers.close_forward(&params.id))
         }
         Call::ChatHostList(params) => {
-            reply::<method::ChatHostList>(chat_host::list(daemon, params).await)
+            reply::<method::ChatHostList>(chat_host::list(daemon, params, caller.knows).await)
         }
-        Call::ChatHostCreate(params) => {
-            reply::<method::ChatHostCreate>(chat_host::create(daemon, params, client_version).await)
-        }
+        Call::ChatHostCreate(params) => reply::<method::ChatHostCreate>(
+            chat_host::create(daemon, params, client_version, caller.knows).await,
+        ),
         Call::ChatHostUpdate(params) => {
             reply::<method::ChatHostUpdate>(chat_host::update(daemon, params).await)
         }
@@ -888,7 +932,10 @@ async fn run(
         Call::RemotePhoneTerminalEnd(params) => reply::<method::RemotePhoneTerminalEnd>(
             remote::phone_terminal_end(daemon, params, client).await,
         ),
-        Call::DeskNoticeList(()) => reply::<method::DeskNoticeList>(Ok(desk_notices::list(daemon))),
+        Call::DeskNoticeList(()) => {
+            let listed = caller.knows.notices(desk_notices::list(daemon));
+            reply::<method::DeskNoticeList>(Ok(listed))
+        }
         Call::DeskNoticeDismiss(params) => {
             reply::<method::DeskNoticeDismiss>(desk_notices::dismiss(daemon, params).await)
         }

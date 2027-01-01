@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { defaultProvider, programName } from '@/features/claudeChat/provider';
+import { commandIn, defaultProvider, programName } from '@/features/claudeChat/provider';
 import type { DiskMoveReading } from '@/ipc/diskMoves';
 import type {
   ApiError,
@@ -79,7 +79,7 @@ export function isOutOfReach(status: InstanceStatus): boolean {
 
 /** What an account goes by: its number, after the agent a new conversation there is with. */
 export function commandOf({ instance }: Pick<InstanceView, 'instance'>): string {
-  return `${defaultProvider(instance)}${instance.slot}`;
+  return commandIn(defaultProvider(instance), instance.slot);
 }
 
 /**

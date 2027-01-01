@@ -119,6 +119,37 @@ impl Store {
     }
 }
 
+/// `original` goes on as `session`, which gets the title the person gave it, that both have from
+/// now on, and its pin with its place among the pinned, which the original has no longer; but for
+/// what `session` was given already. Past [`MAX_CONVERSATION_LABELS`] both stay as they are.
+pub(crate) fn hand_over_label(
+    tx: &Transaction<'_>,
+    instance: InstanceId,
+    original: &str,
+    session: &str,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let left = existing(tx, instance, original)?;
+    let given = existing(tx, instance, session)?;
+    let label = ConversationLabelRecord {
+        title: given.title.or_else(|| left.title.clone()),
+        pinned_at: given.pinned_at.or(left.pinned_at),
+        ..given
+    };
+    if label.title.is_none() && label.pinned_at.is_none() {
+        return Ok(());
+    }
+    let unpinned = ConversationLabelRecord {
+        pinned_at: None,
+        ..left.clone()
+    };
+    save(tx, instance, original, &unpinned, now)?;
+    match save(tx, instance, session, &label, now) {
+        Err(StoreError::ConversationLabelLimit) => save(tx, instance, original, &left, now),
+        saved => saved,
+    }
+}
+
 /// Takes back the title the person gave the conversation, where that is `title` still. Whether
 /// it was.
 pub(crate) fn drop_title(

@@ -1,6 +1,11 @@
 import { useContext, useEffect, useState } from 'react';
 import { useDialogs } from '@/app/dialogs';
-import { codexStage, codexStatusOf, isSignedOutStage } from '@/features/codexAccount/codexModel';
+import {
+  codexStage,
+  codexStatusOf,
+  isOwnService,
+  isSignedOutStage,
+} from '@/features/codexAccount/codexModel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { useInstanceBySlot } from '@/ipc/queries';
@@ -58,14 +63,18 @@ export function useCodexSignInAgain(
   if (!instance || !view) return null;
   const { signIn } = codexStatusOf(view);
   const isIn = signIn.kind === 'signedIn';
+  // A service of its settings' own goes before any sign-in, and would be sent a new one.
+  const isOwn = isOwnService(signIn);
   // Codex goes on naming a key that OpenAI refuses: only signing in puts something in its place.
-  const isRefusedKey = isIn && signIn.isKey && isLast && !wasOut;
+  // That it was OpenAI is known once its settings were read after the failure.
+  const isRefusedKey = isIn && signIn.isKey && !isOwn && look === 'read' && isLast && !wasOut;
   // It could not be looked at: signing in finds out how it stands, and puts right what does not.
-  const isUnknown = look === 'failed' && isLast && !wasOut;
+  const isUnknown = look === 'failed' && !isOwn && isLast && !wasOut;
   const isNeeded = isOut || isRefusedKey || isUnknown;
+  const isSettled = !isLast || wasOut || look === 'read' || (look === 'failed' && isOwn);
   return {
     isNeeded,
-    isReady: isIn && !isNeeded && (!isLast || wasOut || look === 'read'),
+    isReady: isIn && !isNeeded && isSettled,
     signIn: () =>
       dialogs.open({
         kind: 'codexSignIn',

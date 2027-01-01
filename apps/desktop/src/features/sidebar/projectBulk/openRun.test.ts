@@ -627,6 +627,13 @@ describe('in a folder with conversations with either agent', () => {
     ['claude', 'codex', 'engine_sign_in_ended'],
     ['claude', 'codex', 'engine_not_authorized'],
     ['claude', 'codex', 'provider_missing'],
+    ['antigravity', 'claude', 'provider_not_installed'],
+    ['antigravity', 'claude', 'provider_settings_broken'],
+    ['antigravity', 'claude', 'provider_signed_out'],
+    ['antigravity', 'claude', 'provider_key_refused'],
+    ['antigravity', 'claude', 'provider_suspended'],
+    ['antigravity', 'claude', 'provider_folder_not_trusted'],
+    ['claude', 'antigravity', 'engine_signed_out'],
   ])('keeps back those with %s alone, and opens those with %s: %s', async (agent, other, code) => {
     vi.useFakeTimers();
     const result = start(itemsWith(agent, other, agent, other, agent));

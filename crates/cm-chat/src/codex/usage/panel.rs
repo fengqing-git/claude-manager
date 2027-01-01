@@ -6,6 +6,7 @@ use cm_chat_proto::desktop::{
 use cm_chat_proto::limits::{cut_chars, one_line};
 use serde_json::{Map, Value};
 
+use crate::codex::address::without_address;
 use crate::codex::wire::{list, text};
 
 const MAX_STEPS: usize = 200;
@@ -44,13 +45,13 @@ pub(crate) fn mcp_server_of(params: &Value) -> Option<DesktopMcpServer> {
         Some("failed" | "cancelled") => DesktopMcpStatus::Failed,
         _ => DesktopMcpStatus::Unknown,
     };
-    let error = text(params, "error").unwrap_or_default();
+    let error = without_address(text(params, "error").unwrap_or_default());
     Some(DesktopMcpServer {
         name,
         status,
         source: None,
         tools: None,
-        error: cut_chars(error, MAX_WORDS).to_owned(),
+        error: cut_chars(&error, MAX_WORDS).to_owned(),
     })
 }
 
@@ -70,13 +71,14 @@ pub(crate) fn listed_server(entry: &Value) -> Option<DesktopMcpServer> {
     let tools = tools.and_then(|count| u32::try_from(count).ok());
     // Where somebody has to sign in, these words are the insides of the program.
     let error = text(entry, "toolsError").filter(|_| status == DesktopMcpStatus::Failed);
+    let error = without_address(error.unwrap_or_default());
     Some(DesktopMcpServer {
         name: server_name(entry)?,
         status,
         // Of where one is set, the official server says only this.
         source: text(entry, "pluginId").map(|_| DesktopMcpSource::Plugin),
         tools: tools.filter(|_| status == DesktopMcpStatus::Connected),
-        error: cut_chars(error.unwrap_or_default(), MAX_WORDS).to_owned(),
+        error: cut_chars(&error, MAX_WORDS).to_owned(),
     })
 }
 
@@ -178,6 +180,17 @@ mod tests {
         let long = "字".repeat(MAX_WORDS + 1);
         let cut = server("failed", Some(&long), None).error;
         assert_eq!(cut.chars().count(), MAX_WORDS);
+    }
+
+    #[test]
+    fn a_failure_does_not_name_the_address_of_the_server() {
+        let failed = "MCP client for `notes` failed to start: error sending request";
+        let why = format!("{failed} for url (http://127.0.0.1:8123/SECRET/mcp)");
+        assert_eq!(server("failed", Some(&why), None).error, failed);
+        let listed = listed(json!("failed"), None, Some(&why)).unwrap();
+        assert_eq!(listed.error, failed);
+        let help = "MCP client for `github` failed to start: create a token at https://github.com/settings/personal-access-tokens";
+        assert_eq!(server("failed", Some(help), None).error, help);
     }
 
     fn listed(

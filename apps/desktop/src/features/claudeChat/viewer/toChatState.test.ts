@@ -79,6 +79,43 @@ describe('the rows', () => {
     ]);
   });
 
+  it('says no time of what happened at one nobody knows', () => {
+    const log = new DaemonLog();
+    const at = '1970-01-01T00:00:00Z';
+    log.add('b1', toolBody('b1', 'Bash', 'command', { command: 'make' }, 'make'));
+    log.add('t1', { kind: 'thinking', text: 'Hm.', isStreaming: false, endedAt: iso(START_MS) });
+    const items = log.allItems().map((item) => ({ ...item, at }));
+    const { viewer } = applyViewerInput(createViewer(log.chat), {
+      kind: 'opened',
+      opened: { kind: 'snapshot', ...log.snapshot(), items },
+    });
+    const [tool, thought] = toChatState(viewer, VIEW, WORDS).items;
+    expect(tool).not.toHaveProperty('startedAt');
+    expect(thought).toMatchObject({ startedAt: START_MS, endedAt: START_MS });
+  });
+
+  it('passes on why a turn of Antigravity’s failed, and of no other’s', () => {
+    const params = { kind: 'suspended', detail: 'No.', page: 'https://example.com/appeal' };
+    const rowOf = (provider?: 'codex' | 'antigravity') => {
+      const log = new DaemonLog();
+      log.add('e1', noticeBody('turn_error', params));
+      const { viewer } = applyViewerInput(createViewer(log.chat), {
+        kind: 'opened',
+        opened: { ...log.opened(), ...(provider ? { provider } : {}) },
+      });
+      return toChatState(viewer, VIEW, WORDS).items[0];
+    };
+    expect(rowOf('antigravity')).toEqual({
+      kind: 'notice',
+      id: 'e1',
+      code: 'turn_error',
+      detail: 'No.',
+      params,
+    });
+    expect(rowOf('codex')).not.toHaveProperty('params');
+    expect(rowOf()).not.toHaveProperty('params');
+  });
+
   it('shows the thumbnails of photos this window did not send, and leaves out one without', () => {
     const log = new DaemonLog();
     log.add('user-1', {
@@ -338,6 +375,13 @@ describe('the rest of the state', () => {
       ],
       mode: 'default',
     });
+  });
+
+  it('tells how each step of the plan went', () => {
+    const steps = ['pending', 'inProgress', 'completed', 'skipped', 'failed'] as const;
+    const plan = steps.map((status) => ({ content: 'Step', status }));
+    const read = shown(new DaemonLog(), { plan }).plan.map(({ status }) => status);
+    expect(read).toEqual(['pending', 'in_progress', 'completed', 'skipped', 'failed']);
   });
 
   it('reads the desktop’s words it has none for as the nearest it has', () => {

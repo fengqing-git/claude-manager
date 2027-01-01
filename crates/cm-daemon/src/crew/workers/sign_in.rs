@@ -1,14 +1,16 @@
 //! A worker's sign-in: what usage limits, rests and troubles belong to. An account whose 桌面版
 //! engine is another account than Claude Code's own has two (`docs/engines.md`): a limit of one
 //! never rests the other. An agent whose model families each have their own usage
-//! (Antigravity's Gemini and Claude/GPT) has one per family its tasks run: a family's limit
-//! rests only its tasks, while the agent's trouble is all of them.
+//! (Antigravity's Gemini and Claude/GPT, this computer's and an account's) has one per family
+//! its tasks run: a family's limit rests only its tasks, while the agent's trouble is all of
+//! them.
 
 use cm_model::InstanceId;
 use cm_proto::{ClaudeEngine, CrewProblem, TeamMemberRef};
 
 use crate::crew::State;
 use crate::crew::board::Task;
+use crate::crew::lead_port::LeadChoice;
 
 /// Marks the second in a kept state's key.
 const SECOND: &str = "#desktop";
@@ -46,7 +48,7 @@ impl SignIn {
         let worker = crate::crew::board::record::worker_of(worker)?;
         let is_right = match worker {
             TeamMemberRef::Account(_) => family.is_none(),
-            TeamMemberRef::Agent(_) => {
+            TeamMemberRef::Agent(_) | TeamMemberRef::Antigravity(_) => {
                 !is_second && family.as_ref().is_none_or(|family| !family.is_empty())
             }
             TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => !is_second && family.is_none(),
@@ -74,6 +76,28 @@ impl SignIn {
         }
     }
 
+    /// Whether one of its tasks tries by itself once it rested an hour for a limit nobody named
+    /// the end of. Google may switch off an account that insists: there a new reading of its
+    /// usage ends the rest, or somebody's word.
+    pub(super) fn tries_by_itself(&self) -> bool {
+        match self.worker {
+            TeamMemberRef::Antigravity(_) => false,
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Agent(_)
+            | TeamMemberRef::Unknown => true,
+        }
+    }
+
+    /// Whether only a person ends `problem` of its worker's.
+    pub(in crate::crew) fn needs_person_for(&self, problem: CrewProblem) -> bool {
+        match (&self.worker, problem) {
+            // Google switched it off for the account, or its settings cannot be read.
+            (TeamMemberRef::Antigravity(_), CrewProblem::CannotStart) => true,
+            _ => is_persons(problem),
+        }
+    }
+
     /// `name`, its worker's or its account's, with which sign-in and model family this is.
     pub(super) fn named(&self, name: &str) -> String {
         let second = if self.is_second {
@@ -92,7 +116,13 @@ impl SignIn {
         match (&self.worker, self.is_second) {
             (TeamMemberRef::Account(_), true) => Some(ClaudeEngine::Desktop),
             (TeamMemberRef::Account(_), false) => Some(ClaudeEngine::Cli),
-            (TeamMemberRef::Codex(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown, _) => None,
+            (
+                TeamMemberRef::Codex(_)
+                | TeamMemberRef::Antigravity(_)
+                | TeamMemberRef::Agent(_)
+                | TeamMemberRef::Unknown,
+                _,
+            ) => None,
         }
     }
 }
@@ -129,6 +159,18 @@ impl State {
         }
     }
 
+    /// Whose limits and troubles are those of a goal's lead, `worker` with its card's `choice`.
+    pub(in crate::crew) fn lead_sign_in(
+        &self,
+        worker: &TeamMemberRef,
+        choice: LeadChoice<'_>,
+    ) -> SignIn {
+        SignIn {
+            family: self.family_of(worker, choice.model),
+            ..self.sign_in_of(worker, choice.engine)
+        }
+    }
+
     /// The sign-in a card's new tasks run with.
     pub(in crate::crew) fn card_sign_in(&self, card: &cm_proto::CrewMember) -> SignIn {
         SignIn {
@@ -144,8 +186,14 @@ impl State {
         worker: &TeamMemberRef,
         model: Option<&str>,
     ) -> Option<String> {
-        let TeamMemberRef::Agent(agent) = worker else {
-            return None;
+        let agent = match worker {
+            TeamMemberRef::Agent(agent) => agent,
+            TeamMemberRef::Antigravity(account) => {
+                return self.antigravity_family(*account, model);
+            }
+            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {
+                return None;
+            }
         };
         let reading = self.agents.get(agent)?;
         let listed = reading.models.iter().find(|model| model.is_default);
@@ -188,6 +236,14 @@ impl State {
     }
 }
 
+/// The account whose Claude Code's own sign-in this is: what an API takes the place of.
+pub(super) fn own_account(sign_in: &SignIn) -> Option<InstanceId> {
+    match &sign_in.worker {
+        TeamMemberRef::Account(account) if !sign_in.is_second => Some(*account),
+        _ => None,
+    }
+}
+
 /// A check sees it: once one passes, it is over.
 pub(in crate::crew) fn is_checked(problem: CrewProblem) -> bool {
     matches!(
@@ -197,7 +253,7 @@ pub(in crate::crew) fn is_checked(problem: CrewProblem) -> bool {
 }
 
 /// Only a person changes it.
-pub(in crate::crew) fn is_persons(problem: CrewProblem) -> bool {
+pub(super) fn is_persons(problem: CrewProblem) -> bool {
     matches!(
         problem,
         CrewProblem::SignedOut
@@ -240,5 +296,16 @@ mod tests {
         assert_eq!(SignIn::of_key(&format!("{}#desktop", codex.key())), None);
         assert_eq!(SignIn::of_key(&format!("{}~Gemini", codex.key())), None);
         assert_eq!(codex.engine(), None);
+        let agy = SignIn::from(TeamMemberRef::Antigravity(account));
+        assert!(agy != own && agy != codex);
+        assert_eq!(SignIn::of_key(&agy.key()), Some(agy.clone()));
+        assert_eq!(SignIn::of_key(&format!("{}#desktop", agy.key())), None);
+        assert_eq!(SignIn::of_key(&format!("{}~", agy.key())), None);
+        let family = SignIn {
+            family: Some("Claude/GPT".into()),
+            ..agy.clone()
+        };
+        assert_eq!(SignIn::of_key(&family.key()), Some(family.clone()));
+        assert_eq!((family.base(), family.engine()), (agy, None));
     }
 }

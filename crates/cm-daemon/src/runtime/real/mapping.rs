@@ -1,9 +1,11 @@
 //! Translations between the daemon's view of an account and cm-instance's: settings into an
 //! `InstanceSpec`, Linux states into boot phases and setup states, failures into error codes.
 
+use cm_chat::codex::without_address;
 use cm_instance::{
-    CodexError, CodexInstall, ExitStatus as GuestExit, Failure, FailureKind, InstanceError,
-    InstanceSpec, InstanceState, ProvisionStep, Provisioning, Resources, SessionSharing,
+    AgyError, CodexError, CodexInstall, ExitStatus as GuestExit, Failure, FailureKind,
+    InstanceError, InstanceSpec, InstanceState, ProvisionStep, Provisioning, Resources,
+    SessionSharing,
 };
 use cm_model::{Instance, Provider, Resources as AccountResources};
 use cm_proto::{
@@ -42,6 +44,7 @@ pub(crate) fn spec(instance: &Instance, protected: &[std::path::PathBuf]) -> Ins
         build_place: instance.build_place,
         has_claude: instance.has_claude,
         has_codex: instance.has_codex,
+        has_antigravity: instance.has_antigravity,
         claude_version: instance.claude_version,
         // The runtime sets it (`crate::guest_browser::IS_SUPPORTED`).
         guest_browser: false,
@@ -175,13 +178,46 @@ pub(crate) fn codex_error(error: &CodexError, account: &str) -> ApiError {
             ErrorCode::CodexSettingsBroken,
             "Codex does not take the settings in ~/.codex/config.toml",
         )
-        .with_param("reason", detail(said)),
+        .with_param("reason", detail(&without_address(said))),
         CodexError::Service(said) => ApiError::new(
             ErrorCode::CodexServerFailed,
             "the account's Codex service did not start",
         )
-        .with_param("detail", detail(said)),
+        .with_param("detail", detail(&without_address(said))),
     }
+    .with_param("account", account)
+}
+
+/// What keeps the account's agy from being used, or from being gone.
+pub(crate) fn agy_error(error: &AgyError, account: &str) -> ApiError {
+    match error {
+        AgyError::NotInstalled(why) => ApiError::new(
+            ErrorCode::ProviderNotInstalled,
+            "agy is not installed in the account's Linux yet",
+        )
+        .with_param("detail", detail(why)),
+        AgyError::Settings { path, problem } => ApiError::new(
+            ErrorCode::ProviderSettingsBroken,
+            "agy cannot read the person's settings",
+        )
+        .with_param("file", path)
+        .with_param("detail", detail(problem)),
+        AgyError::NotRemoved { is_linked, reason } => {
+            let error = ApiError::new(ErrorCode::ProviderNotRemoved, "agy was not removed")
+                .with_param("detail", detail(reason));
+            if *is_linked {
+                error.with_param("reason", "linked")
+            } else {
+                error
+            }
+        }
+        AgyError::Conversations(why) => ApiError::new(
+            ErrorCode::ProviderFailed,
+            "agy did not tell of the account's conversations",
+        )
+        .with_param("detail", detail(why)),
+    }
+    .with_param("provider", Provider::Antigravity.name())
     .with_param("account", account)
 }
 
@@ -243,6 +279,9 @@ pub(crate) fn failure(failure: &Failure, account: &str) -> ApiError {
 /// Below this much free space, a Linux copy that failed most likely ran out of room.
 const EXPORT_SPACE_FLOOR: u64 = 1 << 30;
 
+/// Where agy makes the worktrees of its subagents, as the person finds them.
+const AGY_WORKTREES: &str = "~/.gemini/antigravity-cli/worktrees";
+
 /// Why the isolated worker could not copy the Linux disk. `available` is the free space left
 /// where it worked, when known; the cause itself is in the log already.
 pub(crate) fn export_error(
@@ -262,6 +301,20 @@ pub(crate) fn export_error(
     }
     if matches!(error, InstanceError::CodexSignInInKeyring) {
         return ApiError::new(ErrorCode::CodexSignInInKeyring, error.to_string());
+    }
+    if let InstanceError::AgyWorktreesLeftOut(count) = error {
+        return ApiError::new(ErrorCode::ProviderWorktreesLeftOut, error.to_string())
+            .with_param("provider", Provider::Antigravity.name())
+            .with_param("count", count)
+            .with_param("folder", AGY_WORKTREES);
+    }
+    if matches!(error, InstanceError::AgySignInInKeyring) {
+        return ApiError::new(ErrorCode::ProviderSignInInKeyring, error.to_string())
+            .with_param("provider", Provider::Antigravity.name());
+    }
+    if matches!(error, InstanceError::AgySignInGoesAlong) {
+        return ApiError::new(ErrorCode::ProviderSignInGoesAlong, error.to_string())
+            .with_param("provider", Provider::Antigravity.name());
     }
     // The worker read the file system and found it damaged, whatever space is left.
     if cm_instance::export_found_damaged_disk(error) {
@@ -351,6 +404,7 @@ pub(crate) fn instance_error(error: InstanceError, account: &str) -> ApiError {
         InstanceError::ProvisioningFailed(_) => with_account(ErrorCode::ClaudeNotInstalled),
         InstanceError::NoClaude => provider::missing(Provider::Claude),
         InstanceError::Codex(problem) => codex_error(problem, account),
+        InstanceError::Agy(problem) => agy_error(problem, account),
         InstanceError::ClaudeNotRemoved { is_linked, reason }
         | InstanceError::CodexNotRemoved { is_linked, reason } => {
             let code = match error {
@@ -824,6 +878,64 @@ mod tests {
             // Logs take the message, and never those words.
             assert!(!error.message.contains("my own words"), "{error:?}");
         }
+        for (of, name) in [
+            (CodexError::Settings as fn(String) -> CodexError, "reason"),
+            (CodexError::Service, "detail"),
+        ] {
+            let asked = "no answer, url: http://127.0.0.1:8123/made-up/v1/models";
+            let error = instance_error(of(asked.into()).into(), "claude2");
+            assert_eq!(error.param(name), Some("no answer"));
+        }
+    }
+
+    #[test]
+    fn what_keeps_agy_from_being_used_or_gone_has_its_own_code() {
+        let words = "permissions.allow is not a list of texts";
+        let not_removed = |is_linked| AgyError::NotRemoved {
+            is_linked,
+            reason: words.into(),
+        };
+        let broken = AgyError::Settings {
+            path: "/home/me/settings.json".into(),
+            problem: words.into(),
+        };
+        for (problem, code, more) in [
+            (
+                AgyError::NotInstalled(words.into()),
+                ErrorCode::ProviderNotInstalled,
+                None,
+            ),
+            (
+                broken,
+                ErrorCode::ProviderSettingsBroken,
+                Some(("file", "/home/me/settings.json")),
+            ),
+            (
+                AgyError::Conversations(words.into()),
+                ErrorCode::ProviderFailed,
+                None,
+            ),
+            (not_removed(false), ErrorCode::ProviderNotRemoved, None),
+            (
+                not_removed(true),
+                ErrorCode::ProviderNotRemoved,
+                Some(("reason", "linked")),
+            ),
+        ] {
+            let error = instance_error(problem.into(), "agy2");
+            assert_eq!(error.code, code);
+            assert_eq!(error.param("provider"), Some("Antigravity"));
+            assert_eq!(error.param("account"), Some("agy2"));
+            assert_eq!(error.param("detail"), Some(words));
+            for name in ["file", "reason"] {
+                let expected = more
+                    .filter(|(more, _)| *more == name)
+                    .map(|(_, value)| value);
+                assert_eq!(error.param(name), expected, "{code:?}");
+            }
+            // Logs take the message.
+            assert!(!error.message.contains(words), "{error:?}");
+        }
     }
 
     #[test]
@@ -900,6 +1012,7 @@ mod tests {
             engine: Default::default(),
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -924,8 +1037,8 @@ mod tests {
     }
 
     #[test]
-    fn the_spec_says_which_of_the_two_the_account_has() {
-        let account = |has_claude: bool, has_codex: bool| -> cm_model::Instance {
+    fn the_spec_says_which_of_them_the_account_has() {
+        let account = |[has_claude, has_codex, has_antigravity]: [bool; 3]| -> cm_model::Instance {
             serde_json::from_value(serde_json::json!({
                 "id": cm_model::InstanceId::generate(),
                 "slot": 1,
@@ -937,15 +1050,21 @@ mod tests {
                 "shareSessions": false,
                 "hasClaude": has_claude,
                 "hasCodex": has_codex,
+                "hasAntigravity": has_antigravity,
                 "sortOrder": 0,
                 "createdAt": jiff::Timestamp::UNIX_EPOCH,
                 "updatedAt": jiff::Timestamp::UNIX_EPOCH,
             }))
             .unwrap()
         };
-        for (has_claude, has_codex) in [(true, false), (false, true), (true, true)] {
-            let told = spec(&account(has_claude, has_codex), &[]);
-            assert_eq!((told.has_claude, told.has_codex), (has_claude, has_codex));
+        for has in [
+            [true, false, false],
+            [false, true, false],
+            [false, false, true],
+            [true, true, true],
+        ] {
+            let told = spec(&account(has), &[]);
+            assert_eq!([told.has_claude, told.has_codex, told.has_antigravity], has);
         }
     }
 

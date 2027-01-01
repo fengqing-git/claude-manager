@@ -1,11 +1,13 @@
 // What an account's card says of its quotas: for each of its agents that was read, the windows
-// that reading gives and no other, and whatever else is used up.
+// that reading gives and no other, and whatever else is used up; or that it is paid by use.
+import { type AgyQuotaGroup, agyQuotaGroups, agyQuotaOf } from '@/features/agyAccount/agyQuota';
 import { providersOf } from '@/features/claudeChat/provider';
+import { isPaidByUse } from '@/features/quota/paidByUse';
 import { barOf, type QuotaBar } from '@/features/quota/quotaBars';
 import type {
   CodexQuotaWindow,
-  Instance,
   InstanceQuota,
+  InstanceView,
   Provider,
   TeamQuotaWindow,
 } from '@/ipc/types';
@@ -19,12 +21,16 @@ export type BareLimit = 'workspace' | 'unnamed';
 export interface QuotaGroup {
   provider: Provider;
   bars: QuotaBar[];
+  /** Where groups of its models have windows of their own: those, in place of `bars`. */
+  parts?: readonly AgyQuotaGroup[];
   limit: BareLimit | null;
   /** When it was read. */
   readAt: number | null;
+  /** There is no plan whose quota could be told, and nothing of one is. */
+  isPaidByUse: boolean;
 }
 
-type Reading = Omit<QuotaGroup, 'provider'>;
+type Reading = Omit<QuotaGroup, 'provider' | 'isPaidByUse'>;
 
 const DAY_MINUTES = 1440;
 const NOTHING: Reading = { bars: [], limit: null, readAt: null };
@@ -82,20 +88,31 @@ function codexReading({ codex }: InstanceQuota, now: number): Reading {
   };
 }
 
+function antigravityReading(quota: InstanceQuota, now: number): Reading {
+  const read = agyQuotaOf(quota);
+  if (!read) return NOTHING;
+  const parts = agyQuotaGroups(read, now);
+  return { ...NOTHING, parts, readAt: timeOf(read.readAt) };
+}
+
 const READINGS: Record<Provider, (quota: InstanceQuota, now: number) => Reading> = {
   claude: claudeReading,
   codex: codexReading,
+  antigravity: antigravityReading,
 };
 
 /** One for each of the account's agents with anything to show, in the order they are named. */
 export function quotaGroups(
-  account: Pick<Instance, 'hasClaude' | 'hasCodex'>,
+  view: InstanceView,
   quota: InstanceQuota | undefined,
   now: number,
 ): QuotaGroup[] {
-  if (!quota) return [];
-  return providersOf(account).flatMap((provider) => {
+  return providersOf(view.instance).flatMap((provider): QuotaGroup[] => {
+    if (isPaidByUse(view, provider)) return [{ provider, ...NOTHING, isPaidByUse: true }];
+    if (!quota) return [];
     const reading = READINGS[provider](quota, now);
-    return reading.bars.length > 0 || reading.limit ? [{ provider, ...reading }] : [];
+    const hasAny =
+      reading.bars.length > 0 || reading.limit !== null || (reading.parts ?? []).length > 0;
+    return hasAny ? [{ provider, ...reading, isPaidByUse: false }] : [];
   });
 }

@@ -1,5 +1,6 @@
 import enAccount from './locales/en/account.json';
 import enAccounts from './locales/en/accounts.json';
+import enAgy from './locales/en/agy.json';
 import enAuth from './locales/en/auth.json';
 import enBrowser from './locales/en/browser.json';
 import enCodex from './locales/en/codex.json';
@@ -44,6 +45,7 @@ import enVoice from './locales/en/voice.json';
 import enWorkspace from './locales/en/workspace.json';
 import jaAccount from './locales/ja/account.json';
 import jaAccounts from './locales/ja/accounts.json';
+import jaAgy from './locales/ja/agy.json';
 import jaAuth from './locales/ja/auth.json';
 import jaBrowser from './locales/ja/browser.json';
 import jaCodex from './locales/ja/codex.json';
@@ -88,6 +90,7 @@ import jaVoice from './locales/ja/voice.json';
 import jaWorkspace from './locales/ja/workspace.json';
 import zhCNAccount from './locales/zh-CN/account.json';
 import zhCNAccounts from './locales/zh-CN/accounts.json';
+import zhCNAgy from './locales/zh-CN/agy.json';
 import zhCNAuth from './locales/zh-CN/auth.json';
 import zhCNBrowser from './locales/zh-CN/browser.json';
 import zhCNCodex from './locales/zh-CN/codex.json';
@@ -132,6 +135,7 @@ import zhCNVoice from './locales/zh-CN/voice.json';
 import zhCNWorkspace from './locales/zh-CN/workspace.json';
 import zhTWAccount from './locales/zh-TW/account.json';
 import zhTWAccounts from './locales/zh-TW/accounts.json';
+import zhTWAgy from './locales/zh-TW/agy.json';
 import zhTWAuth from './locales/zh-TW/auth.json';
 import zhTWBrowser from './locales/zh-TW/browser.json';
 import zhTWCodex from './locales/zh-TW/codex.json';
@@ -221,6 +225,7 @@ const zhTW = {
   ...zhTWVoice,
   ...zhTWCrossAccount,
   ...zhTWCodex,
+  ...zhTWAgy,
   ...zhTWQuota,
 };
 
@@ -268,6 +273,7 @@ const zhCN: typeof zhTW = {
   ...zhCNVoice,
   ...zhCNCrossAccount,
   ...zhCNCodex,
+  ...zhCNAgy,
   ...zhCNQuota,
 };
 
@@ -315,6 +321,7 @@ const ja: typeof zhTW = {
   ...jaVoice,
   ...jaCrossAccount,
   ...jaCodex,
+  ...jaAgy,
   ...jaQuota,
 };
 
@@ -362,6 +369,7 @@ const en: typeof zhTW = {
   ...enVoice,
   ...enCrossAccount,
   ...enCodex,
+  ...enAgy,
   ...enQuota,
 };
 

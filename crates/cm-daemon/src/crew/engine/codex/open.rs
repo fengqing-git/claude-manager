@@ -121,7 +121,7 @@ impl Opening<'_> {
             .await
             .map_err(|failure| match failure {
                 Failure::End(end) => Failed::End(end),
-                Failure::Refused(refused) => Failed::Unsupported(refused.message),
+                Failure::Refused(refused) => Failed::Unsupported(ends::detail(&refused.message)),
                 Failure::Gone(why) => gone(why),
             })?;
         rpc.notify("initialized").await;
@@ -292,7 +292,7 @@ pub(super) fn is_sandboxed(policy: &Value) -> Option<bool> {
 fn refused_thread(refused: &Refused) -> Failed {
     let is_unknown = refused.code == UNKNOWN_METHOD || refused.message.contains("unknown variant");
     if is_unknown {
-        return Failed::Unsupported(refused.message.clone());
+        return Failed::Unsupported(ends::detail(&refused.message));
     }
     match ends::of_start(&refused.message) {
         End::CannotStart { detail } => Failed::Refused(detail),

@@ -61,7 +61,7 @@ pub(super) fn servers(
             tracing::debug!(server = %name, "this MCP server needs a key: Codex has it in the app's conversations alone");
             continue;
         }
-        if of.is_some() && ours(entry) {
+        if of.is_some() && is_ours(entry) {
             approve(&mut server, name, allowed);
         }
         servers.insert(name.clone(), Value::Object(server));
@@ -105,7 +105,8 @@ fn needs_more(server: &Map<String, Value>) -> bool {
     server.contains_key("url") && !server.keys().all(is_plain)
 }
 
-fn ours(entry: &Value) -> bool {
+/// Whether it is one of Claude Manager's own.
+pub(in crate::mcp) fn is_ours(entry: &Value) -> bool {
     let id = entry.pointer("/args/1").and_then(Value::as_str);
     entry["command"] == MCP_BRIDGE && id.is_some_and(|id| OURS.contains(&id))
 }
@@ -132,6 +133,27 @@ fn approve(server: &mut Map<String, Value>, name: &str, allowed: &[&str]) {
     if !tools.is_empty() {
         server.insert("tools".to_owned(), Value::Object(tools));
     }
+}
+
+/// The rules by which a conversation with Codex lets tools through, read back from its settings.
+#[cfg(test)]
+pub(in crate::mcp) fn approved_with_codex(
+    entries: &Map<String, Value>,
+    allowed: &[&str],
+) -> Vec<String> {
+    let token = "0f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
+    let token = &ConversationToken::parse(token).unwrap_or_else(|| unreachable!());
+    let of = Of { cwd: "/", token };
+    let mut found = Vec::new();
+    for (name, server) in servers(entries, allowed, Some(of)) {
+        if server["default_tools_approval_mode"] == "approve" {
+            found.push(format!("mcp__{name}"));
+        }
+        let tools = server["tools"].as_object().into_iter().flatten();
+        let tools = tools.filter(|(_, tool)| tool["approval_mode"] == "approve");
+        found.extend(tools.map(|(tool, _)| format!("mcp__{name}__{tool}")));
+    }
+    found
 }
 
 #[cfg(test)]

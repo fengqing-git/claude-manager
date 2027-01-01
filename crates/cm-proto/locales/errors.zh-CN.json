@@ -355,6 +355,18 @@
     "title": "Codex 的登录存在沙箱的钥匙圈里，这个账号暂时导不出来",
     "hint": "这样的登录拿不出来，会跟着副本走。请先启动账号，在账号设置里退出 Codex 登录，停止账号后再导出。"
   },
+  "provider_worktrees_left_out": {
+    "title": "{provider} 的 {count} 个工作树不会带走",
+    "hint": "里面还没提交的改动，只在这台电脑上（沙箱的 {folder}）。可以先处理好再导出，也可以不带它们，仍然导出。"
+  },
+  "provider_sign_in_in_keyring": {
+    "title": "{provider} 的登录存在沙箱的钥匙圈里，这个账号暂时导不出来",
+    "hint": "这样的登录拿不出来，会跟着副本走。它不是在 Claude Manager 里登录的：请启动账号，在沙箱里当初登录 {provider} 的那个程序里退出登录，停止账号后再导出。"
+  },
+  "provider_sign_in_goes_along": {
+    "title": "这个账号里有一个 {provider} 登录，会跟着副本走",
+    "hint": "它不是通过 Claude Manager 登录的，所以不会单独留下。如果不想带走，请取消，启动账号，在沙箱里当初登录 {provider} 的那个程序里退出登录，再导出。"
+  },
   "file_in_use": {
     "title": "另一个程序正在使用 Claude Manager 需要的文件",
     "hint": "请稍等片刻，并关闭可能正在使用它的程序（例如备份工具或杀毒扫描），然后重试。"
@@ -697,6 +709,54 @@
   },
   "codex_conversation_missing": {
     "title": "Codex 里已经没有这段对话",
+    "hint": "不能接着聊了。这里留着的历史，照样看得到。"
+  },
+  "provider_not_installed": {
+    "title": "{provider} 还没装好",
+    "hint": "请稍等片刻再试。如果一直没装好，到账号设置里按“再装一次”。"
+  },
+  "provider_signed_out": {
+    "title": "{provider} 需要登录",
+    "hint": "请登录 {provider}，然后再试一次。"
+  },
+  "provider_key_refused": {
+    "title": "{provider} 的 API 密钥用不了",
+    "hint": "请到账号设置里换一把能用的密钥，然后再试一次。"
+  },
+  "provider_suspended": {
+    "title": "这里登录的 {provider} 被停用了",
+    "hint": "在你选择再试之前，不会再送出任何内容。对方的说明：{detail}"
+  },
+  "provider_quota_reached": {
+    "title": "{provider} 的额度用完了",
+    "hint": "等额度恢复以后就能继续用。"
+  },
+  "provider_settings_broken": {
+    "title": "{provider} 的配置文件有错",
+    "hint": "请改好这个账号里的 {file}，然后再试一次。"
+  },
+  "provider_failed": {
+    "title": "{provider} 没有启动成功，或没有回应",
+    "hint": "请再试一次。如果还是不行，等这个账号里的事都做完，再重启账号。"
+  },
+  "provider_sign_in_failed": {
+    "title": "没有登录成功：{provider}",
+    "hint": "请再登录一次。"
+  },
+  "provider_sign_in_timed_out": {
+    "title": "登录 {provider} 等得太久，已经停了",
+    "hint": "请再试一次。"
+  },
+  "provider_not_removed": {
+    "title": "{provider} 没有移除干净",
+    "hint": "请再移除一次。沙箱的说明：{detail}"
+  },
+  "provider_folder_not_trusted": {
+    "title": "还没有允许 {provider} 在这个文件夹里工作",
+    "hint": "请在 Claude Manager 里用 {provider} 打开这个文件夹，并在那里允许。这个账号以后不会再为这个文件夹问一次。"
+  },
+  "provider_conversation_missing": {
+    "title": "{provider} 里已经没有这段对话",
     "hint": "不能接着聊了。这里留着的历史，照样看得到。"
   },
   "worktree_failed": {

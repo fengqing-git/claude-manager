@@ -2,9 +2,9 @@
 //! on the way, what counts is what it leaves behind.
 #![allow(clippy::unwrap_used)]
 
-mod guest;
-mod package;
-mod server;
+pub(crate) mod guest;
+pub(crate) mod package;
+pub(crate) mod server;
 
 pub(super) use self::guest::MV;
 

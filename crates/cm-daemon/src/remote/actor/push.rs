@@ -6,13 +6,13 @@
 use std::sync::Arc;
 
 use cm_chat_proto::{Card, ChatNeed, ChatRef, Provider, Timestamp};
-use cm_remote::api::{NotificationKind, SeenDigest};
+use cm_remote::api::{KnownProviders, NotificationKind, SeenDigest};
 use cm_remote::{PushMessage, PushMessageKind, PushTarget, PushTrigger};
 use tokio::sync::broadcast;
 use tokio::time::Instant;
 
 use super::{Actor, Internal};
-use crate::remote::api::whose::is_told_to_all;
+use crate::remote::api::whose::hears_of;
 use crate::remote::api::{ChatChange, ChatState, Notified, gate};
 use crate::remote::live::alert::Sent;
 use crate::remote::push::policy::Happened;
@@ -28,7 +28,6 @@ use crate::remote::secrets::PhoneId;
 use super::alerts::{Outcome, Way};
 use super::link::short_phone;
 use super::push_prefs::prefs_of;
-use super::quota::knows;
 
 /// The push state of a phone the server said has no push token.
 pub(super) const UNREGISTERED: &str = "unregistered";
@@ -162,10 +161,10 @@ impl Actor {
         let Some(tag) = self.tag_of(chat) else {
             return;
         };
-        let is_told_to_all = is_told_to_all(self.shared.machine.as_ref(), chat.instance);
         let mut waiting = Vec::new();
         for phone in self.push_phones() {
-            let hears_of_it = is_told_to_all || self.knows_codex(phone);
+            let machine = self.shared.machine.as_ref();
+            let hears_of_it = hears_of(machine, chat.instance, self.known(phone));
             if !hears_of_it || !self.wants(phone, trigger) {
                 continue;
             }
@@ -214,20 +213,23 @@ impl Actor {
         }
     }
 
-    pub(super) fn knows_codex(&self, phone: PhoneId) -> bool {
-        self.rows
-            .get(&phone)
-            .is_some_and(|row| knows(&row.features, cm_model::Provider::Codex))
+    /// Whose agents the phone's app knew as it was last heard from.
+    pub(super) fn known(&self, phone: PhoneId) -> KnownProviders {
+        let row = self.rows.get(&phone);
+        row.map_or_else(KnownProviders::default, |row| {
+            KnownProviders::of_words(&row.features)
+        })
     }
 
-    /// Whom a notification of `provider` is said to be from: an older app is told nothing it does
-    /// not know.
+    /// Whether its app is of Codex's time or later.
+    pub(super) fn knows_codex(&self, phone: PhoneId) -> bool {
+        self.known(phone).has(Provider::Codex)
+    }
+
+    /// Whom a notification of `provider` is said to be from: an app from before there was a choice
+    /// is told nothing it does not know.
     pub(super) fn provider_for(&self, phone: PhoneId, provider: Provider) -> Provider {
-        if self.knows_codex(phone) {
-            provider
-        } else {
-            Provider::Claude
-        }
+        self.known(phone).told(provider)
     }
 
     /// Whether `phone` takes notifications of this kind at all, so that one it would not get
@@ -363,7 +365,8 @@ impl Actor {
                 // Where Claude runs commands without asking, a phone without full access gets
                 // 拒絕 only: its 允許 would just be refused.
                 let mode = gate::mode_now(Some(state));
-                let may_allow = allow::may_allow(&card)
+                let may_allow = allow::may_offer(state.provider)
+                    && allow::may_allow(&card)
                     && allow::allows_in_mode(&waiting.id, mode, &capabilities);
                 (waiting, card, may_allow)
             });

@@ -3,22 +3,25 @@
 //! conversation view mounted, or is stopped with conversation sync on, it is read on this
 //! computer, from the folders the view is made of, so it is there while Linux is stopped too;
 //! while Linux runs without the view, or is stopped with sync off, it comes from Linux, or the
-//! last list Linux gave. Transcripts are only read. Conversations with the account's Codex are
-//! listed among them, from the store, where `crate::codex` keeps what Codex listed last. The
-//! person's order of project folders and the links between sub-sessions and their parents are
-//! kept in the store too.
+//! last list Linux gave. Transcripts are only read. Conversations with the account's Codex and
+//! its agy are listed among them, from the store, where `crate::codex` and
+//! `crate::agy::conversations` keep what those listed last. The person's order of project
+//! folders and the links between sub-sessions and their parents (`linking.rs`) are kept in the
+//! store too.
 
 mod assemble;
 mod changes;
 mod found;
 mod guest;
 mod host;
+mod linking;
 mod open;
 mod origins;
 mod read_on;
 mod requests;
 mod watch;
 
+pub(crate) use linking::{Linking, fill_in_links, link};
 pub(crate) use watch::follow;
 
 use std::collections::{HashMap, HashSet};
@@ -30,7 +33,7 @@ use cm_conversations::Rules;
 use cm_model::{Instance, InstanceId};
 use cm_proto::{
     ApiError, ArrangeProjects, ConversationIndex, ConversationIndexChanged,
-    ConversationIndexSource, Event, InstanceState, InstanceTarget, LinkConversation,
+    ConversationIndexSource, Event, InstanceState, InstanceTarget,
 };
 use jiff::Timestamp;
 use tokio::sync::broadcast;
@@ -43,6 +46,7 @@ use self::host::{HostLayout, HostMemo};
 use self::open::OpenState;
 use self::origins::OriginMemo;
 use self::read_on::{ReadOn, read_on};
+use super::copies::Copies;
 use crate::daemon::Daemon;
 use crate::errors::{Chain, internal};
 use crate::resolve;
@@ -66,6 +70,8 @@ pub(crate) struct Indexes {
     origins: Arc<Mutex<OriginMemo>>,
     /// The folders lists are read from on this computer, watched while they are.
     folders: Arc<FolderChanges>,
+    /// The accounts' conversations with agy, as it lists them.
+    pub(crate) agy: Arc<crate::agy::conversations::Conversations>,
     /// Accounts whose list changed since the phones' lists last read it.
     lists: Telling,
     /// Accounts whose conversations came, went or read otherwise since the phones' titles last
@@ -235,32 +241,6 @@ pub(crate) async fn arrange_projects(
     Ok(())
 }
 
-/// `conversations.link`.
-pub(crate) async fn link(daemon: &Daemon, params: LinkConversation) -> Result<(), ApiError> {
-    let link = requests::checked_link(params.session, params.parent, params.title)?;
-    let instance = resolve::instance(daemon, &params.instance).await?;
-    let id = instance.id;
-    let is_linked = link.parent.is_some();
-    let is_changed = daemon
-        .store
-        .call(move |store| match &link.parent {
-            Some(parent) => store.link_conversation(
-                id,
-                &link.session,
-                parent,
-                link.title.as_deref(),
-                Timestamp::now(),
-            ),
-            None => store.unlink_conversation(id, &link.session),
-        })
-        .await?;
-    if is_changed {
-        tracing::info!(instance = %id, is_linked, "linked a sub-session to its conversation");
-        changed(daemon, id);
-    }
-    Ok(())
-}
-
 /// Forgets a conversation that was deleted: its links, its place in the last list Linux gave,
 /// so neither that list nor a listing begun before the delete brings it back, and the lists
 /// read on this computer before. Whether the list changed.
@@ -286,7 +266,10 @@ pub(crate) async fn forget(
     let session = session.to_owned();
     let unlinked = daemon
         .store
-        .call(move |store| store.forget_conversation_links(id, &session))
+        .call(move |store| {
+            store.forget_conversation_copy(id, &session)?;
+            store.forget_conversation_links(id, &session)
+        })
         .await?;
     Ok(unlisted || unlinked)
 }
@@ -364,8 +347,8 @@ impl Read {
         }
     }
 
-    /// Adds the account's conversations with Codex.
-    fn take_codex(&mut self, listed: impl Iterator<Item = Found>) {
+    /// Adds the account's conversations with another than Claude.
+    fn take_others(&mut self, listed: impl Iterator<Item = Found>) {
         let before = self.found.len();
         self.found.extend(listed);
         // These are known, whether Linux ever listed the others or not.
@@ -386,17 +369,18 @@ async fn build(
     let id = instance.id;
     let rules = crate::sharing::conversation_rules(daemon, instance).await?;
     let has_codex = instance.has_codex;
-    let (links, order, with_codex) = daemon
+    let (copies, order, with_codex, with_agy) = daemon
         .store
         .call(move |store| {
             Ok((
-                store.conversation_links(id)?,
+                store.conversation_copies(id)?,
                 store.conversation_project_order(id)?,
                 if has_codex {
                     store.codex_threads(id)?
                 } else {
                     Vec::new()
                 },
+                crate::agy::conversations::in_list(store, id)?,
             ))
         })
         .await?;
@@ -405,8 +389,19 @@ async fn build(
     } else {
         (Read::nothing(), HashSet::new())
     };
+    let copies = Copies::new(copies);
+    for found in &mut read.found {
+        if let Some(copy) = copies.get(&found.session) {
+            found.goes_on_from(copy, &rules);
+        }
+    }
     let with_codex = with_codex.into_iter().filter(|thread| !thread.is_archived);
-    read.take_codex(with_codex.map(Found::from));
+    read.take_others(with_codex.map(Found::from));
+    if instance.has_antigravity {
+        read.take_others(with_agy.into_iter().map(Found::from));
+        // Nobody tells of what changes in a terminal.
+        daemon.conversation_index.agy.look_at_list(id);
+    }
     // The crew's conversations never show in an account's list (`docs/crew.md`).
     let hidden = daemon.chat.hidden.all();
     read.found.retain(|found| {
@@ -421,7 +416,7 @@ async fn build(
         source: read.source,
         found: read.found,
         rules: &rules,
-        links: &links,
+        links: daemon.store.links(),
         order: &order,
         open: &open,
         started: &read.started,
@@ -633,7 +628,7 @@ mod tests {
                 is_partial: false,
                 read_at: Timestamp::now(),
             };
-            read.take_codex(listed.into_iter().map(Found::from));
+            read.take_others(listed.into_iter().map(Found::from));
             assert_eq!((read.source, read.found.len()), (expected, count));
         }
     }

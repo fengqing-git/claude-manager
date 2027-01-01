@@ -1,9 +1,10 @@
 // A sub-session the background service started for a conversation a tab here shows: its tab opens
 // nested under that conversation, out of sight, on the session the card names, and takes up the
 // host the service runs it in as any tab opened on a running conversation does (`chatStart.ts`),
-// whoever pressed Start, here or on a phone, and whether or not the app was running then. Each
-// start is looked at once in this window: one whose tab the person closed had its host ended with
-// it, and stays closed.
+// whoever pressed Start, here or on a phone, and whether or not the app was running then. A start
+// that took long was answered with a stand-in, which the card keeps: one named since is found by
+// what the service says it went by. Each start is looked at once in this window: one whose tab the
+// person closed had its host ended with it, and stays closed.
 import { tabOfHost } from '@/features/terminal/chatHosts';
 import { readHostRecord } from '@/features/terminal/hostRecord';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -12,9 +13,9 @@ import { saidProvider } from '../provider';
 import { runsConversation } from '../viewer/daemonJoin';
 import { type DaemonLink, linkOf } from '../viewer/daemonLink';
 import { daemonChatOf } from '../viewer/daemonStore';
-import { sessionTabOf } from './subSessionIds';
+import { sessionsSince, sessionTabOf } from './subSessionIds';
 import { isSessionId } from './subSessionModel';
-import { nameSubSession, noteAdopting } from './subSessionStore';
+import { nameSubSession, noteAdopting, noteFormer } from './subSessionStore';
 
 /** A host the list did not show yet is looked for once more, this much later. */
 const RETRY_MS = 2000;
@@ -53,6 +54,25 @@ async function hostsOf(link: DaemonLink): Promise<ChatHost[]> {
   }
 }
 
+/** Asks the service which of its conversations went by the ids of `starts` before. */
+async function learnFormer(link: DaemonLink, starts: readonly Started[]): Promise<void> {
+  try {
+    const { live } = await link.client.call('chat.list', { instance: link.instance, limit: 1 });
+    for (const { chat, previous = [] } of live) {
+      if (!starts.some(({ session }) => previous.includes(session))) continue;
+      for (const before of previous) noteFormer(before, chat.session);
+    }
+  } catch {
+    // They stay as unknown as they were.
+  }
+}
+
+/** The host the service runs `start` in, by what it goes by now. */
+function hostOf(hosts: readonly ChatHost[], start: Started): ChatHost | undefined {
+  const sessions = sessionsSince(start.session);
+  return hosts.find((host) => sessions.some((session) => runsConversation(host, session)));
+}
+
 function open(tabId: string, start: Started, host: ChatHost): void {
   const terminal = useTerminalStore.getState();
   const parent = terminal.tabs[tabId];
@@ -61,7 +81,7 @@ function open(tabId: string, start: Started, host: ChatHost): void {
     chat: true,
     parent: tabId,
     isBackground: true,
-    resume: start.session,
+    resume: host.chat?.session ?? start.session,
     ...saidProvider(host.provider),
   });
   nameSubSession(child, start.title);
@@ -74,9 +94,11 @@ async function adopt(
   mayRetry: boolean,
 ): Promise<void> {
   const hosts = await hostsOf(link);
+  const unfound = starts.filter((start) => !hostOf(hosts, start));
+  if (unfound.length > 0) await learnFormer(link, unfound);
   const missed: Started[] = [];
   for (const start of starts) {
-    const host = hosts.find((each) => runsConversation(each, start.session));
+    const host = hostOf(hosts, start);
     if (!host && mayRetry) {
       missed.push(start);
       continue;

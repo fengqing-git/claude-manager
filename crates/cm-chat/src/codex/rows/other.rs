@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use super::call::{self, state_of};
 use super::cut::MARK;
 use super::{Official, Row};
+use crate::codex::address::without_address;
 use crate::codex::notices;
 use crate::codex::wire::{list, text};
 
@@ -119,9 +120,9 @@ pub(super) fn agent(item: &Official<'_>) -> Option<Row> {
     let call = call::begun(item, "Agent", &Value::Object(input), state);
     let output = match state {
         ToolState::Error => failure_of(item.item).unwrap_or_default(),
-        _ => "",
+        _ => String::new(),
     };
-    Some(call::row(item, call, call::ended(state, output), None))
+    Some(call::row(item, call, call::ended(state, &output), None))
 }
 
 /// `contextCompaction`, once it got through.
@@ -131,9 +132,10 @@ pub(super) fn compacted(item: &Official<'_>) -> Option<Row> {
 }
 
 /// Why a subagent did not start, where the server says.
-fn failure_of(item: &Value) -> Option<&str> {
+fn failure_of(item: &Value) -> Option<String> {
     let states = item.get("agentsStates")?.as_object()?;
-    states.values().find_map(|state| text(state, "message"))
+    let said = states.values().find_map(|state| text(state, "message"));
+    said.map(without_address)
 }
 
 /// Any other kind of item, by the server's own name for it and with all that it says.
@@ -333,6 +335,9 @@ mod tests {
             (call.state, call.output.as_deref()),
             (ToolState::Error, Some("too many"))
         );
+        let named = json!("no such key, url: http://127.0.0.1:8123/v1/responses");
+        let call = drawn(&collab("spawnAgent", "failed", named));
+        assert_eq!(call.output.as_deref(), Some("no such key"));
         assert_eq!(
             drawn(&collab("spawnAgent", "failed", Value::Null))
                 .output

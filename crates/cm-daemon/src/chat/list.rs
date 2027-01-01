@@ -20,6 +20,7 @@ use tokio::time::Instant;
 use super::handlers::check;
 use super::runners::RunnerStatus;
 use super::service::{ChatService, Found, Live};
+use super::sub_sessions::{parent_session, place_recent};
 
 /// A conversation's entry is told at most this often, unless it comes to need the person or is
 /// unseen no more.
@@ -89,6 +90,7 @@ impl ChatService {
                 break;
             }
         }
+        place_recent(self, &mut recent).await;
         Ok(ChatListPage {
             live,
             recent,
@@ -131,7 +133,7 @@ impl ChatService {
             .filter(|live| !live.is_teams())
             .filter_map(|live| {
                 let status = live.runner.status().borrow().clone();
-                (!live.is_stand_in(&status.chat)).then(|| entry(live, &status))
+                (!live.is_stand_in(&status.chat)).then(|| entry(self, live, &status))
             })
             .filter(|entry| wanted.is_none_or(|instance| entry.chat.instance == instance))
             .collect();
@@ -150,14 +152,15 @@ impl ChatService {
 
 /// A live conversation's entry. One with no title yet goes by its folder's name, as its runner
 /// names it once its plugin says `hello`.
-pub(crate) fn entry(live: &Live, status: &RunnerStatus) -> ChatListEntry {
+pub(crate) fn entry(service: &ChatService, live: &Live, status: &RunnerStatus) -> ChatListEntry {
     let title = if status.title.trim().is_empty() {
         super::runner::folder_name(&live.host.cwd)
     } else {
         status.title.clone()
     };
     let told = live.told_stand_in().filter(|told| **told != status.chat);
-    let before: Vec<ChatRef> = told.into_iter().chain(&status.chain).cloned().collect();
+    let mut before: Vec<ChatRef> = told.into_iter().chain(&status.chain).cloned().collect();
+    before.retain(|chat| !is_open_beside(service, live, chat));
     ChatListEntry {
         chat: status.chat.clone(),
         provider: cm_proto::provider::wire(live.host.provider),
@@ -169,10 +172,16 @@ pub(crate) fn entry(live: &Live, status: &RunnerStatus) -> ChatListEntry {
         need: status.status.need.clone(),
         is_unseen: status.is_unseen,
         is_linux_only: false,
-        parent: status.parent.clone(),
+        parent: parent_session(service, live, status),
         is_headless: false,
         previous: previous(&before),
     }
+}
+
+/// Whether `chat`, which `live` was in before, was opened again beside it. Phones take one that
+/// another went on from for over.
+fn is_open_beside(service: &ChatService, live: &Live, chat: &ChatRef) -> bool {
+    matches!(service.find(chat), Found::Live(other) if other.host.id != live.host.id)
 }
 
 /// The sessions `/clear` went on from and the ids it had before, of which a phone may still go by

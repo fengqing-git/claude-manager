@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use cm_chat_proto::{ChatRef, PermissionModeId, SubSessionRefusal};
+use cm_chat_proto::{ChatRef, PermissionModeId, ProviderTrouble, SubSessionRefusal};
 use cm_model::{Color, InstanceId, Provider};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -55,6 +55,7 @@ pub struct DeskNotices {
     /// Of two lists of one epoch the higher is the newer, whichever came first.
     pub revision: u32,
     /// What needs the person first, then the rest; the oldest first in each.
+    #[serde(deserialize_with = "crate::lenient::known")]
     pub notices: Vec<DeskNotice>,
     /// How many more there are than the list holds.
     #[serde(default)]
@@ -134,6 +135,15 @@ pub struct DeskNotice {
     pub stays_secs: Option<u32>,
     /// Where 打開 leads.
     pub opens: DeskNoticePlace,
+}
+
+impl DeskNotice {
+    /// Whose agents it names: who does not know one of them cannot read it.
+    pub fn providers(&self) -> impl Iterator<Item = Provider> {
+        [self.body.provider(), self.opens.provider()]
+            .into_iter()
+            .flatten()
+    }
 }
 
 /// The five switches of 設定 › 通知.
@@ -392,6 +402,13 @@ pub enum DeskNoticeBody {
         #[cfg_attr(feature = "ts", ts(optional))]
         chat: Option<ChatRef>,
     },
+    /// `failed`: whoever the account's agent is of lets it work no more until the person does
+    /// something, `suspended` or `keyRefused`. Their own words, which may name the person, are
+    /// only on the account's page.
+    ProviderStopped {
+        provider: Provider,
+        problem: ProviderTrouble,
+    },
     /// `failed`: a member of a project cannot work.
     MemberDown {
         /// Whose agent it is in its account; absent for a program of this computer.
@@ -414,7 +431,8 @@ pub enum DeskNoticeBody {
     /// `failed`: the account's Linux disk is at its new place, where the account did not start.
     DiskNotStarted,
     /// `computer`: the account's `window` (Claude Code's name for it, such as `five_hour`;
-    /// `other` for one of another length) is used up until then.
+    /// `other` for one of another length) is used up until then. One of Antigravity's says which
+    /// models share it first: `gemini_five_hour`, `other_weekly`.
     QuotaReached {
         /// Whose window it is, where that is to be said: of an account that has Claude alone
         /// nothing is.
@@ -483,6 +501,40 @@ pub enum DeskNoticeBody {
     },
     /// 「在通知裡顯示內容」is off: `group`, `source` and `brief` are all there is to say.
     Hidden,
+}
+
+impl DeskNoticeBody {
+    fn provider(&self) -> Option<Provider> {
+        match self {
+            Self::SignInNeeded { provider, .. } | Self::ProviderStopped { provider, .. } => {
+                Some(*provider)
+            }
+            Self::SubSession { provider, .. }
+            | Self::MemberDown { provider, .. }
+            | Self::QuotaReached { provider, .. }
+            | Self::QuotaReachedUndated { provider, .. }
+            | Self::QuotaRestored { provider, .. }
+            | Self::QuotaNearlyFull { provider, .. } => *provider,
+            Self::Question { .. }
+            | Self::Approval { .. }
+            | Self::Plan { .. }
+            | Self::Terminal { .. }
+            | Self::Report { .. }
+            | Self::Merge { .. }
+            | Self::HandIn { .. }
+            | Self::Waits { .. }
+            | Self::ChatFinished { .. }
+            | Self::LeadReplied { .. }
+            | Self::GoalFinished { .. }
+            | Self::DiskMoved { .. }
+            | Self::ChatFailed { .. }
+            | Self::DiskNotMoved { .. }
+            | Self::DiskNotStarted
+            | Self::FilesLow { .. }
+            | Self::Plugin { .. }
+            | Self::Hidden => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -646,6 +698,21 @@ pub enum DeskNoticePlace {
     },
     /// The main window as it is.
     App,
+}
+
+impl DeskNoticePlace {
+    fn provider(&self) -> Option<Provider> {
+        match self {
+            Self::Account { provider, .. } => Some(*provider),
+            Self::Chat { .. }
+            | Self::Goal { .. }
+            | Self::Crew { .. }
+            | Self::Lineup
+            | Self::DiskMove { .. }
+            | Self::Plugin { .. }
+            | Self::App => None,
+        }
+    }
 }
 
 /// `deskNotice.dismiss`: cards leave the window. What needs the person still does: the app and
@@ -827,6 +894,29 @@ mod tests {
         }
     }
 
+    /// Whose it is is always written: Claude and Codex have no such card.
+    #[test]
+    fn an_agent_its_provider_stopped_reads_whatever_the_reason() {
+        for (word, problem) in [
+            ("suspended", ProviderTrouble::Suspended),
+            ("keyRefused", ProviderTrouble::KeyRefused),
+        ] {
+            let wire =
+                json!({"kind": "providerStopped", "provider": "antigravity", "problem": word});
+            let body: DeskNoticeBody = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&body).unwrap(), wire);
+            let provider = Provider::Antigravity;
+            assert_eq!(body, DeskNoticeBody::ProviderStopped { provider, problem });
+        }
+        let later =
+            json!({"kind": "providerStopped", "provider": "antigravity", "problem": "later"});
+        let body: DeskNoticeBody = serde_json::from_value(later).unwrap();
+        let DeskNoticeBody::ProviderStopped { problem, .. } = body else {
+            panic!("{body:?}");
+        };
+        assert_eq!(problem, ProviderTrouble::Unknown);
+    }
+
     /// Of an account that has Claude alone they read as they always did.
     #[test]
     fn a_limit_names_the_provider_only_where_that_is_to_be_said() {
@@ -893,6 +983,31 @@ mod tests {
             serde_json::from_value(json!({"kind": "account", "instance": ACCOUNT, "later": 1}))
                 .unwrap();
         assert!(matches!(place, DeskNoticePlace::Account { .. }));
+    }
+
+    #[test]
+    fn a_list_reads_without_the_notices_only_a_later_version_knows() {
+        let notice = |id: &str, body: Value, opens: Value| {
+            json!({
+                "id": id, "group": "failed", "at": "2026-12-12T08:00:00Z",
+                "brief": {"who": "Work", "what": "Sign in again"}, "body": body, "opens": opens,
+            })
+        };
+        let sign_in = |provider: &str| json!({"kind": "signInNeeded", "provider": provider});
+        let account =
+            |provider: &str| json!({"kind": "account", "instance": ACCOUNT, "provider": provider});
+        let list: DeskNotices = serde_json::from_value(json!({
+            "epoch": "e", "revision": 1, "more": 0,
+            "notices": [
+                notice("n1", sign_in("codex"), account("codex")),
+                notice("n2", sign_in("later"), account("later")),
+                notice("n3", sign_in("antigravity"), account("antigravity")),
+                notice("n4", json!({"kind": "later"}), json!({"kind": "app"})),
+            ],
+        }))
+        .unwrap();
+        let read: Vec<_> = list.notices.iter().map(|notice| &*notice.id).collect();
+        assert_eq!(read, ["n1", "n3"]);
     }
 
     #[test]

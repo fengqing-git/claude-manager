@@ -2,17 +2,19 @@ import type { TFunction } from 'i18next';
 import type { CrewInboxItem, CrewInboxKind } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
-import { fullName } from '../model/words';
+import type { SignInTrouble } from '../model/signIns';
+import { fullName, problemWords } from '../model/words';
 
 /** Kinds whose sentence names the member; without a name, "a member" is said instead. */
 const NAMED: ReadonlySet<CrewInboxKind> = new Set(['question', 'approval']);
 /** Those about what keeps it from working, which say whose agent it is too. */
 const TROUBLES: ReadonlySet<CrewInboxKind> = new Set(['sign_in', 'authorize', 'org_settings']);
 
-/** What one thing waits for, in a sentence of its own. */
+/** What one thing waits for, in a sentence of its own; `trouble` is its worker's sign-in's. */
 export function inboxWords(
   t: TFunction,
   { kind, worker, folder }: Pick<CrewInboxItem, 'kind' | 'worker' | 'folder'>,
+  trouble?: SignInTrouble,
 ): string {
   const named = (name: string | undefined) => spacedName(name ?? t('crewPanels.inbox.aMember'));
   if (kind === 'thread') return t('crew.board.inbox.waits');
@@ -21,6 +23,9 @@ export function inboxWords(
     return tightenPunctuation(
       t('crewPanels.inbox.folder', { name: named(folder?.name), folder: path }),
     );
+  }
+  if (kind === 'sign_in' && worker && trouble) {
+    return problemWords(t, 'signed_out', fullName(t, worker), trouble);
   }
   if (NAMED.has(kind) || TROUBLES.has(kind)) {
     const name = worker && TROUBLES.has(kind) ? fullName(t, worker) : worker?.name;

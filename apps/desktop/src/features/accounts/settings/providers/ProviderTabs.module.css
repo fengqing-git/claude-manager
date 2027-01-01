@@ -7,6 +7,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
 }
 
+/* The ring is round what has the keyboard, not round everything that holds it. */
+.root[data-focus-visible] {
+  outline: none;
+}
+
 .tab {
   container: provider / inline-size;
   position: relative;

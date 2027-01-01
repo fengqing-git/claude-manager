@@ -195,7 +195,7 @@ async fn codex_alone_is_used_without_touching_anything_of_claudes() {
 #[tokio::test]
 async fn the_same_with_claude_touches_its_files_and_its_sites() {
     let daemon = RealDaemon::start().await;
-    let (id, project) = use_one(&daemon, &Provider::ALL).await;
+    let (id, project) = use_one(&daemon, &[Provider::Claude, Provider::Codex]).await;
     let touched = touched(&daemon, &project);
     for expected in [".claude", "claude.ai", CLAUDE_HOST] {
         assert!(touched.contains_key(expected), "{expected}");

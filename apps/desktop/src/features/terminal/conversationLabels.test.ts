@@ -81,9 +81,16 @@ describe('where a title is taken from', () => {
       wasPasted: true,
     });
     const cli = { title: '聊天裡的', isCustom: false };
-    const facts = { ...unknown, chat: { ...chat, cli }, indexed: listed, tabTitle: '分頁的' };
-    expect(titleSources(facts)).toMatchObject({ cli, given: '分頁的' });
-    expect(titleSources({ ...unknown, linkTitle: '連結的' }).given).toBe('連結的');
+    const facts = { ...unknown, chat: { ...chat, cli }, indexed: listed };
+    expect(titleSources(facts)).toMatchObject({ cli, given: '子任務' });
+  });
+
+  it('has the title a sub-session was given from the list, else its tab, else its link', () => {
+    const older = { ...unknown, tabTitle: '分頁的', linkTitle: '連結的' };
+    const listed = indexed({ givenTitle: '新的' });
+    expect(titleSources({ ...older, indexed: listed }).given).toBe('新的');
+    expect(titleSources({ ...older, indexed: indexed({}) }).given).toBe('分頁的');
+    expect(titleSources({ ...older, tabTitle: null }).given).toBe('連結的');
   });
 });
 

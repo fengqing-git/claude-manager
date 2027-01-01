@@ -107,6 +107,7 @@ check_only() {
     fi
     # Never missing: the release the app goes with keeps working.
     say "  note: $(python3 -I "$root/scripts/codex/bump.py" --behind 2>&1 | tail -n 1)"
+    say "  note: $(python3 -I "$root/scripts/agy/pin.py" 2>&1 | tail -n 1)"
     if ((${#lacking[@]} == 0)); then
         say "This Mac has everything a release of ${*} needs."
         return 0

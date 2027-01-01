@@ -8,7 +8,12 @@ import type { TtyRequest } from "./TtyRequest";
  * Parameters of `terminal.attach`: a new session, which the daemon holds for a chat host
  * when `host` names one of its roles. Then leaving, unlike `close`, leaves it running.
  */
-export type AttachTerminal = { host?: ChatHostSlot, instance: string, program: Program, 
+export type AttachTerminal = { host?: ChatHostSlot, 
+/**
+ * The program goes on with a conversation that only one at a time may have open, and the
+ * person agreed that what the app has at work in it ends for that.
+ */
+stopsWork?: boolean, instance: string, program: Program, 
 /**
  * Absolute Mac path; the session starts at the same path inside the account.
  */

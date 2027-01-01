@@ -18,9 +18,10 @@ impl Crew {
             return Ok(());
         };
         let listed = match worker {
-            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {
-                Some(Vec::new())
-            }
+            TeamMemberRef::Account(_)
+            | TeamMemberRef::Codex(_)
+            | TeamMemberRef::Antigravity(_)
+            | TeamMemberRef::Unknown => Some(Vec::new()),
             TeamMemberRef::Agent(agent) => self.team.agent_tiers(agent, model).await,
         };
         let Some(listed) = listed else { return Ok(()) };

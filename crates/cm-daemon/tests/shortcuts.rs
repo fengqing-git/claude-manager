@@ -191,7 +191,7 @@ async fn an_account_has_a_command_for_each_of_claude_and_codex() {
     let daemon = TestDaemon::start().await;
     write(&daemon.home().join(".zshrc"), "");
     let window = window(&daemon).await;
-    let both = create_with(&window, "Both", &Provider::ALL).await;
+    let both = create_with(&window, "Both", &[Provider::Claude, Provider::Codex]).await;
     let status = install(&window, false).await.unwrap();
     let names = status.commands.iter().map(|each| each.name.as_str());
     assert!(names.eq(["cm", "claude1", "codex1"]), "{status:#?}");

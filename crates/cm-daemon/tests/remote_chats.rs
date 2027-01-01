@@ -25,6 +25,8 @@ mod codex_beside;
 mod codex_branches;
 #[path = "remote_chats/computer.rs"]
 mod computer;
+#[path = "remote_chats/copied.rs"]
+mod copied;
 #[path = "remote_chats/disks.rs"]
 mod disks;
 #[path = "remote_chats/doing.rs"]

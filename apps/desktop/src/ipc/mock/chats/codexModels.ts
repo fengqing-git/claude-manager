@@ -13,7 +13,7 @@ export const CODEX_MODES: readonly PermissionModeId[] = [
 ];
 const FIRST_EFFORT = 'medium';
 
-type ModelControls = Pick<ChatControls, 'models' | 'model' | 'efforts' | 'effort'>;
+export type ModelControls = Pick<ChatControls, 'models' | 'model' | 'efforts' | 'effort'>;
 
 export function isCodexModel(model: string): boolean {
   return MOCK_CODEX_MODELS.some(({ id }) => id === model);

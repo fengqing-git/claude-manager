@@ -36,14 +36,18 @@ use crate::chat_desktop::{
 use crate::chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostImage, ChatHostImageAdded,
     ChatHostImageTarget, ChatHostQuery, ChatHostTarget, NewChatHost, PutChatHostImage,
-    UpdateChatHost,
+    UpdateChatHost, known_hosts,
 };
 use crate::chat_tasks::{ChatRunningTasks, RunningTasksQuery};
 use crate::claude_launch::{ClaudeExtensionStatus, ClaudeLaunchOption};
 use crate::claude_models::{ClaudeModels, ClaudeModelsQuery};
-use crate::codex::{AddProvider, CodexModels, CodexStatus, RemoveProvider, SignInToCodex};
+use crate::codex::{
+    AddProvider, CodexModels, CodexStatus, ProviderRemoved, RemoveProvider, SignInToCodex,
+};
 use crate::components::{ComponentInfo, ComponentTarget, InstallComponent};
-use crate::conversation_index::{ArrangeProjects, ConversationIndex, LinkConversation};
+use crate::conversation_index::{
+    ArrangeProjects, ConversationIndex, FillInLinks, LinkConversation,
+};
 use crate::conversations::{
     ContinueInDesktop, ContinuedInDesktop, ConversationDeleted, ConversationLabels,
     ConversationOrigin, ConversationOriginsQuery, ConversationSyncStatus, ConversationTarget,
@@ -139,6 +143,10 @@ use crate::port_forward::{
     NewPortForward, PortForward, PortForwardTarget, PortInterface, UpdatePortForward,
 };
 use crate::prompt_history::{PromptHistoryPage, PromptHistoryQuery};
+use crate::provider_account::{
+    ProviderModels, ProviderStatus, ProviderTarget, SaveProviderInstructions, SetProviderChatLimit,
+    SignInToProvider, SubmitProviderCode,
+};
 use crate::proxy::{DraftProxy, ProxyCheck, ProxyLink, ProxyLinkPreview, RecheckProxy};
 use crate::remote::{
     AnswerPairing, PairedPhone, PairedPhoneRemoved, PairingQr, PairingView, PhoneNoticeTarget,
@@ -182,6 +190,11 @@ pub trait Method {
     const NAME: &'static str;
     type Params: Serialize + DeserializeOwned + Send + 'static;
     type Output: Serialize + DeserializeOwned + Send + 'static;
+
+    /// Reads the daemon's answer.
+    fn read(answer: Value) -> serde_json::Result<Self::Output> {
+        serde_json::from_value(answer)
+    }
 }
 
 /// A method answered with a single response on a request connection.
@@ -226,14 +239,14 @@ macro_rules! is_streaming {
 }
 
 /// Every entry ends with what it grants plugins: `plugin(<Scope>, <Access>, "<public name>")`
-/// or `never`.
+/// or `never`. `=> <function>` after the answer's type reads the answer in place of serde.
 macro_rules! methods {
     (
         $(#[$call_meta:meta])*
         $call:ident: $kind:ident, $names:ident, $exposures:ident;
         $(
             $(#[doc = $doc:literal])*
-            $name:literal => $marker:ident($params:ty) -> $output:ty,
+            $name:literal => $marker:ident($params:ty) -> $output:ty $(=> $read:path)?,
                 $exposure:ident $(($($argument:tt)*))?;
         )+
     ) => {
@@ -246,6 +259,10 @@ macro_rules! methods {
                 const NAME: &'static str = $name;
                 type Params = $params;
                 type Output = $output;
+
+                $(fn read(answer: Value) -> serde_json::Result<Self::Output> {
+                    $read(answer)
+                })?
             }
 
             impl $kind for $marker {}
@@ -637,18 +654,18 @@ methods! {
     "engine.signOut" => EngineSignOut(SignOutEngine) -> ClaudeEngines, never;
     /// Puts off what `engine.offer` asks. Only the app's windows may (`gui`).
     "engine.declineOffer" => EngineDeclineOffer(DeclineEngineOffer) -> (), never;
-    /// Gives the account Claude or Codex as well; one it already has changes nothing, but that a
+    /// Gives the account one more provider; one it already has changes nothing, but that a
     /// failed installation is tried again. A running Linux installs it behind the answer
-    /// (`InstanceStatus.setup`, `InstanceStatus.codex`), a stopped one at its next start; never
-    /// starts Linux.
+    /// (`InstanceStatus.setup`, `InstanceStatus.codex`, `InstanceStatus.providers`), a stopped one
+    /// at its next start; never starts Linux.
     "instance.addProvider" => InstanceAddProvider(AddProvider) -> InstanceView, never;
-    /// Takes Claude or Codex from the account and out of its Linux, which starts for it. Refused
+    /// Takes a provider from the account and out of its Linux, which starts for it. Refused
     /// (`reason`) for the only one it has (`only_provider`), while a conversation with it is at
     /// work (`conversations_running`), while a 協作 card of its still has unfinished tasks
     /// (`crew_member`), and while it is at a goal it leads (`crew_lead`, the goal's title in
-    /// `goalTitle`). After `claude_not_removed` or `codex_not_removed` the account has it still,
-    /// and asking again goes on from there.
-    "instance.removeProvider" => InstanceRemoveProvider(RemoveProvider) -> InstanceView, never;
+    /// `goalTitle`). After `claude_not_removed`, `codex_not_removed` or `provider_not_removed`
+    /// the account has it still, and asking again goes on from there.
+    "instance.removeProvider" => InstanceRemoveProvider(RemoveProvider) -> ProviderRemoved, never;
     /// Signs the account's Codex in; starts Linux. How it goes is in
     /// `InstanceStatus.codex.signingIn`. Only the app's windows may (`gui`).
     "codex.signIn" => CodexSignInStart(SignInToCodex) -> CodexStatus, never;
@@ -669,6 +686,34 @@ methods! {
     /// Saves it, as `instructions.set` does Claude Code's.
     "codex.saveInstructions" => CodexInstructionsSet(SetClaudeInstructions) -> ClaudeInstructions,
         never;
+    /// Signs in the account's agent of one provider, for those without methods of their own:
+    /// `unavailable` for Claude and Codex, here and in every `provider.*` below. Only the app's
+    /// windows may (`gui`), which holds for all of them. Starts Linux. With a key it answers once
+    /// the key is kept, without trying it; otherwise how it goes is in `ProviderStatus.signingIn`.
+    "provider.signIn" => ProviderSignInStart(SignInToProvider) -> ProviderStatus, never;
+    /// Opens the page of the sign-in under way in the account's browser again.
+    "provider.openSignInPage" => ProviderOpenSignInPage(ProviderTarget) -> BrowserStatus, never;
+    /// The code the page shows.
+    "provider.submitCode" => ProviderSubmitCode(SubmitProviderCode) -> ProviderStatus, never;
+    /// Gives the sign-in up; nothing happens when none is under way.
+    "provider.cancelSignIn" => ProviderCancelSignIn(ProviderTarget) -> (), never;
+    /// Forgets the key and signs the person out, whichever there is.
+    "provider.signOut" => ProviderSignOut(ProviderTarget) -> ProviderStatus, never;
+    /// Reads who is signed in, the models and the quota now; `instance_not_running` unless the
+    /// account runs.
+    "provider.refresh" => ProviderRefresh(ProviderTarget) -> ProviderStatus, never;
+    /// Lets conversations start again after a `ProviderStatus.problem`. Asks the provider nothing.
+    "provider.tryAgain" => ProviderTryAgain(ProviderTarget) -> ProviderStatus, never;
+    /// The models and efforts it offers, as last read. Never starts Linux.
+    "provider.models" => ProviderModelsGet(ProviderTarget) -> ProviderModels, never;
+    /// How many of its conversations run at once.
+    "provider.setChatLimit" => ProviderSetChatLimit(SetProviderChatLimit) -> ProviderStatus, never;
+    /// The file every conversation with it in this account follows, such as `~/.gemini/GEMINI.md`;
+    /// as `instructions.get` in all else.
+    "provider.instructions" => ProviderInstructionsGet(ProviderTarget) -> ClaudeInstructions, never;
+    /// Saves it, as `instructions.set` does Claude Code's.
+    "provider.saveInstructions" => ProviderInstructionsSet(SaveProviderInstructions)
+        -> ClaudeInstructions, never;
     /// Opens the Google Chrome of the account's Linux, at `url` if given; while Chrome is not open
     /// yet, the page waits for it. Always answers `stopped`: no browser of the account runs on
     /// this computer.
@@ -948,10 +993,17 @@ methods! {
     /// `MAX_ARRANGED_PROJECTS`, for a path longer than `MAX_PROJECT_PATH` or named twice.
     "conversations.arrangeProjects" => ConversationsArrangeProjects(ArrangeProjects) -> (),
         plugin(ChatSend, Write, "conversations.arrangeProjects");
-    /// Records which conversation a sub-session was started from, or forgets it.
-    /// `invalid_request` for ids that are not Claude Code session ids, or a link to itself.
+    /// Puts a conversation under another as its sub-session, or takes it out from under any.
+    /// The latest counts, for conversations that run too. `invalid_request` for ids that are not
+    /// Claude Code session ids, a link to itself or one that closes a circle (`parent: loop`),
+    /// and for a conversation a plugin runs, which stands by itself (`reason`).
     "conversations.link" => ConversationsLink(LinkConversation) -> (),
         plugin(ChatSend, Write, "conversations.link");
+    /// Hands over links a window keeps that the account may never have heard of: those of an
+    /// earlier version, and of a rewind's copy. Each counts only where the account never heard
+    /// whose sub-session the conversation is, and one that is not well formed is left out;
+    /// `invalid_request` past `MAX_FILLED_IN_LINKS`.
+    "conversations.fillInLinks" => ConversationsFillInLinks(FillInLinks) -> (), never;
     /// The agents on this computer the user registered, checked afresh.
     "team.agents" => TeamAgents(()) -> Vec<HostAgent>, never;
     /// Agent programs found on this computer's `PATH`, with their versions.
@@ -1187,7 +1239,7 @@ methods! {
     /// first after it starts and after every reconnect. Every live one and the newest of
     /// those that ended, as many as an answer holds: one that says `next` left older ones
     /// out.
-    "chatHost.list" => ChatHostList(ChatHostQuery) -> Vec<ChatHost>, never;
+    "chatHost.list" => ChatHostList(ChatHostQuery) -> Vec<ChatHost> => known_hosts, never;
     /// Opens a host for a new chat tab; its sessions follow as `terminal.attach` with `host`.
     /// Checks the folder is shared with the account and the number of hosts.
     "chatHost.create" => ChatHostCreate(NewChatHost) -> ChatHost, never;

@@ -33,6 +33,8 @@ use self::plan::{FolderScan, OnDisk};
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api};
 use crate::handlers::proxies::forget_socks_credentials;
+use crate::instance::LastSeen;
+use crate::providers::accounts::left_behind;
 use crate::proxy_upstream::saved_core;
 use crate::shortcuts;
 use crate::views::{self, instance_view};
@@ -276,7 +278,11 @@ async fn announce(daemon: &Daemon, applied: &Applied) {
             }
             _ => {
                 prepare_account_folder(daemon, instance.id).await;
-                daemon.instances.spawn(instance.clone());
+                let seen = LastSeen {
+                    providers: left_behind(instance),
+                    ..LastSeen::default()
+                };
+                daemon.instances.spawn_seen(instance.clone(), seen);
                 daemon.auth.accounts_changed();
             }
         }

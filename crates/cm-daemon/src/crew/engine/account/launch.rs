@@ -1,4 +1,4 @@
-//! Starting a member's conversation: the account's Linux, then Claude Code or Codex in the
+//! Starting a member's conversation: the account's Linux, then the account's program in the
 //! task's worktree with full access, its instructions and its `task` server. Only the CLI's
 //! public flags, as for a goal's 駕駛員.
 
@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 
 use super::super::{End, Input, Message, Output, RunSpec, Start, ends};
 use super::hosted::Hosted;
-use super::{Accounts, codex};
+use super::{Accounts, antigravity, codex};
 use crate::chat::runners::{LaunchChoice, LaunchStart, OwnServer, OwnedLaunch, RunnerConfig};
 use crate::chat::{ChatService, Live, OwnedStart, record_size};
 use crate::chat_host::{ChatViewerSeat, team_owned};
@@ -32,7 +32,7 @@ const BUSY_READY: Duration = Duration::from_mins(5);
 const MAX_TITLE_CHARS: usize = 200;
 const TOO_LARGE: &str = "its conversation grew too large to take up again; it goes on in a new \
                          one from what was done";
-const OTHER_SIGN_IN: &str = "its conversation is another Claude sign-in's than the one the account \
+pub(super) const OTHER_SIGN_IN: &str = "its conversation is another Claude sign-in's than the one the account \
                              runs as now; it goes on in a new one from what was done";
 
 /// How long it may take in a Linux that is as `now` says; one that says nothing is taken for
@@ -48,7 +48,7 @@ pub(super) struct Launched {
     pub(super) chat: Arc<ChatService>,
     pub(super) live: Arc<Live>,
     pub(super) hosted: Hosted,
-    /// A new conversation's with Codex is a stand-in's until Codex names it.
+    /// A new conversation's is a stand-in's until its program names it, where that does.
     pub(super) session: String,
     /// Keeps the host's own idle stop away: between turns the run waits for a message.
     pub(super) _seat: ChatViewerSeat,
@@ -82,6 +82,9 @@ pub(super) async fn launch(
         Provider::Codex => {
             heeding(codex::ready(accounts, account), input, &mut waiting).await??;
         }
+        Provider::Antigravity => {
+            heeding(antigravity::ready(accounts, account), input, &mut waiting).await??;
+        }
     }
     let chat = accounts.chat().ok_or_else(|| End::CannotStart {
         detail: "Claude Manager is stopping".into(),
@@ -104,7 +107,7 @@ pub(super) async fn launch(
             (within, code_mode)
         }
         // Neither is known there.
-        Provider::Codex => (READY, CodeMode::of(None, false)),
+        Provider::Codex | Provider::Antigravity => (READY, CodeMode::of(None, false)),
     };
     let config = config(
         &chat,
@@ -144,9 +147,11 @@ pub(super) async fn launch(
         .map_err(|_| ends::of_start("its conversation failed to start inside Claude Manager"))?
         .map_err(|error| {
             if team_owned::is_members_full(&error) {
-                End::ChatsFull
-            } else {
-                ends::of_start(&error.message)
+                return End::ChatsFull;
+            }
+            match provider {
+                Provider::Claude | Provider::Codex => ends::of_start(&error.message),
+                Provider::Antigravity => antigravity::of_error(&error, None),
             }
         })?;
     tracing::info!(host = %live.host.id, instance = %account, task = spec.task, "started a member's conversation");
@@ -170,7 +175,8 @@ async fn claude_ready(
     input: &mut mpsc::Receiver<Input>,
     waiting: &mut VecDeque<Message>,
 ) -> Result<(), End> {
-    if let Some(problem) = accounts.trouble(account, spec.engine) {
+    let trouble = accounts.trouble(account, spec.engine);
+    if let Some(problem) = heeding(trouble, input, waiting).await? {
         return Err(unfit(Provider::Claude, problem));
     }
     heeding(accounts.prepare(account), input, waiting)
@@ -258,6 +264,7 @@ fn config(
             .is_claude()
             .then(|| fallback_mode(chat.known.of(instance).desktop_mode)),
     });
+    config.trusts_folder = spec.trusts_folder;
     // What ends under it ends the run: the crew says whether it goes on.
     config.recovery.max_rebuilds = 0;
     config

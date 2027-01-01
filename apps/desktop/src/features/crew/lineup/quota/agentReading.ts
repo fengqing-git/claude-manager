@@ -14,8 +14,6 @@ export function agentReadingOf(agent: Pick<HostAgent, 'kind' | 'cli'> | undefine
     case 'claude_code':
     case 'antigravity':
       return 'own';
-    case 'gemini':
-      return 'vendor';
     case 'cli':
       return agent.cli && VENDOR_CLIS.includes(agent.cli.id) ? 'vendor' : 'none';
     default:

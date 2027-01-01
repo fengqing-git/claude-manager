@@ -10,6 +10,7 @@ import { useStartAnyway } from '../lineup/useStartAnyway';
 import { workerKey } from '../model/workers';
 import { WorkerName } from '../people/WorkerName';
 import { useWhen } from '../useWhen';
+import { useSignInOf } from '../useWorkers';
 import styles from './Daily.module.css';
 
 /** The usage of each sign-in the project's members work on, and what holds new tasks. */
@@ -18,6 +19,7 @@ export function DigestQuota({ quota, now }: { quota: readonly CrewDigestQuota[];
   const format = useFormat();
   const when = useWhen();
   const startAnyway = useStartAnyway();
+  const signInOf = useSignInOf();
   const titleId = useId();
   if (quota.length === 0) return null;
   return (
@@ -27,7 +29,9 @@ export function DigestQuota({ quota, now }: { quota: readonly CrewDigestQuota[];
       </h3>
       <ul className={styles.workers}>
         {quota.map((each) => {
-          const windows = cardWindows(barsOf(each, now));
+          // An account's readings are its CLI's; paid by use, what is left is of another account.
+          const isPaidByUse = signInOf(each.worker, 'cli').isPaidByUse === true;
+          const windows = cardWindows(isPaidByUse ? [] : barsOf(each, now));
           const bars = [...windows.main, ...windows.extra];
           const sentence = bars
             .map((bar) =>
@@ -58,7 +62,9 @@ export function DigestQuota({ quota, now }: { quota: readonly CrewDigestQuota[];
                   <span className="visually-hidden">{sentence}</span>
                 </>
               ) : (
-                <p className={styles.noReading}>{t('crewPanels.daily.noReading')}</p>
+                <p className={styles.noReading}>
+                  {t(isPaidByUse ? 'quota.paidByUse' : 'crewPanels.daily.noReading')}
+                </p>
               )}
             </li>
           );

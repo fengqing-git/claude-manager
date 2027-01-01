@@ -14,6 +14,7 @@ use tokio_util::sync::DropGuard;
 use crate::activity::{ActivityGuard, SessionOutput, TaskGuard};
 use crate::error::Result;
 use crate::machine::Machine;
+use crate::mcp_connections::Place;
 use crate::runtime::Inner;
 use crate::state::InstanceEvent;
 use crate::{lifecycle, provision};
@@ -66,6 +67,8 @@ pub struct SessionHandle {
     images: Option<image::SessionImageInput>,
     /// Tells whoever waits for this session (a stop, for Claude Desktop) that it ended.
     ended: Option<DropGuard>,
+    /// An MCP connection's place on the SSH connection that carries it.
+    place: Option<Place>,
 }
 
 impl fmt::Debug for SessionHandle {
@@ -139,6 +142,7 @@ impl SessionHandle {
         self.task = None;
         self.activity = None;
         self.ended = None;
+        self.place = None;
         if let Some(images) = &self.images {
             images.end();
         }
@@ -235,6 +239,7 @@ async fn open_at(
         instance_events: inner.events.clone(),
         images,
         ended: None,
+        place: None,
     };
     Ok((handle, machine))
 }
@@ -244,7 +249,6 @@ async fn open_at(
 pub(crate) async fn open_service(inner: &Arc<Inner>, argv: Vec<String>) -> Result<SessionHandle> {
     let machine = inner.ready_machine()?;
     let client = machine.connected_client().await?;
-    let id = SessionId(inner.next_session_id());
     let session = client
         .session(cm_guest::SessionRequest {
             cwd: PathBuf::from("/"),
@@ -253,8 +257,23 @@ pub(crate) async fn open_service(inner: &Arc<Inner>, argv: Vec<String>) -> Resul
             env: Vec::new(),
         })
         .await?;
+    Ok(service(inner, session, None))
+}
+
+/// [`open_service`] on one of the SSH connections that carry only MCP connections.
+pub(crate) async fn open_mcp_connection(
+    inner: &Arc<Inner>,
+    argv: Vec<String>,
+) -> Result<SessionHandle> {
+    let machine = inner.ready_machine()?;
+    let (session, place) = machine.mcp.start(inner.spec.id, &machine, argv).await?;
+    Ok(service(inner, session, Some(place)))
+}
+
+fn service(inner: &Inner, session: cm_guest::Session, place: Option<Place>) -> SessionHandle {
+    let id = SessionId(inner.next_session_id());
     tracing::debug!(instance = %inner.spec.id, session = %id, "service session opened");
-    Ok(SessionHandle {
+    SessionHandle {
         id,
         input: session.input,
         events: session.events,
@@ -264,5 +283,6 @@ pub(crate) async fn open_service(inner: &Arc<Inner>, argv: Vec<String>) -> Resul
         instance_events: inner.events.clone(),
         images: None,
         ended: None,
-    })
+        place,
+    }
 }

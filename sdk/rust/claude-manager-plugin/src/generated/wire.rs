@@ -31,6 +31,7 @@ impl FromWire for t::Account {
             engine: w::field(object, "engine", w::de::<t::ClaudeEngineSetting>)?,
             has_claude: w::field(object, "hasClaude", w::opt(w::de::<bool>))?,
             has_codex: w::field(object, "hasCodex", w::opt(w::de::<bool>))?,
+            has_antigravity: w::field(object, "hasAntigravity", w::opt(w::de::<bool>))?,
             avatar: w::field(object, "avatar", w::opt(w::de::<String>))?,
             disk_location: w::field(object, "diskLocation", w::opt(w::de::<String>))?,
             sort_order: w::field(object, "sortOrder", w::de::<u32>)?,
@@ -110,6 +111,7 @@ impl FromWire for t::AccountStatus {
             claude_code: w::field(object, "claudeCode", w::opt(w::de::<t::ClaudeCodeStatus>))?,
             engines: w::field(object, "engines", w::opt(w::de::<t::ClaudeEngines>))?,
             codex: w::field(object, "codex", w::opt(w::de::<t::CodexStatus>))?,
+            providers: w::field(object, "providers", w::opt(w::list(w::de::<t::ProviderStatus>)))?,
         })
     }
 }
@@ -133,6 +135,17 @@ impl FromWire for t::AcpiIdentity {
             oem_id: w::field(object, "oemId", w::de::<String>)?,
             oem_table_id: w::field(object, "oemTableId", w::de::<String>)?,
             creator: w::field(object, "creator", w::de::<String>)?,
+        })
+    }
+}
+
+impl FromWire for t::ApiKeyAnswer {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "api-key-answer")? {
+            "unasked" => Self::Unasked,
+            "refused" => Self::Refused,
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
         })
     }
 }
@@ -363,6 +376,7 @@ impl FromWire for t::ChatProvider {
         Ok(match w::text(json, "chat-provider")? {
             "claude" => Self::Claude,
             "codex" => Self::Codex,
+            "antigravity" => Self::Antigravity,
             "unknown" => Self::Unknown,
             _ => Self::Unknown,
         })
@@ -430,6 +444,7 @@ impl FromWire for t::ClaudeEngineState {
             email: w::field(object, "email", w::opt(w::de::<String>))?,
             authorized_as: w::field(object, "authorizedAs", w::opt(w::de::<String>))?,
             organization: w::field(object, "organization", w::opt(w::de::<t::ClaudeOrganization>))?,
+            sign_in_kind: w::field(object, "signInKind", w::opt(w::de::<t::ClaudeSignInKind>))?,
         })
     }
 }
@@ -444,6 +459,8 @@ impl FromWire for t::ClaudeEngines {
             is_one_sign_in: w::field(object, "isOneSignIn", w::opt(w::de::<bool>))?,
             second_email: w::field(object, "secondEmail", w::opt(w::de::<String>))?,
             desktop_sign_in: w::field(object, "desktopSignIn", w::opt(w::de::<t::DesktopSignIn>))?,
+            terminal_sign_in: w::field(object, "terminalSignIn", w::opt(w::de::<t::ClaudeSignInKind>))?,
+            api_key: w::field(object, "apiKey", w::opt(w::de::<t::ApiKeyAnswer>))?,
         })
     }
 }
@@ -454,6 +471,17 @@ impl FromWire for t::ClaudeOrganization {
         Ok(Self {
             id: w::field(object, "id", w::de::<String>)?,
             name: w::field(object, "name", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::ClaudeSignInKind {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "claude-sign-in-kind")? {
+            "api" => Self::Api,
+            "token" => Self::Token,
+            "unsure" => Self::Unsure,
+            _ => Self::Unknown,
         })
     }
 }
@@ -531,6 +559,7 @@ impl FromWire for t::CodexSignInSignedIn {
             email: w::field(object, "email", w::opt(w::de::<String>))?,
             plan: w::field(object, "plan", w::opt(w::de::<String>))?,
             is_key: w::field(object, "isKey", w::de::<bool>)?,
+            is_own_service: w::field(object, "isOwnService", w::opt(w::de::<bool>))?,
         })
     }
 }
@@ -593,6 +622,7 @@ impl FromWire for t::CodexSigningIn {
             way: w::field(object, "way", w::de::<t::CodexSignInWay>)?,
             step: w::field(object, "step", w::de::<t::CodexSignInStep>)?,
             started_at: w::field(object, "startedAt", w::de::<String>)?,
+            goes_elsewhere: w::field(object, "goesElsewhere", w::opt(w::de::<bool>))?,
         })
     }
 }
@@ -1153,6 +1183,7 @@ impl FromWire for t::CrewGoalWaitWhy {
         Ok(match w::text(json, "crew-goal-wait-why")? {
             "trust_prompt" => Self::TrustPrompt,
             "code_mode" => Self::CodeMode,
+            "api_key" => Self::ApiKey,
             "timed_out" => Self::TimedOut,
             "gone" => Self::Gone,
             "wider_folder" => Self::WiderFolder,
@@ -2278,6 +2309,9 @@ impl FromWire for t::FailureCode {
             "account_copy_restricted" => Self::AccountCopyRestricted,
             "codex_worktrees_left_out" => Self::CodexWorktreesLeftOut,
             "codex_sign_in_in_keyring" => Self::CodexSignInInKeyring,
+            "provider_worktrees_left_out" => Self::ProviderWorktreesLeftOut,
+            "provider_sign_in_in_keyring" => Self::ProviderSignInInKeyring,
+            "provider_sign_in_goes_along" => Self::ProviderSignInGoesAlong,
             "file_in_use" => Self::FileInUse,
             "file_name_invalid" => Self::FileNameInvalid,
             "file_too_large" => Self::FileTooLarge,
@@ -2371,6 +2405,18 @@ impl FromWire for t::FailureCode {
             "claude_not_removed" => Self::ClaudeNotRemoved,
             "codex_conversation_archived" => Self::CodexConversationArchived,
             "codex_conversation_missing" => Self::CodexConversationMissing,
+            "provider_not_installed" => Self::ProviderNotInstalled,
+            "provider_signed_out" => Self::ProviderSignedOut,
+            "provider_key_refused" => Self::ProviderKeyRefused,
+            "provider_suspended" => Self::ProviderSuspended,
+            "provider_quota_reached" => Self::ProviderQuotaReached,
+            "provider_settings_broken" => Self::ProviderSettingsBroken,
+            "provider_failed" => Self::ProviderFailed,
+            "provider_sign_in_failed" => Self::ProviderSignInFailed,
+            "provider_sign_in_timed_out" => Self::ProviderSignInTimedOut,
+            "provider_not_removed" => Self::ProviderNotRemoved,
+            "provider_folder_not_trusted" => Self::ProviderFolderNotTrusted,
+            "provider_conversation_missing" => Self::ProviderConversationMissing,
             "worktree_failed" => Self::WorktreeFailed,
             _ => Self::Unknown,
         })
@@ -2732,7 +2778,208 @@ impl FromWire for t::Provider {
         Ok(match w::text(json, "provider")? {
             "claude" => Self::Claude,
             "codex" => Self::Codex,
+            "antigravity" => Self::Antigravity,
             _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::ProviderChatLimit {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-chat-limit")?;
+        Ok(Self {
+            limit: w::field(object, "limit", w::de::<u32>)?,
+            usual: w::field(object, "usual", w::de::<u32>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderProblem {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "provider-problem", Some("kind"), None)?;
+        Ok(match case {
+            "suspended" => Self::Suspended((w::de::<t::ProviderProblemSuspended>)(payload)?),
+            "keyRefused" => Self::KeyRefused((w::de::<t::ProviderProblemKeyRefused>)(payload)?),
+            "settingsBroken" => Self::SettingsBroken((w::de::<t::ProviderProblemSettingsBroken>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::ProviderProblemKeyRefused {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-problem-key-refused")?;
+        Ok(Self {
+            words: w::field(object, "words", w::de::<String>)?,
+            at: w::field(object, "at", w::de::<String>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderProblemSettingsBroken {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-problem-settings-broken")?;
+        Ok(Self {
+            file: w::field(object, "file", w::de::<String>)?,
+            words: w::field(object, "words", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderProblemSuspended {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-problem-suspended")?;
+        Ok(Self {
+            words: w::field(object, "words", w::de::<String>)?,
+            appeal_page: w::field(object, "appealPage", w::opt(w::de::<String>))?,
+            at: w::field(object, "at", w::de::<String>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSetup {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "provider-setup", Some("kind"), None)?;
+        Ok(match case {
+            "waiting" => Self::Waiting,
+            "installing" => Self::Installing((w::de::<t::ProviderSetupInstalling>)(payload)?),
+            "ready" => Self::Ready,
+            "failed" => Self::Failed((w::de::<t::ProviderSetupFailed>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSetupFailed {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-setup-failed")?;
+        Ok(Self {
+            error: w::field(object, "error", w::de::<t::Failure>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSetupInstalling {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-setup-installing")?;
+        Ok(Self {
+            percent: w::field(object, "percent", w::opt(w::de::<u8>))?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignIn {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "provider-sign-in", Some("kind"), None)?;
+        Ok(match case {
+            "unread" => Self::Unread,
+            "signedOut" => Self::SignedOut,
+            "apiKey" => Self::ApiKey((w::de::<t::ProviderSignInApiKey>)(payload)?),
+            "account" => Self::Account((w::de::<t::ProviderSignInAccount>)(payload)?),
+            "leftBehind" => Self::LeftBehind,
+            "ended" => Self::Ended((w::de::<t::ProviderSignInEnded>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInAccount {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-sign-in-account")?;
+        Ok(Self {
+            email: w::field(object, "email", w::opt(w::de::<String>))?,
+            plan: w::field(object, "plan", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInApiKey {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-sign-in-api-key")?;
+        Ok(Self {
+            host: w::field(object, "host", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInEnded {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-sign-in-ended")?;
+        Ok(Self {
+            email: w::field(object, "email", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInKind {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "provider-sign-in-kind")? {
+            "apiKey" => Self::ApiKey,
+            "browser" => Self::Browser,
+            "code" => Self::Code,
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInStep {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "provider-sign-in-step", Some("kind"), None)?;
+        Ok(match case {
+            "starting" => Self::Starting((w::de::<t::ProviderSignInStepStarting>)(payload)?),
+            "waiting" => Self::Waiting,
+            "checking" => Self::Checking,
+            "failed" => Self::Failed((w::de::<t::ProviderSignInStepFailed>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInStepFailed {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-sign-in-step-failed")?;
+        Ok(Self {
+            error: w::field(object, "error", w::de::<t::Failure>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSignInStepStarting {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-sign-in-step-starting")?;
+        Ok(Self {
+            is_preparing_browser: w::field(object, "isPreparingBrowser", w::de::<bool>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderSigningIn {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-signing-in")?;
+        Ok(Self {
+            way: w::field(object, "way", w::de::<t::ProviderSignInKind>)?,
+            step: w::field(object, "step", w::de::<t::ProviderSignInStep>)?,
+            started_at: w::field(object, "startedAt", w::de::<String>)?,
+        })
+    }
+}
+
+impl FromWire for t::ProviderStatus {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "provider-status")?;
+        Ok(Self {
+            provider: w::field(object, "provider", w::de::<t::Provider>)?,
+            setup: w::field(object, "setup", w::de::<t::ProviderSetup>)?,
+            version: w::field(object, "version", w::opt(w::de::<String>))?,
+            sign_in: w::field(object, "signIn", w::de::<t::ProviderSignIn>)?,
+            signing_in: w::field(object, "signingIn", w::opt(w::de::<t::ProviderSigningIn>))?,
+            problem: w::field(object, "problem", w::opt(w::de::<t::ProviderProblem>))?,
+            chat_limit: w::field(object, "chatLimit", w::opt(w::de::<t::ProviderChatLimit>))?,
         })
     }
 }
@@ -3217,6 +3464,7 @@ impl FromWire for t::TeamMemberRef {
         Ok(match case {
             "account" => Self::Account((w::de::<String>)(payload)?),
             "codex" => Self::Codex((w::de::<String>)(payload)?),
+            "antigravity" => Self::Antigravity((w::de::<String>)(payload)?),
             "agent" => Self::Agent((w::de::<String>)(payload)?),
             _ => Self::Unknown,
         })

@@ -90,7 +90,8 @@ export function titleSources(facts: TitleFacts): TitleSources {
     cli:
       chat?.cli ??
       (indexed?.title ? { title: indexed.title, isCustom: indexed.isTitleCustom } : null),
-    given: tabTitle || indexed?.givenTitle || linkTitle || null,
+    // The daemon has the latest; a tab or a link may still hold the one before.
+    given: indexed?.givenTitle || tabTitle || linkTitle || null,
     // A chat's is the first in the pages it has read, which may be one from the middle.
     said: first || chat?.said || first,
     wasPasted: chat?.wasPasted === true || indexed?.isPasteOnly === true,

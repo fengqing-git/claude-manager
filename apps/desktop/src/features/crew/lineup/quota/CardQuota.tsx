@@ -44,6 +44,16 @@ function Column({ bar, now, isBare }: { bar: QuotaBar; now: number; isBare: bool
   );
 }
 
+/** In their place on the card of a sign-in that is paid by use, which has no windows. */
+export function CardPaidByUse() {
+  const { t } = useTranslation();
+  return (
+    <span className={styles.paidByUse} data-fits="" aria-hidden="true">
+      {t('quota.paidByUse')}
+    </span>
+  );
+}
+
 /**
  * A card's usage: its short and long windows side by side with when each resets, and any other
  * window nearly full below them; under a window that runs out before it resets at this rate,

@@ -29,8 +29,11 @@ export interface CodexCall {
   isFailed?: boolean;
   detail?: ToolDetail;
   fileChange?: FileChange;
-  /** What its card says, when it waits on one; `rule` is how the commands it stands for begin. */
-  asks?: { detail: string; lines?: readonly SaidLine[]; rule?: string };
+  /**
+   * What its card says, when it waits on one; `rule` is how the commands it stands for begin.
+   * `grant`: with Antigravity, what a yes for the rest of the conversation holds for.
+   */
+  asks?: { detail: string; lines?: readonly SaidLine[]; rule?: string; grant?: string };
 }
 
 /** A card that waits, with what the frame says of it. */
@@ -259,7 +262,12 @@ export function cardOf({ name, target, asks }: CodexCall): Card {
 }
 
 /** What the desktop draws the card from; nothing but its detail where a change has many files. */
-export function waitingCard(card: string, call: CodexCall, cwd: string): WaitingCard {
+export function waitingCard(
+  card: string,
+  call: CodexCall,
+  cwd: string,
+  canRemember = true,
+): WaitingCard {
   const { ask } = cardOf(call);
   const description = ask.kind === 'permission' ? ask.description : undefined;
   const said = description ? { cwd, description } : {};
@@ -268,7 +276,7 @@ export function waitingCard(card: string, call: CodexCall, cwd: string): Waiting
   return {
     card,
     ...(isDrawn ? { input: { ...call.input, ...said } } : {}),
-    canRemember: true,
+    canRemember,
     ...(words ? { words } : {}),
   };
 }

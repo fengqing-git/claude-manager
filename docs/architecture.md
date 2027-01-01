@@ -1,11 +1,11 @@
 # 架構總覽
 
-Claude Manager 讓一台 Mac 或 Windows 電腦同時使用多個 AI 程式設計帳號，每個帳號裡可以執行 Claude Code、Codex，或兩個都有。每個帳號（程式內稱 instance）有以下獨立環境：
+Claude Manager 讓一台 Mac 或 Windows 電腦同時使用多個 AI 程式設計帳號，每個帳號裡可以執行 Claude Code、Codex、Antigravity，一個或幾個都行。每個帳號（程式內稱 instance）有以下獨立環境：
 
 - 一台背景常駐的 Debian VM。
 - 一個指定的代理：VM 的所有流量只能經由它出去。單獨的 SOCKS5 由閘道直連；其他協定（HTTP(S)、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard）與經前置節點的 SOCKS5，經 daemon 在這台電腦上啟動的 Xray-core（見 `docs/proxies.md`）。
 - 使用者授權的共用資料夾：在 Mac 上，VM 內的路徑與這台電腦相同；在 Windows 上是 `/mnt/cm-host/<磁碟>/…`。
-- 有哪一家就有哪一家的指令：`claudeN`、`codexN`，可以從任何終端機使用。
+- 有哪一家就有哪一家的指令：`claudeN`、`codexN`、`agyN`，可以從任何終端機使用。
 - 一個瀏覽器：帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock／工作列），見 `docs/browser.md`。
 
 ## 程序模型
@@ -22,7 +22,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | 程序 | 角色 |
 |---|---|
 | `cm-daemon` | 唯一的狀態擁有者：設定資料庫、帳號狀態、VM、網路閘道，以及 Claude Manager 的登入與帳號登記（唯一和帳號伺服器說話的程序，見 `docs/membership.md`）、團隊納管帳號的狀態回報（`docs/monitoring.md`）。由 GUI 或 CLI 依需要自動啟動，以檔案鎖保證只有一個。 |
-| `cm`／`claudeN`／`codexN` | 命令列客戶端。`claudeN` 與 `codexN` 是指向 `cm` 的 symlink，依 argv[0] 判斷要用哪個帳號、開哪一家的程式。 |
+| `cm`／`claudeN`／`codexN`／`agyN` | 命令列客戶端。`claudeN`、`codexN`、`agyN` 是指向 `cm` 的 symlink，依 argv[0] 判斷要用哪個帳號、開哪一家的程式。 |
 | App（Tauri） | 圖形客戶端。關閉視窗不影響 daemon 或執行中的 VM。 |
 | `cm-vmhelper` | 每台 VM 一個：在沙箱裡啟動 QEMU、提供共用資料夾（virtio-fs）。控制通道一斷就停 QEMU 並結束（fail-closed）。Windows 改由 `cm-runtime-service` 啟動 QEMU。 |
 | `cm-plugin-host` | 每個執行中的 WebAssembly 插件一個：在作業系統的沙箱裡用 Wasmtime 執行插件，經標準輸入輸出與 daemon 講插件通道（`docs/plugin-host.md`）。 |
@@ -62,7 +62,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `cm-crew-news` | 把駕駛員對話裡的 `[Crew update]` 讀回一則則消息，讓手機用使用者的語言顯示；和 App 照同一份 `newsLines.json`，也放著兩邊共用的指令風險提示規則 `command_risk.json`（`docs/crew.md`） |
 | `cm-remote` | 手機遙控兩端共用的部分（不做 I/O）：配對、端對端加密的工作階段、手機的 API、推播內容的加密（`docs/daemon-chat/remote.md`） |
 | `cm-daemon` | 背景服務本體 |
-| `cm-cli` | `cm`、`claudeN` 與 `codexN` |
+| `cm-cli` | `cm`、`claudeN`、`codexN` 與 `agyN` |
 | `cm-plugin-channel` | daemon 與插件程序之間的通道：框架、訊息與保留給官方插件的名稱 |
 | `cm-plugin-host` | 插件執行程式：載入預先編譯的元件、宿主函式、上限與沙箱 |
 | `cm-plugin-cli` | `cm-plugin`：插件的檢查、建置與打包 |
@@ -125,12 +125,12 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 
 ## 主要流程
 
-### `claude1` 與 `codex1`
+### `claude1`、`codex1` 與 `agy1`
 
 1. `cm` 連上 daemon；daemon 不在就自動啟動它。
 2. 確認目前資料夾已分享給該帳號。尚未分享時：互動終端會詢問，非互動情境直接報錯。
 3. VM 沒開就開機，並在 stderr 顯示開機階段。
-4. 透過 SSH PTY，在 VM 內相同的路徑執行 `claude`，`codex1` 則是 `codex`（先等什麼見 `docs/codex.md`〈終端機裡的 `codex`〉）。
+4. 透過 SSH PTY，在 VM 內相同的路徑執行 `claude`，`codex1` 則是 `codex`（先等什麼見 `docs/codex.md`〈終端機裡的 `codex`〉），`agy1` 是 `agy`（見 `docs/agy.md`〈同一段對話只開在一個地方〉）。
 5. 原樣轉送按鍵、輸出、視窗大小與離開碼。只有兩種輸出序列會在主機端先被挑出：登入連結（OSC 7701，見下方「登入」）與剪貼簿寫入（OSC 52）。
 
 ### 從 Linux 拷貝
@@ -185,6 +185,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `docs/crew.md` | 協作：專案、成員、目標、任務、駕駛員對話 |
 | `docs/delegation.md` | 協作的底層：自動共用資料夾、這台電腦上的 agent、額度、這台電腦的資源 |
 | `docs/codex.md` | 帳號裡的 Codex：登入、模型與額度、加入與移除，一段對話是哪一家、由誰來跑，對話用得到的工具，跟著官方換版本，離線試驗台，還沒有的部分 |
+| `docs/agy.md` | 帳號裡的 Antigravity（`agy`）：程式從哪裡來、在 Linux 裡的檔案、狀態與登入、額度、移除、對話與歷史、我們的外掛與工具、帳號副本，離線試驗台 |
 | `docs/netstack.md` | 網路閘道規格 |
 | `docs/vm.md` | VM、helper、映像、seed、guest 存取、共用資料夾 |
 | `docs/mcp.md` | 主機的 MCP 伺服器：探索、route、Linux 裡的橋接、安全 |

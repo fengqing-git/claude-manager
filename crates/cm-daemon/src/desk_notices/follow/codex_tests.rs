@@ -20,6 +20,7 @@ fn signed_in() -> CodexSignIn {
         email: Some("zoe@example.com".to_owned()),
         plan: Some("plus".to_owned()),
         is_key: false,
+        is_own_service: false,
     }
 }
 

@@ -45,6 +45,7 @@ pub fn patience() -> Duration {
     (START_TOOK.get() * 5).clamp(WAIT, LONGEST_WAIT)
 }
 
+pub mod agy;
 pub mod backup;
 pub mod codex;
 pub mod codex_chats;
@@ -380,6 +381,7 @@ pub async fn create_instance(client: &Client, name: &str, proxy: Option<ProxyId>
             claude_version: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
         })
         .await
         .unwrap()

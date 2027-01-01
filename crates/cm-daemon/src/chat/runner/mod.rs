@@ -4,6 +4,7 @@
 //! how the roles fare), the engine's timers, the screen's next reading and the worktree's next
 //! question. Nothing it does holds up the keepers of the host's programs.
 
+mod account_copy;
 mod account_switch;
 mod apply;
 mod breakage;
@@ -83,6 +84,8 @@ pub(crate) struct Runner {
     pub(crate) lead_start: Option<lead_start::LeadStart>,
     /// Claude Code's question about a conversation another account started (`docs/cross-account.md`).
     pub(crate) account_switch: Option<account_switch::AccountSwitch>,
+    /// The copy it may go on in for another account then.
+    pub(crate) copy_watch: account_copy::CopyWatch,
     /// How a `claude` that has not begun is looked at.
     pub(crate) start_prompt: start_prompt::StartPrompt,
     /// What the bridge said once ready, which every `claude` of this conversation starts with.
@@ -118,6 +121,8 @@ pub(crate) struct Runner {
     pub(crate) effort: Option<String>,
     pub(crate) first_words: Option<String>,
     pub(crate) cli_title: Option<String>,
+    /// The person gave it that one in Claude Code.
+    pub(crate) is_cli_title_custom: bool,
     pub(crate) ended: Option<cm_proto::chat::ChatEndReason>,
     /// The desktop's revision when it was last said to have changed, and whether its `claude`
     /// lacked its tools then.
@@ -172,6 +177,7 @@ impl Runner {
         self.apply(first).await;
         self.note_interrupted().await;
         self.restore_queue().await;
+        self.carry_copies();
         match given_up {
             Some(cause) => self.park(cause).await,
             None if self.bridge_at.is_none() => self.open_bridge().await,
@@ -204,6 +210,7 @@ impl Runner {
                 () = sleep_until(lead_due) => self.look_at_lead_start().await,
                 () = sleep_until(start_due) => self.look_at_start_prompt().await,
                 () = sleep_until(switch_due) => self.look_at_account_switch(),
+                news = self.copy_watch.news() => self.on_copy_news(news).await,
                 () = self.offered.changed() => {
                     self.offer_models();
                     self.drain().await;

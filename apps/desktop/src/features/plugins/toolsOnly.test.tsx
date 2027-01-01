@@ -8,7 +8,8 @@ import { ids } from '@/ipc/mock/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { InstalledPlugins } from './installed/InstalledPlugins';
 
-const NOTE = '在 Codex 的對話裡，插件只有工具能用；技能和斜線指令只在 Claude 的對話裡有。';
+const NOTE =
+  '在 Codex 和 Antigravity 的對話裡，插件只有工具能用；技能和斜線指令只在 Claude 的對話裡有。';
 
 /** Personal has Codex beside Claude; the other accounts have Claude alone. */
 async function connect() {

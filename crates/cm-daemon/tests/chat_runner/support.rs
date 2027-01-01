@@ -120,6 +120,7 @@ impl Run {
                 bridge.to_str().unwrap().into(),
             ],
             lead: None,
+            is_members: false,
             plugin: None,
             tells_trust: false,
         };

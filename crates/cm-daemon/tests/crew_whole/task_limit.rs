@@ -5,12 +5,13 @@ use std::time::Duration;
 
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    ChatRecord, CrewTaskState, InstancePatch, NewChatHost, TaskLimitChange, UpdateInstance, method,
+    ChatRecord, CrewTaskState, Event, InstancePatch, NewChatHost, TaskLimitChange, UpdateInstance,
+    method,
 };
 use serde_json::{Value, json};
 
 use crate::account_codex::{led, page};
-use crate::common::{codex as accounts, share};
+use crate::common::{codex as accounts, next_event, share};
 use crate::crew_chat::{hello, took, turn_end};
 use crate::interruptions::{CONTINUE, working};
 use crate::support::{PATIENCE, Whole, report};
@@ -31,7 +32,7 @@ async fn set_limit(whole: &Whole, limit: TaskLimitChange) {
 
 /// The person has the Claude of a new conversation of their own on Lucky start a sub-session;
 /// what its plugin is answered.
-async fn asks_for_a_sub_session(whole: &Whole) -> Value {
+pub async fn asks_for_a_sub_session(whole: &Whole) -> Value {
     let window = accounts::window(&whole.daemon).await;
     let tab = NewChatHost {
         instance: whole.lucky.to_string(),
@@ -44,7 +45,15 @@ async fn asks_for_a_sub_session(whole: &Whole) -> Value {
         "instance": whole.lucky, "folder": whole.repo, "key": host, "text": "", "host": host,
     });
     let start = serde_json::from_value(start).unwrap();
-    window.call::<method::ChatStart>(start).await.unwrap();
+    let mut events = window.subscribe(None).await.unwrap();
+    let started = window.call::<method::ChatStart>(start).await.unwrap();
+    // It is listed once the daemon follows it. The person's message goes unheard before that,
+    // and the sub-session's card then waits for a click.
+    next_event(
+        &mut events,
+        |event| matches!(event, Event::ChatListChanged(listed) if listed.entry.chat == started.chat),
+    )
+    .await;
     let chat = whole.runners.conversation(&host).unwrap();
     chat.lines(hello());
     chat.lines(took("own", "Have a sub-session fix CI."));

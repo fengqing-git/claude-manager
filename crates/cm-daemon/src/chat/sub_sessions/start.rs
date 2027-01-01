@@ -15,6 +15,7 @@ use cm_chat::conversation::OwnCard;
 use cm_chat::translate::starting;
 use cm_chat::wire::{BridgeCommand, BridgeMessage};
 use cm_chat_proto::{ChatNeed, ItemBody, PermissionModeId, SubSessionRefusal, Timestamp};
+use cm_chat_screen::api_key_prompt;
 use cm_model::Provider;
 use cm_proto::ChatRecord;
 use cm_proto::chat::desktop::DesktopWorktreeBase;
@@ -31,6 +32,7 @@ use crate::chat::runner::config::{LaunchChoice, LaunchStart, WorktreeBase, Workt
 use crate::chat::runners::{RunnerConfig, RunnerStatus};
 use crate::chat::service::{ChatService, Live};
 use crate::chat::worktree_paths::guest_folder;
+use crate::providers::traits;
 
 /// What a host's record holds while it is the daemon's own for a sub-session; a window of the
 /// app that takes it up as a tab writes its own over it.
@@ -70,7 +72,8 @@ pub(super) async fn take(
     };
     let checked = check(&service, live, &request).await;
     let starts = caps(census_of(&service, live).await.limit).starts;
-    let is_top = live.runner.status().borrow().parent.is_none();
+    let own = live.runner.status().borrow().clone();
+    let is_top = family::parent_session(&service, live, &own).is_none();
     let decided = {
         let mut state = rules.lock();
         if !state.asked.contains_key(&key) {
@@ -212,14 +215,18 @@ pub(super) fn wait_of(now: &RunnerStatus) -> TurnOutcome {
             prompt: Some(prompt),
             ..
         }) if prompt.title.is_empty() => TurnOutcome::Stuck,
+        Some(ChatNeed::Terminal {
+            prompt: Some(prompt),
+            ..
+        }) if prompt.title == api_key_prompt::QUESTION => TurnOutcome::AsksKey,
         _ => TurnOutcome::Waiting,
     }
 }
 
-/// Whether one with `child` is told to a conversation with `parent` only once it runs. With Claude
-/// for both it is at once: its id is known, and a start that fails has a terminal to go on in.
+/// Whether one with `child` is told to a conversation with `parent` only once it runs. Where both
+/// run in a terminal it is at once: a start that fails has one to go on in.
 fn is_waited_for(parent: Provider, child: Provider) -> bool {
-    !(parent.is_claude() && child.is_claude())
+    !(traits(parent).runs_in_terminal && traits(child).runs_in_terminal)
 }
 
 /// The start of request `bridge` is carried out: its card in `live` says so, for nobody to answer
@@ -243,35 +250,40 @@ async fn tell_starting(live: &Live, bridge: &str) {
 /// what is returned, or ended without that. One that takes its time may still come up: how it ends
 /// is told like any other's.
 async fn up(child: &Live) -> Result<bool, Refused> {
-    let provider = child.host.provider;
+    let ended = |code| {
+        let error = child.host.bridge_failure();
+        Refused::of_end(child.host.provider, code).as_told(error.as_ref())
+    };
     let mut status = child.runner.status();
     let settled = status.wait_for(|now| {
         let is_up = now.is_linked && !child.is_stand_in(&now.chat);
         now.ended.is_some() || is_up || waits_to_begin(now)
     });
     match tokio::time::timeout(UP_WAIT, settled).await {
-        Ok(Ok(now)) if now.ended.is_some() => Err(Refused::of_end(provider, now.refused)),
+        Ok(Ok(now)) if now.ended.is_some() => Err(ended(now.refused)),
         Ok(Ok(now)) => Ok(waits_to_begin(&now)),
         Err(_) => Ok(false),
         // Its runner is gone.
-        Ok(Err(_)) => Err(Refused::of_end(provider, None)),
+        Ok(Err(_)) => Err(ended(None)),
     }
 }
 
 /// Keeps `child` as a sub-session of the conversation `parent` stands for, under the id it goes
 /// by, which is returned: once it has one of its own where that is a stand-in's yet.
-async fn link(
+pub(super) async fn link(
     rules: &SubSessions,
     service: &ChatService,
     child: &Arc<Live>,
     parent: &RunnerStatus,
     title: &str,
 ) -> String {
-    let now = child.runner.status().borrow().clone();
-    let (chat, parent) = (now.chat.clone(), &parent.chat.session);
+    let now = child.answered_by();
+    // It may have gone on in another session since it asked.
+    let parent = family::session_now(service, child.host.instance, &parent.chat.session);
+    let chat = now.chat.clone();
     if child.is_stand_in(&chat) {
         let unlinked = Unlinked {
-            parent: parent.clone(),
+            parent,
             title: title.to_owned(),
         };
         let mut state = rules.lock();
@@ -284,7 +296,7 @@ async fn link(
     } else {
         let archive = &service.surroundings.archive;
         archive
-            .link(child.host.instance, &chat.session, parent, title)
+            .link(child.host.instance, &chat.session, &parent, title)
             .await;
     }
     chat.session
@@ -359,8 +371,7 @@ async fn launch(
         worktree,
         ..LaunchChoice::default()
     };
-    // The engines are Claude Code's.
-    if provider.is_claude() {
+    if traits(provider).has_two_sign_ins {
         let (instance, session) = (live.host.instance, &parent.chat.session);
         choice.engine = service.engine_of(instance, session).await;
         choice.last_engine = service.last_engine_of(instance, session).await;
@@ -405,7 +416,7 @@ async fn open(
     );
     config.parent = Some(parent.chat.session.clone());
     config.is_sub_session = true;
-    config.tells_trust = provider.is_claude() && provider != own;
+    config.tells_trust = traits(provider).runs_in_terminal && provider != own;
     config.title.clone_from(&request.title);
     config.recovery = service.recovery();
     let start = OwnedStart {

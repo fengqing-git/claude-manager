@@ -8,10 +8,12 @@
 use std::time::Duration;
 
 use cm_chat::translate::{MAX_SUB_SESSION_TASK_CHARS, named_agent, title_line};
-use cm_chat_proto::REPORT_HEAD;
+use cm_chat_proto::{REPORT_HEAD, Timestamp};
 use cm_model::Provider;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::providers::traits;
 
 /// Sub-sessions one conversation may have open at once, on automatic.
 pub(crate) const MAX_CHILDREN: usize = 8;
@@ -234,9 +236,10 @@ fn quoted(text: &str) -> String {
 /// How a sub-session's turn ended. Of one with another agent alone: `ByPerson`, they stopped it;
 /// `Cut`: it was closed in the middle of it; `Closed`: it is closed, and what the person let go
 /// waits for it. `Waiting`: it waits for the person in its terminal before its task can go in;
-/// `Stuck`: it stays there and nobody here can tell why; `Unstarted`: it ended before its task
-/// could go in; `Plain` and `PlainUnstarted`: it could no longer run here, after or before its
-/// task went in; `Gone` and `GoneUnstarted`: the same of one with no terminal to go on in.
+/// `AsksKey`: the same, where it asks whether to work with the API key that is set; `Stuck`: it
+/// stays there and nobody here can tell why; `Unstarted`: it ended before its task could go in;
+/// `Plain` and `PlainUnstarted`: it could no longer run here, after or before its task went in;
+/// `Gone` and `GoneUnstarted`: the same of one with no terminal to go on in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum TurnOutcome {
@@ -248,6 +251,7 @@ pub(crate) enum TurnOutcome {
     Cut,
     Closed,
     Waiting,
+    AsksKey,
     Stuck,
     Unstarted,
     Plain,
@@ -260,11 +264,11 @@ impl TurnOutcome {
     /// The outcome of a sub-session with `provider` that can no longer run here; `has_said`: its
     /// task went in.
     pub(crate) fn of_failure(provider: Provider, has_said: bool) -> Self {
-        match (provider, has_said) {
-            (Provider::Claude, true) => Self::Plain,
-            (Provider::Claude, false) => Self::PlainUnstarted,
-            (Provider::Codex, true) => Self::Gone,
-            (Provider::Codex, false) => Self::GoneUnstarted,
+        match (traits(provider).runs_in_terminal, has_said) {
+            (true, true) => Self::Plain,
+            (true, false) => Self::PlainUnstarted,
+            (false, true) => Self::Gone,
+            (false, false) => Self::GoneUnstarted,
         }
     }
 
@@ -295,6 +299,11 @@ impl TurnOutcome {
                 "waits for the person and has not begun: Claude Code asks in its terminal whether \
                  to trust the folder. Tell them to open it and answer there; its task then goes \
                  in by itself"
+            }
+            Self::AsksKey => {
+                "waits for the person and has not begun: Claude Code asks in its terminal whether \
+                 to use the API key that is set for it. Tell them to open it and answer there; \
+                 its task then goes in by itself"
             }
             Self::Stuck => {
                 "has not begun and stays in its terminal, at something Claude Manager cannot \
@@ -337,6 +346,9 @@ pub(crate) struct Report {
     /// Whose agent it is with, where that is not its parent's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) agent: Option<Provider>,
+    /// When it was made, each in turn as the turns end; none in one kept by an app that noted none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) at: Option<Timestamp>,
 }
 
 /// One message for every report waiting: each sub-session's last word, quoted.

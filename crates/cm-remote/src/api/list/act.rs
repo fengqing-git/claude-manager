@@ -131,6 +131,7 @@ impl StartInProject {
         StartChat {
             engine: None,
             provider: self.provider,
+            trusts_folder: false,
             instance: self.account,
             folder,
             key: self.key,

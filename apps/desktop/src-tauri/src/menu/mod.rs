@@ -86,6 +86,7 @@ fn new_tab(provider: Provider) -> Label {
     match provider {
         Provider::Claude => Label::NewClaudeTab,
         Provider::Codex => Label::NewCodexTab,
+        Provider::Antigravity => Label::NewAntigravityTab,
     }
 }
 

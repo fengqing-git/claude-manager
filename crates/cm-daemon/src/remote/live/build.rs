@@ -6,8 +6,7 @@
 
 use std::collections::HashMap;
 
-use cm_chat_proto::Provider;
-use cm_remote::api::{Method, PhoneCapabilities, PhoneCapability, SeenDigest};
+use cm_remote::api::{KnownProviders, Method, PhoneCapabilities, PhoneCapability, SeenDigest};
 use cm_remote::live::{
     LIVE_ACT_ALLOW, LIVE_ACT_DENY, LIVE_VERSION, LiveAnswer, LiveItem, LiveItemState, LiveNeed,
     LiveNeedKind, LiveStep, LiveSummary, MAX_LIVE_ITEMS, MAX_LIVE_QUESTION_LEN,
@@ -22,27 +21,16 @@ use crate::remote::push::allow;
 pub(crate) struct PhoneView {
     pub(crate) language: Language,
     pub(crate) is_detailed: bool,
-    /// Its app can do `codex`: it hears of every account.
-    pub(crate) knows_codex: bool,
+    /// Whose agents its app can name, and so which accounts it hears of.
+    pub(crate) known: KnownProviders,
     pub(crate) capabilities: PhoneCapabilities,
     /// The notifications it was sent of what needs the person, by collapse tag.
     pub(crate) cards: HashMap<String, PushMessage>,
 }
 
-impl PhoneView {
-    /// Whose the phone is told something of `provider`'s is.
-    fn told(&self, provider: Provider) -> Provider {
-        if self.knows_codex {
-            provider
-        } else {
-            Provider::default()
-        }
-    }
-}
-
 /// The summary for `view`'s phone, fitted; its time is set as it is sealed.
 pub(crate) fn summarize(inputs: &LiveInputs, view: &PhoneView) -> LiveSummary {
-    let inputs = inputs.told_to(view.knows_codex);
+    let inputs = inputs.told_to(view.known);
     let detailed = view.is_detailed;
     let mut summary = LiveSummary {
         v: LIVE_VERSION,
@@ -63,7 +51,7 @@ pub(crate) fn summarize(inputs: &LiveInputs, view: &PhoneView) -> LiveSummary {
     for (index, item) in inputs.items.iter().take(MAX_LIVE_ITEMS).enumerate() {
         summary.i.push(LiveItem {
             k: item.kind,
-            pv: view.told(item.provider),
+            pv: view.known.told(item.provider),
             s: if item.is_you {
                 LiveItemState::You
             } else {
@@ -101,7 +89,7 @@ fn need(index: usize, item: &LiveInput, view: &PhoneView) -> Option<LiveNeed> {
     let mut said = LiveNeed {
         i: u8::try_from(index).ok()?,
         k: need.kind,
-        pv: view.told(item.provider),
+        pv: view.known.told(item.provider),
         c: need.crew,
         ..LiveNeed::default()
     };
@@ -153,7 +141,7 @@ fn say_command(
     message: Option<&PushMessage>,
     view: &PhoneView,
 ) {
-    said.pv = view.told(command.provider);
+    said.pv = view.known.told(command.provider);
     said.t = Some(command.task.clone());
     if let Some(message) = message.filter(|_| view.is_detailed) {
         said.w = member_of(message);
@@ -236,6 +224,9 @@ fn offer(said: &mut LiveNeed, need: &NeedInput, message: &PushMessage, view: &Ph
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use cm_chat_proto::Provider;
     use cm_remote::api::{NotificationKind, NotificationPrefs};
     use cm_remote::live::{LiveItemKind, LivePhase, LiveStepKind};
     use cm_remote::{ComputerId, PushTarget, PushTrigger};
@@ -282,7 +273,7 @@ mod tests {
         PhoneView {
             language: Language::Traditional,
             is_detailed,
-            knows_codex: false,
+            known: KnownProviders::default(),
             capabilities: PhoneCapabilities::default(),
             cards: HashMap::new(),
         }
@@ -299,27 +290,40 @@ mod tests {
                 (Language::English, "Fix login".to_owned()),
                 (Language::Traditional, "修好登入".to_owned()),
             ])),
-            told_to_all: None,
+            less: BTreeMap::new(),
         }
     }
 
     #[test]
     fn a_phone_that_does_not_hear_of_every_account_is_told_what_is_left() {
         let mut inputs = inputs();
-        inputs.told_to_all = Some(Box::new(LiveInputs {
+        let [claude, codex] = KnownProviders::FEWER;
+        let done = LiveInputs {
             phase: LivePhase::Done,
             name: inputs.name.clone(),
             ..LiveInputs::default()
-        }));
-        let older = summarize(&inputs, &view(true));
-        assert_eq!((older.p, older.i.len()), (LivePhase::Done, 0));
-        assert_eq!((older.o, older.d, older.f), (0, 0, None));
-        let knows_codex = PhoneView {
-            knows_codex: true,
-            ..view(true)
         };
-        let newer = summarize(&inputs, &knows_codex);
-        assert_eq!((newer.p, newer.i.len()), (LivePhase::Run, 3));
+        let one = LiveInputs {
+            phase: LivePhase::Run,
+            items: vec![goal(false)],
+            ..done.clone()
+        };
+        let told = |inputs: &LiveInputs, known| {
+            let view = PhoneView {
+                known,
+                ..view(true)
+            };
+            let summary = summarize(inputs, &view);
+            (summary.p, summary.i.len(), summary.o, summary.d)
+        };
+        let everything = (LivePhase::Run, 3, 2, 4);
+        inputs.less.insert(claude, done);
+        assert_eq!(told(&inputs, claude), (LivePhase::Done, 0, 0, 0));
+        assert_eq!(told(&inputs, codex), everything, "it hears of each account");
+        inputs.less.insert(codex, one);
+        assert_eq!(told(&inputs, claude), (LivePhase::Done, 0, 0, 0));
+        assert_eq!(told(&inputs, codex), (LivePhase::Run, 1, 0, 0));
+        assert_eq!(told(&inputs, KnownProviders::ALL), everything);
     }
 
     #[test]
@@ -349,10 +353,11 @@ mod tests {
     fn what_is_codexs_is_said_to_be_to_a_phone_that_knows_codex() {
         let mut inputs = inputs();
         inputs.items[0].provider = Provider::Codex;
-        for (knows_codex, provider) in [(true, Provider::Codex), (false, Provider::Claude)] {
+        let [claude, codex] = KnownProviders::FEWER;
+        for (known, provider) in [(codex, Provider::Codex), (claude, Provider::Claude)] {
             for is_detailed in [true, false] {
                 let view = PhoneView {
-                    knows_codex,
+                    known,
                     ..view(is_detailed)
                 };
                 let summary = summarize(&inputs, &view);

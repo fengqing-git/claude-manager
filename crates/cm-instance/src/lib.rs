@@ -7,6 +7,7 @@
 mod account;
 mod account_copy;
 mod activity;
+mod agy;
 mod archive_export;
 mod attachments;
 mod boot;
@@ -55,6 +56,7 @@ mod lifecycle;
 mod linux_usage;
 mod local_ssh_keys;
 mod machine;
+mod mcp_connections;
 mod memory_trim;
 mod monitor_hooks;
 mod open_conversations;
@@ -80,14 +82,20 @@ mod upkeep;
 mod usage;
 
 pub use account::{
-    ClaudePlan, CliLogin, EnginePlace, EngineStanding, Engines, PlaceSignIn, SignInOrganization,
-    SignIns, SignedInAccount,
+    ClaudePlan, CliLogin, EnginePlace, EngineStanding, Engines, KeyAnswer, PlaceSignIn, SignInKind,
+    SignInOrganization, SignIns, SignedInAccount,
 };
 pub use account_copy::{preserve_copied_network_identity, recorded_network_mac};
 pub use activity::{ActivityCounts, ActivityGuard};
+pub use agy::{
+    AGY_MCP, AGY_PLUGIN_NAME, AgyCleaned, AgyError, AgyForkUntil, AgyForked, AgyFound, AgyInstall,
+    AgyKept, AgyListed, AgyListing, AgyOpen, AgyOutput, AgyPastKnown, AgyPastRead, AgyPlugin,
+    AgyProject, AgyRemoved, AgyStep, AgyTold, AgyTools, LAUNCHER as AGY_LAUNCHER,
+    server_name as agy_server_name, without_keys as without_agy_keys,
+};
 pub use archive_export::{
-    ExportFound, ExportGate, ExportPhase, ExportProgress, ExportedDisk, clear_worker_leftovers,
-    export_found_damaged_disk, export_space_needed,
+    ExportFound, ExportGate, ExportPhase, ExportProgress, ExportedDisk, WhoseAgy,
+    clear_worker_leftovers, export_found_damaged_disk, export_space_needed,
 };
 pub use attachments::{FOLDER as ATTACHMENTS_FOLDER, space_needed as attachment_space_needed};
 pub use builds::{SHELL_PREFIX as BUILD_SHELL_PREFIX, session_settings as build_guard_settings};

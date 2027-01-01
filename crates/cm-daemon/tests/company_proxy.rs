@@ -186,6 +186,7 @@ async fn refusals(client: &Client, account: &InstanceView, mine: ProxyId) -> Vec
                     claude_version: None,
                     has_claude: true,
                     has_codex: false,
+                    has_antigravity: false,
                 })
                 .await
                 .unwrap_err(),

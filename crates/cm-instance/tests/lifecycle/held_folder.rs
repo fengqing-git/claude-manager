@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use cm_instance::{ExportFound, InstanceError, clear_worker_leftovers};
+use cm_instance::{ExportFound, InstanceError, WhoseAgy, clear_worker_leftovers};
 use tokio_util::sync::CancellationToken;
 
 use crate::boot::of_the_kind_made_now;
@@ -81,7 +81,13 @@ async fn an_export_says_what_went_wrong_though_the_folder_stays() {
     };
     let result = fixture
         .runtime
-        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &refuse)
+        .export_disk_without_sessions(
+            workspace,
+            &CancellationToken::new(),
+            None,
+            WhoseAgy::Ours,
+            &refuse,
+        )
         .await;
 
     assert!(

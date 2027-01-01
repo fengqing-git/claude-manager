@@ -1,0 +1,24 @@
+# What agy runs before each tool (a hook of our plugin). agy lets a tool run whenever a hook ends
+# badly, takes too long or says anything but one JSON object; so whatever goes wrong with
+# `agy-guard.py`, a conversation that plans is still kept from changing things here.
+said=$(cat)
+if answer=$(printf '%s' "$said" | timeout 8 /usr/bin/python3 -IS /usr/local/libexec/cm/agy-guard.py 2>/dev/null) &&
+    [ -n "$answer" ]; then
+    printf '%s' "$answer"
+    exit 0
+fi
+mode=
+case ${CM_AGY_CHAT:-} in
+*[!0-9a-f]* | '') ;;
+*) mode=$(cat "$HOME/.cache/cm/agy-modes/$CM_AGY_CHAT" 2>/dev/null) ;;
+esac
+plans=no
+case $mode in
+*'"mode": "plan"'*) plans=yes ;;
+'') case $said in *'"lastUserInput":"/plan '* | *'"lastUserInput": "/plan '*) plans=yes ;; esac ;;
+esac
+if [ "$plans" = yes ]; then
+    printf '%s' '{"decision": "deny", "reason": "Not done: this conversation is in plan mode, and Claude Manager could not check whether this changes something. Go on with reading and searching, and tell the person that the check of plan mode fails."}'
+else
+    printf '{}'
+fi

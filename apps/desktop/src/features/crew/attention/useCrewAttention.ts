@@ -14,7 +14,7 @@ import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quo
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import { useBoardBrake } from '../board/useBoardBrake';
-import { fullName, problemWords } from '../model/words';
+import { fullName, problemWords, signInHint } from '../model/words';
 import { workerKey } from '../model/workers';
 import { taskDraftKey } from '../task/useTaskSend';
 import { useWorkers } from '../useWorkers';
@@ -109,9 +109,10 @@ export function useCrewAttention(): void {
     );
     for (const worker of watch.current?.changed(workers) ?? []) {
       if (!members.has(workerKey(worker.worker))) continue;
+      const trouble = worker.problem === 'signed_out' ? worker.trouble : undefined;
       showToast({
-        title: problemWords(t, worker.problem, fullName(t, worker)),
-        description: worker.detail,
+        title: problemWords(t, worker.problem, fullName(t, worker), trouble),
+        description: signInHint(t, { trouble }) ?? worker.detail,
         tone: 'warn',
         action: {
           label: t('crew.modes.lineup'),

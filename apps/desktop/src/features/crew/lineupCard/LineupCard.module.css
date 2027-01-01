@@ -225,6 +225,10 @@
   color: var(--crew-text);
 }
 
+.note {
+  padding: 10px 0 12px;
+}
+
 .actions {
   display: flex;
   align-items: center;

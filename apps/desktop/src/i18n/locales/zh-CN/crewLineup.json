@@ -111,6 +111,9 @@
       "long": "名字最多 {max} 个字",
       "taken": "“{name}”已经有了，换个名字吧"
     },
+    "antigravity": {
+      "startsThere": "Antigravity 一开始工作，项目文件夹里别人写好的 hook（会自动运行的命令）和 MCP 工具就会直接启动，不会再问。只在你信任里面的内容时选它。"
+    },
     "editor": {
       "label": "“{name}”的设置",
       "name": "名称",

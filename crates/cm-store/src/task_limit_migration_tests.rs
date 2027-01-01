@@ -75,6 +75,7 @@ fn limits_out_of_range_are_kept_out() {
             disk_location: None,
             has_claude: true,
             has_codex: false,
+            has_antigravity: false,
             created_at: jiff::Timestamp::UNIX_EPOCH,
         })
         .unwrap();

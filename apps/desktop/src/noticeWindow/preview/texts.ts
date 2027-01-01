@@ -12,6 +12,8 @@ type Brief =
   | 'merge'
   | 'done'
   | 'signIn'
+  | 'suspended'
+  | 'keyRefused'
   | 'moved'
   | 'notMoved'
   | 'notStarted'
@@ -90,6 +92,8 @@ const zhCN: SampleTexts = {
     merge: '做好了，等你同意合并',
     done: '要不要把同样的做法用到列表页？',
     signIn: '需要重新登录 Claude',
+    suspended: 'Antigravity 被服务商停用了',
+    keyRefused: 'Antigravity 的密钥不能用',
     moved: '沙箱搬好了',
     notMoved: '沙箱没有搬过去',
     notStarted: '在新位置没能启动',
@@ -141,6 +145,8 @@ const zhTW: SampleTexts = {
     merge: '做好了，等你同意合併',
     done: '要不要把同樣的做法用到列表頁？',
     signIn: '需要重新登入 Claude',
+    suspended: 'Antigravity 被服務商停用了',
+    keyRefused: 'Antigravity 的金鑰不能用',
     moved: '沙箱搬好了',
     notMoved: '沙箱沒有搬過去',
     notStarted: '在新位置沒能啟動',
@@ -196,6 +202,8 @@ const ja: SampleTexts = {
     merge: '完成しました。取り込みの承認を待っています',
     done: '一覧ページにも同じ方法を使いますか？',
     signIn: 'Claude への再サインインが必要です',
+    suspended: 'Antigravity が提供元により利用停止になりました',
+    keyRefused: 'Antigravity のキーが使えません',
     moved: 'サンドボックスの移動が終わりました',
     notMoved: 'サンドボックスを移動できませんでした',
     notStarted: '新しい場所で起動できませんでした',
@@ -251,6 +259,8 @@ const en: SampleTexts = {
     merge: 'is ready to land, once you agree',
     done: 'Do the same for the list page?',
     signIn: 'needs to sign in to Claude again',
+    suspended: 'had Antigravity turned off by its provider',
+    keyRefused: 'needs another key for Antigravity',
     moved: 'finished moving its sandbox',
     notMoved: 'couldn’t move its sandbox',
     notStarted: 'couldn’t start at the new location',

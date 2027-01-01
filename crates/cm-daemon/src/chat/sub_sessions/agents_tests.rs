@@ -64,6 +64,25 @@ fn the_tool_says_whom_a_sub_session_can_be_with_and_whose_this_conversation_is()
 }
 
 #[test]
+fn all_three_are_named_and_each_works_in_a_worktree() {
+    let mut three = agents(Provider::Antigravity, None);
+    three.all.push(Agent {
+        provider: Provider::Antigravity,
+        problem: None,
+        resets_at: None,
+    });
+    let about = three.about().expect("a choice");
+    let begins = "This account has Claude, Codex and Antigravity. A sub-session is with \
+                  Antigravity, as this conversation is, unless agent names another;";
+    assert!(about.starts_with(begins), "{about}");
+    assert!(
+        about.ends_with("never change the same files at once."),
+        "{about}"
+    );
+    assert!(about.chars().count() < 1500);
+}
+
+#[test]
 fn one_that_is_not_signed_in_is_said_so_with_who_can_change_it() {
     let signed_out = agents(Provider::Claude, Some(SubSessionRefusal::SignedOut));
     let words = "This account has Claude and Codex. Codex is not signed in in this account, so no \
@@ -93,6 +112,10 @@ fn whatever_stands_in_the_way_of_an_agent_is_said_with_its_name_within_what_a_pl
             SubSessionRefusal::ServerFailed,
             SubSessionRefusal::NoWorktree,
             SubSessionRefusal::NearLimit,
+            SubSessionRefusal::Suspended,
+            SubSessionRefusal::KeyRefused,
+            SubSessionRefusal::ProviderLimit,
+            SubSessionRefusal::FolderNotTrusted,
         ] {
             for resets_at in [None, at] {
                 let words = problem_words(provider, problem, resets_at).expect("words");
@@ -135,6 +158,7 @@ fn a_codex_that_is_not_set_up_or_not_signed_in_takes_none_and_one_not_read_yet_m
         email: None,
         plan: None,
         is_key: true,
+        is_own_service: false,
     };
     for setup in [
         CodexSetup::Waiting,
@@ -157,6 +181,64 @@ fn a_codex_that_is_not_set_up_or_not_signed_in_takes_none_and_one_not_read_yet_m
     for sign_in in [signed_in(), CodexSignIn::Unread, CodexSignIn::Unknown] {
         assert_eq!(codex_problem(&status(CodexSetup::Ready, sign_in)), None);
     }
+}
+
+#[test]
+fn an_agent_kept_the_general_way_takes_none_while_its_status_says_so() {
+    let at = "2026-12-26T00:00:00Z".parse().expect("a time");
+    let words = || "no".to_owned();
+    let of = |setup, sign_in, problem| {
+        provider_problem(&ProviderStatus {
+            setup,
+            sign_in,
+            problem,
+            ..ProviderStatus::unread(Provider::Antigravity)
+        })
+    };
+    let with_key = || ProviderSignIn::ApiKey { host: None };
+    let failed = ApiError::new(ErrorCode::ProviderNotInstalled, "no room");
+    for setup in [
+        ProviderSetup::Waiting,
+        ProviderSetup::Installing { percent: Some(40) },
+        ProviderSetup::Failed { error: failed },
+    ] {
+        let found = of(setup, with_key(), None);
+        assert_eq!(found, Some(SubSessionRefusal::NotInstalled));
+    }
+    for sign_in in [
+        ProviderSignIn::SignedOut,
+        ProviderSignIn::LeftBehind,
+        ProviderSignIn::Ended { email: None },
+    ] {
+        let found = of(ProviderSetup::Ready, sign_in, None);
+        assert_eq!(found, Some(SubSessionRefusal::SignedOut));
+    }
+    let suspended = ProviderProblem::Suspended {
+        words: words(),
+        appeal_page: None,
+        at,
+    };
+    let refused = ProviderProblem::KeyRefused { words: words(), at };
+    for (problem, refusal) in [
+        (None, None),
+        (Some(ProviderProblem::Unknown), None),
+        (Some(suspended), Some(SubSessionRefusal::Suspended)),
+        (Some(refused), Some(SubSessionRefusal::KeyRefused)),
+    ] {
+        assert_eq!(of(ProviderSetup::Ready, with_key(), problem), refusal);
+    }
+    // What was not read yet is no reason.
+    for sign_in in [ProviderSignIn::Unread, ProviderSignIn::Unknown] {
+        assert_eq!(of(ProviderSetup::Unknown, sign_in, None), None);
+    }
+}
+
+#[test]
+fn an_agent_with_no_room_says_how_many_it_runs() {
+    let one = full_words(Provider::Antigravity, 1);
+    assert!(one.contains("at most 1 conversation at once"), "{one}");
+    let two = full_words(Provider::Antigravity, 2);
+    assert!(two.contains("at most 2 conversations at once"), "{two}");
 }
 
 #[test]

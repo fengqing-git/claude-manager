@@ -6,7 +6,9 @@ use std::os::fd::AsFd;
 
 use cm_client::Session;
 use cm_model::{Provider, Slot, parse_command};
-use cm_proto::{ApiError, AttachParams, ErrorCode, Program, TerminalEnv, TtyRequest, provider};
+use cm_proto::{
+    ApiError, AttachParams, AttachTerminal, ErrorCode, Program, TerminalEnv, TtyRequest, provider,
+};
 
 use super::{accounts, sharing};
 use crate::app::{App, Failure, MANAGER_ERROR};
@@ -57,6 +59,18 @@ pub(crate) async fn run_shortcut(
         // Found by its number: somebody may have called an account `codex2` before that was a
         // command.
         Provider::Codex => open_codex(app, &slot.to_string(), &name, args, None).await,
+        Provider::Antigravity => {
+            let account = accounts::get(app, &slot.to_string()).await?.instance;
+            provider::require(&account, provider)?;
+            run(
+                app,
+                &account.id.to_string(),
+                &name,
+                Program::agy(args),
+                None,
+            )
+            .await
+        }
     }
 }
 
@@ -104,25 +118,49 @@ async fn run(
         clipboard: use_tty && clipboard::is_available(),
         sub_session: false,
     };
-    let session = open(app, params).await?;
-    app.use_language(session.welcome().language);
-    relay::run(app.texts(), session, name, use_tty, paste_images).await
+    let mut stops_work = false;
+    loop {
+        let session = open(app, params.clone(), &mut stops_work).await?;
+        app.use_language(session.welcome().language);
+        let ended = relay::run(app.texts(), session, name, use_tty, paste_images).await;
+        match ended {
+            // It began while the account started, and the program did not.
+            Err(Failure::Api(error)) if can_ask() && !stops_work && is_at_work(&error) => {
+                stops_work = ask_to_stop(app, &mut ScratchLines::default())?;
+            }
+            ended => return ended,
+        }
+    }
 }
 
 /// Opens the session; when the folder is not shared, offers to share it (in a terminal) or
-/// explains how to. Questions answered on the way are taken off the screen once it opens.
-async fn open(app: &mut App, params: AttachParams) -> Result<Session, Failure> {
-    let can_ask = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+/// explains how to. What the app is at work on in the conversation that the program goes on with
+/// ends only after a question, or with `stops_work`. Those answered on the way are taken off the
+/// screen once it opens.
+async fn open(
+    app: &mut App,
+    params: AttachParams,
+    stops_work: &mut bool,
+) -> Result<Session, Failure> {
+    let can_ask = can_ask();
     let mut has_shared = false;
     let mut scratch = ScratchLines::default();
     loop {
-        let error = match cm_client::attach(app.options(), params.clone()).await {
+        let asked = AttachTerminal {
+            stops_work: *stops_work,
+            ..AttachTerminal::from(params.clone())
+        };
+        let error = match cm_client::attach(app.options(), asked).await {
             Ok(session) => {
                 scratch.clear();
                 return Ok(session);
             }
             Err(error) if error.code == ErrorCode::FolderNotShared && !has_shared => {
                 called_as_opened(error, &params.program)
+            }
+            Err(error) if can_ask && !*stops_work && is_at_work(&error) => {
+                *stops_work = ask_to_stop(app, &mut scratch)?;
+                continue;
             }
             Err(error) => return Err(error.into()),
         };
@@ -169,6 +207,29 @@ async fn open(app: &mut App, params: AttachParams) -> Result<Session, Failure> {
         .await?;
         has_shared = true;
     }
+}
+
+fn can_ask() -> bool {
+    std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
+}
+
+/// True once the person agreed that what the app has at work in the conversation ends.
+fn ask_to_stop(app: &App, scratch: &mut ScratchLines) -> Result<bool, Failure> {
+    let name = Provider::Antigravity.name();
+    let question = app
+        .texts()
+        .format("conversation.at_work_prompt", &[("name", &name)]);
+    let agreed = scratch.confirm(&question, false);
+    if agreed.map_err(|error| Failure::Message(error.to_string()))? {
+        Ok(true)
+    } else {
+        Err(Failure::Exit(MANAGER_ERROR))
+    }
+}
+
+/// Whether the app has work under way in the conversation, which may end for the terminal.
+fn is_at_work(error: &ApiError) -> bool {
+    error.code == ErrorCode::ConversationInUse && error.param("atWork") == Some("true")
 }
 
 /// `error` with the account called by the command that opens `program` in it: `codex1` where it

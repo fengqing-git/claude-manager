@@ -1,9 +1,11 @@
 //! A card on one line, in the app's language: who, and what about them.
 
+use cm_chat_proto::ProviderTrouble;
 use cm_model::{Language, Provider};
 use cm_proto::{
     CrewDueStage, CrewInboxKind, CrewProblem, DeskNotice, DeskNoticeBody, DeskNoticeBrief,
     DeskNoticeGroup, DeskNoticeOpenFor, DeskNoticeReminder, DeskNoticeSource,
+    MAX_DESK_NOTICE_WHAT_CHARS,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -139,6 +141,7 @@ fn says_nothing_private(body: &DeskNoticeBody) -> bool {
     matches!(
         body,
         DeskNoticeBody::SignInNeeded { .. }
+            | DeskNoticeBody::ProviderStopped { .. }
             | DeskNoticeBody::QuotaReached { .. }
             | DeskNoticeBody::QuotaReachedUndated { .. }
             | DeskNoticeBody::QuotaRestored { .. }
@@ -285,6 +288,9 @@ fn what(notice: &DeskNotice, language: Language) -> String {
         .to_owned(),
         DeskNoticeBody::ChatFailed { text } => with(FAILED, text.as_deref()),
         DeskNoticeBody::SignInNeeded { provider, .. } => naming(*provider, SIGN_IN_TO, language),
+        DeskNoticeBody::ProviderStopped { provider, problem } => {
+            naming(*provider, stopped(*problem), language)
+        }
         DeskNoticeBody::MemberDown {
             provider: Some(provider),
             problem,
@@ -327,7 +333,14 @@ fn what(notice: &DeskNotice, language: Language) -> String {
                     format!("{restored}。{count} 件のメッセージはまだ送信していません")
                 }
                 (Some(1), Language::En) => format!("{restored}. 1 message unsent"),
-                (Some(count), Language::En) => format!("{restored}. {count} messages unsent"),
+                (Some(count), Language::En) => {
+                    let whole = format!("{restored}. {count} messages unsent");
+                    if whole.chars().count() <= MAX_DESK_NOTICE_WHAT_CHARS {
+                        whole
+                    } else {
+                        format!("{restored}. {count} unsent")
+                    }
+                }
             }
         }
         DeskNoticeBody::QuotaNearlyFull {
@@ -362,8 +375,9 @@ fn window_of(provider: Option<Provider>, name: &str) -> quota_words::Window<'_> 
 
 /// What became of the limit on `window`, as the phones' notifications say it.
 fn limit(window: quota_words::Window<'_>, event: AlertEvent, language: Language) -> String {
-    let zone = TimeZone::system();
-    quota_words::line(window, event, of_push(language), Timestamp::now(), &zone)
+    let (now, zone) = (Timestamp::now(), TimeZone::system());
+    let most = MAX_DESK_NOTICE_WHAT_CHARS;
+    quota_words::line_within(most, window, event, of_push(language), now, &zone)
 }
 
 /// What is said of a limit, as one of the account's second sign-in.
@@ -535,6 +549,31 @@ fn waits(what: CrewInboxKind) -> Words {
             "proposes a rule",
         ],
         _ => NEEDS_YOU,
+    }
+}
+
+/// Why whoever `{name}` is of lets it work no more.
+fn stopped(problem: ProviderTrouble) -> Words {
+    match problem {
+        ProviderTrouble::Suspended => [
+            "{name} 被服務商停用了",
+            "{name} 被服务商停用了",
+            "{name} が提供元により利用停止になりました",
+            "had {name} turned off by its provider",
+        ],
+        ProviderTrouble::KeyRefused => [
+            "{name} 的金鑰不能用",
+            "{name} 的密钥不能用",
+            "{name} のキーが使えません",
+            "needs another key for {name}",
+        ],
+        ProviderTrouble::SignedOut | ProviderTrouble::SignInEnded => SIGN_IN_TO,
+        ProviderTrouble::NotInstalled
+        | ProviderTrouble::QuotaReached
+        | ProviderTrouble::SettingsBroken
+        | ProviderTrouble::FolderNotTrusted
+        | ProviderTrouble::Failed
+        | ProviderTrouble::Unknown => trouble_of(None),
     }
 }
 

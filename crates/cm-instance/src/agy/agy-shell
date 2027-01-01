@@ -1,0 +1,21 @@
+# bash reads this before each command that agy runs: `agy-launcher` says so (BASH_ENV), and agy
+# runs every one as `bash -c`. The shell goes into cm-commands.slice, where Claude's commands are
+# too (builds/claude-shell): that caps what they all use together, so a build that wants more
+# than there is ends by itself, and agy and Claude, which are not in there, go on. It stays the
+# same process with the same parent. Without the user's service manager the command runs as it is.
+if [ -n "${CM_AGY_BASH_ENV:-}" ]; then
+    # Somebody's own, which the shell that runs the command reads.
+    BASH_ENV=$CM_AGY_BASH_ENV
+else
+    unset BASH_ENV
+fi
+unset CM_AGY_BASH_ENV
+if [ -n "${BASH_EXECUTION_STRING:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] &&
+    [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && command -v systemd-run >/dev/null 2>&1; then
+    exec systemd-run --user --scope --quiet --collect --property=OOMPolicy=continue \
+        --slice=cm-commands.slice -- \
+        "$BASH" -c "$BASH_EXECUTION_STRING" "$0" "$@"
+fi
+if [ -n "${BASH_ENV:-}" ] && [ -r "$BASH_ENV" ]; then
+    . "$BASH_ENV"
+fi

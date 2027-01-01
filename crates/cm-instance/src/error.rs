@@ -54,6 +54,17 @@ pub enum InstanceError {
     #[error("Codex keeps its sign-in in the account's keyring")]
     CodexSignInInKeyring,
 
+    /// The export's gate was not content to leave behind this many worktrees agy made.
+    #[error("a copy leaves {0} of agy's worktrees behind")]
+    AgyWorktreesLeftOut(u32),
+
+    #[error("agy keeps its sign-in in the account's keyring")]
+    AgySignInInKeyring,
+
+    /// The export's gate was not content to take along the sign-in to somebody's own agy.
+    #[error("a copy takes a sign-in to agy along")]
+    AgySignInGoesAlong,
+
     #[error("this terminal has reached its image limit; open a new tab to continue")]
     ImagePasteLimit,
 
@@ -193,6 +204,10 @@ pub enum InstanceError {
 
     #[error("Codex cannot be used")]
     Codex(#[from] crate::codex::CodexError),
+
+    /// Also when it was not removed.
+    #[error("agy cannot be used")]
+    Agy(#[from] crate::agy::AgyError),
 
     /// It is in Linux still, in part at least; removing it again goes on from there. `is_linked`:
     /// the person's `~/.codex` was to go too, but leads to another folder, so nothing was touched.

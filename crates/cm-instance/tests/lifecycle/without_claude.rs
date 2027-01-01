@@ -201,6 +201,7 @@ async fn what_is_claudes_is_refused() {
             .await
             .err(),
         runtime.sign_out_engine_place(EnginePlace::Own).await.err(),
+        runtime.finish_first_start().await.err(),
         runtime.list_conversations(&[]).await.err(),
         runtime.stop_conversation(SESSION).await.err(),
         runtime.release_conversation(SESSION).await.err(),

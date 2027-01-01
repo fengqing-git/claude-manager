@@ -7,6 +7,7 @@ import { useNow } from '@/lib/useFormat';
 import { Switch } from '@/ui/Switch';
 import { workerWords } from '../../model/words';
 import { accountOf, hasEngines } from '../../model/workers';
+import { AntigravityNote } from '../../people/AntigravityNote';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
 import { WorkerName } from '../../people/WorkerName';
@@ -104,6 +105,7 @@ export function MainPanel({
             engine={engineOf(reference, member.engine)}
           />
         )}
+        <AntigravityNote chosen={[reference]} />
         <QuotaLines worker={worker} agent={agent} />
       </section>
 

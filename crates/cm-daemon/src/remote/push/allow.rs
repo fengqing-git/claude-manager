@@ -75,6 +75,16 @@ pub(crate) fn may_allow(card: &Card) -> bool {
         && !writes_files(tool)
 }
 
+/// Whether a notification may offer 允許 on a card of `provider`'s at all.
+pub(crate) fn may_offer(provider: Provider) -> bool {
+    match provider {
+        Provider::Claude | Provider::Codex => true,
+        // Beside its command its card says what else there is to know of it, such as that it goes
+        // on in the background, and a notification may leave that out.
+        Provider::Antigravity => false,
+    }
+}
+
 /// Takes `command`, which a member asks to run, off `message` where the phone would not show the
 /// whole of it, and 允許 with it: the phone then says that the whole of it is in the app.
 pub(crate) fn settle_command(message: &mut PushMessage, command: &str) {
@@ -92,6 +102,8 @@ pub(crate) fn as_notified(card: &Card, provider: Provider, folder: &str) -> Card
         // Its cards name no folder.
         Provider::Claude => None,
         Provider::Codex => command_in(card, folder),
+        // Nobody has seen yet what its cards say.
+        Provider::Antigravity => None,
     };
     if let (Some(command), CardAsk::Permission { detail, .. }) = (command, &mut said.ask) {
         *detail = Some(command.to_owned());
@@ -106,6 +118,7 @@ pub(crate) fn is_plain(card: &Card, provider: Provider, folder: &str) -> bool {
         // What Claude says of a command only tells what it does.
         Provider::Claude => true,
         Provider::Codex => command_in(card, folder).is_some() && says_nothing_more(card),
+        Provider::Antigravity => false,
     }
 }
 

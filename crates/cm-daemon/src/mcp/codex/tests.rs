@@ -353,7 +353,7 @@ async fn one_the_daemon_runs_has_the_crews_server_without_its_runs_token() {
 
 /// A service that runs no conversation.
 #[cfg(feature = "fake")]
-fn chats(folder: &std::path::Path) -> Arc<crate::chat::ChatService> {
+pub(in crate::mcp) fn chats(folder: &std::path::Path) -> Arc<crate::chat::ChatService> {
     let (_, preferences) = watch::channel(cm_model::Preferences::default());
     let hosts = crate::chat_host::ChatHosts::new(
         &folder.join("chat-data"),

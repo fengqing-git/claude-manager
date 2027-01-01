@@ -16,7 +16,8 @@ use crate::runtime::real::mapping;
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Known {
     setup: CodexSetup,
-    /// Why its service was last found not to start, though Codex is installed.
+    /// Why its service was last found not to start, though Codex is installed, or that it could
+    /// not read its settings.
     trouble: Option<ApiError>,
     pub(super) seen: Seen,
     pub(super) signing_in: Option<CodexSigningIn>,
@@ -66,7 +67,8 @@ impl Known {
         }
     }
 
-    /// Whether its service starts, as `ready` found. Any other failure says nothing of it.
+    /// Whether its service starts, as `ready` found, or can read its settings, as a look did. Any
+    /// other failure says nothing of it.
     pub(super) fn take_ready(&mut self, result: &Result<(), ApiError>) {
         match result {
             Ok(()) => self.trouble = None,
@@ -84,6 +86,9 @@ impl Known {
 
     /// Takes in a look at it. What could not be told now stays as it was.
     pub(super) fn take_found(&mut self, found: Found, at: Timestamp) {
+        if let Some(settings) = &found.settings {
+            self.take_ready(settings);
+        }
         if let Some(sign_in) = found.sign_in {
             self.take_sign_in(sign_in);
         }
@@ -238,6 +243,7 @@ mod tests {
             email: Some(email.into()),
             plan: Some("plus".into()),
             is_key: false,
+            is_own_service: false,
         }
     }
 
@@ -256,6 +262,7 @@ mod tests {
         let mut known = Known::default();
         let whole = Found {
             sign_in: Some(signed_in("zoe@example.com")),
+            settings: None,
             limits: limits(44),
             models: Some(Models {
                 default_model: Some("gpt-5.5".into()),
@@ -275,6 +282,26 @@ mod tests {
     }
 
     #[test]
+    fn settings_it_cannot_read_show_until_a_look_finds_them_mended() {
+        let mut known = Known::default();
+        known.take_install(&ready(), "claude1");
+        known.take_sign_in(signed_in("zoe@example.com"));
+        let error = ApiError::new(ErrorCode::CodexSettingsBroken, "refused");
+        let finds = |settings| Found {
+            settings,
+            ..Found::default()
+        };
+        known.take_found(finds(Some(Err(error.clone()))), Timestamp::UNIX_EPOCH);
+        // Nor does one that did not hear of them end it.
+        known.take_found(finds(None), Timestamp::UNIX_EPOCH);
+        let shown = known.status();
+        assert_eq!(shown.setup, CodexSetup::Failed { error });
+        assert_eq!(shown.sign_in, signed_in("zoe@example.com"));
+        known.take_found(finds(Some(Ok(()))), Timestamp::UNIX_EPOCH);
+        assert_eq!(known.status().setup, CodexSetup::Ready);
+    }
+
+    #[test]
     fn the_quota_goes_with_whoever_it_is_of() {
         let zoe = || signed_in("zoe@example.com");
         let ended = |email: Option<&str>| CodexSignIn::Ended {
@@ -284,6 +311,7 @@ mod tests {
             email: None,
             plan: None,
             is_key: true,
+            is_own_service: false,
         };
         for (now, shown, is_kept) in [
             (zoe(), zoe(), true),
@@ -349,6 +377,7 @@ mod tests {
                 way: CodexSignInWay::Browser,
                 step: step.clone(),
                 started_at: Timestamp::UNIX_EPOCH,
+                goes_elsewhere: false,
             });
             known.take_sign_in(now.clone());
             assert_eq!(known.signing_in.is_some(), is_kept, "{step:?} {now:?}");

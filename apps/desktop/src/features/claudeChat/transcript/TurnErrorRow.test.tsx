@@ -245,13 +245,177 @@ describe('a turn that ended with its sign-in', () => {
   it.each([
     ['the conversation is only read here', { isReadOnly: true }],
     ['more was said since', { isOld: true }],
-    ['it is a key that was refused', { detail: 'Invalid API key · Fix external API key' }],
   ] as const)('leaves it to the terminal while %s', async (_, options) => {
     const { queryClient } = open('cliEnded', options);
     expect(await screen.findByRole('button', { name: '到終端機看' })).toBeVisible();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(signIn()).toBeNull();
     expect(goOn()).toBeNull();
+  });
+
+  const refusedWith = (status: number) =>
+    `Please run /login · API Error: ${status} {"error":{"message":"made up"}}`;
+  const KEY =
+    '金鑰沒有被接受，這一輪沒有做完。請檢查 ~/.claude/settings.json 或環境變數裡的金鑰和閘道網址。';
+  const TOKEN =
+    '長期權杖沒有被接受，這一輪沒有做完。請檢查 ~/.claude/settings.json 或環境變數裡的權杖，過期了就換一個新的。';
+  const FORBIDDEN =
+    '服務拒絕了這次請求，這一輪沒有做完。請檢查 ~/.claude/settings.json 裡的金鑰，也看看那個服務的餘額、權限和支援的地區。';
+  const FORBIDDEN_TOKEN =
+    '服務拒絕了這次請求，這一輪沒有做完。請看看長期權杖的帳號有沒有權限，也看看所在地區是否受支援。';
+  const REGION =
+    '請求被拒絕了，多半是網路所在的地區不受支援，這一輪沒有做完。請檢查這個帳號用的網路或代理。';
+
+  it.each<[MockEngineCase, string, string]>([
+    ['cliApi', refusedWith(401), KEY],
+    ['cliApiBefore', refusedWith(401), KEY],
+    ['cliApi', 'Invalid API key · Fix external API key', KEY],
+    // One in the environment that is not known of yet.
+    ['cliOnly', 'Invalid API key · Fix external API key', KEY],
+    ['cliToken', refusedWith(401), TOKEN],
+    ['cliToken', 'Please run /login · API Error: 401 OAuth token has expired.', TOKEN],
+    ['cliToken', refusedWith(403), FORBIDDEN_TOKEN],
+    ['cliApi', refusedWith(403), FORBIDDEN],
+    ['cliApi', 'API Error: 403 {"error":{"message":"made up"}}', FORBIDDEN],
+  ])(
+    'says where to mend a key that was refused, and goes on (%s, %s)',
+    async (which, detail, words) => {
+      const { user } = open(which, { detail });
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(words));
+      expect(signIn()).toBeNull();
+      expect(screen.queryByText(/重新登入|登入失效/)).toBeNull();
+      expect(screen.getByRole('button', { name: '到終端機看' })).toBeVisible();
+      await user.click(screen.getByRole('button', { name: '繼續' }));
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith(tab, '繼續', []);
+    },
+  );
+
+  it('says so of a key where the conversation is only read, with nothing to press', async () => {
+    open('cliApi', { detail: refusedWith(401), isReadOnly: true });
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(KEY));
+    expect(signIn()).toBeNull();
+    expect(goOn()).toBeNull();
+  });
+
+  const NOT_LOGGED_IN = 'Not logged in · Please run /login';
+  const EXPIRED =
+    'Please run /login · API Error: 401 {"error":{"message":"OAuth token has expired."}}';
+  const STILL_KEY = '如果還是這樣，請檢查 ~/.claude/settings.json 或環境變數裡的金鑰和閘道網址。';
+  const STILL_TOKEN =
+    '如果還是這樣，請檢查 ~/.claude/settings.json 或環境變數裡的長期權杖，過期了就換一個新的。';
+
+  it.each<MockEngineCase>(['cliApiBefore', 'cliToken'])(
+    'blames nothing set since for a sign-in that ended: %s',
+    async (which) => {
+      open(which);
+      expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '因為 Claude 的登入失效，這一輪沒有做完。',
+      );
+      expect(signIn()).toBeNull();
+      expect(screen.queryByText(/settings\.json/)).toBeNull();
+    },
+  );
+
+  it.each<[MockEngineCase, string, string]>([
+    ['cliApi', NOT_LOGGED_IN, STILL_KEY],
+    ['cliApiBefore', EXPIRED, STILL_KEY],
+    ['cliApi', 'OAuth token revoked · Please run /login', STILL_KEY],
+    ['cliToken', NOT_LOGGED_IN, STILL_TOKEN],
+  ])(
+    'says where else to look where a key may be what was refused (%s, %s)',
+    async (which, detail, words) => {
+      const { user } = open(which, { detail });
+      const button = await screen.findByRole('button', { name: '繼續' });
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '因為 Claude 的登入失效，這一輪沒有做完。',
+      );
+      expect(screen.getByText(words)).toBeVisible();
+      expect(signIn()).toBeNull();
+      await user.click(button);
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith(tab, '繼續', []);
+    },
+  );
+
+  it.each<[MockEngineCase, string]>([
+    ['cliOnly', NOT_LOGGED_IN],
+    ['cliOnly', EXPIRED],
+    ['cliEnded', NOT_LOGGED_IN],
+    ['cliEnded', EXPIRED],
+  ])('says nothing of a key to who has none (%s, %s)', async (which, detail) => {
+    const { queryClient } = open(which, { detail });
+    await screen.findByRole('button', { name: which === 'cliOnly' ? '繼續' : '登入' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('Claude 的登入失效');
+    expect(screen.queryByText(/金鑰|settings\.json/)).toBeNull();
+  });
+
+  const DECLINED = '這個帳號設了 API 金鑰（ANTHROPIC_API_KEY），但你沒有同意 Claude Code 使用它。';
+
+  it('says beside a sign-in that ended that they declined the key that is set', async () => {
+    const { user } = open('cliEndedKeyDeclined');
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        `Claude 的登入失效了，要重新登入才能接著做。${DECLINED}`,
+      ),
+    );
+    await user.click(await screen.findByRole('button', { name: '登入' }));
+    expect(await screen.findByRole('dialog')).toHaveAccessibleName('登入 CLI');
+  });
+
+  it('says of no sign-in that it ended to who declined the key and never signed in', async () => {
+    const { user } = open('cliKeyDeclined', { detail: NOT_LOGGED_IN });
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        `這個帳號的 Claude 還沒登入，登入後才能接著做。${DECLINED}`,
+      ),
+    );
+    expect(screen.queryByText(/失效/)).toBeNull();
+    await user.click(await screen.findByRole('button', { name: '登入' }));
+    await user.type(await screen.findByRole('textbox', { name: '驗證碼' }), 'code{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 4000 });
+    expect(await screen.findByRole('button', { name: '繼續' })).toBeEnabled();
+    expect(screen.getByRole('alert').textContent).toBe(
+      '這個帳號的 Claude 當時還沒登入，這一輪沒有做完。',
+    );
+  });
+
+  it('says nothing of a declined key where the conversation works with Claude Desktop', async () => {
+    useTerminalStore.getState().updateTab(tab, { engine: 'desktop' });
+    const { queryClient } = open('cliEndedKeyDeclined');
+    await screen.findByRole('button', { name: '登入' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Claude 的登入失效了，要重新登入才能接著做。',
+    );
+  });
+
+  it.each<MockEngineCase>(['cliOnly', 'cliApi', 'cliToken'])(
+    'says of a region that is turned away what it is, and goes on once that is seen to: %s',
+    async (which) => {
+      const { user } = open(which, {
+        detail: "API Error: Request blocked before it reached Anthropic's API (HTTP 403)",
+      });
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(REGION));
+      expect(signIn()).toBeNull();
+      await user.click(screen.getByRole('button', { name: '繼續' }));
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith(tab, '繼續', []);
+    },
+  );
+
+  it('shows a refusal that no key of the person’s stands behind as it came', async () => {
+    const { queryClient } = open('cliOnly', { detail: 'API Error: 403 made up' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '這一輪因錯誤結束：API Error: 403 made up',
+    );
+  });
+
+  it('leads to the account’s sign-ins where nobody is signed in to Claude Desktop', async () => {
+    useTerminalStore.getState().updateTab(tab, { engine: 'desktop' });
+    const { user } = open('desktopApi', { detail: refusedWith(401) });
+    await user.click(await screen.findByRole('button', { name: '登入' }));
+    expect(await screen.findByRole('dialog', { name: /Personal/ })).toBeVisible();
   });
 });
 

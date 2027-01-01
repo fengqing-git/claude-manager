@@ -5,6 +5,7 @@
 
 mod account_archive;
 mod account_files;
+mod agy;
 mod app_store;
 pub mod auth;
 mod avatar;
@@ -14,6 +15,7 @@ mod chat_host;
 mod children;
 mod claude_launch;
 mod claude_models;
+mod client_knows;
 mod codex;
 mod company_proxy;
 mod components;
@@ -123,6 +125,7 @@ use crate::errors::Chain;
 use crate::events::EventBus;
 use crate::instance::{ActorContext, InstanceRegistry, LastSeen};
 use crate::login::Logins;
+use crate::providers::accounts::ProviderAccounts;
 use crate::runtime::{Runtime, Services};
 use crate::shortcuts::Shortcuts;
 use crate::store_handle::StoreHandle;
@@ -219,6 +222,7 @@ pub async fn serve(
             .map_err(DaemonError::Prepare)?;
         hardware_network::reconcile(&mut store, &account_directories)?;
         conversations::upgrade(&mut store)?;
+        conversations::untie_links(&mut store)?;
         plugins::grants::close_records(&mut store)?;
         Ok::<_, DaemonError>((store, disk_locations))
     })
@@ -336,10 +340,12 @@ pub async fn serve(
     });
     let mut sign_ins = engines::seen::load(&store).await;
     let codex = codex::Accounts::load(&store, &instances).await;
+    let agy = agy::Accounts::load(&store, &instances).await;
     for instance in instances {
         let seen = LastSeen {
             engines: sign_ins.remove(&instance.id),
             codex: codex.status(instance.id),
+            providers: agy.status(instance.id).into_iter().collect(),
         };
         registry.spawn_seen(instance, seen);
     }
@@ -377,11 +383,13 @@ pub async fn serve(
         guest_browser,
         regions,
         codex,
+        agy,
         shutdown,
     });
     // Before anything can start an account.
     region::follow(&daemon);
     codex::follow(&daemon);
+    agy::follow(&daemon);
     disk_move::recover(&daemon).await;
     {
         let daemon = Arc::clone(&daemon);
@@ -430,6 +438,7 @@ pub async fn serve(
     plugins::dev::follow(&daemon);
     traffic::follow(&daemon);
     conversations::follow(&daemon);
+    conversations::follow_links(&daemon);
     open_files::follow(&daemon);
     #[cfg(all(feature = "fake", unix))]
     fake_chats::start(&daemon);

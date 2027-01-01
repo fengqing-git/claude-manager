@@ -4,7 +4,7 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 237 個。
+- 方法：開放 133 個，不開放 249 個。
 - 事件：開放 32 種，不開放 38 種。
 
 ## 開放的方法
@@ -55,7 +55,7 @@
 | `conversations.pin` | `chat.send` | `conversations.pin` | write | Pins a conversation to the top of the account's list, after those pinned before it. |
 | `conversations.index` | `chat.read` | `conversations.index` | read | Every conversation the account has: on this computer while conversation sync is on (also while its Linux is stopped), else from its Linux, or the last list Linux gave while it does not run. |
 | `conversations.arrangeProjects` | `chat.send` | `conversations.arrangeProjects` | write | Puts the account's project folders in the person's order; `invalid_request` past 500, for a path longer than 4096 or named twice. |
-| `conversations.link` | `chat.send` | `conversations.link` | write | Records which conversation a sub-session was started from, or forgets it. |
+| `conversations.link` | `chat.send` | `conversations.link` | write | Puts a conversation under another as its sub-session, or takes it out from under any. |
 | `chat.list` | `chat.read` | `chats.list` | read | Every open conversation, and a page of the recent ones. |
 | `chat.items` | `chat.read` | `chats.items` | read | Older items, from memory and then from Claude Code's record. |
 | `chat.itemText` | `chat.read` | `chats.itemText` | read | More of an item's text than the item holds, in pages of at most 256 KiB from `offset`. |
@@ -298,8 +298,8 @@
 | `engine.refresh` | Reads the account's sign-ins now; `instance_not_running` unless it runs. |
 | `engine.signOut` | Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a conversation that runs with it is the person's to end. |
 | `engine.declineOffer` | Puts off what `engine.offer` asks. |
-| `instance.addProvider` | Gives the account Claude or Codex as well; one it already has changes nothing, but that a failed installation is tried again. |
-| `instance.removeProvider` | Takes Claude or Codex from the account and out of its Linux, which starts for it. |
+| `instance.addProvider` | Gives the account one more provider; one it already has changes nothing, but that a failed installation is tried again. |
+| `instance.removeProvider` | Takes a provider from the account and out of its Linux, which starts for it. |
 | `codex.signIn` | Signs the account's Codex in; starts Linux. |
 | `codex.openSignInPage` | Opens the page of the sign-in under way in the account's browser again. |
 | `codex.cancelSignIn` | Gives the sign-in up; nothing happens when none is under way. |
@@ -308,6 +308,17 @@
 | `codex.models` | The models and efforts the account's Codex offers, as last read. |
 | `codex.instructions` | `~/.codex/AGENTS.md` inside the account's Linux, which every conversation with its Codex follows; as `instructions.get` in all else. |
 | `codex.saveInstructions` | Saves it, as `instructions.set` does Claude Code's. |
+| `provider.signIn` | Signs in the account's agent of one provider, for those without methods of their own: `unavailable` for Claude and Codex, here and in every `provider.*` below. |
+| `provider.openSignInPage` | Opens the page of the sign-in under way in the account's browser again. |
+| `provider.submitCode` | The code the page shows. |
+| `provider.cancelSignIn` | Gives the sign-in up; nothing happens when none is under way. |
+| `provider.signOut` | Forgets the key and signs the person out, whichever there is. |
+| `provider.refresh` | Reads who is signed in, the models and the quota now; `instance_not_running` unless the account runs. |
+| `provider.tryAgain` | Lets conversations start again after a `ProviderStatus.problem`. |
+| `provider.models` | The models and efforts it offers, as last read. |
+| `provider.setChatLimit` | How many of its conversations run at once. |
+| `provider.instructions` | The file every conversation with it in this account follows, such as `~/.gemini/GEMINI.md`; as `instructions.get` in all else. |
+| `provider.saveInstructions` | Saves it, as `instructions.set` does Claude Code's. |
 | `browser.openFile` | The same for a file on this computer, for the app's own use: a regular file inside a folder the account sees, links followed. |
 | `proxy.create` | Saves a SOCKS5 proxy from its address, or any proxy from `link`, a share link or Xray outbound JSON; giving both is refused. |
 | `proxy.update` | Changes the fields given; a new `link` replaces the whole proxy. |
@@ -346,6 +357,7 @@
 | `sshServer.import` | Registers hosts of `~/.ssh/config`, each on its own; one failure does not stop the rest. |
 | `conversations.delete` | Deletes a conversation for good: its record and the files that belong to it alone, in this computer's conversation library or the account's own conversations and in Linux, with its title and pin. |
 | `conversations.continueInDesktop` | Goes on with a conversation in the account's Claude Desktop: ends it wherever the account's Linux runs it, except in Claude Desktop, then hands it over and says what Claude Desktop made of it. |
+| `conversations.fillInLinks` | Hands over links a window keeps that the account may never have heard of: those of an earlier version, and of a rewind's copy. |
 | `team.agents` | The agents on this computer the user registered, checked afresh. |
 | `team.addAgent` | Registers an agent; refused with `invalid_request` for a program that is not an absolute path to an executable file or a name already in use. |
 | `team.updateAgent` | Replaces every field but the id and kind, checked as when added; runs `--version` again. |

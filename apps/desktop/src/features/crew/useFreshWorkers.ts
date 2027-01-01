@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { readsQuotaWhenAsked } from '@/features/claudeChat/provider';
-import { canAskQuota } from '@/features/quota/useFreshQuota';
+import { askQuota, canAskQuotaOf } from '@/features/quota/useFreshQuota';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { useInstances } from '@/ipc/queries';
-import type { CrewWorker, InstanceId } from '@/ipc/types';
+import type { CrewWorker, InstanceId, Provider } from '@/ipc/types';
 import { usePageActive } from '@/lib/pageVisibility';
 import { useNow } from '@/lib/useFormat';
 import { accountOf, providerOfWorker } from './model/workers';
@@ -27,21 +27,24 @@ export function useFreshWorkers(workers: readonly CrewWorker[] | undefined, isLi
   const isInFront = usePageActive();
   const isLooked = isListed && isInFront;
   const now = useNow(60_000, isLooked);
-  const askedAt = useRef(new Map<InstanceId, number>());
+  /** Each by its agent and its account. */
+  const askedAt = useRef(new Map<string, number>());
   const old = (isLooked ? (workers ?? []) : []).flatMap((worker) => {
-    if (!readsQuotaWhenAsked(providerOfWorker(worker.worker)) || !isOld(worker, now)) return [];
+    const provider = providerOfWorker(worker.worker);
+    if (provider === null || !readsQuotaWhenAsked(provider) || !isOld(worker, now)) return [];
     const account = accountOf(worker.worker);
     const view = views?.find(({ instance }) => instance.id === account);
-    return view && canAskQuota(view) ? [view.instance.id] : [];
+    return view && canAskQuotaOf(provider, view) ? [`${provider}:${view.instance.id}`] : [];
   });
   const due = old.join(' ');
   useEffect(() => {
-    for (const instance of due.split(' ').filter(Boolean)) {
+    for (const each of due.split(' ').filter(Boolean)) {
       // One that did not answer is not asked on and on.
-      if (now - (askedAt.current.get(instance) ?? 0) < OLD_AFTER_MS) continue;
-      askedAt.current.set(instance, now);
+      if (now - (askedAt.current.get(each) ?? 0) < OLD_AFTER_MS) continue;
+      askedAt.current.set(each, now);
+      const [provider, instance] = each.split(':') as [Provider, InstanceId];
       // What was read last stays, with its time.
-      client.call('codex.refresh', { instance }).catch(() => {});
+      askQuota(client, provider, instance).catch(() => {});
     }
   }, [client, due, now]);
 }

@@ -1,10 +1,10 @@
 //! One [`Audience`](super::Audience)'s summaries over time: when what works is looked at, what
 //! was read of it and what each phone was sent last.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
-use cm_remote::api::SeenDigest;
+use cm_remote::api::{KnownProviders, SeenDigest};
 use cm_remote::live::{LiveItemKind, LiveSummary};
 use tokio::time::Instant;
 
@@ -25,8 +25,9 @@ pub(crate) struct Track {
     pub(super) is_on: bool,
     pub(crate) pace: Pace,
     pub(crate) stretch: Stretch,
-    /// The same without the accounts only some phones hear of, while there are any.
-    pub(crate) stretch_told_to_all: Option<Stretch>,
+    /// The same for the phones that know fewer agents, while there is an account they do not hear
+    /// of.
+    pub(crate) stretches_less: BTreeMap<KnownProviders, Stretch>,
     look_at: Option<Instant>,
     looked_at: Option<Instant>,
     /// When the conversations in the last summary are read again.
@@ -86,8 +87,7 @@ impl Track {
         self.is_on = true;
         self.pace.block_as(&other.pace);
         self.stretch = other.stretch.clone();
-        self.stretch_told_to_all
-            .clone_from(&other.stretch_told_to_all);
+        self.stretches_less.clone_from(&other.stretches_less);
     }
 
     /// No phone is of its audience: nothing of theirs is kept, nor waited for.

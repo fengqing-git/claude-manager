@@ -28,6 +28,7 @@ const fn requests_go_to(provider: Provider) -> &'static str {
     match provider {
         Provider::Claude => "api.anthropic.com",
         Provider::Codex => "chatgpt.com",
+        Provider::Antigravity => "generativelanguage.googleapis.com",
     }
 }
 

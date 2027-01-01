@@ -12,8 +12,8 @@ use cm_chat_proto::{
 use cm_model::Provider;
 use cm_proto::RemoteOutcome;
 use cm_remote::api::{
-    ApiError, BusyReason, ChatResumed, Method, Missing, PhoneCapability, PhoneCommand,
-    ResumeConversation, StartConversation, limits, resume_mode,
+    ApiError, BusyReason, ChatResumed, KnownProviders, Method, Missing, PhoneCapability,
+    PhoneCommand, ResumeConversation, StartConversation, limits, resume_mode,
 };
 
 use super::chats::{ModeFor, PhoneTakeUp, TakenUp};
@@ -107,8 +107,8 @@ pub(super) async fn start(
     gate::check_reader(&given_now(given), provider)?;
     gate::check_message(provider, &request.text)?;
     // Claude's go on as they were asked, which is as they always did.
-    if provider == Provider::Codex {
-        request.provider = Some(cm_chat_proto::Provider::Codex);
+    if !provider.is_claude() {
+        request.provider = Some(cm_proto::provider::wire(provider));
     }
     let path = match place {
         StartIn::Path(path) => path,
@@ -162,7 +162,7 @@ pub(super) async fn resume(
     if let Err(refused) = gate::check_slash(&request.text) {
         match chats.provider_of(&request.chat).await {
             Provider::Claude => return Err(refused),
-            Provider::Codex => {}
+            Provider::Codex | Provider::Antigravity => {}
         }
     }
     if !chats.are_crews_known() {
@@ -175,7 +175,7 @@ pub(super) async fn resume(
         });
     }
     let given = given_now(&commander.given);
-    if !whose::knows_codex(&given) {
+    if given.known() != KnownProviders::ALL {
         gate::check_reader(&given, chats.provider_of(&request.chat).await)?;
     }
     let viewer = viewer_of(commander.phone, &commander.name, &capabilities, &given);

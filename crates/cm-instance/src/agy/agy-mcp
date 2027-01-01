@@ -1,0 +1,17 @@
+# Starts the app's bridge to an MCP server (`cm-mcp connect SERVER`) for agy.
+# agy starts the servers of a plugin in the plugin's folder, with everything that is in its own
+# environment. The bridge says where the conversation works by the folder it is in, so it goes to
+# agy's; and whose it is by CM_CONVERSATION, which for one of the app's is what `agy acp` was
+# started with, as the app writes it. `agy` in a terminal is known by its process alone.
+# Told: root (empty but in tests).
+folder=$(readlink "/proc/$PPID/cwd" 2>/dev/null) && cd -- "$folder" 2>/dev/null || cd -- "$HOME" || exit
+unset GEMINI_API_KEY GOOGLE_GEMINI_BASE_URL CLAUDE_CODE_SESSION_ID CM_CONVERSATION
+case ${CM_AGY_CHAT:-} in
+*[!0-9a-f]* | '') ;;
+*)
+    CM_CONVERSATION=$(printf '%s\n' "$CM_AGY_CHAT" |
+        sed -n 's/^\(.\{8\}\)\(.\{4\}\)\(.\{4\}\)\(.\{4\}\)\(.\{12\}\)$/\1-\2-\3-\4-\5/p')
+    export CM_CONVERSATION
+    ;;
+esac
+exec "$root/usr/local/libexec/cm/cm-mcp" connect "$1"

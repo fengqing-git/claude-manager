@@ -7,11 +7,12 @@ use jiff::Timestamp;
 use tokio::sync::broadcast::error::TryRecvError;
 use tokio::time::Instant;
 
-use super::super::super::{End, Output, ends, quota};
-use super::super::launch::{did_not_start, unfit};
-use super::super::turns::{Failure, Happened, TurnEnded};
-use super::super::{codex, sent};
-use super::{Run, SETTLE, is_turn, not_ready};
+use super::super::super::{End, Output, ends, frame, quota};
+use super::super::launch::{OTHER_SIGN_IN, did_not_start, unfit};
+use super::super::sent::Held;
+use super::super::turns::{CutShort, Failure, Happened, TurnEnded};
+use super::super::{antigravity, codex, is_read_by_account, names_conversations, sent};
+use super::{MAX_BROKEN_OFF, Run, SETTLE, is_turn, not_ready};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::{RunnerEvent, RunnerStatus};
 use crate::crew::lead::code_mode::is_refusal;
@@ -60,8 +61,8 @@ impl Run<'_> {
         }
     }
 
-    /// `/clear` in the conversation: it goes on as another. Or Codex named it, which went by a
-    /// stand-in: there is a record of it only once it took something in, which says its session.
+    /// `/clear` in the conversation: it goes on as another. Or its program named it, which went by
+    /// a stand-in: there is a record of it only once it took something in, which says its session.
     async fn renamed(&mut self, chat: ChatRef) {
         if self.chat == chat {
             return;
@@ -73,16 +74,15 @@ impl Run<'_> {
             .keep_session(&self.spec.task, &chat.session)
             .await;
         self.chat = chat.clone();
-        if self.provider == Provider::Codex && !self.has_session {
+        if names_conversations(self.provider) && !self.has_session {
             return;
         }
         self.has_session = true;
         self.say(Output::Session(chat.session)).await;
     }
 
-    /// Codex's own is read with its account's (`crate::codex`), whoever works in it.
     async fn usage(&mut self) {
-        if self.provider == Provider::Codex {
+        if is_read_by_account(self.provider) {
             return;
         }
         let Ok(desktop) = self.launched.live.runner.desktop().await else {
@@ -137,6 +137,7 @@ impl Run<'_> {
                     self.taken(sent).await;
                 }
                 if let Some(text) = person.filter(|_| !is_automatic) {
+                    self.broken_off = 0;
                     self.say(Output::PersonSpoke { text }).await;
                 }
                 None
@@ -218,6 +219,12 @@ impl Run<'_> {
         self.asked = None;
         self.waits_for = None;
         self.interrupt_until = None;
+        if self.provider == Provider::Antigravity {
+            // It hands over what waits as a turn ends, and is never seen idle between the two:
+            // what the turn before left to say is about that one.
+            self.cut_short = None;
+            self.is_stopped_by_hand = false;
+        }
         let was_interrupted = std::mem::take(&mut self.is_interrupted);
         match ended {
             TurnEnded::Failed(failure) if !(was_interrupted && failure.words.is_empty()) => {
@@ -228,18 +235,34 @@ impl Run<'_> {
                         let quota = codex.and_then(|codex| codex.quota(self.account));
                         codex::of_turn(&failure, quota.as_ref())
                     }
+                    Provider::Antigravity => {
+                        let agy = self.accounts.antigravity();
+                        let quota = agy.and_then(|agy| agy.quota(self.account));
+                        antigravity::of_turn(&failure, quota.as_ref())
+                    }
                 });
             }
             TurnEnded::Done(words) => {
-                // Codex says such a thing as an error, never as an answer.
+                // The others say such a thing as an error, never as an answer.
                 if self.provider == Provider::Claude
                     && let Some(end) = ends::of_answer(&words)
                 {
                     return Some(end);
                 }
+                self.broken_off = 0;
                 self.turn_over = Some((Instant::now() + SETTLE, Some(words)));
             }
-            TurnEnded::Failed(_) | TurnEnded::Stopped => {
+            // Nobody stopped its work: it goes on.
+            TurnEnded::CutShort(by) if !was_interrupted => {
+                if by != CutShort::Denied {
+                    self.broken_off = self.broken_off.saturating_add(1);
+                }
+                // Whoever looks on may have stopped it.
+                self.is_stopped_by_hand = by == CutShort::Unheard;
+                self.cut_short = Some(by);
+                self.turn_over = Some((Instant::now() + SETTLE, None));
+            }
+            TurnEnded::Failed(_) | TurnEnded::Stopped | TurnEnded::CutShort(_) => {
                 self.is_stopped_by_hand = !was_interrupted;
                 self.turn_over = Some((Instant::now() + SETTLE, None));
             }
@@ -286,11 +309,28 @@ impl Run<'_> {
             && !self.waits_on_card()
             && !(self.is_stopped_by_hand && self.is_watched);
         if !is_settled {
+            // Where several programs were gone with it, what waits goes no more by itself.
+            let is_broken_off = self.cut_short.is_some_and(|by| by != CutShort::Denied);
+            self.owes_turn |= !is_queue_empty && is_broken_off;
             self.turn_over = Some((Instant::now() + SETTLE, words));
             return None;
         }
         self.is_stopped_by_hand = false;
         self.take_sent(|_| true).await;
+        if let Some(by) = self.cut_short.take() {
+            let words = match by {
+                // A no with a reason went in as its next words already.
+                CutShort::Denied => antigravity::DENIED,
+                CutShort::BrokenOff | CutShort::Unheard if self.broken_off >= MAX_BROKEN_OFF => {
+                    return Some(End::Transient {
+                        detail: antigravity::LOST.into(),
+                    });
+                }
+                CutShort::BrokenOff | CutShort::Unheard => frame::CONTINUE,
+            };
+            self.held.push_back(Held::words(words));
+            return self.deliver().await;
+        }
         self.say_over(words).await;
         None
     }
@@ -301,13 +341,19 @@ impl Run<'_> {
     }
 
     pub(super) async fn status(&mut self, now: &RunnerStatus) -> Option<End> {
-        // A conversation Codex named went by no name its chain would hold.
-        let goes_on = now.chain.contains(&self.chat) || self.provider == Provider::Codex;
+        // A conversation its program named went by no name its chain would hold.
+        let goes_on = now.chain.contains(&self.chat) || names_conversations(self.provider);
         if now.chat != self.chat && goes_on {
             self.renamed(now.chat.clone()).await;
         }
         if now.ended.is_some() {
             return Some(self.ended_by_itself().await);
+        }
+        if now.asks_whose {
+            // Nobody is there to answer, and nothing it was given went in.
+            return Some(End::Anew {
+                detail: OTHER_SIGN_IN.into(),
+            });
         }
         if !now.is_linked
             && let Some(stuck) = now.stuck
@@ -327,6 +373,7 @@ impl Run<'_> {
             if self.went_live {
                 self.turn_over = None;
                 self.is_stopped_by_hand = false;
+                self.cut_short = None;
                 if let Some((kind, text)) = self.turns.steps.turn_began() {
                     self.say(Output::Activity { kind, text }).await;
                 }
@@ -348,7 +395,7 @@ impl Run<'_> {
     pub(super) async fn ended_by_itself(&mut self) -> End {
         match self.last_told().await {
             Some(end) => end,
-            None => self.why_it_ended(),
+            None => self.why_it_ended().await,
         }
     }
 
@@ -377,12 +424,17 @@ impl Run<'_> {
     }
 
     /// As far as anybody knows.
-    fn why_it_ended(&self) -> End {
+    async fn why_it_ended(&mut self) -> End {
         let status = self.launched.live.runner.status().borrow().clone();
-        if self.provider == Provider::Codex {
+        match self.provider {
+            Provider::Claude => self.claude_ended(&status).await,
             // What the server still ran of it stops as the conversation is let go.
-            return self.codex_ended(&status);
+            Provider::Codex => self.codex_ended(&status),
+            Provider::Antigravity => self.antigravity_ended(&status),
         }
+    }
+
+    async fn claude_ended(&self, status: &RunnerStatus) -> End {
         if let Some(words) = &status.last_words {
             if self.is_kept_by_code_mode() {
                 return End::CannotStart {
@@ -391,10 +443,14 @@ impl Run<'_> {
             }
             return ends::of_exit("before it was ready", words, self.went_live);
         }
-        let refused = status.refused.and_then(problem_of);
-        if let Some(problem) =
-            refused.or_else(|| self.accounts.trouble(self.account, self.spec.engine))
-        {
+        let problem = match status.refused.and_then(problem_of) {
+            Some(problem) => Some(problem),
+            None => {
+                let trouble = self.accounts.trouble(self.account, self.spec.engine);
+                trouble.await
+            }
+        };
+        if let Some(problem) = problem {
             return unfit(Provider::Claude, problem);
         }
         if status.ended == Some(ChatEndReason::Unsupported) {
@@ -438,6 +494,20 @@ impl Run<'_> {
         let codex = self.accounts.codex();
         let account = codex.and_then(|codex| codex.status(self.account));
         codex::of_ended(status, failure, account.as_ref(), self.went_live)
+    }
+
+    fn antigravity_ended(&self, status: &RunnerStatus) -> End {
+        if self.is_stopping() {
+            return End::Exited {
+                detail: ACCOUNT_STOPPED.into(),
+            };
+        }
+        let failure = self.launched.live.host.bridge_failure();
+        let agy = self.accounts.antigravity();
+        let account = agy.as_ref().and_then(|agy| agy.status(self.account));
+        let quota = agy.and_then(|agy| agy.quota(self.account));
+        let went_live = self.went_live;
+        antigravity::of_ended(status, failure, account.as_ref(), quota.as_ref(), went_live)
     }
 
     fn is_stopping(&self) -> bool {

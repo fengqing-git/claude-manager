@@ -3,19 +3,26 @@
 //! it waits there.
 //!
 //! Claude Code writes in the record whom it runs as: the claude.ai account and organization
-//! (`{"type":"session-owner","accountUuid":…,"organizationUuid":…}`), or, working with an API
-//! key, through a gateway too, `"accountUuid":"ANTHROPIC_API_KEY"` alone, whichever key it is.
-//! It asks when another account takes the conversation up, and when a key takes up an account's
-//! or an account a key's; from one key to another it does not. A record without that line (an
-//! older Claude Code's) is nobody's. With conversation sync every account reads the one library
-//! (`docs/conversation-sync.md`), so an account comes to records others wrote. [`judge`] decides:
+//! (`{"type":"session-owner","accountUuid":…,"organizationUuid":…}`), or, working with an API,
+//! through a gateway too, where it has the key from alone, whichever key it is:
+//! `"accountUuid":"ANTHROPIC_API_KEY"`, `ANTHROPIC_AUTH_TOKEN` or `apiKeyHelper`. It asks when
+//! another account takes the conversation up. When a key takes up an account's, an account a
+//! key's, or a key from elsewhere than the record's, a switch of Anthropic's decides whether it
+//! asks: 2.1.358 with the switches it is given goes on, and asks once that one is on. From one
+//! key to another of the same place it does not ask. With a long-lived token or a cloud it writes
+//! no such line and asks nobody. A record without that line (an older Claude Code's) is nobody's.
+//! With conversation sync every account reads the one library (`docs/conversation-sync.md`), so
+//! an account comes to records others wrote. [`judge`] decides:
 //!
-//! - The same sign-in, a key where a key was, or nobody's record: the same session goes on.
+//! - The same sign-in, a key from where the record's was, or nobody's record: the same session
+//!   goes on.
 //! - Another sign-in of the same organization, whose conversations the person agreed may go on
 //!   so ([`Consent`]): the same session goes on, and what Claude Code asks is answered for them.
-//! - Otherwise a new conversation, from a brief: between a key and a sign-in even under the
-//!   account that ran it last. So too when the record or whom Claude Code runs as cannot be read,
-//!   except under that account, which goes on as ever then.
+//! - A key on either side, under the account that ran it last: the same session goes on. Should
+//!   Claude Code ask after all, whoever started it leaves it for a new conversation, from a brief
+//!   (`RunnerStatus::asks_whose`); nothing went in by then.
+//! - Otherwise a new conversation, from a brief. So too when the record or whom Claude Code runs
+//!   as cannot be read, except under that account, which goes on as ever then.
 //!
 //! Other lines that say whose the history is count as well: one that withholds it from other
 //! sign-ins (`history-suppression`), and one that names another organization. The record is never
@@ -63,9 +70,6 @@ const MARKS: [&[u8]; 5] = [
 ];
 /// Keys whose values name organizations parts of the history came from.
 const ORGANIZATION_KEYS: [&str; 2] = ["credential_org", "preCompactOrganizations"];
-/// What an owner line names in place of an account while Claude Code works with an API key.
-const KEY_OWNER: &str = "ANTHROPIC_API_KEY";
-
 /// A Claude sign-in as Claude Code tells conversations apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Login {
@@ -77,16 +81,46 @@ pub(crate) struct Login {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RunsAs {
     SignIn(Login),
-    /// An API key, whichever: Claude Code does not tell one from another.
-    Key,
+    /// A key from there, whichever: Claude Code does not tell one from another.
+    Key(KeyFrom),
 }
 
 impl RunsAs {
     fn name(self) -> &'static str {
         match self {
             Self::SignIn(_) => "sign-in",
-            Self::Key => "key",
+            Self::Key(from) => from.name(),
         }
+    }
+}
+
+/// Where Claude Code has the key from that it works with, as its owner lines name it in place of
+/// an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum KeyFrom {
+    #[serde(rename = "ANTHROPIC_API_KEY")]
+    ApiKey,
+    /// A gateway's token.
+    #[serde(rename = "ANTHROPIC_AUTH_TOKEN")]
+    AuthToken,
+    /// A program of the person's.
+    #[serde(rename = "apiKeyHelper")]
+    Helper,
+}
+
+impl KeyFrom {
+    const ALL: [Self; 3] = [Self::ApiKey, Self::AuthToken, Self::Helper];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::ApiKey => "ANTHROPIC_API_KEY",
+            Self::AuthToken => "ANTHROPIC_AUTH_TOKEN",
+            Self::Helper => "apiKeyHelper",
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|from| from.name() == name)
     }
 }
 
@@ -101,8 +135,8 @@ impl From<Login> for RunsAs {
 pub(crate) struct Owners {
     /// The sign-ins its owner lines name, each once, in the order first named.
     pub(crate) logins: Vec<Login>,
-    /// An owner line names an API key.
-    pub(crate) names_key: bool,
+    /// Where the keys its owner lines name are from, each once.
+    pub(crate) keys: Vec<KeyFrom>,
     /// The organizations other lines say parts of its history came from.
     pub(crate) organizations: Vec<Uuid>,
     /// A line withholds its history from other sign-ins.
@@ -121,13 +155,13 @@ impl Owners {
     }
 
     fn names_somebody(&self) -> bool {
-        self.names_key || !self.logins.is_empty()
+        !self.keys.is_empty() || !self.logins.is_empty()
     }
 
-    /// Whoever takes it up takes up another one's too: a line withholds it, or its owner lines
-    /// name both a key and a sign-in, as a copied conversation's may.
-    fn is_foreign_to_all(&self) -> bool {
-        self.is_withheld || (self.names_key && !self.logins.is_empty())
+    /// Whoever takes it up takes up another one's too: its owner lines name both a key and a
+    /// sign-in, or keys from several places, as those of an account that went over to an API do.
+    fn is_of_several_kinds(&self) -> bool {
+        self.keys.len() > 1 || (!self.keys.is_empty() && !self.logins.is_empty())
     }
 
     fn unreadable() -> Self {
@@ -144,7 +178,9 @@ impl Owners {
         for organization in other.organizations {
             self.add_organization(organization);
         }
-        self.names_key |= other.names_key;
+        for from in other.keys {
+            self.add_key(from);
+        }
         self.is_withheld |= other.is_withheld;
         self.is_unreadable |= other.is_unreadable;
     }
@@ -152,6 +188,12 @@ impl Owners {
     fn add_login(&mut self, login: Login) {
         if !self.logins.contains(&login) {
             self.logins.push(login);
+        }
+    }
+
+    fn add_key(&mut self, from: KeyFrom) {
+        if !self.keys.contains(&from) {
+            self.keys.push(from);
         }
     }
 
@@ -171,7 +213,7 @@ impl Owners {
         match kind {
             Some("session-owner") => match owner_of(&record) {
                 Some(RunsAs::SignIn(login)) => self.add_login(login),
-                Some(RunsAs::Key) => self.names_key = true,
+                Some(RunsAs::Key(from)) => self.add_key(from),
                 None => self.is_unreadable = true,
             },
             Some("history-suppression") => self.is_withheld = true,
@@ -193,8 +235,8 @@ impl Owners {
 fn owner_of(record: &Map<String, Value>) -> Option<RunsAs> {
     let account = record.get("accountUuid")?.as_str()?;
     let organization = record.get("organizationUuid").filter(|id| !id.is_null());
-    if account == KEY_OWNER {
-        return organization.is_none().then_some(RunsAs::Key);
+    if let Some(from) = KeyFrom::named(account) {
+        return organization.is_none().then_some(RunsAs::Key(from));
     }
     Some(RunsAs::SignIn(Login {
         account: Uuid::parse_str(account).ok()?,
@@ -379,7 +421,7 @@ pub(crate) struct Taker {
 pub(crate) async fn login(daemon: &Daemon, taker: Taker, may_start: bool) -> Option<Login> {
     match runs_as(daemon, taker, may_start).await? {
         RunsAs::SignIn(login) => Some(login),
-        RunsAs::Key => None,
+        RunsAs::Key(_) => None,
     }
 }
 
@@ -451,14 +493,13 @@ fn probe_argv(place: EnginePlace) -> Vec<String> {
 fn parse_answer(output: &[u8]) -> Option<RunsAs> {
     #[derive(Deserialize)]
     struct Answer {
-        #[serde(default)]
-        key: bool,
+        key: Option<KeyFrom>,
         account: Option<String>,
         organization: Option<String>,
     }
     let answer: Answer = serde_json::from_slice(output).ok()?;
-    if answer.key {
-        return Some(RunsAs::Key);
+    if let Some(from) = answer.key {
+        return Some(RunsAs::Key(from));
     }
     Some(RunsAs::SignIn(Login {
         account: Uuid::parse_str(&answer.account?).ok()?,
@@ -527,14 +568,16 @@ enum Verdict {
         from: Login,
         to: Login,
     },
-    /// Several others', another organization's, a key's for a sign-in or a sign-in's for a key, or
-    /// withheld from others.
+    /// A key's for a sign-in, a sign-in's for a key, or a key's from elsewhere: Claude Code may
+    /// ask, or not.
+    Keyed,
+    /// Several others', another organization's, or withheld from others.
     Foreign,
     Unknown,
 }
 
 fn compare(owners: &Owners, runs_as: Option<RunsAs>) -> Verdict {
-    if owners.is_foreign_to_all() {
+    if owners.is_withheld {
         return Verdict::Foreign;
     }
     if owners.is_nobodys() {
@@ -542,14 +585,14 @@ fn compare(owners: &Owners, runs_as: Option<RunsAs>) -> Verdict {
     }
     match runs_as {
         None => Verdict::Unknown,
-        Some(RunsAs::Key) => compare_with_key(owners),
+        Some(RunsAs::Key(from)) => compare_with_key(owners, from),
         Some(RunsAs::SignIn(login)) => compare_with_login(owners, login),
     }
 }
 
-fn compare_with_key(owners: &Owners) -> Verdict {
-    if !owners.logins.is_empty() {
-        Verdict::Foreign
+fn compare_with_key(owners: &Owners, from: KeyFrom) -> Verdict {
+    if !owners.logins.is_empty() || owners.keys.iter().any(|key| *key != from) {
+        Verdict::Keyed
     } else if owners.is_unreadable || !owners.organizations.is_empty() {
         // Which organization a key is of cannot be told.
         Verdict::Unknown
@@ -563,7 +606,7 @@ fn compare_with_login(owners: &Owners, login: Login) -> Verdict {
         .organizations
         .iter()
         .any(|organization| *organization != login.organization);
-    if owners.names_key || is_of_another {
+    if is_of_another {
         return Verdict::Foreign;
     }
     let others: Vec<Login> = owners
@@ -573,6 +616,8 @@ fn compare_with_login(owners: &Owners, login: Login) -> Verdict {
         .filter(|owner| *owner != login)
         .collect();
     match others.as_slice() {
+        [] if !owners.keys.is_empty() => Verdict::Keyed,
+        _ if !owners.keys.is_empty() => Verdict::Foreign,
         [] if owners.is_unreadable => Verdict::Unknown,
         [] => Verdict::Same,
         [from] if !owners.is_unreadable => Verdict::Other {
@@ -585,7 +630,8 @@ fn compare_with_login(owners: &Owners, login: Login) -> Verdict {
 
 /// How a `claude` that runs as `runs_as` comes to a conversation whose record says `owners`: the
 /// one rule. `runs_as` is `None` when it cannot be read; `is_own`: the account that ran it last
-/// takes it up again, and goes on as ever with what cannot be read.
+/// takes it up again, and goes on as ever with what cannot be read, and with what it wrote before
+/// it went over to an API, or from one.
 pub(crate) fn judge(
     owners: &Owners,
     runs_as: Option<impl Into<RunsAs>>,
@@ -594,13 +640,15 @@ pub(crate) fn judge(
 ) -> Crossing {
     match compare(owners, runs_as.map(Into::into)) {
         Verdict::Nobodys | Verdict::Same => Crossing::Resume,
-        Verdict::Unknown if is_own => Crossing::Resume,
+        Verdict::Keyed | Verdict::Unknown if is_own => Crossing::Resume,
         Verdict::Other { from, to }
             if from.organization == to.organization && consent.has_agreed(to.organization) =>
         {
             Crossing::Agreed { from, to }
         }
-        Verdict::Other { .. } | Verdict::Foreign | Verdict::Unknown => Crossing::Anew,
+        Verdict::Other { .. } | Verdict::Foreign | Verdict::Keyed | Verdict::Unknown => {
+            Crossing::Anew
+        }
     }
 }
 
@@ -624,7 +672,8 @@ pub(crate) async fn crossing(
     if owners.is_nobodys() {
         return Crossing::Resume;
     }
-    let taken_up_as = if owners.is_foreign_to_all() {
+    let is_never_its = owners.is_withheld || (!is_own && owners.is_of_several_kinds());
+    let taken_up_as = if is_never_its {
         None
     } else {
         runs_as(daemon, taker, true).await
@@ -661,7 +710,9 @@ pub(crate) async fn signed_in_as_owner(
         }
     }
     let owners = match read {
-        Some(read) if read.names_somebody() && !read.is_foreign_to_all() => read,
+        Some(read) if read.names_somebody() && !read.is_withheld && !read.is_of_several_kinds() => {
+            read
+        }
         _ => return Vec::new(),
     };
     let asked: Vec<_> = takers

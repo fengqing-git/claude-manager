@@ -479,8 +479,8 @@ guest 的主機名在建立帳號時決定，跟著那台機器的型號與類�
 - 等待 SSH：
   - 前 10 秒每 250 ms 重試，之後每秒一次。
   - cloud-init 的 users 模組完成前，驗證失敗或主機金鑰不符都只代表「還沒好」，不代表錯誤。
-- 每台 VM 只有一條 SSH 連線，所有工作階段都是其中的 channel。
-  - 主機 MCP 伺服器的每條連線也是一個 daemon 開的 exec channel（`cm-mcp attach`），方向不變：仍然只有 daemon 開 channel。
+- 終端機、對話與 daemon 自己的程式共用一條 SSH 連線，每個工作階段是其中的一個 channel。
+  - 主機 MCP 伺服器的每條連線也是一個 daemon 開的 exec channel（`cm-mcp attach`），走另外最多 3 條 SSH 連線（`docs/instance.md`〈工作階段〉），方向不變：仍然只有 daemon 開 channel。
   - `closed()` 回傳斷線原因：`ByGuest` 或 `Failed`。
 
 ### Windows：韌體變數區快滿時
@@ -532,7 +532,7 @@ guest 的主機名在建立帳號時決定，跟著那台機器的型號與類�
 
 `session` 腳本：
 
-- 先清掉繼承來的 `LANG`、`LANGUAGE`、`LC_*`，再讀 `/etc/default/locale`：每台 VM 只有一條 SSH 連線，它的環境變數是登入時決定的，之後用 `localectl` 改的語系不會出現在新的工作階段裡。`-e` 指定的值仍會覆蓋。
+- 先清掉繼承來的 `LANG`、`LANGUAGE`、`LC_*`，再讀 `/etc/default/locale`：許多工作階段共用一條 SSH 連線，它的環境變數是登入時決定的，之後用 `localectl` 改的語系不會出現在新的工作階段裡。`-e` 指定的值仍會覆蓋。
 - `PATH` 以 `$HOME/.local/bin` 開頭，並設定 `BROWSER` 與 `CM_OSC_TOKEN`。
 - 清掉 `SSH_CONNECTION`、`SSH_CLIENT`、`SSH_TTY`。
 - `infocmp "$TERM"` 失敗時改用 `xterm-256color`。

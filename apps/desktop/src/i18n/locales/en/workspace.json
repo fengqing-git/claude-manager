@@ -114,6 +114,7 @@
       "copyPath": "Copy folder path",
       "copySession": "Copy session ID",
       "close": "Close tab",
+      "closeTerminal": "Close terminal",
       "closeOthers": "Close other tabs",
       "delete": "Delete conversation…",
       "needsRunning": "Start the account to use this",
@@ -143,6 +144,7 @@
       "keptLead": "Conversations forked from it still use it. It’s off the list for now, and will be deleted once those are deleted too.",
       "inUse": {
         "thisComputer": "This conversation is open in Claude Code on this computer. End it there first, then delete it.",
+        "elsewhere": "Another program in this account’s sandbox, such as an editor, has this conversation open. Close it there first, then delete it.",
         "account": "This conversation is open in “{name}”. End it in that account first, then delete it.",
         "linux": "This conversation is still running elsewhere in this account, such as a terminal. End it and delete it?",
         "terminal": "This conversation is running in a terminal. Wait for it to finish, then delete it."
@@ -179,6 +181,7 @@
       "serviceRestarted": "Interrupted: the background service restarted",
       "otherVersion": "Interrupted: the app changed versions",
       "claudeDesktop": "Continued in Claude Desktop",
+      "terminal": "Continuing in a terminal",
       "relaunching": "Switching… Claude Code is starting again",
       "queued": "{count, plural, one {A message is still waiting in line and will be sent} other {# messages are still waiting in line and will be sent}} when you continue",
       "kept": "{count, plural, one {A message is kept here. Continue, then press “{button}” to send it} other {# messages are kept here. Continue, then press “{button}” to send them}}"
@@ -248,6 +251,35 @@
     "paneTerminal": "Terminal",
     "goOnInTerminal": "Continue in terminal",
     "backToChat": "Back to chat",
+    "goesOnInTerminal": {
+      "title": "Continuing in a terminal",
+      "returning": "Going back to the chat…",
+      "here": "What is said in the terminal shows here once you are back.",
+      "elsewhere": "It is open in a terminal outside this window. Once you quit it there, the chat continues here by itself.",
+      "elsewhereWaiting": "It is open in a terminal outside this window. Once you quit it there, you can continue here.",
+      "look": "Show terminal",
+      "queued": "{count, plural, one {A message is still waiting in line and will be sent} other {# messages are still waiting in line and will be sent}} once you are back.",
+      "kept": "{count, plural, one {A message is kept here. Once you are back, press “{button}” to send it.} other {# messages are kept here. Once you are back, press “{button}” to send them.}}",
+      "ask": {
+        "title": {
+          "working": "{name} is replying in this conversation",
+          "waiting": "{name} is waiting for your answer",
+          "tasks": "Background tasks are still running",
+          "busy": "This conversation is still busy"
+        },
+        "body": "Only one side can write to a conversation at a time, so it has to stop here before it can continue in a terminal.",
+        "now": {
+          "working": "The unfinished reply ends here.",
+          "waiting": "The question it is asking you is dropped.",
+          "tasks": "{count, plural, one {Its background task stops.} other {Its # background tasks stop.}}",
+          "busy": "What it is doing ends here."
+        },
+        "tasksToo": "{count, plural, one {Its background task stops too.} other {Its # background tasks stop too.}}",
+        "queued": "{count, plural, one {The message waiting in line stays here and is sent} other {The # messages waiting in line stay here and are sent}} when you come back to the chat.",
+        "kept": "{count, plural, one {The message kept for you stays here until you come back and press “{button}”.} other {The # messages kept for you stay here until you come back and press “{button}”.}}",
+        "stop": "Stop and go to terminal"
+      }
+    },
     "showTerminal": "See it in the terminal",
     "shellNote": "A {mark} command isn’t run from here: it goes to Claude as a message. To run it, type it in the terminal.",
     "jumpToLatest": "Jump to latest",
@@ -282,14 +314,16 @@
         "instanceStopping": "The conversation stopped because the account stopped.",
         "idle": "The conversation paused after being idle too long.",
         "daemonRestarted": "The conversation stopped because the app updated or the background service restarted.",
-        "claudeDesktop": "The conversation went on in Claude Desktop."
+        "claudeDesktop": "The conversation went on in Claude Desktop.",
+        "terminal": "The conversation continues in a terminal."
       },
       "resumed": {
         "exited": "Resumed here after the conversation ended",
         "instanceStopping": "Resumed here after the account stopped",
         "idle": "Resumed here after being idle",
         "daemonRestarted": "Resumed here after an app update",
-        "claudeDesktop": "Resumed here after Claude Desktop"
+        "claudeDesktop": "Resumed here after Claude Desktop",
+        "terminal": "Resumed here after the terminal"
       },
       "resumedAt": "Resumed at {time}",
       "resumedName": "{label}. {reason}",
@@ -324,7 +358,9 @@
       "title": "Plan",
       "pending": "Not started",
       "in_progress": "In progress",
-      "completed": "Done"
+      "completed": "Done",
+      "skipped": "Skipped",
+      "failed": "Failed"
     },
     "permission": {
       "title": "Allow {tool}?",
@@ -723,7 +759,7 @@
       "inUse": {
         "title": "This conversation is open in {place}",
         "titleComputer": "This conversation is open on this Mac",
-        "busyTitle": "Claude is replying to this conversation in {place}",
+        "busyTitle": "{name} is replying to this conversation in {place}",
         "busyComputer": "Claude is replying to this conversation on this Mac",
         "body": "A fork starts a new conversation with everything so far and leaves the original as it is.",
         "go": "Go to {name}",
@@ -795,7 +831,7 @@
       "forkHint": "Carries on in a new tab from just before this message, with the message in the box. This conversation stays as it is.",
       "forkReplyHint": "Carries on in a new tab from this reply. This conversation stays as it is.",
       "rewindTitle": "Rewind to this message?",
-      "rewindBody": "Claude restarts, and {count, plural, one {the background task} other {# background tasks}} running now will stop. The conversation as it was stays in the history.",
+      "rewindBody": "{name} restarts, and {count, plural, one {the background task} other {# background tasks}} running now will stop. The conversation as it was stays in the history.",
       "rewindStops": "{count, plural, one {The background task} other {# background tasks}} running now will stop. The original conversation stays in the list.",
       "rewindConfirm": "Rewind",
       "forkRunningTitle": "Take the turn in progress along?",
@@ -803,7 +839,13 @@
       "forkRunningConfirm": "Fork",
       "failed": "Couldn’t branch from this message",
       "failedLead": "The conversation is unchanged.",
-      "notSaved": "This message isn’t saved yet. Try again in a moment."
+      "notSaved": "This message isn’t saved yet. Try again in a moment.",
+      "waiting": "A waiting message can’t come along, so nothing was rewound",
+      "waitingLead": "Messages that have photos, are very long, or come from a plugin or a sub-session can only stay in this conversation. Take them back or delete them, then try again.",
+      "underWay": "A message is still on its way, so nothing was rewound",
+      "underWayLead": "Wait until it’s sent or back in the box, then try again.",
+      "working": "The conversation started working again, so nothing was rewound",
+      "workingLead": "Wait for it to finish, or stop it, then try again."
     },
     "links": {
       "openFile": "Open {path} in an editor",
@@ -1204,6 +1246,11 @@
         "hint": "Once you choose, this chat comes back by itself, and messages you send now go out then.",
         "action": "Choose in the terminal"
       },
+      "apiKey": {
+        "what": "{program} is waiting in the terminal for you to choose whether to use the API key that’s set. To use it, choose Yes; the cursor starts on No.",
+        "hint": "Once you choose, this chat comes back by itself, and messages you send now go out then.",
+        "action": "Choose in the terminal"
+      },
       "unread": {
         "what": "{program} stopped in the terminal and hasn’t started yet.",
         "hint": "Open it to see what it waits for. Once it starts, this chat comes back by itself, and messages you send now go out then.",
@@ -1261,11 +1308,25 @@
       "busy": "{name}’s servers are limiting requests for now (this isn’t your usage limit), so this turn wasn’t finished.",
       "network": "There was a problem with the connection to {name}, so this turn wasn’t finished.",
       "certificate": "This network uses a certificate that {program} doesn’t trust, so it couldn’t reach {name} and this turn wasn’t finished.",
+      "region": "The request was refused, most likely because the network is in an unsupported region, so this turn wasn’t finished. Check the network or proxy this account uses.",
       "signIn": "{name}’s sign-in has ended. Sign in again to go on.",
       "signedIn": "{name}’s sign-in had ended, so this turn wasn’t finished.",
+      "signInFirst": "This account’s {name} isn’t signed in yet. Sign in to go on.",
+      "signedInFirst": "This account’s {name} wasn’t signed in yet, so this turn wasn’t finished.",
       "signInAgain": "Sign in",
+      "refused": {
+        "api": "The key wasn’t accepted, so this turn wasn’t finished. Check the key and the gateway’s address in ~/.claude/settings.json or the environment.",
+        "token": "The long-lived token wasn’t accepted, so this turn wasn’t finished. Check the token in ~/.claude/settings.json or the environment, and replace it if it has expired.",
+        "service": "The service you set up didn’t accept the key, so this turn wasn’t finished. Check the key in config.toml or auth.json in ~/.codex."
+      },
+      "forbidden": {
+        "api": "The service refused the request, so this turn wasn’t finished. Check the key in ~/.claude/settings.json, and that service’s balance, permissions and supported regions.",
+        "token": "The service refused the request, so this turn wasn’t finished. Check that the long-lived token’s account has permission and that your region is supported.",
+        "service": "The service refused the request, so this turn wasn’t finished. Check the key in config.toml or auth.json in ~/.codex, and that service’s balance, permissions and supported regions."
+      },
+      "missingVariable": "Conversations can’t read the environment variable {variable}, so this turn wasn’t finished. If it’s only set in ~/.bashrc, set it in ~/.profile too, then restart the account.",
       "credit": "The account is out of credit. Add credit to go on.",
-      "overLength": "There is more here than Claude can read at once, so this turn wasn’t finished. Send /compact to compact the conversation, or shorten your message, then try again.",
+      "overLength": "There is more here than {name} can read at once, so this turn wasn’t finished. Send /compact to compact the conversation, or shorten your message, then try again.",
       "messageTooLong": "Your message with its attachments is more than {name} can read at once, so this turn wasn’t finished. Shorten it or attach less, then send it again.",
       "tooLong": "This conversation is too long to go on. Start a new one to continue.",
       "goOnHint": "Press Continue to go on from here. Your message isn’t sent again.",

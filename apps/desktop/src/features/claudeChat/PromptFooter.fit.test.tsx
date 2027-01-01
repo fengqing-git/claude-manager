@@ -3,6 +3,7 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
+import { MOCK_AGY_MODELS } from '@/ipc/mock/agy/models';
 import { MOCK_CODEX_MODELS } from '@/ipc/mock/codex/models';
 import type { Provider } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -33,6 +34,17 @@ const AGENT: Record<
       model: MOCK_CODEX_MODELS[0]?.id,
       effort: 'medium',
       modelChoices: modelRows(MOCK_CODEX_MODELS),
+      efforts: ['low', 'medium', 'high'],
+    },
+  },
+  antigravity: {
+    is: '程式助手：Antigravity',
+    model: MOCK_AGY_MODELS[0]?.label ?? '',
+    effort: 'Medium',
+    chat: {
+      model: MOCK_AGY_MODELS[0]?.id,
+      effort: 'medium',
+      modelChoices: modelRows(MOCK_AGY_MODELS),
       efforts: ['low', 'medium', 'high'],
     },
   },
@@ -114,7 +126,7 @@ async function hintOf(user: Awaited<ReturnType<typeof footer>>['user'], control:
   return ids.map((id) => document.getElementById(id)?.textContent).join(' ');
 }
 
-describe.each(['claude', 'codex'] as const)(
+describe.each(['claude', 'codex', 'antigravity'] as const)(
   'the row of a conversation with %s, short of room',
   (provider) => {
     const { is, model, effort } = AGENT[provider];

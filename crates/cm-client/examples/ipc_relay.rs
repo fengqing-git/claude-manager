@@ -38,7 +38,7 @@ use cm_client::Paths;
 use cm_platform::ipc;
 use cm_proto::{
     ClientHello, ClientKind, Frame, FrameCodec, HANDSHAKE_TIMEOUT, Hello, PROTOCOL_VERSION,
-    ServerHello, VERSION,
+    ServerHello,
 };
 use futures::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -227,11 +227,7 @@ async fn greet(endpoint: &Path) -> Result<ServerHello, String> {
         .await
         .map_err(|error| format!("no daemon at {}: {error}", endpoint.display()))?;
     let mut connection = Framed::new(stream, FrameCodec::new());
-    let hello = ClientHello::Hello(Hello {
-        protocol: PROTOCOL_VERSION,
-        client: ClientKind::Cli,
-        version: VERSION.to_owned(),
-    });
+    let hello = ClientHello::Hello(Hello::new(ClientKind::Cli));
     let frame = Frame::control(&hello).map_err(|error| error.to_string())?;
     connection
         .send(frame)

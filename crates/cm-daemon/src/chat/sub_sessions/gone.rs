@@ -7,13 +7,15 @@ use std::path::PathBuf;
 use super::{SubSessions, delivery, exchanges, family, outbox, pairs};
 
 impl SubSessions {
-    fn kept_folder(&self) -> Option<PathBuf> {
+    /// Where what is kept of conversations by their sessions is.
+    pub(super) fn kept_folder(&self) -> Option<PathBuf> {
         delivery::folder_beside(&self.service()?.surroundings.hosts.root)
     }
 
     /// The conversations `sessions` were deleted: nothing waits for them any more, and those they
-    /// were started from hold nothing for them either.
-    pub(crate) fn deleted(&self, sessions: &HashSet<String>) {
+    /// were started from hold nothing for them either. By the id of one in `known` those know a
+    /// copy that went on from it: what they hold for that stays.
+    pub(crate) fn deleted(&self, sessions: &HashSet<String>, known: &HashSet<String>) {
         let (Some(service), Some(folder)) = (self.service(), self.kept_folder()) else {
             return;
         };
@@ -31,7 +33,8 @@ impl SubSessions {
             .filter(|status| status.ended.is_none())
             .map(|status| family::sub_session_id(&status))
             .collect();
-        let is_gone = |id: &str| sessions.contains(id) && !going_on.contains(id);
+        let stays = |id: &str| known.contains(id) || going_on.contains(id);
+        let is_gone = |id: &str| sessions.contains(id) && !stays(id);
         for live in &lives {
             exchanges::part(self, &turn, live, &is_gone);
         }

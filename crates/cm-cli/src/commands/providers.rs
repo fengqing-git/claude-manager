@@ -3,8 +3,8 @@
 
 use cm_model::{Instance, Provider};
 use cm_proto::{
-    AddProvider, ApiError, CodexSetup, ErrorCode, InstanceState, InstanceView, RemoveProvider,
-    SetupState, method, provider,
+    AddProvider, ApiError, CodexSetup, ErrorCode, InstanceState, InstanceView, ProviderSetup,
+    RemoveProvider, SetupState, method, provider,
 };
 
 use super::account_archive::can_ask;
@@ -81,7 +81,7 @@ async fn remove(
     provider::require(instance, provider)?;
     let mut others = Provider::ALL.into_iter().filter(|other| *other != provider);
     if !others.any(|other| instance.has(other)) {
-        let only = ApiError::invalid_request("an account has Claude, Codex, or both");
+        let only = ApiError::invalid_request("an account has at least one agent");
         return Err(named(only.with_param("reason", "only_provider")));
     }
     let texts = app.texts();
@@ -93,21 +93,29 @@ async fn remove(
         deletes_records: false,
     };
     let removed = app.call::<method::InstanceRemoveProvider>(request).await;
-    let now = removed.map_err(|failure| match failure {
+    let removed = removed.map_err(|failure| match failure {
         Failure::Api(error) => named(error),
         other => other,
     })?;
+    let now = &removed.view.instance;
     let manager = app.manager_command().await;
-    let number = now.instance.slot.get();
-    println!("{}", about(texts, "edit.removed", &now.instance, provider));
+    let number = now.slot.get();
+    println!("{}", about(texts, "edit.removed", now, provider));
+    let kept = match provider {
+        Provider::Claude | Provider::Codex => "edit.removed_kept",
+        Provider::Antigravity => "edit.removed_kept_without_sign_in",
+    };
     say(&texts.format(
-        "edit.removed_kept",
+        kept,
         &[
             ("manager", &manager),
             ("provider", &provider),
             ("number", &number),
         ],
     ));
+    if let Some(folder) = &removed.set_aside {
+        say(&texts.format("edit.removed_set_aside", &[("folder", folder)]));
+    }
     Ok(())
 }
 
@@ -171,6 +179,10 @@ fn installation(account: &InstanceView, provider: Provider, had_it: bool) -> Opt
             let codex = status.codex.as_ref();
             codex.is_some_and(|codex| codex.setup == CodexSetup::Ready)
         }
+        Provider::Antigravity => {
+            let mut others = status.providers.iter();
+            others.any(|other| other.provider == provider && other.setup == ProviderSetup::Ready)
+        }
     };
     match (is_up, had_it) {
         (true, true) if is_there => Some("edit.installed"),
@@ -225,7 +237,7 @@ mod tests {
         let ours: BTreeMap<String, String> = serde_json::from_str(source).unwrap();
         let shared = ours.keys().filter(|key| key.starts_with("providers."));
         let shared: Vec<_> = shared.collect();
-        assert_eq!(shared.len(), 14);
+        assert_eq!(shared.len(), 16);
         for &language in Language::ALL {
             let app = app_words(language);
             for key in &shared {

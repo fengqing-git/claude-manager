@@ -19,11 +19,14 @@ impl Crew {
         windows: &[TeamQuotaReading],
         now: Timestamp,
     ) -> Vec<CrewFamilyRest> {
-        let TeamMemberRef::Agent(agent) = worker else {
-            return Vec::new();
-        };
-        let Some(kind) = state.agents.get(agent).and_then(|reading| reading.kind) else {
-            return Vec::new();
+        // The family a named window of its usage is of.
+        let family_named = |name: &str| match worker {
+            TeamMemberRef::Agent(agent) => {
+                let kind = state.agents.get(agent)?.kind?;
+                crate::team::agent_quota::model_family(kind, name)
+            }
+            TeamMemberRef::Antigravity(_) => Some(name.to_owned()),
+            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => None,
         };
         let mut cards: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for card in state
@@ -42,7 +45,7 @@ impl Crew {
             .values()
             .filter(|task| task.worker == *worker)
             .filter_map(|task| state.sign_in(task).family)
-            .chain(named.filter_map(|name| crate::team::agent_quota::model_family(kind, name)));
+            .chain(named.filter_map(family_named));
         for family in families {
             cards.entry(family).or_default();
         }
